@@ -200,6 +200,16 @@ type ApplyPushOptions = {
   /** Recovery mode for server-side replay from canonical ledger state.
    * In this mode stale/older rows are dropped, but batch does not fail. */
   allowSyncConflicts?: boolean;
+  /**
+   * Базовый seq каждой строки — версия, которую клиент видел, когда правил.
+   *
+   * Ключ: `${SyncTableName}:${rowId}`. Заполняет сервер (writeSyncService) ДО того,
+   * как в строку вписывается свежий номер журнала: сверка конфликта идёт по базе
+   * клиента, иначе отказ по устареванию недостижим (серверный номер всегда свежее
+   * текущего) и скомпрометированный клиент молча откатывает чужие правки по всему
+   * парку. (аудит 2026-11-29, F-D01)
+   */
+  clientBaseSeqByKey?: Map<string, number | null>;
 };
 
 type TelegramNotification = {
@@ -569,6 +579,21 @@ export async function applyPushBatch(
       }
       let conflicts = 0;
       const conflictIds: string[] = [];
+      /**
+       * Базовый seq для сверки конфликта: клиентский (версия строки, которую клиент
+       * видел) — если сервер его сохранил; иначе `last_server_seq` из строки, как было
+       * (серверные пути пишут прямо в него).
+       *
+       * Раньше сервер перетирал клиентский seq свежим номером журнала ДО сверки, и
+       * отказ по устареванию был недостижим: строка с ЧУЖИМ (старым) содержимым
+       * проходила как обычная правка и откатывала чужую работу по всему парку.
+       * (аудит 2026-11-29, F-D01)
+       */
+      const conflictBaseSeq = (row: any): number | null => {
+        const base = applyOpts.clientBaseSeqByKey?.get(`${tableName}:${String(row?.id ?? '')}`);
+        if (base !== undefined) return base;
+        return row?.last_server_seq == null ? null : Number(row.last_server_seq);
+      };
       // Seq-less «воскрешение» поверх серверного тумбстоуна — всегда per-row отказ,
       // НЕ общий throw: это ретрай оффлайн-очереди (напр. self-heal requeue клиента),
       // и одна такая строка не имеет права блокировать push всей машины (правило M49).
@@ -578,7 +603,7 @@ export async function applyPushBatch(
       const filtered = rows.filter((r) => {
         const cur = map.get(String(r.id));
         if (!cur || !Number.isFinite(cur.updatedAt)) return true;
-        const incomingSeq = r.last_server_seq ?? null;
+        const incomingSeq = conflictBaseSeq(r);
         const currentSeq = cur.lastServerSeq;
         if (incomingSeq != null && currentSeq != null) {
           if (incomingSeq < currentSeq) {

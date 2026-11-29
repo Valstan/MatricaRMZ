@@ -12,6 +12,29 @@
 /** Порог, после которого время считается рассинхронизированным. */
 export const CLOCK_SKEW_THRESHOLD_MS = 2 * 60 * 1000;
 
+/**
+ * Максимальное допустимое УПРЕЖДЕНИЕ клиентских часов (5 минут).
+ *
+ * Отставание на годы — норма для офлайн-машины (часы в BIOS сбились), и трогать его
+ * нельзя: правка, сделанная накануне, должна остаться «вчерашней». А вот упреждение
+ * на годы — это не часы, а подделка: с ним гейт LWW отвергал ЛЮБУЮ легитимную более
+ * позднюю правку, и поле замирало навсегда. (аудит 2026-11-29, F-D03)
+ */
+export const MAX_CLIENT_CLOCK_AHEAD_MS = 5 * 60 * 1000;
+
+/**
+ * Ограничить клиентское время «из будущего».
+ *
+ * Возвращает `serverNowMs`, если значение нечисловое; иначе — само значение, если оно
+ * не дальше `maxAheadMs` от серверного времени, иначе — потолок.
+ */
+export function clampClientTimestamp(value: number | null | undefined, serverNowMs: number, maxAheadMs: number = MAX_CLIENT_CLOCK_AHEAD_MS): number {
+  const v = Number(value);
+  if (!Number.isFinite(v)) return serverNowMs;
+  const limit = serverNowMs + maxAheadMs;
+  return v > limit ? limit : v;
+}
+
 /** Как часто проверяем (раз в 2 часа). */
 export const CLOCK_CHECK_INTERVAL_MS = 2 * 60 * 60 * 1000;
 

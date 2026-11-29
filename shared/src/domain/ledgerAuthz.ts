@@ -15,6 +15,13 @@ import { parseRepairHistoryMeta, repairHistoryEntryType, REPAIR_HISTORY_OPERATIO
 import { PermissionCode } from './permissions.js';
 import { SyncTableName } from '../sync/tables.js';
 
+// Правила видимости атрибутов сотрудника (server-only / credential / HR-чувствительные)
+// живут в `./employeeAttrVisibility.ts` — это ЕДИНСТВЕННЫЙ источник для pull-фильтра,
+// конструктора отчётов и гейтов записи. Раньше наборы дублировались по файлам и
+// разъехались: отчёты считали чувствительность по имени атрибута, а путь правки
+// определений не спрашивал про флаг serverOnly вовсе. (аудит 2026-11-29)
+export { isServerOnlyAttrCode, isSuperadminOnlyAttrCode, SERVER_ONLY_EMPLOYEE_ATTR_CODES, SUPERADMIN_ONLY_EMPLOYEE_ATTR_CODES } from './employeeAttrVisibility.js';
+
 export type LedgerWriteRequirement =
   | { kind: 'open' } // any authenticated user (per-owner/social/schema metadata)
   | { kind: 'permission'; code: PermissionCode } // operator must hold this permission
@@ -24,38 +31,8 @@ export type LedgerWriteRequirement =
   // Своя карточка ЛИБО любое из узких прав (например, только должность).
   | { kind: 'own_employee_any'; code: PermissionCode; alt: PermissionCode[] };
 
-// Server-managed employee auth/security attributes (EAV `attribute_defs.code`).
-// These are written ONLY by the server (setEmployeeAuth / admin routes) using a
-// 'system' actor, never by a client ledger tx. The own_employee requirement
-// below checks WHO owns the row but not WHICH attribute is written, so without
-// this list an operator could upsert their own employee's `system_role` to
-// `superadmin` (privilege escalation) or set another user's `access_enabled`
-// false (lockout). The guard denies any client-submitted write of these,
-// regardless of role. (security-hardening-2026-06 C2)
-export const SERVER_ONLY_EMPLOYEE_ATTR_CODES: ReadonlySet<string> = new Set([
-  'login',
-  'password_hash',
-  'system_role',
-  'access_enabled',
-  'delete_requested_at',
-  'delete_requested_by_id',
-  'delete_requested_by_username',
-]);
-
-// НЕ сужать по типу сущности. Прежняя версия отсекала запись только при
-// entityTypeCode === 'employee', и это был обход целиком: аутентификация ищет
-// аккаунт по значению атрибута `login` БЕЗ фильтра по типу сущности
-// (employeeAuthService.getEmployeeAuthByLogin), а схема не проверяет, что
-// attribute_def принадлежит типу целевой сущности — только FK на entities и на
-// attribute_defs. Значит запись login/password_hash/system_role на сущность
-// ЛЮБОГО другого типа заводила полноценный скрытый аккаунт, а backstop её
-// пропускал. Вдобавок тип приезжал из клиентского пакета и поддавался спуфу.
-// Коды ниже во всём проекте заведены только на типе employee, так что проверка
-// по одному коду ничего легального не ломает и не зависит от того, что заявил
-// клиент. (аудит 2026-08-29)
-export function isServerOnlyAttrCode(attrCode: string | null | undefined): boolean {
-  return SERVER_ONLY_EMPLOYEE_ATTR_CODES.has((attrCode ?? '').trim().toLowerCase());
-}
+// Server-managed employee auth/security attributes (EAV `attribute_defs.code`) —
+// набор живёт в `./employeeAttrVisibility.ts` (единый источник правил видимости).
 
 /**
  * Кто владеет строкой каждой таблицы sync-контракта (brain #015, 2026-09-21).
@@ -201,13 +178,7 @@ export function isServerManagedSyncTable(table: string | null | undefined): bool
 // because the superadmin's own client legitimately writes them (AccessSectionsPage /
 // employee card mirror) — but the own_employee rule alone would let ANY operator
 // grant their own record `section_access: {…: 'editor'}` (privilege escalation).
-export const SUPERADMIN_ONLY_EMPLOYEE_ATTR_CODES: ReadonlySet<string> = new Set(['section_access']);
-
-/** True if a write targets an attribute only the superadmin may set. Тип сущности
- * намеренно не проверяется — см. комментарий у isServerOnlyAttrCode. */
-export function isSuperadminOnlyAttrCode(attrCode: string | null | undefined): boolean {
-  return SUPERADMIN_ONLY_EMPLOYEE_ATTR_CODES.has((attrCode ?? '').trim().toLowerCase());
-}
+// Сам набор живёт в `./employeeAttrVisibility.ts` — рядом с server-only и credential.
 
 /** Код атрибута «должность» в карточке сотрудника. */
 export const EMPLOYEE_POSITION_ATTR_CODE = 'role';

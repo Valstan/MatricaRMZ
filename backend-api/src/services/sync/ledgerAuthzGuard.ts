@@ -19,7 +19,7 @@
  * not failed and the offline queue is not poisoned; the same list feeds the
  * deny-log (M3).
  */
-import { inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 
 import {
   canEditWorkOrder,
@@ -30,6 +30,7 @@ import {
   isOperatorRole,
   isServerOnlyAttrCode,
   isServerManagedSyncTable,
+  isServerOwnedAttrDef,
   isSuperadminOnlyAttrCode,
   isWorkSheetRowWrite,
   isRepairStageRowWrite,
@@ -131,19 +132,50 @@ export async function partitionLedgerInputsByAuthz(
 
   // attribute_def_id -> code, for the server-only employee-attr backstop below.
   const defIds = new Set<string>();
+  // (entity_type_id, code) определений, которых касается батч: клиент может прислать
+  // НОВЫЙ id с существующей парой (тип, код) — тогда определение в БД надо найти по паре.
+  const defTypeCodeKeys = new Map<string, { typeId: string; code: string }>();
   for (const inp of inputs) {
     if (inp.table === SyncTableName.AttributeValues) {
       const did = str(inp.row?.['attribute_def_id']);
       if (did) defIds.add(did);
     }
+    if (inp.table === SyncTableName.AttributeDefs) {
+      const did = str(inp.row?.['id'] ?? inp.row_id);
+      if (did) defIds.add(did);
+      const typeId = str(inp.row?.['entity_type_id']);
+      const code = str(inp.row?.['code']);
+      if (typeId && code) defTypeCodeKeys.set(`${typeId}:${code.toLowerCase()}`, { typeId, code });
+    }
   }
   const codeByDefId = new Map<string, string>();
+  // Определение в БД — по id и по (тип, код): клиент мог прислать новый id с существующей
+  // парой, и тогда «идёт ли он по серверному определению» видно только по паре.
+  const defById = new Map<string, { code: string; metaJson: string | null }>();
+  const defByTypeCode = new Map<string, { id: string; code: string; metaJson: string | null }>();
   if (defIds.size > 0) {
     const defs = await db
-      .select({ id: attributeDefs.id, code: attributeDefs.code })
+      .select({ id: attributeDefs.id, code: attributeDefs.code, metaJson: attributeDefs.metaJson, entityTypeId: attributeDefs.entityTypeId })
       .from(attributeDefs)
       .where(inArray(attributeDefs.id, [...defIds] as string[]));
-    for (const d of defs) codeByDefId.set(str(d.id), str(d.code));
+    for (const d of defs) {
+      codeByDefId.set(str(d.id), str(d.code));
+      defById.set(str(d.id), { code: str(d.code), metaJson: d.metaJson ?? null });
+    }
+  }
+  if (defTypeCodeKeys.size > 0) {
+    const pairs = [...defTypeCodeKeys.values()];
+    const defs = await db
+      .select({ id: attributeDefs.id, code: attributeDefs.code, metaJson: attributeDefs.metaJson, entityTypeId: attributeDefs.entityTypeId })
+      .from(attributeDefs)
+      .where(or(...pairs.map((p) => and(eq(attributeDefs.entityTypeId, p.typeId as any), eq(attributeDefs.code, p.code)))));
+    for (const d of defs) {
+      defByTypeCode.set(`${str(d.entityTypeId)}:${str(d.code).toLowerCase()}`, {
+        id: str(d.id),
+        code: str(d.code),
+        metaJson: d.metaJson ?? null,
+      });
+    }
   }
   // Определения, ПРИЕХАВШИЕ В ЭТОМ ЖЕ БАТЧЕ, в БД ещё нет — без них backstop'ы
   // обходятся: клиент кладёт свой attribute_def с защищённым кодом и пишет
@@ -331,6 +363,32 @@ export async function partitionLedgerInputsByAuthz(
           table: inp.table,
           row_id: inp.row_id,
           reason: `forbidden:server_managed_attr:${ENGINE_RESERVATION_CODE}`,
+        });
+        continue;
+      }
+    }
+
+    // Определение под управлением сервера (server-only / credential) клиентским
+    // push'ем не переписывается: ни код, ни meta_json (флаг serverOnly). Иначе
+    // снятый флаг публиковал значения (password_hash) в снапшот сотрудников — всем
+    // клиентам парка. Проверяем по id (переименование), по паре (тип, код) — клиент
+    // мог прислать новый id с существующей парой — и по самому коду на серверный.
+    // (аудит 2026-11-29, F-B01)
+    if (inp.table === SyncTableName.AttributeDefs) {
+      const did = str(inp.row?.['id'] ?? inp.row_id);
+      const incomingCode = str(inp.row?.['code']);
+      const typeId = str(inp.row?.['entity_type_id']);
+      const byId = did ? defById.get(did) : undefined;
+      const byKey = typeId && incomingCode ? defByTypeCode.get(`${typeId}:${incomingCode.toLowerCase()}`) : undefined;
+      const serverOwned =
+        (byId ? isServerOwnedAttrDef(byId.code, byId.metaJson) : false) ||
+        (byKey ? isServerOwnedAttrDef(byKey.code, byKey.metaJson) : false) ||
+        isServerOnlyAttrCode(incomingCode);
+      if (serverOwned) {
+        denied.push({
+          table: inp.table,
+          row_id: inp.row_id,
+          reason: `forbidden:server_owned_attr_def:${byId?.code ?? byKey?.code ?? incomingCode}`,
         });
         continue;
       }

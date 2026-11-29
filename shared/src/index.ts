@@ -92,6 +92,7 @@ export * from './domain/clockSkew.js';
 export * from './domain/systemIds.js';
 export * from './domain/permissions.js';
 export * from './domain/ledgerAuthz.js';
+export { CREDENTIAL_EMPLOYEE_ATTR_CODES, HR_SENSITIVE_EMPLOYEE_ATTR_CODES, isCredentialAttrCode, isHrSensitiveAttrCode, isServerOnlyMeta, isServerOwnedAttrDef, normalizeAttrCode } from './domain/employeeAttrVisibility.js';
 export * from './domain/timesheet.js';
 export * from './domain/linkFieldRules.js';
 export * from './domain/contract.js';

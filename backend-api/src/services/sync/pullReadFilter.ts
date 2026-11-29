@@ -39,7 +39,7 @@
  */
 import { and, eq, isNull } from 'drizzle-orm';
 
-import { SyncTableName, isOperatorRole } from '@matricarmz/shared';
+import { CREDENTIAL_EMPLOYEE_ATTR_CODES, HR_SENSITIVE_EMPLOYEE_ATTR_CODES, SyncTableName, isOperatorRole } from '@matricarmz/shared';
 
 import { db } from '../../database/db.js';
 import { getEffectivePermissionsForUser } from '../../auth/permissions.js';
@@ -48,13 +48,10 @@ import { isHiddenAttributeName } from '../ai/sensitiveFilter.js';
 
 type Actor = { id: string; role?: string | null | undefined; username?: string | null | undefined };
 
-// Employee EAV attribute codes that are a credential — no client needs them.
-const CREDENTIAL_CODES = new Set<string>(['password_hash']);
-
-// Employee EAV attribute codes visible only to the employee themself (operators).
-// NOT here on purpose: termination_date / employment_status (roster authority),
-// login (ФИО resolution), system_role / access_enabled (deferred — «Доступ» column).
-const HR_SENSITIVE_CODES = new Set<string>(['birth_date', 'hire_date']);
+// Наборы ПРИХОДЯТ из общего модуля правил видимости (`shared/src/domain/employeeAttrVisibility.ts`),
+// а не из локальных копий: своя копия здесь и в конструкторе отчётов разъехалась —
+// отчёты считали чувствительность по имени атрибута и выпускали «Дату рождения»
+// любому оператору с reports.view. (аудит 2026-11-29, F-C02)
 
 const CACHE_TTL_MS = 60_000;
 type DefSets = { credential: Set<string>; restricted: Set<string>; at: number };
@@ -77,8 +74,8 @@ async function employeeDefSets(): Promise<DefSets> {
       .where(and(eq(attributeDefs.entityTypeId, empType[0].id), isNull(attributeDefs.deletedAt)));
     for (const d of defs) {
       const code = String(d.code ?? '').trim().toLowerCase();
-      if (CREDENTIAL_CODES.has(code)) credential.add(String(d.id));
-      else if (HR_SENSITIVE_CODES.has(code)) restricted.add(String(d.id));
+      if (CREDENTIAL_EMPLOYEE_ATTR_CODES.has(code)) credential.add(String(d.id));
+      else if (HR_SENSITIVE_EMPLOYEE_ATTR_CODES.has(code)) restricted.add(String(d.id));
       else if (isHiddenAttributeName(d.code) || isHiddenAttributeName(d.name)) restricted.add(String(d.id));
     }
   }

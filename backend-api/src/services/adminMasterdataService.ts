@@ -24,6 +24,7 @@ import {
   isAssemblyWorkOrderBlocking,
   isScrapResolvedFor,
   isServerOnlyAttrCode,
+  isServerOwnedAttrDef,
   isSuperadminOnlyAttrCode,
   resolveAssemblyEngineId,
   workOrderWithdrawnAt,
@@ -854,6 +855,36 @@ export async function listAttributeDefsByEntityType(entityTypeId: string) {
     .limit(5000);
 }
 
+/**
+ * Правило записи определения атрибута из клиентского пути (REST).
+ *
+ * Определение под управлением сервера (server-only код ИЛИ флаг `serverOnly` в
+ * meta_json) нельзя ни переименовать, ни переклассифицировать: снятый флаг
+ * публикует значения (`password_hash`) в снапшот сотрудников — всем клиентам парка,
+ * а переименование уводит определение из множества credential (набор строится по
+ * ТЕКУЩЕМУ коду в БД). Отдельная чистая функция — правило проверяется без БД.
+ * (аудит 2026-11-29, F-B01)
+ */
+export function resolveServerOwnedAttrDefWrite(
+  existing: { code?: string | null; metaJson?: string | null } | undefined,
+  incoming: { code: string; metaJson?: string | null | undefined },
+): { ok: true; metaJson: string | null } | { ok: false; error: string } {
+  if (existing && isServerOwnedAttrDef(existing.code, existing.metaJson)) {
+    if (incoming.code !== String(existing.code)) {
+      return { ok: false, error: `Код свойства «${existing.code}» закреплён за сервером и не меняется` };
+    }
+    if (incoming.metaJson !== undefined && (incoming.metaJson ?? null) !== (existing.metaJson ?? null)) {
+      return { ok: false, error: `Свойство «${existing.code}» серверное — его настройки меняет сервер` };
+    }
+    // Флаг серверный: клиент его не снимает (иначе «не передал» стирало бы флаг).
+    return { ok: true, metaJson: existing.metaJson ?? null };
+  }
+  if (!existing && isServerOnlyAttrCode(incoming.code)) {
+    return { ok: false, error: `Код свойства «${incoming.code}» зарезервирован сервером` };
+  }
+  return { ok: true, metaJson: incoming.metaJson ?? null };
+}
+
 export async function upsertAttributeDef(
   actor: Actor,
   args: {
@@ -885,7 +916,18 @@ export async function upsertAttributeDef(
 
   const id = args.id ?? randomUUID();
   const existing = await db.select().from(attributeDefs).where(eq(attributeDefs.id, id as any)).limit(1);
-  const createdAt = existing[0]?.createdAt ? Number(existing[0].createdAt) : ts;
+  const existingDef = existing[0];
+  const createdAt = existingDef?.createdAt ? Number(existingDef.createdAt) : ts;
+
+  // Определение под управлением сервера: код и meta_json (флаг serverOnly) из
+  // клиентского пути не меняются. Прежде путь правил определений правило НЕ спрашивал:
+  // `metaJson` без поля обнулялся при каждом сохранении ⇒ снятый флаг публиковал
+  // значения (password_hash) в снапшот сотрудников — всем клиентам парка. Код
+  // менять тоже нельзя: набор credential/HR строится по текущему коду в БД, и
+  // переименование уводило определение из множества. (аудит 2026-11-29, F-B01)
+  const ownership = resolveServerOwnedAttrDefWrite(existingDef, { code, metaJson: args.metaJson });
+  if (!ownership.ok) return { ok: false as const, error: ownership.error };
+  const metaJson = ownership.metaJson;
 
   await db
     .insert(attributeDefs)
@@ -897,7 +939,7 @@ export async function upsertAttributeDef(
       dataType,
       isRequired: !!args.isRequired,
       sortOrder: args.sortOrder ?? 0,
-      metaJson: args.metaJson ?? null,
+      metaJson,
       createdAt,
       updatedAt: ts,
       deletedAt: null,
@@ -912,7 +954,7 @@ export async function upsertAttributeDef(
         dataType,
         isRequired: !!args.isRequired,
         sortOrder: args.sortOrder ?? 0,
-        metaJson: args.metaJson ?? null,
+        metaJson,
         updatedAt: ts,
         deletedAt: null,
         syncStatus: 'synced',
@@ -927,7 +969,7 @@ export async function upsertAttributeDef(
     dataType,
     isRequired: !!args.isRequired,
     sortOrder: args.sortOrder ?? 0,
-    metaJson: args.metaJson ?? null,
+    metaJson,
     createdAt,
     updatedAt: ts,
     deletedAt: null,
