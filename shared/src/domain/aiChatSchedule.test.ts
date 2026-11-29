@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AI_CHAT_ENGINE_UNAVAILABLE_LINE,
   AI_CHAT_LOCAL_STATE_LABELS,
+  aiChatEngineUnavailableLine,
   aiChatLocalStatusLine,
   formatAiChatAnswerSourceLabel,
   isClientAnswerSource,
@@ -35,6 +36,32 @@ describe('isClientAnswerSource', () => {
   });
 });
 
+describe('кто ответит на вопрос', () => {
+  it('красная строка — только когда не ответит НИКТО', () => {
+    // Сервер без ИИ, но локальное звено настроено ⇒ считает этот компьютер, и
+    // красная строка была бы враньём (живой прогон 30.11.2026 на стенде).
+    expect(aiChatEngineUnavailableLine({ engineReady: false, local: { state: 'off', cause: null, configured: true } })).toBeNull();
+    // Сервер без ИИ и без локального звена ⇒ не ответит никто.
+    expect(
+      aiChatEngineUnavailableLine({ engineReady: false, local: { state: 'off', cause: null, configured: false } }),
+    ).toBeTruthy();
+    // Сервер готов ⇒ красной строки нет вовсе.
+    expect(
+      aiChatEngineUnavailableLine({ engineReady: true, local: { state: 'off', cause: null, configured: false } }),
+    ).toBeNull();
+  });
+
+  it('настроенное локальное звено — «считает этот компьютер»', () => {
+    const line = aiChatLocalStatusLine({ state: 'off', cause: null, configured: true });
+    expect(line.label).toContain('этот компьютер');
+  });
+
+  it('без локального звена — «считает сервер»', () => {
+    const line = aiChatLocalStatusLine({ state: 'off', cause: null, configured: false });
+    expect(line.label).toContain('сервер');
+  });
+});
+
 describe('состояния локального звена', () => {
   const states = ['off', 'ready', 'working', 'no_accounts', 'broken'] as const;
   const causes = [
@@ -43,6 +70,7 @@ describe('состояния локального звена', () => {
     'no_tokens_ready',
     'no_handable_accounts',
     'pool_unavailable',
+    'quota_exhausted',
     'module_failed',
   ] as const;
 
@@ -69,6 +97,17 @@ describe('состояния локального звена', () => {
     expect(empty.text).not.toBe(noTokens.text);
     expect(empty.text).not.toBe(noHandleable.text);
     expect(empty.text).not.toBe(broken.text);
+  });
+
+  it('кончилась квота — это не то же самое, что «аккаунтов нет»', () => {
+    // brain G619: «кончились аккаунты» и «кончилась квота» — разные причины, и
+    // оператор должен видеть разное: в первом случае надо ждать новых аккаунтов,
+    // во втором — баланса на выданном нет.
+    const quota = aiChatLocalStatusLine({ state: 'broken', cause: 'quota_exhausted', configured: true });
+    const empty = aiChatLocalStatusLine({ state: 'no_accounts', cause: 'no_free_accounts', configured: true });
+    expect(quota.text).not.toBe(empty.text);
+    expect(quota.title).not.toBe(empty.title);
+    expect(quota.text).toContain('баланс');
   });
 
   it('в строке нет ни кодов, ни служебных слов', () => {

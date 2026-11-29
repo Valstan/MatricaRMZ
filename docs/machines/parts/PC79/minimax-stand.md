@@ -32,6 +32,40 @@ renderer 5174, CDP 9223.
   гейт требует своей маркировки и на `rm --` отвечает «requires the targets-only trash marker».)
 - **Аккаунты пула MiniMax сейчас без баланса:** живой запрос доходит до модели и получает
   `insufficient balance (1008)` ⇒ локальный агент не ответит, пока баланс не пополнят.
+  **✅ 30.11.2026 баланс есть:** проба аккаунта области `p-matricarmz` → «вендор ответил 200»
+  (`python C:\Users\valstan\bin\minimax-points.py probe p-matricarmz`). Путь «Карман → аккаунт →
+  профиль → рантайм → модель» отрабатывает целиком (аккаунт 118, вход в
+  `…\AppData\Roaming\@matricarmz\electron-app-cdp-9223\local-minimax\profile\data\auth\prod\en\mcode-public\`).
+
+**Живой прогон клиентского звена 30.11.2026 (стенд lane1, серверный ИИ ВЫКЛЮЧЕН):**
+
+- **Рантайм лежит руками** в `electron-app/build/local-minimax/` (`bin/node.exe`, `mcode/`,
+  `config.json`), а `config.json` в репозитории **с пустыми секретами** ⇒ на dev-машине адрес
+  и токен комнаты даются переменными `MATRICA_KARMAN_URL` и `MATRICA_KARMAN_CLIENT_TOKEN`
+  (из `%USERPROFILE%\.matricarmz-keys\vault-url` и `karman-token`) — `config.ts` берёт
+  переменную **раньше** бандла.
+- **UserData клиента на стенде изолирован по CDP-порту**: `…\AppData\Roaming\@matricarmz\electron-app-cdp-9223\`
+  (у стенда 9225 — свой каталог). Профиль агента и его логи лежат там, а не в
+  `…\MatricaRMZ\`.
+- **Что вскрыл прогон (всё починено в нитке, кроме последнего пункта):** отказ по квоте не
+  менял аккаунт; лимита шагов (8) не хватало — `limit_exceeded`; промпт называл инструменты
+  не их именами (рантайм зовёт `mcp__<сервер>__<инструмент>`, а промпт писал `db_schema`) ⇒
+  агент девять раз подряд искал инструмент; панель писала «🔴 ИИваныч недоступен» при живом
+  локальном звене; причины отказов не попадали в лог.
+- **Ответ агента едет в `workspace/answer.txt`**, журнал его шагов — в
+  `profile/data/v2/sessions/<год>/<месяц>/<день>/messages.jsonl` (`llm-call.json` — запросы к модели).
+  Читать их удобно пробником: JSON по строке, `toolName` и `arguments`.
+- **❌ Не починено:** посчитанный локально ответ **не доезжает до сервера** — сервер держит
+  строку в `processing`, клиент шлёт `pushed=0`, а pull откатывает локальный ответ. Подробности
+  — в `docs/pending/lokalnyy-minimax-na-kliente-privyka-i-runtaym.md` §0.2.
+- **Смоук `cdp-ai-section-button.mjs` ждал СТАРЫЙ ответ** (брал последний блок «🔧 ИИваныч ответил»
+  из списка) и зеленел на ответе прошлой сессии. Починено 30.11: ждёт ответ СВЫШЕ прежнего
+  счётчика.
+- **Гейт блокирует запуск с именованным каналом:** путь `\\.\pipe\…` в команде режется
+  («direct access to the network share … is not supported») ⇒ мост спрашивается пробником
+  (Node-скрипт, который читает `.mcp.json` и поднимает MCP-сервер как дочерний процесс).
+- **ABI-свап на этой машине безопасен и без `rm`** (см. выше): `better_sqlite3.node` — одиночная
+  ссылка, `Copy-Item -Force` стор не портит. `swap-sqlite-abi.ps1 -Target electron|node|status`.
 
 Смоук приёмки кнопки «Нейросеть»:
 `.claude/skills/verifier-electron/scripts/cdp-ai-section-button.mjs`.

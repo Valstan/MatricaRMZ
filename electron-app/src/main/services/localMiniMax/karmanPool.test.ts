@@ -45,6 +45,32 @@ describe('пул MiniMax в «Кармане»', () => {
     expect(seen!.headers['X-MiniMax-Area']).toBe('matricarmz-pc79');
   });
 
+  it('мёртвые аккаунты уходят в выдачу списком — «Карман» отдаст другого', async () => {
+    // Без этого «Карман» отдаёт «любой свободный» — и тот же самый id, на котором
+    // очки уже кончились (живой факт 16.11: 69 → 70 → 71 подряд, у каждого баланс ноль).
+    let url = '';
+    const pool = client(async (u) => {
+      url = String(u);
+      return jsonResponse({ account: null, reason: 'no_free_accounts' });
+    });
+
+    await pool.available([67, 68]);
+
+    expect(url).toContain('exclude=67%2C68');
+  });
+
+  it('список исключений без живых id не идёт в запрос', async () => {
+    let url = '';
+    const pool = client(async (u) => {
+      url = String(u);
+      return jsonResponse({ account: null, reason: 'no_free_accounts' });
+    });
+
+    await pool.available([0, -3]);
+
+    expect(url).toBe('https://karman.test/api/minimax/accounts/available');
+  });
+
   it('пустой пул — честный отказ с причиной, а не ошибка', async () => {
     const pool = client(async () => jsonResponse({ account: null, reason: 'no_free_accounts' }));
     const offer = await pool.available();

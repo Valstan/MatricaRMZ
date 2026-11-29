@@ -246,6 +246,13 @@ async function main() {
   );
 
   // ── Вопрос доезжает до ответа ────────────────────────────────────────────
+  // Сколько ответов в списке БЫЛО: ждать надо НОВЫЙ, а не старый. Раньше смоук
+  // брал последний блок «🔧 ИИваныч ответил» — и зеленел на чужом ответе из
+  // прошлой сессии, пока новый вопрос ещё висел (живой прогон 30.11.2026).
+  const answersBefore = await evalIn(`
+    [...document.querySelectorAll('div')].filter((d) => txt(d).startsWith('🔧 ИИваныч ответил')).length
+  `);
+
   const sent = await evalIn(`
     const ta = [...document.querySelectorAll('textarea')].filter(visible)
       .find((t) => (t.placeholder ?? '').includes('Введите вопрос'));
@@ -263,10 +270,11 @@ async function main() {
   note(sent.ok, 'вопрос отправлен', sent);
 
   let answer = null;
-  const deadline = Date.now() + 180000;
+  const deadline = Date.now() + 240000;
   while (Date.now() < deadline) {
     answer = await evalIn(`
       const nodes = [...document.querySelectorAll('div')].filter((d) => txt(d).startsWith('🔧 ИИваныч ответил'));
+      if (nodes.length <= ${answersBefore}) return null;
       const last = nodes[nodes.length - 1];
       if (!last) return null;
       const text = txt(last);
@@ -275,7 +283,7 @@ async function main() {
     if (answer) break;
     await sleep(3000);
   }
-  note(Boolean(answer), 'ответ локального агента пришёл', answer ? { ответ: answer.slice(0, 400) } : { ответ: null });
+  note(Boolean(answer), 'ответ локального агента пришёл', answer ? { ответ: answer.slice(0, 400) } : { ответ: null, ответовДо: answersBefore });
 
   writeFileSync(OUT, JSON.stringify({ steps, local, answer }, null, 2), 'utf8');
   const failed = steps.filter((s) => !s.ok).length;

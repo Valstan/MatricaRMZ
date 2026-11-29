@@ -23,7 +23,7 @@
 
 import type { AiChatLocalCause, AiChatLocalStatus } from '@matricarmz/shared';
 
-import { clearCredential, readCredential, profileDirs, writeCredential, type AgentProfile } from './agentProfile.js';
+import { clearCredential, readCredential, profileDirs, readDeadAccountIds, rememberDeadAccount, writeCredential, type AgentProfile } from './agentProfile.js';
 import { runAgent } from './agentRunner.js';
 import { loadLocalMiniMaxConfig, type LocalMiniMaxConfig } from './config.js';
 import { callDeepSeek } from './deepseekClient.js';
@@ -57,11 +57,12 @@ const RENEW_THRESHOLD_MS = 2 * 60 * 60 * 1000;
 /**
  * Бюджет ожидания оператора.
  *
- * Прогон агента — до 4 минут (`agentRunner.ts`). Два перебора — это до 12 минут
- * ожидания, а вопрос может посчитать сервер. Поэтому свежий аккаунт берём только
- * пока есть время; дальше вопрос отпускается серверу (промт КАРМАНА #176, п. 3).
+ * Прогон агента — до 6 минут (`agentRunner.ts`), и он может повториться после
+ * смены аккаунта. Два перебора — это до 12 минут ожидания, а вопрос может
+ * посчитать сервер. Поэтому свежий аккаунт берём только пока есть время; дальше
+ * вопрос отпускается серверу (промт КАРМАНА #176, п. 3).
  */
-const LOCAL_ANSWER_BUDGET_MS = 5 * 60 * 1000;
+const LOCAL_ANSWER_BUDGET_MS = 9 * 60 * 1000;
 
 /**
  * Давний отказ протухает.
@@ -98,16 +99,69 @@ const AUTH_FAILURE_MARKERS = [
 ];
 
 /**
- * Отказ во входе — и в сообщении результата, и в stderr прогона.
+ * Признаки того, что на аккаунте кончились очки.
  *
- * Рантайм отвечает «Sign in to MiniMax» в stderr, а результат прогона несёт общий текст
- * («локальный агент не вернул результат»). Смотреть только на сообщение — значит не
- * увидеть отказ во входе и не взять свежий аккаунт (живой прогон 28.11.2026).
+ * Это ОТДЕЛЬНЫЙ класс от отказа во входе: аккаунт живой, а баланс ноль — и
+ * «insufficient balance (1008)» приходит от модели, а не от рантайма. Продлевать
+ * такой аккаунт бессмысленно (баланс сам не появится), а вот следующий — можно.
+ *
+ * Набор — как у серверного воркера (`backend-api/src/minimaxWorker/server.ts`) и
+ * «Сарафана» (`modules/minimax_engine.py`): свой список разошёлся бы с ними молча,
+ * и тогда одна и та же поломка на клиенте и на сервере выглядела бы по-разному.
  */
-function isAuthFailure(attempt: { message?: string; details?: unknown }): boolean {
+const QUOTA_FAILURE_MARKERS = [
+  'insufficient balance',
+  'insufficient_balance',
+  'insufficient quota',
+  'insufficient_quota',
+  'available balance',
+  'credits exhausted',
+  'free usage limit',
+  'usage limit',
+  'quota exceeded',
+  'out of budget',
+  'quota',
+  '50110',
+  '余额不足',
+  '额度不足',
+];
+
+/**
+ * Весь текст отказа: сообщение, код и stderr прогона.
+ *
+ * Рантайм пишет причину в stderr, а результат несёт общий текст («локальный агент
+ * не вернул результат») ⇒ смотреть только на сообщение — значит не увидеть отказ
+ * вовсе (живой прогон 28.11.2026).
+ */
+function failureText(attempt: { reason?: string; message?: string; details?: unknown }): string {
   const stderr = String((attempt?.details as { stderr?: unknown } | undefined)?.stderr ?? '');
-  const text = `${attempt?.message ?? ''} ${stderr}`.toLowerCase();
+  return `${attempt?.reason ?? ''} ${attempt?.message ?? ''} ${stderr}`.toLowerCase();
+}
+
+/** Отказ во входе — и в сообщении результата, и в stderr прогона. */
+function isAuthFailure(attempt: { reason?: string; message?: string; details?: unknown }): boolean {
+  const text = failureText(attempt);
   return AUTH_FAILURE_MARKERS.some((marker) => text.includes(marker));
+}
+
+/** Кончились очки на аккаунте: вход живой, баланса нет. */
+function isQuotaFailure(attempt: { reason?: string; message?: string; details?: unknown }): boolean {
+  const text = failureText(attempt);
+  return QUOTA_FAILURE_MARKERS.some((marker) => text.includes(marker));
+}
+
+/**
+ * Детали отказа — в лог клиента.
+ *
+ * Оператору они не помогут, инженеру нужны: без stderr отказ выглядит как
+ * «локальный агент отказал», и живой прогон 30.11.2026 не показал, что на самом
+ * деле кончились шаги (limit_exceeded).
+ */
+function agentDetail(attempt: { details?: unknown }): string {
+  const details = attempt.details as { stderr?: unknown; status?: unknown } | undefined;
+  const status = details?.status ? ` status=${String(details.status)}` : '';
+  const stderr = String(details?.stderr ?? '').trim();
+  return `${status}${stderr ? ` stderr=${stderr}` : ''}`;
 }
 
 /** Причина пустоты пула → код причины для оператора; иначе null. */
@@ -182,7 +236,9 @@ async function ensureCredential(
     return { ok: true, credential: existing };
   }
   const pool = poolOf(config, deps);
-  const offer = await pool.available();
+  // Мёртвые (кончившиеся очками) в выдачу не идут: «Карман» отдаёт «любой
+  // свободный» и без списка отдаст тот же id, на котором баланса нет.
+  const offer = await pool.available(readDeadAccountIds(profile));
   if (!offer.ok) {
     return {
       ok: false,
@@ -280,18 +336,52 @@ export async function answerQuestionLocally(
   let attempt = await runOnce();
   /** Пул оказался пуст уже во время перебора — оператору важна именно эта причина. */
   let emptyCause: AiChatLocalCause | null = null;
-  const accountId = credential.credential.accountId;
+  /** Очки кончились — это видно оператору отдельной причиной, а не «модуль сломан». */
+  let quotaCause = false;
+  const pool = poolOf(config, deps);
+  /** Аккаунт, на котором сейчас идёт работа: он меняется при подмене. */
+  let currentAccountId = credential.credential.accountId;
+
+  /**
+   * Взять свежий аккаунт у пула и повторить задание.
+   *
+   * Мёртвые (кончившиеся очками) в выдачу не идут — иначе «Карман» отдаст тот же
+   * id снова, и мы опять получим «insufficient balance» (живой факт 16.11:
+   * 69 → 70 → 71 подряд, у каждого баланс ноль).
+   */
+  const takeFresh = async (): Promise<void> => {
+    const offer = await pool.available(readDeadAccountIds(profile));
+    if (!offer.ok) {
+      console.warn('[local-minimax] свежий аккаунт не взят:', offer.reason, offer.message);
+      return;
+    }
+    if (!offer.value.account || !offer.value.accessToken) {
+      emptyCause = poolEmptyCause(offer.value.reason) ?? 'no_free_accounts';
+      return;
+    }
+    if (currentAccountId && offer.value.account.id === currentAccountId) {
+      // Тот же аккаунт выдали снова — крутиться на нём бессмысленно.
+      console.warn('[local-minimax] пул вернул тот же аккаунт — дальше не крутимся');
+      return;
+    }
+    currentAccountId = offer.value.account.id;
+    writeCredential(profile, {
+      accessToken: offer.value.accessToken,
+      expiresAtMs: offer.value.expiresAtMs ?? now + 8 * 60 * 60 * 1000,
+      accountId: offer.value.account.id,
+    });
+    attempt = await runOnce();
+  };
 
   if (!attempt.ok && isAuthFailure(attempt)) {
-    const pool = poolOf(config, deps);
     // 1. Продлеваем СВОЙ аккаунт: это не съедает ёмкость пула.
-    if (accountId) {
-      const renewed = await pool.renew(accountId);
+    if (currentAccountId) {
+      const renewed = await pool.renew(currentAccountId);
       if (renewed.ok) {
         const next = {
           accessToken: renewed.value.accessToken,
           expiresAtMs: renewed.value.expiresAtMs ?? now + 8 * 60 * 60 * 1000,
-          accountId,
+          accountId: currentAccountId,
         };
         writeCredential(profile, next);
         attempt = await runOnce();
@@ -302,28 +392,26 @@ export async function answerQuestionLocally(
     // 2. Не помогло — берём СВЕЖИЙ аккаунт у пула и доводим задание (промт #176, п. 3).
     //    Ограничения: не крутимся на том же аккаунте, успеваем в бюджет ожидания.
     if (!attempt.ok && isAuthFailure(attempt) && nowMs() - now < LOCAL_ANSWER_BUDGET_MS) {
-      const offer = await pool.available();
-      if (!offer.ok) {
-        console.warn('[local-minimax] свежий аккаунт не взят:', offer.reason, offer.message);
-      } else if (!offer.value.account || !offer.value.accessToken) {
-        emptyCause = poolEmptyCause(offer.value.reason) ?? 'no_free_accounts';
-      } else if (offer.value.account.id === accountId) {
-        // Тот же аккаунт выдали снова — крутиться на нём бессмысленно.
-        console.warn('[local-minimax] пул вернул тот же аккаунт — дальше не крутимся');
-      } else {
-        const fresh = {
-          accessToken: offer.value.accessToken,
-          expiresAtMs: offer.value.expiresAtMs ?? now + 8 * 60 * 60 * 1000,
-          accountId: offer.value.account.id,
-        };
-        writeCredential(profile, fresh);
-        attempt = await runOnce();
-      }
+      await takeFresh();
     }
     // Отказавший вход в профиле не оставляем: следующий вопрос не должен
     // переиспользовать мёртвый токен (иначе клиент до перезапуска молчит).
     if (!attempt.ok && isAuthFailure(attempt)) {
       clearCredential(profile);
+    }
+  }
+
+  // Отказ по квоте: аккаунт ЖИВ, но очки на нём кончились. Продлевать его
+  // бессмысленно — баланс не появится, — а вот следующий аккаунт может годный.
+  // Без этой ветки клиент сидел бы на мёртвом аккаунте до перезапуска: токен
+  // живой ещё часами, и каждый следующий вопрос падал бы так же.
+  if (!attempt.ok && isQuotaFailure(attempt)) {
+    quotaCause = true;
+    if (currentAccountId) rememberDeadAccount(profile, currentAccountId);
+    // Мёртвый вход в профиле не оставляем: следующий вопрос берёт другой аккаунт.
+    clearCredential(profile);
+    if (nowMs() - now < LOCAL_ANSWER_BUDGET_MS) {
+      await takeFresh();
     }
   }
 
@@ -343,7 +431,10 @@ export async function answerQuestionLocally(
   }
 
   // Работать нечем: оператору — одно понятное сообщение (слова — в домене), подробность — в лог.
-  console.warn('[local-minimax] локальный агент не ответил:', attempt.reason, attempt.message);
-  setState(emptyCause ? 'no_accounts' : 'broken', emptyCause ?? 'module_failed', nowMs());
+  console.warn('[local-minimax] локальный агент не ответил:', attempt.reason, attempt.message, agentDetail(attempt));
+  // Причина пустоты пула важнее прочих: «аккаунтов нет» — это ёмкость, а «кончилась
+  // квота» — свойства выданного аккаунта (brain G619: это разные причины).
+  const cause: AiChatLocalCause = emptyCause ?? (quotaCause ? 'quota_exhausted' : 'module_failed');
+  setState(emptyCause ? 'no_accounts' : 'broken', cause, nowMs());
   return { ok: false, reason: attempt.reason, message: attempt.message };
 }

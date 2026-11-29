@@ -109,6 +109,7 @@ export type AiChatLocalCause =
   | 'no_tokens_ready'
   | 'no_handable_accounts'
   | 'pool_unavailable'
+  | 'quota_exhausted'
   | 'module_failed';
 
 export type AiChatLocalStatus = {
@@ -134,6 +135,7 @@ export const AI_CHAT_LOCAL_CAUSE_TEXT: Record<AiChatLocalCause, string> = {
   no_tokens_ready: 'аккаунты есть, но входы в них ещё не готовы — подождите',
   no_handable_accounts: 'подходящих аккаунтов не нашлось — попробуем позже',
   pool_unavailable: 'сервис аккаунтов недоступен',
+  quota_exhausted: 'аккаунты есть, но баланса на них нет',
   module_failed: 'расчёт на этом компьютере не работает',
 };
 
@@ -153,6 +155,7 @@ const AI_CHAT_LOCAL_CAUSE_TITLE: Record<AiChatLocalCause, string> = {
   no_tokens_ready: 'Аккаунты есть, но входы в них ещё не готовы — подождите',
   no_handable_accounts: 'Подходящих аккаунтов не нашлось — попробуем позже',
   pool_unavailable: 'Отвечает сервер',
+  quota_exhausted: 'Аккаунты без баланса закончились',
   module_failed: 'Отвечает сервер',
 };
 
@@ -172,10 +175,38 @@ export function aiChatLocalStatusLine(status: AiChatLocalStatus): AiChatLocalLin
   if (status.state === 'working') {
     return { label, text: AI_CHAT_LOCAL_STATE_TEXT.working, title: 'Отвечает этот компьютер' };
   }
+  // Локальное звено НАСТРОЕНО, но ещё не считало: вопрос посчитает этот компьютер
+  // (клиент забирает вопрос в работу и отвечает сам). Слова «считает сервер» тут
+  // были бы неправдой: сервер отвечает, только если локальная попытка не вышла.
+  if (status.state === 'off' && status.configured) {
+    return { label: '🟢 считает этот компьютер', text: 'ИИваныч на связи', title: 'Этот компьютер считает вопросы сам' };
+  }
   const cause = status.cause;
   const text = cause ? AI_CHAT_LOCAL_CAUSE_TEXT[cause] : AI_CHAT_LOCAL_STATE_TEXT[status.state];
   const title = cause ? AI_CHAT_LOCAL_CAUSE_TITLE[cause] : '';
   return { label, text, title };
+}
+
+/**
+ * Красная строка «ИИваныч сейчас недоступен» — только когда не ответит НИКТО.
+ *
+ * Серверный движок может быть не готов (DeepSeek сервера выключен), а локальное
+ * звено — настроено: тогда вопрос посчитает этот компьютер, и красная строка была
+ * бы враньём (живой прогон 30.11.2026 на стенде: сервер без ИИ, локальный модуль
+ * настроен — панель писала «ИИваныч сейчас недоступен»).
+ *
+ * Правило живёт здесь, а не в панели: иначе «кто ответит» разъезжается по двум
+ * местам (устав «не второй экземпляр правила»).
+ */
+export function aiChatEngineUnavailableLine(input: {
+  /** Готов ли серверный движок (null — ещё не спросили). */
+  engineReady: boolean | null | undefined;
+  /** Состояние локального звена на машине оператора. */
+  local: AiChatLocalStatus | null | undefined;
+}): AiChatLocalLine | null {
+  if (input.engineReady !== false) return null;
+  if (input.local?.configured) return null;
+  return AI_CHAT_ENGINE_UNAVAILABLE_LINE;
 }
 
 /** Строка «не отвечает никто» — единственное честное красное в панели. */

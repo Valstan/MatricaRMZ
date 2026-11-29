@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { REFRESH_PLACEHOLDER, clearCredential, profileDirs, readCredential, tokenStoreKey, writeCredential } from './agentProfile.js';
+import { REFRESH_PLACEHOLDER, clearCredential, profileDirs, readCredential, readDeadAccountIds, rememberDeadAccount, tokenStoreKey, writeCredential } from './agentProfile.js';
 
 // Профиль агента — это вход в аккаунт MiniMax на машине оператора. Рантайм MiniMax
 // Code ищет запись по ключу, выведенному из абсолютного пути каталога авторизации,
@@ -56,6 +56,21 @@ describe('профиль MiniMax Code', () => {
     expect(typeof record.generation).toBe('number');
     expect(record.loginEpoch).toBeTruthy();
     expect(record.clientId).toBe('mcode-public');
+  });
+
+  it('мёртвый аккаунт помнится и переживает перезапуск', () => {
+    // Аккаунт без очков «Карман» отдаст снова (он отдаёт «любой свободный»), а
+    // клиент перезапускается на каждой смене вкладки оператора. Список мёртвых
+    // лежит в профиле — иначе после рестарта мы снова берём тот же пустой.
+    const root = join(tempDir(), 'profile');
+    const profile = profileDirs(root);
+    expect(readDeadAccountIds(profile)).toEqual([]);
+
+    rememberDeadAccount(profile, 67);
+    rememberDeadAccount(profile, 68);
+
+    // Новый экземпляр профиля — тот же файл на диске.
+    expect(readDeadAccountIds(profileDirs(root))).toEqual([67, 68]);
   });
 
   it('запись входа содержит всё, что рантайм требует (живой контракт MiniMax Code 0.7.4)', () => {

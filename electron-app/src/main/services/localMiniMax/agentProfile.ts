@@ -56,6 +56,8 @@ export type AgentProfile = {
   storePath: string;
   /** Файл состояния входа: рантайм читает его ОТДЕЛЬНО от учётных данных. */
   statePath: string;
+  /** Файл мёртвых аккаунтов: их «Карман» больше не отдаёт. */
+  deadAccountsPath: string;
 };
 
 export type StoredCredential = {
@@ -83,7 +85,48 @@ export function profileDirs(profileRoot: string): AgentProfile {
     authHome,
     storePath: join(namespaceHome, 'auth.json'),
     statePath: join(namespaceHome, 'auth-state.json'),
+    deadAccountsPath: join(dataDir, 'dead-accounts.json'),
   };
+}
+
+/**
+ * Сколько мёртвых аккаунтов помним.
+ *
+ * «Карман» отдаёт «любой свободный»: без списка исключений он выдаст тот же id
+ * снова, и мы опять получим «insufficient balance» (живой факт 16.11 у «Сарафана»:
+ * 69 → 70 → 71 подряд, у каждого баланс ноль).
+ */
+const DEAD_ACCOUNTS_LIMIT = 50;
+
+/** Аккаунты, на которых кончились очки: их «Карман» больше не отдаёт. */
+export function readDeadAccountIds(profile: AgentProfile): number[] {
+  try {
+    const parsed = JSON.parse(readFileSync(profile.deadAccountsPath, 'utf8')) as { ids?: unknown };
+    const ids: unknown[] = Array.isArray(parsed?.ids) ? parsed.ids : [];
+    return ids.filter((id): id is number => typeof id === 'number' && Number.isInteger(id) && id > 0);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Запомнить аккаунт без очков — чтобы не просить его снова.
+ *
+ * Список лежит В ПРОФИЛЕ, а не в памяти процесса: клиент перезапускается на
+ * каждой смене вкладки оператора, и мёртвый аккаунт не должен снова попасть
+ * в выдачу после перезапуска.
+ */
+export function rememberDeadAccount(profile: AgentProfile, accountId: number): number[] {
+  const ids = readDeadAccountIds(profile);
+  if (!Number.isInteger(accountId) || accountId <= 0) return ids;
+  const next = [...ids.filter((id) => id !== accountId), accountId].slice(-DEAD_ACCOUNTS_LIMIT);
+  try {
+    mkdirSync(profile.dataDir, { recursive: true });
+    writeJsonAtomic(profile.deadAccountsPath, { ids: next });
+  } catch {
+    // Не записали — переживёт только до перезапуска; работать не мешает.
+  }
+  return next;
 }
 
 function readStore(storePath: string): Record<string, any> {

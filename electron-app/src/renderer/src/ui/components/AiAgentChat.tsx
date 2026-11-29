@@ -6,7 +6,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react';
 
 import type { AiAgentContext, AiAgentEvent, AiChatLocalStatus, AiChatRequestItem, AiChatTemplate, FileRef } from '@matricarmz/shared';
-import { AI_CHAT_ENGINE_UNAVAILABLE_LINE, AI_CHAT_MAX_QUESTIONS_PER_HOUR, AI_CHAT_STATUS_LABELS, aiChatLocalStatusLine, formatAiChatAnswerSourceLabel, isAiChatInFlight } from '@matricarmz/shared';
+import { AI_CHAT_MAX_QUESTIONS_PER_HOUR, AI_CHAT_STATUS_LABELS, aiChatEngineUnavailableLine, aiChatLocalStatusLine, formatAiChatAnswerSourceLabel, isAiChatInFlight } from '@matricarmz/shared';
 
 import { Button } from './Button.js';
 import { IvanychFigure } from './IvanychFigure.js';
@@ -158,6 +158,12 @@ export const AiAgentChat = forwardRef<AiAgentChatHandle, {
         ? aiChatLocalStatusLine(localStatus)
         : aiChatLocalStatusLine({ state: 'off', cause: null, configured: false }),
     [localStatus],
+  );
+  // Красная строка «ИИваныч сейчас недоступен» — только когда не ответит НИКТО:
+  // серверный движок не готов И локальное звено не настроено. Правило — в домене.
+  const unavailableLine = useMemo(
+    () => aiChatEngineUnavailableLine({ engineReady, local: localStatus }),
+    [engineReady, localStatus],
   );
   const [me, setMe] = useState<{ id: string; role: string } | null>(null);
   const [now, setNow] = useState<number>(Date.now());
@@ -659,9 +665,9 @@ export const AiAgentChat = forwardRef<AiAgentChatHandle, {
           flexWrap: 'wrap',
         }}
       >
-        {engineReady === false ? (
-          <span data-ivanych-status-line="engine-unavailable" title={AI_CHAT_ENGINE_UNAVAILABLE_LINE.title}>
-            {AI_CHAT_ENGINE_UNAVAILABLE_LINE.label}: <b>{AI_CHAT_ENGINE_UNAVAILABLE_LINE.text}</b>
+        {unavailableLine ? (
+          <span data-ivanych-status-line="engine-unavailable" title={unavailableLine.title}>
+            {unavailableLine.label}: <b>{unavailableLine.text}</b>
           </span>
         ) : (
           <span data-ivanych-status-line="local" title={localLine.title}>
