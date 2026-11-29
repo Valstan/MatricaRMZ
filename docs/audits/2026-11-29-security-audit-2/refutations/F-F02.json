@@ -1,0 +1,17 @@
+{
+  "finding_id": "F-F02",
+  "verdicts": [
+    {
+      "finding_id": "F-F02",
+      "refuted": false,
+      "why": "Ядро находки подтверждено: аварийный путь сверяет только размер и игнорирует sha256, который сервер отдаёт в meta (electron-app/src/main/services/emergencyUpdate.ts:70-74 — читаются только version/fileName/size; :90-92 — единственная сверка размера; :105-111 — spawn без проверки), при этом сервер sha256 в meta отдаёт (backend-api/src/routes/updates.ts:81, backend-api/src/services/updateTorrentService.ts:502-507). УТОЧНЕНИЕ к находке: параметр `current` клиент всё-таки передаёт (electron-app/src/main/services/emergencyUpdate.ts:63), поэтому «сервер отдаёт ЗАГЛУШКУ» неверно — getStubMeta на этом пути не используется. Ограничение достижимости: путь срабатывает только после повторного падения той же миграции на чистой БД (electron-app/src/main/index.ts:698-712).",
+      "citation": "electron-app/src/main/services/emergencyUpdate.ts:90"
+    },
+    {
+      "finding_id": "F-F02",
+      "refuted": false,
+      "why": "Confirmed: the emergency path's LatestMeta type has no sha256 field at all, fetchLatestMeta parses only version/fileName/size (the server's sha256 is discarded), and downloadInstaller validates ONLY the byte length before the file is written and spawned detached by launchInstaller. Note one sub-claim of the finding is factually wrong: fetchLatestMeta DOES send the 'current' parameter, so the stub branch in the updates route is not taken - the real latest installer is fetched, which does not change the missing-hash conclusion but makes the path stronger, not weaker. Reachability is narrow but real (DB self-heal loop).",
+      "citation": "electron-app/src/main/services/emergencyUpdate.ts:22-26,63,74,88-93,100-121; backend-api/src/routes/updates.ts:66-70"
+    }
+  ]
+}

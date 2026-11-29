@@ -1,0 +1,17 @@
+{
+  "finding_id": "F-F03",
+  "verdicts": [
+    {
+      "finding_id": "F-F03",
+      "refuted": false,
+      "why": "Подтверждено: скрипт пишет KARMAN_CLIENT_TOKEN и DEEPSEEK_CLIENT_KEY в config.json сборки (scripts/ci/stage-local-minimax-runtime.mjs:146-154), каталог уезжает в инсталлятор (electron-app/package.json:117-120), релизный workflow кладёт реальные секреты из репозитория и публикует сборку (.github/workflows/release-electron-windows.yml:78-83, :113-118, :138-143). УТОЧНЕНИЯ: (1) в scripts/upload-yandex-disk.mjs функции ensurePublished НЕТ (grep не нашёл; публичность папки скриптом не создаётся) — публичная раздача доказывается публикацией GitHub Release на публичном репозитории (electron-app/package.json:139-146; «репозиторий публичный» — electron-app/src/main/services/localMiniMax/config.ts:3-4); (2) радиус поражения ограничен: токен даёт комнату matricarmz-clients, где лежит только клиентский ключ DeepSeek, продовые секреты в неё не кладутся (electron-app/src/main/services/localMiniMax/config.ts:7-10, :25).",
+      "citation": "scripts/ci/stage-local-minimax-runtime.mjs:154"
+    },
+    {
+      "finding_id": "F-F03",
+      "refuted": false,
+      "why": "Confirmed end-to-end: the staging script writes KARMAN_CLIENT_TOKEN and DEEPSEEK_CLIENT_KEY verbatim into build/local-minimax/config.json, the release workflow feeds them from repo secrets, electron-builder ships build/local-minimax/**/* as extraResources 'local-minimax/runtime', and write-release-info publishes the Yandex folder via the publish API, so the resulting public_url (embedded as yandexPublicKey and used by the client against cloud-api public resources) exposes the installer - and the write token with it - for download by anyone. The token is documented as the WRITE token of the shared client room matricarmz-clients, whose contents (MiniMax client accounts, DeepSeek client key) are readable through it.",
+      "citation": "scripts/ci/stage-local-minimax-runtime.mjs:146-154; .github/workflows/release-electron-windows.yml:78-83,138-143; electron-app/package.json:117-120; scripts/write-release-info.mjs:34-40; electron-app/src/main/services/localMiniMax/config.ts:7-9,25-26"
+    }
+  ]
+}

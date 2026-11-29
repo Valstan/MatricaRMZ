@@ -85,3 +85,20 @@ jobs:
       # замечания — код 2, а значение токена пула в вывод не попадает.
       - name: MiniMax worker rollout script smoke test
         run: bash scripts/prod-ops/deploy-minimax-worker.test.sh
+
+  # Скелет веерного аудита: отчёт о покрытии — единственный способ отличить «проверили и
+  # чисто» от «не заглядывали», а он печатается из артефактов прогона. Смоук держит главное:
+  # покрытие падает, когда измерение не покрыто и причина не названа, и счёт находок не теряет.
+  audit-tooling:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Audit fan-out skeleton self-test
+        run: node scripts/audit/security-audit-fanout.mjs selftest

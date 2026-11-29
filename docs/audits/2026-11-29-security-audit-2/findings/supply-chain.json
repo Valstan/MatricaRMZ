@@ -1,0 +1,191 @@
+{
+  "dimension": "supply-chain",
+  "reviewed_paths": [
+    ".github/workflows",
+    ".github/workflows/release-electron-windows.yml",
+    ".github/workflows/stub-updater-build.yml",
+    ".github/workflows/backend-dist.yml",
+    ".github/workflows/watchdog-build.yml",
+    ".github/workflows/android-apk-build.yml",
+    ".github/workflows/android-signing-check.yml",
+    ".github/workflows/claude-code-review.yml",
+    ".github/workflows/secret-scan.yml",
+    ".github/workflows/sast-semgrep.yml",
+    ".github/workflows/test.yml",
+    ".github/workflows/lint.yml",
+    ".github/workflows/typecheck.yml",
+    ".github/workflows/migrations-check.yml",
+    ".github/workflows/check-sync-contract.yml",
+    "scripts/signing",
+    "scripts/signing/README.md",
+    "scripts/signing/ci-sign-artifacts.ps1",
+    "scripts/signing/sign-matrica.ps1",
+    "stub-updater",
+    "stub-updater/main.go",
+    "backend-api/src/services/updateDispatcherService.ts",
+    "backend-api/src/routes/updates.ts",
+    "backend-api/src/services/updateTorrentService.ts",
+    "scripts/ci/stage-local-minimax-runtime.mjs",
+    "package.json",
+    "electron-app/package.json",
+    "pnpm-lock.yaml",
+    "electron-app/src/main/services/updateService.ts",
+    "electron-app/src/main/services/emergencyUpdate.ts",
+    "electron-app/src/main/services/yandexResourceMeta.ts",
+    "electron-app/src/main/services/localMiniMax/config.ts",
+    "scripts/prod-ops/fetch-client-artifacts.sh",
+    "scripts/prod-ops/deploy-backend.sh",
+    "scripts/write-release-info.mjs",
+    "scripts/upload-yandex-disk.mjs",
+    "scripts/check-pnpm-overrides.mjs",
+    ".gitignore"
+  ],
+  "not_reviewed": [
+    {
+      "path": "scripts/signing/sign-matrica.tests.ps1",
+      "reason": "тест-фикстура локального скрипта подписи, к release-конвейеру отношения не имеет; логика подписи проверена по ci-sign-artifacts.ps1 и README"
+    },
+    {
+      "path": "scripts/signing/matrixarmz-rootca.cer",
+      "reason": "публичная часть корня (не секрет); проверялась только её роль в контуре доверия по README/ADR-0003, содержимое сертификата не разбиралось"
+    },
+    {
+      "path": "stub-updater/go.mod",
+      "reason": "список Go-зависимостей модуля из 2 файлов без внешних импортов (go build/vet в CI проходят); транзитивные зависимости Go здесь не используются"
+    },
+    {
+      "path": "pnpm-lock.yaml (полное построчное чтение)",
+      "reason": "файл ~11k строк; проверен по фокусу измерения: секция overrides, резолюции всех 11 перекрытых пакетов, отсутствие git/tarball/http-зависимостей, наличие integrity-хэшей. Сплошное вычитывание всего графа зависимостей не проводилось"
+    },
+    {
+      "path": "electron-app/src/main/services/updateService.ts (полный файл ~3750 строк)",
+      "reason": "файл прочитан выборочно по символам (sha256/expectedSha/signature/verify/queuePendingUpdate/ensureInstallerReadyForInstall/github/yandex/torrent-ветки); не вычитывались участки UI-прогресса и сетевые хелперы без отношения к целостности"
+    },
+    {
+      "path": "deploy/ и scripts/prod-ops/ (кроме двух файлов выше)",
+      "reason": "вне плана измерения; выборочно открыты только fetch-client-artifacts.sh и deploy-backend.sh, потому что это приёмники артефактов CI"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-F01",
+      "title": "Клиент не проверяет криптографическую подпись установщика: «проверка подписи» = магия MZ-заголовка",
+      "file": "electron-app/src/main/services/updateService.ts",
+      "line": 482,
+      "severity": "high",
+      "exploit_class": "supply-chain",
+      "exploit_path": "Компрометация источника обновления (сервер обновлений, MITM/подмена TLS, публичная папка Яндекс.Диска) → подмена файла, который клиент берёт с /updates/file/:name или с торрент-канала → updateService.validateInstallerBeforeLaunch (стр. 616) вызывает validateInstallerBinarySignature, который проверяет только два байта 'MZ' → sha256 сверяется лишь если expectedSha непуст, а он приходит с того же сервера → установщик запускается на каждой машине парка = выполнение произвольного кода на всём парке. При этом CI подписывает артефакты ключом Матрицы (ADR-0003), но подпись на клиенте не проверяется НИГДЕ (в electron-app/src нет ни Get-AuthenticodeSignature, ни сверки отпечатка корня).",
+      "evidence": "async function validateInstallerBinarySignature(installerPath: string) { const prefix = await readFilePrefix(installerPath, 2); const looksLikeExe = prefix.length >= 2 && prefix[0] === 0x4d && prefix[1] === 0x5a; // \"MZ\" if (!looksLikeExe) { return { ok: false, error: 'installer binary signature mismatch (expected MZ header)' }; } return { ok: true }; } — и validateInstallerIntegrity (стр. 588-605): if (expectedSha) { actual != expectedSha → mismatch }, expectedSha берётся из fetchLatestUpdateMetaFromServer() (тот же HTTPS-канал).",
+      "recommendation": "В клиенте проверять Authenticode-подпись установщика по закреплённому в билде корню Матрицы (scripts/signing/matrixarmz-rootca.cer / отпечаток сертификата в resources) — по образцу Get-EmbeddedSigner из scripts/signing/ci-sign-artifacts.ps1; дополнительно подписывать метаданные обновления офлайн-ключом (minisign), чтобы клиент имел независимый от сервера якорь.",
+      "baseline": "security-hardening-2026-06 §Фаза 2: «Updater: подпись метаданных офлайн-ключом (minisign) + Authenticode … (остаётся)» — находка не переоткрыта, а подтверждена на текущем коде"
+    },
+    {
+      "id": "F-F02",
+      "title": "Аварийный путь обновления сверяет только размер файла: sha256 сервер отдаёт, клиент его не читает",
+      "file": "electron-app/src/main/services/emergencyUpdate.ts",
+      "line": 88,
+      "severity": "high",
+      "exploit_class": "supply-chain",
+      "exploit_path": "Клиент со сломанной локальной БД → tryEmergencyUpdate → GET /updates/latest-meta → downloadInstaller → сверка ТОЛЬКО размера → launchInstaller (spawn, detached) → неподписанный файл без хэша исполняется. Дополнительно: запрос идёт без параметра current, поэтому сервер отдаёт ЗАГЛУШКУ (backend-api/src/routes/updates.ts:66-70 → getStubMeta), а заглушка не подписана (см. F-F06) — самый слабый по проверке путь обновления запускает самый слабый по подписи артефакт.",
+      "evidence": "type LatestMeta = { version: string; fileName: string; size: number; }; (стр. 22-26 — поля sha256 нет) … if (buf.byteLength !== meta.size) { return { ok: false, reason: `installer size mismatch: got=${buf.byteLength} want=${meta.size}` }; } (стр. 90-92), при этом сервер sha256 отдаёт: routes/updates.ts:81 `return res.json({ ok: true, ...meta });`, meta.sha256 считается в updateTorrentService.ts:505.",
+      "recommendation": "Добавить sha256 в LatestMeta/fetchLatestMeta и сверять хэш перед запуском; при отсутствии хэша — отказ, а не запуск; требовать подпись установщика тем же корнем, что и в F-F01.",
+      "baseline": "security-hardening-2026-06 §Фаза 2: «pending-update.json/emergency/github-fallback не должны доверять size/локальному sha» — остаётся открытым, emergency-path подтверждён"
+    },
+    {
+      "id": "F-F03",
+      "title": "Общий пишущий токен KARMAN и ключ DeepSeek запекаются в инсталлятор, который раздаётся публично",
+      "file": "scripts/ci/stage-local-minimax-runtime.mjs",
+      "line": 146,
+      "severity": "high",
+      "exploit_class": "secret-leak",
+      "exploit_path": "Релизный workflow берёт KARMAN_CLIENT_TOKEN/DEEPSEEK_CLIENT_KEY из секретов репозитория (release-electron-windows.yml:78-83) → скрипт пишет их в electron-app/build/local-minimax/config.json → каталог уезжает в инсталлятор (electron-app/package.json:113-120, build/local-minimax/**/* → local-minimax/runtime) → инсталлятор публикуется в ПУБЛИЧНУЮ папку Яндекс.Диска (release-electron-windows.yml:138-143 + upload-yandex-disk.mjs: ensurePublished) и в actions-артефакт → любой, у кого есть инсталлятор (оператор парка), распаковывает config.json и получает общий пишущий токен комнаты matricarmz-clients и ключ DeepSeek → пишет в общую LLM-комнату (инъекция в чужие сессии локальных агентов парка) и тратит баланс владельца. Токен бессрочный: смена требует нового инсталлятора на весь парк (ADR-0006 фиксирует внешний отзыв токенов без механизма ротации на клиентах).",
+      "evidence": "const config = { karmanUrl: process.env.KARMAN_URL ?? '', karmanToken: process.env.KARMAN_CLIENT_TOKEN ?? '', project: CLIENT_PROJECT, deepseekApiKey: process.env.DEEPSEEK_CLIENT_KEY ?? '', … }; writeFileSync(join(BUNDLE, 'config.json'), JSON.stringify(config, null, 2), 'utf8'); (стр. 146-154). Клиент читает: electron-app/src/main/services/localMiniMax/config.ts:76 join(resourcesDir(),'local-minimax','runtime','config.json'), стр. 141/143 karmanToken/deepseekApiKey. Комментарий .gitignore:122-124 «Рантайм … + конфиг клиентской комнаты „Кармана“ (в нём токен) — готовит CI, в git ему не место НИКОГДА» — то есть токен защищён от git, но не от поставки.",
+      "recommendation": "Не вшивать общий токен в артефакт: выдавать per-device токен с коротким TTL через сервер (vault-клиент по ADR-0006, allowlist по имени машины) либо хранить только публичную часть и обменивать на сессионный ключ при первом обращении; ключ DeepSeek вынести на серверную сторону.",
+      "baseline": null
+    },
+    {
+      "id": "F-F04",
+      "title": "Релизная сборка ставит пакет MiniMax Code из npm без lockfile, без integrity и без --ignore-scripts",
+      "file": "scripts/ci/stage-local-minimax-runtime.mjs",
+      "line": 99,
+      "severity": "medium",
+      "exploit_class": "supply-chain",
+      "exploit_path": "На релизном раннере (где доступны secrets.CSC_LINK, secrets.YANDEX_DISK_TOKEN, secrets.KARMAN_CLIENT_TOKEN, secrets.DEEPSEEK_CLIENT_KEY) выполняется npm install @minimax-ai/code@0.7.4 → транзитивные зависимости тянутся из реестра без lockfile (плавающие версии) и без --ignore-scripts (install-скрипты зависимостей исполняются) → скомпрометированная транзитивная зависимость попадает в бандл, который едет на машины парка и работает там как локальный агент (57 МБ, из них вырезаны только драйверы computer-use), а её install-скрипт получает доступ к секретам релизного раннера.",
+      "evidence": "const npmArgs = ['install','--prefix',stage,'--no-audit','--no-fund','--loglevel=error','--save-exact',`@minimax-ai/code@${MCODE_VERSION}`]; … execFileSync(process.execPath, [npmCli, ...npmArgs], { stdio: 'inherit' }); — нет package-lock.json, нет --ignore-scripts, --no-audit отключает проверку advisory; fallback: execFileSync('npm', npmArgs, { stdio:'inherit', shell:true }) (стр. 112).",
+      "recommendation": "Закоммитить package-lock.json для рантайма и ставить `npm ci --ignore-scripts`; включить --audit (или отдельный gate по advisory); проверять integrity-хэши.",
+      "baseline": null
+    },
+    {
+      "id": "F-F05",
+      "title": "GitHub Actions закреплены мутабельными тегами, а релизный workflow держит contents:write и все секреты релиза",
+      "file": ".github/workflows/release-electron-windows.yml",
+      "line": 17,
+      "severity": "medium",
+      "exploit_class": "supply-chain",
+      "exploit_path": "Компрометация upstream-тега actions/* (checkout@v5, setup-node@v5, setup-go@v5, pnpm/action-setup@v6, upload-artifact@v4) или перехват тега → код исполняется в релизном джобе, где доступны CSC_LINK (ключ подписи), YANDEX_DISK_TOKEN (публичная папка с дистрибутивом), KARMAN_CLIENT_TOKEN/DEEPSEEK_CLIENT_KEY и GITHUB_TOKEN с contents:write → злоумышленник подписывает и публикует свой инсталлятор, который клиент установит без проверки подписи (F-F01). Тот же класс риска в 13 других workflow, включая sast-semgrep и android-apk-build (contents:write на pull_request).",
+      "evidence": "permissions:\n  contents: write (стр. 9-10) … uses: actions/checkout@v5 (17), pnpm/action-setup@v6 (20), actions/setup-node@v5 (25), actions/setup-go@v5 (30), actions/upload-artifact@v4 (132) — ни одного закрепления по SHA коммита.",
+      "recommendation": "Закрепить все actions по SHA коммита (с обновлением через dependabot), убрать workflow-level permissions:contents:write в пользу job-level permissions, вынести публикацию в отдельный job с минимальными правами.",
+      "baseline": null
+    },
+    {
+      "id": "F-F06",
+      "title": "Заглушка-обновлятель (stub-updater) собирается и раздаётся без подписи — в отличие от остальных артефактов релиза",
+      "file": ".github/workflows/stub-updater-build.yml",
+      "line": 34,
+      "severity": "medium",
+      "exploit_class": "supply-chain",
+      "exploit_path": "Клиенты до 3.1.0 получают заглушку по публичному каналу (/updates/latest-meta без current → getStubMeta в backend-api/src/services/updateDispatcherService.ts:134-157; /updates/file/:name) и запускают её — неподписанный .exe исполняется на парке вне доверенной зоны ADR-0003 (README scripts/signing: неподписанные .exe/.ps1 Касперский на парке удаляет, M94) и вне подписи, которую клиент всё равно не проверяет. Шага подписи в workflow нет, а в scripts/signing/ci-sign-artifacts.ps1 нет режима для заглушки (ValidateSet Electron/Watchdog/Scripts/Runtime/Verify) — подписать её штатным конвейером нечем.",
+      "evidence": "- name: Build (windows/amd64)\n  run: cd stub-updater && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags \"-s -w\" -o \"MatricaRMZ-Setup-2026.1231.2359.exe\" . (стр. 34-39) — после сборки только 'Report size' и 'Upload artifact'; подпись отсутствует, тогда как в release-electron-windows.yml есть шаги 'Sign watchdog binary' и 'Sign local MiniMax runtime'.",
+      "recommendation": "Добавить в stub-updater-build.yml шаг подписи ключом Матрицы (signtool, windows-раннер) и включить заглушку в -Mode Verify релизной проверки; в клиенте/заглушке сверять подпись скачанного .exe.",
+      "baseline": null
+    },
+    {
+      "id": "F-F07",
+      "title": "Артефакт бэкенда, выкатываемый на прод, не подписан и не сверяется по хэшу на стороне прода",
+      "file": "scripts/prod-ops/deploy-backend.sh",
+      "line": 159,
+      "severity": "medium",
+      "exploit_class": "supply-chain",
+      "exploit_path": "Компрометация CI (раннер, тег action, токен GH) либо подмена артефакта в хранилище Actions → бэкенд-артефакт backend-dist.tar.gz с чужим кодом скачивается прод-скриптом через gh run download и распаковывается поверх боевого клона → systemctl restart → исполнение чужого кода на сервере с доступом к БД и к рантайм-секретам. Проверки подписи/хэша артефакта нет: сверяется только наличие ожидаемых путей внутри архива, а расхождение «собранное и исходники — с разных коммитов» лишь логируется и выкат не прерывает.",
+      "evidence": "backend-dist.yml:63-79 — tar -czf backend-dist.tar.gz … ; uses: actions/upload-artifact@v4 (без подписи и без манифеста хэшей); deploy-backend.sh:159 gh run download \"$RUN_ID\" --name \"$ARTIFACT\" --dir \"$STAGE\"; далее for p in backend-api/dist/index.js shared/dist ledger/dist web-admin/dist/index.html; [[ -e \"$STAGE/$p\" ]] || … exit 1 — сверка только наличия путей. Стр. 151-154: «ВНИМАНИЕ: собранное и исходники — с разных коммитов» — предупреждение без отмены выката.",
+      "recommendation": "Публиковать рядом с артефактом манифест sha256 (или подпись) и проверять его на проде до распаковки; принимать только RUN_ID коммита main и сверять SHA коммита с коммитом артефакта; заверять артефакт тем же ключом подписи, что и клиентские релизы.",
+      "baseline": null
+    },
+    {
+      "id": "F-F08",
+      "title": "Yandex-канал: целостность установщика сверяется digest'ом из того же публичного источника, что и сам файл",
+      "file": "electron-app/src/main/services/yandexResourceMeta.ts",
+      "line": 43,
+      "severity": "medium",
+      "exploit_class": "supply-chain",
+      "exploit_path": "Компрометация YANDEX_DISK_TOKEN/аккаунта Яндекс.Диска (или публичной папки) → атакующий кладёт в публичный ресурс свой MatricaRMZ-Setup-*.exe → клиент выбирает файл по имени/версии (pickNewestInstaller, updateService.ts:3405) и берёт его sha256 из ТОГО ЖЕ публичного API Яндекс.Диска → сверка проходит → инсталлятор ставится на парк. Канал не зависит от сервера, но и не имеет независимого якоря.",
+      "evidence": "export function extractYandexResourceMeta(json: unknown): YandexResourceMeta { … return { size: asNumber(obj.size), sha256: asHexString(obj.sha256), md5: asHexString(obj.md5) }; } (стр. 43-53) — данные того же публичного API, что отдаёт файл; updateService.ts:2465-2467 «// Yandex artifact's own sha (independent build), not server's. expectedSha: y.expectedSha ?? null»; updateService.ts:3499 expectedSha: exe.sha256 ?? null.",
+      "recommendation": "Брать sha256 установщика из канала, независимого от Яндекса (подписанный манифест релиза на GitHub или серверные метаданные), либо сверять с серверным sha256; текущую сверку считать самопроверкой, а не защитой.",
+      "baseline": null
+    },
+    {
+      "id": "F-F09",
+      "title": "Проверка подписи релизных артефактов в CI fail-open при отсутствии CSC_LINK",
+      "file": "scripts/signing/ci-sign-artifacts.ps1",
+      "line": 368,
+      "severity": "low",
+      "exploit_class": "supply-chain",
+      "exploit_path": "Секрет CSC_LINK не задан/истёк/случайно очищен → в релизном workflow шаг 'Verify code signing of release artifacts' печатает предупреждение «подпись не проверялась как обязательная» и НЕ роняет сборку → в релиз уходит неподписанный (или подписанный чужим ключом) артефакт, CI зелёный; при этом клиент подпись и не проверяет (F-F01), то есть единственный барьер (проверка в CI) оказывается необязательным ровно тогда, когда он нужен.",
+      "evidence": "$expectSigned = $RequireSigned -or [bool]$env:CSC_LINK (стр. 368); if ($expectSigned -and @($unsigned).Count -gt 0) { throw … } (стр. 409) — при пустом CSC_LINK $expectSigned=false. В релизном workflow вызов без -RequireSigned: release-electron-windows.yml:128 run: pwsh -File scripts/signing/ci-sign-artifacts.ps1 -Mode Verify -ReleaseDir electron-app/release.",
+      "recommendation": "В релизном workflow передавать -RequireSigned (или отдельным предварительным шагом требовать наличие CSC_LINK) — правило «парк не должен остаться без релизов» не должно означать «релиз без подписи, и CI этого не заметит»; как компромисс — отдельный workflow для подписи, чтобы непроверенная подпись была видна в статусе релиза.",
+      "baseline": "security-hardening-2026-06 §Фаза 2 (подпись Authenticode/метаданных — «остаётся»)"
+    },
+    {
+      "id": "F-F10",
+      "title": "pip install semgrep без пина версии в CI на pull_request",
+      "file": ".github/workflows/sast-semgrep.yml",
+      "line": 36,
+      "severity": "low",
+      "exploit_class": "supply-chain",
+      "exploit_path": "Компрометация пакета semgrep в PyPI → код установки/исполнения пакета выполняется в CI на каждом pull_request (включая форковые PR, где secrets не выдаются, но раннер и GITHUB_TOKEN доступны), а набор правил p/security-audit, p/secrets и др. докачивается с сети в рантайме → исполнение произвольного кода в контуре CI.",
+      "evidence": "- name: Install semgrep\n  run: pip install semgrep — без пина версии, без --require-hashes и без фиксации источника.",
+      "recommendation": "Закрепить версию (semgrep==X.Y.Z) либо использовать готовый контейнер с фиксированным digest; набор правил p/... тоже закрепить (--config <pinned ref>).",
+      "baseline": null
+    }
+  ]
+}

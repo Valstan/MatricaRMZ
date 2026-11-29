@@ -1,0 +1,195 @@
+{
+  "dimension": "unauth-external",
+  "reviewed_paths": [
+    "backend-api/src/index.ts",
+    "backend-api/src/app.ts",
+    "backend-api/src/routes/health.ts",
+    "backend-api/src/routes/updates.ts",
+    "backend-api/src/routes/dispatcher.ts",
+    "backend-api/src/routes/aiChat.ts",
+    "backend-api/src/routes/aiAgent.ts",
+    "backend-api/src/routes/exchangeBot.ts",
+    "backend-api/src/routes/files.ts",
+    "backend-api/src/routes/search.ts",
+    "backend-api/src/routes/auth.ts",
+    "backend-api/src/services/updateDispatcherService.ts",
+    "deploy/nginx/matricarmz-backend.conf",
+    "backend-api/src/auth/middleware.ts",
+    "backend-api/src/auth/permissions.ts",
+    "backend-api/src/middleware/errorHandler.ts",
+    "backend-api/src/services/updateTorrentService.ts",
+    "backend-api/src/routes/clientSettings.ts",
+    "backend-api/src/services/clientSettingsService.ts",
+    "backend-api/src/services/forcedUpdateService.ts",
+    "backend-api/src/services/employeeAuthService.ts",
+    "backend-api/src/routes/printForms.ts",
+    "backend-api/src/services/printFormsService.ts",
+    "backend-api/src/routes/presence.ts",
+    "backend-api/src/routes/notes.ts",
+    "backend-api/src/routes/logs.ts",
+    "backend-api/src/routes/changes.ts",
+    "backend-api/src/routes/adminUsers.ts",
+    "backend-api/src/routes/children.ts",
+    "backend-api/src/routes/productionProgram.ts",
+    "backend-api/src/routes/organization.ts",
+    "backend-api/src/routes/engineReclamations.ts",
+    "backend-api/src/routes/productionProgramSignatureTemplates.ts",
+    "deploy/systemd/matricarmz-backend-primary.service"
+  ],
+  "not_reviewed": [
+    {
+      "path": "/etc/matricarmz/matricarmz.env (прод-конфиг)",
+      "reason": "Прод не трогать, ssh не разрешён (00-brief). Не смог подтвердить фактические значения MATRICA_CORS_ORIGINS, MATRICA_UPDATES_DIR, MATRICA_TORRENT_APPARATUS_ENABLED на проде — от этого зависят находки F-A01, F-A09 и вопрос CORS."
+    },
+    {
+      "path": "Публичная достижимость порта 80 по IP VPS (nginx :80 открытым текстом)",
+      "reason": "Нет доступа к сети прод/хоста; проверка только по конфигу (F-A08) — фактическая достижимость IP:80 снаружи не подтверждена."
+    },
+    {
+      "path": "electron-app: приём URL обновления и проверка подписи инсталлятора",
+      "reason": "Вне плана измерения (модель (e) supply-chain); от проверки зависит «вес» F-A07."
+    },
+    {
+      "path": "web-admin/dist: рендеринг тела печатного документа (layoutJson/valuesJson)",
+      "reason": "Клиентский рендеринг вне моего измерения; влияет на оценку рискаstored-контента в F-A11 (не проверял, что тело экранируется)."
+    },
+    {
+      "path": "android-app, scripts/, остальные роутеры backend-api вне списка плана",
+      "reason": "Покрытие по плану: проверял перечень из промпта + роутеры, у которых в app.ts нет внешнего requireAuth (выявлено пересечением: единственный такой — clientSettings.ts)."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-A01",
+      "title": "Публичные /updates отдают абсолютный путь каталога обновлений на сервере",
+      "file": "backend-api/src/routes/updates.ts",
+      "line": 54,
+      "severity": "low",
+      "exploit_class": "info-disclosure",
+      "exploit_path": "Аноним → GET /updates/status (роут смонтирован без requireAuth, app.ts:181) → updates.ts:54-56 отдаёт status целиком → services/updateTorrentService.ts:527-546 в status лежит `updatesDir` (абсолютный путь с сервера) и `lastError` (может быть `seed_failed: <текст ошибки>` — updateTorrentService.ts:425). Тот же `status` уходит в ответе GET /updates/latest при отсутствии инсталлятора (updates.ts:33-38).",
+      "evidence": "updates.ts:54-56 `updatesRouter.get('/status', async (_req, res) => { return res.json({ ok: true, status: await getUpdateTorrentStatusResolved() }); });` — роут без auth. updateTorrentService.ts:529-534 `return { enabled: !!updatesDir, updatesDir, trackers: ..., lastScanAt, lastError, latest: ... }` — `updatesDir` = `process.env.MATRICA_UPDATES_DIR`.",
+      "recommendation": "Наружу отдавать только флаги (enabled/apparatusEnabled) и метаданные релиза; `updatesDir` и `lastError` — только в серверный лог.",
+      "baseline": null
+    },
+    {
+      "id": "F-A02",
+      "title": "Публичные эндпойнты возвращают сырой текст исключения (внутренние пути, имена модулей)",
+      "file": "backend-api/src/routes/updates.ts",
+      "line": 83,
+      "severity": "low",
+      "exploit_class": "info-disclosure",
+      "exploit_path": "Аноним → GET /updates/latest-meta (или POST /dispatcher/checkin, или GET /dispatcher/update-plan) → исключение → `res.status(500).json({ ok: false, error: String(e) })` → в теле ответа текст ошибки ФС/БД (абсолютные пути, имена таблиц/модулей). Тот же шаблон глобальным обработчиком: любой необработанный throws на любом роуте отдаёт `msg` клиенту.",
+      "evidence": "updates.ts:82-84 `} catch (e) { return res.status(500).json({ ok: false, error: String(e) }); }`; dispatcher.ts:41-43 и dispatcher.ts:64-66 — тот же код; middleware/errorHandler.ts:19 `return res.status(500).json({ ok: false, error: msg });`.",
+      "recommendation": "Наружу — обезличенный код ошибки («internal_error») плюс request-id; детали — в лог. Для публичных роутов — тем более.",
+      "baseline": null
+    },
+    {
+      "id": "F-A03",
+      "title": "Неаутентифицированный /client/settings позволяет подменять метаданные парка машин и плодить строки client_settings",
+      "file": "backend-api/src/routes/clientSettings.ts",
+      "line": 88,
+      "severity": "medium",
+      "exploit_class": "unauth",
+      "exploit_path": "Аноним → GET /client/settings?clientId=<victim>&version=0.0.1&hostname=PC-99 (роут без requireAuth: clientSettings.ts:14-16) → clientSettings.ts:88-97 → services/clientSettingsService.ts:161-189 `touchClientSettings` перезаписывает lastVersion/lastSeenAt/lastHostname/lastIp/lastPlatform чужой строки → services/forcedUpdateService.ts:76-110 (проход по client_settings) считает машину «отставшей и не перезапущенной» и выдаёт ей команду reinstall. Без знания clientId атакующий всё равно создаёт строку на любой clientId: clientSettingsService.ts:126-159 (`getOrCreateClientSettings` вставляет новую строку), schema допускает 2 символа (clientSettings.ts:18).",
+      "evidence": "clientSettings.ts:88-97 `await touchClientSettings(parsed.data.clientId, { version: ..., hostname: ..., platform: ..., arch: ..., ip: ... })` — без проверки токена; clientSettingsService.ts:172-188 `.set({ lastSeenAt: ts, lastVersion: args.version ?? null, lastIp: args.ip ?? null, lastHostname: args.hostname ?? null, ... })`; forcedUpdateService.ts:80-105 `evaluateForcedUpdate({ candidate: { clientId, lastVersion: row.lastVersion ?? null, lastSeenAt: row.lastSeenAt ?? null, ... } })` → `setClientSyncRequest(row.clientId, { type: 'reinstall', ... })`.",
+      "recommendation": "Гейтить heartbeat по подписи/токену клиента (как сторож), ограничить приём чужих clientId, не создавать строки по незнакомым id, отдельный rate-limit на /client/*.",
+      "baseline": null
+    },
+    {
+      "id": "F-A04",
+      "title": "Неаутентифицированные GET /client/settings и POST .../ack раскрывают и отменяют admin-команду клиенту",
+      "file": "backend-api/src/routes/clientSettings.ts",
+      "line": 84,
+      "severity": "medium",
+      "exploit_class": "unauth",
+      "exploit_path": "Аноним → GET /client/settings?clientId=X → в ответе `syncRequestId` и `syncRequestPayload` (clientSettings.ts:84 и 119) → POST /client/settings/sync-request/ack {clientId:X, requestId:<из ответа>, status:'error'} (clientSettings.ts:126-155) → services/clientSettingsService.ts:322-349 обнуляет syncRequestId/syncRequestType и переписывает payload → клиент больше не видит pending-команду: forced-update (forcedUpdateService.ts:105-110) или autoheal (diagnosticsAutohealService.ts:496) до машины не доходит — машина остаётся на старой версии, а админ видит «команду выполнено/отменено».",
+      "evidence": "clientSettings.ts:84 `syncRequestPayload: row.syncRequestPayload ?? null,` (и 119 в watchdog-ветке) — без auth; clientSettings.ts:126-136 `clientSettingsRouter.post('/settings/sync-request/ack', ...)` — без requireAuth; clientSettingsService.ts:337-346 `.set({ syncRequestId: null, syncRequestType: null, syncRequestAt: null, syncRequestPayload: JSON.stringify(payload), updatedAt: ts })`.",
+      "recommendation": "Не отдавать syncRequestPayload/syncRequestId наружу без токена клиента; ack принимать только с подписью/токеном того же clientId.",
+      "baseline": null
+    },
+    {
+      "id": "F-A05",
+      "title": "Неаутентифицированный POST /client/watchdog/report пишет произвольный текст в ленту «Критические события» владельца",
+      "file": "backend-api/src/routes/clientSettings.ts",
+      "line": 162,
+      "severity": "medium",
+      "exploit_class": "spoofing",
+      "exploit_path": "Аноним → POST /client/watchdog/report {clientId:'PC-1', kind:'failed', detail:'<свой текст>', logTail:'<до 16 КБ>' } (роут без requireAuth, clientSettings.ts:162-175) → ветка kind='failed' → ingestServerCriticalEvent → событие отображается в админской ленте «Критические события» как серверное, с чужим clientId и произвольным detail/logTail; fingerprint считается по clientId+eventCode+text, поэтому разные clientId дают разные события — рассылка не схлопывается.",
+      "evidence": "clientSettings.ts:162-175 `clientSettingsRouter.post('/watchdog/report', async (req, res) => {` + `detail: z.string().max(4000)... logTail: z.string().max(16_000)...` — без requireAuth; clientSettings.ts:179-189 `ingestServerCriticalEvent({ eventCode: 'client.watchdog.recovery_failed', ... humanMessage: `Watchdog не восстановил приложение на клиенте${verSuffix}.${detail ? ` ${detail}` : ''}`, ... })`.",
+      "recommendation": "Требовать токен/подпись сторожа (или машинный ключ), ограничить и санировать detail/logTail, привязать clientId к известной машине.",
+      "baseline": null
+    },
+    {
+      "id": "F-A06",
+      "title": "GET /health без токена отдаёт версию бэкенда, дату сборки и признак «ИИ включён»",
+      "file": "backend-api/src/routes/health.ts",
+      "line": 8,
+      "severity": "low",
+      "exploit_class": "info-disclosure",
+      "exploit_path": "Аноним → GET /health (app.ts:158, без гейта) → health.ts:9-16 отдаёт `version` (backendVersion из package.json), `buildDate`, `features.aiEnabled` → точная версия сервера и конфигурация ИИ для подбора известных уязвимостей/режима.",
+      "evidence": "health.ts:9-16 `res.json({ ok: true, version: backendVersion, buildDate: process.env.BUILD_DATE ?? null, features: { aiEnabled: isAiEnabled() } })`; version.ts:9 `export const backendVersion = String((require('../package.json') as PackageJson)?.version ?? '0.0.0');`",
+      "recommendation": "Отдавать только {ok:true}; версию/дату/флаги — за гейтом или в заголовке, скрытом от внешнего трафика.",
+      "baseline": null
+    },
+    {
+      "id": "F-A07",
+      "title": "URL обновления строится из Host-заголовка — ответ указывает на чужой хост",
+      "file": "backend-api/src/routes/updates.ts",
+      "line": 40,
+      "severity": "low",
+      "exploit_class": "spoofing",
+      "exploit_path": "Аноним (или MITM, подменивший Host) шлёт `Host: evil.example` → GET /updates/latest → updates.ts:40-51 возвращает `torrentUrl` на чужой хост; POST /dispatcher/checkin → dispatcher.ts:34,56 возвращает `url`/`blockmapUrl` на чужой хост. Клиент затем качает дистрибутив по выданному адресу; проверку подписи/целостности на стороне клиента я не проверял (вне измерения).",
+      "evidence": "updates.ts:40 `const base = `${req.protocol}://${req.get('host')}`;` и updates.ts:49 `torrentUrl: `${base}/updates/latest.torrent``; dispatcher.ts:34 и dispatcher.ts:56 — тот же `base` из `req.get('host')`.",
+      "recommendation": "Строить base из MATRICA_PUBLIC_BASE_URL (фиксированного значения), не из заголовка Host.",
+      "baseline": null
+    },
+    {
+      "id": "F-A08",
+      "title": "HTTPS-редирект nginx обходится одним заголовком X-Forwarded-Proto: https — API отдаётся открытым текстом на :80",
+      "file": "deploy/nginx/matricarmz-backend.conf",
+      "line": 50,
+      "severity": "low",
+      "exploit_class": "tls",
+      "exploit_path": "Любой клиент, говорящий по HTTP на порт 80, добавляет `X-Forwarded-Proto: https` → nginx.conf:50-53: `if ($http_x_forwarded_proto = https) { set $redirect_http 0; }` → редиректа нет → catch-all `location /` (строки 176-178) отдаёт API без TLS → POST /auth/login уходит паролем открытым текстом, ответы с accessToken/refreshToken — тоже. Оговорка: достижимость публичного IP VPS на :80 я не проверял (прод не трогал) — находка про конфиг, не про подтверждённый сетевой факт.",
+      "evidence": "nginx.conf:50-53 `set $redirect_http 0; if ($server_port = 80) { set $redirect_http 1; } if ($http_x_forwarded_proto = https) { set $redirect_http 0; } if ($redirect_http = 1) { return 302 https://...$request_uri; }`; nginx.conf:29-30 `listen 80 default_server; listen 443 ssl default_server;`; nginx.conf:176-178 `location / { proxy_pass http://matricarmz_backend; }`.",
+      "recommendation": "Доверять X-Forwarded-Proto только от адреса форвардера (map по $remote_addr) либо снять внешний listen 80; пароль и токены должны ходить только по TLS.",
+      "baseline": null
+    },
+    {
+      "id": "F-A09",
+      "title": "Торрент-трекер и DHT при включённом аппарате слушают 0.0.0.0 — публичный трекер без аутентификации",
+      "file": "backend-api/src/services/updateTorrentService.ts",
+      "line": 454,
+      "severity": "low",
+      "exploit_class": "unauth",
+      "exploit_path": "При MATRICA_TORRENT_APPARATUS_ENABLED=1 → startUpdateTorrentService → trackerServer.listen(port, { http: '0.0.0.0', udp: '0.0.0.0', udp6: '::' }) (строка 454) и WebTorrent({ dht: true, tracker: true }) (строки 305-306) → публичный BitTorrent-трекер без аутентификации + DHT на всех интерфейсах; публичный GET /updates/latest.torrent при этом отдаёт announce-URL трекера. Аппарат по умолчанию ВЫКЛЮЧЕН (строки 50-57) — находка условна, действует только при включении флага.",
+      "evidence": "updateTorrentService.ts:454 `trackerServer.listen(port, { http: '0.0.0.0', udp: '0.0.0.0', udp6: '::' }, ...)`; updateTorrentService.ts:305-306 `const opts: ... = { dht: true, tracker: true };`; updateTorrentService.ts:50-57 `isTorrentApparatusEnabled()` — по умолчанию false (решение владельца 2026-09-06).",
+      "recommendation": "Если флаг включают: бинд 127.0.0.1 + прокси наружу, либо запрет/пересмотр; держать флаг выключенным на проде и проверять это в дежурном чек-листе.",
+      "baseline": null
+    },
+    {
+      "id": "F-A10",
+      "title": "На неаутентифицированный /client/* нет отдельного rate-limit — только общий 600/мин",
+      "file": "backend-api/src/app.ts",
+      "line": 149,
+      "severity": "low",
+      "exploit_class": "rate-limit",
+      "exploit_path": "Аноним → 600 req/мин к /client/settings с новыми clientId → каждый вызов вставляет строку в client_settings (clientSettingsService.ts:126-159) → неограниченный рост таблицы и «парк» из фантомных машин, который обрабатывает проход forced-update (forcedUpdateService.ts:76); параллельно POST /client/watchdog/report пишет события в ленту критических событий. Жёсткие лимиты навешены только на credential-эндпойнты: authLimiter 30/15 мин и suggestLimiter 60/мин — app.ts:159-162.",
+      "evidence": "app.ts:95-100 `const globalLimiter = rateLimit({ windowMs: 60_000, limit: Number(process.env.MATRICA_RATE_LIMIT_GLOBAL ?? 600), ... })` и app.ts:149 `app.use(globalLimiter);`; app.ts:160-162 `app.use('/auth/login', authLimiter); app.use('/auth/register', authLimiter); app.use('/auth/login-suggest', suggestLimiter);` — для '/client' лимитера нет.",
+      "recommendation": "Навесить отдельный лимит на /client/* (например 10–30/мин на IP) и/или принимать heartbeat только от зарегистрированных clientId.",
+      "baseline": null
+    },
+    {
+      "id": "F-A11",
+      "title": "Документы печатных форм защищены только токеном: саморегистрация даёт возможность писать документы в чужой «входящие»",
+      "file": "backend-api/src/routes/printForms.ts",
+      "line": 132,
+      "severity": "medium",
+      "exploit_class": "rbac-bypass",
+      "exploit_path": "Аноним → POST /auth/register (публичный роут, auth.ts:176-263; роль `pending` → права {}, permissions.ts:24-26) → получить accessToken → POST /print-forms/documents {entityKey, title:'...', valuesJson:'...', recipientUsername:'<логин цели>'} → POST /print-forms/documents/:id/send {recipientUsername:'<логин цели>'} → services/printFormsService.ts:367-400 (`sendPrintDocument` НЕ проверяет владельца документа, только `row.status !== 'draft'`) → документ со статусом 'sent' попадает в «входящие» получателя (printFormsService.ts:283) с произвольными title/valuesJson/layoutJson. Роуты документов (printForms.ts:132-227) имеют только requireAuth (строка 35), без проверки права; для сравнения, соседний роут /notes/users для роли pending специально урезан (notes.ts:92, 135-137).",
+      "evidence": "printForms.ts:35 `printFormsRouter.use(requireAuth);` и printForms.ts:132-138 `printFormsRouter.get('/documents', async (req, res) => { ... const rows = await listPrintDocuments({ actorUsername: actor.username, actorId: actor.id, scope }); ...` — без requirePermission; printFormsService.ts:376-394 `const rows = await db.select({ id, status })... if (!row) ... if (row.status !== 'draft') ... await db.update(printDocuments).set({ status: 'sent', recipientId: input.recipientId ?? null, recipientUsername: recipient, ... })` — проверки владельца нет.",
+      "recommendation": "Навесить permission (print_forms.view/edit) на документы и проверку владельца в sendPrintDocument; для `pending`-роли ограничить приём документов так же, как в notes.ts.",
+      "baseline": "C1"
+    }
+  ]
+}

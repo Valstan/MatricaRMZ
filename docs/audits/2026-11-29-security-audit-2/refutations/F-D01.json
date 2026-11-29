@@ -1,0 +1,17 @@
+{
+  "finding_id": "F-D01",
+  "verdicts": [
+    {
+      "finding_id": "F-D01",
+      "refuted": false,
+      "why": "Механизм подтверждён целиком: сервер штампует свежий last_server_seq на входные строки ДО вызова applyPushBatch (backend-api/src/services/sync/syncWriteService.ts:470-480, вызов на :491), а сверка конфликта при обоих непустых seq сравнивает только номера и НЕ смотрит на updated_at (backend-api/src/services/sync/applyPushBatch.ts:581-590), после чего onConflictDoUpdate перезаписывает строку без setWhere (:859-867 entities, :1354-1368 operations). Предусловия конкурентности в API нет: /ledger/tx/submit принимает только {type,table,row,row_id} (backend-api/src/routes/ledger.ts:88-130), authz-гейт цел (backend-api/src/services/sync/ledgerTxService.ts:84, :110), но LWW-гейт недостижим. Оговорка по критичности (не опровержение): нужен аккаунт с правом писать в целевую таблицу, а актор фиксируется в журнале — это целостность/аудит, а не новый доступ.",
+      "citation": "backend-api/src/services/sync/syncWriteService.ts:478"
+    },
+    {
+      "finding_id": "F-D01",
+      "refuted": false,
+      "why": "The conflict check is indeed unreachable on the only live write path: /sync/push is 410, so all client writes go through /ledger/tx/submit -> applyLedgerTxs -> writeSyncChanges, which OVERWRITES the client-supplied last_server_seq with the freshly issued journal seq before calling applyPushBatch. In filterStaleBySeqOrUpdatedAt the seq branch (both seqs non-null) returns 'incomingSeq >= currentSeq' and never reaches the updated_at comparisons below it, so a stale row with older updated_at passes; the operations upsert then overwrites the newer server row via onConflictDoUpdate without setWhere. Authz gates are intact, but an authenticated client with write rights to the target table (own work order / engine card) can still roll back a newer operator edit, and the journal shows it as a legitimate session-actor write.",
+      "citation": "backend-api/src/services/sync/syncWriteService.ts:478; backend-api/src/services/sync/applyPushBatch.ts:583-590,600-609,1354-1368; backend-api/src/routes/sync.ts:5-7"
+    }
+  ]
+}

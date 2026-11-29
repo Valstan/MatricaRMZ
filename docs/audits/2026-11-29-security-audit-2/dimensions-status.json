@@ -1,0 +1,495 @@
+{
+  "dimensions": [
+    {
+      "dimension": "authz-doors",
+      "reviewed_paths": [
+        "shared/src/domain/ledgerAuthz.ts",
+        "backend-api/src/services/sync/ledgerAuthzGuard.ts",
+        "backend-api/src/services/sync/syncWriteService.ts",
+        "backend-api/src/services/employeeAuthService.ts",
+        "backend-api/src/routes/adminUsers.ts",
+        "backend-api/src/routes/adminMasterdata.ts",
+        "backend-api/src/routes/adminClients.ts",
+        "backend-api/src/routes/sync.ts",
+        "backend-api/src/routes/maintenance.ts",
+        "backend-api/src/services/sync/ledgerTxService.ts",
+        "backend-api/src/auth/permissions.ts",
+        "backend-api/src/auth/middleware.ts",
+        "backend-api/src/routes/children.ts",
+        "backend-api/src/routes/auth.ts",
+        "backend-api/src/routes/ledger.ts",
+        "backend-api/src/app.ts",
+        "backend-api/src/services/sync/pullReadFilter.ts",
+        "backend-api/src/services/sync/applyPushBatch.ts",
+        "backend-api/src/services/adminMasterdataService.ts",
+        "backend-api/src/services/employeeDedupeService.ts",
+        "backend-api/drizzle/0086_users_strict.sql",
+        "backend-api/drizzle/0103_users_auth_cutover.sql",
+        "shared/src/domain/permissions.ts",
+        "shared/src/sync/dto.ts"
+      ],
+      "not_reviewed": [
+        {
+          "path": "backend-api/src/routes/ledger.ts",
+          "reason": "прочитан только обработчик POST /ledger/tx/submit (строки 88-135) и его вызов applyLedgerTxs; поверхности pull (/state/changes, /state/query) не разбирал — они в измерениях insider-read и rogue-client"
+        },
+        {
+          "path": "backend-api/src/services/sync/applyPushBatch.ts",
+          "reason": "прочитан только блок AttributeDefs (строки 879-960) для проверки перезаписи существующего def-а; построчные проверки chat/notes/card_drafts (sync_policy_denied) и остальные обработчики не разбирал — измерение rogue-client"
+        },
+        {
+          "path": "backend-api/src/services/emptyCardsService.ts",
+          "reason": "прочитан только вызов из routes/maintenance.ts:18-28; сам deleteEmptyCards/softDeleteOperation не разбирал — дверь masterdata.edit удаляет карточки видов с чужими правами, но это не подтверждено, поэтому в findings не вынес"
+        },
+        {
+          "path": "backend-api/src/services/employeeMergeService.ts",
+          "reason": "дверь POST /admin/masterdata/employees/merge (adminMasterdata.ts:424-455) закрыта requireAdmin; внутренний mergeEmployeesByFullName не читал"
+        },
+        {
+          "path": "backend-api/src/scripts/**",
+          "reason": "94 файла скриптов-импортёров; вне плана измерения, в docs/WRITE_DOORS.md:12 помечены как неразобранные"
+        },
+        {
+          "path": "electron-app/**",
+          "reason": "клиентская сторона вне измерения authz-doors (измерение rogue-client)"
+        },
+        {
+          "path": "прод/живая БД",
+          "reason": "ssh запрещён, доступа к прод-базе нет; поэтому не проверено, лежат ли в EAV живые хэши паролей и есть ли легаси-аккаунты роли 'user' — оба факта вынесены в текст находок как неопределённости"
+        }
+      ],
+      "findings": 5
+    },
+    {
+      "dimension": "data-at-rest",
+      "reviewed_paths": [
+        "electron-app/src/main/services/localMiniMax/config.ts",
+        "electron-app/src/main/services/localMiniMax/agentProfile.ts",
+        "electron-app/src/main/services/localMiniMax/agentRunner.ts",
+        "electron-app/src/main/services/localMiniMax/actionBridge.ts",
+        "electron-app/src/main/services/localMiniMax/localMiniMaxEngine.ts",
+        "electron-app/src/main/services/localMiniMax/karmanPool.ts",
+        "electron-app/src/main/services/localMiniMax/deepseekClient.ts",
+        "electron-app/src/main/services/localMiniMax/agentTools/audit.ts",
+        "electron-app/src/main/services/aiChatService.ts",
+        "electron-app/src/main/services/fileSearchService.ts",
+        "electron-app/src/main/services/fileContentReader.ts",
+        "electron-app/src/main/services/fileService.ts",
+        "electron-app/src/main/services/mailService.ts",
+        "electron-app/src/main/services/authService.ts",
+        "electron-app/src/main/services/dbKeyService.ts",
+        "electron-app/src/main/services/e2eKeyService.ts",
+        "electron-app/src/main/services/backupService.ts",
+        "electron-app/src/main/services/sessionSidecarStore.ts",
+        "electron-app/src/main/ipc/register/mail.ts",
+        "electron-app/src/main/ipc/register/files.ts",
+        "electron-app/src/main/database/db.ts",
+        "electron-app/src/main/utils/logger.ts",
+        "electron-app/package.json",
+        "backend-api/src/routes/files.ts",
+        "backend-api/src/routes/backups.ts",
+        "backend-api/src/routes/updates.ts",
+        "backend-api/src/services/fileNameService.ts",
+        "backend-api/src/services/fileCachePlan.ts",
+        "backend-api/src/services/yandexDisk.ts",
+        "backend-api/src/database/db.ts",
+        "backend-api/src/scripts/nightlyBackup.ts",
+        "backend-api/src/utils/logger.ts",
+        "backend-api/.env.example",
+        "backend-api/.env.dev",
+        "deploy/systemd/matricarmz-backend-primary.service",
+        "deploy/systemd/matricarmz-backend-secondary.service",
+        "deploy/ (grep по token/password/secret)",
+        "android-app/capacitor.config.ts",
+        "android-app/vite.config.ts",
+        "android-app/android/app/src/main/AndroidManifest.xml",
+        "android-app/android/app/src/main/java/ru/matricarmz/tablet/ApkUpdaterPlugin.java",
+        "android-app/src/shims/electron.ts",
+        "android-app/src/shims/platform.ts",
+        "android-app/src/shims/netFetch.ts",
+        "android-app/src/shims/sessionSidecarStore.ts",
+        "android-app/src/shims/fsStore.ts",
+        "android-app/src/platform/replica.ts",
+        "android-app/src/platform/capacitorSqlite.ts",
+        "android-app/src/core/selfUpdate.ts",
+        "android-app/src/core/clientId.ts",
+        "scripts/ci/stage-local-minimax-runtime.mjs",
+        ".github/workflows/release-electron-windows.yml",
+        "docs/gotchas/M87.md",
+        "docs/plans/security-hardening-2026-06.md",
+        "docs/audits/2026-11-29-security-audit-2/00-brief.md",
+        "docs/audits/2026-11-29-security-audit-2/prompts/data-at-rest.md",
+        "scripts/audit/README.md"
+      ],
+      "not_reviewed": [
+        {
+          "path": "android-app/dist/**",
+          "reason": "собранный vite-бандл (генерируемый артефакт): исходники android-app/src прочитаны, в бандле секретов by construction нет, побайтово не проверял"
+        },
+        {
+          "path": "backend-api/src/routes/files.ts (блоки валидации zod-схем и декораторы ~60-140 строк)",
+          "reason": "для измерения data-at-rest нерелевантно: читал участки загрузки/выдачи/кэша/удаления/имени файла (22-100, 151-215, 220-340, 371-560, 600-660); построчно схемы не разбирал"
+        },
+        {
+          "path": "прод-хост (ssh, /etc/matricarmz/matricarmz.env, /tmp бокса, каталог Яндекс.Диска)",
+          "reason": "прод-разведка владельцем не разрешена (00-brief.md:20) — все выводы о проде сделаны по коду и конфигам репозитория"
+        },
+        {
+          "path": "electron-app/src/main/services/localMiniMax/{dbBridge,agentRunner,localMiniMaxEngine,config,agentProfile,karmanPool}.test.ts",
+          "reason": "тестовые файлы: проверял контракты, а не секреты в проде; находок по ним нет"
+        }
+      ],
+      "findings": 7
+    },
+    {
+      "dimension": "infra",
+      "reviewed_paths": [
+        "deploy/nginx/matricarmz-backend.conf",
+        "deploy/nginx/install.sh",
+        "deploy/nginx/README.md",
+        "deploy/systemd/install.sh",
+        "deploy/systemd/install-backend.sh",
+        "deploy/systemd/cleanup-updates.sh",
+        "deploy/systemd/matricarmz-backend-primary.service",
+        "deploy/systemd/matricarmz-backend-secondary.service",
+        "deploy/systemd/matricarmz-minimax-worker.service",
+        "deploy/systemd/matricarmz-cleanup-updates.service",
+        "deploy/systemd/matricarmz-minimax-dns-pin.service",
+        "deploy/systemd/matricarmz-minimax-dns-pin.timer",
+        "deploy/systemd/README.md",
+        "deploy/certs/README.md",
+        "deploy/certs/max-ca.pem",
+        "scripts/prod-ops/deploy-backend.sh",
+        "scripts/prod-ops/install-prod-ops.sh",
+        "scripts/prod-ops/deploy-minimax-worker.sh",
+        "scripts/prod-ops/backup-encrypted.sh",
+        "scripts/prod-ops/minimax-dns-pin.py",
+        "scripts/prod-ops/README.md",
+        "scripts/client-ops/lan-share-firewall.ps1",
+        "backend-api/src/index.ts",
+        "backend-api/src/app.ts",
+        "backend-api/src/minimaxWorker/config.ts",
+        "backend-api/src/minimaxWorker/server.ts",
+        "backend-api/src/services/ai/llmProvider.ts",
+        "backend-api/src/services/updateTorrentService.ts",
+        "backend-api/env.example.txt",
+        "electron-app/src/main/index.ts",
+        "electron-app/src/main/services/lanUpdateService.ts",
+        ".gitignore"
+      ],
+      "not_reviewed": [
+        {
+          "path": "prod: живое состояние бокса (ssh-доступ к сервису)",
+          "reason": "Прод-разведка владельцем не разрешена (бриф 00-brief.md:20 — измерение f работает по конфигам репозитория, без ssh). Не проверял: фактические слушающие сокеты (ss -tlnp), реальные значения User= в установленных юнитах, права/владелец /etc/matricarmz/matricarmz.env и /etc/matricarmz/backup.passphrase на месте, sudoers-правила для `sudo -n systemctl`, фактическое содержимое /etc/nginx/conf.d/matricarmz-backend.conf (`nginx -T`) и отличие от репозиторного шаблона, реальные значения MATRICA_CORS_ORIGINS и MATRICA_MINIMAX_WORKER_TOKEN в продовом env. Соответственно, выводы F-G02/F-G04/F-G05 — остаточные (fail-open дефолты в коде), а не подтверждённые на проде."
+        },
+        {
+          "path": "UFW / iptables / sshd_config.d / fail2ban jail (правила сетевого периметра)",
+          "reason": "В репозитории этих файлов нет сознательно — docs/SECURITY.md:63-65 прямо фиксирует, что правила UFW, drop-in sshd и jail fail2ban «на сервере, в репо их не дублируем». Проверять негде, кроме прода, а прод-разведка не разрешена. Соответственно, утверждение June-аудита «UFW default DROP» (docs/plans/security-hardening-2026-06.md:14) я переоткрывать не стал — принял как базу и не проверял."
+        },
+        {
+          "path": "electron-app/src/main/index.ts — построчное чтение всех 890 строк",
+          "reason": "Файл прочитан выборочно, по инфраструктурным поверхностям (дефолтный API-адрес, сетевой bootstrap, навигационные гарды, поиск слушателей/локальных серверов через grep). Слушающих сокетов и иных биндов в самом файле не найдено; построчный разбор всего main-процесса не делал (вне инфраструктурного фокуса)."
+        },
+        {
+          "path": "scripts/prod-ops/backup-encrypted.sh — полный разбор логики шифрования/ротации",
+          "reason": "Открыт по фокусу «выгрузки»: гигиена временных файлов проверена и оказалась в порядке (mktemp -d → каталог 0700, дамп внутри, trap-cleanup, чистка «осиротевших» каталогов от SIGKILL). Сама логика GPG-шифрования и ротации копий на диске не разбиралась — это измерение «данные at rest», не моё."
+        }
+      ],
+      "findings": 8
+    },
+    {
+      "dimension": "insider-read-api",
+      "reviewed_paths": [
+        "backend-api/src/routes/reports.ts",
+        "backend-api/src/routes/notes.ts",
+        "backend-api/src/routes/timesheets.ts",
+        "backend-api/src/routes/contracts.ts",
+        "backend-api/src/routes/chat.ts",
+        "backend-api/src/routes/files.ts",
+        "backend-api/src/routes/search.ts",
+        "backend-api/src/routes/warehouse.ts",
+        "backend-api/src/app.ts",
+        "backend-api/src/auth/permissions.ts",
+        "backend-api/src/auth/middleware.ts",
+        "backend-api/src/services/ai/sensitiveFilter.ts",
+        "backend-api/src/services/sync/pullReadFilter.ts",
+        "backend-api/src/services/sync/syncPrivacy.ts",
+        "backend-api/src/services/globalSearchService.ts",
+        "backend-api/src/services/fileAccessService.ts",
+        "backend-api/src/services/baseMasterdataService.ts",
+        "backend-api/src/services/timesheetService.ts",
+        "shared/src/domain/permissions.ts",
+        "shared/src/domain/ledgerAuthz.ts",
+        "electron-app/src/renderer/src/ui/auth/permissions.ts"
+      ],
+      "not_reviewed": [
+        {
+          "path": "backend-api/src/routes/warehouse.ts (write-обработчики ~1069-1390: documents plan/post/reverse/cancel, defects/conduct, scrap, repair-fund intake, forecast/assembly-bom)",
+          "reason": "Читал только карту маршрутов (все 60+ эндпойнтов через requirePermission) и 5 read-эндпойнтов (/stock, /documents, /movements, /analytics/engine-output, /contracts/:id/sections). Глубокий разбор ERP-write-логики вне фокуса измерения (чтение чужих данных) и не успел из-за бюджета сессии."
+        },
+        {
+          "path": "backend-api/src/services/fileAccessService.ts (computeFileAccess, строки ~200-310)",
+          "reason": "Подтвердил только точку входа: canAccessFile вызывается на всех id-маршрутах files.ts (meta/preview/url/get/patch/delete). Внутреннюю логику вычисления доступа (linkage-aware проверки) построчно не разбирал — June-аудит закрыл IDOR файлов (#601), переоткрывать не стал."
+        },
+        {
+          "path": "backend-api/src/routes/chat.ts (тела /send-link 364-455, /send-file 457-545, /mark-read 546-615)",
+          "reason": "Гейты всех трёх подтвердил по сигнатурам (requireAdminActor / canAccessFile), тела обработчиков не читал — сценарий чтения чужих данных в них не выявлен по маршрутам."
+        },
+        {
+          "path": "backend-api/src/routes/notes.ts (unshare 397, hide 443, reorder 492)",
+          "reason": "Прочитал /users, /list, /upsert, /delete, /share. Три оставшихся write-эндпойнта не читал; owner-check в них не подтверждён."
+        },
+        {
+          "path": "backend-api/src/services/sync/pullReadFilter.ts (полный прогон по всем таблицам)",
+          "reason": "Проверил только ветки AuditLog / ErpEmployeeChildren / AttributeValues (релевантны измерению). Полный перечень остальных sync-таблиц и их фильтров не разбирал."
+        }
+      ],
+      "findings": 5
+    },
+    {
+      "dimension": "insider-read-export",
+      "reviewed_paths": [
+        "docs/audits/2026-11-29-security-audit-2/prompts/insider-read-export.md",
+        "docs/plans/security-hardening-2026-06.md",
+        "backend-api/src/routes/ppe.ts",
+        "backend-api/src/routes/employees.ts",
+        "backend-api/src/routes/children.ts",
+        "backend-api/src/routes/adminAudit.ts",
+        "backend-api/src/services/fileNameService.ts",
+        "shared/src/domain/auditObject.ts",
+        "electron-app/src/main/ipc/register/exports.ts",
+        "electron-app/src/main/ipc/register/ppeOneCExport.ts",
+        "backend-api/src/services/ppeOrderNormsService.ts",
+        "backend-api/src/services/sync/pullReadFilter.ts",
+        "backend-api/src/auth/permissions.ts",
+        "backend-api/src/auth/middleware.ts",
+        "backend-api/src/app.ts",
+        "backend-api/src/routes/reports.ts",
+        "backend-api/src/services/childrenService.ts",
+        "backend-api/src/routes/files.ts",
+        "shared/src/domain/permissions.ts",
+        "shared/src/domain/listExport.ts"
+      ],
+      "not_reviewed": [
+        {
+          "path": "backend-api/src/routes/ppe.ts — тела write-роутов (строки 102-823: /norms, /cards/*, /groups/*, /collectives/*, /import/*, /stock-import/*)",
+          "reason": "разобраны только карта маршрутов, все requirePermission-гейты и тела read-роутов; тела операций записи не читал — измерение про чтение/выгрузку, а гейты записи проверены по сигнатурам"
+        },
+        {
+          "path": "electron-app/src/main/ipc/register/exports.ts — сборщики buildListWorkbook/buildListDocument и listExportService",
+          "reason": "проверен только слой IPC/пути сохранения и санитайзер имени; код формирования содержимого XLSX/DOCX относится к dimension rogue-client/data-at-rest"
+        }
+      ],
+      "findings": 4
+    },
+    {
+      "dimension": "rogue-client",
+      "reviewed_paths": [
+        "backend-api/src/routes/ledger.ts",
+        "backend-api/src/services/sync/syncWriteService.ts",
+        "backend-api/src/services/sync/ledgerSeqWatch.ts",
+        "electron-app/src/preload/index.ts",
+        "electron-app/src/main/ipc/register/agentActions.ts",
+        "electron-app/src/main/ipc/register/authAndSync.ts",
+        "electron-app/src/main/ipc/register/engineBulkIntake.ts",
+        "electron-app/src/main/ipc/register/files.ts",
+        "electron-app/src/main/ipc/register/e2eKeys.ts",
+        "electron-app/src/main/ipc/register/clientOps.ts",
+        "electron-app/src/main/ipc/register/mail.ts",
+        "electron-app/src/main/services/localMiniMax",
+        "backend-api/src/services/sync/ledgerTxService.ts",
+        "backend-api/src/services/sync/ledgerAuthzGuard.ts",
+        "backend-api/src/services/sync/applyPushBatch.ts",
+        "backend-api/src/services/sync/pullChangesSince.ts",
+        "backend-api/src/services/sync/pullReadFilter.ts",
+        "backend-api/src/services/sync/syncPrivacy.ts",
+        "backend-api/src/ledger/ledgerService.ts",
+        "backend-api/src/app.ts",
+        "backend-api/src/routes/files.ts",
+        "backend-api/src/services/fileAccessService.ts",
+        "backend-api/src/services/rowHistoryService.ts",
+        "shared/src/domain/ledgerAuthz.ts",
+        "shared/src/sync/dto.ts",
+        "electron-app/src/main/ipc/register/fileSearch.ts",
+        "electron-app/src/main/ipc/register/chat.ts",
+        "electron-app/src/main/ipc/pathOriginRegistry.ts",
+        "electron-app/src/main/ipc/ipcContext.ts",
+        "electron-app/src/main/ipc/sectionGate.ts",
+        "electron-app/src/main/index.ts",
+        "electron-app/src/main/services/fileSearchService.ts",
+        "electron-app/src/main/services/fileContentReader.ts",
+        "electron-app/src/main/services/fileService.ts",
+        "electron-app/src/main/services/mailService.ts",
+        "electron-app/src/main/services/clientOpsService.ts",
+        "electron-app/src/main/services/syncService.ts",
+        "electron-app/src/main/services/localMiniMaxService.ts",
+        "electron-app/src/main/services/localMiniMax/config.ts",
+        "electron-app/src/main/services/localMiniMax/agentProfile.ts",
+        "electron-app/src/main/services/localMiniMax/agentRunner.ts",
+        "electron-app/src/main/services/localMiniMax/actionBridge.ts",
+        "electron-app/src/main/services/localMiniMax/dbBridge.ts",
+        "electron-app/src/main/services/localMiniMax/agentTools/gate.ts",
+        "electron-app/src/main/services/localMiniMax/agentTools/registry.ts",
+        "electron-app/src/main/services/localMiniMax/agentTools/preparedAdd.ts",
+        "electron-app/src/main/services/localMiniMax/agentTools/prepareAddByNumbers.ts",
+        "electron-app/src/main/services/localMiniMax/agentTools/audit.ts",
+        "electron-app/src/main/services/localMiniMax/deepseekClient.ts"
+      ],
+      "not_reviewed": [
+        {
+          "path": "electron-app/src/main/services/localMiniMax/karmanPool.ts",
+          "reason": "не открывал: путь к «Карману» (токен в заголовке) вне поверхностей push/pull и IPC-моста; проверял токен через config.ts/agentProfile.ts, сам клиент пула не разбирал"
+        },
+        {
+          "path": "electron-app/src/main/services/localMiniMax/localMiniMaxEngine.ts",
+          "reason": "читал только по grep-контекстам (сборка конфига, вызов пула, фолбэк DeepSeek); пошаговый разбор цикла вопрос→ответ не делал"
+        },
+        {
+          "path": "electron-app/src/main/services/localMiniMax/agentTools/types.ts",
+          "reason": "не открывал: только типы аргументов инструмента, кода проверки в нём нет"
+        },
+        {
+          "path": "electron-app/src/preload/index.ts",
+          "reason": "прочитан не построчно (1557 строк), а адресно: механизм экспорта (contextBridge, только ipcRenderer — ни fs/spawn/exec), каналы files/sync/fileSearch/agentActions/e2eKeys; строки остальных разделов (reports/parts/ppe/notes) не просматривал"
+        },
+        {
+          "path": "backend-api/src/services/sync/ledgerSeqWatch.ts",
+          "reason": "прочитан полностью, но в вывод не вынес: потолок ожидания есть (60 с) и глобальный rate-limit покрывает эндпойнт; лимит числа одновременных ожидающих не проверял под нагрузкой (прод/стенд не трогал)"
+        }
+      ],
+      "findings": 7
+    },
+    {
+      "dimension": "supply-chain",
+      "reviewed_paths": [
+        ".github/workflows",
+        ".github/workflows/release-electron-windows.yml",
+        ".github/workflows/stub-updater-build.yml",
+        ".github/workflows/backend-dist.yml",
+        ".github/workflows/watchdog-build.yml",
+        ".github/workflows/android-apk-build.yml",
+        ".github/workflows/android-signing-check.yml",
+        ".github/workflows/claude-code-review.yml",
+        ".github/workflows/secret-scan.yml",
+        ".github/workflows/sast-semgrep.yml",
+        ".github/workflows/test.yml",
+        ".github/workflows/lint.yml",
+        ".github/workflows/typecheck.yml",
+        ".github/workflows/migrations-check.yml",
+        ".github/workflows/check-sync-contract.yml",
+        "scripts/signing",
+        "scripts/signing/README.md",
+        "scripts/signing/ci-sign-artifacts.ps1",
+        "scripts/signing/sign-matrica.ps1",
+        "stub-updater",
+        "stub-updater/main.go",
+        "backend-api/src/services/updateDispatcherService.ts",
+        "backend-api/src/routes/updates.ts",
+        "backend-api/src/services/updateTorrentService.ts",
+        "scripts/ci/stage-local-minimax-runtime.mjs",
+        "package.json",
+        "electron-app/package.json",
+        "pnpm-lock.yaml",
+        "electron-app/src/main/services/updateService.ts",
+        "electron-app/src/main/services/emergencyUpdate.ts",
+        "electron-app/src/main/services/yandexResourceMeta.ts",
+        "electron-app/src/main/services/localMiniMax/config.ts",
+        "scripts/prod-ops/fetch-client-artifacts.sh",
+        "scripts/prod-ops/deploy-backend.sh",
+        "scripts/write-release-info.mjs",
+        "scripts/upload-yandex-disk.mjs",
+        "scripts/check-pnpm-overrides.mjs",
+        ".gitignore"
+      ],
+      "not_reviewed": [
+        {
+          "path": "scripts/signing/sign-matrica.tests.ps1",
+          "reason": "тест-фикстура локального скрипта подписи, к release-конвейеру отношения не имеет; логика подписи проверена по ci-sign-artifacts.ps1 и README"
+        },
+        {
+          "path": "scripts/signing/matrixarmz-rootca.cer",
+          "reason": "публичная часть корня (не секрет); проверялась только её роль в контуре доверия по README/ADR-0003, содержимое сертификата не разбиралось"
+        },
+        {
+          "path": "stub-updater/go.mod",
+          "reason": "список Go-зависимостей модуля из 2 файлов без внешних импортов (go build/vet в CI проходят); транзитивные зависимости Go здесь не используются"
+        },
+        {
+          "path": "pnpm-lock.yaml (полное построчное чтение)",
+          "reason": "файл ~11k строк; проверен по фокусу измерения: секция overrides, резолюции всех 11 перекрытых пакетов, отсутствие git/tarball/http-зависимостей, наличие integrity-хэшей. Сплошное вычитывание всего графа зависимостей не проводилось"
+        },
+        {
+          "path": "electron-app/src/main/services/updateService.ts (полный файл ~3750 строк)",
+          "reason": "файл прочитан выборочно по символам (sha256/expectedSha/signature/verify/queuePendingUpdate/ensureInstallerReadyForInstall/github/yandex/torrent-ветки); не вычитывались участки UI-прогресса и сетевые хелперы без отношения к целостности"
+        },
+        {
+          "path": "deploy/ и scripts/prod-ops/ (кроме двух файлов выше)",
+          "reason": "вне плана измерения; выборочно открыты только fetch-client-artifacts.sh и deploy-backend.sh, потому что это приёмники артефактов CI"
+        }
+      ],
+      "findings": 10
+    },
+    {
+      "dimension": "unauth-external",
+      "reviewed_paths": [
+        "backend-api/src/index.ts",
+        "backend-api/src/app.ts",
+        "backend-api/src/routes/health.ts",
+        "backend-api/src/routes/updates.ts",
+        "backend-api/src/routes/dispatcher.ts",
+        "backend-api/src/routes/aiChat.ts",
+        "backend-api/src/routes/aiAgent.ts",
+        "backend-api/src/routes/exchangeBot.ts",
+        "backend-api/src/routes/files.ts",
+        "backend-api/src/routes/search.ts",
+        "backend-api/src/routes/auth.ts",
+        "backend-api/src/services/updateDispatcherService.ts",
+        "deploy/nginx/matricarmz-backend.conf",
+        "backend-api/src/auth/middleware.ts",
+        "backend-api/src/auth/permissions.ts",
+        "backend-api/src/middleware/errorHandler.ts",
+        "backend-api/src/services/updateTorrentService.ts",
+        "backend-api/src/routes/clientSettings.ts",
+        "backend-api/src/services/clientSettingsService.ts",
+        "backend-api/src/services/forcedUpdateService.ts",
+        "backend-api/src/services/employeeAuthService.ts",
+        "backend-api/src/routes/printForms.ts",
+        "backend-api/src/services/printFormsService.ts",
+        "backend-api/src/routes/presence.ts",
+        "backend-api/src/routes/notes.ts",
+        "backend-api/src/routes/logs.ts",
+        "backend-api/src/routes/changes.ts",
+        "backend-api/src/routes/adminUsers.ts",
+        "backend-api/src/routes/children.ts",
+        "backend-api/src/routes/productionProgram.ts",
+        "backend-api/src/routes/organization.ts",
+        "backend-api/src/routes/engineReclamations.ts",
+        "backend-api/src/routes/productionProgramSignatureTemplates.ts",
+        "deploy/systemd/matricarmz-backend-primary.service"
+      ],
+      "not_reviewed": [
+        {
+          "path": "/etc/matricarmz/matricarmz.env (прод-конфиг)",
+          "reason": "Прод не трогать, ssh не разрешён (00-brief). Не смог подтвердить фактические значения MATRICA_CORS_ORIGINS, MATRICA_UPDATES_DIR, MATRICA_TORRENT_APPARATUS_ENABLED на проде — от этого зависят находки F-A01, F-A09 и вопрос CORS."
+        },
+        {
+          "path": "Публичная достижимость порта 80 по IP VPS (nginx :80 открытым текстом)",
+          "reason": "Нет доступа к сети прод/хоста; проверка только по конфигу (F-A08) — фактическая достижимость IP:80 снаружи не подтверждена."
+        },
+        {
+          "path": "electron-app: приём URL обновления и проверка подписи инсталлятора",
+          "reason": "Вне плана измерения (модель (e) supply-chain); от проверки зависит «вес» F-A07."
+        },
+        {
+          "path": "web-admin/dist: рендеринг тела печатного документа (layoutJson/valuesJson)",
+          "reason": "Клиентский рендеринг вне моего измерения; влияет на оценку рискаstored-контента в F-A11 (не проверял, что тело экранируется)."
+        },
+        {
+          "path": "android-app, scripts/, остальные роутеры backend-api вне списка плана",
+          "reason": "Покрытие по плану: проверял перечень из промпта + роутеры, у которых в app.ts нет внешнего requireAuth (выявлено пересечением: единственный такой — clientSettings.ts)."
+        }
+      ],
+      "findings": 11
+    }
+  ]
+}

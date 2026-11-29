@@ -1,0 +1,17 @@
+{
+  "finding_id": "F-G01",
+  "verdicts": [
+    {
+      "finding_id": "F-G01",
+      "refuted": false,
+      "why": "Подтверждено: юнит исполняет скрипт из клона как root и без systemd-песочницы (deploy/systemd/matricarmz-minimax-dns-pin.service:14 User=root, :15-16 WorkingDirectory/ExecStart на __MATRICA_REPO_DIR__; ни NoNewPrivileges, ни ProtectSystem/ProtectHome нет), клон по умолчанию в $HOME владельца-сервисного пользователя (deploy/systemd/install-backend.sh:23-24), таймер ежечасный (deploy/systemd/matricarmz-minimax-dns-pin.timer:6), по документации таймер на проде включён (docs/ai-chat/MINIMAX-WORKER.md:32-33, :66). Собственный паттерн проекта подтверждает отклонение: cleanup-юнит исполняет root-овскую КОПИЮ скрипта из /usr/local/bin (deploy/systemd/install.sh:36), а dns-pin — файл из клона. Смягчающее только одно: эксплойт требует уже полученного RCE от имени сервисного пользователя (это предусловие, а не контроль); отдельный дефект «install-backend.sh без guard'а на root» (F-G02) тут не помогает.",
+      "citation": "deploy/systemd/matricarmz-minimax-dns-pin.service:16"
+    },
+    {
+      "finding_id": "F-G01",
+      "refuted": false,
+      "why": "Confirmed: the timer unit runs as User=root with ExecStart pointing at a Python script inside __MATRICA_REPO_DIR__, which install-backend.sh defaults to the service user's own $HOME/MatricaRMZ clone (run by the service user, hence user-writable), and the timer fires OnCalendar=hourly and is enabled by the install script. The unit carries no hardening at all (no ProtectHome/ProtectSystem/NoNewPrivileges) and executes a user-writable .py as root - unlike matricarmz-cleanup-updates.service, which copies its script to /usr/local/bin and sets NoNewPrivileges/ProtectSystem=full/ProtectHome=true. Therefore service-user-level code execution escalates to root within the hour. Deployment state on the prod box could not be checked (read-only, no ssh), but the shipped unit + install script are the defect.",
+      "citation": "deploy/systemd/matricarmz-minimax-dns-pin.service:11-16; deploy/systemd/matricarmz-minimax-dns-pin.timer:6; deploy/systemd/install-backend.sh:24,92; deploy/systemd/matricarmz-cleanup-updates.service:8-15; deploy/systemd/README.md:22"
+    }
+  ]
+}
