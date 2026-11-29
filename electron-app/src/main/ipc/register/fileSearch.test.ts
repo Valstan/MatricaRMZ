@@ -25,6 +25,7 @@ vi.mock('electron', () => ({
 }));
 
 import { registerFileSearchIpc } from './fileSearch.js';
+import { rememberPickedSearchPath } from '../fileSearchPathRegistry.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -101,6 +102,7 @@ describe('fileSearch:sources', () => {
   it('список источников сохраняется по пользователю и переживает перезапуск', async () => {
     const filePath = join(dir, 'акты.txt');
     writeFileSync(filePath, 'строка\n', 'utf8');
+    rememberPickedSearchPath(filePath);
     const sources = [
       { id: 'fs_1', path: filePath, name: 'акты.txt', kind: 'text' as const, addedAt: 1, size: 6, modifiedAt: 1 },
     ];
@@ -142,6 +144,7 @@ describe('fileSearch:search', () => {
   it('ищет по источникам и отдаёт результат', async () => {
     const filePath = join(dir, 'акты.txt');
     writeFileSync(filePath, 'приёмка двигателя 41/26\n', 'utf8');
+    rememberPickedSearchPath(filePath);
     const search = handlers.get('fileSearch:search')!;
     const r = (await search({}, {
       sources: [{ id: 'fs_1', path: filePath, name: 'акты.txt', kind: 'text' as const, addedAt: 1, size: 1, modifiedAt: 1 }],
@@ -155,7 +158,9 @@ describe('fileSearch:search', () => {
 
 describe('папки: хранение, поиск по названию, печать (промт КАРМАНА #88)', () => {
   it('папки сохраняются по пользователю и переживают перезапуск', async () => {
-    const folders = [{ id: 'fsf_1', path: join(dir, 'Э06АТ0889'), name: 'Э06АТ0889', addedAt: 1 }];
+    const folderPath = join(dir, 'Э06АТ0889');
+    rememberPickedSearchPath(folderPath);
+    const folders = [{ id: 'fsf_1', path: folderPath, name: 'Э06АТ0889', addedAt: 1 }];
     const set = handlers.get('fileSearch:folders:set')!;
     expect(await set({}, { folders })).toEqual({ ok: true });
 
@@ -172,6 +177,7 @@ describe('папки: хранение, поиск по названию, печ
   it('поиск идёт по сохранённым папкам, а не по тому, что прислал renderer', async () => {
     const engineDir = join(dir, 'Э06АТ0889');
     mkdirSync(engineDir);
+    rememberPickedSearchPath(engineDir);
     writeFileSync(join(engineDir, '1.jpg'), 'x', 'utf8');
     const set = handlers.get('fileSearch:folders:set')!;
     await set({}, { folders: [{ id: 'fsf_1', path: engineDir, name: 'Э06АТ0889', addedAt: 1 }] });
@@ -188,6 +194,7 @@ describe('папки: хранение, поиск по названию, печ
   it('картинка выдаётся по id, а путь на диск в renderer не уходит', async () => {
     const engineDir = join(dir, 'Э06АТ0889');
     mkdirSync(engineDir);
+    rememberPickedSearchPath(engineDir);
     writeFileSync(join(engineDir, '1.jpg'), 'x', 'utf8');
     const set = handlers.get('fileSearch:folders:set')!;
     await set({}, { folders: [{ id: 'fsf_1', path: engineDir, name: 'Э06АТ0889', addedAt: 1 }] });
@@ -222,10 +229,12 @@ describe('режим «Фото двигателя» и подсказки по 
   it('область folder: находка — папка со всеми фотографиями, отдельного файла нет', async () => {
     const engineDir = join(dir, 'Э06АТ0889_41-26');
     mkdirSync(engineDir);
+    rememberPickedSearchPath(engineDir);
     writeFileSync(join(engineDir, '1.jpg'), 'x', 'utf8');
     writeFileSync(join(engineDir, '2.jpg'), 'x', 'utf8');
     writeFileSync(join(dir, 'Э06АТ0889_41-26.txt'), 'данные', 'utf8');
     const set = handlers.get('fileSearch:folders:set')!;
+    rememberPickedSearchPath(dir);
     await set({}, { folders: [{ id: 'fsf_1', path: dir, name: 'фото', addedAt: 1 }] });
 
     const search = handlers.get('fileSearch:searchFolders')!;
@@ -242,9 +251,11 @@ describe('режим «Фото двигателя» и подсказки по 
   it('без области поведение прежнее: файл — отдельная находка', async () => {
     const engineDir = join(dir, 'Э06АТ0889');
     mkdirSync(engineDir);
+    rememberPickedSearchPath(engineDir);
     writeFileSync(join(engineDir, '1.jpg'), 'x', 'utf8');
     writeFileSync(join(dir, 'Э06АТ0889.txt'), 'данные', 'utf8');
     const set = handlers.get('fileSearch:folders:set')!;
+    rememberPickedSearchPath(dir);
     await set({}, { folders: [{ id: 'fsf_1', path: dir, name: 'фото', addedAt: 1 }] });
 
     const search = handlers.get('fileSearch:searchFolders')!;

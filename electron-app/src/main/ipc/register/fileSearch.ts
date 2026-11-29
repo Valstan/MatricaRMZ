@@ -42,6 +42,10 @@ import { photosAssemblePdfLocalPaths } from '../../services/fileService.js';
 import { printPhotos } from '../../services/photoPrint.js';
 import { removeStagedFolder, stageLocalFiles } from '../../services/localFileStaging.js';
 import { resolveReferenceLabels } from '../../services/fileSearchReferenceService.js';
+import {
+  isKnownSearchPath,
+  rememberPickedSearchPath,
+} from '../fileSearchPathRegistry.js';
 import { appendMainLogLine } from '../../utils/logger.js';
 import { SettingsKey, settingsGetString, settingsSetString } from '../../services/settingsStore.js';
 
@@ -131,6 +135,34 @@ function parseFolderMap(raw: string | null): Record<string, FileSearchFolderSour
 }
 
 /**
+ * Оставить только те источники, путь которых программе известен, и пересобрать их
+ * описание ЗДЕСЬ (тип файла — по расширению, а не как прислал renderer).
+ *
+ * Путь источника должен быть выбран оператором через диалог MAIN, лежать в его
+ * машинно-локальном списке или найтись в результате поиска. Иначе скомпрометированный
+ * renderer прочитал бы любой файл машины — вплоть до ключей SSH. (аудит F-D02)
+ */
+async function resolveKnownSources(
+  ctx: IpcContext,
+  incoming: FileSearchSource[],
+): Promise<FileSearchSource[]> {
+  const userId = (await ctx.currentActor()) || 'local';
+  const raw = await settingsGetString(ctx.sysDb, SettingsKey.FileSearchSources);
+  const storedPaths = (parseSourceMap(raw)[userId] ?? []).map((s) => String(s.path ?? ''));
+  const out: FileSearchSource[] = [];
+  for (const source of incoming) {
+    const path = String(source.path ?? '').trim();
+    if (!path || !isKnownSearchPath(path, storedPaths)) continue;
+    try {
+      out.push(await describeSearchSource(path));
+    } catch {
+      // Файл недоступен — источник просто не попадёт в выборку.
+    }
+  }
+  return out;
+}
+
+/**
  * Модуль «Поиск по файлам» (промт КАРМАНА #32).
  *
  * Файлы читает главный процесс: renderer получает только результаты. Пути к
@@ -205,6 +237,9 @@ export function registerFileSearchIpc(
       for (const path of paths) {
         try {
           sources.push(await describeSearchSource(path));
+          // Путь выдан ОПЕРАТОРОМ через диалог MAIN — с этого момента программа
+          // знает этот путь, и renderer сможет на него ссылаться. (аудит F-D02)
+          rememberPickedSearchPath(path);
         } catch (e) {
           skipped.push(`${path}: ${String(e)}`);
         }
@@ -226,7 +261,8 @@ export function registerFileSearchIpc(
       { ok: true; result: FileSearchResult } | Err
     > => {
       try {
-        const sources = Array.isArray(args?.sources) ? args.sources : [];
+        const requested = Array.isArray(args?.sources) ? args.sources : [];
+        const sources = await resolveKnownSources(ctx, requested);
         const query = String(args?.query ?? '').trim();
         // Пустой запрос — искать нечего: полоса прогресса не должна мигать.
         if (!query || sources.length === 0) {
@@ -270,7 +306,13 @@ export function registerFileSearchIpc(
       try {
         const source = args?.source;
         if (!source?.path) return { ok: false, error: 'Не указан файл' };
-        const paragraphs = await readSearchContext(source, Number(args?.paragraphIndex ?? 0), Number(args?.count ?? 10));
+        // Путь должен быть известен программе: выбран оператором, лежит в его списке
+        // источников или найден поиском. Иначе renderer прочитал бы любой файл машины.
+        // Описание пересобирает main — тип файла по расширению, а не как прислал renderer.
+        // (аудит F-D02)
+        const resolved = (await resolveKnownSources(ctx, [source]))[0];
+        if (!resolved) return { ok: false, error: 'Файл не выдан программой' };
+        const paragraphs = await readSearchContext(resolved, Number(args?.paragraphIndex ?? 0), Number(args?.count ?? 10));
         return { ok: true, paragraphs };
       } catch (e) {
         return { ok: false, error: String(e) };
@@ -294,9 +336,30 @@ export function registerFileSearchIpc(
     async (_e, args: { sources?: FileSearchSource[] }): Promise<{ ok: true } | Err> => {
       try {
         const userId = (await ctx.currentActor()) || 'local';
-        const sources = Array.isArray(args?.sources) ? args.sources.slice(0, MAX_SOURCES) : [];
+        const incoming = Array.isArray(args?.sources) ? args.sources.slice(0, MAX_SOURCES) : [];
         const raw = await settingsGetString(ctx.sysDb, SettingsKey.FileSearchSources);
         const all = parseSourceMap(raw);
+        const stored = all[userId] ?? [];
+        // Путь источника должен быть известен программе: выбран оператором через диалог
+        // MAIN либо уже лежит в его машинно-локальном списке. Иначе renderer мог бы
+        // подсунуть любой путь и заставить программу читать чужой файл. (аудит F-D02)
+        const storedPaths = stored.map((s) => String(s.path ?? ''));
+        const rejected = incoming.find((s) => !isKnownSearchPath(String(s.path ?? ''), storedPaths));
+        if (rejected) {
+          return { ok: false, error: `Путь не выдан программой: ${String(rejected.path ?? '')}` };
+        }
+        // Описание источника собирает MAIN: тип файла — по расширению, а не как
+        // прислал renderer.
+        const sources: FileSearchSource[] = [];
+        for (const source of incoming) {
+          const path = String(source.path ?? '').trim();
+          if (!path) continue;
+          try {
+            sources.push(await describeSearchSource(path));
+          } catch (e) {
+            return { ok: false, error: String(e) };
+          }
+        }
         all[userId] = sources;
         await settingsSetString(ctx.sysDb, SettingsKey.FileSearchSources, JSON.stringify(all));
         return { ok: true };
@@ -380,6 +443,9 @@ export function registerFileSearchIpc(
       for (const path of paths) {
         try {
           folders.push(await describeFolderSource(path));
+          // Папка выбрана оператором через диалог MAIN — путь известен программе.
+          // (аудит F-D02)
+          rememberPickedSearchPath(path);
         } catch (e) {
           skipped.push(`${path}: ${String(e)}`);
         }
@@ -408,9 +474,30 @@ export function registerFileSearchIpc(
     async (_e, args: { folders?: FileSearchFolderSource[] }): Promise<{ ok: true } | Err> => {
       try {
         const userId = (await ctx.currentActor()) || 'local';
-        const folders = Array.isArray(args?.folders) ? parseFolders(args.folders.slice(0, MAX_FOLDERS)) : [];
+        const incoming = Array.isArray(args?.folders) ? parseFolders(args.folders.slice(0, MAX_FOLDERS)) : [];
         const raw = await settingsGetString(ctx.sysDb, SettingsKey.FileSearchFolders);
         const all = parseFolderMap(raw);
+        const stored = all[userId] ?? [];
+        // Папка должна быть известна программе: выбрана оператором через диалог MAIN
+        // либо уже лежит в его списке. Иначе renderer заставил бы программу обойти
+        // и проиндексировать любой каталог диска. (аудит F-D02)
+        const storedPaths = stored.map((f) => String(f.path ?? ''));
+        const rejected = incoming.find((f) => !isKnownSearchPath(String(f.path ?? ''), storedPaths));
+        if (rejected) {
+          return { ok: false, error: `Папка не выдана программой: ${String(rejected.path ?? '')}` };
+        }
+        const folders: FileSearchFolderSource[] = [];
+        for (const folder of incoming) {
+          const path = String(folder.path ?? '').trim();
+          if (!path) continue;
+          try {
+            folders.push(await describeFolderSource(path));
+          } catch {
+            // Папка сейчас недоступна (сетевой диск, профиль переехал) — путь всё
+            // равно проверен, а описание оператору покажем прежнее.
+            folders.push(folder);
+          }
+        }
         all[userId] = folders;
         await settingsSetString(ctx.sysDb, SettingsKey.FileSearchFolders, JSON.stringify(all));
         // Добавленная папка индексируется В ФОНЕ (промт КАРМАНА #180): оператор
