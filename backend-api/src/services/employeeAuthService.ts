@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { mergeUserUiProfiles, sanitizeUiControlSettings, sanitizeUserUiProfile, type UserUiProfile } from '@matricarmz/shared';
+import { isServerOnlyAttrCode } from '@matricarmz/shared';
 
 import { db } from '../database/db.js';
 import { attributeDefs, attributeValues, entities, entityTypes, refreshTokens, userCredentials, userSectionAccess, userSettings, users } from '../database/schema.js';
@@ -315,6 +316,18 @@ export async function createEmployeeEntity(employeeId: string, ts?: number) {
   return { ok: true as const, employeeTypeId };
 }
 
+/**
+ * Публикуется ли значение атрибута снапшотом сотрудников (то есть уедет ли оно
+ * всем клиентам парка).
+ *
+ * Определение под управлением сервера отсекается по коду И по флагу: одного флага
+ * мало (его можно было снять извне), а одного кода мало (определение можно было
+ * переименовать). Двойная проверка закрывает оба пути. (аудит 2026-11-29, F-B01)
+ */
+export function isPublishableEmployeeAttrDef(def: { code?: string | null; metaJson?: string | null }): boolean {
+  return !isServerOnly(def.metaJson ?? null) && !isServerOnlyAttrCode(def.code);
+}
+
 export async function emitEmployeeSyncSnapshot(employeeId: string) {
   const employeeTypeId = await getEmployeeTypeId();
   if (!employeeTypeId) return { ok: false as const, error: 'тип сотрудника не найден' };
@@ -325,11 +338,15 @@ export async function emitEmployeeSyncSnapshot(employeeId: string) {
   }
 
   const defs = await db
-    .select({ id: attributeDefs.id, metaJson: attributeDefs.metaJson })
+    .select({ id: attributeDefs.id, code: attributeDefs.code, metaJson: attributeDefs.metaJson })
     .from(attributeDefs)
     .where(and(eq(attributeDefs.entityTypeId, employeeTypeId), isNull(attributeDefs.deletedAt)))
     .limit(5000);
-  const defIds = defs.filter((d) => !isServerOnly(d.metaJson ?? null)).map((d) => String(d.id));
+  // Снапшот публикует значения атрибутов ВСЕМ клиентам парка, поэтому определение
+  // под управлением сервера отсекается по коду И по флагу: одного флага мало (его
+  // можно было снять извне), а одного кода мало (определение можно было переименовать).
+  // Двойная проверка закрывает оба пути. (аудит 2026-11-29, F-B01)
+  const defIds = defs.filter((d) => isPublishableEmployeeAttrDef(d)).map((d) => String(d.id));
   if (defIds.length === 0) return { ok: true as const };
 
   const values = await db

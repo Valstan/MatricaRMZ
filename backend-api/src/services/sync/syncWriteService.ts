@@ -10,6 +10,7 @@ import {
   ENGINE_INVENTORY_STAGE,
   SyncTableName,
   SyncTableRegistry,
+  clampClientTimestamp,
   syncRowSchemaByTable,
   toSyncRow,
 } from '@matricarmz/shared';
@@ -145,12 +146,21 @@ function normalizeRowTimestamps(
 ): Record<string, unknown> {
   const next = { ...row };
   const createdAt = Number(next.created_at ?? NaN);
-  const updatedAt = Number(next.updated_at ?? NaN);
+  const updatedAtRaw = Number(next.updated_at ?? NaN);
+  // Клиентское время «из будущего» — не часы, а подделка: без потолка правка с
+  // updated_at = «год 9999» замораживала поле (гейт LWW отвергал любую легитимную
+  // более позднюю правку, и правка терялась). Отставание на годы — норма для
+  // офлайн-машины, его НЕ трогаем. (аудит 2026-11-29, F-D03)
+  const updatedAt = Number.isFinite(updatedAtRaw) ? clampClientTimestamp(updatedAtRaw, ts) : NaN;
   if (!Number.isFinite(createdAt)) {
     next.created_at = Number.isFinite(updatedAt) ? updatedAt : ts;
+  } else {
+    next.created_at = clampClientTimestamp(createdAt, ts);
   }
   if (!Number.isFinite(updatedAt)) {
     next.updated_at = Number.isFinite(createdAt) ? createdAt : ts;
+  } else {
+    next.updated_at = updatedAt;
   }
   if (op === 'delete') {
     const deletedAt = Number(next.deleted_at ?? NaN);
@@ -467,6 +477,21 @@ export async function writeSyncChanges(
     if (next > prev) seqByKey.set(key, next);
   }
 
+  // Базовый seq клиента (версия строки, которую он видел, когда правил) — снимаем ДО
+  // штампования свежим номером журнала. Сверка конфликта идёт именно по нему: со
+  // свежим номером отказ по устареванию был НЕДОСТИЖИМ (свежее всегда больше
+  // текущего), и скомпрометированный клиент молча откатывал чужие правки по всему
+  // парку. Карта едет в гейт вне строки — контракт DTO не меняем. (аудит 2026-11-29, F-D01)
+  const clientBaseSeqByKey = new Map<string, number | null>();
+  for (const pack of upserts) {
+    for (const row of pack.rows) {
+      const rowId = String(row.id ?? '');
+      if (!rowId) continue;
+      const base = Number(row.last_server_seq ?? NaN);
+      clientBaseSeqByKey.set(`${pack.table}:${rowId}`, Number.isFinite(base) ? base : null);
+    }
+  }
+
   // Stamp last_server_seq on each row
   const upsertsWithSeq = upserts.map((pack) => ({
     table: pack.table,
@@ -482,8 +507,9 @@ export async function writeSyncChanges(
   // ── Step 2: Apply to PG tables ───────────────────────────
   const collected: AppliedSyncChange[] = [];
   const pushActor = { id: actor.id, username: actor.username, role: actor.role ?? 'user' };
-  const pushOpts: { collectChanges: AppliedSyncChange[]; allowSyncConflicts?: boolean } = {
+  const pushOpts: { collectChanges: AppliedSyncChange[]; allowSyncConflicts?: boolean; clientBaseSeqByKey?: Map<string, number | null> } = {
     collectChanges: collected,
+    clientBaseSeqByKey,
   };
   if (opts.allowSyncConflicts !== undefined) {
     pushOpts.allowSyncConflicts = opts.allowSyncConflicts;

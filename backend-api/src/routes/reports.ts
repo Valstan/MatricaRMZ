@@ -28,8 +28,9 @@ import type {
 import { PermissionCode } from '../auth/permissions.js';
 import { getEffectivePermissionsForUser } from '../auth/permissions.js';
 import { type AuthenticatedRequest } from '../auth/middleware.js';
+import { requirePermission } from '../auth/middleware.js';
 import { isHiddenAttributeName } from '../services/ai/sensitiveFilter.js';
-import { canViewWorkOrder } from '@matricarmz/shared';
+import { canViewWorkOrder, isCredentialAttrCode, isHrSensitiveAttrCode } from '@matricarmz/shared';
 import { getRestrictedWorkOrderPolicy, getWorkOrderOwners } from '../services/sync/restrictedWorkOrders.js';
 import { db } from '../database/db.js';
 import {
@@ -130,6 +131,13 @@ function attributeNameSql(attributeDefIdCol: any) {
   return sql`(select ad.name from attribute_defs ad where ad.id = ${attributeDefIdCol} and ad.deleted_at is null limit 1)`;
 }
 
+// Код свойства нужен рядом с именем: чувствительность атрибута решается по КОДУ
+// (общий модуль правил видимости), а имя у атрибута переводимое — «Дата рождения»
+// под denylist по именам не подходила и уезжала в выгрузку любому оператору.
+function attributeCodeSql(attributeDefIdCol: any) {
+  return sql`(select ad.code from attribute_defs ad where ad.id = ${attributeDefIdCol} and ad.deleted_at is null limit 1)`;
+}
+
 const TABLES: TableSpec[] = [
   {
     name: 'entity_types',
@@ -195,6 +203,7 @@ const TABLES: TableSpec[] = [
       { id: 'entityName', label: 'Сущность', type: 'string', col: entityDisplayNameSql(attributeValues.entityId) },
       { id: 'attributeDefId', label: 'Свойство (ID)', type: 'string', col: attributeValues.attributeDefId },
       { id: 'attributeName', label: 'Свойство', type: 'string', col: attributeNameSql(attributeValues.attributeDefId) },
+      { id: 'attributeCode', label: 'Код свойства', type: 'string', col: attributeCodeSql(attributeValues.attributeDefId) },
       { id: 'valueJson', label: 'Значение', type: 'json', col: attributeValues.valueJson },
       { id: 'createdAt', label: 'Создано', type: 'datetime', col: attributeValues.createdAt },
       { id: 'updatedAt', label: 'Обновлено', type: 'datetime', col: attributeValues.updatedAt },
@@ -595,15 +604,35 @@ export function builderMetaTables(perms: Record<string, boolean>): Array<{
 // without this a non-admin with any *.view could dump those rows. Drop sensitive
 // attribute rows unless the caller is an admin (who legitimately runs payroll
 // reports). (security-hardening-2026-06 H4)
+//
+// Правило теперь по КОДУ атрибута, а не по имени: имена переводимы, и «Дата рождения»
+// под denylist из 9 игл не подходила — в выгрузку оператора уезжали дата рождения и
+// дата приёма ВСЕХ сотрудников, хотя pull-отдаёт их «только своим». Наборы взяты
+// из общего модуля правил видимости, чтобы пути чтения не разъехались снова.
+// (аудит 2026-11-29, F-C02)
 export function redactReportRows(
   meta: TableSpec,
   rows: any[],
   perms: Record<string, boolean>,
+  actor?: { id?: unknown; role?: unknown },
 ): any[] {
-  if (meta.name === 'attribute_values' && perms[PermissionCode.AdminUsersManage] !== true) {
-    return rows.filter((r) => !isHiddenAttributeName(r?.attributeName));
-  }
-  return rows;
+  if (meta.name !== 'attribute_values') return rows;
+  const isAdmin = perms[PermissionCode.AdminUsersManage] === true;
+  const viewerId = String(actor?.id ?? '').trim();
+  return rows.filter((r) => {
+    const code = String(r?.attributeCode ?? '').trim().toLowerCase();
+    // Credential не уходит с сервера НИКОМУ — так же, как на pull-поверхностях.
+    if (isCredentialAttrCode(code)) return false;
+    if (!isAdmin) {
+      // Чувствительный HR-атрибут видит только сам сотрудник.
+      if (isHrSensitiveAttrCode(code)) {
+        return viewerId !== '' && String(r?.entityId ?? '') === viewerId;
+      }
+      // Старый слой: denylist по имени (зарплата, паспорт, ИНН…) — остаётся вторым слоем.
+      if (isHiddenAttributeName(r?.attributeName)) return false;
+    }
+    return true;
+  });
 }
 
 function normalizeValue(type: ColumnSpec['type'], value: any): any {
@@ -771,7 +800,7 @@ reportsRouter.post('/builder/preview', async (req, res) => {
         name: meta.name,
         label: meta.label,
         columns: cols.map(({ id, label, type }) => ({ id, label, type })),
-        rows: redactReportRows(meta, rows as any[], perms),
+        rows: redactReportRows(meta, rows as any[], perms, actor),
       });
     }
     if (tables.length === 0) return res.json({ ok: false, error: 'Нет доступных таблиц для выгрузки' });
@@ -781,7 +810,11 @@ reportsRouter.post('/builder/preview', async (req, res) => {
   }
 });
 
-reportsRouter.post('/builder/export', async (req, res) => {
+// Право `reports.export` проверяется ЗДЕСЬ, а не только в клиенте: клиент кнопку
+// выгрузки прячет честно, но маршрут был под одним `reports.view`, и оператор, которому
+// админ точечно оставил просмотр и отозвал выгрузку, выгружал данные прямым POST'ом.
+// (аудит 2026-11-29, F-C01)
+reportsRouter.post('/builder/export', requirePermission(PermissionCode.ReportsExport), async (req, res) => {
   try {
     const parsed = exportSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
@@ -810,7 +843,7 @@ reportsRouter.post('/builder/export', async (req, res) => {
         name: meta.name,
         label: meta.label,
         columns: cols.map(({ id, label, type }) => ({ id, label, type })),
-        rows: redactReportRows(meta, rows as any[], perms),
+        rows: redactReportRows(meta, rows as any[], perms, actor),
       });
     }
     if (tables.length === 0) return res.json({ ok: false, error: 'Нет доступных таблиц для выгрузки' });
