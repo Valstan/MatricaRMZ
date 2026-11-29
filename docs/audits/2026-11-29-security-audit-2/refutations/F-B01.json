@@ -1,0 +1,23 @@
+{
+  "finding_id": "F-B01",
+  "verdicts": [
+    {
+      "finding_id": "F-B01",
+      "refuted": false,
+      "why": "Масс-присваивание флага подтверждено: requireAdmin принимает роль 'admin' (backend-api/src/routes/adminMasterdata.ts:31-34, :140-169), upsertAttributeDef переиспользует id существующего def'а по (entity_type_id, code) и перезаписывает meta_json (backend-api/src/services/adminMasterdataService.ts:876-884, :900, :915). Описанный запрос (снять флаг, код не менять) частично блокирует существующий контрол: фильтр выдачи отбрасывает строки attribute_values с кодом 'password_hash' для ВСЕХ актеров, включая админов (backend-api/src/services/sync/pullReadFilter.ts:52, :139), и применяется на всех pull-поверхностях (backend-api/src/routes/ledger.ts:426-427 — snapshot, :503-508 — changes). Но фильтр сверяет ПО КОДУ, а тот же эндпойнт позволяет заменить код защищённого def'а (upsert и ledger-путь обновляют code и meta_json без гейта по защищённым кодам: backend-api/src/services/adminMasterdataService.ts:895-915, backend-api/src/services/sync/applyPushBatch.ts:1065-1079) — после переименования значения def'а с хэшами перестают отбрасываться и уходят в реплики парка. Логины/роли (login, system_role, access_enabled) по контракту фильтра и так видны всему парку (backend-api/src/services/sync/pullReadFilter.ts:15-21), так что там флаг ничего не меняет. Итог: гейта действительно нет, заявленный ущерб достижим, но не описанным ровно запросом.",
+      "citation": "backend-api/src/services/adminMasterdataService.ts:915"
+    },
+    {
+      "finding_id": "F-B01",
+      "refuted": true,
+      "why": "The mass-assignment is real (any admin-role holder can null metaJson on an existing def: no superadmin gate, and the def id is reused by (entity_type_id, code)), but the claimed sink is blocked by a gate above it: the pull-side credential strip identifies the credential def by CODE ('password_hash'), independently of the serverOnly metaJson flag, and drops those attribute_values rows for EVERYONE including admins at every pull surface (/state/snapshot, /state/changes, /state/query, /row-history). So clearing the flag cannot put password hashes in front of clients. The second half of the claim (logins and roles reach all clients) is pre-existing intended behaviour, not a new exposure. Residual risk only: the hash value gets written into the server-side ledger journal (not client-readable; /blocks and /checkpoint are 410) and the def flag can be flipped by a non-superadmin admin - a defence-in-depth weakening, not the described client-wide credential exfiltration.",
+      "citation": "backend-api/src/services/sync/pullReadFilter.ts:52,139; backend-api/src/routes/ledger.ts:315-316,426-427,503-509; backend-api/src/services/sync/pullChangesSince.ts:120-126; backend-api/src/routes/adminMasterdata.ts:152; backend-api/src/services/adminMasterdataService.ts:876-884,915"
+    },
+    {
+      "finding_id": "F-B01",
+      "refuted": false,
+      "why": "Гейта записи у server-only определений нет ни в REST (upsertAttributeDef принимает metaJson/code/id без сверки с SERVER_ONLY_EMPLOYEE_ATTR_CODES; роут — роль admin+MasterDataView, ERP-strict-гейт декоративен), ни в ledger-пути (attribute_defs — owner 'schema', requirement 'open'; backstop по коду стоит только на attribute_values). Pull-фильтр по КОДУ (password_hash) действительно режет значения независимо от meta_json для всех ролей на всех pull-поверхностях, поэтому при одном лишь снятии флага хэши клиентам не доходят — это частичное смягчение, а не гейт: тот же незащищённый вызов с id+новым code одной командой уводит определение из credential-множества (оно строится по текущему коду в БД), после чего строки attribute_values с EAV-хэшами уходят в снапшот всему парку, а клиентская самоочистка тоже кодовая. Пункт «в журнал» верен: снапшот пишет именно значение (value_json) в журнал/PG. Оговорки по весу, не опровергающие находку: EAV-хвост заморожен с cutover R4b (источник правды users/user_credentials, purge значений не было ни в одной миграции) — хэши исторические; логины/роли видимы намеренно; админ и так вывозит EAV-значения через reports.",
+      "citation": "backend-api/src/services/adminMasterdataService.ts:876-915; backend-api/src/routes/adminMasterdata.ts:31-34,47-60; backend-api/src/services/sync/pullReadFilter.ts:52,80,139; backend-api/src/routes/ledger.ts:315-316,426-427,503-509,598-599; backend-api/src/services/sync/applyPushBatch.ts:1058,1074; backend-api/src/services/sync/ledgerAuthzGuard.ts:304-314; shared/src/domain/ledgerAuthz.ts:96,307; backend-api/src/services/employeeAuthService.ts:99-118,341; electron-app/src/main/database/migrate.ts:33; backend-api/drizzle/0103_users_auth_cutover.sql:26-28"
+    }
+  ]
+}

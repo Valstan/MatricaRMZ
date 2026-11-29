@@ -1,0 +1,155 @@
+{
+  "audit": {
+    "id": "2026-11-29-security-audit-2",
+    "title": "Второй состязательный security-аудит (мандат D-096)",
+    "date": "2026-11-29",
+    "deadline": "2026-11-30",
+    "repo": "MatricaRMZ",
+    "baseline": "docs/plans/security-hardening-2026-06.md",
+    "protocol": "scripts/audit/README.md"
+  },
+  "dimensions": [
+    {
+      "key": "unauth-external",
+      "model": "a",
+      "title": "Что достижимо без токена",
+      "focus": "Открытые роуты без auth-middleware, дефолтные креды, дебаг-эндпоинты, утечка сведений в ошибках и в теле ответов, публичные файлы обновлений и торрент-каналы.",
+      "paths": [
+        "backend-api/src/index.ts",
+        "backend-api/src/routes/health.ts",
+        "backend-api/src/routes/updates.ts",
+        "backend-api/src/routes/dispatcher.ts",
+        "backend-api/src/routes/aiChat.ts",
+        "backend-api/src/routes/aiAgent.ts",
+        "backend-api/src/routes/exchangeBot.ts",
+        "backend-api/src/routes/files.ts",
+        "backend-api/src/routes/search.ts",
+        "backend-api/src/routes/auth.ts",
+        "backend-api/src/services/updateDispatcherService.ts",
+        "deploy/nginx/matricarmz-backend.conf"
+      ]
+    },
+    {
+      "key": "authz-doors",
+      "model": "b",
+      "title": "Двери записи и права: что может изменить строку",
+      "focus": "Масс-ассайгмент и подмена атрибутов через sync-путь, обход RBAC, эскалация роли, гейт write-authz (ledgerAuthz), привилегированные серверные операции, bootstrap-суперадмин.",
+      "paths": [
+        "shared/src/domain/ledgerAuthz.ts",
+        "backend-api/src/services/sync/ledgerAuthzGuard.ts",
+        "backend-api/src/services/sync/syncWriteService.ts",
+        "backend-api/src/services/employeeAuthService.ts",
+        "backend-api/src/routes/adminUsers.ts",
+        "backend-api/src/routes/adminMasterdata.ts",
+        "backend-api/src/routes/adminClients.ts",
+        "backend-api/src/routes/sync.ts",
+        "backend-api/src/routes/maintenance.ts"
+      ]
+    },
+    {
+      "key": "insider-read-api",
+      "model": "b",
+      "title": "Чтение чужих данных через API: отчёты, склад, чат, файлы, поиск",
+      "focus": "IDOR и утечка чужих данных через списки, отчёты, конструктор отчётов, поиск, чат, заметки, табель, контракты; разница между клиентским и серверным фильтром; данные, которые видно через реплику без права.",
+      "paths": [
+        "backend-api/src/routes/reports.ts",
+        "backend-api/src/routes/warehouse.ts",
+        "backend-api/src/routes/notes.ts",
+        "backend-api/src/routes/chat.ts",
+        "backend-api/src/routes/files.ts",
+        "backend-api/src/routes/search.ts",
+        "backend-api/src/routes/timesheets.ts",
+        "backend-api/src/routes/contracts.ts"
+      ]
+    },
+    {
+      "key": "insider-read-export",
+      "model": "b",
+      "title": "Выгрузка и ПДн: СИЗ, сотрудники, дети, экспорт, журнал",
+      "focus": "Утечка ПДн-атрибутов (зарплата, паспорт, ИНН) мимо фильтра; чужие карточки по id; ограничение объёма выгрузки и её журналирование; путь в имени выгружаемого файла; кто видит чужой журнал действий.",
+      "paths": [
+        "backend-api/src/routes/ppe.ts",
+        "backend-api/src/routes/employees.ts",
+        "backend-api/src/routes/children.ts",
+        "backend-api/src/routes/adminAudit.ts",
+        "backend-api/src/services/fileNameService.ts",
+        "shared/src/domain/auditObject.ts",
+        "electron-app/src/main/ipc/register/exports.ts",
+        "electron-app/src/main/ipc/register/ppeOneCExport.ts"
+      ]
+    },
+    {
+      "key": "rogue-client",
+      "model": "c",
+      "title": "Скомпрометированный клиент: что он может сверх положенного",
+      "focus": "Каналы push/pull и их фильтры, подпись и нумерация транзакций, массовые операции, подмена атрибуции (актёр), границы IPC и preload-моста, локальный рантайм агента и его ключи, клиентские каналы без серверной двери.",
+      "paths": [
+        "backend-api/src/routes/ledger.ts",
+        "backend-api/src/services/sync/syncWriteService.ts",
+        "backend-api/src/services/sync/ledgerSeqWatch.ts",
+        "electron-app/src/preload/index.ts",
+        "electron-app/src/main/ipc/register/agentActions.ts",
+        "electron-app/src/main/ipc/register/authAndSync.ts",
+        "electron-app/src/main/ipc/register/engineBulkIntake.ts",
+        "electron-app/src/main/ipc/register/files.ts",
+        "electron-app/src/main/ipc/register/e2eKeys.ts",
+        "electron-app/src/main/ipc/register/clientOps.ts",
+        "electron-app/src/main/ipc/register/mail.ts",
+        "electron-app/src/main/services/localMiniMax"
+      ]
+    },
+    {
+      "key": "data-at-rest",
+      "model": "d",
+      "title": "Данные на диске и в транзите",
+      "focus": "Ключи и токены в файлах и логах, локальная БД и её бэкапы, файлы-вложения и внешние хранилища, шифрование, TLS, учётные в конфигах сервисов, ПДн во временных и кэшированных файлах.",
+      "paths": [
+        "electron-app/src/main/services/localMiniMax",
+        "electron-app/src/main/services/aiChatService.ts",
+        "electron-app/src/main/services/fileSearchService.ts",
+        "electron-app/src/main/services/fileContentReader.ts",
+        "electron-app/src/main/ipc/register/mail.ts",
+        "backend-api/src/routes/files.ts",
+        "backend-api/src/services/fileNameService.ts",
+        "backend-api/src/routes/backups.ts",
+        "android-app",
+        "deploy/systemd/matricarmz-backend-primary.service",
+        "deploy/systemd/matricarmz-backend-secondary.service"
+      ]
+    },
+    {
+      "key": "supply-chain",
+      "model": "e",
+      "title": "Цепочка поставки и CI",
+      "focus": "Секреты в workflow и в репозитории, подпись артефактов и их проверка клиентом, автообновление без проверки целостности, пиннинг зависимостей и overrides, сборка локального рантайма в релизе, токены с протуханием.",
+      "paths": [
+        ".github/workflows",
+        "scripts/signing",
+        "stub-updater",
+        "backend-api/src/services/updateDispatcherService.ts",
+        "backend-api/src/routes/updates.ts",
+        "scripts/ci/stage-local-minimax-runtime.mjs",
+        "package.json",
+        "pnpm-lock.yaml"
+      ]
+    },
+    {
+      "key": "infra",
+      "model": "f",
+      "title": "Инфраструктура: порты, доступы, конфиги",
+      "focus": "Слушающие порты и bind-адреса, systemd-юниты (права, пользователь, EnvironmentFile), nginx (заголовки, TLS, CORS, лимиты), скрипты выката и выгрузки, доступ к боксу по ssh, файлы ключей на машинах.",
+      "paths": [
+        "deploy/nginx/matricarmz-backend.conf",
+        "deploy/nginx/install.sh",
+        "deploy/systemd/install.sh",
+        "deploy/systemd/matricarmz-backend-primary.service",
+        "deploy/systemd/matricarmz-backend-secondary.service",
+        "deploy/systemd/matricarmz-minimax-worker.service",
+        "deploy/systemd/matricarmz-cleanup-updates.service",
+        "scripts/prod-ops/deploy-backend.sh",
+        "backend-api/src/index.ts",
+        "electron-app/src/main/index.ts"
+      ]
+    }
+  ]
+}

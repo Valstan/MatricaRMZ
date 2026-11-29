@@ -1,0 +1,153 @@
+{
+  "dimension": "infra",
+  "reviewed_paths": [
+    "deploy/nginx/matricarmz-backend.conf",
+    "deploy/nginx/install.sh",
+    "deploy/nginx/README.md",
+    "deploy/systemd/install.sh",
+    "deploy/systemd/install-backend.sh",
+    "deploy/systemd/cleanup-updates.sh",
+    "deploy/systemd/matricarmz-backend-primary.service",
+    "deploy/systemd/matricarmz-backend-secondary.service",
+    "deploy/systemd/matricarmz-minimax-worker.service",
+    "deploy/systemd/matricarmz-cleanup-updates.service",
+    "deploy/systemd/matricarmz-minimax-dns-pin.service",
+    "deploy/systemd/matricarmz-minimax-dns-pin.timer",
+    "deploy/systemd/README.md",
+    "deploy/certs/README.md",
+    "deploy/certs/max-ca.pem",
+    "scripts/prod-ops/deploy-backend.sh",
+    "scripts/prod-ops/install-prod-ops.sh",
+    "scripts/prod-ops/deploy-minimax-worker.sh",
+    "scripts/prod-ops/backup-encrypted.sh",
+    "scripts/prod-ops/minimax-dns-pin.py",
+    "scripts/prod-ops/README.md",
+    "scripts/client-ops/lan-share-firewall.ps1",
+    "backend-api/src/index.ts",
+    "backend-api/src/app.ts",
+    "backend-api/src/minimaxWorker/config.ts",
+    "backend-api/src/minimaxWorker/server.ts",
+    "backend-api/src/services/ai/llmProvider.ts",
+    "backend-api/src/services/updateTorrentService.ts",
+    "backend-api/env.example.txt",
+    "electron-app/src/main/index.ts",
+    "electron-app/src/main/services/lanUpdateService.ts",
+    ".gitignore"
+  ],
+  "not_reviewed": [
+    {
+      "path": "prod: живое состояние бокса (ssh-доступ к сервису)",
+      "reason": "Прод-разведка владельцем не разрешена (бриф 00-brief.md:20 — измерение f работает по конфигам репозитория, без ssh). Не проверял: фактические слушающие сокеты (ss -tlnp), реальные значения User= в установленных юнитах, права/владелец /etc/matricarmz/matricarmz.env и /etc/matricarmz/backup.passphrase на месте, sudoers-правила для `sudo -n systemctl`, фактическое содержимое /etc/nginx/conf.d/matricarmz-backend.conf (`nginx -T`) и отличие от репозиторного шаблона, реальные значения MATRICA_CORS_ORIGINS и MATRICA_MINIMAX_WORKER_TOKEN в продовом env. Соответственно, выводы F-G02/F-G04/F-G05 — остаточные (fail-open дефолты в коде), а не подтверждённые на проде."
+    },
+    {
+      "path": "UFW / iptables / sshd_config.d / fail2ban jail (правила сетевого периметра)",
+      "reason": "В репозитории этих файлов нет сознательно — docs/SECURITY.md:63-65 прямо фиксирует, что правила UFW, drop-in sshd и jail fail2ban «на сервере, в репо их не дублируем». Проверять негде, кроме прода, а прод-разведка не разрешена. Соответственно, утверждение June-аудита «UFW default DROP» (docs/plans/security-hardening-2026-06.md:14) я переоткрывать не стал — принял как базу и не проверял."
+    },
+    {
+      "path": "electron-app/src/main/index.ts — построчное чтение всех 890 строк",
+      "reason": "Файл прочитан выборочно, по инфраструктурным поверхностям (дефолтный API-адрес, сетевой bootstrap, навигационные гарды, поиск слушателей/локальных серверов через grep). Слушающих сокетов и иных биндов в самом файле не найдено; построчный разбор всего main-процесса не делал (вне инфраструктурного фокуса)."
+    },
+    {
+      "path": "scripts/prod-ops/backup-encrypted.sh — полный разбор логики шифрования/ротации",
+      "reason": "Открыт по фокусу «выгрузки»: гигиена временных файлов проверена и оказалась в порядке (mktemp -d → каталог 0700, дамп внутри, trap-cleanup, чистка «осиротевших» каталогов от SIGKILL). Сама логика GPG-шифрования и ротации копий на диске не разбиралась — это измерение «данные at rest», не моё."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-G01",
+      "title": "Корневой systemd-таймер исполняет скрипт из клона репозитория, принадлежащего сервисному пользователю — эскалация сервис-юзера в root за час",
+      "file": "deploy/systemd/matricarmz-minimax-dns-pin.service",
+      "line": 16,
+      "severity": "high",
+      "exploit_class": "privilege",
+      "exploit_path": "Любой, кто получил выполнение кода от имени сервисного пользователя бокса (RCE в backend-api, злоупотребление дефолтным токеном локального эндпойнта MiniMax-воркера — см. F-G04, скомпрометированная npm-зависимость во время `pnpm install` в выкате) → пишет в свой клон репозитория (deploy/systemd/install-backend.sh:24 кладёт клон в $HOME сервисного пользователя, он же владелец) → правит scripts/prod-ops/minimax-dns-pin.py → таймер matricarmz-minimax-dns-pin.timer (OnCalendar=hourly) запускает юнит как User=root и выполняет подделанный скрипт с правами root → полный контроль над боксом (чтение /etc/matricarmz/matricarmz.env, sshd-конфигурации, комнаты Кармана через read-only токен, подмена выкатываемого кода).",
+      "evidence": "deploy/systemd/matricarmz-minimax-dns-pin.service:14 `User=root`; :16 `ExecStart=/usr/bin/python3 __MATRICA_REPO_DIR__/scripts/prod-ops/minimax-dns-pin.py`; :13 комментарий «Пишет /etc/hosts — нужен root»; deploy/systemd/matricarmz-minimax-dns-pin.timer:6 `OnCalendar=hourly`; deploy/systemd/install-backend.sh:24 `MATRICA_REPO_DIR=\"${MATRICA_REPO_DIR:-$HOME/MatricaRMZ}\"` и :23 `MATRICA_USER=\"${MATRICA_USER:-$(id -un)}\"` — клон принадлежит сервисному пользователю; для сравнения cleanup-юнит исполняет root-овскую КОПИЮ скрипта (`sudo install -m 0755` в /usr/local/bin, deploy/systemd/install.sh:36), т.е. правка файла в репозитории на него не влияет.",
+      "recommendation": "Вынести исполняемый код из клона: инсталлировать скрипт root-овской копией в /usr/local/lib (как cleanup-updates.sh) и указать её в ExecStart; либо запускать юнит от сервисного пользователя, а запись в /etc/hosts делать через ограниченный setcap-хелпер. Дополнительно: NoNewPrivileges/ProtectSystem=strict/ProtectHome=true на юните, ReadWritePaths=/etc/hosts, CapabilityBoundingSet= (CAP_DAC_OVERRIDE+CAP_NET_ADMIN не нужны для записи в /etc/hosts). Таймер запускать с проверкой подписи/хеша скрипта.",
+      "baseline": null
+    },
+    {
+      "id": "F-G02",
+      "title": "install-backend.sh без guard'а на root: запуск через sudo рендерит юниты с User=root — backend и воркер MiniMax уходят под root",
+      "file": "deploy/systemd/install-backend.sh",
+      "line": 23,
+      "severity": "medium",
+      "exploit_class": "privilege",
+      "exploit_path": "Оператор (или скрипт) запускает `sudo bash deploy/systemd/install-backend.sh` на боксе (скрипт сам вызывает `sudo install`/`sudo systemctl daemon-reload`, поэтому запуск через sudo — естественная ошибка) → `$(id -un)` под sudo = root → в /etc/systemd/system попадают юниты с `User=root` → после починки пути (MATRICA_REPO_DIR задаётся явно, а MATRICA_USER — нет) backend-api и minimax-worker стартуют от root: процесс держит JWT-секрет, пароль БД, токен Яндекс.Диска, ключ Anthropic и read-only токен комнаты Кармана, а также пишет в клон репозитория (что вместе с F-G01 даёт путь к root-юниту).",
+      "evidence": "deploy/systemd/install-backend.sh:23 `MATRICA_USER=\"${MATRICA_USER:-$(id -un)}\"` — проверки на root нет; для сравнения в соседнем скрипте того же каталога guard есть: scripts/prod-ops/install-prod-ops.sh:12-15 `if [[ \"$(id -u)\" == 0 && -z \"${MATRICA_USER_SET:-}\" ]]; then ... exit 1; fi`; юниты получают значение из шаблона: deploy/systemd/matricarmz-backend-primary.service:17 `User=__MATRICA_USER__`.",
+      "recommendation": "Скопировать guard из install-prod-ops.sh в install-backend.sh: при id -u == 0 и незаданном MATRICA_USER — выход с ошибкой; дополнительно после рендера проверять, что в юните `User=` не root, и что целевой каталог принадлежит этому пользователю (stat -c %U).",
+      "baseline": null
+    },
+    {
+      "id": "F-G03",
+      "title": "Юниты backend-api и MiniMax-воркера идут без systemd-песочницы (нет NoNewPrivileges/ProtectSystem/ProtectHome/PrivateTmp) — компрометация процесса не ограничена и напрямую подпитывает F-G01",
+      "file": "deploy/systemd/matricarmz-backend-primary.service",
+      "line": 17,
+      "severity": "medium",
+      "exploit_class": "privilege",
+      "exploit_path": "RCE в backend-api (процесс идёт от сервисного пользователя) → сервисный пользователь свободно пишет в клон репозитория (`WorkingDirectory=__MATRICA_REPO_DIR__/backend-api`, каталог ему принадлежит) и в свой домашний каталог (там MiniMax CLI и профили агента) → правка scripts/prod-ops/minimax-dns-pin.py → ежечасовой root-таймер исполняет правленый код (F-G01). С песочницей ProtectSystem=strict на backend-юните запись в клон была бы невозможна, то есть текущая конфигурация снимает последний барьер.",
+      "evidence": "deploy/systemd/matricarmz-backend-primary.service:8-17 — блок [Service] содержит только Type/WorkingDirectory/EnvironmentFile/Environment/ExecStart/Restart/RestartSec/User, ни одного из NoNewPrivileges/ProtectSystem/ProtectHome/PrivateTmp/CapabilityBoundingSet/RestrictAddressFamilies; то же в deploy/systemd/matricarmz-backend-secondary.service:8-18 и deploy/systemd/matricarmz-minimax-worker.service:13-28; для сравнения deploy/systemd/matricarmz-cleanup-updates.service:11-15 задаёт `NoNewPrivileges=true`, `ProtectSystem=full`, `ProtectHome=true`, `PrivateTmp=true`, `ReadWritePaths=/opt/matricarmz/updates`.",
+      "recommendation": "Добавить в primary/secondary/worker: NoNewPrivileges=true, ProtectSystem=strict (с ReadWritePaths на реально пишущиеся каталоги), ProtectHome=read-only (для воркера — с исключением каталога профилей), PrivateTmp=true, ProtectKernelTunables/ProtectControlGroups/ProtectKernelModules=true, RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX, CapabilityBoundingSet= (пусто). Отдельно: ProtectSystem=strict блокирует запись в клон и тем самым перекрывает F-G01.",
+      "baseline": null
+    },
+    {
+      "id": "F-G04",
+      "title": "Токен локального эндпойнта MiniMax-воркера имеет публичный жёстко зашитый дефолт — «защита от соседей по хосту» не защищает",
+      "file": "backend-api/src/minimaxWorker/config.ts",
+      "line": 77,
+      "severity": "medium",
+      "exploit_class": "unauth",
+      "exploit_path": "Процесс на боксе (любой локальный пользователь, скомпрометированный сервис, в том числе тот же backend-api после RCE) → POST http://127.0.0.1:3010/v1/messages с заголовком `X-Api-Key: minimax-worker-local` → проверка `token !== config.serviceToken` проходит, потому что дефолт — публичная константа из репозитория → воркер запускает агента MiniMax Code с произвольными отправителем и телом (tools/messages принимаются из запроса) от имени сервисного пользователя, с токеном аккаунта пула Кармана (профили в /opt/minimax-accounts) → расход пула и выполнение команд на боксе. Обратная сторона: если когда-нибудь MATRICA_MINIMAX_WORKER_HOST будет выставлен не в 127.0.0.1, тот же дефолтный токен становится сетевым ключом.",
+      "evidence": "backend-api/src/minimaxWorker/config.ts:77 `serviceToken: envText(env, 'MATRICA_MINIMAX_WORKER_TOKEN') || 'minimax-worker-local',`; backend-api/src/minimaxWorker/server.ts:237 `if (!token || token !== config.serviceToken) {` (комментарий :226 «доступ с хоста — по токену»); backend-api/src/services/ai/llmProvider.ts:129 `return String(process.env.MATRICA_MINIMAX_WORKER_TOKEN ?? 'minimax-worker-local').trim();` — бэкенд ходит с тем же дефолтом; scripts/prod-ops/README.md:235 фиксирует дефолт как штатное значение; в scripts/prod-ops/deploy-minimax-worker.sh проверяется только наличие KARMAN_MINIMAX_TOKEN (строки 165-170) — MATRICA_MINIMAX_WORKER_TOKEN не провижинится нигде.",
+      "recommendation": "Сделать токен обязательным: при отсутствии MATRICA_MINIMAX_WORKER_TOKEN — fail-closed (старт воркера с ошибкой), без строкового дефолта в коде. Значение — случайное32+ байта, хранить в /etc/matricarmz/matricarmz.env (root:группа сервисного пользователя, 0640). Сравнение токена — constant-time. В deploy-minimax-worker.sh добавить проверку наличия ключа и на то, что его значение ≠ дефолтному.",
+      "baseline": null
+    },
+    {
+      "id": "F-G05",
+      "title": "CORS в backend-api fail-open по умолчанию: пустая MATRICA_CORS_ORIGINS = разрешён любой Origin",
+      "file": "backend-api/src/app.ts",
+      "line": 77,
+      "severity": "low",
+      "exploit_class": "unauth",
+      "exploit_path": "Юнит/инстанс backend-api, запущенный без /etc/matricarmz/matricarmz.env (или на новом боксе, собранном по backend-api/env.example.txt, где MATRICA_CORS_ORIGINS пуст) → buildCorsMiddleware() возвращает дефолтный `cors()` с origin '*' → любой веб-сайт может отправлять к API cross-origin запросы и ЧИТАТЬ ответы, в том числе /auth/login-suggest (перебор префиксов логина → выдача логинов и ФИО сотрудников) и /updates/* (сведения о версиях) → переход на аутентифицированные данные закрыт тем, что токен в заголовке, а не в cookie, поэтому масштаб ограничен неаутентифицированной поверхностью.",
+      "evidence": "backend-api/src/app.ts:77-80 `const raw = String(process.env.MATRICA_CORS_ORIGINS ?? '').trim(); if (!raw || raw === '*') { return cors(); }` (комментарий :70 «Пустое значение / отсутствие переменной = разрешать любой Origin (legacy-режим, для миграции)»); backend-api/env.example.txt:18 `MATRICA_CORS_ORIGINS=` — шаблон по умолчанию пуст; при непустом списке включается строгий allow-list (app.ts:81-91).",
+      "recommendation": "Сделать дефолт fail-closed: при отсутствии MATRICA_CORS_ORIGINS — не отдавать Access-Control-Allow-Origin вовсе (или логировать ошибку старта), а legacy-режим '*' оставить только под явным флагом MATRICA_CORS_ALLOW_ANY=1. Учесть, что capacitor://localhost и https://localhost в allow-list уже встроены (app.ts:82).",
+      "baseline": "security-hardening-2026-06, Фаза 3 (nginx: MATRICA_CORS_ORIGINS — убрать allow-all) — на проде закрыто 2026-07-04 (docs/_archive/COMPLETED-2026H1.md:91: allow-list в прод .env). Найденный остаток — fail-open дефолт в коде, а не на проде."
+    },
+    {
+      "id": "F-G06",
+      "title": "Клиент Electron поднимает HTTP-раздачу установщика на 0.0.0.0 (все интерфейсы, фиксированный порт) без аутентификации на уровне приложения",
+      "file": "electron-app/src/main/services/lanUpdateService.ts",
+      "line": 59,
+      "severity": "low",
+      "exploit_class": "infra",
+      "exploit_path": "Любой узел локальной сети цеха → GET на фиксированный порт раздачи → отдаётся текущий установщик (имя файла сверяется строго, другой файл не отдаётся: :150) → наружу уходит бинарник, который клиент потом сам ставит; сам факт открытого слушателя на каждой машине паря расширяет поверхность атаки клиентской машины. Смягчение: правило Windows-брандмауэра ограничивает доступ доменом/приватным профилем и LocalSubnet (scripts/client-ops/lan-share-firewall.ps1:149,159), а раздача включается только серверной настройкой; при неустановленном правиле брандмауэра доступ шире.",
+      "evidence": "electron-app/src/main/services/lanUpdateService.ts:57-59 `export function resolveLanShareBinding() { const rawHost = String(process.env.MATRICA_UPDATE_LAN_BIND ?? '').trim().toLowerCase(); const host = rawHost === '127.0.0.1' ? '127.0.0.1' : '0.0.0.0';` и :196 `server.listen(port, host, () => {`; тест electron-app/src/main/services/lanShareSwitch.guard.test.ts:54-56 фиксирует это как намеренное решение; проверки токена в обработчике запросов нет (lanUpdateService.ts:134-189).",
+      "recommendation": "Оставить бинд 0.0.0.0 только если раздача действительно нужна, но закрыть приложение проверкой одноразового токена (заголовок/параметр URL) либо ограничить приём по списку доверенных IP из реестра пиров; в любом случае — требовать наличие и актуальность правила брандмауэра (скрипт уже умеет его ставить) и не отдавать файл клиентам без записи о факте раздачи.",
+      "baseline": null
+    },
+    {
+      "id": "F-G07",
+      "title": "Счётчик доверенных прокси (MATRICA_TRUST_PROXY_HOPS=1) не соответствует описанной топологии — IP-ключи лимитеров и аудита схлопываются на адрес порт-форвардера",
+      "file": "backend-api/env.example.txt",
+      "line": 22,
+      "severity": "low",
+      "exploit_class": "infra",
+      "exploit_path": "Внешний атакующий/шумный клиент (или скомпрометированная машина паря) → все запросы идут через L7-порт-форвардер хостера → nginx добавляет свой peer-адрес в конец X-Forwarded-For → Express с trust proxy = 1 берёт последний адрес цепочки, то есть адрес порт-форвардера, а не клиента → все пользователи цеха делят один IP-ключ: глобальный лимит 600/мин и, главное, auth-лимит 30 попыток за 15 мин (app.ts:97, app.ts:111) делятся между всеми; один неистовый клиент (или подбор пароля) вызывает 429 у всех, включая честный вход; в логах и аудите IP оператора заменяется адресом форвардера.",
+      "evidence": "backend-api/env.example.txt:22 `MATRICA_TRUST_PROXY_HOPS=1` (комментарий :20-21 «nginx считается за 1»); backend-api/src/app.ts:136-137 `const trustProxyHops = Number(process.env.MATRICA_TRUST_PROXY_HOPS ?? 1); app.set('trust proxy', ...)`; deploy/nginx/matricarmz-backend.conf:63 `proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;`; deploy/nginx/matricarmz-backend.conf:12-15 — комментарий конфига: перед nginx стоит порт-форвардер хостера, терминирующий TLS (то есть L7-хоп сверх nginx).",
+      "recommendation": "Сверить фактическую цепочку на боксе (`nginx -T`, заголовки в access_log) и выставить MATRICA_TRUST_PROXY_HOPS по реальному числу хопов; лучше — ограничить доверенные прокси по адресам/подсети, а не по счётчику. Проверить, что ключи rate-limit и IP в аудите соответствуют адресу оператора, а не форвардеру.",
+      "baseline": null
+    },
+    {
+      "id": "F-G08",
+      "title": "Сервисный пользователь бокса добавляется в группу adm — процесс backend получает чтение системных логов (в т.ч. auth.log/sudo)",
+      "file": "scripts/prod-ops/install-prod-ops.sh",
+      "line": 86,
+      "severity": "low",
+      "exploit_class": "info-disclosure",
+      "exploit_path": "Компрометация процесса backend-api (или любого процесса от сервисного пользователя) → чтение файлов /var/log, доступных членам группы adm (auth.log, syslog, журналы systemd, логи других сервисов) → разведка: кто и когда заходил по ssh, какие sudo-команды выполнялись, откуда приходят обращения → подготовка к целевому lateral movement и к подбору учётных данных операторов. Право выдано намеренно (нужен доступ к nginx-логам для watch-failed-auth), но выдано оно целиком, а не точечно.",
+      "evidence": "scripts/prod-ops/install-prod-ops.sh:81-86 комментарий «the service user needs read access to nginx log (group adm)» и `sudo usermod -aG adm \"$MATRICA_USER\"`; там же :74-78 логи prod-ops создаются с `sudo chown \"$MATRICA_USER:adm\"` и `sudo chmod 640`.",
+      "recommendation": "Не выдавать членство в adm целиком: читать nginx-лог через узкую группу (например, отдельная группа matricarmz-logs с ACL только на нужных файлах) либо отдавать нужные срезы наружу через сокет/скрипт с ограниченным выводом. Если членство в adm нужно для watch-failed-auth — сузить до группы с ACL на конкретные логи.",
+      "baseline": null
+    }
+  ]
+}

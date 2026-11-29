@@ -1,0 +1,121 @@
+{
+  "dimension": "authz-doors",
+  "reviewed_paths": [
+    "shared/src/domain/ledgerAuthz.ts",
+    "backend-api/src/services/sync/ledgerAuthzGuard.ts",
+    "backend-api/src/services/sync/syncWriteService.ts",
+    "backend-api/src/services/employeeAuthService.ts",
+    "backend-api/src/routes/adminUsers.ts",
+    "backend-api/src/routes/adminMasterdata.ts",
+    "backend-api/src/routes/adminClients.ts",
+    "backend-api/src/routes/sync.ts",
+    "backend-api/src/routes/maintenance.ts",
+    "backend-api/src/services/sync/ledgerTxService.ts",
+    "backend-api/src/auth/permissions.ts",
+    "backend-api/src/auth/middleware.ts",
+    "backend-api/src/routes/children.ts",
+    "backend-api/src/routes/auth.ts",
+    "backend-api/src/routes/ledger.ts",
+    "backend-api/src/app.ts",
+    "backend-api/src/services/sync/pullReadFilter.ts",
+    "backend-api/src/services/sync/applyPushBatch.ts",
+    "backend-api/src/services/adminMasterdataService.ts",
+    "backend-api/src/services/employeeDedupeService.ts",
+    "backend-api/drizzle/0086_users_strict.sql",
+    "backend-api/drizzle/0103_users_auth_cutover.sql",
+    "shared/src/domain/permissions.ts",
+    "shared/src/sync/dto.ts"
+  ],
+  "not_reviewed": [
+    {
+      "path": "backend-api/src/routes/ledger.ts",
+      "reason": "прочитан только обработчик POST /ledger/tx/submit (строки 88-135) и его вызов applyLedgerTxs; поверхности pull (/state/changes, /state/query) не разбирал — они в измерениях insider-read и rogue-client"
+    },
+    {
+      "path": "backend-api/src/services/sync/applyPushBatch.ts",
+      "reason": "прочитан только блок AttributeDefs (строки 879-960) для проверки перезаписи существующего def-а; построчные проверки chat/notes/card_drafts (sync_policy_denied) и остальные обработчики не разбирал — измерение rogue-client"
+    },
+    {
+      "path": "backend-api/src/services/emptyCardsService.ts",
+      "reason": "прочитан только вызов из routes/maintenance.ts:18-28; сам deleteEmptyCards/softDeleteOperation не разбирал — дверь masterdata.edit удаляет карточки видов с чужими правами, но это не подтверждено, поэтому в findings не вынес"
+    },
+    {
+      "path": "backend-api/src/services/employeeMergeService.ts",
+      "reason": "дверь POST /admin/masterdata/employees/merge (adminMasterdata.ts:424-455) закрыта requireAdmin; внутренний mergeEmployeesByFullName не читал"
+    },
+    {
+      "path": "backend-api/src/scripts/**",
+      "reason": "94 файла скриптов-импортёров; вне плана измерения, в docs/WRITE_DOORS.md:12 помечены как неразобранные"
+    },
+    {
+      "path": "electron-app/**",
+      "reason": "клиентская сторона вне измерения authz-doors (измерение rogue-client)"
+    },
+    {
+      "path": "прод/живая БД",
+      "reason": "ssh запрещён, доступа к прод-базе нет; поэтому не проверено, лежат ли в EAV живые хэши паролей и есть ли легаси-аккаунты роли 'user' — оба факта вынесены в текст находок как неопределённости"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-B01",
+      "title": "Флаг serverOnly у атрибутов учётных снимается без гейта — снапшот сотрудников публикует EAV-хэши паролей, логины и роли в журнал и всем клиентам",
+      "file": "backend-api/src/routes/adminMasterdata.ts",
+      "line": 140,
+      "severity": "high",
+      "exploit_class": "mass-assignment",
+      "exploit_path": "Оператор с ролью admin (не суперадмин) → POST /admin/masterdata/attribute-defs {entityTypeId: <id типа employee>, code: 'password_hash', name: '...', dataType: 'text', metaJson: null} → adminMasterdataService.upsertAttributeDef находит существующий def по (entity_type_id, code) и переиспользует его id (строки 876-884), затем перезаписывает meta_json на null (строки 900 и 914) → флаг serverOnly снят → POST /admin/users/sync-snapshot (adminUsers.ts:259-266) → emitEmployeesSyncSnapshotAll → emitEmployeeSyncSnapshot фильтрует def'ы по isServerOnly(metaJson) (employeeAuthService.ts:154-162, 332) и теперь берёт и password_hash → insertChange кладёт значение атрибута в журнал → значение расходится по всем клиентам парка. Второй путь без роли admin: ledger-путь — таблица attribute_defs помечена 'schema'/open (shared/src/domain/ledgerAuthz.ts:95-96, 306-307), гейт не проверяет строку определения, applyPushBatch ремапит по (entity_type_id, code) на существующий server id (applyPushBatch.ts:913-921), а схема строки клиента содержит code и meta_json (shared/src/sync/dto.ts:39-48) → любой аккаунт с sync.use переписывает meta_json server-only def'а; публикацию значения тогда запускает снапшот.",
+      "evidence": "adminMasterdata.ts:144-152 \"code: z.string().min(1).max(200), ... metaJson: z.string().nullable().optional()\" и adminMasterdata.ts:167 \"const r = await upsertAttributeDef({ id: actor.id, username: actor.username }, args);\" — гейта на server-only коды нет; adminMasterdataService.ts:876-884 \"Resurrect existing row instead of inserting a duplicate key\" + adminMasterdataService.ts:900 \"metaJson: args.metaJson ?? null\"; employeeAuthService.ts:332 \"const defIds = defs.filter((d) => !isServerOnly(d.metaJson ?? null)).map((d) => String(d.id));\" при employeeAuthService.ts:400 \"metaJson: JSON.stringify({ serverOnly: true })\" для password_hash (employeeAuthService.ts:429). Смягчение: pull-API всё равно режет password_hash по коду (pullReadFilter.ts:52 \"const CREDENTIAL_CODES = new Set<string>(['password_hash']);\" и :80), но строка уже записана в неиммутабельный журнал и разъезжается пирами; при переименовании кода def'а (code в client-controlled схеме) фильтр pull перестаёт узнавать def-id как credential — тот же отсутствующий гейт даёт второй путь.",
+      "recommendation": "В upsertAttributeDef и в ledger-гейт добавить запрет на изменение server-only определений: коды из SERVER_ONLY_EMPLOYEE_ATTR_CODES (shared/src/domain/ledgerAuthz.ts:35-43) нельзя создавать/переименовывать/переснимать serverOnly через REST и через sync-путь; meta_json у server-only def'а либо не принимается извне, либо игнорируется. Опционально: серверная принудительная переустановка флага при чтении (не доверять meta_json) — тогда даже снятый флаг не публикует значения.",
+      "baseline": null
+    },
+    {
+      "id": "F-B02",
+      "title": "Персональный override прав обходит кламп «только суперадмин»: обычный admin выдаёт children.*, organization.*, production_program.*, work_sheets.*, audit.view любому рядовому",
+      "file": "backend-api/src/auth/permissions.ts",
+      "line": 93,
+      "severity": "medium",
+      "exploit_class": "rbac-bypass",
+      "exploit_path": "Аккаунт с ролью admin → PUT /admin/users/<id рядового сотрудника>/permissions {\"set\":{\"children.view\":true,\"audit.view\":true}} (adminUsers.ts:744-820) → роут проверяет только три кода (AdminUsersManage/ChatAdminView/ChatExport, строки 775-799) и пишет произвольный permCode в user_permissions (строки 805-815) → getEffectivePermissionsForUser: базовая карта роли зажимает эти коды в false (permissions.ts:56-75), но цикл override'ов (строка 93) идёт ПОСЛЕ и перетирает зажим, а повторный зажим после override'ов есть только для admin-only кодов (строки 112-124) → у целевого аккаунта children.view=true → GET /children (children.ts:37) отдаёт ПДн детей, а audit.view открывает журнал действий, где по умолчанию его имеет только суперадмин.",
+      "evidence": "permissions.ts:93 \"for (const o of overrides) base[o.permCode] = !!o.allowed;\" при permissions.ts:68-75 \"Дети — данные персональные, и видеть их должен узкий круг (владелец 21.11.2026)... Ни одна роль, включая admin и легаси `user`, прав на детей не получает — выдаётся поимённо\" и permissions.ts:45-49 про audit.view («супер-админ и один названный им сотрудник»); adminUsers.ts:805-815 \"for (const [permCode, allowed] of entries) { await db.insert(userPermissions)... }\" без фильтра по кодам; adminUsers.ts:775-799 — единственные кодовые проверки в роуте.",
+      "recommendation": "Держать кламп суперадмин-only прав и ПОСЛЕ цикла override'ов: если роль цели не admin/superadmin — обнулять children.*, organization.edit, production_program.edit/signature_templates.edit, work_sheets.*, audit.view, deleted.restore независимо от user_permissions и делегаций. Выдачу этих прав оставить за суперадмином (или записью в отдельной таблице «выдал суперадмин»).",
+      "baseline": null
+    },
+    {
+      "id": "F-B03",
+      "title": "Тип сущности, не помеченный в карте требований, падает open — писать его строки может любая операторская роль, включая viewer без прав правки",
+      "file": "shared/src/domain/ledgerAuthz.ts",
+      "line": 471,
+      "severity": "medium",
+      "exploit_class": "mass-assignment",
+      "exploit_path": "Аккаунт с ролью viewer (операторская роль, базовые права только, sync.use есть у всех операторов) → POST /ledger/tx/submit со строкой entities {type_id: <id типа payroll_item|cost_center|position_ref|machine_operation|storage_zone|…>} и attribute_values по ней → ledgerAuthzGuard резолвит код типа и берёт ENTITY_TYPE_REQUIREMENT[code] ?? { kind: 'open' } (ledgerAuthz.ts:471) → для типа, которого нет в карте, требование 'open' → строка проходит, минуя любые права правки; типы entity_types/attribute_defs помечены 'schema'/open (ledgerAuthz.ts:95-96, 306-307), поэтому клиент может сначала завести свой тип и писать под ним без единого права.",
+      "evidence": "ledgerAuthz.ts:471 \"return ENTITY_TYPE_REQUIREMENT[code] ?? { kind: 'open' };\" и ledgerAuthz.ts:452 \"if (!code) return { kind: 'open' };\"; карта ENTITY_TYPE_REQUIREMENT (ledgerAuthz.ts:237-277) перечисляет 22 кода, тогда как в приложении есть типы вне карты — например 'payroll_item'/'cost_center' (electron-app/src/renderer/src/ui/pages/masterdataClassicPreset.ts:111, 128), 'position_ref', 'machine_operation', 'storage_zone', 'supply_request' (backend-api/src/services/deletedObjectsService.ts:63). Собственный проект помечает это открытым: docs/WRITE_DOORS.md:74 «Неизвестный тип сущности падает open».",
+      "recommendation": "Заменить fail-open на fail-closed для типов: ENTITY_TYPE_REQUIREMENT[code] ?? { kind: 'superadmin' } (как уже сделано для таблиц на ledgerAuthz.ts:486), а новый тип сущности вносить в карту явной записью — сторож syncTableOwnership.guard.test.ts уже требует полноты карты и должен проверять и типы. Ограничить создание entity_types кодом, который уже есть в карте, либо требовать право masterdata.edit.",
+      "baseline": null
+    },
+    {
+      "id": "F-B04",
+      "title": "Обход всех requirement'ов гейта для не-операторских ролей остался в коде: admin и легаси user проходят мимо требований по типу и таблице",
+      "file": "backend-api/src/services/sync/ledgerAuthzGuard.ts",
+      "line": 413,
+      "severity": "low",
+      "exploit_class": "rbac-bypass",
+      "exploit_path": "Аккаунт с ролью admin или легаси user → POST /ledger/tx/submit → partitionLedgerInputsByAuthz: operatorScoped = isOperatorRole(role) = false (shared/src/domain/permissions.ts:666-668; операторские роли — engineer/technolog/master/supply/storekeeper/timekeeper/viewer) → ветка «if (!operatorScoped) { allowed.push(inp); continue; }» пропускает строку без проверки requirement'а по типу/таблице. Практический ущерб ограничен: у admin те же права есть по умолчанию, а более широкие REST-двери (POST /admin/masterdata/entities) открыты admin и так; легаси-роль 'user' больше не назначаема (isAssignableSystemRole, permissions.ts:678-683) и, по июньскому H7, живых 'user'=0. Остаточная опасность — если легаси-аккаунт всё же есть (например, заведён в БД вручную), он получает неограниченную запись в EAV.",
+      "evidence": "ledgerAuthzGuard.ts:411-416 \"// Operator scoping (RBAC #474). Non-operator roles keep today's behavior ... if (!operatorScoped) { allowed.push(inp); continue; }\"; проект сам помечает это открытым: docs/WRITE_DOORS.md:73 «Обход для не-операторских ролей (ledgerAuthzGuard.ts, ветка `if (!operatorScoped)`): admin / легаси user / pending / employee проходят мимо requirement'ов по типу». Июньский H7 закрыт по легаси-'user' (живых 0, роль не назначаема) и по стороне чтения (pending → {} в permissions.ts:24-26), но сама ветка обхода в коде осталась.",
+      "recommendation": "Снять обход для admin (заменив на явную проверку requirement'а — admin проходит по своим правам, а не мимо проверки) и для легаси 'user'; роль pending закрыть полностью (в т.ч. на запись): pending/employee не должны попадать в ledger-путь вообще.",
+      "baseline": "H7"
+    },
+    {
+      "id": "F-B05",
+      "title": "Дверь слияния дублей не проверяет, что карточки — один человек: оператор с employees.dedupe может слить и удалить карточку реального сотрудника",
+      "file": "backend-api/src/services/employeeDedupeService.ts",
+      "line": 570,
+      "severity": "medium",
+      "exploit_class": "authz",
+      "exploit_path": "Оператор с правом employees.dedupe (роль кладовщика по решению владельца 09.11.2026; также admin и легаси user) → POST /admin/masterdata/employees/dedupe/merge {survivorId: A, loserIds: [B]} (adminMasterdata.ts:381-404) → mergeEmployeeGroup блокирует только случай employeeRelation(...) === 'different' (строки 955-963), а employeeRelation при отсутствии подтверждающих признаков возвращает 'same' (строки 570-575: «Отсутствие данных — не „по-разному“») → две разные карточки без табельного номера/разной должности сливаются: карточка B гасится, её ссылки (наряды, акты, табели, чат) перевешиваются на A.",
+      "evidence": "employeeDedupeService.ts:570-575 \"if (diffPosition) return 'different'; ... if (samePosition) return pa && pb ? 'disputed' : 'same'; if (pa && pb) return 'different'; return 'same';\" и employeeDedupeService.ts:955-963 — единственный блок при слиянии группы; adminMasterdata.ts:271-286 \"requireDedupeAccess\" — право employees.dedupe или employees.create.",
+      "recommendation": "Разрешать слияние только для карточек, где дубль подтверждён (совпавший табельный номер или совпавшая должность при незаполненном номере), а при неполных данных — требовать явный подтверждающий признак (номер/дата приёма/ДР) либо запрещать слияние с формулировкой «данных недостаточно, чтобы признать дублем»; для карточек без признаков — только dryRun.",
+      "baseline": null
+    }
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "audit": {
+    "id": "2026-11-29-security-audit-2",
+    "title": "Второй состязательный security-аудит (мандат D-096)",
+    "date": "2026-11-29",
+    "deadline": "2026-11-30",
+    "repo": "MatricaRMZ",
+    "baseline": "docs/plans/security-hardening-2026-06.md",
+    "protocol": "scripts/audit/README.md",
+    "configPath": "docs/audits/2026-11-29-security-audit-2/dimensions.json"
+  },
+  "dimensions": [
+    {
+      "key": "unauth-external",
+      "model": "a",
+      "title": "Что достижимо без токена",
+      "paths": [
+        "backend-api/src/index.ts",
+        "backend-api/src/routes/health.ts",
+        "backend-api/src/routes/updates.ts",
+        "backend-api/src/routes/dispatcher.ts",
+        "backend-api/src/routes/aiChat.ts",
+        "backend-api/src/routes/aiAgent.ts",
+        "backend-api/src/routes/exchangeBot.ts",
+        "backend-api/src/routes/files.ts",
+        "backend-api/src/routes/search.ts",
+        "backend-api/src/routes/auth.ts",
+        "backend-api/src/services/updateDispatcherService.ts",
+        "deploy/nginx/matricarmz-backend.conf"
+      ],
+      "prompt": "prompts/unauth-external.md"
+    },
+    {
+      "key": "authz-doors",
+      "model": "b",
+      "title": "Двери записи и права: что может изменить строку",
+      "paths": [
+        "shared/src/domain/ledgerAuthz.ts",
+        "backend-api/src/services/sync/ledgerAuthzGuard.ts",
+        "backend-api/src/services/sync/syncWriteService.ts",
+        "backend-api/src/services/employeeAuthService.ts",
+        "backend-api/src/routes/adminUsers.ts",
+        "backend-api/src/routes/adminMasterdata.ts",
+        "backend-api/src/routes/adminClients.ts",
+        "backend-api/src/routes/sync.ts",
+        "backend-api/src/routes/maintenance.ts"
+      ],
+      "prompt": "prompts/authz-doors.md"
+    },
+    {
+      "key": "insider-read-api",
+      "model": "b",
+      "title": "Чтение чужих данных через API: отчёты, склад, чат, файлы, поиск",
+      "paths": [
+        "backend-api/src/routes/reports.ts",
+        "backend-api/src/routes/warehouse.ts",
+        "backend-api/src/routes/notes.ts",
+        "backend-api/src/routes/chat.ts",
+        "backend-api/src/routes/files.ts",
+        "backend-api/src/routes/search.ts",
+        "backend-api/src/routes/timesheets.ts",
+        "backend-api/src/routes/contracts.ts"
+      ],
+      "prompt": "prompts/insider-read-api.md"
+    },
+    {
+      "key": "insider-read-export",
+      "model": "b",
+      "title": "Выгрузка и ПДн: СИЗ, сотрудники, дети, экспорт, журнал",
+      "paths": [
+        "backend-api/src/routes/ppe.ts",
+        "backend-api/src/routes/employees.ts",
+        "backend-api/src/routes/children.ts",
+        "backend-api/src/routes/adminAudit.ts",
+        "backend-api/src/services/fileNameService.ts",
+        "shared/src/domain/auditObject.ts",
+        "electron-app/src/main/ipc/register/exports.ts",
+        "electron-app/src/main/ipc/register/ppeOneCExport.ts"
+      ],
+      "prompt": "prompts/insider-read-export.md"
+    },
+    {
+      "key": "rogue-client",
+      "model": "c",
+      "title": "Скомпрометированный клиент: что он может сверх положенного",
+      "paths": [
+        "backend-api/src/routes/ledger.ts",
+        "backend-api/src/services/sync/syncWriteService.ts",
+        "backend-api/src/services/sync/ledgerSeqWatch.ts",
+        "electron-app/src/preload/index.ts",
+        "electron-app/src/main/ipc/register/agentActions.ts",
+        "electron-app/src/main/ipc/register/authAndSync.ts",
+        "electron-app/src/main/ipc/register/engineBulkIntake.ts",
+        "electron-app/src/main/ipc/register/files.ts",
+        "electron-app/src/main/ipc/register/e2eKeys.ts",
+        "electron-app/src/main/ipc/register/clientOps.ts",
+        "electron-app/src/main/ipc/register/mail.ts",
+        "electron-app/src/main/services/localMiniMax"
+      ],
+      "prompt": "prompts/rogue-client.md"
+    },
+    {
+      "key": "data-at-rest",
+      "model": "d",
+      "title": "Данные на диске и в транзите",
+      "paths": [
+        "electron-app/src/main/services/localMiniMax",
+        "electron-app/src/main/services/aiChatService.ts",
+        "electron-app/src/main/services/fileSearchService.ts",
+        "electron-app/src/main/services/fileContentReader.ts",
+        "electron-app/src/main/ipc/register/mail.ts",
+        "backend-api/src/routes/files.ts",
+        "backend-api/src/services/fileNameService.ts",
+        "backend-api/src/routes/backups.ts",
+        "android-app",
+        "deploy/systemd/matricarmz-backend-primary.service",
+        "deploy/systemd/matricarmz-backend-secondary.service"
+      ],
+      "prompt": "prompts/data-at-rest.md"
+    },
+    {
+      "key": "supply-chain",
+      "model": "e",
+      "title": "Цепочка поставки и CI",
+      "paths": [
+        ".github/workflows",
+        "scripts/signing",
+        "stub-updater",
+        "backend-api/src/services/updateDispatcherService.ts",
+        "backend-api/src/routes/updates.ts",
+        "scripts/ci/stage-local-minimax-runtime.mjs",
+        "package.json",
+        "pnpm-lock.yaml"
+      ],
+      "prompt": "prompts/supply-chain.md"
+    },
+    {
+      "key": "infra",
+      "model": "f",
+      "title": "Инфраструктура: порты, доступы, конфиги",
+      "paths": [
+        "deploy/nginx/matricarmz-backend.conf",
+        "deploy/nginx/install.sh",
+        "deploy/systemd/install.sh",
+        "deploy/systemd/matricarmz-backend-primary.service",
+        "deploy/systemd/matricarmz-backend-secondary.service",
+        "deploy/systemd/matricarmz-minimax-worker.service",
+        "deploy/systemd/matricarmz-cleanup-updates.service",
+        "scripts/prod-ops/deploy-backend.sh",
+        "backend-api/src/index.ts",
+        "electron-app/src/main/index.ts"
+      ],
+      "prompt": "prompts/infra.md"
+    }
+  ]
+}

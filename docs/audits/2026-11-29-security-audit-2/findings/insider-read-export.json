@@ -1,0 +1,85 @@
+{
+  "dimension": "insider-read-export",
+  "reviewed_paths": [
+    "docs/audits/2026-11-29-security-audit-2/prompts/insider-read-export.md",
+    "docs/plans/security-hardening-2026-06.md",
+    "backend-api/src/routes/ppe.ts",
+    "backend-api/src/routes/employees.ts",
+    "backend-api/src/routes/children.ts",
+    "backend-api/src/routes/adminAudit.ts",
+    "backend-api/src/services/fileNameService.ts",
+    "shared/src/domain/auditObject.ts",
+    "electron-app/src/main/ipc/register/exports.ts",
+    "electron-app/src/main/ipc/register/ppeOneCExport.ts",
+    "backend-api/src/services/ppeOrderNormsService.ts",
+    "backend-api/src/services/sync/pullReadFilter.ts",
+    "backend-api/src/auth/permissions.ts",
+    "backend-api/src/auth/middleware.ts",
+    "backend-api/src/app.ts",
+    "backend-api/src/routes/reports.ts",
+    "backend-api/src/services/childrenService.ts",
+    "backend-api/src/routes/files.ts",
+    "shared/src/domain/permissions.ts",
+    "shared/src/domain/listExport.ts"
+  ],
+  "not_reviewed": [
+    {
+      "path": "backend-api/src/routes/ppe.ts — тела write-роутов (строки 102-823: /norms, /cards/*, /groups/*, /collectives/*, /import/*, /stock-import/*)",
+      "reason": "разобраны только карта маршрутов, все requirePermission-гейты и тела read-роутов; тела операций записи не читал — измерение про чтение/выгрузку, а гейты записи проверены по сигнатурам"
+    },
+    {
+      "path": "electron-app/src/main/ipc/register/exports.ts — сборщики buildListWorkbook/buildListDocument и listExportService",
+      "reason": "проверен только слой IPC/пути сохранения и санитайзер имени; код формирования содержимого XLSX/DOCX относится к dimension rogue-client/data-at-rest"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-C11",
+      "title": "Серверная дверь карточки СИЗ отдаёт HR-чувствительный атрибут (hire_date) чужого сотрудника в обход построчного правила ПДн",
+      "file": "backend-api/src/routes/ppe.ts",
+      "line": 535,
+      "severity": "medium",
+      "exploit_class": "authz",
+      "exploit_path": "Оператор (любая операторская роль, включая «Наблюдатель»: erp.dictionary.view входит в OPERATOR_BASE_PERMISSIONS, shared/src/domain/permissions.ts:558) → GET /ppe/employees/:id/card с id коллеги (id берётся из локальной реплики erp_employee_cards, которые видны оператору) → ppe.ts:535 (гейт только erp.dictionary.view, проверки принадлежности нет) → getPpeEmployeeCard → loadEmployeeRequisites (ppeOrderNormsService.ts:259-265) читает ВСЕ attribute_values сотрудника одним SQL без isHiddenAttributeName → в ответе requisites.hireDate (:294, :313). Тот же атрибут на пути синка оператору намеренно не отдаётся: pullReadFilter.ts:57 (hire_date/birth_date в HR_SENSITIVE_CODES) и :140-142 («operators see only their OWN record»). Итог: оператор читает дату приёма и прочие EAV-реквизиты коллеги, которых в его реплике нет.",
+      "evidence": "ppe.ts:535 `ppeRouter.get('/employees/:id/card', requirePermission(PermissionCode.ErpDictionaryView), ...)`; ppeOrderNormsService.ts:259-265 `select d.code as code, v.value_json as value_json from attribute_values v join attribute_defs d on d.id = v.attribute_def_id ... where v.entity_id = $1 and v.deleted_at is null` (без фильтра по чувствительным кодам); ppeOrderNormsService.ts:294 `const hireDate = parseDateLike(attrs.get('hire_date')) ?? parseDateLike(importAttrs['hireDate'])`; pullReadFilter.ts:140-142 `if (isOperator && sets.restricted.has(defId)) { return String(row['entity_id'] ?? '') === actor.id; }`",
+      "recommendation": "В loadEmployeeRequisites отфильтровать читаемые EAV-атрибуты тем же списком, что использует pullReadFilter (isHiddenAttributeName + HR_SENSITIVE_CODES), либо ограничить hire_date/positionChangedDate собственной записью актора по правилу оператора; серверные двери должны переиспользовать единый построчный предикат из pullReadFilter, а не читать EAV напрямую.",
+      "baseline": "H1 (security-hardening-2026-06, «Общий фикс H1-H6»): построчное table-level read-authorization введено на pull/query/report-пути, серверные REST-двери СИЗ под него не попали"
+    },
+    {
+      "id": "F-C12",
+      "title": "Факт выгрузки не журналируется: экспорт отчётов и выгрузки клиента не оставляют следов в журнале действий",
+      "file": "backend-api/src/routes/reports.ts",
+      "line": 784,
+      "severity": "medium",
+      "exploit_class": "info-disclosure",
+      "exploit_path": "Оператор (ReportsExport входит в OPERATOR_BASE_PERMISSIONS, shared/src/domain/permissions.ts:555; монтаж /reports — app.ts:191 requireAuth + ReportsView) → POST /reports/builder/export с любым набором таблиц → reports.ts:784-851 формирует XLSX/HTML и возвращает base64 без единой записи в audit_log (в backend-api единственные insert(auditLog): deletedObjectsService.ts:170 «deleted.purge» и applyPushBatch.ts:2003 — экспорт среди них нет) → выгруженный файл уходит за пределы системы, а в журнале действий нет ни строки. То же на клиенте: exports.ts:122 и ppeOneCExport.ts:263 пишут только в локальный лог клиента (ctx.logToFile), серверный журнал не знает о выгрузке.",
+      "evidence": "reports.ts:784 `reportsRouter.post('/builder/export', async (req, res) => {` … :845-851 `return res.json({ ok: true, warning, fileName, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', contentBase64 });` — вставки в audit_log нет; exports.ts:122 `ctx.logToFile(`[exports] ${format} → ${result.name} (${spec.rows.length} строк)`)`",
+      "recommendation": "Записывать в журнал действий факт и объём выгрузки (актор, таблицы/вид выгрузки, число строк, метка файла) на серверной стороне /reports/builder/export и на клиентских каналах exports:list/exports:card/ppe:onec:export — по образцу «deleted.purge» (deletedObjectsService.ts:168-176); добавить троттлинг и ограничение числа таблиц в одном запросе.",
+      "baseline": "security-hardening-2026-06 Фаза 3, пункт «Bulk-export: потолок объёма + троттлинг + запись факта экспорта в аудит» — закрыт частично: потолок объёма есть (reports.ts:561 limit max 500 на таблицу, экспорт наследует его через exportSchema :564; троттлинга и записи в аудит нет)"
+    },
+    {
+      "id": "F-C13",
+      "title": "Выгрузка СИЗ для 1С выгружает весь завод без отбора, потолка и следа",
+      "file": "electron-app/src/main/ipc/register/ppeOneCExport.ts",
+      "line": 82,
+      "severity": "medium",
+      "exploit_class": "info-disclosure",
+      "exploit_path": "Оператор (гейт erp.dictionary.view — есть у всех операторских ролей) → IPC ppe:onec:export с kind='norms' → :92-100 читает ВСЕ erp_employee_cards (ФИО, табельный номер), :112-128 все ppe_employee_cards (подразделение, должность, размеры), :136-207 строит строки по всем сотрудникам (аргумент who — только подпись в шапке файла, а не фильтр: он передаётся в buildPpeOneCNormsWorkbook как метка) → :254 saveExportFile пишет XLSX/CSV в открытый текст вне зашифрованной БД клиента. Ни потолка строк, ни серверной записи в журнал (только локальный лог :263): массовая выгрузка ПДн по всему заводу не оставляет следов в журнале действий.",
+      "evidence": "ppeOneCExport.ts:82 `const gate = await requirePermOrResult(ctx, 'erp.dictionary.view');`; :92-100 `.from(erpEmployeeCards).where(isNull(erpEmployeeCards.deletedAt));` (без отбора по актору/подразделению); :254-262 `const result = await saveExportFile({ ... baseName: `${fileTitle}${period ? ` ${period}` : ''}`, ... })`",
+      "recommendation": "Добавить обязательный отбор (подразделение/период/список сотрудников) и серверный потолок объёма, а факт выгрузки писать в журнал действий на сервере (не только в лог клиента); при выгрузке всего завода — требовать повышенного права.",
+      "baseline": "security-hardening-2026-06 Фаза 3, пункт «Bulk-export» (потолок объёма + троттлинг + запись факта экспорта в аудит) — не закрыт для клиентского канала"
+    },
+    {
+      "id": "F-C14",
+      "title": "IPC-выгрузка списка и карточки без гейта прав, без потолка объёма и без журнала",
+      "file": "electron-app/src/main/ipc/register/exports.ts",
+      "line": 102,
+      "severity": "low",
+      "exploit_class": "info-disclosure",
+      "exploit_path": "Любой renderer приложения (в т.ч. страница с внедрённым/чужим содержимым) → IPC exports:list / exports:card без единой проверки прав (ср. ppeOneCExport.ts:82, где гейт есть) → spec.rows/spec.columns приходят от renderer целиком (:107 проверяет только непустоту массивов) → :120 buildListWorkbook → :96 writeFileSync в файл, выбранный оператором. Потолка строк и фиксации факта выгрузки в журнале нет (только локальный лог :122).",
+      "evidence": "exports.ts:102 `ipcMain.handle('exports:list', async (_e, args: { format: ListExportFormat; spec: ListExportSpec }) => {` — requirePermission/requirePermOrResult в обработчике отсутствует; :107-109 проверка только `spec.columns.length === 0`; :122 `ctx.logToFile(`[exports] ${format} → ${result.name} (${spec.rows.length} строк)`)`",
+      "recommendation": "Поставить на оба экспортных канала гейт права (например erp.dictionary.view/ReportsExport) и потолок числа строк, а сам факт выгрузки отправлять на сервер в журнал действий; сравнение с ppeOneCExport.ts:82 показывает, что правило можно взять оттуда.",
+      "baseline": "security-hardening-2026-06 Фаза 3, пункт «Bulk-export» (потолок + троттлинг + запись в аудит) — не закрыт для клиентских каналов exports:*"
+    }
+  ]
+}

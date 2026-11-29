@@ -1,0 +1,17 @@
+{
+  "finding_id": "F-D02",
+  "verdicts": [
+    {
+      "finding_id": "F-D02",
+      "refuted": false,
+      "why": "Обход allowlist подтверждён: обработчики берут путь из аргументов renderer и передают его в чтение без сверки с реестром выданных путей (electron-app/src/main/ipc/register/fileSearch.ts:271-273 — context, :229-233 — search, :406-415 — folders:set; electron-app/src/main/services/fileSearchService.ts:152-154 → electron-app/src/main/services/fileContentReader.ts:287-295, лимит только по размеру/времени :102-108). Проект сам ввёл pathOriginRegistry именно как «arbitrary-path read fix» (electron-app/src/main/ipc/pathOriginRegistry.ts:1-38) и применяет его в соседних каналах (electron-app/src/main/ipc/register/aiChat.ts:5, chat.ts:5, mail.ts:4, files.ts:8) — в fileSearch.ts его нет ни разу. Канал доступен из renderer (electron-app/src/preload/index.ts:151-156); гейт по разделу (electron-app/src/main/ipc/sectionGate.ts:33) — контроль доступа к разделу, а не к путям. Оговорка: эксплойт требует скомпрометированного renderer.",
+      "citation": "electron-app/src/main/ipc/register/fileSearch.ts:273"
+    },
+    {
+      "finding_id": "F-D02",
+      "refuted": false,
+      "why": "No allowlist stands between renderer and filesystem on these channels: the handler takes source.path verbatim from renderer args and calls readSearchContext -> readTextLines -> readFile with no consumeIssuedPath check, unlike files.ts/chat.ts/aiChat.ts/mail.ts which call rememberIssuedPath/consumeIssuedPath. The preload exposes fileSearch.context/search/folders.set to the renderer, and sectionGate only maps the 'fileSearch:' prefix to the 'production' section at viewer level with fail-open for superadmin, unseeded membership and not-logged-in - it never validates paths. Renderer-supplied kind ('text'/'word') is enough to read arbitrary text files (ssh keys etc.), and folders:set triggers indexing of an arbitrary directory.",
+      "citation": "electron-app/src/main/ipc/register/fileSearch.ts:271-273,406-429; electron-app/src/main/services/fileSearchService.ts:141-157; electron-app/src/main/services/fileContentReader.ts:287-296; electron-app/src/main/ipc/register/files.ts:266,343; electron-app/src/preload/index.ts:155-156; electron-app/src/main/ipc/sectionGate.ts:33,374-382"
+    }
+  ]
+}

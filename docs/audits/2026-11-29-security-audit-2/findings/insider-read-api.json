@@ -1,0 +1,110 @@
+{
+  "dimension": "insider-read-api",
+  "reviewed_paths": [
+    "backend-api/src/routes/reports.ts",
+    "backend-api/src/routes/notes.ts",
+    "backend-api/src/routes/timesheets.ts",
+    "backend-api/src/routes/contracts.ts",
+    "backend-api/src/routes/chat.ts",
+    "backend-api/src/routes/files.ts",
+    "backend-api/src/routes/search.ts",
+    "backend-api/src/routes/warehouse.ts",
+    "backend-api/src/app.ts",
+    "backend-api/src/auth/permissions.ts",
+    "backend-api/src/auth/middleware.ts",
+    "backend-api/src/services/ai/sensitiveFilter.ts",
+    "backend-api/src/services/sync/pullReadFilter.ts",
+    "backend-api/src/services/sync/syncPrivacy.ts",
+    "backend-api/src/services/globalSearchService.ts",
+    "backend-api/src/services/fileAccessService.ts",
+    "backend-api/src/services/baseMasterdataService.ts",
+    "backend-api/src/services/timesheetService.ts",
+    "shared/src/domain/permissions.ts",
+    "shared/src/domain/ledgerAuthz.ts",
+    "electron-app/src/renderer/src/ui/auth/permissions.ts"
+  ],
+  "not_reviewed": [
+    {
+      "path": "backend-api/src/routes/warehouse.ts (write-обработчики ~1069-1390: documents plan/post/reverse/cancel, defects/conduct, scrap, repair-fund intake, forecast/assembly-bom)",
+      "reason": "Читал только карту маршрутов (все 60+ эндпойнтов через requirePermission) и 5 read-эндпойнтов (/stock, /documents, /movements, /analytics/engine-output, /contracts/:id/sections). Глубокий разбор ERP-write-логики вне фокуса измерения (чтение чужих данных) и не успел из-за бюджета сессии."
+    },
+    {
+      "path": "backend-api/src/services/fileAccessService.ts (computeFileAccess, строки ~200-310)",
+      "reason": "Подтвердил только точку входа: canAccessFile вызывается на всех id-маршрутах files.ts (meta/preview/url/get/patch/delete). Внутреннюю логику вычисления доступа (linkage-aware проверки) построчно не разбирал — June-аудит закрыл IDOR файлов (#601), переоткрывать не стал."
+    },
+    {
+      "path": "backend-api/src/routes/chat.ts (тела /send-link 364-455, /send-file 457-545, /mark-read 546-615)",
+      "reason": "Гейты всех трёх подтвердил по сигнатурам (requireAdminActor / canAccessFile), тела обработчиков не читал — сценарий чтения чужих данных в них не выявлен по маршрутам."
+    },
+    {
+      "path": "backend-api/src/routes/notes.ts (unshare 397, hide 443, reorder 492)",
+      "reason": "Прочитал /users, /list, /upsert, /delete, /share. Три оставшихся write-эндпойнта не читал; owner-check в них не подтверждён."
+    },
+    {
+      "path": "backend-api/src/services/sync/pullReadFilter.ts (полный прогон по всем таблицам)",
+      "reason": "Проверил только ветки AuditLog / ErpEmployeeChildren / AttributeValues (релевантны измерению). Полный перечень остальных sync-таблиц и их фильтров не разбирал."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-C01",
+      "title": "Право reports.export не проверяется на сервере: выгрузка отчётов доступна по одному лишь reports.view (RBAC-гейт только в клиенте)",
+      "file": "backend-api/src/routes/reports.ts",
+      "line": 784,
+      "severity": "high",
+      "exploit_class": "authz",
+      "exploit_path": "Админ выдаёт оператору точечно reports.view, а reports.export отзывает (штатный сценарий админки — оба кода есть в каталоге permission и гасятся поимённо через user_permissions). Клиент прячет кнопку выгрузки (electron-app/src/renderer/src/ui/auth/permissions.ts:107 → canExportReports = has(perms,'reports.export'); App.tsx:5957/6357/6949). Оператор шлёт напрямую POST /reports/builder/export — сервер отвечает 200 и отдаёт XLSX/HTML со всеми таблицами, которые его права покрывают (в т.ч. attribute_values, см. F-C02). Обход: клиентский гейт reports.export → серверный гейт только reports.view.",
+      "evidence": "app.ts:191 `app.use('/reports', requireAuth, requirePermission(PermissionCode.ReportsView), reportsRouter);` — reportsRouter.post('/builder/export', ...) (reports.ts:784) не имеет ни одного requirePermission внутри. grep -r 'ReportsExport|reports\\.export' backend-api/src → 0 совпадений (в бэкенде встречается только 'reports.view' в services/ai/llmTools.ts:722,910+). Каталог: shared/src/domain/permissions.ts:92-93 (ReportsView:'reports.view', ReportsExport:'reports.export'), :350-351 — оба выдаются отдельно. Клиент: electron-app/src/renderer/src/ui/auth/permissions.ts:107; тест ListChrome.guard.test.ts:524-528 прямо фиксирует «выгрузка отчёта без права reports.export» как проверку клиента.",
+      "recommendation": "Добавить requirePermission(PermissionCode.ReportsExport) на reportsRouter.post('/builder/export') (и на экспортные пути пресетов, если они есть отдельно). Не полагаться на клиентский canExportReports. Проверить остальные per-code права из каталога на предмет такого же разрыва: каждое право, которое клиент честно проверяет, должно проверяться и на маршруте.",
+      "baseline": null
+    },
+    {
+      "id": "F-C02",
+      "title": "Редакция EAV в конструкторе отчётов — denylist по имени из 9 игл: дата рождения и дата приёма всех сотрудников выгружаются любым оператором, хотя в sync-реплике они ограничены «только своим»",
+      "file": "backend-api/src/routes/reports.ts",
+      "line": 603,
+      "severity": "high",
+      "exploit_class": "info-disclosure",
+      "exploit_path": "Оператор (любая операторская роль: masterdata.view, engines.view, parts.view, employees.view, supply_requests.view и reports.view — все входят в OPERATOR_BASE_PERMISSIONS) → POST /reports/builder/export {\"format\":\"xlsx\",\"tables\":[{\"name\":\"attribute_values\"}]} → в выгрузке строки attributeName='Дата рождения'/'Дата приема на работу' со valueJson для КАЖДОГО сотрудника (entityId + entityTypeName='employee'). Строка 'ФИО' лежит в той же таблице → джойн по entityId → готовый список «ФИО + дата рождения + дата приёма» по всему штату. Sync-реплика при этом ту же строку отдаёт оператору только для его собственной записи — то есть API-путь обходит принятое в June-аудите решение.",
+      "evidence": "reports.ts:603-604 `if (meta.name === 'attribute_values' && perms[PermissionCode.AdminUsersManage] !== true) { return rows.filter((r) => !isHiddenAttributeName(r?.attributeName)); }`. services/ai/sensitiveFilter.ts:19-29 HIDDEN_ATTRIBUTE_NAMES = ['salary','зарплата','оклад','паспорт','passport','inn','snils','снилс','инн']; :51-58 isHiddenAttributeName — сравнение по подстроке, 'Дата рождения' не содержит ни одной иглы → false. Реальный деф employee: services/baseMasterdataService.ts:188 `ensureAttrDefIfType(actor, employeeTypeId, 'birth_date', 'Дата рождения', ...)` и :191 'hire_date'/'Дата приема на работу'. Контраст — реплика: services/sync/pullReadFilter.ts:57 `HR_SENSITIVE_CODES = new Set(['birth_date','hire_date'])` и :140-142 `if (isOperator && sets.restricted.has(defId)) return String(row['entity_id'] ?? '') === actor.id;`. Доступность: reports.ts:189 permission: [MasterDataView, EnginesView, PartsView, EmployeesView, SupplyRequestsView] + reports.ts:774/813 redactReportRows в обоих маршрутах; shared/src/domain/permissions.ts:544-563 — все пять в OPERATOR_BASE_PERMISSIONS, :554 ReportsView тоже.",
+      "recommendation": "Не полагаться на name-denylist. (1) Переиспользовать единый серверный источник правил (вынести набор «чувствительных кодов атрибутов» из pullReadFilter в общий модуль) и применять его в redactReportRows. (2) Для employee-EAV применять ту же логику, что и реплика: birth_date/hire_date оператору — только по своей entity_id. (3) В отчёте по EAV отдавать код атрибута (сейчас есть только отображаемое имя — код проверить нельзя), и фильтровать по коду И по имени. (4) Долгосрочно — allowlist по коду атрибута вместо denylist: новое персональное поле не должно автоматически becoming читаемым всеми.",
+      "baseline": "H4 (закрыт частично: правило birth_date/hire_date есть в pullReadFilter, но отсутствует в конструкторе отчётов — это расхождение двух read-путей, а не переоткрытие H2/H3/H5)"
+    },
+    {
+      "id": "F-C03",
+      "title": "Массовая выгрузка отчётов без действующего потолка объёма (cap 500 обходится простым omission limit → 50 000 строк на таблицу) и без записи факта экспорта в аудит",
+      "file": "backend-api/src/routes/reports.ts",
+      "line": 790,
+      "severity": "medium",
+      "exploit_class": "info-disclosure",
+      "exploit_path": "Оператор с reports.view → POST /reports/builder/export без поля limit → сервер подставляет 50_000 → на каждую запрошенную таблицу уходит до 50 000 строк; массив tables не ограничен сверху (min(1), max отсутствует) → в одном запросе можно забрать десятки таблиц × 50 000 строк (данные сотрудников, контрагентов, документов, складских остатков) одним XLSX. Отдельный эффект: факт выгрузки нигде не фиксируется → инсайдер может массово выгружать данные, не оставляя следов в журнале действий (audit_log).",
+      "evidence": "reports.ts:561 `limit: z.number().int().min(1).max(500).optional()`; :564-566 `exportSchema = previewSchema.extend({ format: z.enum(['html','xlsx']) })` — limit не переопределён; :790 `const limit = parsed.data.limit ?? 50_000;` — при отсутствии поля работает default 50_000, а max(500) срабатывает только если limit явно передан; :560 `tables: z.array(tableRequestSchema).min(1)` — верхней границы нет; :807 `.limit(limit)`. Аудита нет: в reports.ts auditLog импортирован только как мета-таблица (:38) и описан в списке источников (:226-240); ни одного db.insert(auditLog) в файле нет (grep 'audit|Audit' по reports.ts → только эти строки).",
+      "recommendation": "Сделать потолок обязательным и единым: limit по умолчанию убрать или задать в пределах max(500), т.е. `const limit = parsed.data.limit ?? 500`, и добавить .max() на число таблиц в массиве tables. Плюс троттлинг по актору (rate-limit) и обязательная запись факта экспорта (actor, набор таблиц, число строк, формат) в audit_log — пункт June-плана «Bulk-export» до сих пор не выполнен.",
+      "baseline": "Фаза 3 security-hardening-2026-06: «Bulk-export: потолок объёма + троттлинг + запись факта экспорта в аудит. routes/reports.ts:725-795» — пункт НЕ закрыт (в плане нет отметки ✅)"
+    },
+    {
+      "id": "F-C04",
+      "title": "GET /notes/users отдаёт полный реестр сотрудников (логины, системные роли, присутствие) любому аутентифицированному аккаунту — единственный роутер без модульного права",
+      "file": "backend-api/src/routes/notes.ts",
+      "line": 118,
+      "severity": "medium",
+      "exploit_class": "info-disclosure",
+      "exploit_path": "Инсайдер (любой аутентифицированный аккаунт, в т.ч. аккаунт без единого модульного права — роль employee даёт {} по умолчанию) → GET /notes/users → в ответе для каждого сотрудника: {id, username(chatDisplayName), chatDisplayName, login (учётная запись для аутентификации), role (системная роль), isActive, lastActivityAt, online}. Наружу уходят: список логинов для перебора паролей/подбора, карта системных ролей (кто суперадмин — цель для эскалации) и трекинг присутствия сотрудников. Для сравнения, June-аудит сознательно закрыл смежный вектор (enum-oracle /auth/login-options → /auth/login-suggest с префиксом ≥2 и cap 8, дропдаун «все пользователи» убран) — но этот более широкий по payload эндпойнт остался открытым.",
+      "evidence": "notes.ts:21 `notesRouter.use(requireAuth);` — и всё; ни одного requirePermission во всём файле (grep по notes.ts: единственные require* — requireAuth на :21). app.ts:169 `app.use('/notes', notesRouter);` — внешнего гейта права тоже нет (в отличие от app.ts:166 chat → requirePermission(ChatUse)). notes.ts:118-133 маппит authRows в { id, username, chatDisplayName, login, role, isActive, lastActivityAt, online }; сужение только для роли 'pending' (:92, :135-137) — остальные роли получают весь реестр. backend-api/src/auth/permissions.ts:15-17 `if (r === 'employee') return {};` — у роли без прав есть доступ к этому эндпойнту. Для контраста: chat.ts:93 `chatRouter.get('/users', requirePermission(PermissionCode.ChatUse), ...)` — тот же по смыслу листинг чата под модульным правом.",
+      "recommendation": "Повесить на notesRouter модульное право (NotesView или переиспользовать существующее право на раздел «Заметки»/ChatUse) — либо явно сузить /notes/users до тех данных, которые реально нужны пикеру получателя шеры (id + отображаемое имя), убрав login, системную роль и присутствие. Отдельно пересмотреть, не должен ли /notes/users отдавать полный список вообще — тот же объект уже есть в sync-реплике, где ChatRooms/Notes фильтруются по владельцу.",
+      "baseline": null
+    },
+    {
+      "id": "F-C05",
+      "title": "Дедупликация файлов по sha256 возвращает метаданные чужого файла (имя, размер, mime, id) независимо от canAccessFile — флаг canOpen носит только информационный характер",
+      "file": "backend-api/src/routes/files.ts",
+      "line": 405,
+      "severity": "low",
+      "exploit_class": "info-disclosure",
+      "exploit_path": "Оператор с FilesUpload → загружает байт-в-байт идентичный файл уже существующего приватного документа → в ответе дедупа получает id, name, size, mime, sha256 и createdAt ЧУЖОГО файла (canAccessFile при этом возвращает false, но метаданные отдаются безусловно). Практическая ценность ограничена: имя файла — единственный реально новый элемент (id бесполезен без canAccessFile, содержимое и так у загрузчика). Тот же шаблон в POST /files/yandex/init (files.ts:245-296).",
+      "evidence": "files.ts:405-427: `const existing = await db.select().from(fileAssets).where(and(eq(fileAssets.sha256, sha256), isNull(fileAssets.deletedAt))).limit(1);` → `return res.json({ ok: true, deduped: true, canOpen: await canAccessFile(...), file: { id: row.id, name: row.name, size: ..., mime: ..., sha256: ..., createdAt: ... } })` — блок file не зависит от canOpen. Комментарий в коде подтверждает осознанность: «Байты совпали — отдаём ЧУЖУЮ запись, владельцем остаётся первый загрузивший» (files.ts:408).",
+      "recommendation": "Если canOpen === false — не возвращать name/size/mime/createdAt чужого файла (достаточно canOpen:false и, при необходимости, обезличенный id). Отдельно проверить, что файловый дедуп вообще не создаёт побочный путь: сам факт совпадения sha256 уже раскрывает наличие и содержимое файла у жертвы.",
+      "baseline": null
+    }
+  ]
+}

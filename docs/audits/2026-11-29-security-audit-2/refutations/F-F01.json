@@ -1,0 +1,17 @@
+{
+  "finding_id": "F-F01",
+  "verdicts": [
+    {
+      "finding_id": "F-F01",
+      "refuted": false,
+      "why": "Подтверждено: клиентская «проверка подписи» — только два байта MZ (electron-app/src/main/services/updateService.ts:482-495), sha256 сверяется лишь при непустом expectedSha, а он приходит с того же сервера (:607-624, добор из meta :637-642); криптографической проверки (Authenticode/отпечаток корня/Ed25519) в electron-app/src нет — поиск по ed25519/publicKey/createVerify/verifySignature не дал совпадений. Смягчающее (не опровергает): CI подписывает артефакты при наличии CSC_LINK и проверяет подпись релизов (.github/workflows/release-electron-windows.yml:59-63, :120-128), но при отсутствии ключа релиз уходит неподписанным, а проверка становится нестрогой — тогда клиентская проверка MZ остаётся единственной.",
+      "citation": "electron-app/src/main/services/updateService.ts:487"
+    },
+    {
+      "finding_id": "F-F01",
+      "refuted": false,
+      "why": "The 'signature' check is literally a two-byte MZ magic test, and the only other integrity check is a sha256 taken from the same origin as the file: expectedSha is filled from the update server's own meta (fetchLatestUpdateMetaFromServer) or from the same Yandex public-folder listing, and validateInstallerBeforeLaunch compares it only when non-empty. Grep for Authenticode / winVerifyTrust / verifySignature over electron-app/src returns no match, so the client never validates the installer's code signature even though CI signs artifacts (ci-sign-artifacts.ps1) - the signed status is never checked at the client. An attacker who controls the update origin (server or the published public Yandex folder) can therefore ship an arbitrary installer that runs on the park.",
+      "citation": "electron-app/src/main/services/updateService.ts:482-495,616-622,637-641; .github/workflows/release-electron-windows.yml:124-128"
+    }
+  ]
+}
