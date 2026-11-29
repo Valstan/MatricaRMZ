@@ -1,11 +1,11 @@
 # Синтез находок
 
 Сырых находок: 57; уникальных (дедуп по файлу и классу эксплойта): 51.
-Опровержение (порог 2 из 2): подтверждено 6, опровергнуто 0, мёртвых вердиктов 1, не проверено 44.
+Опровержение (порог 2 из 2): подтверждено 7, опровергнуто 0, мёртвых вердиктов 0, не проверено 44.
 
 | Находка | Критичность | Измерение | Место | Вердикт | Суть |
 |---|---|---|---|---|---|
-| F-B01 | high | authz-doors | backend-api/src/routes/adminMasterdata.ts:140 | мёртвый вердикт | Флаг serverOnly у атрибутов учётных снимается без гейта — снапшот сотрудников публикует EAV-хэши паролей, логины и роли в журнал и всем клиентам |
+| F-B01 | high | authz-doors | backend-api/src/routes/adminMasterdata.ts:140 | подтверждена | Флаг serverOnly у атрибутов учётных снимается без гейта — снапшот сотрудников публикует EAV-хэши паролей, логины и роли в журнал и всем клиентам |
 | F-C01 | high | insider-read-api | backend-api/src/routes/reports.ts:784 | не проверена скептиками | Право reports.export не проверяется на сервере: выгрузка отчётов доступна по одному лишь reports.view (RBAC-гейт только в клиенте) |
 | F-C02 | high | insider-read-api | backend-api/src/routes/reports.ts:603 | не проверена скептиками | Редакция EAV в конструкторе отчётов — denylist по имени из 9 игл: дата рождения и дата приёма всех сотрудников выгружаются любым оператором, хотя в sync-реплике они ограничены «только своим» |
 | F-D01 | high | rogue-client | backend-api/src/services/sync/syncWriteService.ts:478 | подтверждена | Сервер штампует last_server_seq ДО сверки конфликта: LWW-гейт на клиентском пути недостижим — скомпрометированный клиент молча откатывает чужие правки |
@@ -61,7 +61,7 @@
 
 ### F-B01 — Флаг serverOnly у атрибутов учётных снимается без гейта — снапшот сотрудников публикует EAV-хэши паролей, логины и роли в журнал и всем клиентам
 
-- **Критичность:** high · **класс:** mass-assignment · **вердикт:** мёртвый вердикт
+- **Критичность:** high · **класс:** mass-assignment · **вердикт:** подтверждена
 - **Место:** `backend-api/src/routes/adminMasterdata.ts`:140
 - **Путь эксплуатации:** Оператор с ролью admin (не суперадмин) → POST /admin/masterdata/attribute-defs {entityTypeId: <id типа employee>, code: 'password_hash', name: '...', dataType: 'text', metaJson: null} → adminMasterdataService.upsertAttributeDef находит существующий def по (entity_type_id, code) и переиспользует его id (строки 876-884), затем перезаписывает meta_json на null (строки 900 и 914) → флаг serverOnly снят → POST /admin/users/sync-snapshot (adminUsers.ts:259-266) → emitEmployeesSyncSnapshotAll → emitEmployeeSyncSnapshot фильтрует def'ы по isServerOnly(metaJson) (employeeAuthService.ts:154-162, 332) и теперь берёт и password_hash → insertChange кладёт значение атрибута в журнал → значение расходится по всем клиентам парка. Второй путь без роли admin: ledger-путь — таблица attribute_defs помечена 'schema'/open (shared/src/domain/ledgerAuthz.ts:95-96, 306-307), гейт не проверяет строку определения, applyPushBatch ремапит по (entity_type_id, code) на существующий server id (applyPushBatch.ts:913-921), а схема строки клиента содержит code и meta_json (shared/src/sync/dto.ts:39-48) → любой аккаунт с sync.use переписывает meta_json server-only def'а; публикацию значения тогда запускает снапшот.
 - **Доказательство:** adminMasterdata.ts:144-152 "code: z.string().min(1).max(200), ... metaJson: z.string().nullable().optional()" и adminMasterdata.ts:167 "const r = await upsertAttributeDef({ id: actor.id, username: actor.username }, args);" — гейта на server-only коды нет; adminMasterdataService.ts:876-884 "Resurrect existing row instead of inserting a duplicate key" + adminMasterdataService.ts:900 "metaJson: args.metaJson ?? null"; employeeAuthService.ts:332 "const defIds = defs.filter((d) => !isServerOnly(d.metaJson ?? null)).map((d) => String(d.id));" при employeeAuthService.ts:400 "metaJson: JSON.stringify({ serverOnly: true })" для password_hash (employeeAuthService.ts:429). Смягчение: pull-API всё равно режет password_hash по коду (pullReadFilter.ts:52 "const CREDENTIAL_CODES = new Set<string>(['password_hash']);" и :80), но строка уже записана в неиммутабельный журнал и разъезжается пирами; при переименовании кода def'а (code в client-controlled схеме) фильтр pull перестаёт узнавать def-id как credential — тот же отсутствующий гейт даёт второй путь.

@@ -20,7 +20,7 @@ unauth-external, authz-doors, insider-read-api, insider-read-export, rogue-clien
 **dimensions_partial:**
 data-at-rest
 
-**Фаза опровержения:** подтверждено 6, опровергнуто 0, мёртвых вердиктов 1, не проверено скептиками 44 (порог: 2 из 2).
+**Фаза опровержения:** подтверждено 7, опровергнуто 0, мёртвых вердиктов 0, не проверено скептиками 44 (порог: 2 из 2).
 
 ## Не смотрели и почему
 - /etc/matricarmz/matricarmz.env (прод-конфиг) — Прод не трогать, ssh не разрешён (00-brief). Не смог подтвердить фактические значения MATRICA_CORS_ORIGINS, MATRICA_UPDATES_DIR, MATRICA_TORRENT_APPARATUS_ENABLED на проде — от этого зависят находки F-A01, F-A09 и вопрос CORS. (измерение unauth-external)

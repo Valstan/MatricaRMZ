@@ -290,9 +290,9 @@
   "verdicts": {
     "refuters": 2,
     "needed": 2,
-    "confirmed": 6,
+    "confirmed": 7,
     "refuted": 0,
-    "dead": 1,
+    "dead": 0,
     "unchecked": 44,
     "total": 51
   }

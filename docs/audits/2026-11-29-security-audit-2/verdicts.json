@@ -2,6 +2,7 @@
   "refuters": 2,
   "needed": 2,
   "confirmed": [
+    "F-B01",
     "F-G01",
     "F-D01",
     "F-D02",
@@ -10,9 +11,7 @@
     "F-F03"
   ],
   "refuted": [],
-  "dead": [
-    "F-B01"
-  ],
+  "dead": [],
   "unchecked": [
     "F-B02",
     "F-B03",
