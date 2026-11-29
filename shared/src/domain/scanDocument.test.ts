@@ -5,6 +5,7 @@ import {
   SCAN_FILE_EXTENSION,
   SCAN_IMAGE_FORMAT,
   SCAN_IMAGE_QUALITY,
+  SCAN_MAX_RESOLUTION_DPI,
   SCAN_MODE_CHOICES,
   SCAN_MODE_LABELS,
   SCAN_PROGRESS_STAGES,
@@ -16,12 +17,14 @@ import {
   buildScanProgress,
   describeScanSettings,
   formatScanStamp,
+  resolveScanMaxResolution,
   resolveScanResolution,
   sanitizeScanLabel,
   scanMillimetersToPixels,
   scanModeNotice,
   scanResolutionNotice,
   scanTargetPixels,
+  type ScanCapabilities,
 } from './scanDocument.js';
 
 // Правила скана (промт КАРМАНА #148): формат JPG, качество 80 %, имя предлагается
@@ -122,6 +125,43 @@ describe('разрешение: сканер может не уметь запр
   it('режим, которого сканер не умеет, тоже говорится словами', () => {
     expect(scanModeNotice('color', 'color')).toBe('');
     expect(scanModeNotice('color', 'grayscale')).toContain('Серое');
+  });
+});
+
+describe('потолок разрешения: 600 dpi (решение владельца 28.11.2026)', () => {
+  /** Сканер, который умеет больше потолка. */
+  const CAPS_1200: ScanCapabilities = {
+    maxResolution: 1200,
+    supportedResolutions: [150, 300, 600, 1200],
+    supportedModes: ['color'],
+    bedMm: { width: 297, height: 420 },
+  };
+
+  it('потолок — 600 dpi', () => {
+    expect(SCAN_MAX_RESOLUTION_DPI).toBe(600);
+  });
+
+  it('максимум сканера ограничен потолком — окно и съёмка считают одинаково', () => {
+    expect(resolveScanMaxResolution(CAPS_1200)).toBe(600);
+  });
+
+  it('сканер со скромным максимумом остаётся со своим', () => {
+    const caps: ScanCapabilities = { ...CAPS_1200, maxResolution: 200, supportedResolutions: [75, 100, 150, 200] };
+    expect(resolveScanMaxResolution(caps)).toBe(200);
+  });
+
+  it('не ответивший сканер — максимума нет (ноль, а не выдуманное число)', () => {
+    expect(resolveScanMaxResolution(null)).toBe(0);
+    expect(resolveScanMaxResolution(undefined)).toBe(0);
+  });
+
+  it('запрошенное выше потолка не превышает потолок', () => {
+    expect(resolveScanResolution(1200, [150, 300, 600, 1200])).toBe(600);
+  });
+
+  it('и то, что умеет сканер, выше потолка мы тоже не берём', () => {
+    // Сканер умеет только 1200 — но столько мы не просим.
+    expect(resolveScanResolution(1200, [1200])).toBe(600);
   });
 });
 

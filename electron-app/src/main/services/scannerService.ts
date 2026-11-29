@@ -7,9 +7,11 @@ import { basename, dirname, join } from 'node:path';
 import {
   SCAN_DEFAULT_SETTINGS,
   SCAN_IMAGE_QUALITY,
+  SCAN_MAX_RESOLUTION_DPI,
   applyScanModeToBgra,
   buildScanFileName,
   buildScanProgress,
+  resolveScanMaxResolution,
   resolveScanResolution,
   scanTargetPixels,
   type ScanActual,
@@ -81,8 +83,14 @@ export type ScanOutcome =
   | { ok: true; path: string; fileName: string; folder: string; actual?: ScanActual }
   | { ok: false; code: ScanErrorCode; error: string };
 
-/** Сколько ждём ответа сканера. Обычная заминка оператора — минута; три — уже поломка. */
-const SCAN_TIMEOUT_MS = 180_000;
+/**
+ * Сколько ждём ответа сканера.
+ *
+ * Минута — обычная заминка оператора. Три минуты были ложным отказом: при
+ * максимальном размере листа и 600 dpi кадр снимается дольше, и съёмка
+ * обрывалась, хотя сканер работал. Пять минут — решение владельца (28.11.2026).
+ */
+export const SCAN_TIMEOUT_MS = 300_000;
 
 /**
  * Кандидаты разрешения — чем больше, тем лучше.
@@ -91,9 +99,12 @@ const SCAN_TIMEOUT_MS = 180_000;
  * M437-M443) список {75, 100, 150, 200}, и 300 dpi через WIA не берётся — об этом
  * честно говорит подпись под настройками, а не молчаливый сюрприз на готовом файле.
  *
+ * Список упирается в потолок 600 dpi (`SCAN_MAX_RESOLUTION_DPI`): выше идут уже не
+ * честные пиксели, а растянутые, и перебор 1200 dpi только зря тратит время.
+ *
  * Список один на оба скрипта (разведка и съём) — он уходит им в переменную окружения.
  */
-const SCAN_RESOLUTION_CANDIDATES = [1200, 600, 400, 300, 240, 200, 150, 100, 75];
+const SCAN_RESOLUTION_CANDIDATES = [SCAN_MAX_RESOLUTION_DPI, 400, 300, 240, 200, 150, 100, 75];
 
 /**
  * Типы данных WIA по режимам — цепочкой, от «настоящего» к запасному.
@@ -355,11 +366,12 @@ export function resolveScanSettings(args: {
   const caps = args.capabilities;
   const supported = caps?.supportedResolutions ?? [];
 
-  // Разрешение: «максимум сканера» — это максимум; конкретное число берём ближайшее
-  // поддерживаемое, что не выше запрошенного.
+  // Разрешение: «максимум сканера» — это максимум (с потолком 600 dpi);
+  // конкретное число берём ближайшее поддерживаемое, что не выше запрошенного.
   let resolution: number;
   if (settings.resolution === 'max') {
-    resolution = caps?.maxResolution ?? 300;
+    const scannerMax = resolveScanMaxResolution(caps);
+    resolution = scannerMax > 0 ? scannerMax : 300;
   } else {
     resolution = supported.length > 0 ? resolveScanResolution(settings.resolution, supported) : settings.resolution;
   }
