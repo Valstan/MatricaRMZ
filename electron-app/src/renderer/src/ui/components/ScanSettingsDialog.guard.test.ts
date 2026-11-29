@@ -139,6 +139,30 @@ describe('две фазы: съём — потом имя', () => {
   });
 });
 
+describe('потолок разрешения: окно и главный процесс считают одинаково', () => {
+  it('в домене есть потолок 600 dpi — решение владельца 28.11.2026', () => {
+    expect(DOMAIN).toContain('export const SCAN_MAX_RESOLUTION_DPI = 600;');
+  });
+
+  it('окно берёт максимум через домен, а не напрямую из ответа сканера', () => {
+    // Иначе окно обещало бы оператору одно разрешение, а кадр вышел бы другим.
+    expect(DIALOG).toContain('resolveScanMaxResolution(capabilities)');
+    expect(DIALOG).not.toContain('capabilities?.maxResolution');
+  });
+
+  it('главный процесс берёт максимум через то же доменное правило', () => {
+    expect(SERVICE).toContain('resolveScanMaxResolution(caps)');
+  });
+
+  it('таймаут съёма — пять минут: три были ложным отказом на большом кадре', () => {
+    expect(SERVICE).toContain('SCAN_TIMEOUT_MS = 300_000');
+  });
+
+  it('перебор разрешений у драйвера не лезет выше потолка', () => {
+    expect(SERVICE).toContain('SCAN_RESOLUTION_CANDIDATES = [SCAN_MAX_RESOLUTION_DPI');
+  });
+});
+
 describe('одно окно — во всех местах, где есть «Со сканера»', () => {
   it('панель вложений открывает именно это окно', () => {
     expect(PANEL).toContain('<ScanSettingsDialog');

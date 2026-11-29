@@ -8,6 +8,7 @@ import {
   SCAN_SIZE_LABELS,
   buildScanFileName,
   describeScanSettings,
+  resolveScanMaxResolution,
   resolveScanResolution,
   scanModeNotice,
   scanResolutionNotice,
@@ -169,7 +170,9 @@ export function ScanSettingsDialog(props: {
     setFileName(proposedName);
   }, [props.open, proposedName]);
 
-  const maxResolution = capabilities?.maxResolution ?? 0;
+  // Максимум — с потолком 600 dpi: главный процесс считает так же, иначе окно
+  // обещало бы оператору одно число, а кадр вышел бы другим.
+  const maxResolution = resolveScanMaxResolution(capabilities);
   /** Отдельный выбор «максимум сканера» нужен, только если он отличается от 150 и 300. */
   const maxChoiceVisible = maxResolution > 0 && maxResolution !== 150 && maxResolution !== 300;
 

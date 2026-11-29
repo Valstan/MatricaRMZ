@@ -65,6 +65,16 @@ export const SCAN_DEFAULT_SETTINGS: ScanSettings = {
 /** Разрешения, которые оператор выбирает в окне (плюс «максимум сканера»). */
 export const SCAN_RESOLUTION_CHOICES: readonly ScanResolutionChoice[] = [150, 300, 'max'];
 
+/**
+ * Потолок разрешения: 600 dpi.
+ *
+ * Выше оптического максимума МФУ (паспорт HP LaserJet MFP M437 — «Optical: Up to
+ * 600 dpi») идут уже не честные пиксели, а растянутые, а «во всю доступную
+ * величину» без потолка дало бы кадр в сотни мегабайт. Решение владельца
+ * 28.11.2026 (промт КАРМАНА #178).
+ */
+export const SCAN_MAX_RESOLUTION_DPI = 600;
+
 /** Режимы, которые оператор выбирает в окне. */
 export const SCAN_MODE_CHOICES: readonly ScanMode[] = ['color', 'grayscale', 'blackwhite'];
 
@@ -197,15 +207,32 @@ export function scanTargetPixels(args: {
  * Правило: берём наибольшее поддерживаемое, что не больше запроса; если такого
  * нет — наименьшее поддерживаемое (сканер один, а выбора нет). Молча выдавать
  * чужое разрешение нельзя: подпись под настройками обязана говорить правду.
+ *
+ * Запрос и ответ ограничены потолком 600 dpi: выше идёт уже не честный пиксель,
+ * а растянутый.
  */
 export function resolveScanResolution(requested: number, supported: readonly number[]): number {
+  const want = Math.min(Math.max(1, Math.round(requested)), SCAN_MAX_RESOLUTION_DPI);
   const list = supported.filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
-  if (list.length === 0) return Math.max(1, Math.round(requested));
-  const notGreater = list.filter((v) => v <= requested);
+  if (list.length === 0) return want;
+  const notGreater = list.filter((v) => v <= want);
   const best = notGreater[notGreater.length - 1];
   if (best !== undefined) return best;
   const smallest = list[0];
-  return smallest ?? Math.max(1, Math.round(requested));
+  return smallest !== undefined ? Math.min(smallest, SCAN_MAX_RESOLUTION_DPI) : want;
+}
+
+/**
+ * Разрешение для выбора «максимум сканера» — с учётом потолка.
+ *
+ * Окно настроек и главный процесс считают максимум ОДИНАКОВО: иначе окно
+ * обещало бы оператору одно число, а кадр вышел бы другим. Ноль — сканер не
+ * ответил, максимума не знаем.
+ */
+export function resolveScanMaxResolution(capabilities: ScanCapabilities | null | undefined): number {
+  const max = capabilities?.maxResolution ?? 0;
+  if (!Number.isFinite(max) || max <= 0) return 0;
+  return Math.min(max, SCAN_MAX_RESOLUTION_DPI);
 }
 
 /**

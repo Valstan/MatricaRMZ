@@ -4,7 +4,10 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { scanTargetPixels } from '@matricarmz/shared';
+
 import {
+  SCAN_TIMEOUT_MS,
   captureScan,
   discardScan,
   isJpegBytes,
@@ -255,6 +258,47 @@ describe('настройки съёмки (промт КАРМАНА #178)', () 
     const resolved = resolveScanSettings({ settings: { resolution: 'max', mode: 'color', size: 'a4' }, capabilities: grayOnly });
     expect(resolved.mode).toBe('grayscale');
     expect(resolved.dtChain[0]).toBe(2);
+  });
+});
+
+describe('таймаут съёма (решение владельца 28.11.2026)', () => {
+  it('пять минут: три минуты были ложным отказом на большом кадре', () => {
+    // При максимальном размере листа и 600 dpi кадр снимается дольше трёх минут —
+    // съёмка обрывалась, хотя сканер работал.
+    expect(SCAN_TIMEOUT_MS).toBe(300_000);
+  });
+});
+
+describe('потолок разрешения: 600 dpi (решение владельца 28.11.2026)', () => {
+  /** Сканер, который умеет больше потолка. */
+  const CAPS_1200: ScanCapabilities = {
+    maxResolution: 1200,
+    supportedResolutions: [150, 300, 600, 1200],
+    supportedModes: ['grayscale', 'color'],
+    bedMm: { width: 297, height: 420 },
+  };
+
+  it('«максимум сканера» не даёт кадра выше потолка', () => {
+    const resolved = resolveScanSettings({ settings: { resolution: 'max', mode: 'color', size: 'max' }, capabilities: CAPS_1200 });
+    expect(resolved.resolution).toBe(600);
+    expect(resolved.resChain[0]).toBe(600);
+  });
+
+  it('в цепочке запасных разрешений нет ничего выше потолка', () => {
+    const resolved = resolveScanSettings({ settings: { resolution: 'max', mode: 'color', size: 'max' }, capabilities: CAPS_1200 });
+    expect(resolved.resChain.every((r) => r <= 600)).toBe(true);
+  });
+
+  it('кадр считается от потолка, а не от разрешения сканера', () => {
+    const resolved = resolveScanSettings({ settings: { resolution: 'max', mode: 'color', size: 'max' }, capabilities: CAPS_1200 });
+    const expected = scanTargetPixels({ size: 'max', dpi: 600, bedMm: CAPS_1200.bedMm });
+    expect(resolved.width).toBe(expected.width);
+    expect(resolved.height).toBe(expected.height);
+  });
+
+  it('боевой МФУ (200 dpi) остаётся при своём максимуме', () => {
+    const resolved = resolveScanSettings({ settings: { resolution: 'max', mode: 'color', size: 'max' }, capabilities: CAPS });
+    expect(resolved.resolution).toBe(200);
   });
 });
 
