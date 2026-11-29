@@ -3,7 +3,7 @@
 > Sticky-note для непрерывности: куда мы шли, что дальше. История в `git log`, что открыто — в [`docs/PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), сделано — в [`docs/COMPLETED.md`](COMPLETED.md). Только активные нитки и открытые шаги.
 
 **Status:** ACTIVE
-**Updated:** 2026-11-29 (нитка «второй состязательный security-аудит по мандату brain D-096» — **аудит проведён, отчёт с покрытием в репо, долг #293 закрыт**; починка кода — за владельцем, список из 10 high-находок в PENDING)
+**Updated:** 2026-11-29 (нитка «второй состязательный security-аудит по мандату brain D-096» — **аудит проведён, отчёт с покрытием в репо, долг #293 закрыт**; PR #2174; починка кода — за владельцем, список из 10 high-находок в PENDING)
 
 **Branch:** `feat/security-audit-fanout-d096-2026-11` (рабочая папка `D:\valstan\REPO\MatricaRMZ`, корень репо). Прочие линии — в своих worktree: полоса 2 — `.claude/worktrees/m2` (ветка `base/band2-2026-11-26`), полоса 3 — `.claude/worktrees/m3/faza` (ветка `base/band3-2026-11-26`). Чужие линии не трогать. В `stash` — чужое `karman150-wip` (ветка `feat/update-restart-ready-pulse`), не трогать.
 
