@@ -95,6 +95,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      # setup-node с кэшем пакетов умеет искать pnpm сам — и падает без него:
+      # «Unable to locate executable file: pnpm». Ставим pnpm так же, как в остальных джобах.
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: "10.26.1"
+
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
