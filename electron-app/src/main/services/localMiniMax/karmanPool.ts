@@ -94,11 +94,20 @@ export class KarmanPoolClient {
     };
   }
 
-  /** Взять аккаунт из пула. Ответ 200 с `account: null` — честная пустота, не ошибка. */
-  async available(): Promise<KarmanResult<KarmanOffer>> {
+  /**
+   * Взять аккаунт из пула. Ответ 200 с `account: null` — честная пустота, не ошибка.
+   *
+   * `exclude` — id аккаунтов, которые нам не подошли (кончились очки). «Карман»
+   * отдаёт «любой свободный», и без этого списка он выдаст тот же id снова, и мы
+   * опять получим «insufficient balance» (живой факт 16.11 у «Сарафана»: 69 → 70 → 71
+   * подряд, у каждого баланс ноль).
+   */
+  async available(exclude: number[] = []): Promise<KarmanResult<KarmanOffer>> {
+    const ids = exclude.filter((id) => Number.isInteger(id) && id > 0);
+    const query = ids.length ? `?exclude=${encodeURIComponent(ids.join(','))}` : '';
     let response: Response;
     try {
-      response = await this.fetchImpl(`${this.baseUrl}/api/minimax/accounts/available`, {
+      response = await this.fetchImpl(`${this.baseUrl}/api/minimax/accounts/available${query}`, {
         method: 'GET',
         headers: this.headers(),
       });

@@ -72,6 +72,16 @@ export async function runLocalAnswer(params: {
   });
   if (!outcome.ok) {
     const released = await aiChatReleaseQuestion(params.db, { id: params.id });
+    // Отказ локального звена виден только в логе: оператору он ничего не скажет,
+    // а инженеру — всё (пул пуст? рантайм упал? вопрос не отпущен?). Раньше этот
+    // путь молчал, и вопрос висел в «processing» без объяснения.
+    console.warn(
+      '[local-minimax] локальный ответ не удался:',
+      outcome.reason,
+      'вопрос отпущен в очередь:',
+      released.ok,
+      released.ok ? '' : released.error,
+    );
     if (released.ok) params.runSync();
     return { ok: false, reason: outcome.reason };
   }
@@ -80,7 +90,13 @@ export async function runLocalAnswer(params: {
     answerText: outcome.answer,
     source: outcome.source,
   });
-  if (!written.ok) return { ok: false, reason: written.error };
+  if (!written.ok) {
+    // Ответ посчитан, но в строку он не записался (вопрос не нашёлся, не наш
+    // автор, не в «processing»). Без этой строки видно было бы только «вопрос
+    // висит» — а почему, не скажет никто.
+    console.warn('[local-minimax] ответ не записан в строку вопроса:', written.error);
+    return { ok: false, reason: written.error };
+  }
   params.runSync();
   return { ok: true, source: outcome.source };
 }

@@ -85,8 +85,21 @@ describe('Ииваныч — локальное звение на клиенте
 
   it('при отказе аккаунта агент берёт свежий и продолжает', () => {
     // Продление своего аккаунта не помогло — берём свежий у пула и повторяем задание.
-    expect(LOCAL_ENGINE).toContain('pool.available()');
+    expect(LOCAL_ENGINE).toContain('pool.available(');
     expect(LOCAL_ENGINE).toContain('пул вернул тот же аккаунт');
+    // Мёртвые (кончившиеся очками) в выдачу не идут: иначе «Карман» отдаст тот же
+    // id снова, и мы опять получим «insufficient balance».
+    expect(LOCAL_ENGINE).toContain('readDeadAccountIds(profile)');
+  });
+
+  it('отказ по квоте — не отказ во входе: свой аккаунт не продлеваем, помечаем мёртвым', () => {
+    // Аккаунт живой, а баланс ноль: продление его не спасёт (баланс не появится),
+    // а вот следующий аккаунт — может годный. Путать эти два отказа нельзя: при
+    // «отказе во входе» клиент чинит свой аккаунт, при «отказе по квоте» — меняет.
+    expect(LOCAL_ENGINE).toContain('isQuotaFailure');
+    expect(LOCAL_ENGINE).toContain('QUOTA_FAILURE_MARKERS');
+    expect(LOCAL_ENGINE).toContain('rememberDeadAccount');
+    expect(LOCAL_ENGINE).toContain('quota_exhausted');
   });
 
   it('в строке статуса нет служебных подробностей', () => {
@@ -108,7 +121,9 @@ describe('Ииваныч — локальное звение на клиенте
 
   it('панель не сочиняет своих строк статуса', () => {
     expect(PANEL).toContain('aiChatLocalStatusLine');
-    expect(PANEL).toContain('AI_CHAT_ENGINE_UNAVAILABLE_LINE');
+    // Красную строку панель тоже берёт из дома — и берёт по правилу «не ответит
+    // НИКТО»: серверный движок не готов И локальное звено не настроено.
+    expect(PANEL).toContain('aiChatEngineUnavailableLine');
     expect(PANEL).not.toContain('AI_CHAT_LOCAL_STATE_LABELS');
   });
 

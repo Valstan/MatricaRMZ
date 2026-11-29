@@ -488,4 +488,144 @@ describe('локальное звено ИИваныча', () => {
 
     expect(readCredential(profileDirs(cfg.profileDir))).toBeNull();
   });
+
+  // ── Отказ по квоте: аккаунт живой, очки кончились ─────────────────────────
+
+  it('аккаунт без очков — берём свежий и доводим задание', async () => {
+    // Отказ по квоте — НЕ отказ во входе: аккаунт живой, баланс ноль. Если бы мы
+    // ждали только отказа во входе, клиент сидел бы на мёртвом аккаунте до
+    // перезапуска: токен ещё часами живой, и каждый следующий вопрос падал бы так же.
+    let runs = 0;
+    let availableCalls = 0;
+    const pool = fakePool({
+      available: async () => {
+        availableCalls += 1;
+        return {
+          ok: true as const,
+          value: {
+            account: { id: availableCalls === 1 ? 67 : 68 },
+            reason: null,
+            accessToken: `access-${availableCalls}`,
+            expiresAtMs: Date.now() + 8 * 60 * 60 * 1000,
+          },
+        };
+      },
+    });
+
+    const outcome = await answerQuestionLocally('вопрос', {
+      config: config(),
+      pool,
+      run: async () => {
+        runs += 1;
+        if (runs === 1) {
+          return { ok: false as const, reason: 'exec_failed', message: 'insufficient balance (1008)', details: {} };
+        }
+        return { ok: true as const, answer: 'ответ со вторым аккаунтом', details: {} };
+      },
+    });
+
+    expect(outcome).toEqual({ ok: true, source: 'local_minimax', answer: 'ответ со вторым аккаунтом' });
+    expect(runs).toBe(2);
+    expect(availableCalls).toBe(2);
+  });
+
+  it('кончившийся аккаунт уходит в «Карман» списком исключений', async () => {
+    // Без exclude «Карман» отдаёт тот же id — и мы опять получим «insufficient
+    // balance» (живой факт 16.11 у «Сарафана»: 69 → 70 → 71 подряд).
+    const excludes: number[][] = [];
+    let availableCalls = 0;
+    const pool = fakePool({
+      available: async (exclude?: number[]) => {
+        excludes.push(exclude ?? []);
+        availableCalls += 1;
+        return {
+          ok: true as const,
+          value: {
+            account: { id: availableCalls === 1 ? 67 : 68 },
+            reason: null,
+            accessToken: `access-${availableCalls}`,
+            expiresAtMs: Date.now() + 8 * 60 * 60 * 1000,
+          },
+        };
+      },
+    });
+
+    await answerQuestionLocally('вопрос', {
+      config: config(),
+      pool,
+      run: async () => ({ ok: false as const, reason: 'exec_failed', message: 'insufficient balance (1008)', details: {} }),
+    });
+
+    expect(excludes[0]).toEqual([]);
+    expect(excludes[1]).toEqual([67]);
+  });
+
+  it('кончилась квота — оператору видно отдельную причину, а не «модуль сломан»', async () => {
+    const cfg = config();
+    let availableCalls = 0;
+    const pool = fakePool({
+      available: async () => {
+        availableCalls += 1;
+        return {
+          ok: true as const,
+          value: {
+            account: { id: availableCalls === 1 ? 67 : 68 },
+            reason: null,
+            accessToken: `access-${availableCalls}`,
+            expiresAtMs: Date.now() + 8 * 60 * 60 * 1000,
+          },
+        };
+      },
+    });
+
+    const outcome = await answerQuestionLocally('вопрос', {
+      config: cfg,
+      pool,
+      run: async () => ({ ok: false as const, reason: 'exec_failed', message: 'insufficient balance (1008)', details: {} }),
+    });
+
+    expect(outcome.ok).toBe(false);
+    const status = getLocalLinkStatus({ config: cfg });
+    expect(status.state).toBe('broken');
+    expect(status.cause).toBe('quota_exhausted');
+  });
+
+  it('отказ по квоте в stderr виден так же, как в сообщении', async () => {
+    // Рантайм пишет причину в stderr прогона, а результат несёт общий текст.
+    const cfg = config();
+    let runs = 0;
+    const pool = fakePool({
+      available: async () => {
+        runs += 1;
+        return {
+          ok: true as const,
+          value: {
+            account: { id: runs === 1 ? 67 : 68 },
+            reason: null,
+            accessToken: `access-${runs}`,
+            expiresAtMs: Date.now() + 8 * 60 * 60 * 1000,
+          },
+        };
+      },
+    });
+
+    const outcome = await answerQuestionLocally('вопрос', {
+      config: cfg,
+      pool,
+      run: async () => {
+        runs += 1;
+        if (runs === 1) {
+          return {
+            ok: false as const,
+            reason: 'no_result',
+            message: 'локальный агент не вернул результат',
+            details: { exitCode: 1, stderr: 'mcode exec failed: error_code = 50110 insufficient balance (1008)' },
+          };
+        }
+        return { ok: true as const, answer: 'ответ после смены аккаунта', details: {} };
+      },
+    });
+
+    expect(outcome.ok).toBe(true);
+  });
 });
