@@ -4,7 +4,6 @@ import { spawn } from 'node:child_process';
 import { createReadStream, existsSync } from 'node:fs';
 import { appendFile, copyFile, mkdir, readFile, stat, writeFile, access, readdir, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { createHash } from 'node:crypto';
 
 import {
   chooseUpdateFlow,
@@ -23,6 +22,7 @@ import type { DeltaPlan } from './blockmapDelta.js';
 import { deltaAssemblyTempPath, isLaunchableInstallerName } from './installerNaming.js';
 import { decideStaleLock, isDeltaAssemblyLeftover, type UpdateLockOwnerState } from './updateLockPolicy.js';
 import { classifyIntegrityFailure } from './installerIntegrityRecovery.js';
+import { computeFileSha256, verifyInstallerHash } from './installerIntegrity.js';
 import { extractYandexFolderItems, extractYandexResourceMeta } from './yandexResourceMeta.js';
 import { getUpdatesRootDir, setConfiguredUpdatesRootDir } from './updatePaths.js';
 import { SettingsKey, settingsGetString, settingsSetString } from './settingsStore.js';
@@ -458,13 +458,7 @@ function joinUrl(base: string, path: string) {
 }
 
 async function computeSha256(filePath: string): Promise<string> {
-  const hash = createHash('sha256');
-  return await new Promise((resolve, reject) => {
-    const stream = createReadStream(filePath);
-    stream.on('error', reject);
-    stream.on('data', (buf) => hash.update(buf));
-    stream.on('end', () => resolve(hash.digest('hex')));
-  });
+  return await computeFileSha256(filePath);
 }
 
 async function readFilePrefix(filePath: string, byteCount: number): Promise<Buffer> {
@@ -595,12 +589,11 @@ async function validateInstallerIntegrity(
   if (!basic.ok) return basic;
   const binary = await validateInstallerBinarySignature(installerPath);
   if (!binary.ok) return binary;
-  if (expectedSha) {
-    const actual = await computeSha256(installerPath);
-    if (actual.toLowerCase() !== expectedSha.toLowerCase()) {
-      return { ok: false, error: 'installer sha256 mismatch' };
-    }
-  }
+  // Правило сверки хэша — одно на оба пути обновления (`installerIntegrity.ts`).
+  // Здесь источники бывают без хэша по построению (LAN-раздача, github-fallback),
+  // поэтому «нет хэша ⇒ отказ» живёт в аварийном пути, а здесь — сверка при наличии.
+  const hash = await verifyInstallerHash({ path: installerPath, expectedSha });
+  if (!hash.ok) return hash;
   return { ok: true };
 }
 
@@ -613,13 +606,8 @@ async function validateInstallerBeforeLaunch(args: {
   if (!basic.ok) return basic;
   const binary = await validateInstallerBinarySignature(args.installerPath);
   if (!binary.ok) return binary;
-  const expectedSha = String(args.expectedSha ?? '').trim();
-  if (expectedSha) {
-    const actualSha = await computeSha256(args.installerPath);
-    if (actualSha.toLowerCase() !== expectedSha.toLowerCase()) {
-      return { ok: false, error: 'installer sha256 mismatch' };
-    }
-  }
+  const hash = await verifyInstallerHash({ path: args.installerPath, expectedSha: args.expectedSha });
+  if (!hash.ok) return hash;
   return { ok: true };
 }
 

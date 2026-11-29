@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { getUpdatesRootDir } from './updatePaths.js';
+import { verifyInstallerHash } from './installerIntegrity.js';
 
 export type EmergencyUpdateResult =
   | { launched: true; version: string; installerPath: string }
@@ -23,6 +24,8 @@ type LatestMeta = {
   version: string;
   fileName: string;
   size: number;
+  /** sha256 файла — сервер его отдаёт (`/updates/latest-meta`). Без него файл не запускаем. */
+  sha256?: string;
 };
 
 const META_FETCH_TIMEOUT_MS = 10_000;
@@ -70,8 +73,9 @@ async function fetchLatestMeta(apiBaseUrl: string): Promise<LatestMeta | null> {
     const version = String(obj.version ?? '').trim();
     const fileName = String(obj.fileName ?? '').trim();
     const size = Number(obj.size ?? 0);
+    const sha256 = String(obj.sha256 ?? '').trim();
     if (!version || !fileName || !Number.isFinite(size) || size <= 0) return null;
-    return { version, fileName, size };
+    return { version, fileName, size, ...(sha256 ? { sha256 } : {}) };
   } catch {
     return null;
   }
@@ -91,6 +95,14 @@ async function downloadInstaller(
       return { ok: false, reason: `installer size mismatch: got=${buf.byteLength} want=${meta.size}` };
     }
     await writeFile(destPath, buf);
+    // Хэш обязателен: сервер его отдаёт, а размер файла подделать так же легко, как
+    // сам файл. Раньше здесь сверялся только размер — и файл без проверки уходил в
+    // запуск. (аудит 2026-11-29, F-F02)
+    const hash = await verifyInstallerHash({ path: destPath, expectedSha: meta.sha256, requireSha: true });
+    if (!hash.ok) {
+      await unlink(destPath).catch(() => {});
+      return { ok: false, reason: hash.error };
+    }
     return { ok: true };
   } catch (err) {
     return { ok: false, reason: `installer download failed: ${String(err)}` };

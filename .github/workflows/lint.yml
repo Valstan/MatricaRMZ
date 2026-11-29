@@ -86,6 +86,11 @@ jobs:
       - name: MiniMax worker rollout script smoke test
         run: bash scripts/prod-ops/deploy-minimax-worker.test.sh
 
+      # Пин адресов MiniMax: root-таймер не должен исполнять файл из клона репозитория
+      # (клон принадлежит сервисному пользователю — правка в нём исполнялась бы от root).
+      - name: DNS pin unit hardening smoke test
+        run: bash scripts/prod-ops/dns-pin-unit.test.sh
+
   # Скелет веерного аудита: отчёт о покрытии — единственный способ отличить «проверили и
   # чисто» от «не заглядывали», а он печатается из артефактов прогона. Смоук держит главное:
   # покрытие падает, когда измерение не покрыто и причина не названа, и счёт находок не теряет.

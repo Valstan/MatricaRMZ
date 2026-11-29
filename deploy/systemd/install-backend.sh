@@ -30,6 +30,11 @@ WORKER_UNITS=(matricarmz-minimax-worker.service)
 # Пин адресов MiniMax: без него агент на боксе не доходит до MiniMax (резолверы VPS
 # отдают недоступные адреса Akamai). Ставится тем же скриптом, включается таймером.
 PIN_UNITS=(matricarmz-minimax-dns-pin.service matricarmz-minimax-dns-pin.timer)
+# Скрипт пина ставим ROOT-ОВСКОЙ КОПИЕЙ: файл из клона принадлежит сервисному
+# пользователю, а юнит работает от root — правка клона иначе исполнялась бы от root
+# (эскалация сервис-юзера в root за час). (аудит 2026-11-29, F-G01)
+PIN_SCRIPT_SRC="$SCRIPT_DIR/../../scripts/prod-ops/minimax-dns-pin.py"
+PIN_SCRIPT_DST="/usr/local/lib/matricarmz/minimax-dns-pin.py"
 
 render() {
   sed -e "s|__MATRICA_USER__|$MATRICA_USER|g" -e "s|__MATRICA_REPO_DIR__|$MATRICA_REPO_DIR|g" "$1"
@@ -77,6 +82,16 @@ done
 if [[ "$DRY_RUN" == 1 ]]; then
   exit 0
 fi
+
+# Скрипт пина — root-овской копией (см. PIN_SCRIPT_DST выше). Ставится ДО юнитов:
+# юнит ссылается на этот путь, и без копии таймер стартует и упадёт.
+if [[ ! -f "$PIN_SCRIPT_SRC" ]]; then
+  echo "ERROR: нет $PIN_SCRIPT_SRC" >&2
+  exit 1
+fi
+echo "==> Устанавливаю $PIN_SCRIPT_DST (root-овская копия скрипта пина)"
+sudo install -d -m 0755 "$(dirname "$PIN_SCRIPT_DST")"
+sudo install -m 0755 "$PIN_SCRIPT_SRC" "$PIN_SCRIPT_DST"
 
 if [[ "$changed" == 1 ]]; then
   echo "==> systemctl daemon-reload"
