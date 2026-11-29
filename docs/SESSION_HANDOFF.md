@@ -5,7 +5,7 @@
 **Status:** ACTIVE
 **Updated:** 2026-11-29 (нитка «второй состязательный security-аудит по мандату brain D-096» — **аудит проведён (PR #2174), починено 8 из 10 high-находок** (#2176 нитка 1, #2177 нитка 3, #2178 нитка 2), долг #293 закрыт; **остались** `F-F01` и `F-F03`+`F-E01` — ждут решения владельца)
 
-**Branch:** `feat/security-audit-fanout-d096-2026-11` (рабочая папка `D:\valstan\REPO\MatricaRMZ`, корень репо). Прочие линии — в своих worktree: полоса 2 — `.claude/worktrees/m2` (ветка `base/band2-2026-11-26`), полоса 3 — `.claude/worktrees/m3/faza` (ветка `base/band3-2026-11-26`). Чужие линии не трогать. В `stash` — чужое `karman150-wip` (ветка `feat/update-restart-ready-pulse`), не трогать.
+**Branch:** `base/band1-2026-11-28` (= свежий `origin/main`, рабочая папка `D:\valstan\REPO\MatricaRMZ`, корень репо). Ветки ниток аудита удалены после мержа. Прочие линии — в своих worktree: полоса 2 — `.claude/worktrees/m2` (ветка `base/band2-2026-11-26`), полоса 3 — `.claude/worktrees/m3/faza` (ветка `base/band3-2026-11-26`). Чужие линии не трогать. В `stash` — чужое `karman150-wip` (ветка `feat/update-restart-ready-pulse`), не трогать.
 
 **Last released version:** **v3.149.0 — выкачен 28.11.2026** (теги `v3.149.0` + `android-v3.149.0`; на проде оба инстанса бэкенда 3.149.0, `MatricaRMZ-Setup-3.149.0.exe` + `latest.yml` + blockmap в `/opt/matricarmz/updates`, APK `MatricaRMZ-3.149.0.apk` в `android/`; откат-копия бэкенда — `.deploy-backup/20261128-002444`; миграций не было). Парк обновляется сам: `latest.json` → 3.149.0, `lastError: null`, blockmap отдаёт 200.
 
