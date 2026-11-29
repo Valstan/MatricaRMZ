@@ -1,6 +1,5 @@
-# ШАБЛОН — не копировать в /etc/systemd/system как есть.
-# Плейсхолдер __MATRICA_REPO_DIR__ подставляет deploy/systemd/install-backend.sh
-# (клон репо на сервере, не в репозитории — AGENTS.md §recon-поверхность).
+# ЮНИТ — не копировать в /etc/systemd/system как есть: deploy/systemd/install-backend.sh
+# рендерит и ставит его (клон репо на сервере, не в репозитории — AGENTS.md §recon-поверхность).
 #
 # Пин адресов MiniMax: резолверы VPS отдают для *.minimax.io адреса Akamai, до которых
 # TCP не доходит (таймаут) — без пина агент MiniMax Code на боксе не выходит в сеть.
@@ -12,5 +11,16 @@ After=network.target
 Type=oneshot
 # Пишет /etc/hosts — нужен root.
 User=root
-WorkingDirectory=__MATRICA_REPO_DIR__
-ExecStart=/usr/bin/python3 __MATRICA_REPO_DIR__/scripts/prod-ops/minimax-dns-pin.py
+# Скрипт — ROOT-ОВСКАЯ КОПИЯ в /usr/local/lib/matricarmz, а НЕ файл из клона репозитория:
+# клон принадлежит сервисному пользователю, и ежечасный root-таймер исполнял бы подделанный
+# файл от root (эскалация сервис-юзера в root за час). Копию ставит install-backend.sh
+# (`install -m 0755`), и правка клона на неё не влияет. (аудит 2026-11-29, F-G01)
+ExecStart=/usr/bin/python3 /usr/local/lib/matricarmz/minimax-dns-pin.py
+# Песочница: скрипту нужен только /etc (запись hosts, атомарно — через временный файл
+# рядом) и сеть. ProtectSystem=full, а не strict: при strict каталог /etc становится
+# read-only, и скрипт не сможет создать /etc/hosts.minimax-pin.tmp для атомарной
+# замены (а прямая запись обрезает hosts и роняет DNS всего бокса).
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
