@@ -21,7 +21,18 @@ import { app, safeStorage } from 'electron';
 import type { AiChatLocalCause } from '@matricarmz/shared';
 
 import { resolveMcodeEntry } from './agentRunner.js';
-import { createRoomTokenStore, readMachineKarmanUrl, readMachineRoomToken, resolveRoomToken } from './roomToken.js';
+import { createRoomTokenStore, readMachineKarmanUrl, readMachineRoomToken, resolveRoomToken, type SafeStorageLike } from './roomToken.js';
+
+/**
+ * Шифрование секретов машины (DPAPI на Windows).
+ *
+ * Модуль не тянет electron сам: `safeStorage` передаётся сверху (как в
+ * `roomToken.ts`), иначе файл нельзя было бы проверить обычным тестом.
+ * Токен-стор профиля агента шифрует им же.
+ */
+export function localSafeStorage(): SafeStorageLike | null {
+  return (safeStorage ?? null) as SafeStorageLike | null;
+}
 
 /** Каталог модуля на машине оператора. ВНЕ путей уборки следов opencode ('engine'). */
 export const LOCAL_MINIMAX_DIR_NAME = 'local-minimax';

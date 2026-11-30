@@ -23,11 +23,12 @@
 
 import type { AiChatLocalCause, AiChatLocalStatus } from '@matricarmz/shared';
 
-import { clearCredential, readCredential, profileDirs, readDeadAccountIds, rememberDeadAccount, writeCredential, type AgentProfile } from './agentProfile.js';
+import { clearCredential, materializeRuntimeCredential, readCredentialState, profileDirs, readDeadAccountIds, rememberDeadAccount, writeCredential, type AgentProfile, type StoredCredential } from './agentProfile.js';
 import { runAgent } from './agentRunner.js';
-import { loadLocalMiniMaxConfig, type LocalMiniMaxConfig } from './config.js';
+import { loadLocalMiniMaxConfig, localSafeStorage, type LocalMiniMaxConfig } from './config.js';
 import { callDeepSeek } from './deepseekClient.js';
 import { KarmanPoolClient } from './karmanPool.js';
+import type { SafeStorageLike } from './roomToken.js';
 import type { LocalDbBridge } from './dbBridge.js';
 import type { ActionBridge } from './actionBridge.js';
 
@@ -46,10 +47,22 @@ export type LocalMiniMaxEngineDeps = {
   bridge?: LocalDbBridge | null;
   /** Канал действий агента (отдельный канал: мост к базе остаётся read-only). */
   actionBridge?: ActionBridge | null;
+  /**
+   * Шифрование секретов машины (safeStorage/DPAPI).
+   *
+   * Токен-стор профиля лежит под ним; без него секрет на диск не кладётся вовсе
+   * (fail-closed). По умолчанию — настоящий `safeStorage` из главного процесса.
+   */
+  storage?: SafeStorageLike | null;
   now?: () => number;
   /** Идентификатор клиента в аудите «Кармана» — «Карман» клиентов внутри комнаты не различает. */
   area?: string;
 };
+
+/** Шифрование секретов: из зависимостей (тесты) или настоящее safeStorage машины. */
+function storageOf(deps: LocalMiniMaxEngineDeps): SafeStorageLike | null {
+  return deps.storage !== undefined ? deps.storage : localSafeStorage();
+}
 
 /** Access протухает ~12 ч; обновляем, когда осталось меньше двух часов. */
 const RENEW_THRESHOLD_MS = 2 * 60 * 60 * 1000;
@@ -234,7 +247,15 @@ async function ensureCredential(
   now: number,
 ): Promise<CredentialResult> {
   const profile = profileOf(config);
-  const existing = readCredential(profile);
+  const storage = storageOf(deps);
+  const state = readCredentialState(profile, storage);
+  if (state.status === 'unreadable') {
+    // Молчать здесь нельзя: запись есть, а токен в ней не читается. Говорим в лог
+    // (оператору — код причины) и берём свежий аккаунт: профиль обязан остаться
+    // рабочим с понятной ошибкой, а не «забыться».
+    console.warn('[local-minimax] вход в профиле агента не читается:', state.reason, '— берём свежий аккаунт');
+  }
+  const existing = state.status === 'ready' ? state.credential : null;
   if (existing && existing.expiresAtMs - now > RENEW_THRESHOLD_MS) {
     return { ok: true, credential: existing };
   }
@@ -267,7 +288,7 @@ async function ensureCredential(
     expiresAtMs: offer.value.expiresAtMs ?? now + 8 * 60 * 60 * 1000,
     accountId: offer.value.account.id,
   };
-  writeCredential(profile, credential);
+  writeCredential(profile, credential, storage);
   return { ok: true, credential };
 }
 
@@ -326,16 +347,32 @@ export async function answerQuestionLocally(
       }
     : null;
 
-  const runOnce = () =>
-    run({
-      mcodePath: runtime.mcodePath,
-      nodePath: runtime.nodePath,
-      profile,
-      workspaceDir: config.workspaceDir,
-      question,
-      dbMcp,
-      actionsMcp,
-    });
+  /**
+   * Вход, с которым идёт текущий прогон: он меняется при подмене аккаунта.
+   *
+   * Рантайм MiniMax Code читает токен-стор сам и требует `accessToken` непустой
+   * строкой — шифрованную обёртку он считает битой записью. Поэтому на время
+   * прогона клиент кладёт в файл открытое значение, а после прогона убирает его
+   * обратно под safeStorage: в покое на диске лежит только обёртка.
+   */
+  let currentCredential: StoredCredential = credential.credential;
+
+  const runOnce = async () => {
+    const view = materializeRuntimeCredential(profile, currentCredential, storageOf(deps));
+    try {
+      return await run({
+        mcodePath: runtime.mcodePath,
+        nodePath: runtime.nodePath,
+        profile,
+        workspaceDir: config.workspaceDir,
+        question,
+        dbMcp,
+        actionsMcp,
+      });
+    } finally {
+      view.release();
+    }
+  };
 
   let attempt = await runOnce();
   /** Пул оказался пуст уже во время перебора — оператору важна именно эта причина. */
@@ -369,11 +406,12 @@ export async function answerQuestionLocally(
       return;
     }
     currentAccountId = offer.value.account.id;
-    writeCredential(profile, {
+    currentCredential = {
       accessToken: offer.value.accessToken,
       expiresAtMs: offer.value.expiresAtMs ?? now + 8 * 60 * 60 * 1000,
       accountId: offer.value.account.id,
-    });
+    };
+    writeCredential(profile, currentCredential, storageOf(deps));
     attempt = await runOnce();
   };
 
@@ -387,7 +425,8 @@ export async function answerQuestionLocally(
           expiresAtMs: renewed.value.expiresAtMs ?? now + 8 * 60 * 60 * 1000,
           accountId: currentAccountId,
         };
-        writeCredential(profile, next);
+        currentCredential = next;
+        writeCredential(profile, next, storageOf(deps));
         attempt = await runOnce();
       } else {
         console.warn('[local-minimax] свой аккаунт продлить не вышло:', renewed.reason, renewed.message);
