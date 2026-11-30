@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 import { androidShims } from './shimsPlugin.js';
+import { resolveVitestMaxWorkers } from '../scripts/test/vitestWorkers';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 
@@ -18,5 +19,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    // Доля машины, а не вся машина: наборы монорепо делят процессор между собой.
+    maxWorkers: resolveVitestMaxWorkers(),
   },
 });

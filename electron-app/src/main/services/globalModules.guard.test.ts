@@ -95,8 +95,15 @@ function listFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** Ищет по всему исходному коду файлы, где объявлена своя копия общего модуля. */
-function findCopyFiles(marker: RegExp): string[] {
+/**
+ * Ищет по всему исходному коду файлы, где объявлена своя копия общего модуля.
+ *
+ * Все маркеры — за один проход: каждый файл читается с диска ровно один раз.
+ * Раньше на каждый маркер делался свой проход по всем четырём пакетам, а сам проход
+ * стоял внутри теста — на монорепо-прогоне ожидание чтения дерева съедало бюджет
+ * теста (промт КАРМАНА #278), и краснел гейт, а не дубль.
+ */
+function findCopyFiles(markers: RegExp[]): Map<RegExp, string[]> {
   const roots = [
     resolve(REPO, 'electron-app/src'),
     resolve(REPO, 'backend-api/src'),
@@ -105,16 +112,19 @@ function findCopyFiles(marker: RegExp): string[] {
   ];
   // Сам сторож — детектор, а не копия: его собственные примеры в тесте не считаются.
   const self = relative(REPO, __filename).replace(/\\/g, '/');
-  const found: string[] = [];
+  const found = new Map<RegExp, string[]>(markers.map((marker) => [marker, [] as string[]]));
   for (const root of roots) {
     for (const file of listFiles(root)) {
       const rel = relative(REPO, file).replace(/\\/g, '/');
       if (rel === self) continue;
       const content = readFileSync(file, 'utf8');
-      if (marker.test(content)) found.push(rel);
+      for (const marker of markers) {
+        if (marker.test(content)) found.get(marker)?.push(rel);
+      }
     }
   }
-  return found.sort();
+  for (const list of found.values()) list.sort();
+  return found;
 }
 
 /** Пути, названные в реестре как файлы (строки таблиц вида `путь/файл.ts`). */
@@ -130,6 +140,16 @@ function registryPaths(text: string): string[] {
 }
 
 const registry = readFileSync(REGISTRY_PATH, 'utf8').replace(/\r\n/g, '\n');
+
+/**
+ * Копии собраны ОДИН раз — на этапе импорта файла, а не внутри теста.
+ *
+ * Поиск копий читает все исходники четырёх пакетов: это подготовка данных для
+ * проверки, а не сама проверка. Внутри теста она попадала в его бюджет времени, и
+ * на монорепо-прогоне (промт КАРМАНА #278) гейт краснел по таймауту на ровном
+ * месте — общий ресурс машины делили четыре набора тестов разом.
+ */
+const COPY_FILES = findCopyFiles(KNOWN_COPIES.map((zone) => zone.marker));
 
 describe('реестр глобальных модулей', () => {
   it('реестр живёт отдельным файлом и в бюджете', () => {
@@ -190,13 +210,14 @@ describe('реестр глобальных модулей', () => {
 
 describe('«никакой своей копии» — новых копий общих модулей не плодим', () => {
   for (const zone of KNOWN_COPIES) {
-    // Поиск копий читает ВСЕ исходники четырёх пакетов — на загруженной машине
-    // (полный прогон пакета) скан не укладывается в дефолтные 5 с и роняет гейт
-    // по таймауту, а не по сути. Потолок ждём тут, а не в CI-конфиге.
+    // Поиск копий прочитан выше — на этапе импорта файла, а не в теле теста:
+    // скан всех исходников четырёх пакетов делит диск и процессор с остальными
+    // наборами монорепо, и в теле теста он попадал в бюджет времени наравне
+    // с самой проверкой. Проверка (что нашлось) осталась ровно той же.
     it(
       `${zone.id}: копии — ровно те, что разобраны в реестре`,
       () => {
-        const found = findCopyFiles(zone.marker);
+        const found = COPY_FILES.get(zone.marker) ?? [];
         const known = [...zone.files].sort();
         const newCopies = found.filter((file) => !known.includes(file));
         expect(

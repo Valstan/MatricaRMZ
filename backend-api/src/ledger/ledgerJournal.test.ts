@@ -105,6 +105,17 @@ vi.mock('../database/db.js', () => ({
 
 const actor = { userId: 'u-1', username: 'operator', role: 'user' };
 
+/**
+ * Загрузка модулей — до измеряемой части (промт КАРМАНА #278).
+ *
+ * Раньше `await import(...)` стоял ВНУТРИ теста, и на монорепо-прогоне ожидание
+ * загрузки съедало бюджет теста: краснел не тот тест, что проверял не то, а тот,
+ * кто первым грузил модуль. Загрузка — подготовка, а не предмет проверки, поэтому
+ * она живёт в фазе импорта файла, где таймаут теста её не считает.
+ */
+const ledgerService = await import('./ledgerService.js');
+const { entities } = await import('../database/schema.js');
+
 function payload(over: Record<string, unknown> = {}) {
   return {
     type: 'upsert' as const,
@@ -137,7 +148,7 @@ beforeEach(() => {
 
 describe('getLedgerLastSeq — курсор клиента', () => {
   it('берёт максимум записанных строк, а НЕ last_value последовательности', async () => {
-    const { getLedgerLastSeq } = await import('./ledgerService.js');
+    const { getLedgerLastSeq } = ledgerService;
     world.maxSeq = 1_557_929;
     expect(await getLedgerLastSeq()).toBe(1_557_929);
     const q = world.executed.at(-1)?.text ?? '';
@@ -149,7 +160,7 @@ describe('getLedgerLastSeq — курсор клиента', () => {
   });
 
   it('пустой журнал — ноль, а не NaN', async () => {
-    const { getLedgerLastSeq } = await import('./ledgerService.js');
+    const { getLedgerLastSeq } = ledgerService;
     world.maxSeq = 0;
     expect(await getLedgerLastSeq()).toBe(0);
   });
@@ -157,7 +168,7 @@ describe('getLedgerLastSeq — курсор клиента', () => {
 
 describe('signAndAppendDetailed — запись в журнал', () => {
   it('штампует номер и актора в строку журнала', async () => {
-    const { signAndAppendDetailed } = await import('./ledgerService.js');
+    const { signAndAppendDetailed } = ledgerService;
     world.nextSeqStart = 42;
     const res = await signAndAppendDetailed([payload()]);
 
@@ -181,8 +192,7 @@ describe('signAndAppendDetailed — запись в журнал', () => {
   // 17.09.2026 их строки оставались без штампа — правка уезжала клиентам только полным pull'ом
   // (на проде 1607 из 1625 позиций номенклатуры без номера). Штамп ставит сам журнал.
   it('штампует номер и на строку PG-таблицы синка — в той же транзакции', async () => {
-    const { signAndAppendDetailed } = await import('./ledgerService.js');
-    const { entities } = await import('../database/schema.js');
+    const { signAndAppendDetailed } = ledgerService;
     world.nextSeqStart = 42;
     await signAndAppendDetailed([payload()]);
 
@@ -195,7 +205,7 @@ describe('signAndAppendDetailed — запись в журнал', () => {
   });
 
   it('одна пачка на таблицу: две строки одной таблицы — один UPDATE, две таблицы — два', async () => {
-    const { signAndAppendDetailed } = await import('./ledgerService.js');
+    const { signAndAppendDetailed } = ledgerService;
     world.nextSeqStart = 10;
     await signAndAppendDetailed([
       payload(),
@@ -210,14 +220,14 @@ describe('signAndAppendDetailed — запись в журнал', () => {
   });
 
   it('таблица вне контура синка штампа не получает', async () => {
-    const { signAndAppendDetailed } = await import('./ledgerService.js');
+    const { signAndAppendDetailed } = ledgerService;
     await signAndAppendDetailed([payload({ table: 'release_registry', row: { id: '55555555-5555-4555-8555-555555555555' } })]);
     expect(world.updates).toHaveLength(0);
     expect(world.inserted).toHaveLength(1);
   });
 
   it('удаление без строки пишет тумстоун с id и меткой времени', async () => {
-    const { signAndAppendDetailed } = await import('./ledgerService.js');
+    const { signAndAppendDetailed } = ledgerService;
     world.nextSeqStart = 7;
     await signAndAppendDetailed([
       { type: 'delete', table: 'entities', row_id: '22222222-2222-4222-8222-222222222222', actor, ts: 900 } as never,
@@ -230,7 +240,7 @@ describe('signAndAppendDetailed — запись в журнал', () => {
   });
 
   it('транзакция без row_id отвергается до записи', async () => {
-    const { signAndAppendDetailed } = await import('./ledgerService.js');
+    const { signAndAppendDetailed } = ledgerService;
     await expect(signAndAppendDetailed([{ type: 'upsert', table: 'entities', row: {}, actor, ts: 1 } as never])).rejects.toThrow(
       /ledger_tx_without_row_id/,
     );
@@ -238,7 +248,7 @@ describe('signAndAppendDetailed — запись в журнал', () => {
   });
 
   it('пустой список не открывает транзакцию', async () => {
-    const { signAndAppendDetailed } = await import('./ledgerService.js');
+    const { signAndAppendDetailed } = ledgerService;
     const res = await signAndAppendDetailed([]);
     expect(res).toMatchObject({ applied: 0, blockHeight: 0 });
     expect(world.transactions).toBe(0);
@@ -247,7 +257,7 @@ describe('signAndAppendDetailed — запись в журнал', () => {
 
 describe('занятый номер — лечится, а не отдаётся отказом', () => {
   it('дубликат ключа: поднимает последовательность и повторяет запись', async () => {
-    const { signAndAppendDetailed } = await import('./ledgerService.js');
+    const { signAndAppendDetailed } = ledgerService;
     world.insertFailures = [duplicateSeqError()];
     world.nextSeqStart = 100;
 
@@ -260,7 +270,7 @@ describe('занятый номер — лечится, а не отдаётся
   });
 
   it('дубликат, завёрнутый обёрткой драйвера, тоже распознаётся', async () => {
-    const { signAndAppendDetailed } = await import('./ledgerService.js');
+    const { signAndAppendDetailed } = ledgerService;
     world.insertFailures = [Object.assign(new Error('query failed'), { cause: duplicateSeqError() })];
     const res = await signAndAppendDetailed([payload()]);
     expect(res.applied).toBe(1);
@@ -268,7 +278,7 @@ describe('занятый номер — лечится, а не отдаётся
   });
 
   it('чужая ошибка НЕ повторяется и уходит наверх как есть', async () => {
-    const { signAndAppendDetailed } = await import('./ledgerService.js');
+    const { signAndAppendDetailed } = ledgerService;
     world.insertFailures = [Object.assign(new Error('violates foreign key constraint'), { code: '23503' })];
     await expect(signAndAppendDetailed([payload()])).rejects.toThrow(/foreign key/);
     expect(world.transactions).toBe(1);
@@ -276,7 +286,7 @@ describe('занятый номер — лечится, а не отдаётся
   });
 
   it('дубликат не лечится бесконечно — после трёх попыток ошибка уходит наверх', async () => {
-    const { signAndAppendDetailed } = await import('./ledgerService.js');
+    const { signAndAppendDetailed } = ledgerService;
     world.insertFailures = [duplicateSeqError(), duplicateSeqError(), duplicateSeqError()];
     await expect(signAndAppendDetailed([payload()])).rejects.toThrow(/duplicate key/);
     expect(world.transactions).toBe(3);
