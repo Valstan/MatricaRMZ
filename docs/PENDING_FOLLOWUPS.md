@@ -66,6 +66,7 @@
 - [🟡 Вид «ГОЗ / гражданка»: проставить пачкой — действие сделано, наполнить парк — за оператором 🗓 since:2026-11-26](pending/prostat-vid-pachkoy-zakazchikam-i-dogovoram.md)
 - [🟡 Печать картинок: проверить диалог печати Chromium на живой машине парка 🗓 since:2026-11-26](pending/pechat-kartinok-dialog-pechati-na-parke.md)
 - [🟡 «Валентинки»: полевая приёмка кнопки на машине парка (промт #268) 🗓 since:2026-11-30](pending/valentinki-polevaya-priemka.md)
+- [🟡 Автодобор фото двигателей: полевая обкатка на машине с сетевыми папками (промт #279) 🗓 since:2026-11-30](pending/obkatka-avtodobora-na-mashine-s-setevymi-papkami.md)
 
 - [🟡 Класс «застрявшая очередь»: правки выходят в 3.149.0, ждём полевой приёмки 🗓 since:2026-11-26](pending/trevoga-ochered-zastryla-otchet-po-ustarevshey-probe.md)
 - [🟡 Шум журнала: телеметрия интерфейса и повторные пуши — решения владельца 🗓 since:2026-11-26](pending/shum-zhurnala-telemetriya-i-povtory.md)

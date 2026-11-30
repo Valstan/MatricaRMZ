@@ -4,6 +4,10 @@ import { dirname, join } from 'node:path';
 import {
   FILE_SEARCH_DIALOG_FILTERS,
   normalizeFileSearchFolderScope,
+  type EnginePhotoAiRequest,
+  type EnginePhotoCollectAdvice,
+  type EnginePhotoCollectReport,
+  type FileRef,
   type FileSearchEngineSuggestion,
   type FileSearchFolderResult,
   type FileSearchFolderSource,
@@ -13,7 +17,7 @@ import {
 } from '@matricarmz/shared';
 
 import type { IpcContext } from '../ipcContext.js';
-import { requirePermOrResult } from '../ipcContext.js';
+import { isViewMode, requirePermOrResult, viewModeWriteError } from '../ipcContext.js';
 import { findEngineByExactNumber, listEngineCharacteristicDefs } from '../../services/engineExactLookupService.js';
 import { suggestEnginesByNumberFragment } from '../../services/engineNumberSuggestionService.js';
 import {
@@ -31,6 +35,15 @@ import {
   searchFolderSources,
 } from '../../services/fileSearchFolderService.js';
 import {
+  ENGINE_PHOTO_COLLECT_DIR_NAME,
+  collectEnginePhotos,
+  readEnginePhotoCollectReports,
+  saveEnginePhotoCollectReport,
+} from '../../services/enginePhotoCollectService.js';
+import { getEngineDetails, setEngineAttribute } from '../../services/engineService.js';
+import { filesUpload, photosAssemblePdfLocalPaths } from '../../services/fileService.js';
+import { httpAuthed } from '../../services/httpClient.js';
+import {
   FOLDER_INDEX_DIR_NAME,
   FolderIndexService,
   type FolderIndexProgress,
@@ -38,7 +51,6 @@ import {
 import { readLocalImagePreview } from '../../services/localImagePreview.js';
 import { beginSearchProgress } from '../../services/searchProgress.js';
 import { osPrintWizardAvailable } from '../../services/localImagePrint.js';
-import { photosAssemblePdfLocalPaths } from '../../services/fileService.js';
 import { printPhotos } from '../../services/photoPrint.js';
 import { removeStagedFolder, stageLocalFiles } from '../../services/localFileStaging.js';
 import { resolveReferenceLabels } from '../../services/fileSearchReferenceService.js';
@@ -846,6 +858,176 @@ export function registerFileSearchIpc(
       } catch (e) {
         return { ok: false, error: String(e) };
       }
+    },
+  );
+
+  // ── Автосбор фотографий двигателей (промт КАРМАНА #279) ──────────────────
+  //
+  // Фоновая задача: обходит добавленные папки по КАРТЕ индекса (свой обход
+  // с нуля не заводим), определяет двигателя по номеру из имени папки и кладёт
+  // фотографии в «Фото и документы» карточки. Спорное не угадывается: по
+  // такой находке спрашивается нейросеть через серверный реестр инструментов
+  // (с проверкой прав), и если совета нет — решает человек.
+  //
+  // Сбор идёт ТИХО: окна нет, отчёт лежит рядом с программой и в журнале.
+  const photoCollectDir = join(app.getPath('userData'), ENGINE_PHOTO_COLLECT_DIR_NAME);
+  let photoCollectRunning = false;
+  let photoCollectLastStartedAt = 0;
+
+  /** Папки этого пользователя на этой машине (машинно-локальная настройка). */
+  async function photoCollectFolders(): Promise<FileSearchFolderSource[]> {
+    const userId = (await ctx.currentActor()) || 'local';
+    const raw = await settingsGetString(ctx.sysDb, SettingsKey.FileSearchFolders);
+    return parseFolderMap(raw)[userId] ?? [];
+  }
+
+  /**
+   * Один проход сбора.
+   *
+   * Права — как у записи в карточку и у загрузки файла: без них сбор ничего
+   * не меняет, а в отчёте говорит почему.
+   */
+  async function runPhotoCollect(): Promise<EnginePhotoCollectReport> {
+    const db = ctx.dataDb();
+    const apiBaseUrl = ctx.mgr.getApiBaseUrl();
+    const actor = (await ctx.currentActor()) || 'local';
+    const perms = await ctx.currentPermissions();
+    const folders = await photoCollectFolders();
+
+    const report = await collectEnginePhotos({
+      ports: {
+        suggestEngines: async (q: string) => suggestEnginesByNumberFragment(db, { q }),
+        uploadFile: async (args) => {
+          const res = await filesUpload(db, apiBaseUrl, {
+            path: args.path,
+            fileName: args.fileName,
+            scope: args.scope,
+          });
+          if (!res.ok) return { ok: false as const, error: res.error };
+          // Дедуп сервера: байты совпали с чужим файлом — в карточку его класть
+          // нельзя (открыть может не получиться).
+          if (res.deduped && res.canOpen === false) {
+            return { ok: false as const, error: 'такой файл уже загружен — в карточку его не кладём' };
+          }
+          return { ok: true as const, file: res.file };
+        },
+        readAttachments: async (engineId: string) => {
+          const details = await getEngineDetails(db, engineId).catch(() => null);
+          const raw = details?.attributes?.attachments;
+          return Array.isArray(raw) ? (raw as FileRef[]) : [];
+        },
+        writeAttachments: async (engineId: string, files: FileRef[]) => {
+          await setEngineAttribute(db, engineId, 'attachments', files, actor);
+        },
+        askAi: async (request: EnginePhotoAiRequest) => {
+          const res = await httpAuthed(
+            db,
+            apiBaseUrl,
+            '/ai/photo-advice',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(request),
+            },
+            // Запрос к нейросети не повторяем: повтор — это вторая консультация.
+            { timeoutMs: 60_000, attempts: 1 },
+          );
+          if (!res.ok) return null;
+          const json = res.json as { ok?: boolean; advice?: EnginePhotoCollectAdvice } | undefined;
+          if (!json?.ok || !json.advice) return null;
+          return json.advice;
+        },
+      },
+      folders,
+      index: indexLookup ?? null,
+      log: (line: string) => {
+        try {
+          appendMainLogLine(app, line);
+        } catch {
+          // журнал не должен ронять программу
+        }
+      },
+    });
+
+    if (perms['engines.edit'] !== true || perms['files.upload'] !== true) {
+      report.notes.push(
+        'нет права на запись в карточку двигателя или на загрузку файлов — сбор ничего не менял',
+      );
+    }
+    await saveEnginePhotoCollectReport(photoCollectDir, report);
+    return report;
+  }
+
+  /** Проход сбора — с защитой от наложения (две задачи одновременно не идут). */
+  async function runPhotoCollectOnce(): Promise<EnginePhotoCollectReport | null> {
+    if (photoCollectRunning) return null;
+    photoCollectRunning = true;
+    photoCollectLastStartedAt = Date.now();
+    try {
+      return await runPhotoCollect();
+    } catch (e) {
+      appendMainLogLine(app, `engine-photo-collect: проход не удался — ${String(e)}`);
+      return null;
+    } finally {
+      photoCollectRunning = false;
+    }
+  }
+
+  /**
+   * Расписание фонового сбора.
+   *
+   * Первый проход — через минуту после старта программы (к этому времени папки
+   * и карта деревьев уже на месте), дальше — раз в шесть часов. Таймеры не
+   * удерживают программу: `unref`.
+   */
+  const PHOTO_COLLECT_FIRST_RUN_MS = 60_000;
+  const PHOTO_COLLECT_PERIOD_MS = 6 * 60 * 60 * 1000;
+  const firstRun = setTimeout(() => {
+    void runPhotoCollectOnce();
+  }, PHOTO_COLLECT_FIRST_RUN_MS);
+  firstRun.unref?.();
+  const period = setInterval(() => {
+    void runPhotoCollectOnce();
+  }, PHOTO_COLLECT_PERIOD_MS);
+  period.unref?.();
+
+  /** Отчёт о сборе: что собрано, что пропущено и почему. */
+  ipcMain.handle(
+    'fileSearch:photoCollect:report',
+    async (): Promise<
+      { ok: true; report: EnginePhotoCollectReport | null; history: EnginePhotoCollectReport[] } | Err
+    > => {
+      try {
+        const history = await readEnginePhotoCollectReports(photoCollectDir);
+        return { ok: true, report: history[0] ?? null, history };
+      } catch (e) {
+        return { ok: false, error: String(e) };
+      }
+    },
+  );
+
+  /** Состояние фонового сбора: идёт ли сейчас и когда был последний проход. */
+  ipcMain.handle(
+    'fileSearch:photoCollect:status',
+    async (): Promise<{ ok: true; running: boolean; lastStartedAt: number } | Err> => {
+      try {
+        return { ok: true, running: photoCollectRunning, lastStartedAt: photoCollectLastStartedAt };
+      } catch (e) {
+        return { ok: false, error: String(e) };
+      }
+    },
+  );
+
+  /** Собрать сейчас — по кнопке оператора (тот же проход, что идёт по расписанию). */
+  ipcMain.handle(
+    'fileSearch:photoCollect:run',
+    async (): Promise<{ ok: true; report: EnginePhotoCollectReport } | Err> => {
+      const gate = await requirePermOrResult(ctx, 'engines.edit');
+      if (!gate.ok) return gate as Err;
+      if (isViewMode(ctx)) return viewModeWriteError();
+      const report = await runPhotoCollectOnce();
+      if (!report) return { ok: false, error: 'сбор уже идёт — дождитесь окончания' };
+      return { ok: true, report };
     },
   );
 

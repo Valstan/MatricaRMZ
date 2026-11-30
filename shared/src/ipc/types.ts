@@ -48,6 +48,7 @@ import type { FileSearchResult, FileSearchSource } from '../domain/fileSearch.js
 import type { FileSearchFolderResult, FileSearchFolderSearchScope, FileSearchFolderSource } from '../domain/fileSearchFolders.js';
 import type { FolderIndexProgress } from '../domain/fileSearchFolderIndex.js';
 import type { FileSearchEngineSuggestion } from '../domain/fileSearchEngineSuggest.js';
+import type { EnginePhotoCollectReport } from '../domain/enginePhotoCollect.js';
 import type { SearchProgressEvent } from '../domain/searchProgress.js';
 import type { PrintTemplateRow } from '../domain/printTemplate.js';
 import type { PrintDocumentDto } from '../domain/printDocuments.js';
@@ -1809,6 +1810,28 @@ export type MatricaApi = {
       status: () => Promise<{ ok: true; jobs: FolderIndexProgress[] } | { ok: false; error: string }>;
       build: (args: { sourceIds?: string[] }) => Promise<{ ok: true; queued: number } | { ok: false; error: string }>;
       onProgress: (handler: (progress: FolderIndexProgress) => void) => () => void;
+    };
+    /**
+     * Автосбор фотографий двигателей из добавленных папок (промт КАРМАНА #279).
+     *
+     * `report` — отчёт последнего прохода: сколько папок и фотографий собрано,
+     * что пропущено и почему, что спросили у нейросети и что она ответила;
+     * `run` — собрать сейчас (тот же проход, что идёт по расписанию);
+     * `status` — идёт ли сбор сейчас и когда был последний проход.
+     */
+    photoCollect: {
+      report: () => Promise<
+        | {
+            ok: true;
+            report: EnginePhotoCollectReport | null;
+            history: EnginePhotoCollectReport[];
+          }
+        | { ok: false; error: string }
+      >;
+      status: () => Promise<
+        { ok: true; running: boolean; lastStartedAt: number } | { ok: false; error: string }
+      >;
+      run: () => Promise<{ ok: true; report: EnginePhotoCollectReport } | { ok: false; error: string }>;
     };
   };
   /** Передача файлов между Верстаками: отправка коллеге и разбор входящих. */

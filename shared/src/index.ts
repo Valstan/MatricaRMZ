@@ -14,6 +14,7 @@ export * from './domain/fileSearchCompare.js';
 export * from './domain/fileSearchFolders.js';
 export * from './domain/fileSearchFolderIndex.js';
 export * from './domain/fileSearchEngineSuggest.js';
+export * from './domain/enginePhotoCollect.js';
 export * from './domain/searchProgress.js';
 export * from './domain/repairChecklist.js';
 export * from './domain/engineInventoryLines.js';

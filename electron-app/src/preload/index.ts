@@ -202,6 +202,15 @@ const matricaApi = {
         return () => ipcRenderer.removeListener('fileSearch:folderIndex:progress', wrapped);
       },
     },
+    /** Автосбор фотографий двигателей из папок (промт КАРМАНА #279). */
+    photoCollect: {
+      /** Отчёт последнего прохода: собрано, пропущено и почему, советы нейросети. */
+      report: async () => ipcRenderer.invoke('fileSearch:photoCollect:report'),
+      /** Идёт ли сбор сейчас и когда был последний проход. */
+      status: async () => ipcRenderer.invoke('fileSearch:photoCollect:status'),
+      /** Собрать сейчас — по кнопке оператора. */
+      run: async () => ipcRenderer.invoke('fileSearch:photoCollect:run'),
+    },
   },
   desktopTransfer: {
     sendToColleague: async (args: { fileId: string; recipientUserId: string }) => ipcRenderer.invoke('desktopTransfer:send', args),
