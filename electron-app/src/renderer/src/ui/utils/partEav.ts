@@ -25,23 +25,11 @@ export type PartAttribute = {
 export type EntityTypeRow = { id: string; code: string; name: string };
 export type TextLookupMeta = { targetTypeCode: string; storeAs: 'id' | 'label' };
 
-export function toInputDate(ms: number | null | undefined): string {
-  if (!ms || !Number.isFinite(ms)) return '';
-  const d = new Date(ms);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-export function fromInputDate(v: string): number | null {
-  if (!v) return null;
-  const [y, m, d] = v.split('-').map((x) => Number(x));
-  if (!y || !m || !d) return null;
-  const dt = new Date(y, m - 1, d, 0, 0, 0, 0);
-  const ms = dt.getTime();
-  return Number.isFinite(ms) ? ms : null;
-}
+// Разбор и формат даты живут в `dateUtils` — рядом с остальной работой с датами
+// слоя интерфейса. Имена `toInputDate`/`fromInputDate` остаются публичным API
+// этого модуля (`PartDetailsPage` импортирует их отсюда), меняется только место
+// хранения реализации.
+export { fromInputDateValue as fromInputDate, toInputDateValue as toInputDate } from './dateUtils.js';
 
 export function normalizeDateInput(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;

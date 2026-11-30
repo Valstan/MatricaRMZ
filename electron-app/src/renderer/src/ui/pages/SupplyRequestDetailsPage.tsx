@@ -22,9 +22,9 @@ const SUPPLY_REQUEST_CARD_TABS: CardTab<SupplyRequestCardTab>[] = [
 import { SectionCard } from '../components/SectionCard.js';
 import { ListCount } from '../components/ListCount.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
-import { openPrintPreview } from '../utils/printPreview.js';
+import { keyValueTable, openPrintPreview } from '../utils/printPreview.js';
 import { ensureAttributeDefs, orderFieldsByDefs, persistFieldOrder, type AttributeDefRow } from '../utils/fieldOrder.js';
-import { formatMoscowDate, formatMoscowDateTime } from '../utils/dateUtils.js';
+import { formatMoscowDate, formatMoscowDateTime, fromInputDateValue, toInputDateValue } from '../utils/dateUtils.js';
 import { useLiveDataRefresh } from '../hooks/useLiveDataRefresh.js';
 import { CardActionBar } from '../components/CardActionBar.js';
 import { buildCardActions } from '../utils/objectActions.js';
@@ -67,33 +67,8 @@ function escapeHtml(s: string) {
     .replaceAll("'", '&#039;');
 }
 
-function keyValueTable(rows: Array<[string, string]>) {
-  const body = rows
-    .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value || '—')}</td></tr>`)
-    .join('\n');
-  return `<table><tbody>${body}</tbody></table>`;
-}
-
 function statusLabel(s: string): string {
   return humanLabel('supply_request_status', s);
-}
-
-function toInputDate(ms: number | null | undefined) {
-  if (!ms) return '';
-  const d = new Date(ms);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function fromInputDate(v: string): number | null {
-  if (!v) return null;
-  const [y, m, d] = v.split('-').map((x) => Number(x));
-  if (!y || !m || !d) return null;
-  const dt = new Date(y, m - 1, d, 0, 0, 0, 0);
-  const ms = dt.getTime();
-  return Number.isFinite(ms) ? ms : null;
 }
 
 function sumDelivered(deliveries: SupplyRequestDelivery[] | undefined): number {
@@ -1010,14 +985,14 @@ export function SupplyRequestDetailsPage(props: {
         code: 'compiled_at',
         defaultOrder: 20,
         label: 'Дата составления',
-        value: toInputDate(payload.compiledAt),
+        value: toInputDateValue(payload.compiledAt),
         render: (
           <Input
             type="date"
-            value={toInputDate(payload.compiledAt)}
+            value={toInputDateValue(payload.compiledAt)}
             disabled={!props.canEdit}
             onChange={(e) => {
-              const ms = fromInputDate(e.target.value);
+              const ms = fromInputDateValue(e.target.value);
               if (!ms) return;
               scheduleSave({ ...payload, compiledAt: ms });
             }}
@@ -1028,13 +1003,13 @@ export function SupplyRequestDetailsPage(props: {
         code: 'sent_at',
         defaultOrder: 25,
         label: 'Дата отправки заявки',
-        value: toInputDate(payload.sentAt ?? null),
+        value: toInputDateValue(payload.sentAt ?? null),
         render: (
           <Input
             type="date"
-            value={toInputDate(payload.sentAt ?? null)}
+            value={toInputDateValue(payload.sentAt ?? null)}
             disabled={!props.canEdit}
-            onChange={(e) => scheduleSave({ ...payload, sentAt: fromInputDate(e.target.value) })}
+            onChange={(e) => scheduleSave({ ...payload, sentAt: fromInputDateValue(e.target.value) })}
           />
         ),
       },
@@ -1042,13 +1017,13 @@ export function SupplyRequestDetailsPage(props: {
         code: 'expected_delivery_at',
         defaultOrder: 25.5,
         label: 'Ожидаемая дата поставки',
-        value: toInputDate(payload.expectedDeliveryAt ?? null),
+        value: toInputDateValue(payload.expectedDeliveryAt ?? null),
         render: (
           <Input
             type="date"
-            value={toInputDate(payload.expectedDeliveryAt ?? null)}
+            value={toInputDateValue(payload.expectedDeliveryAt ?? null)}
             disabled={!props.canEdit}
-            onChange={(e) => scheduleSave({ ...payload, expectedDeliveryAt: fromInputDate(e.target.value) })}
+            onChange={(e) => scheduleSave({ ...payload, expectedDeliveryAt: fromInputDateValue(e.target.value) })}
           />
         ),
       },
@@ -1056,13 +1031,13 @@ export function SupplyRequestDetailsPage(props: {
         code: 'arrived_at',
         defaultOrder: 26,
         label: 'Дата поступления товаров на завод',
-        value: toInputDate(payload.arrivedAt ?? null),
+        value: toInputDateValue(payload.arrivedAt ?? null),
         render: (
           <Input
             type="date"
-            value={toInputDate(payload.arrivedAt ?? null)}
+            value={toInputDateValue(payload.arrivedAt ?? null)}
             disabled={!props.canEdit}
-            onChange={(e) => scheduleSave({ ...payload, arrivedAt: fromInputDate(e.target.value) })}
+            onChange={(e) => scheduleSave({ ...payload, arrivedAt: fromInputDateValue(e.target.value) })}
           />
         ),
       },
@@ -1660,10 +1635,10 @@ export function SupplyRequestDetailsPage(props: {
                               <>
                               <Input
                                 type="date"
-                                value={toInputDate(d.deliveredAt)}
+                                value={toInputDateValue(d.deliveredAt)}
                                 disabled={!props.canEdit}
                                 onChange={(e) => {
-                                  const ms = fromInputDate(e.target.value);
+                                  const ms = fromInputDateValue(e.target.value);
                                   if (!ms) return;
                                   const items = [...(payload.items ?? [])];
                                   const cur = ensureItem(items[idx], idx + 1);

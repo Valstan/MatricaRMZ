@@ -13,8 +13,8 @@ import { SectionCard } from '../components/SectionCard.js';
 import { SuggestInput } from '../components/SuggestInput.js';
 import { createNomenclatureLineFromPreset } from '../utils/createWarehouseNomenclatureFromDirectory.js';
 import { TOOLS_PRESET } from './nomenclatureDirectoryPresets.js';
-import { escapeHtml, openPrintPreview } from '../utils/printPreview.js';
-import { formatMoscowDate } from '../utils/dateUtils.js';
+import { fileListHtml, keyValueTable, openPrintPreview } from '../utils/printPreview.js';
+import { formatMoscowDate, fromInputDateValue, toInputDateValue } from '../utils/dateUtils.js';
 import { quickCreateEntity } from '../utils/quickCreateEntity.js';
 import { useLiveDataRefresh } from '../hooks/useLiveDataRefresh.js';
 import { useWindowWidth } from '../hooks/useWindowWidth.js';
@@ -39,48 +39,6 @@ type MovementRow = {
   confirmedById?: string | null;
   comment?: string | null;
 };
-
-function toInputDate(ms: number | null) {
-  if (!ms) return '';
-  const d = new Date(ms);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function fromInputDate(v: string): number | null {
-  if (!v) return null;
-  const [y, m, d] = v.split('-').map((x) => Number(x));
-  if (!y || !m || !d) return null;
-  const dt = new Date(y, m - 1, d, 0, 0, 0, 0);
-  const ms = dt.getTime();
-  return Number.isFinite(ms) ? ms : null;
-}
-
-function keyValueTable(rows: Array<[string, string]>) {
-  const body = rows
-    .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value || '—')}</td></tr>`)
-    .join('\n');
-  return `<table><tbody>${body}</tbody></table>`;
-}
-
-function fileListHtml(list: unknown) {
-  const items = Array.isArray(list)
-    ? list.filter((x) => x && typeof x === 'object' && typeof (x as any).name === 'string')
-    : [];
-  if (items.length === 0) return '<div class="muted">Нет файлов</div>';
-  return `<ul>${items
-    .map((f) => {
-      const entry = f as { name: string; isObsolete?: boolean };
-      const obsoleteBadge =
-        entry.isObsolete === true
-          ? ' <span style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;color:#991b1b;background:#fee2e2;border:1px solid #fecaca;">Устаревшая версия</span>'
-          : '';
-      return `<li>${escapeHtml(String(entry.name))}${obsoleteBadge}</li>`;
-    })
-    .join('')}</ul>`;
-}
 
 export function ToolDetailsPage(props: {
   toolId: string;
@@ -150,8 +108,8 @@ export function ToolDetailsPage(props: {
       setDepartmentId(attrs.department_id ? String(attrs.department_id) : '');
       const receivedMs = attrs.received_at ? Number(attrs.received_at) : null;
       const retiredMs = attrs.retired_at ? Number(attrs.retired_at) : null;
-      setReceivedAt(toInputDate(receivedMs));
-      setRetiredAt(toInputDate(retiredMs));
+      setReceivedAt(toInputDateValue(receivedMs));
+      setRetiredAt(toInputDateValue(retiredMs));
       setRetireReason(String(attrs.retire_reason ?? ''));
       setPhotos(attrs.photos ?? []);
       const propsList = Array.isArray(attrs.properties) ? attrs.properties : [];
@@ -316,8 +274,8 @@ export function ToolDetailsPage(props: {
       ['description', description.trim()],
       ['department_id', departmentId || null],
       ['tool_catalog_id', toolCatalogId || null],
-      ['received_at', fromInputDate(receivedAt)],
-      ['retired_at', fromInputDate(retiredAt)],
+      ['received_at', fromInputDateValue(receivedAt)],
+      ['retired_at', fromInputDateValue(retiredAt)],
       ['retire_reason', retireReason.trim()],
       ['properties', properties],
       ['photos', photos],
@@ -419,7 +377,7 @@ export function ToolDetailsPage(props: {
       await updateMovement();
       return;
     }
-    const movementAt = fromInputDate(newMoveDate) ?? Date.now();
+    const movementAt = fromInputDateValue(newMoveDate) ?? Date.now();
     const r = await window.matrica.tools.movements.add({
       toolId: props.toolId,
       movementAt,
@@ -439,7 +397,7 @@ export function ToolDetailsPage(props: {
 
   async function updateMovement() {
     if (!editingMovementId) return;
-    const movementAt = fromInputDate(newMoveDate) ?? Date.now();
+    const movementAt = fromInputDateValue(newMoveDate) ?? Date.now();
     const r = await window.matrica.tools.movements.update({
       id: editingMovementId,
       toolId: props.toolId,
@@ -460,7 +418,7 @@ export function ToolDetailsPage(props: {
 
   function startEditMovement(m: MovementRow) {
     setEditingMovementId(m.id);
-    setNewMoveDate(toInputDate(m.movementAt));
+    setNewMoveDate(toInputDateValue(m.movementAt));
     setNewMoveMode(m.mode);
     setNewMoveEmployeeId(m.employeeId ?? '');
     setNewMoveConfirmed(m.confirmed);

@@ -53,3 +53,27 @@
    двигатель должен называться иначе, чем на другом? — от ответа зависит объём работы.
 
 Связанное: подписи печатных форм и перенос наряда на общий компонент — пункт `pending/print-signature-slots-acceptance.md`.
+
+## Слой интерфейса (`electron-app/src/renderer/src/ui/`) — что сделано в полосе 1 (промт КАРМАНА #262)
+
+Объединены **43 локальные копии** в пять общих функций. Функция никуда не делась: каждая переехала в общий модуль и зовётся оттуда; публичные имена `partEav.toInputDate` / `partEav.fromInputDate` сохранены (карточка номенклатуры импортирует их как раньше).
+
+| Было | Стало | Где живёт |
+|---|---|---|
+| `toInputDate` — 19 определений в карточках и утилитах | 1 | `utils/dateUtils.ts` → `toInputDateValue` |
+| `fromInputDate` — 20 определений | 1 | `utils/dateUtils.ts` → `fromInputDateValue` |
+| `keyValueTable` — 5 копий в карточках (ещё 2 с другой разметкой — не трогали) | 1 | `utils/printPreview.ts` |
+| `fileListHtml` — 4 копии | 1 | `utils/printPreview.ts` |
+| разбор ISO-даты — 2 копии | 1 (был `parseIsoDateToMs`) | `utils/dateUtils.ts` |
+
+Новый сторож `electron-app/src/renderer/src/ui/utils/sharedUiHelpers.guard.test.ts` не даёт завёсти новые копии: каноническое тело общего хелпера должно жить ровно в одном файле, а варианты с другим смыслом — остаться на своих местах.
+
+### Что осталось — и почему это не сделал агент
+
+| Что | Где | Почему не трогал | Кто решает |
+|---|---|---|---|
+| `escapeHtml` — 11 копий по репо | renderer (6) + main (3) + web-admin (2) | Общий модуль — в `shared/src/`, а слой общий для всех полос; печать — самая хрупкая зона. Порядок main → renderer → web-admin, каждый шаг отдельным PR с прогоном печати (решение совета 28.11) | Владелец |
+| Разбор даты по полдню (`T12:00:00`) — 5 копий | `components/BulkStageAddDialog.tsx`, `components/EngineBulkIntakeDialog.tsx`, `components/EngineHistoryFeedPanel.tsx`, `components/ProductionProgramAddEnginesDialog.tsx`, `components/WorkOrderDatesEditor.tsx` | **Другой смысл**: смена, приёмка и период наряда — целый день; с полуночным общим разбором дата уехала бы на сутки назад. Слить с полночью = поменять поведение | Владелец: предлагаю завести в `dateUtils` отдельную функцию «разбор по полдню» и перевести эти пять |
+| `toInputDate` в карточке контракта — своя копия | `pages/ContractDetailsPage.tsx` | Нулевая метка здесь показывается датой («1970-01-01»), общий хелпер отдаёт пустое поле: менять = терять видимую дату | Владелец: единообразие или видимая дата? |
+| `toInputDate` / `fromInputDate` в отчётах — публичный API | `utils/reportUtils.ts` | Другой контракт: `unknown` на входе и режим `start`/`end` (начало/конец дня) | Разработчик (по отчётам) |
+| `keyValueTable` / `fileListHtml` в веб-админке | `web-admin/src/ui/EngineDetailsPage.tsx` | Чужая полоса ночи — этот PR её не трогает | Владелец (порядок полос) |

@@ -11,6 +11,7 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
+import { fromInputDateValue, toInputDateValue } from '../utils/dateUtils.js';
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { useConfirm } from '../components/ConfirmContext.js';
 import { FormField } from '../components/FormField.js';
@@ -60,19 +61,6 @@ const KIND_RU: Record<string, string> = {
   sick: 'Больничный',
   unpaid: 'Без сохранения',
 };
-
-function toInputDate(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function fromInputDate(value: string): number | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-  if (!m) return null;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  if (Number.isNaN(d.getTime())) return null;
-  return d.getTime();
-}
 
 function fmtRange(fromMs: number, toMs: number): string {
   const f = new Date(fromMs);
@@ -211,16 +199,16 @@ export function PpeVacationSchedulePage(props: { canEdit: boolean }) {
     }
     setPeriod({
       employeeId,
-      from: toInputDate(fromMs),
-      to: toInputDate(fromMs + 14 * 86_400_000 - 1),
+      from: toInputDateValue(fromMs),
+      to: toInputDateValue(fromMs + 14 * 86_400_000 - 1),
       kind: 'vacation',
     });
   };
 
   const savePeriod = async () => {
     if (!period) return;
-    const fromMs = fromInputDate(period.from);
-    const toMs = fromInputDate(period.to);
+    const fromMs = fromInputDateValue(period.from);
+    const toMs = fromInputDateValue(period.to);
     if (fromMs == null || toMs == null) {
       setStatus('Даты не разобраны — нужно «дд.мм.гггг»');
       return;

@@ -13,6 +13,7 @@ import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.
 import { SearchSelect, type SearchSelectOption } from '../components/SearchSelect.js';
 import { SectionCard } from '../components/SectionCard.js';
 import { printPpeIssueCard } from '../utils/ppeIssueCardPrint.js';
+import { fromInputDateValue, toInputDateValue } from '../utils/dateUtils.js';
 
 type PpeGender = 'M' | 'F';
 type PpeSeason = 'winter' | 'summer';
@@ -72,19 +73,6 @@ function fmtDate(ms: number | null): string {
   return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
 }
 
-function toInputDate(ms: number | null): string {
-  if (ms == null || !Number.isFinite(ms) || ms <= 0) return '';
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function fromInputDate(v: string): number | null {
-  if (!v) return null;
-  const [y, m, d] = v.split('-').map((x) => Number(x));
-  if (!y || !m || !d) return null;
-  return new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
-}
-
 const EMPTY_LINE: LineDraft = { nomenclatureId: null, qty: '1', wearMonths: '12' };
 
 /**
@@ -102,7 +90,7 @@ export function PpeNormsPage(props: { canEdit: boolean; onOpenNomenclature?: (id
   const [season, setSeason] = useState<PpeSeason | ''>('');
   const [isDuty, setIsDuty] = useState(false);
   const [departmentId, setDepartmentId] = useState<string | null>(null);
-  const [validFrom, setValidFrom] = useState(toInputDate(Date.now()));
+  const [validFrom, setValidFrom] = useState(toInputDateValue(Date.now()));
   const [isNew, setIsNew] = useState(false);
   const [lines, setLines] = useState<NormLine[]>([]);
   const [lineDraft, setLineDraft] = useState<LineDraft>(EMPTY_LINE);
@@ -195,7 +183,7 @@ export function PpeNormsPage(props: { canEdit: boolean; onOpenNomenclature?: (id
     setSeason(row.season ?? '');
     setIsDuty(row.isDuty);
     setDepartmentId(row.departmentId);
-    setValidFrom(toInputDate(row.validFrom));
+    setValidFrom(toInputDateValue(row.validFrom));
     setKind(row.kind ?? 'workwear');
     setLineDraft(EMPTY_LINE);
     void refreshLines(row.id);
@@ -210,7 +198,7 @@ export function PpeNormsPage(props: { canEdit: boolean; onOpenNomenclature?: (id
     setSeason('');
     setIsDuty(false);
     setDepartmentId(null);
-    setValidFrom(toInputDate(Date.now()));
+    setValidFrom(toInputDateValue(Date.now()));
     setKind('workwear');
     setLines([]);
     setLineDraft(EMPTY_LINE);
@@ -252,7 +240,7 @@ export function PpeNormsPage(props: { canEdit: boolean; onOpenNomenclature?: (id
   async function save() {
     if (!name.trim()) return setStatus('Укажите название набора');
     if (isDuty && !departmentId) return setStatus('Укажите подразделение дежурного набора');
-    const vf = fromInputDate(validFrom);
+    const vf = fromInputDateValue(validFrom);
     if (vf == null) return setStatus('Укажите дату начала действия');
     setBusy(true);
     try {
@@ -305,7 +293,7 @@ export function PpeNormsPage(props: { canEdit: boolean; onOpenNomenclature?: (id
         ...conditionFields(),
         // Вид набора не теряется при правке строк: upsert перезаписывает набор целиком.
         kind: selected?.kind ?? kind,
-        validFrom: fromInputDate(validFrom) ?? Date.now(),
+        validFrom: fromInputDateValue(validFrom) ?? Date.now(),
         lines: next,
       });
       if (!res.ok) {
@@ -339,7 +327,7 @@ export function PpeNormsPage(props: { canEdit: boolean; onOpenNomenclature?: (id
         ...conditionFields(),
         // Вид набора не теряется при правке строк: upsert перезаписывает набор целиком.
         kind: selected?.kind ?? kind,
-        validFrom: fromInputDate(validFrom) ?? Date.now(),
+        validFrom: fromInputDateValue(validFrom) ?? Date.now(),
         lines: next,
       });
       if (!res.ok) {

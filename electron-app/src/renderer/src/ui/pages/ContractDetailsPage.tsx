@@ -89,8 +89,8 @@ import {
   type QuickCreateResult,
   type ContractStrictRow,
 } from '@matricarmz/shared';
-import { escapeHtml, openPrintPreview } from '../utils/printPreview.js';
-import { formatMoscowDateTime, formatRuMoney, formatRuNumber } from '../utils/dateUtils.js';
+import { escapeHtml, fileListHtml, keyValueTable, openPrintPreview } from '../utils/printPreview.js';
+import { formatMoscowDateTime, formatRuMoney, formatRuNumber, fromInputDateValue } from '../utils/dateUtils.js';
 import { quickCreateEntity } from '../utils/quickCreateEntity.js';
 import { ensureAttributeDefs, type AttributeDefRow } from '../utils/fieldOrder.js';
 import { useLiveDataRefresh } from '../hooks/useLiveDataRefresh.js';
@@ -171,6 +171,9 @@ const CONTRACT_ACCOUNTING_FIELDS: Array<{ code: string; name: string; dataType: 
   { code: 'comment', name: 'Комментарий', dataType: 'text', sortOrder: 120 },
 ];
 
+// Дата подписания/сдачи контракта показывается «как есть»: метка 0 — это 1970-01-01,
+// и пустое поле здесь хуже даты. Поэтому этот вариант формата живёт локально, а общий
+// `toInputDateValue` (пустое значение вместо нулевой метки) используют остальные экраны.
 function toInputDate(ms: number | null): string {
   if (ms == null || !Number.isFinite(ms)) return '';
   const d = new Date(ms);
@@ -178,15 +181,6 @@ function toInputDate(ms: number | null): string {
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
-}
-
-function fromInputDate(v: string): number | null {
-  if (!v) return null;
-  const [y, m, d] = v.split('-').map((x) => Number(x));
-  if (!y || !m || !d) return null;
-  const dt = new Date(y, m - 1, d, 0, 0, 0, 0);
-  const ms = dt.getTime();
-  return Number.isFinite(ms) ? ms : null;
 }
 
 function parseMetaJson(meta: unknown): Record<string, unknown> | null {
@@ -243,30 +237,6 @@ function buildAccountingForm(attrs: Record<string, unknown>): ContractAccounting
     separateAccountBank: toTextValue(attrs.goz_separate_account_bank) || parsed.bank,
     comment: toTextValue(attrs.comment),
   };
-}
-
-function keyValueTable(rows: Array<[string, string]>) {
-  const body = rows
-    .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value || '—')}</td></tr>`)
-    .join('\n');
-  return `<table><tbody>${body}</tbody></table>`;
-}
-
-function fileListHtml(list: unknown) {
-  const items = Array.isArray(list)
-    ? list.filter((x) => x && typeof x === 'object' && typeof (x as { name?: string }).name === 'string')
-    : [];
-  if (items.length === 0) return '<div class="muted">Нет файлов</div>';
-  return `<ul>${items
-    .map((f) => {
-      const entry = f as { name: string; isObsolete?: boolean };
-      const obsoleteBadge =
-        entry.isObsolete === true
-          ? ' <span style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;color:#991b1b;background:#fee2e2;border:1px solid #fecaca;">Устаревшая версия</span>'
-          : '';
-      return `<li>${escapeHtml(String(entry.name))}${obsoleteBadge}</li>`;
-    })
-    .join('')}</ul>`;
 }
 
 function rowSum(qty: number, unitPrice: number): number {
@@ -784,7 +754,7 @@ function SectionBlock(props: {
               type="date"
               value={toInputDate(section.signedAt)}
               disabled={!canEdit}
-              onChange={(e) => update({ signedAt: fromInputDate(e.target.value) })}
+              onChange={(e) => update({ signedAt: fromInputDateValue(e.target.value) })}
               style={{ width: '100%' }}
             />
           </FormField>
@@ -793,7 +763,7 @@ function SectionBlock(props: {
               type="date"
               value={toInputDate(section.dueAt)}
               disabled={!canEdit}
-              onChange={(e) => update({ dueAt: fromInputDate(e.target.value) })}
+              onChange={(e) => update({ dueAt: fromInputDateValue(e.target.value) })}
               style={{ width: '100%' }}
             />
           </FormField>

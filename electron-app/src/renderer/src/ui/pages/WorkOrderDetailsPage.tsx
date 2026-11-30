@@ -68,7 +68,7 @@ import {
 } from '../services/workOrderRefsCache.js';
 import { checkAssemblyDuplicate, formatEngineGateLabel } from '../utils/assemblyDuplicateGate.js';
 import { formatAssemblyVariantLabel } from '../utils/assemblyVariant.js';
-import { formatMoscowDate } from '../utils/dateUtils.js';
+import { formatMoscowDate, fromInputDateValue, toInputDateValue } from '../utils/dateUtils.js';
 import { normalizeLookupText } from '../utils/searchMatching.js';
 import { buildWorkOrderA4PreviewHtml, openPrintPreview } from '../utils/printPreview.js';
 import { printSectionsToText } from '../utils/mailText.js';
@@ -102,22 +102,6 @@ function normalizeLookupValue(value: string): string {
     .replaceAll(/[^a-z0-9а-я\s_-]+/gi, ' ')
     .replaceAll(/\s+/g, ' ')
     .trim();
-}
-
-function toInputDate(ms: number | null | undefined) {
-  if (!ms) return '';
-  const d = new Date(ms);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function fromInputDate(v: string): number | null {
-  if (!v) return null;
-  const [y, m, d] = v.split('-').map((x) => Number(x));
-  if (!y || !m || !d) return null;
-  return new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
 }
 
 function money(v: number) {
@@ -2416,7 +2400,7 @@ export function WorkOrderDetailsPage(props: {
           <span style={{ fontSize: 12, color: 'var(--subtle)' }}>Дата создания</span>
           <Input
             type="date"
-            value={toInputDate(payload.orderDate)}
+            value={toInputDateValue(payload.orderDate)}
             disabled
             title="Дата создания наряда — проставляется автоматически при выписке и не изменяется (как и номер)."
             style={{ width: 150 }}
@@ -2426,10 +2410,10 @@ export function WorkOrderDetailsPage(props: {
           <span style={{ fontSize: 12, color: 'var(--subtle)' }}>Приступить</span>
           <Input
             type="date"
-            value={toInputDate(payload.startDate)}
+            value={toInputDateValue(payload.startDate)}
             disabled={!canEditNow}
             onChange={(e) => {
-              const ms = fromInputDate(e.target.value);
+              const ms = fromInputDateValue(e.target.value);
               const next: WorkOrderPayload = { ...payload };
               if (ms) next.startDate = ms;
               else delete next.startDate;
@@ -2442,10 +2426,10 @@ export function WorkOrderDetailsPage(props: {
           <span style={{ fontSize: 12, color: 'var(--subtle)' }}>Срок</span>
           <Input
             type="date"
-            value={toInputDate(payload.dueDate)}
+            value={toInputDateValue(payload.dueDate)}
             disabled={!canEditNow}
             onChange={(e) => {
-              const ms = fromInputDate(e.target.value);
+              const ms = fromInputDateValue(e.target.value);
               const next: WorkOrderPayload = { ...payload };
               if (ms) next.dueDate = ms;
               else delete next.dueDate;
@@ -2721,11 +2705,11 @@ export function WorkOrderDetailsPage(props: {
             <span style={{ fontSize: 12, color: 'var(--subtle)' }}>Дата выполнения</span>
             <Input
               type="date"
-              value={payload.completedDate && payload.completedDate > 0 ? toInputDate(payload.completedDate) : ''}
+              value={payload.completedDate && payload.completedDate > 0 ? toInputDateValue(payload.completedDate) : ''}
               disabled={!canEditNow}
               title="Фактическая дата выполнения работ. Пустая, пока не указана вручную; можно очистить обратно в пусто. Заполнять не обязательно — при закрытии без даты считается дата проводки. На дату складского документа не влияет."
               onChange={(e) => {
-                const ms = fromInputDate(e.target.value);
+                const ms = fromInputDateValue(e.target.value);
                 const next: WorkOrderPayload = { ...payload };
                 if (ms) next.completedDate = ms;
                 else delete next.completedDate;
@@ -3635,11 +3619,11 @@ export function WorkOrderDetailsPage(props: {
                     <td data-col-kind="name">
                       <Input
                         type="date"
-                        value={toInputDate(line.workDate)}
+                        value={toInputDateValue(line.workDate)}
                         disabled={!canEditNow}
                         title="Дата выполнения этой работы"
                         onChange={(e) => {
-                          const ms = fromInputDate(e.target.value);
+                          const ms = fromInputDateValue(e.target.value);
                           const freeWorks = payload.freeWorks.map((item, rowIdx) => {
                             if (rowIdx !== idx) return item;
                             const next = { ...item };

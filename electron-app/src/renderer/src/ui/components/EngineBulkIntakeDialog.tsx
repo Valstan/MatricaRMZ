@@ -30,6 +30,7 @@ import { placeEngineIntoContractSlot } from '../utils/engineContractSlot.js';
 import { listAllPartSpecs } from '../utils/partsPagination.js';
 import { buildBrandRowsForStage, markScrapRow, toQtyValue, type ChecklistTableRow } from '../utils/repairChecklistRows.js';
 import { mapEntityRowsToSearchOptions, type SearchableSelectOption } from '../utils/selectOptions.js';
+import { toInputDateValue } from '../utils/dateUtils.js';
 
 export type EngineBulkIntakeResult = {
   created: number;
@@ -55,13 +56,8 @@ export type EngineBulkIntakeResult = {
   error?: string;
 };
 
-function toInputDate(ms: number | null): string {
-  if (ms == null || !Number.isFinite(ms) || ms <= 0) return '';
-  const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
+// Дата прихода/дефекта здесь разбирается по полдню (`T12:00:00`): приёмка двигателя
+// — целый день, и полночная метка уводила бы событие на предыдущие сутки.
 function fromInputDate(value: string): number | null {
   const v = String(value ?? '').trim();
   if (!v) return null;
@@ -121,7 +117,7 @@ async function markUpperCarterScrap(
 }
 
 function formatArrival(ms: number | null): string {
-  const input = toInputDate(ms);
+  const input = toInputDateValue(ms);
   if (!input) return 'дата не указана';
   const [y, m, d] = input.split('-');
   return `${d}.${m}.${y}`;
@@ -164,7 +160,7 @@ export function EngineBulkIntakeDialog(props: {
   // вид обязателен при заведении — иначе карточка завёлась бы «без вида» и молча
   // выпала бы из отбора «военка/гражданка».
   const [engineKind, setEngineKind] = useState('');
-  const [arrivalDate, setArrivalDate] = useState(toInputDate(Date.now()));
+  const [arrivalDate, setArrivalDate] = useState(toInputDateValue(Date.now()));
   const [defectDate, setDefectDate] = useState('');
   const [draft, setDraft] = useState('');
   const [rows, setRows] = useState<EngineBulkIntakePreviewRow[]>([]);
@@ -213,7 +209,7 @@ export function EngineBulkIntakeDialog(props: {
     setBrandId('');
     setCustomerId('');
     setContractId('');
-    setArrivalDate(toInputDate(Date.now()));
+    setArrivalDate(toInputDateValue(Date.now()));
     setDefectDate('');
     if (!props.canViewMasterData) {
       setError(
@@ -344,9 +340,9 @@ export function EngineBulkIntakeDialog(props: {
           } else if (value.field === 'contract') {
             setRowContracts((prev) => ({ ...prev, [key]: String(value.value) }));
           } else if (value.field === 'arrivalDate') {
-            setRowOtk((prev) => ({ ...prev, [key]: toInputDate(Number(value.value)) }));
+            setRowOtk((prev) => ({ ...prev, [key]: toInputDateValue(Number(value.value)) }));
           } else if (value.field === 'defectDate') {
-            setRowDefect((prev) => ({ ...prev, [key]: toInputDate(Number(value.value)) }));
+            setRowDefect((prev) => ({ ...prev, [key]: toInputDateValue(Number(value.value)) }));
           }
         }
       }

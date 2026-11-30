@@ -72,6 +72,7 @@ import { useListKeyboardMove } from '../hooks/useListKeyboardMove.js';
 import { useLiveDataRefresh } from '../hooks/useLiveDataRefresh.js';
 import { useListSelection } from '../hooks/useListSelection.js';
 import { LIST_DROP_INDICATOR_COLOR, listDragRowStyle, type ListDropTarget } from '../utils/listDragVisual.js';
+import { parseIsoDateToMs, toInputDateValue } from '../utils/dateUtils.js';
 import type { ListMoveGrouping } from '../utils/listKeyboardMove.js';
 import { listToText } from '../utils/mailText.js';
 import { handleScrapStageResult } from '../utils/scrapStageGate.js';
@@ -324,21 +325,6 @@ const LEGACY_SHOP_VALUE = '__legacy_shop__';
  * связь восстановится.
  */
 const RETRY_DELAY_MS = 5000;
-
-function isoDate(ms: number | null | undefined): string {
-  if (!ms || !Number.isFinite(ms) || ms <= 0) return '';
-  const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-function parseIsoDate(value: string): number | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? '').trim());
-  if (!m) return null;
-  const [, y, mo, d] = m;
-  const ts = new Date(Number(y), Number(mo) - 1, Number(d), 12, 0, 0, 0).getTime();
-  return Number.isFinite(ts) ? ts : null;
-}
 
 /** Подпись состояния строки плана (в печати, копии и письме — одна и та же). */
 function programStateLabel(state: string | null | undefined): string {
@@ -808,7 +794,7 @@ export function ProductionProgramPage(props: Props) {
       const dialog = stageDialog;
       if (!dialog) return { ok: false, error: 'Этап не выбран' };
       const programId = selectedId;
-      const atMs = parseIsoDate(args.date);
+      const atMs = parseIsoDateToMs(args.date);
       if (atMs == null) return { ok: false, error: 'Укажите дату, когда этап был завершён' };
       const wsLabel = workshops.find((w) => w.id === args.workshopId)?.label ?? '';
       try {
@@ -843,7 +829,7 @@ export function ProductionProgramPage(props: Props) {
         // покажет прежнее состояние до следующего живого обновления.
         window.dispatchEvent(new Event('matrica:engines-changed'));
         // Срок по плану — в строку плана (счётчики «В срок / Просрочено»).
-        const deadline = args.planDeadline ? parseIsoDate(args.planDeadline) : null;
+        const deadline = args.planDeadline ? parseIsoDateToMs(args.planDeadline) : null;
         if (programId) {
           const current = rowsRef.current.find((r) => r.id === dialog.rowId)?.shippingPlanAt ?? null;
           if (deadline !== current) {
@@ -1810,7 +1796,7 @@ export function ProductionProgramPage(props: Props) {
   /** Правка одной даты периода: вид дальше выводится из дат. */
   const applyPeriodDate = (which: 'start' | 'end', value: string) => {
     if (!selected) return;
-    const next = parseIsoDate(value);
+    const next = parseIsoDateToMs(value);
     if (next == null) return;
     const start = which === 'start' ? next : selected.periodStart;
     const end = which === 'end' ? next : selected.periodEnd;
@@ -2796,7 +2782,7 @@ export function ProductionProgramPage(props: Props) {
                   'Период с',
                   <UnifiedDateInput
                     type="date"
-                    value={isoDate(selected.periodStart)}
+                    value={toInputDateValue(selected.periodStart)}
                     disabled={!props.canEdit}
                     onChange={(e) => applyPeriodDate('start', String(e.target.value ?? ''))}
                     style={{ minWidth: 0, boxSizing: 'border-box' }}
@@ -2807,7 +2793,7 @@ export function ProductionProgramPage(props: Props) {
                   'Период по',
                   <UnifiedDateInput
                     type="date"
-                    value={isoDate(selected.periodEnd)}
+                    value={toInputDateValue(selected.periodEnd)}
                     disabled={!props.canEdit}
                     onChange={(e) => applyPeriodDate('end', String(e.target.value ?? ''))}
                     style={{ minWidth: 0, boxSizing: 'border-box' }}
@@ -3280,7 +3266,7 @@ export function ProductionProgramPage(props: Props) {
           templates={stageTemplates}
           workshops={workshops}
           initialCode={stageDialog.code}
-          planDeadline={isoDate(rowsRef.current.find((r) => r.id === stageDialog.rowId)?.shippingPlanAt ?? null)}
+          planDeadline={toInputDateValue(rowsRef.current.find((r) => r.id === stageDialog.rowId)?.shippingPlanAt ?? null)}
           defaultWorkshopId={defaultWorkshopId}
           onClose={closeStageDialog}
           onSubmit={submitStage}

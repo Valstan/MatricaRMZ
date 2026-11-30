@@ -45,6 +45,7 @@ import {
   type PpePrintTemplateLayout,
 } from '../utils/ppePrintTemplate.js';
 import { escapeHtml, formatMomentLabel, openPrintPreview, type PrintSection } from '../utils/printPreview.js';
+import { fromInputDateValue } from '../utils/dateUtils.js';
 import { PrintFormsDialog } from '../components/PrintFormsDialog.js';
 import { printPpeIssueCard } from '../utils/ppeIssueCardPrint.js';
 import { buildTradeByNom, resolveTradePosition } from '../utils/ppeTradePosition.js';
@@ -173,13 +174,6 @@ function fmtDate(ms: number | null): string {
   if (ms == null || !Number.isFinite(ms) || ms <= 0) return '—';
   const d = new Date(ms);
   return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
-}
-
-function fromInputDate(v: string): number | null {
-  if (!v) return null;
-  const [y, m, d] = v.split('-').map((x) => Number(x));
-  if (!y || !m || !d) return null;
-  return new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
 }
 
 const STATUS_RU: Record<PpeNextIssue['status'], string> = {
@@ -865,8 +859,8 @@ export function PpeCardDetailsPage(props: {
 
   async function addAbsence() {
     if (!card) return;
-    const fromMs = fromInputDate(absenceFrom);
-    const toMs = fromInputDate(absenceTo);
+    const fromMs = fromInputDateValue(absenceFrom);
+    const toMs = fromInputDateValue(absenceTo);
     if (fromMs == null || toMs == null) return setStatus('Заполните период отпуска: с и по');
     if (toMs <= fromMs) return setStatus('Дата «По» должна быть позже даты «С»');
     setBusy(true);
