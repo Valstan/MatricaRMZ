@@ -1,6 +1,8 @@
 import { REPORT_PRESET_DEFINITIONS, REPORT_PRESET_THEMES, resolveReportPresetId } from '@matricarmz/shared';
+import type { EnginePhotoAiRequest } from '@matricarmz/shared';
 
 import { pool } from '../../database/db.js';
+import { adviseEnginePhotoFolder } from './enginePhotoAdviceService.js';
 import { suggestReportsForTask } from './reportSuggestService.js';
 import { computeAssemblyForecastFromServer } from '../warehouseForecastService.js';
 import { getRestrictedWorkOrderIds, isAllowlistedReaderById } from '../sync/restrictedWorkOrders.js';
@@ -1228,6 +1230,64 @@ const TOOLS: Record<string, ToolEntry> = {
     },
     requires: ['reports.view'],
     handler: (input) => getReportUsage(input),
+  },
+  advise_engine_photo_folder: {
+    def: {
+      name: 'advise_engine_photo_folder',
+      description:
+        'Совет по спорной находке автосбора фотографий двигателей (промт КАРМАНА #279). ' +
+        'Программа нашла папку с фотографиями двигателей и не может решить, куда её положить: ' +
+        'номер подходит нескольким двигателям или движок не найден. Ответь, куда положить находку ' +
+        '(engine_card — в карточку двигателя, archive — в архив, review — на разбор человеку, skip — не брать), ' +
+        'что делать с дублями и почему. Двигателя можно выбрать ТОЛЬКО из списка кандидатов.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          folderName: { type: 'string', description: 'Имя папки в сети (например «Э06АТ0889»).' },
+          numberTail: { type: 'string', description: 'Хвост номера («0889»), если распознан.' },
+          reason: { type: 'string', description: 'Почему находка спорная: multiple_engines или engine_not_found.' },
+          photoCount: { type: 'integer', description: 'Сколько фотографий в папке.' },
+          fileNames: { type: 'array', items: { type: 'string' }, description: 'Имена файлов (до двадцати).' },
+          candidates: {
+            type: 'array',
+            description: 'Двигатели-кандидаты: [{ engineId, engineNumber }].',
+            items: { type: 'object' },
+          },
+          duplicateNote: { type: 'string', description: 'Заметка про дубли, если она есть.' },
+        },
+        required: ['folderName', 'reason'],
+      },
+    },
+    // Право — как на запись в карточку двигателя: совет «положить фото в карточку»
+    // без права её править и не имеет смысла.
+    requires: ['engines.edit'],
+    handler: async (input) => {
+      const candidates = Array.isArray(input.candidates)
+        ? (input.candidates as Array<Record<string, unknown>>)
+            .map((item) => ({
+              engineId: String(item?.engineId ?? '').trim(),
+              engineNumber: String(item?.engineNumber ?? '').trim(),
+            }))
+            .filter((item) => item.engineId && item.engineNumber)
+        : [];
+      const fileNames = Array.isArray(input.fileNames)
+        ? (input.fileNames as unknown[]).map((item) => String(item)).slice(0, 20)
+        : [];
+      const request: EnginePhotoAiRequest = {
+        folderName: String(input.folderName ?? '').trim(),
+        numberTail: String(input.numberTail ?? '').trim() || null,
+        reason: input.reason === 'multiple_engines' ? 'multiple_engines' : 'engine_not_found',
+        photoCount: Math.max(0, Math.trunc(Number(input.photoCount ?? 0)) || 0),
+        fileNames,
+        candidates,
+        duplicateNote: String(input.duplicateNote ?? '').trim() || null,
+      };
+      const advice = await adviseEnginePhotoFolder(request);
+      if (!advice) {
+        return { content: 'Нейросеть не ответила — решает человек.', isError: true };
+      }
+      return jsonResult(advice);
+    },
   },
 };
 

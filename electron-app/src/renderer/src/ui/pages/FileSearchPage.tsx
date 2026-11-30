@@ -29,6 +29,7 @@ import {
 import { Button } from '../components/Button.js';
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { FileActionsMenu, type FileActionId } from '../components/FileActionsMenu.js';
+import { EnginePhotoCollectPanel } from '../components/EnginePhotoCollectPanel.js';
 import { Input } from '../components/Input.js';
 import { SectionCard } from '../components/SectionCard.js';
 import { SendFileToColleagueDialog } from '../components/SendFileToColleagueDialog.js';
@@ -1274,6 +1275,11 @@ export function FileSearchPage(props: { canEdit?: boolean }) {
           </table>
         ) : null}
       </SectionCard>
+
+      {/* Автодобор фото двигателей из добавленных папок (промт КАРМАНА #279):
+          отчёт последнего прохода — что собрано, что пропущено и почему, что
+          спросили у нейросети и что она ответила. */}
+      <EnginePhotoCollectPanel />
 
       <SectionCard title="Что ищем">
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>

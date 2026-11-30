@@ -4,10 +4,12 @@ import { z } from 'zod';
 
 import { requireAuth, requirePermission, type AuthenticatedRequest } from '../auth/middleware.js';
 import { PermissionCode } from '../auth/permissions.js';
+import { getEffectivePermissionsForUser } from '../auth/permissions.js';
 import { logSnapshot } from '../services/ai/common.js';
 import { runChatAssist, runChatAssistStream } from '../services/ai/chatService.js';
 import { isAnalyticsQuery, runAnalyticsAssist } from '../services/ai/analyticsService.js';
 import { ingestRagEventFact } from '../services/ai/ragService.js';
+import { executeTool, type ToolContext } from '../services/ai/llmTools.js';
 import {
   appendMessage,
   deleteConversation,
@@ -299,6 +301,72 @@ aiAgentRouter.post('/conversations/:id/search', async (req, res) => {
     if (!body.success) return res.status(400).json({ ok: false, error: body.error.flatten() });
     const items = await searchInConversation(actor.id, id.data, body.data.query, body.data.limit ?? 50);
     return res.json({ ok: true, items });
+  } catch (e) {
+    return res.status(500).json({ ok: false, error: String(e) });
+  }
+});
+
+/**
+ * Совет нейросети по спорной находке автосбора фотографий двигателей
+ * (промт КАРМАНА #279).
+ *
+ * Клиентский сбор не угадывает: находка, где номер подходит нескольким
+ * двигателям или движок не найден, спрашивает нейросеть через РЕЕСТР
+ * инструментов с проверкой прав. Право — как на запись в карточку двигателя
+ * (`engines.edit`), иначе инструмент отвечает отказом.
+ */
+const photoAdviceSchema = z.object({
+  folderName: z.string().min(1).max(400),
+  numberTail: z.string().max(40).nullable().optional(),
+  reason: z.enum(['multiple_engines', 'engine_not_found']),
+  photoCount: z.number().int().min(0).max(1000).optional(),
+  fileNames: z.array(z.string().max(300)).max(50).optional(),
+  candidates: z
+    .array(
+      z.object({
+        engineId: z.string().min(1).max(100),
+        engineNumber: z.string().min(1).max(100),
+      }),
+    )
+    .max(50)
+    .optional(),
+  duplicateNote: z.string().max(500).nullable().optional(),
+});
+
+aiAgentRouter.post('/photo-advice', async (req, res) => {
+  try {
+    const parsed = photoAdviceSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
+    const actor = (req as AuthenticatedRequest).user;
+    if (!actor?.id) return res.status(401).json({ ok: false, error: 'пользователь не найден' });
+
+    const permissions = await getEffectivePermissionsForUser(actor.id);
+    const toolCtx: ToolContext = { actorId: actor.id, permissions };
+    const result = await executeTool(
+      {
+        id: 'photo-advice',
+        name: 'advise_engine_photo_folder',
+        input: {
+          ...parsed.data,
+          numberTail: parsed.data.numberTail ?? null,
+          photoCount: parsed.data.photoCount ?? 0,
+          fileNames: parsed.data.fileNames ?? [],
+          candidates: parsed.data.candidates ?? [],
+          duplicateNote: parsed.data.duplicateNote ?? null,
+        },
+      },
+      toolCtx,
+    );
+    if (result.isError) return res.status(200).json({ ok: false, error: result.content });
+    let advice: unknown = null;
+    try {
+      advice = JSON.parse(result.content);
+    } catch {
+      advice = null;
+    }
+    if (!advice) return res.json({ ok: false, error: 'Нейросеть не ответила — решает человек.' });
+    await logSnapshot('ai_photo_advice', { actorId: actor.id, request: parsed.data, advice }, actor.id);
+    return res.json({ ok: true, advice });
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e) });
   }
