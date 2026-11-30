@@ -128,7 +128,7 @@ describe('ступенчатый фильтр доезжает до строк �
   // атрибута в файле: обработчик клика по ячейке тоже упоминает имя атрибута.
   it('выход из фильтра стоит в начале панели — до кнопок ступеней', () => {
     const reset = FILTER.indexOf('{renderResetButton()}');
-    const firstFacet = FILTER.indexOf('rankedFields.map(renderFacetColumn)');
+    const firstFacet = FILTER.indexOf('mainFields.map(renderFacetColumn)');
     expect(reset, 'кнопка сброса на месте').toBeGreaterThan(0);
     expect(firstFacet, 'кнопки ступеней на месте').toBeGreaterThan(0);
     expect(reset, 'выход из фильтра ищут в начале панели, а не в её хвосте').toBeLessThan(firstFacet);
@@ -154,7 +154,9 @@ describe('ступенчатый фильтр доезжает до строк �
   it('обёртка двигателей подставляет в общий фильтр именно свои ступени — со справочником видов работ', () => {
     // Владелец 16.09.2026: «обкатки нет в фильтре» — ряд этапов должен сеяться справочником,
     // а не собираться из строк; справочник доезжает до ступеней и до отбора одним и тем же путём.
-    expect(WRAPPER).toContain('engineFacets(types, stageTemplates, selection) as readonly FacetDescriptor<EngineListItem>[]');
+    // Промт КАРМАНА #277: у списка двигателей свой набор ступеней (`engineListFacets`) — одна
+    // ступень по этапам вместо трёх, лишние под спойлером.
+    expect(WRAPPER).toContain('engineListFacets(types, stageTemplates, selection) as readonly FacetDescriptor<EngineListItem>[]');
     expect(WRAPPER).toContain('rows={props.engines}');
     expect(PAGE).toContain('const sheetTypes = useWorkSheetTypeRefs();');
     expect(PAGE).toContain('types={sheetTypes}');

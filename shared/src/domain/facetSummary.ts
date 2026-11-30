@@ -112,11 +112,22 @@ export function facetSummarySpecs<Row>(
   return facets.map((facet): FacetSummarySpec => {
     if (facet.kind === 'dateRange') return { kind: 'dateRange', id: facet.id, label: facet.label };
     const labelOf = labelOfById.get(facet.id);
+    // «Сейчас»-варианты значения (этап, на котором двигатель стоит СЕЙЧАС) — отдельные
+    // значения той же ступени, и в шапке печати они должны называться словами, а не
+    // идентификатором `stageNow:obkatka` (промт КАРМАНА #277).
+    const options = facet.options ? [...facet.options] : undefined;
+    if (options && facet.nowValueOf) {
+      for (const option of facet.options ?? []) {
+        const nowValue = facet.nowValueOf(option.value);
+        if (!nowValue) continue;
+        options.push({ value: nowValue, label: `${option.label} · сейчас` });
+      }
+    }
     return {
       kind: 'values',
       id: facet.id,
       label: facet.label,
-      ...(facet.options ? { options: facet.options.map((o) => ({ value: o.value, label: o.label })) } : {}),
+      ...(options ? { options: options.map((o) => ({ value: o.value, label: o.label })) } : {}),
       ...(labelOf ? { labelOf } : {}),
     };
   });

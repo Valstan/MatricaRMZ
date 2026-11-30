@@ -10,15 +10,24 @@ import {
   clearEngineFacet,
   engineFacetById,
   engineFacetOptions,
+  engineFacets,
   isFactoryStageActive,
   isStageEntriesActive,
   migrateEngineFacetSelection,
+  migrateEngineListFacetSelection,
   setEngineFacetDateBound,
   sanitizeEngineFacetSelection,
   stripStageDateWhenWhereNow,
   toggleEngineFacetValue,
 } from './engineListFacets.js';
-import { setFacetDay } from './listFacets.js';
+import { applyFacets, facetOptions, setFacetDay } from './listFacets.js';
+
+/**
+ * Набор ступеней ОТЧЁТА «Сейчас на заводе» — тот, где этап ремонта и текущее состояние
+ * живут раздельными ступенями (промт КАРМАНА #277 слил их в списке двигателей, а отчёт
+ * на своём наборе остаётся).
+ */
+const reportFacets = () => engineFacets(undefined, undefined, {});
 
 // Ступенчатый фильтр списка двигателей (просьба владельца 07.09.2026): выбираем поля, затем
 // значения, и каждый выбор отсекает лишнее в остальных ступенях.
@@ -272,18 +281,27 @@ const stageCodeRows = [
   { id: 'c3', stageCodes: [] },
 ] as unknown as EngineListItem[];
 
-describe('ступени этапов: «История» и «Дата этапа»', () => {
-  it('«История» находит двигатель по ЛЮБОМУ пройденному этапу, а не только по последнему', () => {
+describe('ступени этапов: одна ступень «Этапы и место» (промт КАРМАНА #277)', () => {
+  it('ступень по этапам одна: «История», «Этап ремонта» и «Текущее состояние» слиты', () => {
+    // Три ступени об одном вопросе — из-за них цифры по этапам не сходились. Теперь ступень
+    // по этапам одна, и ряд значений у неё один.
+    expect(engineFacetById('stage')?.label).toBe('Этапы и место');
+    expect(engineFacetById('hasStage')).toBeUndefined();
+    expect(engineFacetById('repairStage')).toBeUndefined();
+    expect(engineFacetById('factoryStage')).toBeUndefined();
+  });
+
+  it('объединённая ступень находит двигатель по ЛЮБОМУ пройденному этапу, а не только по последнему', () => {
     // Ключевая разница с прежней ступенью «Последний этап работ»: двигатель c2 дошёл до обкатки,
     // но и сборку проходил — «есть сборка» должно находить обоих, а «последний этап = сборка»
     // только c1. Иначе ступень молчала бы там, где оператор ищет именно прохождение этапа.
-    expect(ids(applyEngineFacets(stageCodeRows, { hasStage: ['stage:sborka'] }))).toEqual(['c1', 'c2']);
-    expect(ids(applyEngineFacets(stageCodeRows, { hasStage: ['stage:obkatka'] }))).toEqual(['c2']);
+    expect(ids(applyEngineFacets(stageCodeRows, { stage: ['stage:sborka'] }))).toEqual(['c1', 'c2']);
+    expect(ids(applyEngineFacets(stageCodeRows, { stage: ['stage:obkatka'] }))).toEqual(['c2']);
   });
 
   it('двигатель без этапов собирается в «этапов нет», и он же не попадает под выбор этапа', () => {
-    expect(ids(applyEngineFacets(stageCodeRows, { hasStage: ['none'] }))).toEqual(['c3']);
-    expect(ids(applyEngineFacets(stageCodeRows, { hasStage: ['stage:sborka', 'none'] }))).toEqual(['c1', 'c2', 'c3']);
+    expect(ids(applyEngineFacets(stageCodeRows, { stage: ['none'] }))).toEqual(['c3']);
+    expect(ids(applyEngineFacets(stageCodeRows, { stage: ['stage:sborka', 'none'] }))).toEqual(['c1', 'c2', 'c3']);
   });
 
   it('фильтра «Последний этап» больше нет — снят 07.10.2026 (берёт один последний этап, путает)', () => {
@@ -343,8 +361,8 @@ describe('ступени этапов: «История» и «Дата этап
         lastStageAt: DAY_09,
       },
     ] as unknown as EngineListItem[];
-    expect(ids(applyEngineFacets(rows, { hasStage: ['stage:ukladka'], stageDate: { from: '2026-09-01', to: '2026-09-01' } }))).toEqual(['d1']);
-    expect(ids(applyEngineFacets(rows, { hasStage: ['stage:ukladka'], stageDate: { from: '2026-09-09', to: '2026-09-09' } }))).toEqual([]);
+    expect(ids(applyEngineFacets(rows, { stage: ['stage:ukladka'], stageDate: { from: '2026-09-01', to: '2026-09-01' } }))).toEqual(['d1']);
+    expect(ids(applyEngineFacets(rows, { stage: ['stage:ukladka'], stageDate: { from: '2026-09-09', to: '2026-09-09' } }))).toEqual([]);
   });
 
   it('один день ставит обе границы разом, а пустой день снимает отбор', () => {
@@ -358,29 +376,39 @@ describe('ступени этапов: «История» и «Дата этап
     });
   });
 
-  it('«История» и «Этап ремонта» не исключают друг друга — это разные вопросы', () => {
-    // Прежние четыре ступени отвечали на почти один вопрос и пересекались; здесь оператор
-    // может спросить «кто проходил сборку» (История) и «на каком этапе сейчас» (Этап ремонта)
-    // одним отбором.
-    expect(ids(applyEngineFacets(stageCodeRows, { hasStage: ['stage:sborka'], repairStage: ['repair:obkatka'] }))).toEqual(['c2']);
+  it('«проходил» и «сейчас на этом этапе» — разные значения одной ступени', () => {
+    // Внутри этапа остаются два разных вопроса (владелец: разница должна быть видимой и
+    // выбираемой), но ряд значений — один: этап не выводится вторым списком.
+    expect(ids(applyEngineFacets(stageCodeRows, { stage: ['stageNow:obkatka'] }))).toEqual(['c2']);
+    expect(ids(applyEngineFacets(stageCodeRows, { stage: ['stageNow:sborka'] }))).toEqual(['c1']);
+    // «Проходил» — шире: сборку проходивали оба.
+    expect(ids(applyEngineFacets(stageCodeRows, { stage: ['stage:sborka'] }))).toEqual(['c1', 'c2']);
   });
 
   it('ряд ступеней полный и в порядке шаблона: новый этап виден до того, как в нём никого нет', () => {
-    const options = engineFacetOptions(stageCodeRows, {}, 'hasStage');
+    const options = engineFacetOptions(stageCodeRows, {}, 'stage');
     // Служебного этапа («Создание карточки двигателя») в ступенях нет: это отметка о
     // заведении карточки, а не этап ремонта (решение владельца 02.11.2026).
     expect(options[0]?.value).toBe('stage:arrival');
     expect(options.some((o) => o.value === 'stage:card_created')).toBe(false);
     expect(options.find((o) => o.value === 'stage:sborka')).toMatchObject({ label: 'Сборка двигателя' });
-    expect(options[options.length - 1]).toMatchObject({ value: 'none', label: 'этапов нет' });
+    expect(options.find((o) => o.value === 'none')).toMatchObject({ label: 'этапов нет' });
   });
 
-  it('счётчик «История» считает двигатели по каждому их этапу', () => {
+  it('счётчик ступени считает двигатели по каждому их этапу', () => {
     // Строка с несколькими значениями засчитывается под каждым: счётчик отвечает на вопрос
     // «сколько двигателей проходили обкатку», а не «сколько строк в списке».
-    const options = engineFacetOptions(stageCodeRows, {}, 'hasStage');
+    const options = engineFacetOptions(stageCodeRows, {}, 'stage');
     expect(options.find((o) => o.value === 'stage:obkatka')?.count).toBe(1);
     expect(options.find((o) => o.value === 'stage:sborka')?.count).toBe(2);
+  });
+
+  it('у этапа есть пометка «сейчас» — сколько двигателей стоит на нём СЕЙЧАС', () => {
+    const options = engineFacetOptions(stageCodeRows, {}, 'stage');
+    const obkatka = options.find((o) => o.value === 'stage:obkatka');
+    expect(obkatka?.now).toMatchObject({ value: 'stageNow:obkatka', count: 1 });
+    // Отдельной строки в ряду нет — этап один (иначе «цифры по этапам не сходятся»).
+    expect(options.some((o) => o.value.startsWith('stageNow:'))).toBe(false);
   });
 
   it('приёмка по рекламации ловится отбором «приёмка двигателя на завод» (владелец 11.11.2026)', () => {
@@ -390,11 +418,11 @@ describe('ступени этапов: «История» и «Дата этап
       { id: 'r1', stageCodes: ['arrival', 'arrival_reclamation'], lastStageCode: 'arrival_reclamation', lastStageName: 'Приемка двигателя на завод по рекламации', lastStageAt: DAY_09 },
       { id: 'r2', stageCodes: ['arrival'], lastStageCode: 'arrival', lastStageName: 'Приемка двигателя на завод', lastStageAt: DAY_09 },
     ] as unknown as EngineListItem[];
-    expect(ids(applyEngineFacets(rows, { hasStage: ['stage:arrival'] }))).toEqual(['r1', 'r2']);
-    expect(ids(applyEngineFacets(rows, { hasStage: ['stage:arrival_reclamation'] }))).toEqual(['r1']);
-    // И в ступени «Этап ремонта» так же: приезд по рекламации виден и под обычной приёмкой.
-    expect(ids(applyEngineFacets(rows, { repairStage: ['repair:arrival'] }))).toEqual(['r1', 'r2']);
-    expect(ids(applyEngineFacets(rows, { repairStage: ['repair:arrival_reclamation'] }))).toEqual(['r1']);
+    expect(ids(applyEngineFacets(rows, { stage: ['stage:arrival'] }))).toEqual(['r1', 'r2']);
+    expect(ids(applyEngineFacets(rows, { stage: ['stage:arrival_reclamation'] }))).toEqual(['r1']);
+    // И «сейчас на этапе» так же: приезд по рекламации виден и под обычной приёмкой.
+    expect(ids(applyEngineFacets(rows, { stage: ['stageNow:arrival'] }))).toEqual(['r1', 'r2']);
+    expect(ids(applyEngineFacets(rows, { stage: ['stageNow:arrival_reclamation'] }))).toEqual(['r1']);
   });
 
   it('в ступенях есть «приёмка по рекламации» — счётчик считает и обычную приёмку, и рекламационную', () => {
@@ -402,7 +430,7 @@ describe('ступени этапов: «История» и «Дата этап
       { id: 'r1', stageCodes: ['arrival_reclamation'], lastStageCode: 'arrival_reclamation', lastStageName: 'Приемка двигателя на завод по рекламации', lastStageAt: DAY_09 },
       { id: 'r2', stageCodes: ['arrival'], lastStageCode: 'arrival', lastStageName: 'Приемка двигателя на завод', lastStageAt: DAY_09 },
     ] as unknown as EngineListItem[];
-    const options = engineFacetOptions(rows, {}, 'hasStage');
+    const options = engineFacetOptions(rows, {}, 'stage');
     expect(options.find((o) => o.value === 'stage:arrival_reclamation')).toMatchObject({
       label: 'Приемка двигателя на завод по рекламации',
       count: 1,
@@ -411,37 +439,33 @@ describe('ступени этапов: «История» и «Дата этап
     expect(options.find((o) => o.value === 'stage:arrival')?.count).toBe(2);
   });
 
-  it('B4: ступень «Повторный заход» считает повторы, не забирая двигатели из этапов', () => {
+  it('B4: повторные проходы остаются видны внутри ступеней своих этапов', () => {
     const rows = [
       { id: 'd1', lastStageCode: 'obkatka', lastStageName: 'Обкатка', lastStageAt: DAY_09, lastStagePass: 1 },
       { id: 'd2', lastStageCode: 'obkatka', lastStageName: 'Обкатка', lastStageAt: DAY_09, lastStagePass: 2 },
     ] as unknown as EngineListItem[];
     // Этапный отбор показывает все обкатки, включая повторную.
-    expect(ids(applyEngineFacets(rows, { repairStage: ['repair:obkatka'] }))).toEqual(['d1', 'd2']);
-    // Отдельный счётчик повторов — по всем этапам сразу.
-    expect(ids(applyEngineFacets(rows, { hasRepeatPass: ['repeat'] }))).toEqual(['d2']);
-    expect(ids(applyEngineFacets(rows, { hasRepeatPass: ['first'] }))).toEqual(['d1']);
-    const options = engineFacetOptions(rows, {}, 'hasRepeatPass');
-    expect(options.find((o) => o.value === 'repeat')).toMatchObject({ label: 'повторный', count: 1 });
-    expect(options.find((o) => o.value === 'first')).toMatchObject({ label: 'первый проход', count: 1 });
+    expect(ids(applyEngineFacets(rows, { stage: ['stageNow:obkatka'] }))).toEqual(['d1', 'd2']);
+    // Счётчик повторов уехал под спойлер, но пометка «повторов N» осталась у этапа.
+    const options = engineFacetOptions(rows, {}, 'stage');
+    expect(options.find((o) => o.value === 'stage:obkatka')?.note).toBe('повторов 1');
   });
 
   it('у шаблона, заданного сервером, ряд и подписи берутся из него', () => {
     // Название этапа меняет владелец; ступень не должна показывать статичное имя шаблона.
     const custom = [{ code: 'sborka', name: 'Сборка узла', sortOrder: 50, sideBranch: false }] as unknown as RepairStageTemplate[];
-    const options = engineFacetOptions(stageCodeRows, {}, 'hasStage', undefined, custom);
+    const options = engineFacetOptions(stageCodeRows, {}, 'stage', undefined, custom);
     expect(options.find((o) => o.value === 'stage:sborka')?.label).toBe('Сборка узла');
   });
 
   it('код этапа вне шаблона в ступень не попадает — иначе в списке появился бы чужой ключ', () => {
     const rows = [{ id: 'x1', stageCodes: ['выдуманный'], lastStageCode: 'выдуманный' }] as unknown as EngineListItem[];
-    expect(ids(applyEngineFacets(rows, { hasStage: ['stage:выдуманный'] }))).toEqual([]);
-    expect(ids(applyEngineFacets(rows, { hasStage: ['none'] }))).toEqual(['x1']);
+    expect(ids(applyEngineFacets(rows, { stage: ['stage:выдуманный'] }))).toEqual([]);
+    expect(ids(applyEngineFacets(rows, { stage: ['none'] }))).toEqual(['x1']);
   });
 
-  it('ступень «Текущее состояние» так называется (переименования 14.10 и 19.10.2026)', () => {
-    expect(engineFacetById('factoryStage')?.label).toBe('Текущее состояние');
-    expect(engineFacetById('hasStage')?.label).toBe('История');
+  it('ступень по этапам называется «Этапы и место»', () => {
+    expect(engineFacetById('stage')?.label).toBe('Этапы и место');
   });
 });
 
@@ -462,6 +486,19 @@ describe('«Текущее состояние» гасит «Дату этапа
     expect(stripStageDateWhenWhereNow(sel)).toBe(sel);
   });
 
+  it('в объединённой ступени вопрос «где сейчас» задают МЕСТА, а не этапы', () => {
+    // «Утиль» — это место двигателя сейчас: период при нём не отвечает ни на что.
+    expect(isFactoryStageActive({ stage: ['scrap'] })).toBe(true);
+    expect(stripStageDateWhenWhereNow({ stage: ['scrap'], stageDate: { from: '2026-10-01' } })).toEqual({ stage: ['scrap'] });
+    // Этап — другой вопрос («проходил»), и при нём период осмыслен.
+    expect(isFactoryStageActive({ stage: ['stage:ukladka'] })).toBe(false);
+    expect(isFactoryStageActive({ stage: ['stageNow:ukladka'] })).toBe(false);
+    expect(stripStageDateWhenWhereNow({ stage: ['stage:ukladka'], stageDate: { from: '2026-10-01' } })).toEqual({
+      stage: ['stage:ukladka'],
+      stageDate: { from: '2026-10-01' },
+    });
+  });
+
   it('раскрытие в проходы — только вопрос про движение (этапы или период), не «где»', () => {
     expect(isStageEntriesActive({})).toBe(false);
     expect(isStageEntriesActive({ factoryStage: ['stage:ukladka'] })).toBe(false);
@@ -473,13 +510,16 @@ describe('«Текущее состояние» гасит «Дату этапа
     // этапу в отчёте должен давать тот же результат, промт КАРМАНА #181).
     expect(isStageEntriesActive({ repairStage: ['repair:sborka'] })).toBe(true);
     expect(isStageEntriesActive({ factoryStage: ['scrap'], repairStage: ['repair:sborka'] })).toBe(false);
+    // Объединённая ступень списка: этап — вопрос про движение.
+    expect(isStageEntriesActive({ stage: ['stage:sborka'] })).toBe(true);
+    expect(isStageEntriesActive({ stage: ['stageNow:sborka'] })).toBe(true);
+    expect(isStageEntriesActive({ stage: ['scrap'] })).toBe(false);
   });
 
-  it('ни одна ступень не предлагает значение этапа, которое предлагает другая', () => {
+  it('ни одна ступень списка не предлагает значение этапа, которое предлагает другая', () => {
     // Задвоение этапов в выпадающем списке (жалоба владельца): один и тот же этап не должен
-    // предлагаться двумя ступенями сразу. «История» (`stage:`) и «Этап ремонта» (`repair:`)
-    // — разные вопросы и разные пространства имён, а вот «Текущее состояние» этапов ремонта
-    // не предлагает вовсе.
+    // предлагаться двумя ступенями сразу. После слияния ступень по этапам одна — значит,
+    // этап предлагает ровно одна ступень списка.
     const owners = new Map<string, string[]>();
     for (const facet of ENGINE_FACETS) {
       if (facet.kind !== 'values') continue;
@@ -493,6 +533,18 @@ describe('«Текущее состояние» гасит «Дату этапа
     }
     // Служебный этап в ряд не попадает ни в одну ступень.
     expect([...owners.keys()].some((v) => v.endsWith('card_created'))).toBe(false);
+    // И в отчёте «Сейчас на заводе» ряд этапов тоже один (промт КАРМАНА #181).
+    const reportOwners = new Map<string, string[]>();
+    for (const facet of reportFacets()) {
+      if (facet.kind !== 'values') continue;
+      for (const option of facet.options ?? []) {
+        if (!option.value.startsWith('stage:') && !option.value.startsWith('repair:')) continue;
+        reportOwners.set(option.value, [...(reportOwners.get(option.value) ?? []), facet.id]);
+      }
+    }
+    for (const [value, ids] of reportOwners) {
+      expect(ids, `этап «${value}» предлагают две ступени отчёта: ${ids.join(', ')}`).toHaveLength(1);
+    }
   });
 });
 // Владелец 16.09.2026: «в фильтре этапа нет обкатки» — ни один двигатель в ней не стоял, а ряд
@@ -508,44 +560,41 @@ const stageRows = [
   { id: 'f3', arrivalDate: DAY_05 },
 ] as unknown as EngineListItem[];
 
-describe('ступень «Текущее состояние» со справочником видов работ', () => {
-  it('этапов ремонта в ряду НЕТ — они живут в ступени «Этап ремонта» (промт КАРМАНА #181)', () => {
-    // Раньше этап ремонта был и здесь, и в «Истории» — в «Сейчас на заводе» один и тот же
-    // этап выводился в выпадающем списке дважды, второй раз нерабочим. Теперь ряд этапов
-    // один: ступень «Этап ремонта».
-    const options = engineFacetOptions(stageRows, {}, 'factoryStage', STAGE_TYPES);
-    expect(options.map((o) => o.value)).toEqual([
-      'scrap',
-      'repaired',
-      'sheet:ukladka',
-      'sheet:sborka',
-      'sheet:obkatka',
-      'defect_act',
-      'completeness_act',
-      'repair_started',
-      'arrived',
-    ]);
+describe('места двигателя — в объединённой ступени «Этапы и место»', () => {
+  it('места из «Текущего состояния» стоят в ряду вместе с этапами (промт КАРМАНА #277)', () => {
+    // Раньше места и этапы жили в разных ступенях, и этап выводился в двух списках сразу.
+    // Теперь ступень одна: сначала этапы по линейке, потом места, и «этапов нет».
+    const options = engineFacetOptions(stageRows, {}, 'stage', STAGE_TYPES);
+    const values = options.map((o) => o.value);
+    expect(values.slice(0, 2)).toEqual(['stage:arrival', 'stage:arrival_reclamation']);
+    expect(values).toContain('scrap');
+    expect(values).toContain('repaired');
+    expect(values).toContain('sheet:obkatka');
+    expect(values).toContain('arrived');
+    expect(values[values.length - 1]).toBe('none');
     expect(options.find((o) => o.value === 'sheet:obkatka')).toMatchObject({ label: 'Обкатка', count: 0 });
     expect(options.find((o) => o.value === 'sheet:ukladka')?.count).toBe(1);
-    // Ни одного этапа ремонта в ряду «Текущего состояния» — ни из справочника, ни из строк.
-    expect(options.some((o) => o.value.startsWith('stage:'))).toBe(false);
   });
 
   it('этап работ без кода узнаётся по имени и отбирается тем же ключом, что и в отчёте', () => {
-    expect(engineFacetOptions(stageRows, {}, 'factoryStage', STAGE_TYPES).find((o) => o.value === 'sheet:sborka')?.count).toBe(1);
-    expect(ids(applyEngineFacets(stageRows, { factoryStage: ['sheet:sborka'] }, STAGE_TYPES))).toEqual(['f2']);
+    expect(engineFacetOptions(stageRows, {}, 'stage', STAGE_TYPES).find((o) => o.value === 'sheet:sborka')?.count).toBe(1);
+    expect(ids(applyEngineFacets(stageRows, { stage: ['sheet:sborka'] }, STAGE_TYPES))).toEqual(['f2']);
   });
 
   it('вид работ вне справочника не теряется — идёт после ряда', () => {
     const rows = [...stageRows, { id: 'f4', arrivalDate: DAY_05, lastSheetNode: 'Покраска', lastSheetAt: DAY_09 }] as unknown as EngineListItem[];
-    const options = engineFacetOptions(rows, {}, 'factoryStage', STAGE_TYPES);
-    expect(options[options.length - 1]).toMatchObject({ value: 'sheet:покраска', label: 'Покраска', count: 1 });
+    const options = engineFacetOptions(rows, {}, 'stage', STAGE_TYPES);
+    const extra = options.find((o) => o.value === 'sheet:покраска');
+    expect(extra).toMatchObject({ label: 'Покраска', count: 1 });
+    // Вне ряда справочника вид работ идёт после мест, а не внутри этапов.
+    expect(options.indexOf(extra!)).toBeGreaterThan(options.findIndex((o) => o.value === 'arrived'));
   });
 
 
   it('без справочника постоянные места всё равно в ряду, этапы работ — по строкам', () => {
-    const values = engineFacetOptions(stageRows, {}, 'factoryStage').map((o) => o.value);
-    expect(values.slice(0, 2)).toEqual(['scrap', 'repaired']);
+    const values = engineFacetOptions(stageRows, {}, 'stage').map((o) => o.value);
+    expect(values).toContain('scrap');
+    expect(values).toContain('repaired');
     // Этап работ без кода получает ключ по имени — со справочником он стал бы `sheet:sborka`.
     expect(values.filter((v) => v.startsWith('sheet:')).sort()).toEqual(['sheet:ukladka', 'sheet:сборка']);
   });
@@ -686,9 +735,10 @@ describe('ступень «Вид» — ГОЗ / гражданский / вид
 });
 
 // Промт КАРМАНА #181: в списке двигателей появилась ступень «Этап ремонта», а этап ремонта
-// ушёл из «Текущего состояния» (в «Сейчас на заводе» он выводился в выпадающем списке
-// дважды — второй раз нерабочим). Старый сохранённый выбор переезжает сам.
-describe('ступень «Этап ремонта» (промт КАРМАНА #181)', () => {
+// ушёл из «Текущего состояния». Промт КАРМАНА #277 слил «Историю», «Этап ремонта» и
+// «Текущее состояние» в одну ступень — но ОТЧЁТ «Сейчас на заводе» на своём наборе
+// остался: там ступень «Этап ремонта» отбирает этап САМОЙ строки-прохода.
+describe('ступень «Этап ремонта» в отчёте «Сейчас на заводе» (промт КАРМАНА #181)', () => {
   const stageRows2 = [
     { id: 's1', lastStageCode: 'ukladka', lastStageName: 'Укладка вала', lastStageAt: DAY_09 },
     { id: 's2', lastStageCode: 'sborka', lastStageName: 'Сборка двигателя', lastStageAt: DAY_09 },
@@ -697,27 +747,28 @@ describe('ступень «Этап ремонта» (промт КАРМАНА 
   ] as unknown as EngineListItem[];
 
   it('ступень называется «Этап ремонта» и ряд её — этапы из справочника шаблонов', () => {
-    expect(engineFacetById('repairStage')?.label).toBe('Этап ремонта');
-    const options = engineFacetOptions(stageRows2, {}, 'repairStage');
+    const facet = reportFacets().find((f) => f.id === 'repairStage');
+    expect(facet?.label).toBe('Этап ремонта');
+    const options = facetOptions(reportFacets(), stageRows2, {}, 'repairStage');
     expect(options[0]?.value).toBe('repair:arrival');
     expect(options.some((o) => o.value === 'repair:card_created')).toBe(false);
     expect(options.find((o) => o.value === 'repair:ukladka')).toMatchObject({ label: 'Укладка вала', count: 1 });
   });
 
   it('отбирает двигатель по ТЕКУЩЕМУ этапу ремонта', () => {
-    expect(ids(applyEngineFacets(stageRows2, { repairStage: ['repair:ukladka'] }))).toEqual(['s1']);
-    expect(ids(applyEngineFacets(stageRows2, { repairStage: ['repair:sborka'] }))).toEqual(['s2']);
+    expect(ids(applyFacets(reportFacets(), stageRows2, { repairStage: ['repair:ukladka'] }))).toEqual(['s1']);
+    expect(ids(applyFacets(reportFacets(), stageRows2, { repairStage: ['repair:sborka'] }))).toEqual(['s2']);
   });
 
   it('служебный этап и двигатель без этапа под отбор не попадают', () => {
-    expect(ids(applyEngineFacets(stageRows2, { repairStage: ['repair:card_created'] }))).toEqual([]);
-    expect(ids(applyEngineFacets(stageRows2, { repairStage: ['repair:ukladka'] }))).not.toContain('s4');
+    expect(ids(applyFacets(reportFacets(), stageRows2, { repairStage: ['repair:card_created'] }))).toEqual([]);
+    expect(ids(applyFacets(reportFacets(), stageRows2, { repairStage: ['repair:ukladka'] }))).not.toContain('s4');
   });
 
   it('этап строки важнее последнего этапа двигателя (проход отчёта «Сейчас на заводе»)', () => {
     const passage = [{ id: 'p1', lastStageCode: 'obkatka', rowStageCode: 'ukladka' }] as unknown as EngineListItem[];
-    expect(ids(applyEngineFacets(passage, { repairStage: ['repair:ukladka'] }))).toEqual(['p1']);
-    expect(ids(applyEngineFacets(passage, { repairStage: ['repair:obkatka'] }))).toEqual([]);
+    expect(ids(applyFacets(reportFacets(), passage, { repairStage: ['repair:ukladka'] }))).toEqual(['p1']);
+    expect(ids(applyFacets(reportFacets(), passage, { repairStage: ['repair:obkatka'] }))).toEqual([]);
   });
 
   it('старый выбор этапа в «Текущем состоянии» переезжает в «Этап ремонта» сам', () => {
@@ -740,8 +791,67 @@ describe('ступень «Этап ремонта» (промт КАРМАНА 
   });
 
   it('этап ремонта НЕ в ряду «Текущего состояние» — ряд этапов один', () => {
-    const options = engineFacetOptions(stageRows2, {}, 'factoryStage');
+    const options = facetOptions(reportFacets(), stageRows2, {}, 'factoryStage');
     expect(options.some((o) => o.value.startsWith('stage:'))).toBe(false);
     expect(options.some((o) => o.value.startsWith('repair:'))).toBe(false);
+  });
+});
+
+// Промт КАРМАНА #277: сохранённый выбор при слиянии трёх ступеней в одну переезжает сам —
+// иначе фильтр у оператора включится «в никуда» или пропадёт молча.
+describe('переезд сохранённого выбора при слиянии ступеней (промт КАРМАНА #277)', () => {
+  it('«История» переезжает в «Этапы и место» тем же значением', () => {
+    const migrated = migrateEngineListFacetSelection({ hasStage: ['stage:ukladka'] });
+    expect(migrated.hasStage).toBeUndefined();
+    expect(migrated.stage).toEqual(['stage:ukladka']);
+  });
+
+  it('«Этап ремонта» переезжает как «СЕЙЧАС на этом этапе» — смысл отбора не расширяется', () => {
+    const migrated = migrateEngineListFacetSelection({ repairStage: ['repair:ukladka'] });
+    expect(migrated.repairStage).toBeUndefined();
+    expect(migrated.stage).toEqual(['stageNow:ukladka']);
+  });
+
+  it('«Текущее состояние» переезжает местами, а этапы внутри — как «сейчас на этапе»', () => {
+    const migrated = migrateEngineListFacetSelection({ factoryStage: ['scrap', 'stage:ukladka'] });
+    expect(migrated.factoryStage).toBeUndefined();
+    expect(migrated.stage).toEqual(['scrap', 'stageNow:ukladka']);
+  });
+
+  it('прочие ступени не трогаются, а уже выбранное в «Этапах» не теряется', () => {
+    const migrated = migrateEngineListFacetSelection({ customer: ['c1'], stage: ['stage:sborka'], hasStage: ['stage:ukladka'] });
+    expect(migrated.customer).toEqual(['c1']);
+    expect(migrated.stage).toEqual(['stage:sborka', 'stage:ukladka']);
+  });
+
+  it('пустой выбор миграцию не портит', () => {
+    expect(migrateEngineListFacetSelection(undefined)).toEqual({});
+    expect(migrateEngineListFacetSelection({ customer: ['c1'] })).toEqual({ customer: ['c1'] });
+  });
+});
+
+// Лишние ступени списка уходят под спойлер (промт КАРМАНА #277): в основном ряду кнопок их
+// нет, но они остаются в наборе — значит, счётчик активных ступеней их считает.
+describe('лишние ступени списка — под спойлер (промт КАРМАНА #277)', () => {
+  it('в основном ряду их нет, а в наборе они есть', () => {
+    const secondary = ENGINE_FACETS.filter((f) => f.secondary).map((f) => f.id);
+    expect(secondary.sort()).toEqual([
+      'arrival',
+      'hasRepeatPass',
+      'reclamationAccepted',
+      'reclamationShipped',
+      'repairStartedDate',
+      'repairedDate',
+    ]);
+  });
+
+  it('выбор спрятанной ступени считается активной ступенью', () => {
+    expect(activeEngineFacetCount({ arrival: ['current'] })).toBe(1);
+    expect(activeEngineFacetCount({ hasRepeatPass: ['repeat'] })).toBe(1);
+  });
+
+  it('спрятанные ступени по-прежнему отбирают', () => {
+    const rows = [{ id: 'r1', arrival: { role: 'archived', index: 1, total: 2, year: 2025 } }] as unknown as EngineListItem[];
+    expect(ids(applyEngineFacets(rows, { arrival: ['archived'] }))).toEqual(['r1']);
   });
 });

@@ -27,13 +27,17 @@ const FACETS = src('shared/src/domain/engineListFacets.ts');
 const WORKSHEETS = src('shared/src/domain/workSheets.ts');
 const SERVICE = src('electron-app/src/main/services/engineService.ts');
 
-describe('фильтр «История»: подпись, данные, колонка, печать', () => {
-  it('ступень называется «История» в списке двигателей (бывш. «Все этапы»)', () => {
-    expect(FACETS).toContain("id: 'hasStage',\n      label: 'История',");
-    expect(FACETS).not.toContain("label: 'Есть этап',");
-    expect(FACETS).not.toContain("label: 'Все этапы',");
-    // id выбранного этапа остаётся прежним: роумившееся состояние не должно обесцениваться.
-    expect(FACETS).toContain("id: 'hasStage'");
+describe('фильтр по этапам: подпись, данные, колонка, печать', () => {
+  it('ступень по этапам в списке одна — «Этапы и место» (промт КАРМАНА #277)', () => {
+    // ⚠️ Разворот 30.11.2026: в списке двигателей ступеней об этапах теперь ОДНА — вместо
+    // «Истории», «Этапа ремонта» и «Текущего состояния». Сторож держит новое правило.
+    expect(FACETS).toContain("id: 'stage',");
+    expect(FACETS).toContain("label: 'Этапы и место',");
+    expect(FACETS).toContain("export function engineListFacets(");
+    expect(FACETS).toContain("if (facet.id === 'repairStage' || facet.id === 'factoryStage') continue;");
+    // Сохранённый выбор при слиянии ступеней переезжает сам.
+    expect(PAGE).toContain('migrateEngineListFacetSelection(');
+    expect(PAGE).not.toContain('migrateEngineFacetSelection(');
   });
 
   it('движковая ступень прохождения убрана из этапов ремонта (дубль «Вид работ»)', () => {
