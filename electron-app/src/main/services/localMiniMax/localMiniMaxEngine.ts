@@ -191,7 +191,10 @@ function setState(state: AiChatLocalStatus['state'], cause: AiChatLocalCause | n
 export function getLocalLinkStatus(deps: LocalMiniMaxEngineDeps = {}): AiChatLocalStatus {
   const config = deps.config ?? loadLocalMiniMaxConfig();
   if (!config.configured) {
-    return { state: 'off', cause: 'not_configured', configured: false };
+    // Причина — из конфига, а не всегда «не настроен»: нет ФАЙЛОВ модуля — это
+    // «расчёт на этом компьютере не работает» (настроить нечего), а нет токена
+    // комнаты — «не настроен» (включить может владелец).
+    return { state: 'off', cause: config.cause ?? 'not_configured', configured: false };
   }
   const now = deps.now?.() ?? Date.now();
   const failure = lastState.state === 'broken' || lastState.state === 'no_accounts';
@@ -279,10 +282,11 @@ export async function answerQuestionLocally(
   const config = deps.config ?? loadLocalMiniMaxConfig();
   const now = deps.now?.() ?? Date.now();
   if (!config.configured || !config.runtime) {
-    // Что именно не настроено — в лог: это часть машины, не забота оператора.
-    console.warn('[local-minimax] модуль не настроен:', config.reason);
-    setState('off', 'not_configured', now);
-    return { ok: false, reason: 'not_configured', message: config.reason };
+    // Что именно не готово — в лог: это часть машины, не забота оператора.
+    const cause = config.cause ?? 'not_configured';
+    console.warn('[local-minimax] модуль не готов:', cause, config.reason);
+    setState('off', cause, now);
+    return { ok: false, reason: cause, message: config.reason };
   }
   const runtime = config.runtime;
   const profile = profileOf(config);

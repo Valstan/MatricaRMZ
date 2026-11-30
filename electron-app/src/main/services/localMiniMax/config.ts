@@ -8,13 +8,20 @@
 // все секреты своей комнаты — поэтому у клиентов СВОЯ комната (`matricarmz-clients`): в ней
 // лежит только клиентский ключ DeepSeek. Продовые ключи (приватный SSH-ключ бокса, Android-
 // keystore, hotline-секрет) клиентам не достаются.
+//
+// ТОКЕН ДОСТАЁТ САМ КЛИЕНТ (промт КАРМАНА #397): переменная окружения → файл ключей
+// машины (`%USERPROFILE%\.matricarmz-keys\`) → зашифрованное хранилище машины → бандл
+// поставки. Порядок и обоснование — в `roomToken.ts`.
 
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { app } from 'electron';
+import { app, safeStorage } from 'electron';
+
+import type { AiChatLocalCause } from '@matricarmz/shared';
 
 import { resolveMcodeEntry } from './agentRunner.js';
+import { createRoomTokenStore, readMachineKarmanUrl, readMachineRoomToken, resolveRoomToken } from './roomToken.js';
 
 /** Каталог модуля на машине оператора. ВНЕ путей уборки следов opencode ('engine'). */
 export const LOCAL_MINIMAX_DIR_NAME = 'local-minimax';
@@ -43,6 +50,16 @@ export type LocalMiniMaxConfig = {
   configured: boolean;
   /** Почему не готово — одной строкой, без кодов. */
   reason: string;
+  /**
+   * Почему не готово — МАШИННЫМ кодом (слова собирает домен).
+   *
+   * Различаются два случая, и оператор видит их по-разному:
+   *   * `not_configured` — нет токена комнаты или адреса «Кармана»: модуль есть,
+   *     но его надо «включить» (это в силах владельца, а не оператора);
+   *   * `module_failed` — нет САМОГО рантайма (файлов поставки): настроить нечего,
+   *     модуль не работает. Слово «не настроен» тут вводило бы в заблуждение.
+   */
+  cause: AiChatLocalCause | null;
   runtime: LocalMiniMaxRuntime | null;
   /** Каталог профиля агента: авторизация и данные MiniMax Code. */
   profileDir: string;
@@ -134,11 +151,26 @@ function runtimePath(baseDir: string, value: string | undefined, fallback: strin
 export function loadLocalMiniMaxConfig(): LocalMiniMaxConfig {
   const { bundle, baseDir } = readRuntimeBundle();
   const userData = app.getPath('userData');
-  const profileDir = join(userData, LOCAL_MINIMAX_DIR_NAME, 'profile');
-  const workspaceDir = join(userData, LOCAL_MINIMAX_DIR_NAME, 'workspace');
+  const moduleDir = join(userData, LOCAL_MINIMAX_DIR_NAME);
+  const profileDir = join(moduleDir, 'profile');
+  const workspaceDir = join(moduleDir, 'workspace');
 
-  const karmanUrl = firstNonEmpty(process.env.MATRICA_KARMAN_URL, bundle.karmanUrl);
-  const karmanToken = firstNonEmpty(process.env.MATRICA_KARMAN_CLIENT_TOKEN, bundle.karmanToken);
+  // Токен комнаты — САМ: переменная окружения (стенд) → файл ключей машины →
+  // зашифрованное хранилище машины → бандл поставки. В лог уходит только
+  // ИСТОЧНИК, сам токен не печатается нигде.
+  const room = resolveRoomToken({
+    envToken: process.env.MATRICA_KARMAN_CLIENT_TOKEN,
+    bundleToken: bundle.karmanToken,
+    machineToken: readMachineRoomToken(),
+    store: createRoomTokenStore(moduleDir, safeStorage),
+  });
+
+  const karmanUrl = firstNonEmpty(
+    process.env.MATRICA_KARMAN_URL,
+    readMachineKarmanUrl(),
+    bundle.karmanUrl,
+  );
+  const karmanToken = room.token;
   const project = firstNonEmpty(bundle.project, 'matricarmz-clients');
   const deepseekApiKey = firstNonEmpty(process.env.MATRICA_DEEPSEEK_CLIENT_KEY, bundle.deepseekApiKey);
   const nodePath = runtimePath(baseDir, bundle.node, 'bin/node.exe');
@@ -150,15 +182,21 @@ export function loadLocalMiniMaxConfig(): LocalMiniMaxConfig {
   const missing: string[] = [];
   if (!karmanUrl) missing.push('адрес «Кармана»');
   if (!karmanToken) missing.push('токен клиентской комнаты');
-  if (!existsSync(nodePath)) missing.push('рантайм Node.js');
-  if (!existsSync(mcodePath)) missing.push('рантайм MiniMax Code');
-  if (!existsSync(bridgePath)) missing.push('мост к базе');
-  if (!existsSync(actionsPath)) missing.push('мост действий');
+  // Отдельно: файлы САМОГО модуля. Их отсутствие — не «не настроено», а «модуля
+  // нет»: настроить его на машине оператора нельзя (поставка его не привезла).
+  const runtimeMissing: string[] = [];
+  if (!existsSync(nodePath)) runtimeMissing.push('рантайм Node.js');
+  if (!existsSync(mcodePath)) runtimeMissing.push('рантайм MiniMax Code');
+  if (!existsSync(bridgePath)) runtimeMissing.push('мост к базе');
+  if (!existsSync(actionsPath)) runtimeMissing.push('мост действий');
 
-  if (missing.length > 0) {
+  if (missing.length > 0 || runtimeMissing.length > 0) {
+    const cause: AiChatLocalCause = runtimeMissing.length > 0 ? 'module_failed' : 'not_configured';
+    const parts = [...missing, ...runtimeMissing];
     return {
       configured: false,
-      reason: `локальный модуль не настроен: нет ${missing.join(', ')}`,
+      cause,
+      reason: `локальный модуль не готов: нет ${parts.join(', ')}`,
       runtime: null,
       profileDir,
       workspaceDir,
@@ -170,6 +208,7 @@ export function loadLocalMiniMaxConfig(): LocalMiniMaxConfig {
 
   return {
     configured: true,
+    cause: null,
     reason: 'локальный модуль готов',
     runtime: {
       karmanUrl,

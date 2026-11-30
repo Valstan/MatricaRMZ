@@ -20,9 +20,11 @@ import { describe, expect, it } from 'vitest';
 const REPO = resolve(__dirname, '../../../../..');
 
 const CLIENT_CONFIG = readFileSync(resolve(REPO, 'electron-app/src/main/services/localMiniMax/config.ts'), 'utf8').replace(/\r\n/g, '\n');
+const ROOM_TOKEN = readFileSync(resolve(REPO, 'electron-app/src/main/services/localMiniMax/roomToken.ts'), 'utf8').replace(/\r\n/g, '\n');
 const STAGE_SCRIPT = readFileSync(resolve(REPO, 'scripts/ci/stage-local-minimax-runtime.mjs'), 'utf8').replace(/\r\n/g, '\n');
 const SIGN_SCRIPT = readFileSync(resolve(REPO, 'scripts/signing/ci-sign-artifacts.ps1'), 'utf8').replace(/\r\n/g, '\n');
 const WORKFLOW = readFileSync(resolve(REPO, '.github/workflows/release-electron-windows.yml'), 'utf8').replace(/\r\n/g, '\n');
+const PACKAGE_JSON = readFileSync(resolve(REPO, 'electron-app/package.json'), 'utf8').replace(/\r\n/g, '\n');
 
 /** Ключи, которые клиент читает из бандла (`RuntimeBundle`). */
 const BUNDLE_KEYS = ['karmanUrl', 'karmanToken', 'project', 'deepseekApiKey', 'node', 'mcode'] as const;
@@ -100,5 +102,47 @@ describe('контракт рантайма локального звена (к�
     expect(WORKFLOW).toContain('${{ secrets.');
     // Каталог бандла в .gitignore — токен в git не попадает НИКОГДА.
     expect(readFileSync(resolve(REPO, '.gitignore'), 'utf8')).toContain('electron-app/build/local-minimax/');
+  });
+
+  // ── промт КАРМАНА #397: поставка и токен ──────────────────────────────────
+
+  it('поставка кладёт файлы РОВНО туда, где клиент их ищет', () => {
+    // extraResources electron-builder: `from` → `to`. Клиент читает бандл по
+    // `resources/local-minimax/runtime`, мосты — по `resources/local-minimax/app`.
+    // Расхождение здесь означало бы «модуль не настроен» на живой машине.
+    expect(PACKAGE_JSON).toContain('"from": "build/local-minimax/**/*"');
+    expect(PACKAGE_JSON).toContain('"to": "local-minimax/runtime"');
+    expect(PACKAGE_JSON).toContain('"from": "resources/local-minimax/**/*"');
+    expect(PACKAGE_JSON).toContain('"to": "local-minimax/app"');
+    expect(CLIENT_CONFIG).toContain("'local-minimax', 'runtime', 'config.json'");
+    expect(CLIENT_CONFIG).toContain("'local-minimax', 'app', 'matrica-db-mcp.mjs'");
+    expect(CLIENT_CONFIG).toContain("'local-minimax', 'app', 'matrica-actions-mcp.mjs'");
+  });
+
+  it('токен комнаты клиент достаёт САМ, а бандл — только запасной источник', () => {
+    // Пока токен берут только из бандла, парк упирается в «владелец положил
+    // секрет в CI». Клиент берёт токен и сам: с машины (файл ключей, как у круга)
+    // и из своего зашифрованного хранилища.
+    expect(CLIENT_CONFIG).toContain('resolveRoomToken');
+    expect(CLIENT_CONFIG).toContain('readMachineRoomToken');
+    expect(CLIENT_CONFIG).toContain('createRoomTokenStore');
+    expect(ROOM_TOKEN).toContain('machine-file');
+    expect(ROOM_TOKEN).toContain('machine-store');
+    // Порядок источников зафиксирован в одном месте — модуль, а не вызывающий код.
+    expect(ROOM_TOKEN).toContain('export function resolveRoomToken');
+  });
+
+  it('токен комнаты не пишется в лог: наружу уходит только источник', () => {
+    // Секрет в логе — утечка: лог читают инженеры и он уезжает в поддержку.
+    expect(ROOM_TOKEN).not.toMatch(/console\.(log|warn|error)\([^)]*token\b/i);
+    expect(CLIENT_CONFIG).not.toMatch(/console\.(log|warn|error)\([^)]*karmanToken\b/);
+  });
+
+  it('в бандле по умолчанию нет секрета: токен приходит только из окружения', () => {
+    // Сборка без секретов едет БЕЗ токена — иначе токен комнаты окажется в
+    // публичном инсталляторе (аудит 29.11.2026, F-F03/F-E01).
+    expect(STAGE_SCRIPT).toContain('process.env.KARMAN_CLIENT_TOKEN');
+    expect(STAGE_SCRIPT).not.toMatch(/karmanToken:\s*['"][^'"]+['"]/);
+    expect(STAGE_SCRIPT).not.toMatch(/deepseekApiKey:\s*['"][^'"]+['"]/);
   });
 });
