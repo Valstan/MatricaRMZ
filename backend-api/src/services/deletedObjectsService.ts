@@ -36,6 +36,7 @@ import {
 } from '../database/schema.js';
 import { writeSyncChanges, type SyncWriteInput } from './sync/syncWriteService.js';
 import { toContractInput, toCounterpartyInput, toEngineCardInput } from './sync/dictionarySyncPublisherService.js';
+import { purgeFileCopies } from './filePurgeService.js';
 
 type Actor = { id: string; username: string; role?: string };
 
@@ -420,8 +421,31 @@ export async function purgeDeletedObject(
   }
 
   if (kind === 'file') {
+    // Байты снимаются ВМЕСТЕ со строкой (промт КАРМАНА #287): раньше оставалась
+    // только строка БД, а объект на Яндекс.Диске и превью на боксе жили вечно.
+    // Места записи читаем ДО удаления строки — после её сноса путей уже не узнать.
+    const fileRows = await db
+      .select({
+        id: fileAssets.id,
+        storageKind: fileAssets.storageKind,
+        localRelPath: fileAssets.localRelPath,
+        yandexDiskPath: fileAssets.yandexDiskPath,
+        previewLocalRelPath: fileAssets.previewLocalRelPath,
+      })
+      .from(fileAssets)
+      .where(eq(fileAssets.id, id as any))
+      .limit(1);
+    const file = fileRows[0];
+    if (!file) return { ok: false, error: 'Запись не найдена' };
     const res = await db.delete(fileAssets).where(eq(fileAssets.id, id as any));
     if (!res.rowCount) return { ok: false, error: 'Запись не найдена' };
+    await purgeFileCopies({
+      id: String(file.id),
+      storageKind: file.storageKind ?? null,
+      localRelPath: file.localRelPath ?? null,
+      yandexDiskPath: file.yandexDiskPath ?? null,
+      previewLocalRelPath: file.previewLocalRelPath ?? null,
+    });
     return { ok: true };
   }
 
@@ -556,13 +580,28 @@ export async function purgeExpiredDeletedObjects(days: number = DELETED_RETENTIO
   }
 
   // Файлы — вид из реестра истории удалений, значит правило «три дня» относится и к ним:
-  // старше срока строка уходит совсем (как и при ручном «удалить окончательно»).
+  // старше срока строка уходит совсем (как и при ручном «удалить окончательно») — и
+  // вместе со строкой уходят её копии: иначе на диске остаётся мусор, которого не
+  // видно ни в одном списке (промт КАРМАНА #287).
   const staleFiles = await db
-    .select({ id: fileAssets.id })
+    .select({
+      id: fileAssets.id,
+      storageKind: fileAssets.storageKind,
+      localRelPath: fileAssets.localRelPath,
+      yandexDiskPath: fileAssets.yandexDiskPath,
+      previewLocalRelPath: fileAssets.previewLocalRelPath,
+    })
     .from(fileAssets)
     .where(and(isNotNull(fileAssets.deletedAt), lt(fileAssets.deletedAt, since)));
   for (const row of staleFiles) {
     await db.delete(fileAssets).where(eq(fileAssets.id, row.id as any));
+    await purgeFileCopies({
+      id: String(row.id),
+      storageKind: row.storageKind ?? null,
+      localRelPath: row.localRelPath ?? null,
+      yandexDiskPath: row.yandexDiskPath ?? null,
+      previewLocalRelPath: row.previewLocalRelPath ?? null,
+    });
     purged += 1;
   }
 

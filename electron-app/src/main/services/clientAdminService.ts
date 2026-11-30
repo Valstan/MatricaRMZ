@@ -1,7 +1,9 @@
-import { net } from 'electron';
+import { app, net } from 'electron';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { eq } from 'drizzle-orm';
 import { hostname as getHostname } from 'node:os';
+
+import type { ClientLocalCleanupReport } from '@matricarmz/shared';
 
 import { logMessageSetEnabled, logMessageSetMode } from './logService.js';
 import { getSession } from './authService.js';
@@ -17,6 +19,7 @@ import { resetSyncState, runSync } from './syncService.js';
 import { httpAuthed } from './httpClient.js';
 import { getEntityDetails } from './entityService.js';
 import { reportWatchdogAutostartIfBroken, writeWatchdogHandshake } from './watchdogHandshakeService.js';
+import { clientTraceDir, clientUserDataDir, removeClientMaterials } from './clientRemovalService.js';
 import { attributeValues, entities, operations } from '../database/schema.js';
 
 export type RemoteClientSettings = {
@@ -65,6 +68,7 @@ type RemoteSettingsResponse = {
       | 'deep_repair'
       | 'entity_diff'
       | 'delete_local_entity'
+      | 'remove_client'
       | 'reinstall'
       | null;
     syncRequestAt?: number | null;
@@ -95,6 +99,8 @@ async function ackSyncRequest(args: {
   requestId: string;
   status: 'ok' | 'error';
   error?: string | null;
+  /** Отчёт о снятых материалах (команда `remove_client`). */
+  report?: ClientLocalCleanupReport | null;
 }) {
   await net.fetch(joinUrl(args.apiBaseUrl, '/client/settings/sync-request/ack'), {
     method: 'POST',
@@ -105,9 +111,28 @@ async function ackSyncRequest(args: {
       status: args.status,
       error: args.error ?? null,
       at: Date.now(),
+      ...(args.report ? { report: args.report } : {}),
     }),
   });
 }
+
+/**
+ * Команды, которые эта версия программы понимает.
+ *
+ * Незнакомая команда — не «молчаливый успех»: клиент отвечает отказом с
+ * понятным текстом, и админ видит, что машина этой версии команду не выполнила
+ * (иначе снятый клиент выглядел бы снятым по умолчанию).
+ */
+const KNOWN_SYNC_REQUEST_TYPES = new Set([
+  'sync_now',
+  'force_full_pull',
+  'force_full_pull_v2',
+  'reset_sync_state_and_pull',
+  'deep_repair',
+  'entity_diff',
+  'delete_local_entity',
+  'remove_client',
+]);
 
 export async function getCachedClientSettings(db: BetterSQLite3Database): Promise<RemoteClientSettings> {
   const updatesEnabled = await settingsGetBoolean(db, SettingsKey.UpdatesEnabled, true);
@@ -213,6 +238,7 @@ export async function applyRemoteClientSettings(args: {
         let requestStatus: 'ok' | 'error' = 'ok';
         let requestError: string | null = null;
         let skipDefaultSync = false;
+        let cleanupReport: ClientLocalCleanupReport | null = null;
         try {
           if (syncReqType === 'force_full_pull' || syncReqType === 'force_full_pull_v2') {
             args.log?.(`sync request: ${syncReqType} id=${syncReqId}`);
@@ -286,6 +312,50 @@ export async function applyRemoteClientSettings(args: {
               await db.delete(operations).where(eq(operations.engineEntityId, entityId as any));
               await db.delete(entities).where(eq(entities.id, entityId as any));
             }
+          } else if (syncReqType === 'remove_client') {
+            // Снятие клиента: машина убирает СВОИ материалы (реплику базы с фото и
+            // вложениями карточек, собранные из сетевых папок фотографии, журналы,
+            // индекс папок) и честно отчитывается, что именно снято.
+            //
+            // Синка после этого НЕ делаем: он заново наполнил бы только что убранную
+            // папку, и снятый клиент снова оставил бы мусор на месте.
+            args.log?.(`sync request: remove_client id=${syncReqId}`);
+            const appDataDir = app.getPath('appData');
+            const report = await removeClientMaterials({
+              userDataDir: clientUserDataDir(appDataDir),
+              traceDir: clientTraceDir(appDataDir),
+              // Программа жива: базу и её ключ держит процесс — они уйдут при
+              // следующем старте (метка уборки), а не молча сейчас.
+              keepLiveDb: true,
+              log: (line) => args.log?.(line),
+            });
+            cleanupReport = {
+              at: report.at,
+              summary: report.summary,
+              removed: report.removed.map((r) => ({ name: r.name, path: r.path, scope: r.scope })),
+              kept: report.kept.map((k) => ({
+                name: k.name,
+                path: k.path,
+                ...(k.reason ? { reason: k.reason } : {}),
+                ...(k.reasonCode ? { reasonCode: k.reasonCode } : {}),
+              })),
+              failed: report.failed.map((f) => ({
+                name: f.name,
+                path: f.path,
+                ...(f.reason ? { reason: f.reason } : {}),
+              })),
+              pending: report.pending,
+            };
+            skipDefaultSync = true;
+            if (report.failed.length > 0) {
+              requestStatus = 'error';
+              requestError = `не все материалы сняты: ${report.failed.map((f) => f.name).join(', ')}`;
+            }
+          } else if (!KNOWN_SYNC_REQUEST_TYPES.has(String(syncReqType))) {
+            // Незнакомая команда — отказ с текстом, а не молчаливый «ок»: машина этой
+            // версии команду не выполнила, и админ должен это видеть.
+            requestStatus = 'error';
+            requestError = 'команда не поддерживается этой версией программы';
           }
           if (!skipDefaultSync) {
             const result = await runSyncGated();
@@ -304,6 +374,7 @@ export async function applyRemoteClientSettings(args: {
           requestId: syncReqId,
           status: requestStatus,
           error: requestError,
+          report: cleanupReport,
         }).catch((e) => {
           args.log?.(`sync request ack failed: ${String(e)}`);
         });

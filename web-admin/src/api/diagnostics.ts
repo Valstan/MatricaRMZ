@@ -111,7 +111,13 @@ export async function runConsistencyCheck() {
 
 export async function requestClientSync(
   clientId: string,
-  type: 'sync_now' | 'force_full_pull' | 'entity_diff' | 'delete_local_entity' | 'reinstall',
+  type:
+    | 'sync_now'
+    | 'force_full_pull'
+    | 'entity_diff'
+    | 'delete_local_entity'
+    | 'remove_client'
+    | 'reinstall',
   payload?: Record<string, unknown>,
 ) {
   return await apiJson(`/admin/clients/${encodeURIComponent(clientId)}/sync-request`, {

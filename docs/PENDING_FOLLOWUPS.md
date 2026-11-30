@@ -54,6 +54,7 @@
 ---
 
 ## 🟡 Техдолг и отложенное
+- [🟡 Снятие клиента и его материалы: полевая приёмка на машине парка + развилка «вернётся ли снятая машина» (промт #287) 🗓 since:2026-11-30](pending/snyatie-klienta-i-ego-materialy-287.md)
 - [🟡 Планшетный слой: дубли и мёртвый код — что не сделано, промт 265 🗓 since:2026-11-30](pending/planshetnyy-sloy-dubli-i-mertvyi-kod.md)
 - [🟡 Security-аудит 29.11: 10 high-находок — решения владельцем 🗓 since:2026-11-29](pending/naidki-security-audita-2026-11-29.md)
 - [🟡 Корзина промтов: развилки (промт #183) 🗓 since:2026-11-28](pending/korzina-promtov.md)

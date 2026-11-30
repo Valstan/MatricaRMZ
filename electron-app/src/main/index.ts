@@ -602,6 +602,22 @@ app.whenReady().then(() => {
       const dbPath = join(userData, 'matricarmz.sqlite');
       let dbRecovered = false;
 
+      // Незавершённая уборка материалов клиента (промт КАРМАНА #287): команда снятия
+      // убирает всё, кроме живой базы — её в тот момент держит сам процесс. Здесь, ДО
+      // открытия базы и чтения её ключа, её уже никто не держит ⇒ снимаем начисто.
+      try {
+        const { finishPendingClientRemoval } = await import('./services/clientRemovalService.js');
+        const finished = await finishPendingClientRemoval({ userDataDir: userData, log: logToFile });
+        if (finished) {
+          logToFile(
+            `client removal (deferred): снято ${finished.removed.length}, не снято ${finished.failed.length}` +
+              (finished.failed.length ? ` (${finished.failed.join(', ')})` : ''),
+          );
+        }
+      } catch (e) {
+        logToFile(`client removal (deferred) failed: ${String(e)}`);
+      }
+
       // Ключ шифрования локальной базы (SQLCipher-класс, план sqlcipher-client-db-2026-07).
       // null = хост без OS-keyring → работаем плейнтекстом (залогировано в dbKeyService).
       const { loadOrCreateDbKey } = await import('./services/dbKeyService.js');

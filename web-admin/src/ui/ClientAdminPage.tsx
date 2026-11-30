@@ -1,7 +1,7 @@
 import { clientHasWatchdog } from '@matricarmz/shared';
 import React, { useEffect, useMemo, useState } from 'react';
 
-import { listClients, updateClient } from '../api/clients.js';
+import { listClients, removeClient, updateClient } from '../api/clients.js';
 import { requestClientSync } from '../api/diagnostics.js';
 import { Button } from './components/Button.js';
 import { formatMoscowDateTime } from './utils/dateUtils.js';
@@ -47,6 +47,8 @@ export function ClientAdminPage() {
   const [fullSyncStatus, setFullSyncStatus] = useState<string>('');
   const [fullSyncLoading, setFullSyncLoading] = useState<boolean>(false);
   const [reinstallStatus, setReinstallStatus] = useState<Record<string, string>>({});
+  const [cleanupStatus, setCleanupStatus] = useState<Record<string, string>>({});
+  const [removalStatus, setRemovalStatus] = useState<Record<string, string>>({});
 
   function isOnline(lastSeenAt: number | null) {
     if (!lastSeenAt) return false;
@@ -134,6 +136,56 @@ export function ClientAdminPage() {
 
   const filtered = useMemo(() => rows.filter((row) => matchesQueryInRecord(query, row)), [rows, query]);
   const selectedCount = useMemo(() => Object.values(fullSyncSelection).filter(Boolean).length, [fullSyncSelection]);
+
+  /**
+   * Убрать материалы с машины (промт КАРМАНА #287): машина снимает свои локальные
+   * данные — реплику базы с фото и вложениями карточек, собранные из сетевых папок
+   * фотографии, журналы. Данные на сервере остаются: снимается МУСОР на машине, а не
+   * учёт завода.
+   */
+  async function requestMaterialsCleanup(clientId: string) {
+    if (
+      !confirm(
+        'Убрать материалы клиента с машины? Машина снимет свои локальные данные (реплику базы, собранные фотографии, журналы). Данные на сервере останутся.',
+      )
+    )
+      return;
+    setCleanupStatus((prev) => ({ ...prev, [clientId]: 'Отправляю команду…' }));
+    const r = await requestClientSync(clientId, 'remove_client').catch((e) => ({ ok: false, error: String(e) }));
+    setCleanupStatus((prev) => ({
+      ...prev,
+      [clientId]: (r as any)?.ok
+        ? 'Команда отправлена: машина снимет материалы и отчитается (обычно в течение минуты).'
+        : `Ошибка: ${(r as any)?.error ?? 'unknown'}`,
+    }));
+  }
+
+  /** Снять клиента: убрать его след на сервере (запись, курсор синка, статистику). */
+  async function removeClientRecord(clientId: string) {
+    if (
+      !confirm(
+        'Снять клиента? Запись клиента и его след на сервере будут удалены. Отменить это нельзя. Материалы машины снимаются отдельно («Убрать материалы с машины») или снятием установки.',
+      )
+    )
+      return;
+    setRemovalStatus((prev) => ({ ...prev, [clientId]: 'Снимаю клиента…' }));
+    const r = await removeClient(clientId).catch((e) => ({ ok: false, error: String(e) }));
+    if ((r as any)?.ok) {
+      const report = (r as any).report ?? {};
+      const warnings = Array.isArray(report.warnings) ? (report.warnings as string[]) : [];
+      const leftover = report.leftover ?? {};
+      const leftoverTotal = Object.values(leftover as Record<string, number>).reduce((sum, n) => sum + Number(n ?? 0), 0);
+      setRemovalStatus((prev) => ({
+        ...prev,
+        [clientId]:
+          `Клиент снят. Следов по нему осталось: ${leftoverTotal}. ` +
+          (warnings.length ? warnings.join(' ') : ''),
+      }));
+      await refresh();
+    } else {
+      setRemovalStatus((prev) => ({ ...prev, [clientId]: `Ошибка: ${(r as any)?.error ?? 'unknown'}` }));
+    }
+  }
 
   if (loading) {
     return <div className="card">Загрузка…</div>;
@@ -333,6 +385,20 @@ export function ClientAdminPage() {
                     )}
                     {reinstallStatus[row.clientId] && (
                       <span className="muted" style={{ fontSize: 12, flexBasis: '100%' }}>{reinstallStatus[row.clientId]}</span>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                    <Button variant="ghost" onClick={() => void requestMaterialsCleanup(row.clientId)}>
+                      Убрать материалы с машины
+                    </Button>
+                    <Button variant="ghost" onClick={() => void removeClientRecord(row.clientId)}>
+                      Снять клиента
+                    </Button>
+                    {cleanupStatus[row.clientId] && (
+                      <span className="muted" style={{ fontSize: 12, flexBasis: '100%' }}>{cleanupStatus[row.clientId]}</span>
+                    )}
+                    {removalStatus[row.clientId] && (
+                      <span className="muted" style={{ fontSize: 12, flexBasis: '100%' }}>{removalStatus[row.clientId]}</span>
                     )}
                   </div>
                 </div>

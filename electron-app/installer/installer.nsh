@@ -283,6 +283,28 @@ killDoneUninstall:
     ; только сервер. Каталог с версиями лежит вне $INSTDIR — снимаем при удалении;
     ; при обновлении его убирает сам клиент на старте (там же гасится живой процесс).
     RMDir /r "$LOCALAPPDATA\Programs\MatricaRMZ\engine"
+    ; Материалы снятого клиента (промт КАРМАНА #287). Пока установка жива, её папка
+    ; данных — это реплика данных (в ней ссылки на фото и вложения карточек),
+    ; собранные из сетевых папок фотографии, индекс папок, журналы и копии движка.
+    ; Снятие установки их не убирало — на парке копился мусор: программы нет, а папка
+    ; есть. Момент подходящий: программа к этому моменту закрыта (проверка «приложение
+    ; запущено» выше), поэтому файлы не заняты и снимаются целиком.
+    ;
+    ; ОДНО ИСКЛЮЧЕНИЕ — ledger-ключ клиента (`ledger-client-key.json`): он шифрует
+    ; строки журнала, и его потеря осиротила бы их. Ключ выносим в папку следа
+    ; клиента, а клиент при следующем старте вернёт его на место (`e2eKeyService.ts`).
+    ; Если вынести не удалось — материалы клиента оставляем как есть и говорим об
+    ; этом вслух: ключ дороже мусора.
+    ClearErrors
+    CreateDirectory "$APPDATA\MatricaRMZ"
+    CopyFiles /SILENT "$APPDATA\@matricarmz\electron-app\ledger-client-key.json" "$APPDATA\MatricaRMZ\ledger-client-key.json"
+    IfFileExists "$APPDATA\MatricaRMZ\ledger-client-key.json" 0 clientMaterialsKept
+    RMDir /r "$APPDATA\@matricarmz\electron-app"
+    DetailPrint "Материалы клиента сняты (папка данных очищена)."
+    Goto clientMaterialsDone
+  clientMaterialsKept:
+    DetailPrint "Ключ журнала клиента вынести не удалось — материалы клиента оставлены как есть."
+  clientMaterialsDone:
     ; Пустая папка «MatricaRMZ» в планировщике остаётся: schtasks удаляет задачи, но
     ; не каталоги. Косметика, отдельного кода (COM/PowerShell) ради неё не заводим.
   ${endIf}
