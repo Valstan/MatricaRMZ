@@ -327,25 +327,39 @@ describe('панель фильтров — сворачивается кноп�
     expect(collapseBlock, 'кнопка сворачивания не должна сбрасывать отбор').not.toContain('onReset');
   });
 
-  it('открытая панель — один ряд: сворачивание, сброс, плашки', () => {
+  it('открытая панель — один ряд: сворачивание, сброс, ступени, плашки', () => {
     const markup = FILTER.slice(FILTER.indexOf('data-engine-facets'));
     const collapse = markup.indexOf('{renderCollapseButton()}');
     const reset = markup.indexOf('{renderResetButton()}');
+    const steps = markup.indexOf('rankedFields.map(renderFacetColumn)');
     const chips = markup.indexOf('{renderChipRow()}');
     expect(collapse, 'кнопка сворачивания в разметке не найдена').toBeGreaterThan(-1);
     expect(reset, 'кнопка сброса в разметке не найдена').toBeGreaterThan(-1);
+    expect(steps, 'ступени отбора в разметке не найдены').toBeGreaterThan(-1);
     expect(chips, 'ряд плашек в разметке не найден').toBeGreaterThan(-1);
-    // Порядок в РАЗМЕТКЕ: сперва сворачивание, потом «Сбросить фильтры», потом плашки
-    // (владелец 25.11.2026).
+    // Порядок в РАЗМЕТКЕ: сперва сворачивание, потом «Сбросить фильтры», потом ступени
+    // отбора, потом плашки (владелец 25.11.2026 и 30.11.2026, промт КАРМАНА #266).
     expect(collapse, 'сворачивание должно быть первым в ряду').toBeLessThan(reset);
-    expect(reset, 'сброс — вторым в ряду').toBeLessThan(chips);
-    // Все три — в одном ряду панели (`data-facet-panel-bar`), а плашки не стоят отдельной
-    // строкой под ступенями.
+    expect(reset, 'сброс — вторым в ряду').toBeLessThan(steps);
+    expect(steps, 'ступени отбора — за кнопкой сброса').toBeLessThan(chips);
+    // Все четыре — в одном ряду панели (`data-facet-panel-bar`).
     const bar = markup.slice(markup.indexOf('data-facet-panel-bar'));
     expect(bar.indexOf('{renderCollapseButton()}')).toBeGreaterThan(-1);
     expect(bar.indexOf('{renderResetButton()}')).toBeGreaterThan(-1);
+    expect(bar.indexOf('rankedFields.map(renderFacetColumn)')).toBeGreaterThan(-1);
     expect(bar.indexOf('{renderChipRow()}')).toBeGreaterThan(-1);
-    expect(markup.indexOf('{renderChipRow()}')).toBeLessThan(markup.indexOf('data-facet-panel-body'));
+  });
+
+  it('ступени отбора — в том же ряду, а не отдельной строкой под ним (владелец 30.11.2026)', () => {
+    // Промт КАРМАНА #266: «▲ Сбросить фильтры / Вид контракта / Заказчик / … — эти команды
+    // должны быть в одной строке, ну когда в ширину открытого окна нек входит то переносится
+    // на вторую строку». До правки ряд делился надвое: кнопка сброса — одна строка, ступени
+    // отбора — другая. Теперь ряд панели один, а перенос на вторую строку случается только
+    // по нехватке ширины окна.
+    expect(FILTER, 'отдельная строка под ступенями вернулась бы').not.toContain('data-facet-panel-body');
+    // Ряд переносится по ширине — значит, вторая строка появляется только когда не влезает.
+    const bar = FILTER.slice(FILTER.indexOf('data-facet-panel-bar'), FILTER.indexOf('data-facet-panel-bar') + 400);
+    expect(bar, 'ряд не переносится по нехватке ширины').toContain("flexWrap: 'wrap'");
   });
 
   it('ряд переносится, если не влезает в экран', () => {
