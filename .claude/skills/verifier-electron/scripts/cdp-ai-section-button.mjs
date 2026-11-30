@@ -320,29 +320,35 @@ async function main() {
     return { ok: true, кнопкаВКонтейнере: Boolean(btn), вопрос: ta.value };  `);
   note(sent.ok, 'вопрос отправлен', sent);
 
-  // ── Ответ: ждём НОВЫЙ блок ответа с меткой локального источника ──────────
-  // Раньше смоук брал «последний блок 🔧 ИИваныч ответил» и зеленел на ответе
-  // на чужой вопрос (панель показывает все вопросы оператора, и чужой ответ
-  // приезжает в DOM позже нашего — живой прогон 30.11.2026 и 30.11 после правки
-  // доставки, промт КАРМАНА #274). Теперь ждём block'а, которого раньше не
-  // было, и с меткой «считал этот компьютер» — это ответ НАШЕГО вопроса.
+  // Час, после которого ответ считается нашим: метка блока ответа «· HH:MM ·».
+  // Панель показывает ответы ВСЕХ вопросов оператора, и чужой ответ (на вопрос
+  // прошлого прогона) может прийти в DOM позже нашего — без сверки по часу
+  // смоук зеленел бы на старом ответе (живые прогоны 30.11.2026).
+  const askedAt = await evalIn(`return new Date().toTimeString().slice(0, 5);`);
+
+  // ── Ответ: ждём блок с меткой локального источника И временем не раньше
+  //    времени нашего вопроса ─────────────────────────────────────────────────
   let answer = null;
   const deadline = Date.now() + 240000;
   while (Date.now() < deadline) {
     answer = await evalIn(`
       const nodes = [...document.querySelectorAll('div')].filter((d) => txt(d).startsWith('🔧 ИИваныч ответил'));
       if (nodes.length <= ${answersBefore}) return null;
-      const last = nodes[nodes.length - 1];
-      if (!last) return null;
-      const text = txt(last);
-      return /считал этот компьютер/.test(text) ? text : null;
+      const own = nodes
+        .map((d) => txt(d))
+        .filter((t) => /считал этот компьютер/.test(t))
+        .filter((t) => {
+          const m = t.match(/·\\s*(\\d{1,2}:\\d{2})\\s*·/);
+          return !m || m[1] >= ${JSON.stringify(String(askedAt ?? '00:00'))};
+        });
+      return own.length ? own[own.length - 1] : null;
     `);
     if (answer) break;
     await sleep(3000);
   }
   note(Boolean(answer), 'ответ локального агента пришёл', answer
-    ? { ответ: String(answer).slice(0, 400) }
-    : { ответ: null, ответовДо: answersBefore });
+    ? { ответ: String(answer).slice(0, 400), спросилиВ: askedAt }
+    : { ответ: null, ответовДо: answersBefore, спросилиВ: askedAt });
 
   writeFileSync(OUT, JSON.stringify({ steps, local, answer }, null, 2), 'utf8');
   const failed = steps.filter((s) => !s.ok).length;
