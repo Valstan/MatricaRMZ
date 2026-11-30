@@ -145,6 +145,20 @@ async function main() {
   const call = makeSession(ws);
   await call('Runtime.enable');
   await call('Page.enable');
+
+  // ── Свежий renderer ──────────────────────────────────────────────────────
+  // Панель «ИИваныча» считает лимит вопросов по СНИМКУ времени на момент
+  // монтирования (`now` в useMemo) ⇒ панель, висевшая с прошлого прогона,
+  // показывает «Лимит вопросов на этот час исчерпан» даже когда окно давно
+  // опустело. Перезагрузка монтирует панель заново — иначе смоук не может
+  // задать вопрос (лимит в окне стоит).
+  await call('Page.reload', { ignoreCache: false });
+  for (let i = 0; i < 40; i += 1) {
+    const ready = await evaluate(`typeof window.matrica !== 'undefined' && Boolean(window.matrica.auth)`);
+    if (ready) break;
+    await sleep(500);
+  }
+  await sleep(2500);
   const evalIn = async (body) => evaluate(call, `(async () => { ${HELPERS} ${body} })()`);
 
   // ── Вход ──────────────────────────────────────────────────────────────────
