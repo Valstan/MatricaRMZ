@@ -7,7 +7,7 @@ import {
   sanitizeUiControlSettings,
   sanitizeWarehouseBomRelationSchema,
 } from '@matricarmz/shared';
-import type { SupportContact } from '@matricarmz/shared';
+import type { ClientLocalCleanupReport, SupportContact } from '@matricarmz/shared';
 
 import { db, pool } from '../database/db.js';
 import { clientSettings, statisticsActiveTime } from '../database/schema.js';
@@ -31,7 +31,14 @@ type ClientSettingsPatch = Partial<
   >
 >;
 type ClientSyncRequest = { id: string; type: string; at: number; payload?: string | null };
-type ClientSyncAck = { requestId: string; status: 'ok' | 'error'; error?: string | null; at?: number };
+type ClientSyncAck = {
+  requestId: string;
+  status: 'ok' | 'error';
+  error?: string | null;
+  at?: number;
+  /** Отчёт машины об уборке её локальных материалов (команда `remove_client`). */
+  report?: ClientLocalCleanupReport | null;
+};
 
 let clientSettingsSchemaReadyPromise: Promise<void> | null = null;
 let clientSettingsSchemaReadyLogged = false;
@@ -332,6 +339,9 @@ export async function acknowledgeClientSyncRequest(clientId: string, ack: Client
     ackAt: Number(ack.at ?? ts),
     ackStatus: ack.status,
     ...(ack.error ? { ackError: String(ack.error) } : {}),
+    // Отчёт машины об уборке материалов — он и есть доказательство, что клиент
+    // снят «по-настоящему», а не по умолчанию.
+    ...(ack.report ? { report: ack.report } : {}),
     requestId: row.syncRequestId,
   };
   await db

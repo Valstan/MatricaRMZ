@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 
+import type { ClientLocalCleanupReport } from '@matricarmz/shared';
+
 import {
   acknowledgeClientSyncRequest,
   getGlobalUiDefaults,
@@ -10,6 +12,48 @@ import {
 } from '../services/clientSettingsService.js';
 import { ingestServerCriticalEvent } from '../services/criticalEventsService.js';
 import { verifyAccessToken } from '../auth/jwt.js';
+
+/** Пункт отчёта машины об уборке её локальных материалов. */
+const cleanupItemSchema = z.object({
+  name: z.string().max(300),
+  path: z.string().max(1000).optional(),
+  scope: z.string().max(40).optional(),
+  reason: z.string().max(1000).optional(),
+  reasonCode: z.string().max(40).optional(),
+});
+
+/** Отчёт машины об уборке её локальных материалов (команда `remove_client`). */
+const cleanupReportSchema = z.object({
+  at: z.number().int().optional(),
+  summary: z.string().max(2000).optional(),
+  removed: z.array(cleanupItemSchema).max(1000).optional(),
+  kept: z.array(cleanupItemSchema).max(1000).optional(),
+  failed: z.array(cleanupItemSchema).max(1000).optional(),
+  pending: z.array(z.string().max(300)).max(1000).optional(),
+});
+
+/**
+ * Отчёт машины об уборке материалов: пустые поля убираем, а не тащим `undefined`
+ * (правило проекта: `exactOptionalPropertyTypes` — optional-поле не получает undefined).
+ */
+function toCleanupReport(raw: z.infer<typeof cleanupReportSchema> | null | undefined): ClientLocalCleanupReport | null {
+  if (!raw) return null;
+  const item = (i: { name: string; path?: string | undefined; scope?: string | undefined; reason?: string | undefined; reasonCode?: string | undefined }) => ({
+    name: i.name,
+    ...(i.path ? { path: i.path } : {}),
+    ...(i.scope ? { scope: i.scope } : {}),
+    ...(i.reason ? { reason: i.reason } : {}),
+    ...(i.reasonCode ? { reasonCode: i.reasonCode } : {}),
+  });
+  return {
+    ...(raw.at != null ? { at: raw.at } : {}),
+    ...(raw.summary ? { summary: raw.summary } : {}),
+    ...(raw.removed ? { removed: raw.removed.map(item) } : {}),
+    ...(raw.kept ? { kept: raw.kept.map(item) } : {}),
+    ...(raw.failed ? { failed: raw.failed.map(item) } : {}),
+    ...(raw.pending ? { pending: raw.pending } : {}),
+  };
+}
 
 export const clientSettingsRouter = Router();
 
@@ -130,15 +174,19 @@ clientSettingsRouter.post('/settings/sync-request/ack', async (req, res) => {
     status: z.enum(['ok', 'error']),
     error: z.string().max(2000).optional().nullable(),
     at: z.number().int().optional(),
+    // Отчёт машины об уборке её локальных материалов (команда `remove_client`).
+    report: cleanupReportSchema.optional().nullable(),
   });
   const parsed = schema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
   try {
+    const report = toCleanupReport(parsed.data.report);
     const row = await acknowledgeClientSyncRequest(parsed.data.clientId, {
       requestId: parsed.data.requestId,
       status: parsed.data.status,
       error: parsed.data.error ?? null,
       ...(parsed.data.at != null ? { at: parsed.data.at } : {}),
+      ...(report ? { report } : {}),
     });
     return res.json({
       ok: true,

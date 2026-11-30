@@ -19,3 +19,14 @@ export function updateClient(
     body: JSON.stringify(args),
   });
 }
+
+/**
+ * Снять клиента (промт КАРМАНА #287): убрать его след на сервере — запись, курсор
+ * синхронизации, статистику работы, диагностику и журнал идемпотентности.
+ *
+ * Отчёт честный: что снято, что осталось и что сервер убрать не мог (например,
+ * локальные материалы машины, если машина не подтвердила уборку).
+ */
+export function removeClient(clientId: string) {
+  return apiJson(`/admin/clients/${encodeURIComponent(clientId)}`, { method: 'DELETE' });
+}

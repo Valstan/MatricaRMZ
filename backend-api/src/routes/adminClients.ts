@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { clientHasWatchdog } from '@matricarmz/shared';
 
-import { requireAuth, requirePermissionForPaths } from '../auth/middleware.js';
+import { requireAuth, requirePermissionForPaths, type AuthenticatedRequest } from '../auth/middleware.js';
 import { PermissionCode } from '../auth/permissions.js';
 import {
   getOrCreateClientSettings,
@@ -11,6 +11,7 @@ import {
   setClientSyncRequest,
   updateClientSettings,
 } from '../services/clientSettingsService.js';
+import { removeClient } from '../services/clientRemovalService.js';
 import { randomUUID } from 'node:crypto';
 import { emitAllMasterdataSyncSnapshot } from '../services/masterdataSyncService.js';
 import { resolveLoginsToFullNames } from '../services/employeeAuthService.js';
@@ -113,6 +114,7 @@ adminClientsRouter.post('/clients/:clientId/sync-request', async (req, res) => {
       'reset_sync_state_and_pull',
       'deep_repair',
       'reinstall',
+      'remove_client',
     ]),
     payload: z.record(z.unknown()).optional(),
   });
@@ -151,6 +153,36 @@ adminClientsRouter.post('/clients/:clientId/sync-request', async (req, res) => {
         syncRequestPayload: row.syncRequestPayload ?? null,
       },
     });
+  } catch (e) {
+    return res.status(500).json({ ok: false, error: String(e) });
+  }
+});
+
+/**
+ * Снять клиента (промт КАРМАНА #287): убрать его след на сервере.
+ *
+ * Следа клиента — это его запись, курсор синхронизации, статистика его работы,
+ * его диагностика и журнал идемпотентности команд. Всё это после снятия машины
+ * не нужно, но годами копилось.
+ *
+ * Файлы карточек (фото двигателей, документы) НЕ трогаются: они принадлежат
+ * учёту завода, а не машине. Локальные материалы машины сервер не видит — их
+ * снимает сама машина (команда `remove_client`) или снятие установки.
+ *
+ * Отчёт честный: что снято, что осталось, что сервер убрать не мог.
+ */
+adminClientsRouter.delete('/clients/:clientId', async (req, res) => {
+  const clientId = String(req.params.clientId || '').trim();
+  if (!clientId) return res.status(400).json({ ok: false, error: 'clientId обязателен' });
+
+  try {
+    const user = (req as unknown as AuthenticatedRequest).user;
+    const result = await removeClient(
+      { id: user.id, username: user.username, role: user.role },
+      clientId,
+    );
+    if (!result.ok) return res.status(404).json({ ok: false, error: result.error });
+    return res.json({ ok: true, report: result.report });
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e) });
   }

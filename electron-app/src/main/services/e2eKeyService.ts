@@ -1,6 +1,6 @@
 import { app, safeStorage } from 'electron';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
 const KEY_FILE = 'ledger-client-key.json';
@@ -25,6 +25,33 @@ export class KeyRingUnreadableError extends Error {}
 
 function keyPath() {
   return join(app.getPath('userData'), KEY_FILE);
+}
+
+/**
+ * Ключ, вынесенный в папку следа клиента.
+ *
+ * Снятие установки сносит папку данных клиента (там лежала реплика, фотографии и
+ * журналы — промт КАРМАНА #287), а ledger-ключ переживает её: без него строки
+ * журнала осиротели бы. Деинсталлятор выносит ключ сюда (`installer.nsh`), клиент
+ * при следующем старте возвращает его на место.
+ */
+function traceKeyPath() {
+  return join(app.getPath('appData'), 'MatricaRMZ', KEY_FILE);
+}
+
+/** Вернуть ключ журнала из папки следа клиента. Молчаливый отказ — не потеря ключа. */
+function restoreKeyFromTrace(): boolean {
+  const from = traceKeyPath();
+  const to = keyPath();
+  try {
+    if (!existsSync(from)) return false;
+    if (existsSync(to)) return false;
+    mkdirSync(dirname(to), { recursive: true });
+    copyFileSync(from, to);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function safeJsonParse(raw: string): unknown {
@@ -81,6 +108,7 @@ function writeStored(ring: E2eKeyRing) {
 // Returns the keyring (with a `migrated` flag for plaintext/legacy files that should be
 // re-encrypted), null when no file exists yet, or throws KeyRingUnreadableError.
 function readStored(): { ring: E2eKeyRing; migrated: boolean } | null {
+  if (!existsSync(keyPath())) restoreKeyFromTrace();
   if (!existsSync(keyPath())) return null;
   const raw = readFileSync(keyPath(), 'utf8');
   const obj = safeJsonParse(raw);

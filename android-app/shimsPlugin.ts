@@ -68,6 +68,11 @@ export function androidShims(opts: { target: 'browser' | 'vitest' }): ShimPlugin
         // fallback'ом getSession в другом (boot.test.ts «без логина» видел
         // чужую сессию) — тот самый «таймингозависимый» флейк.
         if (source.endsWith('/sessionSidecarStore.js')) return resolve(shimsDir, 'sessionSidecarStore.ts');
+        // Уборка материалов клиента (промт КАРМАНА #287): сервис работает с ПАПКОЙ
+        // данных программы на диске, а у планшета её нет — данные в приватном
+        // хранилище приложения, и снимаются они вместе с установкой. Шим отвечает
+        // честно («снимать нечего, потому что…»), а не молчащим «ок».
+        if (source.endsWith('/clientRemovalService.js')) return resolve(shimsDir, 'clientRemoval.ts');
         if (browser) {
           if (source.endsWith('/utils/logger.js')) return resolve(shimsDir, 'logger.ts');
           if (source.endsWith('/database/db.js')) return resolve(shimsDir, 'dbHandle.ts');

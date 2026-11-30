@@ -36,6 +36,7 @@ import {
 } from '../database/schema.js';
 import { writeSyncChanges, type SyncWriteInput } from './sync/syncWriteService.js';
 import { toContractInput, toCounterpartyInput, toEngineCardInput } from './sync/dictionarySyncPublisherService.js';
+import { purgeFileCopies } from './filePurgeService.js';
 
 type Actor = { id: string; username: string; role?: string };
 
@@ -58,13 +59,22 @@ export type DeletedObjectRow = {
   deletedBy: string;
 };
 
-/** Типы EAV-сущностей, которые попадают в список (код типа → вид объекта). */
+/** Виды EAV-сущностей, которые попадают в список (код типа → вид объекта). */
 const EAV_KIND_BY_TYPE_CODE: Record<string, string> = {
   supply_request: 'supply_request',
   work_order: 'work_order',
   masterdata: 'masterdata',
   employee: 'employee',
 };
+
+/**
+ * Потолок файлов, чьи копии снимаются за один проход уборки (промт КАРМАНА #287).
+ *
+ * Снятие копий ходит в Яндекс.Диск по сети, а уборка стоит на пути открытия списка
+ * «Удалённое» — сотня файлов за проход держала бы страницу открытой минутами.
+ * Остальные ждут следующего прохода.
+ */
+const FILE_PURGE_BATCH = 25;
 
 /** Виды объектов, которые лежат в EAV (`entities`), а не в строгих таблицах. */
 const EAV_KINDS = new Set(Object.values(EAV_KIND_BY_TYPE_CODE));
@@ -420,8 +430,31 @@ export async function purgeDeletedObject(
   }
 
   if (kind === 'file') {
+    // Байты снимаются ВМЕСТЕ со строкой (промт КАРМАНА #287): раньше оставалась
+    // только строка БД, а объект на Яндекс.Диске и превью на боксе жили вечно.
+    // Места записи читаем ДО удаления строки — после её сноса путей уже не узнать.
+    const fileRows = await db
+      .select({
+        id: fileAssets.id,
+        storageKind: fileAssets.storageKind,
+        localRelPath: fileAssets.localRelPath,
+        yandexDiskPath: fileAssets.yandexDiskPath,
+        previewLocalRelPath: fileAssets.previewLocalRelPath,
+      })
+      .from(fileAssets)
+      .where(eq(fileAssets.id, id as any))
+      .limit(1);
+    const file = fileRows[0];
+    if (!file) return { ok: false, error: 'Запись не найдена' };
     const res = await db.delete(fileAssets).where(eq(fileAssets.id, id as any));
     if (!res.rowCount) return { ok: false, error: 'Запись не найдена' };
+    await purgeFileCopies({
+      id: String(file.id),
+      storageKind: file.storageKind ?? null,
+      localRelPath: file.localRelPath ?? null,
+      yandexDiskPath: file.yandexDiskPath ?? null,
+      previewLocalRelPath: file.previewLocalRelPath ?? null,
+    });
     return { ok: true };
   }
 
@@ -556,12 +589,37 @@ export async function purgeExpiredDeletedObjects(days: number = DELETED_RETENTIO
   }
 
   // Файлы — вид из реестра истории удалений, значит правило «три дня» относится и к ним:
-  // старше срока строка уходит совсем (как и при ручном «удалить окончательно»).
+  // старше срока строка уходит совсем (как и при ручном «удалить окончательно») — и
+  // вместе со строкой уходят её копии: иначе на диске остаётся мусор, которого не
+  // видно ни в одном списке (промт КАРМАНА #287).
+  //
+  // ПОТОЛОК НА ПРОХОД. Снятие копий ходит в Яндекс.Диск (сеть) — а эта уборка стоит
+  // на пути открытия списка «Удалённое». Массовое удаление (например, чистка
+  // чатов) оставляет после себя сотни файлов: сносить их всех подряд значит
+  // держать страницу открытой минутами. Поэтому за проход снимаем копии у limited
+  // файлов, остальные ждут следующего прохода, а строка файла, чьи копии снять не
+  // удалось, ОСТАЁТСЯ: иначе байты осиротеют по-настоящему (запись ушла — а
+  // мусор остался).
   const staleFiles = await db
-    .select({ id: fileAssets.id })
+    .select({
+      id: fileAssets.id,
+      storageKind: fileAssets.storageKind,
+      localRelPath: fileAssets.localRelPath,
+      yandexDiskPath: fileAssets.yandexDiskPath,
+      previewLocalRelPath: fileAssets.previewLocalRelPath,
+    })
     .from(fileAssets)
-    .where(and(isNotNull(fileAssets.deletedAt), lt(fileAssets.deletedAt, since)));
+    .where(and(isNotNull(fileAssets.deletedAt), lt(fileAssets.deletedAt, since)))
+    .limit(FILE_PURGE_BATCH);
   for (const row of staleFiles) {
+    const outcome = await purgeFileCopies({
+      id: String(row.id),
+      storageKind: row.storageKind ?? null,
+      localRelPath: row.localRelPath ?? null,
+      yandexDiskPath: row.yandexDiskPath ?? null,
+      previewLocalRelPath: row.previewLocalRelPath ?? null,
+    });
+    if (outcome.failed.length > 0) continue;
     await db.delete(fileAssets).where(eq(fileAssets.id, row.id as any));
     purged += 1;
   }
