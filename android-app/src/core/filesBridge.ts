@@ -133,9 +133,9 @@ export function registerAndroidFilesIpc(ctx: IpcContext): void {
     const gate = await requirePermOrResult(ctx, 'files.delete');
     if (!gate.ok) return gate;
       const id = requireFileId(args);
-      if (!id.ok) return id;
-      const r = await httpAuthed(ctx.sysDb, apiBase(), `/files/${encodeURIComponent(id.fileId)}`, { method: 'DELETE' });
-      if (!r.ok) return { ok: false, error: `delete ${httpFailureLine(r)}` };
+    if (!id.ok) return id;
+    const r = await httpAuthed(ctx.sysDb, apiBase(), `/files/${encodeURIComponent(id.fileId)}`, { method: 'DELETE' });
+    if (!r.ok) return { ok: false, error: `delete ${httpFailureLine(r)}` };
     return { ok: true };
   });
 

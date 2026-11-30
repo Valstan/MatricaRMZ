@@ -61,7 +61,38 @@
 - `android-app/src/core/ipcWiring.ts:75` — `wireIpcForAndroid`, 178 строк: сборка контекста + чтение сессии + регистрация ~50 доменов + перекрытие неработающих каналов. Оценка: medium. Разбиение на `buildIpcContext` / `registerTabletDomains` / `registerImpossibleChannels` безопасно (страхуют `domainParity.guard.test.ts` и `preloadChannels.guard.test.ts`), но это отдельная правка на 2-3 файла — не влезла в объём этой итерации.
 - `android-app/src/core/filesBridge.ts:47` — `registerAndroidFilesIpc`, 5 каналов в одной функции. Оценка: low. В этой правке снял дубли (обёртка + магические строки), но не разбивал на пять регистраторов — выигрыш косметический, а риск (мост вложений) не нулевой.
 
-## 5. Что уже сделано (справочно)
+## 5. Не сделано: идиома «байты → hex» ещё живёт в общем слое (`shared/src/`)
+
+**Находка.** Проверка собранного бандла (`android-app/dist/assets`) показала: полная цепочка
+`toString(16).padStart(2, …)` встречается в нём **4 раза**, из них:
+
+| Копия в бандле | Источник | Чья территория |
+|---|---|---|
+| `bootCapacitor-*.js` — `bytesToHex` | `android-app/src/core/hex.ts` (новая правка) | моя полоса |
+| `bootCapacitor-*.js` — UUIDv5 | `shared/src/domain/engineInventoryLineId.ts:114` | **общий слой — не трогаю** |
+| `bootCapacitor-*.js` — ключ кэша | сторонняя библиотека (react-query) | не наш код |
+| `TimesheetGridPage-*.js` — цвет `#rrggbb` | `shared/src/domain/timesheet.ts:243` | **общий слой — не трогаю** |
+
+Вторая строка — **та же идиома «байты → hex»**, что теперь живёт в `core/hex.ts`: она попадает
+в бандл планшета через `electron-app/src/main/services/engineInventoryLinesReplica.ts` (десктопный
+main-модуль, который планшет исполняет у себя в webview через шимы). Плюс сам `shared/src/` —
+слой, общий для всех полос; правка в нём конфликтует с чужой работой.
+
+**Почему не правил.** Границы полосы: `shared/src/` — не моя территория. Свести идиому к одному
+дому можно только сообща: либо `shared/src/` отдаёт общий `bytesToHex` (и его берёт и слой
+планшета, и `engineInventoryLineId`), либо слой планшета импортирует из `shared`. Оба варианта
+пересекают границу полос.
+
+**Что предлагаю.** Одной нитькой на владельца: вынести «байты → hex» в `shared/src/` как
+публичный хелпер и перевести на него и `engineInventoryLineId.ts:114`, и `android-app/src/core/hex.ts`.
+Оценка: low по коду, medium по согласованию (общий слой трогают несколько полос).
+
+**Смежное (важно для читателя сторожа).** Сторож `android-app/src/core/singleSource.guard.test.ts`
+сканирует **только `android-app/src`** — и это осознанно: он сторожит правила *слоя планшета*,
+а не монорепо. Копии в `shared/src/` он по построению не видит и не должен (иначе правка
+общего слоя роняла бы гейт чужой полосы).
+
+## 6. Что уже сделано (справочно)
 
 Правка этой ночи: `android-app/src/core/hex.ts` (новый общий дом для «байты → hex» и sha256), предикат «устройство в сети» → `shims/platform.ts`, `filesBridge.ts` без бессмысленной обёртки `formatHttpError` и без магических строк в четырёх хендлерах. Сторож `android-app/src/core/singleSource.guard.test.ts` не даёт копиям правил вернуться. Подробности — в теле PR.
 
