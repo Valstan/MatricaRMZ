@@ -4,11 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Кнопка «Валентинки» в окне обслуживания клиента (промт КАРМАНА #268).
+ * Поставка «Валентинок» в клиенте (промт КАРМАНА #285).
  *
- * Сторож держит связку целиком: кнопка в окне → IPC → сервис → честное состояние оператору.
- * Проверки по строкам файлов — потому что поломки тут не в алгоритме, а в «проводка есть,
- * а кнопки нет» (или наоборот): такое молча разъезжается, пока не придёт оператор с парка.
+ * Сторож держит связку целиком: сборка → ресурсы → сервис → пункт в настройках → чистка при
+ * удалении. Проверки по строкам файлов — потому что поломки тут не в алгоритме, а в «проводка
+ * есть, а кнопки нет» (или наоборот): такое молча разъезжается, пока не придёт оператор с парка.
+ *
+ * Главное, что сторож запрещает: возврат пути «скачать с GitHub на машине парка». Способ
+ * доставки на клиент один — запароленный архив в ресурсах (как `kaspersky-matrica.zip`).
  */
 function src(rel: string): string {
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
@@ -16,9 +19,18 @@ function src(rel: string): string {
 
 const SERVICE = src('./valentinkiService.ts');
 const DIALOG = src('../../renderer/src/ui/components/ClientOpsDialog.tsx');
+const SETTINGS = src('../../renderer/src/ui/pages/SettingsPage.tsx');
 const IPC = src('../ipc/register/clientOps.ts');
 const PRELOAD = src('../../preload/index.ts');
 const TYPES = src('../../../../shared/src/ipc/types.ts');
+const MAIN = src('../index.ts');
+const BUILDER = src('../../../scripts/build-valentinki-zip.mjs');
+const BEFORE_PACK = src('../../../build/before-pack.cjs');
+const INSTALLER = src('../../../installer/installer.nsh');
+const PKG = JSON.parse(src('../../../package.json')) as {
+  scripts: Record<string, string>;
+  build: { win: { extraResources: Array<{ from: string; to: string }> } };
+};
 
 /** Тело функции — между её объявлением и следующей экспортируемой функцией. */
 function functionBody(text: string, name: string): string {
@@ -29,18 +41,87 @@ function functionBody(text: string, name: string): string {
   return next < 0 ? rest : rest.slice(0, next);
 }
 
-describe('кнопка «Валентинки» живёт в окне обслуживания', () => {
-  it('пункт есть в окне и жмёт запускающий сценарий', () => {
-    expect(DIALOG).toContain('💌 Валентинки');
-    expect(DIALOG).toContain('window.matrica.clientOps.valentinki.launch()');
-    expect(DIALOG).toContain('window.matrica.clientOps.valentinki.status()');
+describe('поставка «Валентинок» едет вместе с клиентом', () => {
+  it('установщик НЕ качается с GitHub на машине парка', () => {
+    // Способ доставки один на весь клиент: запароленный архив в ресурсах. Возврат скачивания
+    // означает возврат блокировок Касперского на каждой машине парка.
+    expect(SERVICE).not.toContain('github.com/Valstan/kompik-releases');
+    expect(SERVICE).not.toContain('downloadToFileWithProgress');
+    expect(SERVICE).not.toContain('netFetch');
+  });
+
+  it('архив поставки едет в ресурсах клиента', () => {
+    const resources = PKG.build.win.extraResources.map((r) => r.to);
+    expect(resources).toContain('valentinki.zip');
+    expect(resources).toContain('valentinki-supply.json');
+    expect(SERVICE).toContain("VALENTINKI_SUPPLY_ARCHIVE = 'valentinki.zip'");
+    expect(SERVICE).toContain("VALENTINKI_SUPPLY_PASSWORD = '111'");
+  });
+
+  it('сборщик поставки проверяет установщик по манифесту и кладёт его под пароль', () => {
+    expect(BEFORE_PACK).toContain('build-valentinki-zip.mjs');
+    expect(BUILDER).toContain('kompik-releases');
+    expect(BUILDER).toContain('sha256');
+    expect(BUILDER).toContain('-mem=ZipCrypto');
+    expect(BUILDER).toContain('Valentinki-Setup.exe');
+    // Манифест нужен клиенту: по нему он знает версию поставки и сверяет установщик.
+    expect(BUILDER).toContain('valentinki-supply.json');
+  });
+
+  it('установка тихая ключом --install, в папку профиля пользователя', () => {
+    expect(SERVICE).toContain("VALENTINKI_INSTALL_KEY = '--install'");
+    expect(SERVICE).toContain('[VALENTINKI_INSTALL_KEY, installDir]');
+    expect(SERVICE).toContain("join(valentinkiLocalAppData(), 'Programs', VALENTINKI_FOLDER_NAME)");
+  });
+
+  it('установщик распаковывается в папку данных клиента, а не в папку установки', () => {
+    // Папку установки целиком переписывает автообновление; папка данных клиента переживает
+    // обновление и стоит в списке исключений Касперского.
+    expect(SERVICE).toContain('workDir: join(userDataDir, VALENTINKI_FOLDER_NAME)');
+    expect(SERVICE).not.toContain('process.execPath');
+  });
+
+  it('клиент не заводит второго места настроек украшений', () => {
+    // Настройки живут в `%LOCALAPPDATA%\Валентинки\settings.ini` и читают их утилиты.
+    // Своя копия в клиенте разошлась бы с тем, что читает сама программа.
+    expect(SERVICE).not.toMatch(/['"`]settings\.ini/);
+    expect(SETTINGS).not.toMatch(/['"`]settings\.ini/);
+  });
+
+  it('менеджер запускается так, чтобы его окно БЫЛО видно (грабля M214)', () => {
+    const start = functionBody(SERVICE, 'startValentinki');
+    expect(start, 'startValentinki не найдена').not.toBe('');
+    expect(start, 'windowsHide убивает окно менеджера — грабля M214').not.toMatch(/windowsHide/);
+    expect(start, 'detached убивает окно менеджера — грабля M214').not.toMatch(/detached/);
+    expect(functionBody(SERVICE, 'runSilentInstall')).toMatch(/windowsHide/);
+  });
+});
+
+describe('пункт «Валентинки» в настройках клиента', () => {
+  it('пункт есть рядом с «Интерфейсом» и открывает окно настроек виджетов', () => {
+    expect(SETTINGS).toContain('Валентинки');
+    expect(SETTINGS).toContain('window.matrica.clientOps.valentinki.launch()');
+    // Рядом с «Интерфейсом»: блок «Валентинки» идёт сразу за блоком «Интерфейс».
+    const interfaceIdx = SETTINGS.indexOf('>Интерфейс<');
+    const valentinkiIdx = SETTINGS.indexOf('>Валентинки<');
+    const passwordIdx = SETTINGS.indexOf('>Смена пароля<');
+    expect(interfaceIdx).toBeGreaterThan(-1);
+    expect(valentinkiIdx).toBeGreaterThan(interfaceIdx);
+    expect(valentinkiIdx).toBeLessThan(passwordIdx);
+  });
+
+  it('настройки программы не дублируются: клиент открывает окно самой программы', () => {
+    expect(SETTINGS).toContain('Открыть настройки «Валентинок»');
+    expect(SETTINGS).toContain('Переключение действует сразу');
   });
 
   it('состояние и причина ошибки видны в том же окне, где нажали', () => {
-    // Не плашкой поверх, а в окне: оператор должен видеть «проверяю… / ставлю…» и причину отказа.
+    expect(DIALOG).toContain('💌 Валентинки');
+    expect(DIALOG).toContain('window.matrica.clientOps.valentinki.launch()');
     expect(DIALOG).toContain('valentinkiStatus');
     expect(DIALOG).toContain('valentinkiError');
     expect(DIALOG).toMatch(/clientOps\.valentinki\.onProgress/);
+    expect(SETTINGS).toContain('clientOps.valentinki.onProgress');
   });
 
   it('проводка IPC на месте с обеих сторон', () => {
@@ -52,6 +133,7 @@ describe('кнопка «Валентинки» живёт в окне обсл�
     expect(PRELOAD).toContain('clientOps:valentinki:progress');
     expect(TYPES).toContain('ValentinkiLaunchResult');
     expect(TYPES).toContain('ValentinkiProgress');
+    expect(TYPES).toContain('ValentinkiEnsureResult');
   });
 
   it('пункт доступен любому вошедшему — гейта по правам нет намеренно', () => {
@@ -62,48 +144,24 @@ describe('кнопка «Валентинки» живёт в окне обсл�
   });
 });
 
-describe('«Валентинки»: сценарий по заказу владельца', () => {
-  it('установщик — с релизов «Компик», установка тихая ключом --install', () => {
-    expect(SERVICE).toContain(
-      'https://github.com/Valstan/kompik-releases/releases/latest/download/Valentinki-Setup.exe',
-    );
-    expect(SERVICE).toContain("VALENTINKI_INSTALL_KEY = '--install'");
-    expect(SERVICE).toContain('[VALENTINKI_INSTALL_KEY, installDir]');
+describe('«Валентинки» ставятся вместе с клиентом, а не «когда-нибудь потом»', () => {
+  it('клиент ставит оформление при первом запуске', () => {
+    expect(MAIN).toContain('ensureValentinkiOnBoot');
+    expect(MAIN).toContain('ensureValentinkiInstalled');
+    expect(MAIN).toMatch(/void ensureValentinkiOnBoot\(\)/);
   });
 
-  it('проверка и установка смотрят в одну папку', () => {
-    // Иначе программа встанет в одно место, а проверка будет искать в другом.
-    expect(SERVICE).toContain("join(valentinkiLocalAppData(), 'Programs', VALENTINKI_FOLDER_NAME)");
-    expect(SERVICE).toContain('env.install(installerPath, state.installDir)');
+  it('об отказе клиент говорит прямо, а не молчит', () => {
+    expect(MAIN).toContain('dialog.showMessageBox');
+    expect(MAIN).toContain('Праздничное оформление не поставилось');
   });
 
-  it('уже запущенная программа второй раз не запускается', () => {
-    expect(SERVICE).toContain("if (state.running)");
-    expect(SERVICE).toContain("outcome: 'already-running'");
-  });
-
-  it('менеджер запускается так, чтобы его окно БЫЛО видно (грабля M214)', () => {
-    // `windowsHide`/`detached` убивают графическое окно — для менеджера это не годится.
-    // Тихая УСТАНОВКА окна не показывает, поэтому там флаг нужен и остаётся.
-    const start = functionBody(SERVICE, 'startValentinki');
-    expect(start, 'startValentinki не найдена').not.toBe('');
-    expect(start, 'windowsHide убивает окно менеджера — грабля M214').not.toMatch(/windowsHide/);
-    expect(start, 'detached убивает окно менеджера — грабля M214').not.toMatch(/detached/);
-    expect(functionBody(SERVICE, 'runSilentInstall')).toMatch(/windowsHide/);
-  });
-
-  it('в папку установки клиента ничего не пишется — установщик живёт во временной папке', () => {
-    // Папку установки клиента целиком переписывает автообновление: лежащий там установщик
-    // пережил бы обновление и сломал бы его.
-    expect(SERVICE).not.toMatch(/process\.resourcesPath/);
-    expect(SERVICE).not.toMatch(/app\.getPath\('userData'\)/);
-    expect(SERVICE).not.toMatch(/process\.execPath/);
-    expect(SERVICE).toContain("join(tmpdir(), 'MatricaRMZ-Valentinki')");
-  });
-
-  it('ошибка видна оператору словами, а не кодом', () => {
-    expect(SERVICE).toContain('нет связи с интернетом');
-    expect(SERVICE).toContain('установщик закончил с кодом');
-    expect(SERVICE).toContain('программа не запустилась');
+  it('при удалении клиента оформление и ярлыки убираются — мусор на парке не копится', () => {
+    expect(INSTALLER).toContain('RemoveValentinki');
+    expect(INSTALLER).toContain('RMDir /r "$LOCALAPPDATA\\Programs\\Валентинки"');
+    expect(INSTALLER).toContain('Delete "$SMSTARTUP\\Валентинки.lnk"');
+    // При обновлении uninstaller тоже выполняется — чистить оформление там нельзя.
+    const macro = INSTALLER.slice(INSTALLER.indexOf('!macro RemoveValentinki'));
+    expect(macro.slice(0, macro.indexOf('!macroend'))).toContain('${ifNot} ${isUpdated}');
   });
 });

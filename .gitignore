@@ -117,6 +117,10 @@ ledger/state.json
 electron-app/build/watchdog/
 # Kaspersky helper archive is a build artifact (beforePack output), bundled as extraResources — not committed.
 electron-app/build/kaspersky/
+# Поставка «Валентинок» (запароленный архив с установщиком + манифест) — артефакт сборки
+# (beforePack output), в extraResources. Установщик — неподписанный бинарник соседнего агента,
+# в публичный репозиторий ему не место.
+electron-app/build/valentinki/
 # Trust assets (root CA + install/probe scripts) are staged by beforePack — not committed.
 electron-app/build/trust/
 # Рантайм локального звена MiniMax + конфиг клиентской комнаты «Кармана» (в нём токен) —

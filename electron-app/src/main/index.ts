@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage } f
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { rename, rm } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import type { ChatDeepLinkPayload } from '@matricarmz/shared';
 import { formatAppVersionLabel } from '@matricarmz/shared';
 import { dispatcherCheckin } from './services/dispatcherClient.js';
@@ -33,6 +33,7 @@ import { setLanShareEnabled } from './services/lanUpdateService.js';
 import { readSidecarClientId, writeSidecarClientId } from './services/clientIdStore.js';
 import { isSameMigrationFailure } from './services/dbSelfHealLoopDetector.js';
 import { startClockChecks } from './services/clockSkewService.js';
+import { ensureValentinkiInstalled, valentinkiSupply } from './services/valentinkiService.js';
 import { tryEmergencyUpdate } from './services/emergencyUpdate.js';
 import {
   finishStartupStatus,
@@ -440,6 +441,50 @@ function restoreShortcutsHeadless(): boolean {
   // Аварийная кнопка «Восстановить Матрицу РМЗ» снята (C9): ярлык больше не
   // создаётся установщиком и чисткой при обновлении, клиент его не возвращает.
   return ok;
+}
+
+/**
+ * «Валентинки» в поставке клиента (промт КАРМАНА #285): праздничное оформление едет внутри
+ * клиента и ставится при первом запуске — тихо, без вопросов оператору и без интернета.
+ *
+ * Неудача показывается ОДИН раз: модальный диалог на каждом входе в систему превращается в
+ * помеху, а молчать нельзя — оператор должен знать, что оформления нет. Показ повторится, если
+ * причина изменилась.
+ */
+async function ensureValentinkiOnBoot(): Promise<void> {
+  const supply = valentinkiSupply(app.getPath('userData'));
+  try {
+    const res = await ensureValentinkiInstalled({ supply });
+    if (res.ok) {
+      logToFile(`valentinki: ${res.action}`);
+      return;
+    }
+    logToFile(`valentinki install failed: ${res.error}`);
+    const marker = join(supply.workDir, 'install-failure.txt');
+    let alreadyReported = false;
+    try {
+      alreadyReported = (await readFile(marker, 'utf8')).trim() === res.error;
+    } catch {
+      alreadyReported = false;
+    }
+    if (alreadyReported) return;
+    try {
+      await mkdir(supply.workDir, { recursive: true });
+      await writeFile(marker, res.error, 'utf8');
+    } catch {
+      // Пометка — вспомогательная: без неё сообщение просто покажется снова.
+    }
+    const options = {
+      type: 'warning' as const,
+      title: 'Праздничное оформление не поставилось',
+      message: 'Не удалось поставить «Валентинки» — праздничное оформление рабочего стола.',
+      detail: `${res.error}\n\nОформление можно поставить позже: Настройки → Валентинки.\n\nЛог: ${getLogPath()}`,
+    };
+    if (mainWindow && !mainWindow.isDestroyed()) await dialog.showMessageBox(mainWindow, options);
+    else await dialog.showMessageBox(options);
+  } catch (e) {
+    logToFile(`valentinki install error: ${String(e)}`);
+  }
 }
 
 function getUpdateHelperArgs(argv: string[]) {
@@ -863,6 +908,10 @@ app.whenReady().then(() => {
       ensureTray();
       scheduleShowMainWindow(updatesEnabled ? 800 : 0);
       logToFile(`startup: window created after ${Date.now() - STARTED_AT}ms`);
+
+      // Праздничное оформление ставится в фоне: запуск клиента не ждёт установщик, а на чистой
+      // машине оформление всё равно готово к первому входу оператора.
+      void ensureValentinkiOnBoot();
 
       if (!simUpdate && updatesEnabled) {
         void runAutoUpdateFlow({ reason: 'startup', parentWindow: null })

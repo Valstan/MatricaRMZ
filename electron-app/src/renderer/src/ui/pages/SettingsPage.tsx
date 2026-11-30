@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import type { ListBehaviorSettings, UiControlSettings, UiDisplayPrefs, UiPresetId } from '@matricarmz/shared';
+import type { ListBehaviorSettings, UiControlSettings, UiDisplayPrefs, UiPresetId, ValentinkiState } from '@matricarmz/shared';
 import { DEFAULT_LIST_BEHAVIOR_SETTINGS, UI_PRESET_IDS, UI_PRESET_LABELS, formatClientLabel } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
@@ -27,6 +27,19 @@ type CriticalEventItem = {
   fullName: string | null;
   clientId: string | null;
 };
+
+/**
+ * «Валентинки» — одна строка о состоянии праздничного оформления на машине оператора.
+ *
+ * Настройки украшений живут в самой программе «Валентинки» (файл в профиле пользователя),
+ * поэтому клиент своего второго места настроек не заводит: он открывает окно с галочками.
+ */
+function valentinkiStateText(state: ValentinkiState | null): string {
+  if (!state) return 'Состояние оформления неизвестно.';
+  if (!state.installed) return 'Оформление не установлено — поставится из поставки клиента, без интернета.';
+  if (state.running) return 'Оформление установлено и работает.';
+  return 'Оформление установлено, но программа не запущена.';
+}
 
 export function SettingsPage(props: {
   uiPrefs: { theme: 'auto' | 'light' | 'dark' | 'warm'; decor?: 'strict' | 'fancy'; palette?: string; chatSide: 'left' | 'right'; enterAsTab: boolean; displayPrefs: UiDisplayPrefs };
@@ -111,6 +124,12 @@ export function SettingsPage(props: {
   const [criticalDeletingId, setCriticalDeletingId] = useState<string>('');
   const [criticalClearingAll, setCriticalClearingAll] = useState<boolean>(false);
   const [criticalStatus, setCriticalStatus] = useState<string>('');
+  // «Валентинки» (промт КАРМАНА #285): оформление едет в поставке клиента, а настройки
+  // украшений — в самой программе. Здесь мы открываем её окно и показываем состояние.
+  const [valentinki, setValentinki] = useState<ValentinkiState | null>(null);
+  const [valentinkiBusy, setValentinkiBusy] = useState(false);
+  const [valentinkiStatus, setValentinkiStatus] = useState('');
+  const [valentinkiError, setValentinkiError] = useState('');
 
   function formatError(e: unknown): string {
     if (e == null) return 'unknown error';
@@ -451,6 +470,53 @@ export function SettingsPage(props: {
     setChatSide(props.uiPrefs.chatSide);
     setEnterAsTab(props.uiPrefs.enterAsTab === true);
   }, [props.uiPrefs]);
+
+  // Состояние «Валентинок» и ход установки: оператор видит «проверяю… / ставлю…», а не гадает,
+  // не нажата ли кнопка.
+  useEffect(() => {
+    const off = window.matrica.clientOps.valentinki.onProgress((progress) => {
+      setValentinkiStatus(progress.message);
+      if (progress.phase === 'error') setValentinkiError(progress.message);
+    });
+    void (async () => {
+      try {
+        setValentinki(await window.matrica.clientOps.valentinki.status());
+      } catch {
+        setValentinki(null);
+      }
+    })();
+    return off;
+  }, []);
+
+  /**
+   * Открыть окно настроек украшений. Если оформления на машине нет — клиент поставит его из
+   * поставки (без интернета) и откроет окно; если не вышло — скажет об этом прямо.
+   */
+  async function openValentinkiSettings() {
+    setValentinkiBusy(true);
+    setValentinkiError('');
+    setValentinkiStatus('Проверяю, установлено ли оформление…');
+    try {
+      const res = await window.matrica.clientOps.valentinki.launch();
+      if (!res.ok) {
+        setValentinkiError(res.error);
+        setValentinkiStatus('');
+        return;
+      }
+      setValentinki(res.state);
+      setValentinkiStatus(
+        res.outcome === 'installed-and-launched'
+          ? 'Оформление поставлено, окно открыто.'
+          : 'Окно «Валентинок» открыто.',
+      );
+    } catch (e) {
+      const text = `Не удалось открыть «Валентинки»: ${formatError(e)}`;
+      setValentinkiError(text);
+      setValentinkiStatus('');
+    } finally {
+      setValentinkiBusy(false);
+    }
+  }
 
   // Глобальные дефолты программы (где живут правила поведения списков) читает суперадмин.
   useEffect(() => {
@@ -931,6 +997,41 @@ export function SettingsPage(props: {
             <Button variant="ghost" onClick={() => void handleSaveUiPrefs()}>
               Сохранить настройки интерфейса
             </Button>
+          </div>
+        </div>
+
+        {/*
+          «Валентинки» — рядом с «Интерфейсом» (промт КАРМАНА #285). Оформление едет в
+          поставке клиента; настройки украшений живут в самой программе, поэтому здесь мы
+          открываем её окно с галочками, а не заводим второе место хранения настроек.
+        */}
+        <div style={{ ...sectionBaseStyle, background: 'rgba(236, 72, 153, 0.1)' }}>
+          <h3 style={{ marginTop: 0, marginBottom: 10 }}>Валентинки</h3>
+          <p style={{ color: 'var(--muted)', marginBottom: 12 }}>
+            Праздничное оформление рабочего стола: ёлка, рамки окон, неон, метель. Ставится
+            вместе с «Матрицей РМЗ» — отдельно ничего скачивать не нужно.
+          </p>
+          <div style={{ display: 'grid', gap: 8 }}>
+            <div style={{ color: 'var(--muted)', fontSize: 13 }}>{valentinkiStateText(valentinki)}</div>
+            {valentinki?.supplyVersion ? (
+              <div style={{ color: 'var(--muted)', fontSize: 12 }}>
+                Версия оформления: {valentinki.installedVersion || valentinki.supplyVersion}
+                {valentinki.installedVersion && valentinki.installedVersion !== valentinki.supplyVersion
+                  ? ` (в клиенте есть ${valentinki.supplyVersion} — обновится при следующем запуске)`
+                  : ''}
+                .
+              </div>
+            ) : null}
+            <div>
+              <Button variant="ghost" onClick={() => void openValentinkiSettings()} disabled={valentinkiBusy}>
+                Открыть настройки «Валентинок»
+              </Button>
+            </div>
+            <div style={{ color: 'var(--muted)', fontSize: 12 }}>
+              В окне «Валентинок» — галочки каждого украшения. Переключение действует сразу.
+            </div>
+            {valentinkiStatus ? <div style={{ fontSize: 13 }}>{valentinkiStatus}</div> : null}
+            {valentinkiError ? <div style={{ color: 'var(--danger)', fontSize: 13 }}>{valentinkiError}</div> : null}
           </div>
         </div>
 
