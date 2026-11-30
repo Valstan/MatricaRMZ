@@ -186,6 +186,9 @@ export async function removeClientMaterials(args: {
  */
 export async function finishPendingClientRemoval(args: {
   userDataDir: string;
+  /** Чем снимать (по умолчанию — rmSync). */
+  remove?: ClientMaterialRemover;
+  /** Журнал клиента. */
   log?: (msg: string) => void;
 }): Promise<{ removed: string[]; failed: string[] } | null> {
   const markerPath = join(args.userDataDir, CLIENT_REMOVAL_MARKER_FILE_NAME);
@@ -199,12 +202,13 @@ export async function finishPendingClientRemoval(args: {
     args.log?.(`client removal: метка уборки не читается (${String(e)}) — снимаю остаток по списку материалов`);
   }
 
+  const remove = args.remove ?? defaultRemover;
   const removed: string[] = [];
   const failed: string[] = [];
   for (const name of pending) {
     const path = join(args.userDataDir, name);
     try {
-      rmSync(path, { recursive: true, force: true });
+      remove(path);
       removed.push(name);
       args.log?.(`client removal (при старте): снято ${name}`);
     } catch (e) {
@@ -213,11 +217,25 @@ export async function finishPendingClientRemoval(args: {
     }
   }
 
-  try {
-    rmSync(markerPath, { force: true });
-  } catch {
-    // Метка останется — следующий старт повторит добег (остаток к тому моменту
-    // уже снят, повтор безопасен).
+  if (failed.length) {
+    // Метка остаётся (с остатком в списке): доберём при следующем старте. Убрать её
+    // сейчас = забыть про остаток навсегда.
+    try {
+      writeFileSync(
+        join(args.userDataDir, CLIENT_REMOVAL_MARKER_FILE_NAME),
+        JSON.stringify({ at: Date.now(), pending: failed }, null, 2),
+        'utf8',
+      );
+    } catch {
+      // Метку не записать — остаток подождёт до следующей уборки.
+    }
+  } else {
+    try {
+      rmSync(markerPath, { force: true });
+    } catch {
+      // Метка останется — следующий старт повторит добег (остаток к тому моменту
+      // уже снят, повтор безопасен).
+    }
   }
   return { removed, failed };
 }

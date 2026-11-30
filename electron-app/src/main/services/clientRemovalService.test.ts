@@ -142,4 +142,33 @@ describe('снятие клиента убирает его материалы',
     expect(finished?.failed).toHaveLength(0);
     expect(existsSync(path.join(m.userData, 'matricarmz.sqlite'))).toBe(false);
   });
+
+  it('остаток, который не снялся, не забывается: метка остаётся с ним', async () => {
+    const m = makeMachine();
+    await removeClientMaterials({ userDataDir: m.userData, traceDir: m.trace });
+
+    // Один файл «занят» — он остаётся в списке метки, чтобы добраться при следующем
+    // старте (иначе остаток был бы забыт навсегда).
+    const finished = await finishPendingClientRemoval({
+      userDataDir: m.userData,
+      remove: (target) => {
+        if (target.endsWith('matricarmz.sqlite')) throw new Error('файл занят');
+        rmSync(target, { recursive: true, force: true });
+      },
+    });
+    expect(finished?.failed).toEqual(['matricarmz.sqlite']);
+    expect(finished?.removed).toContain('db-key.json');
+    expect(existsSync(path.join(m.userData, 'matricarmz.sqlite'))).toBe(true);
+
+    const marker = JSON.parse(readFileSync(path.join(m.userData, CLIENT_REMOVAL_MARKER_FILE_NAME), 'utf8')) as {
+      pending: string[];
+    };
+    expect(marker.pending).toEqual(['matricarmz.sqlite']);
+
+    // Следующий заход — файл свободен: остаток снимается, метка уходит.
+    const second = await finishPendingClientRemoval({ userDataDir: m.userData });
+    expect(second?.removed).toEqual(['matricarmz.sqlite']);
+    expect(existsSync(path.join(m.userData, CLIENT_REMOVAL_MARKER_FILE_NAME))).toBe(false);
+    expect(existsSync(path.join(m.userData, 'matricarmz.sqlite'))).toBe(false);
+  });
 });
