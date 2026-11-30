@@ -154,7 +154,7 @@ async function main() {
   // задать вопрос (лимит в окне стоит).
   await call('Page.reload', { ignoreCache: false });
   for (let i = 0; i < 40; i += 1) {
-    const ready = await evaluate(`typeof window.matrica !== 'undefined' && Boolean(window.matrica.auth)`);
+    const ready = await evaluate(call, `typeof window.matrica !== 'undefined' && Boolean(window.matrica.auth)`);
     if (ready) break;
     await sleep(500);
   }
