@@ -124,6 +124,13 @@ import {
   markAllAttributeDefsPending,
 } from './sync/errorRecovery.js';
 import { sendDiagnosticsSnapshot as sendDiagnosticsSnapshotImpl } from './sync/diagnosticsReporter.js';
+import {
+  buildAiChatPullConflictSet,
+  isAlreadyAnsweredServerError,
+  isClientAnswerRow,
+  selectClientAnswerRows,
+  stripStaleBaseSeq,
+} from './sync/clientAnswer.js';
 import { isOfflineSyncError } from './sync/syncErrorClassifier.js';
 import { DEFERRED_AUDIT_ACTION_PREFIX, countPendingLocalRows, countPendingLocalRowsByTable, countStuckPendingLocalRows } from './sync/localPending.js';
 import { PENDING_EXPORT_PREFIX, PENDING_EXPORT_SUFFIX, markExportFileKept, readKeptExportFiles, unmarkExportFileKept } from './sync/pendingExportState.js';
@@ -824,7 +831,8 @@ function formatError(e: unknown): string {
 type SyncFetchOpts = {
   attempts: number;
   timeoutMs: number;
-  label: 'push' | 'pull' | 'wake';
+  /** `push-ai-answer` — отдельная операция доставки ответов локального звена. */
+  label: 'push' | 'pull' | 'wake' | 'push-ai-answer';
   retryOnStatuses?: number[];
   /** Не писать в лог удачный ответ. Для ждущего запроса: он висит постоянно, и
    *  строка на каждое окно засорила бы лог, куда смотрят при разборе синка. */
@@ -1684,6 +1692,11 @@ async function collectPending(db: BetterSQLite3Database) {
       const syncRow = toSyncRow(SyncTableName.AiChatRequests, row);
       const parsed = aiChatRequestRowSchema.safeParse(syncRow);
       if (parsed.success) {
+        // Ответ, посчитанный локальным звеном, уходит ОТДЕЛЬНОЙ операцией
+        // (sync/clientAnswer.ts): он едет без базового seq, иначе сервер отвергнет
+        // весь батч как устаревший (регресс F-D01). В обычный push такие строки не
+        // берём — иначе они уедут общим батчем и упадут вместе с ним.
+        if (isClientAnswerRow(row)) continue;
         valid.push(row);
       } else {
         invalidIds.push(String(row.id));
@@ -1830,6 +1843,103 @@ function toLedgerTx(table: SyncTableName, row: any) {
     row: syncRow,
     row_id: syncRow.id,
   };
+}
+
+/** Сколько клиентских ответов клиент отправляет одной операцией. */
+const CLIENT_ANSWER_BATCH_LIMIT = 50;
+
+/**
+ * ОТДЕЛЬНАЯ ОПЕРАЦИЯ: доставка ответов, посчитанных локальным звеном.
+ *
+ * Ответ — это обновление строки, которая уже уехала на сервер (вопрос клиент
+ * отправил сразу, ответ досчитал минуту-две позже). Он уезжает СВОИМ запросом
+ * (не общим батчем) и БЕЗ базового seq — иначе сервер отвергнет батч как
+ * устаревший: сервер проставляет `last_server_seq` PG-строке на этапе подписи
+ * журнала, то есть до сверки конфликта, и база клиента отстаёт всегда.
+ * Подробности и замеры — в `sync/clientAnswer.ts`.
+ *
+ * Свой запрос — потому что сервер на такой ответ отвечает отказом на ВЕСЬ
+ * батч (`sync_policy_denied: ai_chat_not_pending`, когда ответ на сервере уже
+ * есть). Общим батчем такой отказ уронил бы push остальных строк.
+ *
+ * Ответ, который сервер принял, помечается `synced`; ответ, который сервер
+ * отверг как «на сервере уже есть», тоже помечается `synced` (серверная версия
+ * приедет pull'ом). Остальное остаётся `pending` и уйдёт в следующем цикле.
+ */
+async function pushClientAnswerOperation(
+  db: BetterSQLite3Database,
+  apiBaseUrl: string,
+  clientId: string,
+): Promise<number> {
+  const pendingRows = await db
+    .select()
+    .from(aiChatRequests)
+    .where(eq(aiChatRequests.syncStatus, 'pending'))
+    .limit(CLIENT_ANSWER_BATCH_LIMIT);
+  const answerRows = selectClientAnswerRows(pendingRows as any[]);
+  if (answerRows.length === 0) return 0;
+  const ids = answerRows.map((row) => String(row.id));
+  const txs = answerRows.map((row) =>
+    toLedgerTx(SyncTableName.AiChatRequests, stripStaleBaseSeq(toSyncRow(SyncTableName.AiChatRequests, row))),
+  );
+  const url = `${apiBaseUrl}/ledger/tx/submit`;
+  const schemaFingerprint = await settingsGetString(db, SettingsKey.SyncSchemaFingerprint).catch(() => null);
+  let r: Response;
+  try {
+    r = await fetchAuthed(
+      db,
+      apiBaseUrl,
+      url,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          txs,
+          idempotency_key: randomUUID(),
+          client_id: clientId,
+          ...(schemaFingerprint ? { schema_fingerprint: schemaFingerprint } : {}),
+        }),
+      },
+      { attempts: 3, timeoutMs: PUSH_TIMEOUT_MS, label: 'push-ai-answer', retryOnStatuses: [502, 503, 504] },
+    );
+  } catch (e) {
+    logSync(`push ai-answer failed err=${formatError(e)}`);
+    return 0;
+  }
+  if (!r.ok) {
+    const body = await safeBodyText(r);
+    if (isAlreadyAnsweredServerError(body)) {
+      // Ответ на сервере уже есть (его забрал серверный воркер или он уже
+      // приехал) — повторная доставка не нужна: снимаем pending, серверная
+      // версия приедет pull'ом.
+      await markAllSynced(db, SyncTableName.AiChatRequests, ids);
+      logSync(`push ai-answer skipped already-answered count=${ids.length}`);
+      return 0;
+    }
+    // Строка остаётся pending: уйдёт в следующем цикле (сеть, 409 схемы и т.п.).
+    logSync(`push ai-answer failed status=${r.status} url=${url} body=${body}`);
+    return 0;
+  }
+  const json = (await r.json().catch(() => null)) as LedgerPushSubmitResponse | null;
+  const appliedIds = new Set<string>();
+  for (const row of Array.isArray(json?.applied_rows) ? json.applied_rows : []) {
+    if (String(row?.table ?? '') !== SyncTableName.AiChatRequests) continue;
+    const id = String(row?.rowId ?? row?.row_id ?? '');
+    if (id) appliedIds.add(id);
+  }
+  // Per-row skip: серверная копия новее — клиентский ответ устарел, отдаём его серверу.
+  const skippedIds = new Set<string>();
+  for (const row of Array.isArray(json?.skipped) ? json.skipped : []) {
+    if (String(row?.table ?? '') !== SyncTableName.AiChatRequests) continue;
+    const reason = String(row?.reason ?? '');
+    if (reason !== 'lww_rejected' && reason !== 'conflict') continue;
+    const id = String(row?.row_id ?? '');
+    if (id) skippedIds.add(id);
+  }
+  const done = [...appliedIds, ...skippedIds].filter((id) => ids.includes(id));
+  if (done.length > 0) await markAllSynced(db, SyncTableName.AiChatRequests, done);
+  logSync(`push ai-answer ok pushed=${appliedIds.size} skipped=${skippedIds.size} ids=${ids.join(',')}`);
+  return appliedIds.size;
 }
 
 // Пропущенные сервером строки «нет зависимости»: зависимость, которая есть локально,
@@ -4000,23 +4110,15 @@ async function applyPulledChanges(
 
   if (groups.ai_chat_requests.length > 0) {
     emitApply(SyncTableName.AiChatRequests, groups.ai_chat_requests.length);
-    await upsertPulledRowsInChunks(db, aiChatRequests, groups.ai_chat_requests, aiChatRequests.id, {
-      userId: sql`excluded.user_id`,
-      username: sql`excluded.username`,
-      questionText: sql`excluded.question_text`,
-      questionFileJson: sql`excluded.question_file_json`,
-      status: sql`excluded.status`,
-      answerText: sql`excluded.answer_text`,
-      answerFilesJson: sql`excluded.answer_files_json`,
-      answeredAt: sql`excluded.answered_at`,
-      escalationNote: sql`excluded.escalation_note`,
-      verdictText: sql`excluded.verdict_text`,
-      answerSource: sql`excluded.answer_source`,
-      updatedAt: sql`excluded.updated_at`,
-      lastServerSeq: sql`excluded.last_server_seq`,
-      deletedAt: sql`excluded.deleted_at`,
-      syncStatus: 'synced',
-    });
+    // Набор колонок с гардом: ответ, посчитанный локальным звеном, до его
+    // подтверждения сервером не затирается pull'ом (sync/clientAnswer.ts).
+    await upsertPulledRowsInChunks(
+      db,
+      aiChatRequests,
+      groups.ai_chat_requests,
+      aiChatRequests.id,
+      buildAiChatPullConflictSet(aiChatRequests),
+    );
   }
 
   if (groups.card_drafts.length > 0) {
@@ -5017,6 +5119,21 @@ export async function exportPendingRowsToDisk(
 ): Promise<{ ok: boolean; file: string | null; rows: number }> {
   try {
     const packs = await collectPending(db);
+    // Ответы локального звена в обычный push не берутся (они уходят отдельной
+    // операцией — sync/clientAnswer.ts), но в выгрузку перед полным pull
+    // ОБЯЗАНЫ попасть: пересборка реплики чистит таблицы, и неотправленный
+    // ответ оператора иначе исчезнет вместе с ними.
+    const pendingAnswerRows = await db
+      .select()
+      .from(aiChatRequests)
+      .where(eq(aiChatRequests.syncStatus, 'pending'))
+      .limit(CLIENT_ANSWER_BATCH_LIMIT);
+    const answerPackRows = selectClientAnswerRows(pendingAnswerRows as any[]).map((row) =>
+      toSyncRow(SyncTableName.AiChatRequests, row),
+    );
+    if (answerPackRows.length > 0) {
+      packs.push({ table: SyncTableName.AiChatRequests, rows: answerPackRows as any });
+    }
     const total = packs.reduce((acc, p) => acc + (p.rows as unknown[]).length, 0);
     if (total === 0) return { ok: true, file: null, rows: 0 };
     const ts = new Date().toISOString().replace(/[:.]/g, '-');
@@ -5827,6 +5944,15 @@ export async function runSync(
       const pushStartedAt = nowMs();
       let pushed = 0;
       let pushError: string | null = null;
+      // ОТДЕЛЬНАЯ ОПЕРАЦИЯ (до обычного push): ответы, посчитанные локальным
+      // звеном. Идёт первым, чтобы полный pull при восстановлении не успел
+      // пересобрать реплику и съесть неотправленный ответ оператора.
+      let clientAnswerPushed = 0;
+      try {
+        clientAnswerPushed = await pushClientAnswerOperation(db, currentApiBaseUrl, clientId);
+      } catch (e) {
+        logSync(`push ai-answer crashed err=${formatError(e)}`);
+      }
       // Ф2: строки, отбитые чужим резервом двигателя. Причина ВРЕМЕННАЯ — строка
       // остаётся pending и уедет сама, когда замок снимут или он истечёт; нового
       // sync_status не заводим (режим отказа «строки не уедут никогда»).
@@ -6181,6 +6307,9 @@ export async function runSync(
           logSync(`push failed but pull will continue: ${pushError}`);
         }
       }
+      // Ответы локального звена — тоже отправленные строки: они входят в счётчик
+      // push, чтобы в логе было видно `pushed > 0` там, где ответ уехал.
+      pushed += clientAnswerPushed;
       if (fullPull && upserts.length === 0) {
         emitStage('push', 'локальных изменений нет', { counts: { batch: 0 }, service: 'sync', progress: 0.03 });
       }
