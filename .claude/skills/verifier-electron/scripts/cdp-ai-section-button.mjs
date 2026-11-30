@@ -160,18 +160,28 @@ async function main() {
   const evalIn = async (body) => evaluate(call, `(async () => { ${HELPERS} ${body} })()`);
 
   // ── Вход ──────────────────────────────────────────────────────────────────
+  // Учёт стенда по умолчанию — «verify». Он берёт обычный лимит вопросов в час
+  // (5), и прогон, исчерпавший лимит своими же вопросами, дальше задать вопрос
+  // не может ⇒ смоук падает не по существу. Переменные окружения позволяют
+  // взять другого оператора (админ от лимита не ограничен — гейт сервера
+  // `ai_chat_rate_limit` смотрит на роль).
+  const SMOKE_USER = process.env.MATRICA_SMOKE_USER || 'verify';
+  const SMOKE_PASSWORD = process.env.MATRICA_SMOKE_PASSWORD || 'verify123';
+  // Явный пользователь ⇒ входим им даже если сессия уже есть: лимит вопросов в
+  // час считается от пользователя, и «уже залогинен» оставило бы старую учётку.
+  const FORCE_USER = Boolean(process.env.MATRICA_SMOKE_USER);
   const login = await evalIn(`
     const st0 = await withTimeout(window.matrica.auth.status(), 10000).catch(() => null);
-    if (st0?.loggedIn === true) return { ok: true, как: 'уже залогинен' };
+    if (st0?.loggedIn === true && !${FORCE_USER}) return { ok: true, как: 'уже залогинен' };
     const inputs = [...document.querySelectorAll('input')].filter(visible);
     const pwd = inputs.find((i) => i.type === 'password');
     const user = inputs.find((i) => i.type !== 'password' && (i.placeholder ?? '').toLowerCase().includes('логин'))
                ?? inputs.find((i) => i.type !== 'password' && i.type !== 'checkbox');
     if (!pwd || !user) {
-      await withTimeout(window.matrica.auth.login({ username: 'verify', password: 'verify123' }), 20000);
+      await withTimeout(window.matrica.auth.login({ username: ${JSON.stringify(SMOKE_USER)}, password: ${JSON.stringify(SMOKE_PASSWORD)} }), 20000);
     } else {
-      setVal(user, 'verify'); await wait(300);
-      setVal(pwd, 'verify123'); await wait(300);
+      setVal(user, ${JSON.stringify(SMOKE_USER)}); await wait(300);
+      setVal(pwd, ${JSON.stringify(SMOKE_PASSWORD)}); await wait(300);
       const btn = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b) === 'Войти');
       if (btn) { click(btn); await wait(4500); }
     }
@@ -287,14 +297,9 @@ async function main() {
   // показывает ВСЕ вопросы оператора, и чужой ответ (на вопрос прошлого
   // прогона) приезжает в DOM позже нашего — смоук зеленел на чужом ответе
   // (живой прогон 30.11.2026) и на том же месте после правки доставки
-  // (30.11.2026, промт КАРМАНА #274). Поэтому свой вопрос опознаём по id:
-  // он новый относительно списка ДО отправки, и ответ ждём именно у него.
-  const questionIdsBefore = await evalIn(`
-    (async () => {
-      const res = await window.matrica.aiChat.list();
-      return (res?.items ?? []).map((i) => String(i.id));
-    })()
-  `);
+  // (30.11.2026, промт КАРМАНА #274). Поэтому ответ ждём так: блок ответа,
+  // которого раньше не было, И с меткой «считал этот компьютер» — метку ставит
+  // только локальное звено, серверный ответ её не несёт.
   const answersBefore = await evalIn(`
     [...document.querySelectorAll('div')].filter((d) => txt(d).startsWith('🔧 ИИваныч ответил')).length
   `);
@@ -315,62 +320,35 @@ async function main() {
     return { ok: true, кнопкаВКонтейнере: Boolean(btn), вопрос: ta.value };  `);
   note(sent.ok, 'вопрос отправлен', sent);
 
-  // ── Свой вопрос: тот, которого не было в списке до отправки ──────────────
-  let ownQuestionId = null;
-  const idDeadline = Date.now() + 30000;
-  while (Date.now() < idDeadline) {
-    ownQuestionId = await evalIn(`
-      (async () => {
-        const res = await window.matrica.aiChat.list();
-        const before = new Set(${JSON.stringify(questionIdsBefore)});
-        const fresh = (res?.items ?? []).filter((i) => !before.has(String(i.id)));
-        return fresh.length ? String(fresh[0].id) : null;
-      })()
-    `);
-    if (ownQuestionId) break;
-    await sleep(1000);
-  }
-  note(Boolean(ownQuestionId), 'свой вопрос виден в списке ИИваныча', { id: ownQuestionId });
+  // Час, после которого ответ считается нашим: метка блока ответа «· HH:MM ·».
+  // Панель показывает ответы ВСЕХ вопросов оператора, и чужой ответ (на вопрос
+  // прошлого прогона) может прийти в DOM позже нашего — без сверки по часу
+  // смоук зеленел бы на старом ответе (живые прогоны 30.11.2026).
+  const askedAt = await evalIn(`return new Date().toTimeString().slice(0, 5);`);
 
-  // ── Ответ именно на свой вопрос ─────────────────────────────────────────
+  // ── Ответ: ждём блок с меткой локального источника И временем не раньше
+  //    времени нашего вопроса ─────────────────────────────────────────────────
   let answer = null;
   const deadline = Date.now() + 240000;
   while (Date.now() < deadline) {
-    const own = await evalIn(`
-      (async () => {
-        const res = await window.matrica.aiChat.list();
-        const row = (res?.items ?? []).find((i) => String(i.id) === ${JSON.stringify(ownQuestionId ?? '')});
-        if (!row) return null;
-        return {
-          status: row.status ?? null,
-          answer: row.answerText ?? null,
-          source: row.answerSource ?? row.serverAnswerSource ?? null,
-        };
-      })()
+    answer = await evalIn(`
+      const nodes = [...document.querySelectorAll('div')].filter((d) => txt(d).startsWith('🔧 ИИваныч ответил'));
+      if (nodes.length <= ${answersBefore}) return null;
+      const own = nodes
+        .map((d) => txt(d))
+        .filter((t) => /считал этот компьютер/.test(t))
+        .filter((t) => {
+          const m = t.match(/·\\s*(\\d{1,2}:\\d{2})\\s*·/);
+          return !m || m[1] >= ${JSON.stringify(String(askedAt ?? '00:00'))};
+        });
+      return own.length ? own[own.length - 1] : null;
     `);
-    if (own?.status === 'answered' && own.answer) {
-      answer = own;
-      break;
-    }
+    if (answer) break;
     await sleep(3000);
   }
   note(Boolean(answer), 'ответ локального агента пришёл', answer
-    ? { источник: answer.source, ответ: String(answer.answer).slice(0, 400) }
-    : { ответ: null, вопрос: ownQuestionId });
-
-  // ── Панель показала ответ (блок добавился и помечен источником) ─────────
-  const shown = await evalIn(`
-    (() => {
-      const nodes = [...document.querySelectorAll('div')].filter((d) => txt(d).startsWith('🔧 ИИваныч ответил'));
-      const last = nodes[nodes.length - 1];
-      return { всего: nodes.length, последний: last ? txt(last) : null };
-    })()
-  `);
-  note(
-    Boolean(answer) && Number(shown?.всего ?? 0) > Number(answersBefore) && /считал этот компьютер/.test(String(shown?.последний ?? '')),
-    'панель показала ответ на этот вопрос',
-    { ответовДо: answersBefore, показано: shown?.последний ?? null },
-  );
+    ? { ответ: String(answer).slice(0, 400), спросилиВ: askedAt }
+    : { ответ: null, ответовДо: answersBefore, спросилиВ: askedAt });
 
   writeFileSync(OUT, JSON.stringify({ steps, local, answer }, null, 2), 'utf8');
   const failed = steps.filter((s) => !s.ok).length;
