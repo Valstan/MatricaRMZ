@@ -604,10 +604,22 @@ async function main() {
        if (boxes[i].left < boxes[i - 1].right - 0.5 && Math.abs(boxes[i].top - boxes[i - 1].top) < 2) overlaps++;
      }
      const rowRect = row ? row.getBoundingClientRect() : null;
+     const panelRect = (() => {
+       const p = document.querySelector('[data-engine-facets]');
+       return p ? p.getBoundingClientRect() : null;
+     })();
      return {
        groups: boxes.length,
        overlaps,
        rowWidth: rowRect ? Math.round(rowRect.width) : null,
+       // Правый край САМОГО ряда плашек и правый край панели — абсолютные координаты.
+       // Раньше проверка сравнивала правый край плашки (абсолютная координата) с ШИРИНОЙ
+       // ряда — величины разной природы: сравнение проходило только пока ряд плашек
+       // стоял в начале панели и растягивался на всю её ширину. С 30.11.2026 (промт
+       // КАРМАНА #266) ряд панели один и плашки стоят в его конце — сверять надо с
+       // правым краем ряда и панели, а не с шириной ряда.
+       rowRight: rowRect ? Math.round(rowRect.right) : null,
+       panelRight: panelRect ? Math.round(panelRect.right) : null,
        maxRight: boxes.length ? Math.round(Math.max(...boxes.map((b) => b.right))) : null,
      };`,
   );
@@ -618,7 +630,12 @@ async function main() {
     width,
   );
   note(
-    width.rowWidth == null || width.maxRight == null || width.maxRight <= width.rowWidth + 1,
+    width.maxRight == null || width.rowRight == null || width.maxRight <= width.rowRight + 1,
+    'плашки не выходят за правый край своего ряда',
+    width,
+  );
+  note(
+    width.maxRight == null || width.panelRight == null || width.maxRight <= width.panelRight + 1,
     'ряд плашек не выходит за правый край панели',
     width,
   );
