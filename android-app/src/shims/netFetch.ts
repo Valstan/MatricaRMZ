@@ -3,6 +3,7 @@
 // node:fs/stream). Экспортная поверхность идентична; downloadWithResume в
 // рамке v1 не нужен (обновления — через APK, файлы скрыты) и честно отказывает.
 import type { RetryOptions } from '../../../electron-app/src/main/services/netFetch.js';
+import { isDeviceOnline } from './platform.js';
 
 const RETRYABLE_CODES = new Set([
   'ECONNRESET',
@@ -47,16 +48,10 @@ export function isTransientNetworkError(e: unknown): boolean {
   );
 }
 
-function isOnline(): boolean {
-  // Node (vitest) имеет navigator БЕЗ onLine (undefined) — это «онлайн»;
-  // офлайном считаем только явный false из WebView.
-  return typeof navigator === 'undefined' || navigator.onLine !== false;
-}
-
 export async function fetchWithRetry(url: string, init: RequestInit, opts: RetryOptions): Promise<Response> {
   let lastErr: unknown = null;
   for (let attempt = 1; attempt <= opts.attempts; attempt++) {
-    if (!opts.allowOffline && !isOnline()) {
+    if (!opts.allowOffline && !isDeviceOnline()) {
       // Отказ называет причину прямо: «нужна сеть» — а не «offline», который
       // оператор не понимает (промт КАРМАНА #142: отказ должен называть причину).
       throw new Error('нужна сеть: устройство не в сети');

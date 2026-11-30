@@ -16,9 +16,24 @@ import { ipcMain } from 'electron';
 
 type FileRefLike = { id: string; name: string; size: number; mime?: string };
 
-function formatHttpError(r: { status: number; json?: any; text?: string }): string {
-  // Общее правило текста неудачи (страница антивируса не показывается, текст режется).
-  return httpFailureLine(r);
+/**
+ * Проверка обязательного fileId — одно место на все каналы моста.
+ *
+ * Раньше строка `'fileId is empty'` была написана в четырёх хендлерах: смена
+ * формулировки требовала бы правки четырёх мест, а разъехавшаяся формулировка
+ * уехала бы оператору в разные каналы («файл не найден» против «fileId is empty»).
+ */
+function requireFileId(args: { fileId?: string } | undefined): { ok: true; fileId: string } | { ok: false; error: string } {
+  const fileId = String(args?.fileId || '').trim();
+  if (!fileId) return { ok: false, error: 'fileId is empty' };
+  return { ok: true, fileId };
+}
+
+/** Проверка обязательного имени файла — одно место на все каналы моста. */
+function requireFileName(args: { name?: string } | undefined): { ok: true; name: string } | { ok: false; error: string } {
+  const name = String(args?.name || '').trim();
+  if (!name) return { ok: false, error: 'имя файла пустое' };
+  return { ok: true, name };
 }
 
 async function bytesToDataUrl(blob: Blob, fallbackMime: string): Promise<string> {
@@ -36,10 +51,10 @@ export function registerAndroidFilesIpc(ctx: IpcContext): void {
   ipcMain.handle('files:preview:get', async (_e, args: { fileId: string }) => {
     const gate = await requirePermOrResult(ctx, 'files.view');
     if (!gate.ok) return gate;
-    const fileId = String(args?.fileId || '').trim();
-    if (!fileId) return { ok: false, error: 'fileId is empty' };
-    const r = await httpAuthed(ctx.sysDb, apiBase(), `/files/${encodeURIComponent(fileId)}/preview`, { method: 'GET' }, { timeoutMs: 30_000 });
-    if (!r.ok) return { ok: false, error: `preview ${formatHttpError(r)}` };
+    const id = requireFileId(args);
+    if (!id.ok) return id;
+    const r = await httpAuthed(ctx.sysDb, apiBase(), `/files/${encodeURIComponent(id.fileId)}/preview`, { method: 'GET' }, { timeoutMs: 30_000 });
+    if (!r.ok) return { ok: false, error: `preview ${httpFailureLine(r)}` };
     const p = r.json?.preview as { mime?: string; dataBase64?: string } | null | undefined;
     if (!p?.dataBase64) return { ok: true, dataUrl: null };
     return { ok: true, dataUrl: `data:${String(p.mime || 'image/png')};base64,${p.dataBase64}` };
@@ -52,14 +67,14 @@ export function registerAndroidFilesIpc(ctx: IpcContext): void {
   ipcMain.handle('files:original:get', async (_e, args: { fileId: string }) => {
     const gate = await requirePermOrResult(ctx, 'files.view');
     if (!gate.ok) return gate;
-    const fileId = String(args?.fileId || '').trim();
-    if (!fileId) return { ok: false, error: 'fileId is empty' };
+    const id = requireFileId(args);
+    if (!id.ok) return id;
     try {
-      const metaRes = await httpAuthed(ctx.sysDb, apiBase(), `/files/${encodeURIComponent(fileId)}/meta`, { method: 'GET' });
-      if (!metaRes.ok) return { ok: false, error: `meta ${formatHttpError(metaRes)}` };
+      const metaRes = await httpAuthed(ctx.sysDb, apiBase(), `/files/${encodeURIComponent(id.fileId)}/meta`, { method: 'GET' });
+      if (!metaRes.ok) return { ok: false, error: `meta ${httpFailureLine(metaRes)}` };
       const meta = metaRes.json?.file as FileRefLike | undefined;
 
-      const urlRes = await httpAuthed(ctx.sysDb, apiBase(), `/files/${encodeURIComponent(fileId)}/url`, { method: 'GET' });
+      const urlRes = await httpAuthed(ctx.sysDb, apiBase(), `/files/${encodeURIComponent(id.fileId)}/url`, { method: 'GET' });
       const directUrl = urlRes.ok ? (urlRes.json?.url as string | null | undefined) : null;
       if (directUrl) {
         const r = await fetch(directUrl);
@@ -70,7 +85,7 @@ export function registerAndroidFilesIpc(ctx: IpcContext): void {
       const session = await getSession(ctx.sysDb).catch(() => null);
       if (!session?.accessToken) return { ok: false, error: 'нет сессии' };
       const base = String(apiBase()).replace(/\/+$/, '');
-      const r = await fetch(`${base}/files/${encodeURIComponent(fileId)}`, {
+      const r = await fetch(`${base}/files/${encodeURIComponent(id.fileId)}`, {
         headers: { Authorization: `Bearer ${session.accessToken}` },
       });
       if (!r.ok) return { ok: false, error: `download HTTP ${r.status}` };
@@ -88,9 +103,9 @@ export function registerAndroidFilesIpc(ctx: IpcContext): void {
     async (_e, args: { name: string; mime?: string; dataBase64: string; scope?: { ownerType: string; ownerId: string; category: string } }) => {
       const gate = await requirePermOrResult(ctx, 'files.upload');
       if (!gate.ok) return gate;
-      const name = String(args?.name || '').trim();
+      const fileName = requireFileName(args);
+      if (!fileName.ok) return fileName;
       const dataBase64 = String(args?.dataBase64 || '');
-      if (!name) return { ok: false, error: 'имя файла пустое' };
       if (!dataBase64) return { ok: false, error: 'файл пустой' };
       const r = await httpAuthed(
         ctx.sysDb,
@@ -100,7 +115,7 @@ export function registerAndroidFilesIpc(ctx: IpcContext): void {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            name,
+            name: fileName.name,
             mime: args?.mime ?? null,
             dataBase64,
             ...(args?.scope ? { scope: args.scope } : {}),
@@ -108,7 +123,7 @@ export function registerAndroidFilesIpc(ctx: IpcContext): void {
         },
         { timeoutMs: 120_000 },
       );
-      if (!r.ok) return { ok: false, error: `upload ${formatHttpError(r)}` };
+      if (!r.ok) return { ok: false, error: `upload ${httpFailureLine(r)}` };
       if (!r.json?.ok || !r.json?.file) return { ok: false, error: 'bad upload response' };
       return { ok: true, file: r.json.file as FileRefLike };
     },
@@ -117,10 +132,10 @@ export function registerAndroidFilesIpc(ctx: IpcContext): void {
   ipcMain.handle('files:delete', async (_e, args: { fileId: string }) => {
     const gate = await requirePermOrResult(ctx, 'files.delete');
     if (!gate.ok) return gate;
-    const fileId = String(args?.fileId || '').trim();
-    if (!fileId) return { ok: false, error: 'fileId is empty' };
-    const r = await httpAuthed(ctx.sysDb, apiBase(), `/files/${encodeURIComponent(fileId)}`, { method: 'DELETE' });
-    if (!r.ok) return { ok: false, error: `delete ${formatHttpError(r)}` };
+      const id = requireFileId(args);
+    if (!id.ok) return id;
+    const r = await httpAuthed(ctx.sysDb, apiBase(), `/files/${encodeURIComponent(id.fileId)}`, { method: 'DELETE' });
+    if (!r.ok) return { ok: false, error: `delete ${httpFailureLine(r)}` };
     return { ok: true };
   });
 
@@ -130,16 +145,16 @@ export function registerAndroidFilesIpc(ctx: IpcContext): void {
   ipcMain.handle('files:rename', async (_e, args: { fileId: string; name: string }) => {
     const gate = await requirePermOrResult(ctx, 'files.upload');
     if (!gate.ok) return gate;
-    const fileId = String(args?.fileId || '').trim();
-    const name = String(args?.name || '').trim();
-    if (!fileId) return { ok: false, error: 'fileId is empty' };
-    if (!name) return { ok: false, error: 'имя файла пустое' };
-    const r = await httpAuthed(ctx.sysDb, apiBase(), `/files/${encodeURIComponent(fileId)}`, {
+    const id = requireFileId(args);
+    if (!id.ok) return id;
+    const fileName = requireFileName(args);
+    if (!fileName.ok) return fileName;
+    const r = await httpAuthed(ctx.sysDb, apiBase(), `/files/${encodeURIComponent(id.fileId)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name: fileName.name }),
     });
-    if (!r.ok) return { ok: false, error: `rename ${formatHttpError(r)}` };
-    return { ok: true, name };
+    if (!r.ok) return { ok: false, error: `rename ${httpFailureLine(r)}` };
+    return { ok: true, name: fileName.name };
   });
 }

@@ -12,7 +12,7 @@
 // считал его отсутствующим (план #114, шаг 30): теперь stat честно отвечает по
 // записи в localStorage — того же самого файла, который читает readFile.
 
-import { fsRead, fsRemove, fsStat, fsStore, fsWrite } from './fsStore.js';
+import { fsRead, fsRemove, fsStat, fsStore, fsWrite, FS_PREFIX } from './fsStore.js';
 
 export async function readFile(path: string, _encoding?: unknown): Promise<string> {
   const value = fsRead(path);
@@ -32,7 +32,7 @@ export async function readdir(dir: string): Promise<string[]> {
   // «Каталог» — общий префикс ключей; отдаём только прямых детей (без подпапок).
   const s = fsStore();
   if (!s) return [];
-  const prefix = 'matricarmz.fs:' + String(dir).replace(/[\\/]+$/, '');
+  const prefix = FS_PREFIX + String(dir).replace(/[\\/]+$/, '');
   const names: string[] = [];
   for (let i = 0; i < s.length; i += 1) {
     const key = s.key(i) ?? '';
