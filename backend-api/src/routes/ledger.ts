@@ -12,13 +12,12 @@ import { makePullReadFilter, isPullTableAllowedForRole } from '../services/sync/
 import {
   isPrivacyTable,
   makePrivacyRowFilter,
+  makePrivacyHistoryFilter,
   privacyFilterForTable,
-  getSharedNoteIds,
-  getVisibleChatRoomIds,
-  getOwnedNoteIds,
+  buildPrivacyContext,
 } from '../services/sync/syncPrivacy.js';
 import { idempotencyCache } from '../services/sync/idempotencyCache.js';
-import { listRowHistory } from '../services/rowHistoryService.js';
+import { listRowHistory, versionChangedKeys, type RowHistoryVersion } from '../services/rowHistoryService.js';
 import { waitForLedgerSeqAbove } from '../services/sync/ledgerSeqWatch.js';
 import type { AuthenticatedRequest } from '../auth/middleware.js';
 import { db } from '../database/db.js';
@@ -284,12 +283,7 @@ ledgerRouter.get('/state/query', async (req, res) => {
     if (queryIsPending && !queryIsAdmin) {
       privacyRows = [];
     } else {
-      const sharedNoteIds = queryTable === SyncTableName.Notes ? await getSharedNoteIds(String(actor.id)) : new Set<string>();
-      const ownedNoteIds = queryTable === SyncTableName.NoteShares ? await getOwnedNoteIds(String(actor.id)) : new Set<string>();
-      const visibleRoomIds =
-        queryTable === SyncTableName.ChatRooms || queryTable === SyncTableName.ChatMessages
-          ? await getVisibleChatRoomIds(String(actor.id))
-          : new Set<string>();
+      const { sharedNoteIds, ownedNoteIds, visibleRoomIds } = await buildPrivacyContext(String(actor.id), queryTable);
       const privacyFilter = makePrivacyRowFilter(
         {
           id: String(actor.id),
@@ -399,12 +393,7 @@ ledgerRouter.get('/state/snapshot', async (req, res) => {
       if (snapIsPending && !snapIsAdmin) {
         privacyRows = [];
       } else {
-        const sharedNoteIds = tableName === SyncTableName.Notes ? await getSharedNoteIds(String(actor.id)) : new Set<string>();
-        const ownedNoteIds = tableName === SyncTableName.NoteShares ? await getOwnedNoteIds(String(actor.id)) : new Set<string>();
-        const visibleRoomIds =
-          tableName === SyncTableName.ChatRooms || tableName === SyncTableName.ChatMessages
-            ? await getVisibleChatRoomIds(String(actor.id))
-            : new Set<string>();
+        const { sharedNoteIds, ownedNoteIds, visibleRoomIds } = await buildPrivacyContext(String(actor.id), tableName);
         const privacyFilter = makePrivacyRowFilter(
           {
             id: String(actor.id),
@@ -577,6 +566,16 @@ ledgerRouter.get('/state/wait', async (req, res) => {
 // H1: история правок одного объекта из журнала. Читает те же данные, что инкрементальный
 // pull, поэтому видимость — ровно как у pull: таблица целиком (isPullTableAllowedForRole)
 // плюс построчный предикат (makePullReadFilter). Интерфейс показа — блок H2.
+//
+// Приватность (аудит 2026-11-29, F-D04): история — pull-поверхность, и построчного гейта
+// на ней не стояло — оператор с обычным правом синка получал содержимое чужой строки чата,
+// чужой заметки и чужой строки журнала (табличный отсев не спасает: isPullTableAllowedForRole
+// теперь всегда пропускает). Теперь здесь тот же набор, что у /state/snapshot и /state/changes:
+// наборы актора (buildPrivacyContext) + makePrivacyHistoryFilter.
+//
+// Предикат применяется к полям САМОЙ версии (payload журнала — та же snake_case-форма, что и
+// обычная выдача), а не к текущей строке таблицы: иначе смена владельца строки обходила бы
+// гейт. Версия-тумстоун (владельца по ней не установить) оператору не отдаётся.
 ledgerRouter.get('/row-history', async (req, res) => {
   const actor = (req as AuthenticatedRequest).user;
   if (!actor) return res.status(401).json({ ok: false, error: 'требуется авторизация' });
@@ -595,8 +594,46 @@ ledgerRouter.get('/row-history', async (req, res) => {
       return res.status(403).json({ ok: false, error: 'таблица недоступна роли' });
     }
     const versions = await listRowHistory(parsed.data.table, parsed.data.row_id, parsed.data.limit ?? 50);
-    const filter = await makePullReadFilter({ id: actor.id, role: actor.role, username: String(actor.username ?? '') });
-    const visible = versions.filter((v) => v.row && typeof v.row === 'object' && filter(entry.syncName, v.row as Record<string, unknown>));
+    const readFilter = await makePullReadFilter({ id: actor.id, role: actor.role, username: String(actor.username ?? '') });
+
+    // Гейт приватности — тот же, что у соседних pull-поверхностей. Pending не видит
+    // приватных строк нигде: здесь — пустой список, как в /state/snapshot и /state/query.
+    const rowRole = String(actor.role ?? '').toLowerCase();
+    const rowIsAdmin = rowRole === 'admin' || rowRole === 'superadmin';
+    const rowIsPending = rowRole === 'pending';
+    let privacyFilter: ((table: string, version: Record<string, unknown>) => boolean) | null = null;
+    if (isPrivacyTable(entry.syncName)) {
+      if (rowIsPending && !rowIsAdmin) {
+        privacyFilter = () => false;
+      } else {
+        const privacyCtx = await buildPrivacyContext(String(actor.id), entry.syncName);
+        privacyFilter = makePrivacyHistoryFilter(
+          {
+            id: String(actor.id),
+            isAdmin: rowIsAdmin,
+            isPending: rowIsPending,
+            isSuperadmin: rowRole === 'superadmin',
+            // Журнал действий виден оператору своими строками — по логину (26.11.2026).
+            username: String(actor.username ?? ''),
+          },
+          privacyCtx,
+        );
+      }
+    }
+
+    const visible: RowHistoryVersion[] = [];
+    let prevVisible: unknown = null;
+    for (const v of versions) {
+      if (!v.row || typeof v.row !== 'object') continue;
+      const row = v.row as Record<string, unknown>;
+      if (!readFilter(entry.syncName, row)) continue;
+      if (privacyFilter && !privacyFilter(entry.syncName, row)) continue;
+      // changed_keys считаем по ВИДИМЫМ версиям: иначе в ключах утекли бы подсказки о
+      // скрытых версиях (сколько полей в них отличалось).
+      const changedKeys = prevVisible === null ? Object.keys(row) : versionChangedKeys(prevVisible, row);
+      prevVisible = row;
+      visible.push({ ...v, changed_keys: changedKeys });
+    }
     return res.json({ ok: true, table: parsed.data.table, row_id: parsed.data.row_id, versions: visible });
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e) });

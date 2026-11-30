@@ -8,6 +8,11 @@
  * post-filter the fetched rows with `makePrivacyRowFilter` so all three pull
  * surfaces are consistent. (security-hardening-2026-06 H1-A — snapshot/query gap)
  *
+ * Четвёртая поверхность — история правок одного объекта (`/ledger/row-history`):
+ * гейт стоял только на трёх соседних, и историю можно было обойти (аудит
+ * 2026-11-29, F-D04). Здесь предмет фильтра — ВЕРСИЯ строки (payload журнала),
+ * а не текущая строка таблицы: `makePrivacyHistoryFilter`.
+ *
  * `user_presence` is intentionally NOT private — it is a shared online indicator,
  * broadcast on every path including `/state/changes`.
  */
@@ -159,8 +164,29 @@ export async function getOwnedNoteIds(actorId: string): Promise<Set<string>> {
   return new Set(rows.map((r) => String(r.id)));
 }
 
-type PrivacyActor = { id: string; isAdmin: boolean; isPending: boolean; isSuperadmin?: boolean; username?: string | null };
-type PrivacyCtx = { sharedNoteIds: Set<string>; ownedNoteIds: Set<string>; visibleRoomIds: Set<string> };
+export type PrivacyActor = {
+  id: string;
+  isAdmin: boolean;
+  isPending: boolean;
+  isSuperadmin?: boolean;
+  username?: string | null;
+};
+export type PrivacyCtx = { sharedNoteIds: Set<string>; ownedNoteIds: Set<string>; visibleRoomIds: Set<string> };
+
+/**
+ * Наборы приватности для актора по таблице — те же, что на /state/snapshot и /state/changes.
+ * Грузим только нужное: комнаты — для чата, разделяемые заметки — для заметок,
+ * свои заметки — для разделений заметок.
+ */
+export async function buildPrivacyContext(actorId: string, table: string): Promise<PrivacyCtx> {
+  const sharedNoteIds = table === SyncTableName.Notes ? await getSharedNoteIds(actorId) : new Set<string>();
+  const ownedNoteIds = table === SyncTableName.NoteShares ? await getOwnedNoteIds(actorId) : new Set<string>();
+  const visibleRoomIds =
+    table === SyncTableName.ChatRooms || table === SyncTableName.ChatMessages
+      ? await getVisibleChatRoomIds(actorId)
+      : new Set<string>();
+  return { sharedNoteIds, ownedNoteIds, visibleRoomIds };
+}
 
 /**
  * Row-level visibility predicate over the sync-row (snake_case) shape, for the
@@ -217,5 +243,59 @@ export function makePrivacyRowFilter(
       default:
         return true;
     }
+  };
+}
+
+/**
+ * Поля-владельцы, без которых версия строки не доказывает свою видимость.
+ *
+ * Версия в журнале — это payload синхронизации: snake_case-строка ровно той же формы,
+ * что и обычная выдача, поэтому предикат видимости работает «из коробки». Исключение —
+ * тумстоун: удаление, записанное без payload, несёт только `id`/`deleted_at`/`updated_at`/
+ * `last_server_seq`. Владельца по такой версии не установить — доказать видимость нечем,
+ * поэтому оператору она не отдаётся (а администратору отдаётся: он и так видит всё, кроме
+ * чужих комнат — правило владельца 08.09.2026).
+ */
+const HISTORY_DISCRIMINATORS: Record<string, readonly string[]> = {
+  [SyncTableName.ChatMessages]: ['sender_user_id'],
+  [SyncTableName.ChatRooms]: ['owner_user_id'],
+  [SyncTableName.ChatReads]: ['user_id'],
+  [SyncTableName.Notes]: ['owner_user_id'],
+  [SyncTableName.NoteShares]: ['note_id', 'recipient_user_id'],
+  [SyncTableName.CardDrafts]: ['owner_user_id'],
+  [SyncTableName.AiChatRequests]: ['user_id'],
+  [SyncTableName.AuditLog]: ['actor'],
+};
+
+/** Есть ли в версии поля, по которым вообще определяется её видимость. */
+export function hasPrivacyDiscriminators(table: string, row: Record<string, unknown>): boolean {
+  const fields = HISTORY_DISCRIMINATORS[table];
+  if (!fields) return true;
+  return fields.every((f) => row[f] !== undefined && row[f] !== null);
+}
+
+/**
+ * Построчный гейт приватности для ИСТОРИИ строки (/ledger/row-history).
+ *
+ * Отличие от обычной выдачи — предмет фильтра: ВЕРСИЯ строки (payload журнала), а не
+ * текущая строка таблицы. Правило то же, что у /state/snapshot и /state/changes
+ * (`makePrivacyRowFilter`), поэтому администратор и суперадмин видят ровно то же, что
+ * видят в синхронизации, а оператор — только свои и общие строки.
+ *
+ * Версия-тумстоун (поля-владельцы отсутствуют) оператору не отдаётся: нечем доказать,
+ * что строка его. Администратору отдаётся — иначе гейт админских комнат (08.09.2026)
+ * обошёл бы его ровно на версиях-удалениях.
+ */
+export function makePrivacyHistoryFilter(
+  actor: PrivacyActor,
+  ctx: PrivacyCtx,
+): (table: string, version: Record<string, unknown>) => boolean {
+  const base = makePrivacyRowFilter(actor, ctx);
+  return (table, version) => {
+    if (!isPrivacyTable(table)) return true;
+    if (actor.isPending) return false;
+    if (!base(table, version)) return false;
+    if (actor.isAdmin) return true;
+    return hasPrivacyDiscriminators(table, version);
   };
 }
