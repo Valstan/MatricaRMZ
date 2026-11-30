@@ -2,7 +2,26 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+/**
+ * Шифрование секретов машины: настоящий `safeStorage` в тестах недоступен, а
+ * токен-стор профиля лежит под ним (промт КАРМАНА #405). Заглушка шифрует по-настоящему,
+ * но без участия ОС.
+ */
+const storageMock = vi.hoisted(() => {
+  const key = 0x5a;
+  return {
+    isEncryptionAvailable: () => true,
+    encryptString: (plain: string) => Buffer.from([...Buffer.from(plain, 'utf8')].map((b) => b ^ key)),
+    decryptString: (data: Buffer) => Buffer.from([...data].map((b) => b ^ key)).toString('utf8'),
+  };
+});
+
+vi.mock('electron', () => ({
+  app: { getPath: () => process.env.TEMP || process.env.TMP || '.' },
+  safeStorage: storageMock,
+}));
 
 import type { LocalMiniMaxConfig } from './config.js';
 import type { KarmanPoolClient } from './karmanPool.js';
@@ -507,7 +526,7 @@ describe('локальное звено ИИваныча', () => {
       run: async () => ({ ok: false as const, reason: 'auth', message: 'token has expired', details: {} }),
     });
 
-    expect(readCredential(profileDirs(cfg.profileDir))).toBeNull();
+    expect(readCredential(profileDirs(cfg.profileDir), storageMock)).toBeNull();
   });
 
   // ── Отказ по квоте: аккаунт живой, очки кончились ─────────────────────────
