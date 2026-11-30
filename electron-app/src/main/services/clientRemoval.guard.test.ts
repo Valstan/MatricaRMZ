@@ -60,6 +60,15 @@ describe('снятие установки снимает ту же папку д
     expect(copy).toBeLessThan(wipe);
   });
 
+  it('без ledger-ключа папка сносится всё равно — иначе старые материалы остались бы навсегда', () => {
+    const installer = readInstaller();
+    const noKey = installer.indexOf('clientNoLedgerKey:');
+    expect(noKey, 'ветки «ключа нет» в деинсталляторе нет').toBeGreaterThan(-1);
+    // Ветка «ключа нет» тоже сносит папку данных.
+    const afterNoKey = installer.slice(noKey, noKey + 400);
+    expect(afterNoKey).toContain('RMDir /r "$APPDATA\\@matricarmz\\electron-app"');
+  });
+
   it('папка следа клиента (сторож и личность) не сносится целиком', () => {
     const installer = readInstaller();
     // Личность клиента (client-id.json) переживает снятие: без неё переустановка

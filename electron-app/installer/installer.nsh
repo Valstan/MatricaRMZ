@@ -295,10 +295,22 @@ killDoneUninstall:
     ; клиента, а клиент при следующем старте вернёт его на место (`e2eKeyService.ts`).
     ; Если вынести не удалось — материалы клиента оставляем как есть и говорим об
     ; этом вслух: ключ дороже мусора.
+    ;
+    ; Если ключа НЕТ (установку ни разу не запускали или она старше ключа) — беречь
+    ; нечего, и папка сносится целиком: иначе старые материалы остались бы на
+    ; машине навсегда.
     ClearErrors
     CreateDirectory "$APPDATA\MatricaRMZ"
+    IfFileExists "$APPDATA\@matricarmz\electron-app\ledger-client-key.json" 0 clientNoLedgerKey
     CopyFiles /SILENT "$APPDATA\@matricarmz\electron-app\ledger-client-key.json" "$APPDATA\MatricaRMZ\ledger-client-key.json"
     IfFileExists "$APPDATA\MatricaRMZ\ledger-client-key.json" 0 clientMaterialsKept
+    RMDir /r "$APPDATA\@matricarmz\electron-app"
+    CreateDirectory "$APPDATA\@matricarmz\electron-app"
+    CopyFiles /SILENT "$APPDATA\MatricaRMZ\ledger-client-key.json" "$APPDATA\@matricarmz\electron-app\ledger-client-key.json"
+    Delete "$APPDATA\MatricaRMZ\ledger-client-key.json"
+    DetailPrint "Материалы клиента сняты (папка данных очищена)."
+    Goto clientMaterialsDone
+  clientNoLedgerKey:
     RMDir /r "$APPDATA\@matricarmz\electron-app"
     DetailPrint "Материалы клиента сняты (папка данных очищена)."
     Goto clientMaterialsDone
