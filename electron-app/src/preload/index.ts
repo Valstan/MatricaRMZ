@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import type { CardExportSpec, ChatDeepLinkPayload, EngineBulkIntakeApplyInput, FileSearchFolderSearchScope, FileSearchFolderSource, FileSearchSource, FolderIndexProgress, ListExportFormat, ListExportSpec, PartMetadata, ScanProgressEvent, ScanSettings, SearchProgressEvent } from '@matricarmz/shared';
+import type { CardExportSpec, ChatDeepLinkPayload, EngineBulkIntakeApplyInput, FileSearchFolderSearchScope, FileSearchFolderSource, FileSearchSource, FolderIndexProgress, ListExportFormat, ListExportSpec, PartMetadata, ScanProgressEvent, ScanSettings, SearchProgressEvent, ValentinkiProgress } from '@matricarmz/shared';
 import type { MailAttachmentSpec } from '../main/services/mailService.js';
 
 // Нативный сканер QR ставит сюда планшет (android-app/src/platform/qrScan.ts) до
@@ -213,6 +213,15 @@ const matricaApi = {
     reveal: async () => ipcRenderer.invoke('clientOps:reveal'),
     saveCopy: async () => ipcRenderer.invoke('clientOps:saveCopy'),
     adminInstruction: async () => ipcRenderer.invoke('clientOps:adminInstruction'),
+    valentinki: {
+      status: async () => ipcRenderer.invoke('clientOps:valentinki:status'),
+      launch: async () => ipcRenderer.invoke('clientOps:valentinki:launch'),
+      onProgress: (handler: (progress: ValentinkiProgress) => void) => {
+        const wrapped = (_e: Electron.IpcRendererEvent, payload: ValentinkiProgress) => handler(payload);
+        ipcRenderer.on('clientOps:valentinki:progress', wrapped);
+        return () => ipcRenderer.removeListener('clientOps:valentinki:progress', wrapped);
+      },
+    },
   },
   maintenance: {
     emptyCardsAnalyze: async () => ipcRenderer.invoke('maintenance:emptyCards:analyze'),

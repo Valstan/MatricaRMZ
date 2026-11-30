@@ -151,6 +151,32 @@ export type ClientOpsBundleInfo = {
 /** Вкладка окна обслуживания, с которой его открыть. Значения совпадают с -Tab у matrica-ops.ps1. */
 export type ClientOpsTab = 'kaspersky' | 'lan' | 'guide';
 
+/** Состояние программы «Валентинки» на машине оператора. */
+export type ValentinkiState = {
+  /** Менеджер на месте (`Валентинки.exe` в папке установки). */
+  installed: boolean;
+  /** Менеджер уже работает — второй экземпляр запускать нельзя. */
+  running: boolean;
+  exePath: string;
+  installDir: string;
+};
+
+/** Что сейчас происходит с «Валентинками» — оператор видит это в окне обслуживания. */
+export type ValentinkiPhase = 'checking' | 'downloading' | 'installing' | 'launching' | 'done' | 'error';
+
+export type ValentinkiProgress = {
+  phase: ValentinkiPhase;
+  /** Что видит оператор — словами, без технического мусора. */
+  message: string;
+};
+
+/** Что сделало нажатие кнопки «Валентинки». */
+export type ValentinkiOutcome = 'already-running' | 'launched' | 'installed-and-launched';
+
+export type ValentinkiLaunchResult =
+  | { ok: true; outcome: ValentinkiOutcome; state: ValentinkiState }
+  | { ok: false; error: string; phase: ValentinkiPhase };
+
 /** Прохождение этапа единого списка (B5): одна запись = один проход с датой. */
 export type EngineStageEntry = {
   code: string;
@@ -1799,6 +1825,15 @@ export type MatricaApi = {
     saveCopy: () => Promise<{ ok: true; folder: string } | { ok: false; error: string }>;
     /** Короткая инструкция для системного администратора (из архива скриптов). */
     adminInstruction: () => Promise<{ ok: true; text: string } | { ok: false; error: string }>;
+    /** «Валентинки»: поставить программу, если её нет, и запустить. */
+    valentinki: {
+      /** Состояние программы на машине — «установлена / запущена». */
+      status: () => Promise<ValentinkiState>;
+      /** Проверить → запустить или поставить тихо → запустить. */
+      launch: () => Promise<ValentinkiLaunchResult>;
+      /** Что происходит прямо сейчас: «проверяю…», «ставлю…», «запущено». */
+      onProgress: (handler: (progress: ValentinkiProgress) => void) => () => void;
+    };
   };
   maintenance: {
     emptyCardsAnalyze: () => Promise<MaintenanceEmptyCardsAnalyzeResult>;

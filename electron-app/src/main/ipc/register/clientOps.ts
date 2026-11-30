@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { BrowserWindow, ipcMain } from 'electron';
 
 import type { IpcContext } from '../ipcContext.js';
 
@@ -9,6 +9,7 @@ import {
   revealClientOpsBundle,
   saveClientOpsBundleCopy,
 } from '../../services/clientOpsService.js';
+import { getValentinkiState, launchValentinki } from '../../services/valentinkiService.js';
 
 /**
  * Скрипты обслуживания машины парка. Доступны ЛЮБОМУ вошедшему: настройка антивируса и
@@ -24,4 +25,27 @@ export function registerClientOpsIpc(_ctx: IpcContext) {
   // Автопоказа при старте программы больше нет (решение владельца 19.11.2026) — вместе с ним
   // снята и метка «свежая установка», которой он управлялся.
   ipcMain.handle('clientOps:adminInstruction', async () => readAdminInstruction());
+
+  /**
+   * «Валентинки» — программа агента «Компик» на машине оператора.
+   *
+   * Тоже работа на своей машине, поэтому прав администратора не нужно: программа ставится в
+   * профиль пользователя (`%LOCALAPPDATA%\Programs\Валентинки`), а не в `Program Files`.
+   * Гейта по правам здесь нет намеренно — как и у остальных клиентских операций.
+   */
+  ipcMain.handle('clientOps:valentinki:status', async () => getValentinkiState());
+  ipcMain.handle('clientOps:valentinki:launch', async () =>
+    launchValentinki({
+      onProgress: (progress) => {
+        try {
+          for (const win of BrowserWindow.getAllWindows()) {
+            if (win.isDestroyed()) continue;
+            win.webContents.send('clientOps:valentinki:progress', progress);
+          }
+        } catch {
+          // окно могло закрыться — оператору состояние уже не нужно
+        }
+      },
+    }),
+  );
 }
