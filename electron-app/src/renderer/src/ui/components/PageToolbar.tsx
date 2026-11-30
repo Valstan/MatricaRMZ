@@ -1,6 +1,16 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { PopupLayer, useAnchoredPopup } from './PopupLayer.js';
+import { usePanelLayout } from '../hooks/usePanelLayout.js';
+import {
+  PanelItemContextMenu,
+  PanelMoveHandle,
+  PanelSpoiler,
+  panelItemArmedStyle,
+  panelItemDropStyle,
+  usePanelItemDrag,
+  usePanelMoveMode,
+} from './PanelItems.js';
 
 /**
  * Ряд кнопок списка (владелец 08.09.2026 — одна строка; владелец 24.11.2026, промт КАРМАНА #118
@@ -17,6 +27,16 @@ import { PopupLayer, useAnchoredPopup } from './PopupLayer.js';
  * снимает их ширины ДО отрисовки на экране (поэтому мигания нет), дальше по ним считается, что
  * влезает. Пересчёт по ширине контейнера — из кэша, без повторного замера: спрятанный элемент
  * имеет нулевую ширину, и повторный замер схлопнул бы ряд в одну кнопку.
+ *
+ * ⚠️ **Перестановка мышью и спойлер (промт КАРМАНА #281).** Кнопки ряда переставляются мышью,
+ * ненужные — уходят под спойлер (перетаскиванием на кнопку-спойлер или правой кнопкой мыши), и
+ * возвращаются обратно. Порядок и состав — в профиле пользователя, поэтому перестановка едет на
+ * любую машину и не затирает раскладку другого оператора.
+ *
+ * ДВА РАЗНЫХ «спойлера», и путать их нельзя:
+ *  - **«⋯»** — про ШИРИНУ: ряд не влезает в две строки, кнопка уходит в меню «⋯» (запасной
+ *    путь, поведение прежнее);
+ *  - **спойлер «Ещё»** — про «МНЕ ЭТО НЕ НУЖНО»: элемент, который оператор снял с ряда сам.
  */
 
 /**
@@ -26,10 +46,15 @@ import { PopupLayer, useAnchoredPopup } from './PopupLayer.js';
  * ломается на горячей перезагрузке (Fast Refresh подменяет функцию, и закреплённых не
  * остаётся вовсе — в меню уезжает и поиск) и на минификации имён. `display: contents`
  * означает, что обёртка не участвует в раскладке — ряд считается ровно как без неё.
+ *
+ * Закреплённый элемент под спойлер тоже не уходит: поиск и «искать везде» без него список
+ * неуправляем. Признак `keep` — ОТДЕЛЬНЫЙ от закрепления: «Похожие» стоит рядом с поиском
+ * и в ряду остаётся всегда, но оператор может убрать его под спойлер, если не нужен
+ * (промт КАРМАНА #281).
  */
-export function ToolbarPin(props: { children: React.ReactNode }) {
+export function ToolbarPin(props: { children: React.ReactNode; keep?: boolean }) {
   return (
-    <span data-toolbar-pin style={{ display: 'contents' }}>
+    <span data-toolbar-pin data-toolbar-keep={props.keep === true ? 'true' : undefined} style={{ display: 'contents' }}>
       {props.children}
     </span>
   );
@@ -47,16 +72,62 @@ const MAX_ROWS = 2;
 
 type ToolbarItem = { key: string; node: React.ReactNode };
 
-export function PageToolbar(props: { children: React.ReactNode; className?: string }) {
-  const items: ToolbarItem[] = useMemo(
-    () =>
-      React.Children.toArray(props.children)
-        .filter((child) => child !== null && child !== undefined && child !== '')
-        .map((child, index) => ({
-          key: React.isValidElement(child) && child.key != null ? String(child.key) : `i${index}`,
-          node: child,
-        })),
-    [props.children],
+/**
+ * Элементы ряда и их СТАБИЛЬНЫЕ ключи.
+ *
+ * Ключ берётся из `key` элемента (его задаёт страница): без явного `key` id был бы
+ * позиционным, и релиз, добавивший кнопку, сдвинул бы чужие раскладки (id-чурн
+ * релизов). Ключи читаются через `React.Children.forEach` — он отдаёт элементы с
+ * ИСХОДНЫМИ ключами, тогда как `toArray` их переписывает (`.key`).
+ */
+function collectToolbarItems(children: React.ReactNode): ToolbarItem[] {
+  const out: ToolbarItem[] = [];
+  let index = 0;
+  React.Children.forEach(children, (child) => {
+    if (child === null || child === undefined || typeof child === 'boolean') return;
+    if (!React.isValidElement(child)) return;
+    const raw = child.key != null ? String(child.key).trim() : '';
+    const key = raw || `i${index}`;
+    index += 1;
+    out.push({ key, node: child });
+  });
+  return out;
+}
+
+export function PageToolbar(props: {
+  children: React.ReactNode;
+  className?: string;
+  /**
+   * Ключ раскладки в профиле пользователя («toolbar:list:engines»). Без него ряд
+   * не переставляется (старое поведение) — но во всех списках ключ задан.
+   */
+  layoutId?: string;
+}) {
+  const allItems = useMemo(() => collectToolbarItems(props.children), [props.children]);
+  const itemIds = useMemo(() => allItems.map((it) => it.key), [allItems]);
+  const layout = usePanelLayout(props.layoutId ?? '', itemIds);
+
+  // Ряд в порядке оператора: сохранённый порядок, а новые кнопки — в конец.
+  const items: ToolbarItem[] = useMemo(() => {
+    const byKey = new Map(allItems.map((it) => [it.key, it]));
+    const out: ToolbarItem[] = [];
+    for (const key of layout.order) {
+      const item = byKey.get(key);
+      if (item) {
+        out.push(item);
+        byKey.delete(key);
+      }
+    }
+    for (const item of allItems) if (byKey.has(item.key)) out.push(item);
+    return out;
+  }, [allItems, layout.order]);
+
+  // Под спойлером — то, что оператор снял с ряда сам. В ряду таких кнопок нет.
+  const spoilered = useMemo(() => new Set(layout.hidden), [layout.hidden]);
+  const visibleItems = useMemo(() => items.filter((it) => !spoilered.has(it.key)), [items, spoilered]);
+  const spoilerItems = useMemo(
+    () => items.filter((it) => spoilered.has(it.key)).map((it) => ({ id: it.key, label: it.key, node: it.node })),
+    [items, spoilered],
   );
 
   const rowRef = useRef<HTMLDivElement | null>(null);
@@ -73,8 +144,11 @@ export function PageToolbar(props: { children: React.ReactNode; className?: stri
   const [rowWidth, setRowWidth] = useState(0);
   // Подпись замера — состав ряда И ширина окна: поле поиска адаптивно (на узком экране
   // оно мельче), и без перезамера кэш ширин после изменения размера окна врал бы
-  // (план #119, п.17).
-  const signature = `${items.map((it) => it.key).join('|')}@${rowWidth}`;
+  // (план #119, п.17). Видимый состав — тоже: вернувшийся из спойлера элемент снова
+  // измеряется, иначе он встал бы в ряд «бесплатным» (ширины ноль).
+  const signature = `${items.map((it) => it.key).join('|')}@${rowWidth}|${visibleItems
+    .map((it) => it.key)
+    .join(',')}`;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   // Кнопка «⋯» стоит в конце ряда — но ряд прижат влево, поэтому и «⋯» у левого края
@@ -151,7 +225,8 @@ export function PageToolbar(props: { children: React.ReactNode; className?: stri
     const empty = new Set<string>();
     if (measuring || rowWidth <= 0 || !measured) return empty;
     const widthOf = (key: string) => measured.widths[key] ?? 0;
-    let needed = items.reduce((sum, it) => sum + widthOf(it.key), 0) + GAP * Math.max(0, items.length - 1);
+    let needed =
+      visibleItems.reduce((sum, it) => sum + widthOf(it.key), 0) + GAP * Math.max(0, visibleItems.length - 1);
     // Ряд переносится на вторую строку (владелец 24.11.2026) — но не выше: тулбар выше
     // двух строк съедал бы высоту списка. Всё, что в две строки не влезает, уходит в меню.
     const budget = rowWidth * MAX_ROWS;
@@ -163,11 +238,13 @@ export function PageToolbar(props: { children: React.ReactNode; className?: stri
     for (let i = items.length - 1; i >= 0 && needed > budget; i -= 1) {
       const it = items[i];
       if (!it || measured.pinned[it.key]) continue;
+      // Под спойлером оператора кнопка в ряду не стоит — в меню переполнения ей не место.
+      if (spoilered.has(it.key)) continue;
       hidden.add(it.key);
       needed -= widthOf(it.key) + GAP;
     }
     return hidden;
-  }, [measuring, rowWidth, measured, items]);
+  }, [measuring, rowWidth, measured, items, visibleItems, spoilered]);
 
   useEffect(() => {
     if (hiddenKeys.size === 0) setMenuOpen(false);
@@ -194,11 +271,51 @@ export function PageToolbar(props: { children: React.ReactNode; className?: stri
 
   const hiddenItems = items.filter((it) => hiddenKeys.has(it.key));
 
+  // ── Перестановка мышью, спойлер и правая кнопка (промт КАРМАНА #281) ────────────────────
+  /**
+   * Защищена ли кнопка от спойлера (поиск и «искать везде»). Отличается от закрепления
+   * в ряду: «Похожие» в ряду остаётся всегда, но спрятать его оператор может.
+   */
+  const isKept = useCallback((key: string) => {
+    const el = itemRefs.current.get(key);
+    return el ? Boolean(el.querySelector('[data-toolbar-keep]')) : false;
+  }, []);
+
+  const drag = usePanelItemDrag({
+    onMoveTo: layout.moveTo,
+    onHide: (id) => {
+      // Поиск и «искать везде» под спойлер не уходят: без них список неуправляем.
+      if (isKept(id)) return;
+      layout.hide(id);
+    },
+    onShow: (id, targetId) => layout.show(id, targetId),
+    isHidden: (id) => spoilered.has(id),
+  });
+  const moveMode = usePanelMoveMode((id, direction) => layout.shift(id, direction));
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+
+  const orderIndex = useCallback((key: string) => layout.order.indexOf(key), [layout.order]);
+
   return (
     <div
       ref={rowRef}
       className={props.className ? `mx-page-toolbar ${props.className}` : 'mx-page-toolbar'}
       data-page-toolbar
+      onDragOver={(event) => {
+        // Элемент, вытащенный из спойлера, можно отпустить и на пустом месте ряда —
+        // тогда он вернётся на своё прежнее место.
+        if (drag.dragId && spoilered.has(drag.dragId)) {
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'move';
+        }
+      }}
+      onDrop={(event) => {
+        const dragged = drag.dragId;
+        drag.clear();
+        if (!dragged || !spoilered.has(dragged)) return;
+        event.preventDefault();
+        layout.show(dragged);
+      }}
       style={{
         display: 'flex',
         gap: GAP,
@@ -216,13 +333,55 @@ export function PageToolbar(props: { children: React.ReactNode; className?: stri
     >
       {/* Уехавший в меню элемент из строки убирается совсем, а не прячется стилем: иначе диалоги
           и всплывающие панели, живущие внутри кнопок, оказались бы на экране в двух копиях. */}
-      {items
+      {visibleItems
         .filter((it) => !hiddenKeys.has(it.key))
-        .map((it) => (
-          <div key={it.key} ref={(el) => setItemRef(it.key, el)} style={{ flex: '0 0 auto' }}>
-            {it.node}
-          </div>
-        ))}
+        .map((it) => {
+          const dragProps = drag.itemProps(it.key);
+          const armed = moveMode.armedId === it.key;
+          return (
+            <div
+              key={it.key}
+              ref={(el) => setItemRef(it.key, el)}
+              data-toolbar-item={it.key}
+              data-panel-item={it.key}
+              data-armed={armed ? '1' : undefined}
+              style={{
+                flex: '0 0 auto',
+                position: 'relative',
+                ...panelItemArmedStyle(armed),
+                ...panelItemDropStyle(drag.dropTargetId === it.key),
+                ...(drag.dragId === it.key ? { opacity: 0.5 } : {}),
+              }}
+              {...dragProps}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                moveMode.arm(it.key);
+                setMenu({ id: it.key, x: event.clientX, y: event.clientY });
+              }}
+            >
+              {it.node}
+              <PanelMoveHandle id={it.key} armed={armed} onArm={moveMode.toggle} />
+            </div>
+          );
+        })}
+      {/* Спойлер «Ещё» — про «мне это не нужно». Кнопка всегда на виду: она же цель для
+          броска (первый элемент некуда спрятать, пока спойлера нет). */}
+      {props.layoutId ? (
+        <PanelSpoiler
+          items={spoilerItems}
+          alwaysVisible
+          count={spoilerItems.length}
+          hot={drag.overSpoiler}
+          dragProps={drag.spoilerProps()}
+          itemDragProps={(id) => drag.spoilerItemProps(id)}
+          onRestore={(id) => layout.show(id)}
+          onItemContextMenu={(id, event) => {
+            event.preventDefault();
+            moveMode.arm(id);
+            setMenu({ id, x: event.clientX, y: event.clientY });
+          }}
+        />
+      ) : null}
       {hiddenItems.length > 0 && (
         <div
           ref={(el) => {
@@ -235,7 +394,7 @@ export function PageToolbar(props: { children: React.ReactNode; className?: stri
             type="button"
             data-toolbar-overflow
             onClick={() => setMenuOpen((v) => !v)}
-            title={`Ещё кнопки (${hiddenItems.length}) — не поместились в строку`}
+            title={`Не поместились в строку (${hiddenItems.length})`}
             aria-label={`Ещё кнопки: ${hiddenItems.length}`}
             style={{
               padding: '6px 10px',
@@ -280,6 +439,21 @@ export function PageToolbar(props: { children: React.ReactNode; className?: stri
           )}
         </div>
       )}
+      <PanelItemContextMenu
+        state={menu ? { id: menu.id, label: menu.id, x: menu.x, y: menu.y, hidden: spoilered.has(menu.id) } : null}
+        canMoveLeft={orderIndex(menu?.id ?? '') > 0}
+        canMoveRight={
+          orderIndex(menu?.id ?? '') >= 0 && orderIndex(menu?.id ?? '') < layout.order.length - 1
+        }
+        onMove={(id, direction) => layout.shift(id, direction)}
+        onHide={(id) => {
+          if (isKept(id)) return;
+          layout.hide(id);
+        }}
+        onShow={(id) => layout.show(id)}
+        onReset={layout.reset}
+        onClose={() => setMenu(null)}
+      />
     </div>
   );
 }

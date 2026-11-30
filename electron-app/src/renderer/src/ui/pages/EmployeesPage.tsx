@@ -576,12 +576,13 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
 
   return (
     <div data-list-root="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      <PageToolbar>
+      <PageToolbar layoutId="toolbar:list:employees">
         {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Сотрудники». */}
-        <AiSectionButton section="employees" />
+        <AiSectionButton key="ai" section="employees" />
         {props.canCreate && (
           <Button
+            key="create"
             onClick={async () => {
               try {
                 setStatus('Создание сотрудника...');
@@ -600,23 +601,25 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
             Создать сотрудника
           </Button>
         )}
-        <ToolbarPin>
+        <ToolbarPin key="search" keep>
           <ToolbarSearchField value={query} onChange={(v) => patchState({ query: v, pageIndex: 0 })} placeholder="Поиск по всем данным сотрудника (и внутри карточек)…" />
+        </ToolbarPin>
+        {/* «Похожие» — рядом с поиском (промт КАРМАНА #281). */}
+        <ToolbarPin key="similar">
+          <SearchModeToggle similar={searchSimilar} onToggle={() => { toggleSearchMode(); patchState({ pageIndex: 0 }); }} />
         </ToolbarPin>
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
             промт КАРМАНА #151). */}
-        <ToolbarPin>
+        <ToolbarPin key="filters">
           <FacetPanelToggle usageKey="list:employees" />
         </ToolbarPin>
-        <ToolbarPin>
-          <SearchModeToggle similar={searchSimilar} onToggle={() => { toggleSearchMode(); patchState({ pageIndex: 0 }); }} />
-        </ToolbarPin>
         {props.canCreate && (
-          <Button variant="ghost" data-employee-dedupe-open onClick={() => setDedupeOpen(true)} title="Найти сотрудников, заведённых дважды, и объединить записи">
+          <Button key="duplicates" variant="ghost" data-employee-dedupe-open onClick={() => setDedupeOpen(true)} title="Найти сотрудников, заведённых дважды, и объединить записи">
             Найти дубли
           </Button>
         )}
         <div
+          key="summary"
           aria-label="Сводка по сотрудникам"
           style={{
             color: '#4b5563',
@@ -628,12 +631,13 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
           Всего: {summary.total} · Работает: {summary.working} · Уволено: {summary.fired} · Доступ открыт: {summary.accessEnabled}
         </div>
         {props.canCreate && selection.selectedCount > 0 && (
-          <Button variant="ghost" onClick={() => { setAssignWorkshopId(''); setAssignOpen(true); }}>
+          <Button key="assign-workshop" variant="ghost" onClick={() => { setAssignWorkshopId(''); setAssignOpen(true); }}>
             Назначить цех ({selection.selectedCount})
           </Button>
         )}
         {!isAndroidPlatform() && (
           <Button
+            key="print"
             variant="ghost"
             data-list-print
             onClick={() => setPrintDialogOpen(true)}
@@ -643,6 +647,7 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
           </Button>
         )}
         <ListExportButtons
+          key="export"
           title="Список сотрудников"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}

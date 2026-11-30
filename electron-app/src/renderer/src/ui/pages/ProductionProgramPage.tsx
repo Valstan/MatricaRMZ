@@ -2646,14 +2646,15 @@ export function ProductionProgramPage(props: Props) {
                   уезжает в меню «⋯». Права не расширяем: печать и выгрузка доступны всем,
                   кто видит модуль, — как и раньше. */}
               <div style={{ marginBottom: 10 }}>
-                <PageToolbar>
-                <Button onClick={() => void saveProgram()} disabled={busy || !props.canEdit} data-pp-action="save">
+                <PageToolbar layoutId="toolbar:production-program">
+                <Button key="save" onClick={() => void saveProgram()} disabled={busy || !props.canEdit} data-pp-action="save">
                   Сохранить
                 </Button>
                 {/* Перепроверка блока «Требует данных»: строки без договора ищут
                     свою карточку и уезжают в свой договор, когда он появился
                     (промт КАРМАНА #64, ответы владельца #66). */}
                 <Button
+                  key="recheck"
                   variant="ghost"
                   onClick={() => void recheckPending({ manual: true })}
                   disabled={!props.canEdit || rows.length === 0}
@@ -2662,10 +2663,11 @@ export function ProductionProgramPage(props: Props) {
                 >
                   Перепроверить
                 </Button>
-                <Button variant="ghost" onClick={openPrintPreview} data-pp-action="print">
+                <Button key="print" variant="ghost" onClick={openPrintPreview} data-pp-action="print">
                   Печать
                 </Button>
                 <Button
+                  key="word"
                   variant="ghost"
                   onClick={() => void exportProgram('docx')}
                   disabled={!exportBundle || exportBusy !== null}
@@ -2675,6 +2677,7 @@ export function ProductionProgramPage(props: Props) {
                   {exportBusy === 'docx' ? 'Готовим…' : 'В Word'}
                 </Button>
                 <Button
+                  key="excel"
                   variant="ghost"
                   onClick={() => void exportProgram('xlsx')}
                   disabled={!exportBundle || exportBusy !== null}
@@ -2685,6 +2688,7 @@ export function ProductionProgramPage(props: Props) {
                 </Button>
                 {exportBundle ? (
                   <MailSendButton
+                    key="mail"
                     subject={`${selected.title} — производственная программа`}
                     summary={[
                       selected.title,
@@ -2699,6 +2703,7 @@ export function ProductionProgramPage(props: Props) {
                   />
                 ) : null}
                 <Button
+                  key="copy"
                   variant="ghost"
                   onClick={() => void copyProgramToClipboard()}
                   disabled={rows.length === 0}
@@ -2708,7 +2713,7 @@ export function ProductionProgramPage(props: Props) {
                   Скопировать
                 </Button>
                 {props.canEdit ? (
-                  <Button variant="ghost" onClick={() => void removeProgram()} disabled={busy} data-pp-action="delete">
+                  <Button key="delete" variant="ghost" onClick={() => void removeProgram()} disabled={busy} data-pp-action="delete">
                     Удалить
                   </Button>
                 ) : null}

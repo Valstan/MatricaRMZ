@@ -720,12 +720,13 @@ export function NomenclaturePage(props: {
           bodyStyle={{ padding: 0, display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, overflow: 'hidden' }}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minHeight: 0, padding: 8, overflow: 'hidden' }}>
-            <PageToolbar>
+            <PageToolbar layoutId="toolbar:list:nomenclature">
               {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
                   «ИИваныча» с вопросом, в котором едет контекст раздела «Номенклатура». */}
-              <AiSectionButton section="nomenclature" />
+              <AiSectionButton key="ai" section="nomenclature" />
               {props.canEdit ? (
                 <Button
+                  key="create"
                   onClick={() => {
                     const kind = directoryKind ? String(directoryKind).trim().toLowerCase() : '';
                     const preset = ALL_NOMENCLATURE_CREATE_PRESETS.find((p) => p.directoryKind === kind);
@@ -739,14 +740,15 @@ export function NomenclaturePage(props: {
                   Добавить позицию
                 </Button>
               ) : null}
-              <ToolbarPin>
+              <ToolbarPin key="search" keep>
                 <ToolbarSearchField value={query} onChange={(v) => setQuery(v)} placeholder="Поиск по наименованию, коду, штрихкоду…" />
               </ToolbarPin>
-              <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, whiteSpace: 'nowrap' }} title="Артикульные варианты прячутся под обобщённую позицию">
+              <label key="collapse-variants" style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, whiteSpace: 'nowrap' }} title="Артикульные варианты прячутся под обобщённую позицию">
                 <input type="checkbox" checked={collapseVariants} onChange={(e) => setCollapseVariants(e.target.checked)} data-collapse-variants />
                 Свернуть варианты
               </label>
               <select
+                key="item-type"
                 value={itemType}
                 onChange={(e) => setItemType((e.target.value || '') as NomenclatureItemType | '')}
                 title="Тип позиции"
@@ -758,7 +760,7 @@ export function NomenclaturePage(props: {
                   </option>
                 ))}
               </select>
-              <select value={directoryKind} onChange={(e) => setDirectoryKind(e.target.value)} title="Источник позиции" style={{ width: 180, padding: '8px 10px' }}>
+              <select key="source-kind" value={directoryKind} onChange={(e) => setDirectoryKind(e.target.value)} title="Источник позиции" style={{ width: 180, padding: '8px 10px' }}>
                 <option value="">Все источники</option>
                 {DIRECTORY_KIND_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -766,7 +768,7 @@ export function NomenclaturePage(props: {
                   </option>
                 ))}
               </select>
-              <div style={{ width: 200 }}>
+              <div key="group" style={{ width: 200 }}>
                 <SearchSelect
                   value={groupId}
                   options={lookupToSelectOptions(lookups.nomenclatureGroups)}
@@ -776,6 +778,7 @@ export function NomenclaturePage(props: {
               </div>
               {!isAndroidPlatform() && (
                 <Button
+                  key="print"
                   variant="ghost"
                   data-list-print
                   onClick={() => setPrintDialogOpen(true)}
@@ -785,6 +788,7 @@ export function NomenclaturePage(props: {
                 </Button>
               )}
               <ListExportButtons
+                key="export"
                 title="Склад · Номенклатура"
                 columns={printColumns}
                 visibleColumnIds={visibleColumns.map((c) => c.id)}
@@ -803,13 +807,13 @@ export function NomenclaturePage(props: {
                   ],
                 })}
               />
-              <Button variant="ghost" onClick={() => void refresh()}>
+              <Button key="refresh" variant="ghost" onClick={() => void refresh()}>
                 Обновить
               </Button>
-              <Button variant="ghost" onClick={() => void refreshRefs()}>
+              <Button key="refresh-refs" variant="ghost" onClick={() => void refreshRefs()}>
                 Справочники
               </Button>
-              <Button variant="ghost" onClick={() => void openLabelDialog()} disabled={labelLoading}>
+              <Button key="labels" variant="ghost" onClick={() => void openLabelDialog()} disabled={labelLoading}>
                 {labelLoading ? 'Загрузка…' : 'Печать этикеток'}
               </Button>
             </PageToolbar>

@@ -305,11 +305,11 @@ export function StockDocumentsPage(props: {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, height: '100%', minHeight: 0 }}>
       {/* mx-page-toolbar — планшетный режим убирает фильтры при прокрутке списка. */}
-      <PageToolbar>
+      <PageToolbar layoutId="toolbar:list:stock-documents">
         {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Документы склада». */}
-        <AiSectionButton section="stock_documents" />
-        <div style={{ width: 220 }}>
+        <AiSectionButton key="ai" section="stock_documents" />
+        <div key="doc-type" style={{ width: 220 }}>
           <select
             value={docType}
             onChange={(e) => setDocType((e.target.value || '') as WarehouseDocumentType | '')}
@@ -323,23 +323,24 @@ export function StockDocumentsPage(props: {
             ))}
           </select>
         </div>
-        <div style={{ width: 220 }}>
+        <div key="doc-status" style={{ width: 220 }}>
           <WarehouseDocumentStatusFilterDropdown value={includedStatuses} onChange={persistIncludedStatuses} />
         </div>
-        <ToolbarPin>
+        <ToolbarPin key="search" keep>
           <ToolbarSearchField value={query} onChange={(v) => setQuery(v)} placeholder="Поиск по номеру, основанию, складу, контрагенту..." />
         </ToolbarPin>
-        <div style={{ width: 150 }}>
+        <div key="from-date" style={{ width: 150 }}>
           <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} title="Документы с даты" />
         </div>
-        <div style={{ width: 150 }}>
+        <div key="to-date" style={{ width: 150 }}>
           <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} title="Документы по дату" />
         </div>
-        <div style={{ width: 200 }}>
+        <div key="warehouse" style={{ width: 200 }}>
           <SearchSelect value={warehouseId} options={lookupToSelectOptions(lookups.warehouses)} placeholder="Склад" onChange={setWarehouseId} />
         </div>
         {props.canEdit ? (
           <Button
+            key="create"
             onClick={async () => {
               const now = Date.now();
               const type = (docType || props.defaultDocType || 'stock_receipt') as WarehouseDocumentType;
@@ -366,18 +367,19 @@ export function StockDocumentsPage(props: {
           </Button>
         ) : null}
         {props.canEdit ? (
-          <Button variant="ghost" onClick={() => setImport1cOpen(true)} title="Импорт остатков склада из отчёта 1С (.txt)">
+          <Button key="import-1c" variant="ghost" onClick={() => setImport1cOpen(true)} title="Импорт остатков склада из отчёта 1С (.txt)">
             📥 Импорт из 1С
           </Button>
         ) : null}
-        <Button variant="ghost" onClick={() => void refresh()}>
+        <Button key="refresh" variant="ghost" onClick={() => void refresh()}>
           Обновить
         </Button>
-        <Button variant="ghost" onClick={() => void refreshRefs()}>
+        <Button key="refresh-refs" variant="ghost" onClick={() => void refreshRefs()}>
           Справочники
         </Button>
         {!isAndroidPlatform() && (
           <Button
+            key="print"
             variant="ghost"
             data-list-print
             onClick={() => setPrintDialogOpen(true)}
@@ -387,6 +389,7 @@ export function StockDocumentsPage(props: {
           </Button>
         )}
         <ListExportButtons
+          key="export"
           title="Документы склада"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}

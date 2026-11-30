@@ -24,6 +24,16 @@ import {
 
 import { Input } from './Input.js';
 import { setFacetPanelActiveCount, useFacetPanelState } from '../hooks/facetPanelStore.js';
+import { usePanelLayout } from '../hooks/usePanelLayout.js';
+import {
+  PanelItemContextMenu,
+  PanelMoveHandle,
+  PanelSpoiler,
+  panelItemArmedStyle,
+  panelItemDropStyle,
+  usePanelItemDrag,
+  usePanelMoveMode,
+} from './PanelItems.js';
 import { emojiAttrs } from '../utils/labelEmoji.js';
 import { FALLBACK_FACET_TONE, facetTones, type FacetTone } from '../utils/facetTone.js';
 
@@ -44,6 +54,20 @@ type FacetMenu = { facetId: string; anchor: 'cell' | string };
 
 /** Плашка выбранного значения: значение + подпись (у «сейчас»-варианта подпись своя). */
 type SelectedChip = { value: string; label: string };
+
+/**
+ * Плашка панели фильтров (промт КАРМАНА #281): ступень-владелец, значение и ключ
+ * в раскладке. Плашки идут ПЛОСКИМ списком: порядок задаёт оператор, и плашка может
+ * встать в любое место ряда, а не внутри «своей» ступени.
+ */
+type FacetChipSpec<Row> = {
+  facet: FacetDescriptor<Row>;
+  option: SelectedChip;
+  /** Ключ раскладки: `ступень:значение`. */
+  key: string;
+  /** Плашка периода: снимает отбор по датам целиком. */
+  isRange?: boolean;
+};
 
 /** Меню: выбранное значение — синее с белыми буквами, под курсором — серое. */
 const MENU_SELECTED = 'hsl(221 83% 53%)';
@@ -447,6 +471,66 @@ export function FacetFilter<Row>(props: {
   }, [props.facets, props.selection, selectedOptions]);
 
   /**
+   * Плашки панели — плоским списком (промт КАРМАНА #281). Ступень-владелец у плашки
+   * остаётся (по ней цвет и меню), но порядок в ряду — операторский: плашка может
+   * встать где угодно.
+   */
+  const chipSpecs = React.useMemo<FacetChipSpec<Row>[]>(() => {
+    const out: FacetChipSpec<Row>[] = [];
+    for (const facet of rankedFields) {
+      for (const option of selectedOptions.get(facet.id) ?? []) {
+        out.push({ facet, option, key: `${facet.id}:${option.value}` });
+      }
+      if (facet.kind === 'dateRange') {
+        const range = facetRangeOf(props.selection, facet.id);
+        if (range) {
+          out.push({
+            facet,
+            option: {
+              value: 'range',
+              label:
+                range.from && range.from === range.to ? range.from : `${range.from ?? '…'} — ${range.to ?? '…'}`,
+            },
+            key: `${facet.id}:range`,
+            isRange: true,
+          });
+        }
+      }
+    }
+    return out;
+  }, [rankedFields, selectedOptions, props.selection]);
+
+  /**
+   * Раскладка плашек: порядок + состав (что под спойлером). Ключ — по списку, у
+   * которого плашки живут, поэтому у каждого списка своя раскладка.
+   */
+  const chipLayoutId = props.usageKey ? `facetchips:${props.usageKey}` : '';
+  const chipLayout = usePanelLayout(chipLayoutId, chipSpecs.map((c) => c.key));
+  const orderedChips = React.useMemo(() => {
+    const byKey = new Map(chipSpecs.map((c) => [c.key, c]));
+    const out: FacetChipSpec<Row>[] = [];
+    for (const key of chipLayout.order) {
+      const spec = byKey.get(key);
+      if (spec) {
+        out.push(spec);
+        byKey.delete(key);
+      }
+    }
+    for (const spec of chipSpecs) if (byKey.has(spec.key)) out.push(spec);
+    return out;
+  }, [chipSpecs, chipLayout.order]);
+
+  /** Перетаскивание плашек, спойлер и правая кнопка — как у кнопок тулбара. */
+  const chipDrag = usePanelItemDrag({
+    onMoveTo: chipLayout.moveTo,
+    onHide: chipLayout.hide,
+    onShow: (id, targetId) => chipLayout.show(id, targetId),
+    isHidden: (id) => chipLayout.hidden.includes(id),
+  });
+  const chipMoveMode = usePanelMoveMode((id, direction) => chipLayout.shift(id, direction));
+  const [chipMenu, setChipMenu] = React.useState<{ id: string; x: number; y: number } | null>(null);
+
+  /**
    * Кнопка сворачивания панели (владелец 25.11.2026, промт КАРМАНА #151).
    *
    * Живёт в ряду панели и стоит В НЁМ ПЕРВОЙ: сперва сворачивание, потом «Сбросить фильтры»,
@@ -833,65 +917,62 @@ export function FacetFilter<Row>(props: {
   }
 
   /**
-   * Группа плашек одной ступени: стоит в ряду панели, после кнопки сброса. Плашки идут
-   * обычным потоком и переносятся, если ряд не влезает — привязки к кнопке-родителю больше
-   * нет (владелец 25.11.2026: плашки переехали в ряд панели).
+   * Плашка панели: значение выбранного фильтра. Стоит в ряду панели, цветом своей ступени.
+   *
+   * Плашка переставляется мышью (промт КАРМАНА #281) и уходит под спойлер — тем же
+   * приёмом, что и кнопки тулбара: перетаскиванием на кнопку-спойлер или правой кнопкой.
    */
-  function renderChipGroup(facet: FacetDescriptor<Row>) {
+  function renderChip(spec: FacetChipSpec<Row>) {
+    const { facet, option, key } = spec;
     const tone = tones[facet.id] ?? FALLBACK_FACET_TONE;
-    const chips = selectedOptions.get(facet.id) ?? [];
-    const range = facet.kind === 'dateRange' ? facetRangeOf(props.selection, facet.id) : null;
-    if (chips.length === 0 && !range) return null;
+    const armed = chipMoveMode.armedId === key;
+    const dragProps = chipDrag.itemProps(key);
+    // Плашка периода — снимает отбор по датам целиком (у ступени-диапазона отбор и есть период).
+    const chipButton = spec.isRange ? (
+      <button
+        type="button"
+        data-facet-chip={`${facet.id}:${option.value}`}
+        onClick={() => clearRangeChip(facet.id)}
+        title={`${facet.label}: ${option.label} — нажмите, чтобы снять период`}
+        style={facetChipStyle(tone, FACET_CHIP_MAX_WIDTH)}
+      >
+        {option.label}
+      </button>
+    ) : (
+      <button
+        type="button"
+        data-facet-chip={`${facet.id}:${option.value}`}
+        onClick={() => toggleChip(facet.id, option.value)}
+        title={`${option.label} — нажмите, чтобы снять значение из отбора`}
+        style={facetChipStyle(tone, FACET_CHIP_MAX_WIDTH)}
+      >
+        {option.label}
+      </button>
+    );
     return (
       <div
-        key={facet.id}
+        key={key}
         data-facet-chip-group={facet.id}
+        data-panel-item={key}
+        data-armed={armed ? '1' : undefined}
         style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          gap: 2,
-          minWidth: 0,
-          maxWidth: '100%',
+          position: 'relative',
+          ...panelItemArmedStyle(armed),
+          ...panelItemDropStyle(chipDrag.dropTargetId === key),
+          ...(chipDrag.dragId === key ? { opacity: 0.5 } : {}),
+        }}
+        onMouseEnter={() => openMenu(facet.id, option.value)}
+        onMouseLeave={closeMenuOnLeave}
+        {...dragProps}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          chipMoveMode.arm(key);
+          setChipMenu({ id: key, x: event.clientX, y: event.clientY });
         }}
       >
-        {chips.map((option) => (
-          <div
-            key={option.value}
-            style={{ position: 'relative' }}
-            onMouseEnter={() => openMenu(facet.id, option.value)}
-            onMouseLeave={closeMenuOnLeave}
-          >
-            <button
-              type="button"
-              data-facet-chip={`${facet.id}:${option.value}`}
-              onClick={() => toggleChip(facet.id, option.value)}
-              title={`${option.label} — нажмите, чтобы снять значение из отбора`}
-              style={facetChipStyle(tone, FACET_CHIP_MAX_WIDTH)}
-            >
-              {option.label}
-            </button>
-            {renderFacetMenu(facet, option.value)}
-          </div>
-        ))}
-        {range ? (
-          <div
-            style={{ position: 'relative' }}
-            onMouseEnter={() => openMenu(facet.id, 'range')}
-            onMouseLeave={closeMenuOnLeave}
-          >
-            <button
-              type="button"
-              data-facet-chip={`${facet.id}:range`}
-              onClick={() => clearRangeChip(facet.id)}
-              title={`${facet.label}: ${range.from ?? '…'} — ${range.to ?? '…'} — нажмите, чтобы снять период`}
-              style={facetChipStyle(tone, FACET_CHIP_MAX_WIDTH)}
-            >
-              {range.from && range.from === range.to ? range.from : `${range.from ?? '…'} — ${range.to ?? '…'}`}
-            </button>
-            {renderFacetMenu(facet, 'range')}
-          </div>
-        ) : null}
+        {chipButton}
+        {renderFacetMenu(facet, option.value)}
+        <PanelMoveHandle id={key} armed={armed} onArm={chipMoveMode.toggle} />
       </div>
     );
   }
@@ -900,15 +981,51 @@ export function FacetFilter<Row>(props: {
    * Ряд плашек выбранных значений — часть ряда панели: [сворачивание] [«Сбросить фильтры (N)»]
    * [ступени отбора] [плашки]. Плашки идут обычным потоком и переносятся, если ряд не влезает
    * в экран (владелец 30.11.2026, промт КАРМАНА #266 — ступени переехали в этот же ряд).
+   *
+   * Порядок плашек — операторский (промт КАРМАНА #281): перетаскиванием или стрелками,
+   * а ненужные уходят под спойлер (кнопка «Скрытые» рядом с плашками).
    */
   function renderChipRow() {
     if (!hasAnyChips) return null;
+    const hiddenChips = orderedChips.filter((c) => chipLayout.hidden.includes(c.key));
+    const visibleChips = orderedChips.filter((c) => !chipLayout.hidden.includes(c.key));
     return (
       <div
         data-facet-chip-row
+        onDragOver={(event) => {
+          // Плашку, вытащенную из спойлера, можно отпустить и на пустом месте ряда —
+          // тогда она вернётся на своё прежнее место.
+          if (chipDrag.dragId && chipLayout.hidden.includes(chipDrag.dragId)) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+          }
+        }}
+        onDrop={(event) => {
+          const dragged = chipDrag.dragId;
+          chipDrag.clear();
+          if (!dragged || !chipLayout.hidden.includes(dragged)) return;
+          event.preventDefault();
+          chipLayout.show(dragged);
+        }}
         style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', flex: '1 1 auto', minWidth: 0 }}
       >
-        {rankedFields.map(renderChipGroup)}
+        {visibleChips.map(renderChip)}
+        {chipLayoutId ? (
+          <PanelSpoiler
+            items={hiddenChips.map((c) => ({ id: c.key, label: c.option.label, node: renderChip(c) }))}
+            alwaysVisible
+            count={hiddenChips.length}
+            hot={chipDrag.overSpoiler}
+            dragProps={chipDrag.spoilerProps()}
+            itemDragProps={(id) => chipDrag.spoilerItemProps(id)}
+            onRestore={(id) => chipLayout.show(id)}
+            onItemContextMenu={(id, event) => {
+              event.preventDefault();
+              chipMoveMode.arm(id);
+              setChipMenu({ id, x: event.clientX, y: event.clientY });
+            }}
+          />
+        ) : null}
       </div>
     );
   }
@@ -956,6 +1073,30 @@ export function FacetFilter<Row>(props: {
         {spoilerOpen ? spoilerFields.map(renderFacetColumn) : null}
         {renderChipRow()}
       </div>
+      {/* Правая кнопка мыши по плашке — те же действия, что и мышью (промт КАРМАНА #281). */}
+      <PanelItemContextMenu
+        state={
+          chipMenu
+            ? {
+                id: chipMenu.id,
+                label: chipMenu.id,
+                x: chipMenu.x,
+                y: chipMenu.y,
+                hidden: chipLayout.hidden.includes(chipMenu.id),
+              }
+            : null
+        }
+        canMoveLeft={chipLayout.order.indexOf(chipMenu?.id ?? '') > 0}
+        canMoveRight={
+          chipLayout.order.indexOf(chipMenu?.id ?? '') >= 0 &&
+          chipLayout.order.indexOf(chipMenu?.id ?? '') < chipLayout.order.length - 1
+        }
+        onMove={(id, direction) => chipLayout.shift(id, direction)}
+        onHide={(id) => chipLayout.hide(id)}
+        onShow={(id) => chipLayout.show(id)}
+        onReset={chipLayout.reset}
+        onClose={() => setChipMenu(null)}
+      />
     </div>
   );
 }

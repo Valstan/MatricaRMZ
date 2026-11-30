@@ -1641,16 +1641,17 @@ export function EnginesPage(props: {
     <div data-list-root="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       {/* mx-page-toolbar — на планшете ряд уезжает, когда оператор листает список
           (возврат: язычок 🔍 у левого края, он же ставит курсор в поиск). */}
-      <PageToolbar>
+      <PageToolbar layoutId="toolbar:list:engines">
         {/* Отчёт «Двигатели» живёт в разделе «Отчёты» (пресет `engines`, темы «Двигатели» и
             «Контракты») — вторая точка входа из списка только дублировала каталог. */}
         {props.canCreate && (
-          <Button onClick={props.onCreate} title="Добавить двигатель">
+          <Button key="create" onClick={props.onCreate} title="Добавить двигатель">
             +Двигатель
           </Button>
         )}
         {props.canCreate && (
           <Button
+            key="create-bulk"
             variant="outline"
             onClick={() => setBulkIntakeOpen(true)}
             title="Принять двигатели списком: один контрагент, договор, дата прихода и список номеров"
@@ -1660,11 +1661,12 @@ export function EnginesPage(props: {
         )}
         {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Двигатели». */}
-        <AiSectionButton section="engines" />
+        <AiSectionButton key="ai" section="engines" />
         {/* Поиск и то, что им управляет, в меню не уезжают: без них список неуправляем.
             Ширину и раздвижение задаёт общее поле (ToolbarSearchField): при фокусе оно
-            накладывается поверх кнопок, без фокуса — сжимается обратно. */}
-        <ToolbarPin>
+            накладывается поверх кнопок, без фокуса — сжимается обратно.
+            `keep` — поиск и «искать везде» не уходят даже под спойлер оператора. */}
+        <ToolbarPin key="search" keep>
           <ToolbarSearchField
             value={query}
             onChange={(v) => patchState({ query: v, page: 0 })}
@@ -1674,16 +1676,23 @@ export function EnginesPage(props: {
             onSelectField={selectField}
           />
         </ToolbarPin>
+        {/* «Похожие» — РЯДОМ с поиском (владелец 30.11.2026, промт КАРМАНА #281): на заводе
+            режим совпадения нужен постоянно, а стоял далеко от кнопки «искать везде».
+            Закреплён — в ряду остаётся всегда; спрятать его под спойлер оператор может
+            (это обычная кнопка, а не спутник поиска). */}
+        <ToolbarPin key="similar">
+          <SearchModeToggle similar={searchSimilar} onToggle={() => { toggleSearchMode(); patchState({ page: 0 }); }} />
+        </ToolbarPin>
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
             промт КАРМАНА #151). Закреплена: свёрнутая панель исчезает с экрана целиком, и
             добраться до неё иначе нечем. */}
-        <ToolbarPin>
+        <ToolbarPin key="filters">
           <FacetPanelToggle usageKey="list:engines" />
         </ToolbarPin>
         {/* Шаблоны фильтров списка (промт КАРМАНА #181): выбрал шаблон — список сразу
             отфильтрован; «Сохранить» — именованный набор отбора, он едет за оператором на
             другой компьютер (живёт в его профиле). */}
-        <ToolbarPin>
+        <ToolbarPin key="filter-templates">
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <select
               value={selectedFilterTemplateId}
@@ -1732,7 +1741,7 @@ export function EnginesPage(props: {
         {/* Быстрый доступ к отбору по виду (промт КАРМАНА #163): панель фильтров свёрнута
             за кнопку, и до ступени «Вид» в ней ещё надо дотянуться. Кнопка пишет в то же
             состояние отбора, что и панель ступеней. */}
-        <ToolbarPin>
+        <ToolbarPin key="kind-quick">
           <KindQuickFilter
             facets={ENGINE_FACETS as readonly FacetDescriptor<EngineListItem>[]}
             rows={facetRows}
@@ -1740,13 +1749,10 @@ export function EnginesPage(props: {
             onChangeSelection={(next) => patchState({ facets: stripStageDateWhenWhereNow(next), page: 0 })}
           />
         </ToolbarPin>
-        <ToolbarPin>
+        <ToolbarPin key="qr">
           <EngineQrScanButton onEngineNumber={(n) => patchState({ query: n, page: 0 })} />
         </ToolbarPin>
-        <ToolbarPin>
-          <SearchModeToggle similar={searchSimilar} onToggle={() => { toggleSearchMode(); patchState({ page: 0 }); }} />
-        </ToolbarPin>
-        <ToolbarPin>
+        <ToolbarPin key="group-by">
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
             <select value={groupBy} onChange={(e) => patchState({ groupBy: e.target.value as EngineListGroupBy, page: 0 })} title="Группировать" data-engines-group-by>
               {(Object.keys(ENGINE_LIST_GROUP_BY_LABELS) as EngineListGroupBy[]).map((k) => (
@@ -1760,7 +1766,7 @@ export function EnginesPage(props: {
         {/* Режим «Сейчас на заводе» (владелец 13.11.2026): та же панель, что и в отчёте, —
             только двигатели, которые сейчас на заводе, и срез ТЕКУЩЕГО заезда. Закреплён:
             переключатель режима не должен уезжать в меню «⋯». */}
-        <ToolbarPin>
+        <ToolbarPin key="at-plant">
           <Button
             variant={atPlantOnly ? 'primary' : 'ghost'}
             onClick={() => patchState({ atPlantOnly: !atPlantOnly, page: 0 })}
@@ -1770,11 +1776,12 @@ export function EnginesPage(props: {
             Сейчас на заводе
           </Button>
         </ToolbarPin>
-        <Button variant="ghost" onClick={() => setDedupeOpen(true)} title="Найти и склеить дубли двигателей">
+        <Button key="duplicates" variant="ghost" onClick={() => setDedupeOpen(true)} title="Найти и склеить дубли двигателей">
           Поиск дублей
         </Button>
         {!isAndroidPlatform() && (
           <Button
+            key="print-labels"
             variant="ghost"
             onClick={() => setLabelDialogOpen(true)}
             title="Печать QR-этикеток на тару с деталями: марка, внутренний номер, QR для поиска двигателя"
@@ -1784,6 +1791,7 @@ export function EnginesPage(props: {
         )}
         {!isAndroidPlatform() && (
           <Button
+            key="tags"
             variant="ghost"
             onClick={openTagDialog}
             title="Бирки на двигатель (марка, номера, заказчик, договор, даты) по ВЫДЕЛЕННЫМ строкам: 6 / 4 / 2 на листе A4"
@@ -1794,6 +1802,7 @@ export function EnginesPage(props: {
         )}
         {!isAndroidPlatform() && (
           <Button
+            key="print"
             variant="ghost"
             data-list-print
             onClick={() => setPrintDialogOpen(true)}
@@ -1803,6 +1812,7 @@ export function EnginesPage(props: {
           </Button>
         )}
         <ListExportButtons
+          key="export"
           title={printTitle}
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}

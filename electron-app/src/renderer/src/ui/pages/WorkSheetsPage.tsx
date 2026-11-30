@@ -990,24 +990,29 @@ export function WorkSheetsPage(props: {
       <div className="ui-muted" style={{ fontSize: 12, padding: '2px 8px' }}>
         Сводка для просмотра и печати — этапы отмечаются в карточке двигателя (вкладка «История ремонта»)
       </div>
-      <PageToolbar>
-        <Button onClick={() => setBulkAddOpen(true)} title="Добавить этап на несколько двигателей сразу" data-bulk-stage-add-open>
+      <PageToolbar layoutId="toolbar:list:workSheets:ui">
+        <Button key="bulk-add" onClick={() => setBulkAddOpen(true)} title="Добавить этап на несколько двигателей сразу" data-bulk-stage-add-open>
           Добавить этап
         </Button>
         {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Этапы ремонта». */}
-        <AiSectionButton section="work_sheets" />
-        <ToolbarPin>
+        <AiSectionButton key="ai" section="work_sheets" />
+        <ToolbarPin key="search" keep>
           <ToolbarSearchField value={ui.query} onChange={(v) => patchState({ query: v })} placeholder="Поиск по этапам работ…" />
+        </ToolbarPin>
+        {/* «Похожие» — рядом с поиском (промт КАРМАНА #281): на заводе режим совпадения
+            нужен постоянно, а стоял далеко от кнопки «искать везде». */}
+        <ToolbarPin key="similar">
+          <SearchModeToggle similar={searchSimilar} onToggle={toggleSearchMode} />
         </ToolbarPin>
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
             промт КАРМАНА #151). */}
-        <ToolbarPin>
+        <ToolbarPin key="filters">
           <FacetPanelToggle usageKey="list:workSheets:ui" />
         </ToolbarPin>
         {/* Быстрый доступ к отбору по виду (промт КАРМАНА #163): панель фильтров свёрнута
             за кнопку, и до ступени «Вид» в ней ещё надо дотянуться. */}
-        <ToolbarPin>
+        <ToolbarPin key="kind-quick">
           <KindQuickFilter
             facets={facets}
             rows={deep.filtered}
@@ -1015,19 +1020,12 @@ export function WorkSheetsPage(props: {
             onChangeSelection={(next) => patchState({ facets: next })}
           />
         </ToolbarPin>
-        <ToolbarPin>
+        <ToolbarPin key="qr">
           <EngineQrScanButton onEngineNumber={(n) => patchState({ query: n })} />
         </ToolbarPin>
-        <ToolbarPin>
 
 
-          <SearchModeToggle similar={searchSimilar} onToggle={toggleSearchMode} />
-
-
-        </ToolbarPin>
-
-
-        <ToolbarPin>
+        <ToolbarPin key="group-by">
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
             <select value={ui.groupBy} onChange={(e) => patchState({ groupBy: e.target.value as WorkSheetListGroupBy })} title="Группировать" data-work-sheets-group-by>
               {(Object.keys(WORK_SHEET_LIST_GROUP_BY_LABELS) as WorkSheetListGroupBy[]).map((k) => (
@@ -1042,12 +1040,13 @@ export function WorkSheetsPage(props: {
 
 
         {(props.canManageTypes || props.canManageStageTemplates) && (
-          <Button variant="ghost" onClick={() => setStageMapOpen(true)} title="Карта этапов: этапы ремонта (названия, порядок) и этапы работ (цеха, колонки)" data-stage-map-open>
+          <Button key="stage-map" variant="ghost" onClick={() => setStageMapOpen(true)} title="Карта этапов: этапы ремонта (названия, порядок) и этапы работ (цеха, колонки)" data-stage-map-open>
             Карта этапов
           </Button>
         )}
         {props.onOpenNowAtPlant && (
           <Button
+            key="now-at-plant"
             variant="ghost"
             onClick={props.onOpenNowAtPlant}
             title="Отчёт-список «Сейчас на заводе»: где каждый двигатель сейчас"
@@ -1056,7 +1055,7 @@ export function WorkSheetsPage(props: {
             Сейчас на заводе
           </Button>
         )}
-        <Button variant="ghost" onClick={() => setAllTime((v) => !v)} title="По умолчанию показаны этапы работ с датой за последний год">
+        <Button key="period" variant="ghost" onClick={() => setAllTime((v) => !v)} title="По умолчанию показаны этапы работ с датой за последний год">
 
 
           {allTime ? 'За год' : 'За всё время'}
@@ -1068,7 +1067,7 @@ export function WorkSheetsPage(props: {
         {!isAndroidPlatform() && (
 
 
-          <Button variant="ghost" data-list-print onClick={() => setPrintOpen(true)} title="Печать текущего списка (по фильтру) с выбором полей">
+          <Button key="print" variant="ghost" data-list-print onClick={() => setPrintOpen(true)} title="Печать текущего списка (по фильтру) с выбором полей">
 
 
             Печать списка
@@ -1081,6 +1080,7 @@ export function WorkSheetsPage(props: {
 
 
         <ListExportButtons
+          key="export"
           title="Этапы ремонта"
           columns={buildListPrintColumns(columns)}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
@@ -1093,7 +1093,7 @@ export function WorkSheetsPage(props: {
             grouping: ui.groupBy === 'none' ? '' : WORK_SHEET_LIST_GROUP_BY_LABELS[ui.groupBy],
           })}
         />
-        <Button variant="ghost" onClick={() => void refresh()}>
+        <Button key="refresh" variant="ghost" onClick={() => void refresh()}>
 
 
           Обновить

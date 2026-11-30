@@ -106,7 +106,7 @@ describe('тулбар списка — влево и с переносом', ()
 
   it('все списки с тулбаром переведены на общий ряд', () => {
     for (const [name, page] of PAGES) {
-      expect(page, `${name}: тулбар не на PageToolbar`).toContain('<PageToolbar>');
+      expect(page, `${name}: тулбар не на PageToolbar`).toContain('<PageToolbar');
     }
   });
 });
@@ -122,7 +122,7 @@ const EXTRA_LIST_PAGES = [['RepairFundAuditPage', REPAIR_FUND_PAGE] as const];
 
 /** Блок панели кнопок на странице — всё, что внутри `PageToolbar`. */
 function toolbarOf(page: string): string {
-  return page.slice(page.indexOf('<PageToolbar>'), page.indexOf('</PageToolbar>'));
+  return page.slice(page.indexOf('<PageToolbar'), page.indexOf('</PageToolbar>'));
 }
 
 describe('панель кнопок: общее поле поиска и короткие подписи', () => {
@@ -188,7 +188,7 @@ describe('панель кнопок: общее поле поиска и кор�
 
   it('список ревизии фонда стоит на общей панели', () => {
     // Свой flex-ряд переполнения не умеет: кнопки уезжали за правый край окна.
-    expect(REPAIR_FUND_PAGE).toContain('<PageToolbar>');
+    expect(REPAIR_FUND_PAGE).toContain('<PageToolbar');
   });
 });
 

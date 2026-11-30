@@ -695,14 +695,15 @@ export function NomenclatureDirectoryPage(props: {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%', minHeight: 0 }}>
-      <PageToolbar>
+      <PageToolbar layoutId={`toolbar:${layoutId}`}>
         {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): раздел передаёт обёртка
             («Детали», «Инструменты»), поэтому контекст вопроса — правильный. */}
-        {props.aiSection ? <AiSectionButton section={props.aiSection} /> : null}
+        {props.aiSection ? <AiSectionButton key="ai" section={props.aiSection} /> : null}
         {props.canCreate && props.onCreateDeferred ? (
-          <Button onClick={() => props.onCreateDeferred?.()}>{props.createButtonText}</Button>
+          <Button key="create" onClick={() => props.onCreateDeferred?.()}>{props.createButtonText}</Button>
         ) : props.canCreate ? (
           <Button
+            key="create"
             onClick={async () => {
               const article = await promptNomenclatureArticle(promptText, props.createConfig.name);
               if (article === null) return;
@@ -732,12 +733,13 @@ export function NomenclatureDirectoryPage(props: {
 
         {props.secondaryAction}
 
-        <ToolbarPin>
+        <ToolbarPin key="search" keep>
           <ToolbarSearchField value={query} onChange={(v) => setQuery(v)} placeholder={props.searchPlaceholder} />
         </ToolbarPin>
         {props.directoryKind === 'part' ? (
           <>
             <Button
+              key="criterion-only"
               variant={criterionOnly ? 'primary' : 'ghost'}
               tone="neutral"
               onClick={() => setCriterionOnly((prev) => !prev)}
@@ -746,6 +748,7 @@ export function NomenclatureDirectoryPage(props: {
               Только утильные детали{criterionIds.size ? ` (${criterionIds.size})` : ''}
             </Button>
             <Button
+              key="seed-cars"
               variant="ghost"
               tone="neutral"
               onClick={() => {
@@ -772,6 +775,7 @@ export function NomenclatureDirectoryPage(props: {
         ) : null}
         {!isAndroidPlatform() && (
           <Button
+            key="print"
             variant="ghost"
             data-list-print
             onClick={() => setPrintDialogOpen(true)}
@@ -781,6 +785,7 @@ export function NomenclatureDirectoryPage(props: {
           </Button>
         )}
         <ListExportButtons
+          key="export"
           title={`Справочник: ${directoryLabel}`}
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
@@ -789,7 +794,7 @@ export function NomenclatureDirectoryPage(props: {
           storageKey={`${layoutId}:printFields`}
           filtersSummary={describeFacetSelection([], {}, { search: query })}
         />
-        <Button variant="ghost" onClick={() => void refresh()}>
+        <Button key="refresh" variant="ghost" onClick={() => void refresh()}>
           Обновить
         </Button>
       </PageToolbar>

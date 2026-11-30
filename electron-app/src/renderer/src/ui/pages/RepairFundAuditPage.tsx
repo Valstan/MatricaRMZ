@@ -282,21 +282,21 @@ export function RepairFundAuditPage(props: {
             Ряд с «Провести ревизию» выше НЕ помечен: действие оператора не прячем.
             Ряд собран общим PageToolbar: свой flex-ряд не умеет переполнение, и кнопки
             уезжали бы за правый край окна. */}
-        <PageToolbar>
+        <PageToolbar layoutId="toolbar:list:repair-fund-audit">
           {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
               «ИИваныча» с вопросом, в котором едет контекст раздела «Ревизия ремфонда». */}
-          <AiSectionButton section="repair_fund_audit" />
-          <ToolbarPin>
+          <AiSectionButton key="ai" section="repair_fund_audit" />
+          <ToolbarPin key="title">
             <div style={{ fontWeight: 700 }}>Детали в фонде</div>
           </ToolbarPin>
-          <ToolbarPin>
+          <ToolbarPin key="search" keep>
             <ToolbarSearchField
               value={query}
               onChange={(v) => setQuery(v)}
               placeholder="Поиск по коду и наименованию..."
             />
           </ToolbarPin>
-          <ToolbarPin>
+          <ToolbarPin key="similar">
             <SearchModeToggle similar={searchSimilar} onToggle={toggleSearchSimilar} />
           </ToolbarPin>
         </PageToolbar>

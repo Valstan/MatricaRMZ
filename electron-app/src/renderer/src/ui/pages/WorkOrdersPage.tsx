@@ -559,12 +559,13 @@ export function WorkOrdersPage(props: { onOpen: (id: string, opts?: { initialPay
   return (
     <div data-list-root="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       {/* mx-page-toolbar — планшетный режим убирает ряд при прокрутке списка. */}
-      <PageToolbar>
+      <PageToolbar layoutId="toolbar:list:work-orders">
         {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Наряды». */}
-        <AiSectionButton section="work_orders" />
+        <AiSectionButton key="ai" section="work_orders" />
         {props.canCreate && (
           <Button
+            key="create"
             disabled={creating}
             onClick={() => setKindPickerOpen(true)}
           >
@@ -572,17 +573,17 @@ export function WorkOrdersPage(props: { onOpen: (id: string, opts?: { initialPay
           </Button>
         )}
         {props.onOpenReport && (
-          <Button variant="ghost" onClick={() => props.onOpenReport?.()}>
+          <Button key="report" variant="ghost" onClick={() => props.onOpenReport?.()}>
             Отчёт по нарядам
           </Button>
         )}
-        <ToolbarPin>
+        <ToolbarPin key="search" keep>
           <ToolbarSearchField value={query} onChange={(v) => patchState({ query: v })} placeholder="Поиск по всем данным наряда…" />
         </ToolbarPin>
-        <div style={{ width: 160 }}>
+        <div key="month" style={{ width: 160 }}>
           <Input type="month" value={month} onChange={(e) => patchState({ month: e.target.value })} title="Месяц нарядов" />
         </div>
-        <div style={{ width: 180 }}>
+        <div key="type-kind" style={{ width: 180 }}>
           <select
             value={typeKind}
             onChange={(e) => patchState({ typeKind: e.target.value })}
@@ -606,12 +607,13 @@ export function WorkOrdersPage(props: { onOpen: (id: string, opts?: { initialPay
             ))}
           </select>
         </div>
-        <Button variant="ghost" onClick={() => void refresh()}>
+        <Button key="apply" variant="ghost" onClick={() => void refresh()}>
           Применить фильтр
         </Button>
-        <span style={{ color: '#6b7280', fontSize: 12, whiteSpace: 'nowrap' }}>Итог по списку: {rub(totalRowsAmount)}</span>
+        <span key="summary" style={{ color: '#6b7280', fontSize: 12, whiteSpace: 'nowrap' }}>Итог по списку: {rub(totalRowsAmount)}</span>
         {!isAndroidPlatform() && (
           <Button
+            key="print"
             variant="ghost"
             data-list-print
             onClick={() => setPrintDialogOpen(true)}
@@ -621,6 +623,7 @@ export function WorkOrdersPage(props: { onOpen: (id: string, opts?: { initialPay
           </Button>
         )}
         <ListExportButtons
+          key="export"
           title="Список нарядов"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}

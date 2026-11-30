@@ -3646,3 +3646,27 @@ table.list-table.list-table--catalog {
   content: attr(data-emoji);
   margin-right: 4px;
 }
+
+/* Переставляемый ряд (промт КАРМАНА #281): ручка перемещения «⠿» — та же, что у строк
+ * списка. Покойный вид ряда не меняется: ручка проявляется при наведении мышью и в
+ * режиме перемещения (красная рамка). На тач-планшете наведения нет — ручка видна
+ * всегда (правило для грубого указателя ниже). */
+[data-panel-move-handle] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+[data-panel-item]:hover [data-panel-move-handle],
+[data-panel-move-handle][data-armed='1'],
+[data-panel-item][data-armed='1'] [data-panel-move-handle] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (pointer: coarse) {
+  [data-panel-move-handle] {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
