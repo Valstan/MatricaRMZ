@@ -29,6 +29,19 @@ let hooks: AndroidPlatformHooks = {
   appVersion: () => '0.0.0-android-dev',
 };
 
+/**
+ * Устройство в сети — ОДНО место на весь слой (GOTCHAS M56).
+ *
+ * Правило: офлайном считаем только явный отказ. Проверять само свойство
+ * `onLine`, а НЕ существование контейнера `navigator`: в Node 22 глобальный
+ * `navigator` есть (Web-совместимость), но `onLine` у него нет → `undefined`
+ * → falsy, и ветка «мы не в браузере» не срабатывает никогда — весь сетевой
+ * слой отказывал «offline» при живом сервере.
+ */
+export function isDeviceOnline(): boolean {
+  return typeof navigator === 'undefined' || navigator.onLine !== false;
+}
+
 export function setAndroidPlatformHooks(next: Partial<AndroidPlatformHooks>): void {
   hooks = { ...hooks, ...next };
 }

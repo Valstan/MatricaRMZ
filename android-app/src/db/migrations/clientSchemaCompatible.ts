@@ -25,6 +25,7 @@ import type {
 
 import type { AsyncSqlite } from '../asyncSqlite.js';
 import type { AsyncDrizzleDb } from '../drizzleAsync.js';
+import { sha256Hex } from '../../core/hex.js';
 
 // Должна совпадать с electron-app (гейт — тест рядом). Не импортируем значение
 // напрямую: electron-файл тянет better-sqlite3/node:crypto и в браузерный бандл не годится.
@@ -184,10 +185,7 @@ function normalizeSchema(snapshot: SyncSchemaSnapshot) {
 
 export async function hashServerSchema(snapshot: SyncSchemaSnapshot): Promise<string> {
   const raw = JSON.stringify(normalizeSchema(snapshot));
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  return sha256Hex(raw);
 }
 
 function buildMigrationChain(fromVersion: number, toVersion: number): Migration[] | null {

@@ -54,13 +54,14 @@
 ---
 
 ## 🟡 Техдолг и отложенное
-- [🟡 Security-аудит 29.11: 10 high-находок — починка и решения владельцем 🗓 since:2026-11-29](pending/naidki-security-audita-2026-11-29.md)
+- [🟡 Планшетный слой: дубли и мёртвый код — что не сделано, промт 265 🗓 since:2026-11-30](pending/planshetnyy-sloy-dubli-i-mertvyi-kod.md)
+- [🟡 Security-аудит 29.11: 10 high-находок — решения владельцем 🗓 since:2026-11-29](pending/naidki-security-audita-2026-11-29.md)
 - [🟡 Корзина промтов: развилки (промт #183) 🗓 since:2026-11-28](pending/korzina-promtov.md)
 - [🟡 Список двигателей: этап и шаблоны фильтров — развилки владельца (промт #181) 🗓 since:2026-11-27](pending/spisok-dvigatelej-etap-remonta-i-shablony-filtrov.md)
 - [🟡 ПП: плашки и полный экран — полевая приёмка глазами оператора (промт #179) 🗓 since:2026-11-28](pending/proizvodstvennye-programmy-plashki.md)
 - [🟡 Сторож моста preload сверяет разделы, но не аргументы — поле теряется молча 🗓 since:2026-11-27](pending/storozh-mosta-preload-sveryaet-tolko-razdely.md)
 - [🟡 Поиск по папкам: шесть развилок владельца (промт #180) 🗓 since:2026-11-27](pending/resheniya-vladeltsa-indeks-papki-poisk-po-fajlam.md)
-- [🟡 Утиль и этапы ремонта: деталь ушла в утиль, а учёт говорит «в ремонтном фонде» — обратное движение заводим 🗓 since:2026-11-27](pending/vozvrat-detali-iz-util-raskhozhdenie.md)
+- [🟡 Утиль и этапы ремонта: деталь ушла в утиль, учёт говорит «в ремонтном фонде» — обратное движение заводим 🗓 since:2026-11-27](pending/vozvrat-detali-iz-util-raskhozhdenie.md)
 - [🟡 Вид «ГОЗ / гражданка»: проставить пачкой — действие сделано, наполнить парк — за оператором 🗓 since:2026-11-26](pending/prostat-vid-pachkoy-zakazchikam-i-dogovoram.md)
 - [🟡 Печать картинок: проверить диалог печати Chromium на живой машине парка 🗓 since:2026-11-26](pending/pechat-kartinok-dialog-pechati-na-parke.md)
 
@@ -128,7 +129,7 @@
 - [⏳ MiniMax-воркер на проде: воркер живой; ждём первый ответ от MiniMax — пул Кармана пуст даже после сброса суток 🗓 since:2026-11-22](pending/minimax-worker-ekspluataciya-na-prode.md)
 - [⏳ Локальный MiniMax на клиенте: комната «Кармана», рантайм в CI; разрез 4 — сделан 🗓 since:2026-11-23](pending/lokalnyy-minimax-na-kliente-privyka-i-runtaym.md)
 - [⏳ Планшетная версия «Матрицы РМЗ»: код готов (промт #142, PR #2046), APK выложен — осталась приёмка глазами владельца 🗓 since:2026-11-23](pending/planshetnaya-versiya-matritsy-rmz-na-planshete.md)
-- [⏳ Планшет — доступ как на компьютере (#111/#113/#115): выдача и снятие раздела починены — осталась приёмка глазами владельца 🗓 since:2026-11-24](pending/planshet-celhovye-razdely-obem-porta.md)
+- [⏳ Планшет — доступ как на компьютере (#111/#113/#115): выдача и снятие раздела починены — ждёт приёмки владельца 🗓 since:2026-11-24](pending/planshet-celhovye-razdely-obem-porta.md)
 - [⏳ Дубли сотрудников: остаток — штатка с ПДО и приёмка на парке (запрет по полному ключу сделан) 🗓 since:2026-11-09](pending/dubli-sotrudnikov-ostatok-zapret-po-polnomu-klyuchu-shtatka-s-pdo.md)
 - [⏳ Рекламация в истории ремонта: код сделан (3.117.0, 3.118.0 и 3.123.0) — осталась приёмка на парке 🗓 since:2026-11-09](pending/reklamaatsiya-v-istorii-remonta.md)
 - [⏳ Клиент не отправлял атрибуты нового сотрудника — причина найдена, класс лечится 🗓 since:2026-11-16](pending/klient-ne-otpravlyaet-atributy-novogo-sotrudnika.md)
@@ -205,7 +206,7 @@
 - [🟢 Наряды РМЗ: печать и даты — решения владельца](pending/naryady-rmz-pechat-i-daty.md)
 - [🟡 «Поиск по файлам»: подсказки номера — решения владельца приняты, ждём полевой приёмки (промт #155) 🗓 since:2026-11-26](pending/poisk-po-fajlam-podskazki-nomera-resheniya-vladeltsa.md)
 - [🟡 Отбор заказчиков по виду договора (промт #147): фильтр сделан, ждут приёмки и решения «равен/совместим» 🗓 since:2026-11-26](pending/otbor-zakazchikov-po-vidu-dogovora.md)
-- [Списки по одним правилам (промт #67): кит сделан (верхний уровень, карточки, отчёты, ПП, справочники), реестр заведён; ждут остальные 40 страниц 🗓 since:2026-11-23](pending/unified-list-rules-cards-and-reports.md)
+- [Списки по одним правилам (промт #67): кит сделан, реестр заведён; ждут остальные 40 страниц 🗓 since:2026-11-23](pending/unified-list-rules-cards-and-reports.md)
 - [🟡 Подписи печатных форм: приёмка на живой печати ПП и перенос на наряд (нужен ли) 🗓 since:2026-11-23](pending/print-signature-slots-acceptance.md)
 - [Печатная форма ПП: колонки в одну строку и разрывы страниц — приёмка и решение по обрезанным значениям 🗓 since:2026-11-23](pending/pp-print-form-acceptance.md)
 - [🟡 ПП на ките: хвост шва — приёмка владельцем (код закрыт) 🗓 since:2026-11-23](pending/pp-seam-with-list-kit.md)

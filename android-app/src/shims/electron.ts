@@ -11,12 +11,14 @@
 // перелогин после рестарта) — правило то же, что на десктопе без keyring.
 
 import { tabletChannelRefusalReason } from '../core/tabletDomains.js';
-import { getAndroidPlatformHooks } from './platform.js';
+import { bytesToHex } from '../core/hex.js';
+import { getAndroidPlatformHooks, isDeviceOnline } from './platform.js';
 
 export const net = {
   fetch: (input: string | URL | Request, init?: RequestInit): Promise<Response> => globalThis.fetch(input, init),
   // Явный false из WebView = офлайн; navigator без onLine (Node/vitest) = онлайн.
-  isOnline: (): boolean => typeof navigator === 'undefined' || navigator.onLine !== false,
+  // Правило живёт в platform.ts (GOTCHAS M56) — здесь только переэкспорт.
+  isOnline: isDeviceOnline,
 };
 
 export const safeStorage = {
@@ -28,10 +30,7 @@ export const safeStorage = {
   // hex-кодировка UTF-8 без шифра (см. шапку файла). Buffer в WebView даёт
   // полифилл (vite alias 'buffer'); в vitest на Node он нативный.
   encryptString(value: string): { toString(encoding?: string): string } {
-    const bytes = new TextEncoder().encode(value);
-    const hex = Array.from(bytes)
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
+    const hex = bytesToHex(new TextEncoder().encode(value));
     return { toString: () => hex };
   },
   decryptString(buf: unknown): string {

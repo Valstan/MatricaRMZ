@@ -9,6 +9,7 @@
 import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from '@capacitor-community/sqlite';
 
 import type { AsyncSqlite } from '../db/asyncSqlite.js';
+import { bytesToHex } from '../core/hex.js';
 import { createCapacitorAsyncSqlite } from './capacitorSqlite.js';
 
 export const REPLICA_DB_NAME = 'matricarmz';
@@ -24,9 +25,7 @@ export type AndroidReplica = {
 function generatePassphrase(): string {
   const bytes = new Uint8Array(32);
   globalThis.crypto.getRandomValues(bytes);
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  return bytesToHex(bytes);
 }
 
 async function ensureSecret(conn: SQLiteConnection): Promise<boolean> {

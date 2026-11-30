@@ -13,6 +13,7 @@
 import journal from '../../../../electron-app/drizzle/meta/_journal.json';
 
 import type { AsyncSqlite } from '../asyncSqlite.js';
+import { sha256Hex } from '../../core/hex.js';
 import { stripSqlLineComments } from '../selectAliasing.js';
 
 const rawByPath = import.meta.glob('../../../../electron-app/drizzle/*.sql', {
@@ -28,13 +29,6 @@ function migrationSql(tag: string): string {
   const sql = key ? rawByPath[key] : undefined;
   if (!sql) throw new Error(`drizzle chain: не найден SQL миграции ${tag}`);
   return sql;
-}
-
-async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
 }
 
 export async function applyDrizzleChain(sqlite: AsyncSqlite): Promise<{ applied: string[] }> {
