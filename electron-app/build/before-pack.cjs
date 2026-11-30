@@ -17,6 +17,12 @@ exports.default = async function beforePack() {
   // that silently lacks the helper is worse than a red build.
   execFileSync(process.execPath, [script], { stdio: 'inherit' })
 
+  // Праздничное оформление «Валентинки» — та же схема доставки: запароленный архив с
+  // установщиком едет в resources и распаковывается на машине клиента. Сборщик сам берёт
+  // установщик из релизов «Компик» и сверяет sha256 с манифестом.
+  const valentinkiScript = path.join(__dirname, '..', 'scripts', 'build-valentinki-zip.mjs')
+  execFileSync(process.execPath, [valentinkiScript], { stdio: 'inherit' })
+
   // Рантайм локального звена MiniMax (D-243/D-244): рантайм MiniMax Code с Node.js
   // и конфиг клиентской комнаты «Кармана». Настоящий пакет кладёт CI (в нём токен
   // комнаты — секрет, в git ему не место); локальная сборка без него получает пустой

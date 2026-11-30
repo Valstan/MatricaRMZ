@@ -86,4 +86,15 @@ describe('причины отказа различаются', () => {
     expect(res.text).not.toContain('Нет доступа к разделу');
     expect(res.text).not.toContain('канал не заведён');
   });
+
+  it('праздничное оформление на планшете — честное «недоступно», а не обещание установки', async () => {
+    // Канала `clientOps:valentinki:*` на планшете нет: оформление рабочего стола — программа
+    // для Windows. Раньше renderer читал у отказа `installed === undefined` и обещал
+    // «поставится из поставки клиента» — на планшете этого не бывает никогда.
+    h = await startBridgeHarness();
+    const state = await h!.matrica().clientOps.valentinki.status();
+    expect(state.unavailable, 'планшету обещают установку того, чего на нём не бывает').toBe(true);
+    expect(state.installed).toBe(false);
+    expect(state.unavailableReason).toContain('на планшете украшать нечего');
+  });
 });

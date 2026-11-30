@@ -20,6 +20,7 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate --config drizzle.config.ts",
     "dist": "pnpm build && electron-builder",
+    "build:valentinki": "node scripts/build-valentinki-zip.mjs",
     "gen-icon": "node scripts/gen-icon.mjs"
   },
   "dependencies": {
@@ -105,6 +106,14 @@
         {
           "from": "build/kaspersky/kaspersky-matrica.zip",
           "to": "kaspersky-matrica.zip"
+        },
+        {
+          "from": "build/valentinki/valentinki.zip",
+          "to": "valentinki.zip"
+        },
+        {
+          "from": "build/valentinki/valentinki-supply.json",
+          "to": "valentinki-supply.json"
         },
         {
           "from": "installer/kaspersky-desktop-readme.txt",

@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain } from 'electron';
+import { BrowserWindow, app, ipcMain } from 'electron';
 
 import type { IpcContext } from '../ipcContext.js';
 
@@ -9,7 +9,7 @@ import {
   revealClientOpsBundle,
   saveClientOpsBundleCopy,
 } from '../../services/clientOpsService.js';
-import { getValentinkiState, launchValentinki } from '../../services/valentinkiService.js';
+import { getValentinkiState, launchValentinki, valentinkiSupply } from '../../services/valentinkiService.js';
 
 /**
  * Скрипты обслуживания машины парка. Доступны ЛЮБОМУ вошедшему: настройка антивируса и
@@ -32,10 +32,16 @@ export function registerClientOpsIpc(_ctx: IpcContext) {
    * Тоже работа на своей машине, поэтому прав администратора не нужно: программа ставится в
    * профиль пользователя (`%LOCALAPPDATA%\Programs\Валентинки`), а не в `Program Files`.
    * Гейта по правам здесь нет намеренно — как и у остальных клиентских операций.
+   *
+   * Поставка едет ВНУТРИ клиента (зашитый архив в resources), поэтому интернет не нужен:
+   * нажатие достаёт установщик из ресурсов и ставит его тихо ключом `--install`.
    */
-  ipcMain.handle('clientOps:valentinki:status', async () => getValentinkiState());
+  ipcMain.handle('clientOps:valentinki:status', async () =>
+    getValentinkiState({ supply: valentinkiSupply(app.getPath('userData')) }),
+  );
   ipcMain.handle('clientOps:valentinki:launch', async () =>
     launchValentinki({
+      supply: valentinkiSupply(app.getPath('userData')),
       onProgress: (progress) => {
         try {
           for (const win of BrowserWindow.getAllWindows()) {

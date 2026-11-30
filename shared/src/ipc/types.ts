@@ -160,10 +160,26 @@ export type ValentinkiState = {
   running: boolean;
   exePath: string;
   installDir: string;
+  /** Есть ли поставка «Валентинок» в этой сборке клиента. */
+  supplyAvailable: boolean;
+  /** Версия поставки в клиенте (пусто — неизвестна). */
+  supplyVersion: string;
+  /** Версия, которая стоит на машине (пусто — ставили не мы, версию не знаем). */
+  installedVersion: string;
+  /**
+   * Оформление на этой платформе недоступно — на планшете украшать нечего.
+   *
+   * Флаг нужен, чтобы клиент НЕ обещал установку там, где её не будет: общий рендерер
+   * показывает планшету те же настройки, что и десктопу, и молчаливое «поставится»
+   * было бы враньём оператору.
+   */
+  unavailable: boolean;
+  /** Почему недоступно — правда, а не отписка. */
+  unavailableReason: string;
 };
 
 /** Что сейчас происходит с «Валентинками» — оператор видит это в окне обслуживания. */
-export type ValentinkiPhase = 'checking' | 'downloading' | 'installing' | 'launching' | 'done' | 'error';
+export type ValentinkiPhase = 'checking' | 'preparing' | 'installing' | 'launching' | 'done' | 'error';
 
 export type ValentinkiProgress = {
   phase: ValentinkiPhase;
@@ -177,6 +193,13 @@ export type ValentinkiOutcome = 'already-running' | 'launched' | 'installed-and-
 export type ValentinkiLaunchResult =
   | { ok: true; outcome: ValentinkiOutcome; state: ValentinkiState }
   | { ok: false; error: string; phase: ValentinkiPhase };
+
+/** Что сделала проверка «Валентинок» при старте клиента. */
+export type ValentinkiEnsureAction = 'no-supply' | 'already-installed' | 'installed' | 'updated';
+
+export type ValentinkiEnsureResult =
+  | { ok: true; action: ValentinkiEnsureAction }
+  | { ok: false; error: string; action: 'failed' };
 
 /** Прохождение этапа единого списка (B5): одна запись = один проход с датой. */
 export type EngineStageEntry = {

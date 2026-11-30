@@ -346,6 +346,32 @@ killDoneUninstall:
   ClearErrors
 !macroend
 
+; --- Праздничное оформление «Валентинки» ---------------------------------------
+; Отдельная программа в профиле пользователя (промт КАРМАНА #285), поставленная клиентом.
+; При честном удалении клиента её файлы и ярлыки убираем — иначе на парке накапливается
+; мусор: десятки мегабайт неподписанных .exe на каждой машине. Настройки оформления
+; (%LOCALAPPDATA%\Валентинки\settings.ini) НЕ трогаем — это выбор оператора, а не мусор.
+;
+; Сначала снимаем процессы: у работающей программы файлы заняты, и RMDir их не удалит.
+; Имена утилит латинские, менеджер кириллический — команда уходит в CreateProcessW, NSIS
+; Unicode, кириллица доезжает как есть.
+!macro RemoveValentinki
+  ${ifNot} ${isUpdated}
+    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "FestiveBorder.exe" /F'
+    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "TreeWidget.exe" /F'
+    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "WindowFrames.exe" /F'
+    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "Blizzard.exe" /F'
+    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "DateWidget.exe" /F'
+    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "TaskbarFocus.exe" /F'
+    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "Валентинки.exe" /F'
+    Delete "$SMSTARTUP\Валентинки.lnk"
+    Delete "$DESKTOP\Валентинки.lnk"
+    RMDir /r "$LOCALAPPDATA\Programs\Валентинки"
+    ; Кэш поставки в данных клиента: распакованный установщик и пометка версии.
+    RMDir /r "$APPDATA\@matricarmz\electron-app\Валентинки"
+  ${endIf}
+!macroend
+
 !macro customInstall
   !insertmacro InstallWatchdog
   !insertmacro InstallKasperskyHelper
@@ -355,5 +381,6 @@ killDoneUninstall:
 
 !macro customUnInstall
   !insertmacro RemoveWatchdog
+  !insertmacro RemoveValentinki
 !macroend
 

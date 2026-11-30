@@ -481,6 +481,7 @@ function Get-MatricaInfo {
         DataDir = ''; UserDataDir = ''; UpdatesDir = ''
         UpdaterCacheDir = ''; LegacyDataDir = ''; DesktopDir = ''
         FilesDir = ''; LegacyDirs = @(); TempMasks = @()
+        ValentinkiDir = ''
         Shortcuts = @(); ExtraExes = @()
         ApiBaseUrl = ''; ApiHost = ''; ApiIps = @()
         Tasks = @(); LogonShortcut = $null; Source = ''
@@ -584,6 +585,13 @@ function Get-MatricaInfo {
     if (-not $downloads) { $downloads = Join-Path $env:USERPROFILE 'Downloads' }
     $filesDir = Join-Path $downloads 'MatricaRMZ_Files'
     if (Test-Path -LiteralPath $filesDir) { $info.FilesDir = $filesDir }
+
+    # Праздничное оформление «Валентинки» (промт КАРМАНА #285) — отдельная программа в
+    # профиле, которую ставит клиент (поставка едет внутри клиента, ключ --install).
+    # Файлы у неё неподписанные, и без исключения Касперский забирает их в момент появления
+    # на диске (M94). Вносим только если папка на машине действительно есть.
+    $valentinkiDir = Join-Path $localAppData 'Programs\Валентинки'
+    if (Test-Path -LiteralPath $valentinkiDir) { $info.ValentinkiDir = $valentinkiDir }
 
     # Хвосты прежних раскладок. На машине, пережившей переезд версий, в них остаются
     # неподписанные установщики и старая копия клиента — антивирус берётся за них так же
@@ -826,7 +834,7 @@ function Get-ExclusionPlan {
     foreach ($raw in (@($Matrica.AppDir, $Matrica.WatchdogDir, $Matrica.DataDir,
                         $Matrica.UserDataDir, $Matrica.UpdatesDir,
                         $Matrica.UpdaterCacheDir, $Matrica.LegacyDataDir,
-                        $Matrica.FilesDir) + @($Matrica.LegacyDirs))) {
+                        $Matrica.FilesDir, $Matrica.ValentinkiDir) + @($Matrica.LegacyDirs))) {
         $d = ConvertTo-WinPath $raw
         if ($d) { $folders = Add-UniquePath -List $folders -Path $d }
     }
