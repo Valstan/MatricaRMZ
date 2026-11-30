@@ -1,6 +1,8 @@
 import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 
+import { resolveVitestMaxWorkers } from '../scripts/test/vitestWorkers';
+
 export default defineConfig({
   resolve: {
     alias: {
@@ -10,6 +12,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    // Доля машины, а не вся машина: наборы монорепо делят процессор между собой.
+    maxWorkers: resolveVitestMaxWorkers(),
   },
 });
 

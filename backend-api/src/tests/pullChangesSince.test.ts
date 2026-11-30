@@ -30,6 +30,15 @@ vi.mock('../database/db.js', () => ({
   },
 }));
 
+/**
+ * Загрузка модуля — до измеряемой части (промт КАРМАНА #278).
+ *
+ * Раньше `await import(...)` стоял внутри теста, и на монорепо-прогоне ожидание
+ * загрузки съедало бюджет теста: краснел не тот тест, что проверял не то, а тот,
+ * кто первым грузил модуль. Загрузка — подготовка, а не предмет проверки.
+ */
+const { pullChangesSince } = await import('../services/sync/pullChangesSince.js');
+
 describe('pullChangesSince', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -39,7 +48,6 @@ describe('pullChangesSince', () => {
   });
 
   it('sets has_more and server_cursor by page rows', async () => {
-    const { pullChangesSince } = await import('../services/sync/pullChangesSince.js');
     getLedgerLastSeqMock.mockReturnValue(100);
     rowsByTable.set(ledgerTxIndex, [
       [
@@ -82,7 +90,6 @@ describe('pullChangesSince', () => {
   });
 
   it('adds last_server_seq into payload_json of returned rows', async () => {
-    const { pullChangesSince } = await import('../services/sync/pullChangesSince.js');
     getLedgerLastSeqMock.mockReturnValue(20);
     rowsByTable.set(ledgerTxIndex, [[]]);
     rowsByTable.set(entities, [[{

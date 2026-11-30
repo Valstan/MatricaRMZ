@@ -10,6 +10,18 @@ vi.mock('electron', () => ({}));
 
 const here = dirname(fileURLToPath(import.meta.url));
 
+/**
+ * Загрузка модулей — до измеряемой части (промт КАРМАНА #278).
+ *
+ * Раньше `await import(...)` стоял ВНУТРИ теста, и на монорепо-прогоне ожидание
+ * загрузки съедало бюджет теста (5 с): одиночно тест шёл 3.0 с — две трети
+ * бюджета, — и под нагрузкой падал по таймауту, хотя проверял не то, а загрузку.
+ * Загрузка — подготовка, а не предмет проверки: она живёт в фазе импорта файла,
+ * где таймаут теста её не считает.
+ */
+const { ensureEngineRow, getEngineDetails } = await import('./engineService.js');
+const { mergeStrictCardAttrs, saveEngineCardStrict } = await import('./engineCardsReplica.js');
+
 function src(rel: string): string {
   return readFileSync(join(here, rel), 'utf8').replace(/\r\n/g, '\n');
 }
@@ -63,7 +75,6 @@ function makeDb() {
 // не дожидаясь возвращения серверного EAV-следа pull'ом.
 describe('mergeStrictCardAttrs (A3)', () => {
   it('новый двигатель: EAV пуст — всё из реплики', async () => {
-    const { mergeStrictCardAttrs } = await import('./engineCardsReplica.js');
     const out = mergeStrictCardAttrs(
       {},
       {
@@ -81,7 +92,6 @@ describe('mergeStrictCardAttrs (A3)', () => {
   });
 
   it('посвежее побеждает в обе стороны', async () => {
-    const { mergeStrictCardAttrs } = await import('./engineCardsReplica.js');
     const strict = { engineNumber: 'СТРОГО', updatedAt: 2000, deletedAt: null } as never;
     // EAV свежее — остаётся EAV.
     expect(
@@ -94,7 +104,6 @@ describe('mergeStrictCardAttrs (A3)', () => {
   });
 
   it('снятая реплика игнорируется', async () => {
-    const { mergeStrictCardAttrs } = await import('./engineCardsReplica.js');
     const out = mergeStrictCardAttrs(
       { engine_number: { value: 'ЭАВ', updatedAt: 1000 } },
       { engineNumber: 'СТРОГО', updatedAt: 2000, deletedAt: 5 } as never,
@@ -107,8 +116,6 @@ describe('mergeStrictCardAttrs (A3)', () => {
 describe('getEngineDetails после первого сейва новой карточки (A3)', () => {
   it('первый сейв виден сразу, без синк-круга', async () => {
     const { sqlite, db } = makeDb();
-    const { ensureEngineRow, getEngineDetails } = await import('./engineService.js');
-    const { saveEngineCardStrict } = await import('./engineCardsReplica.js');
     const id = 'e-new-1';
     await ensureEngineRow(db as never, id, 1000, 'tester');
     await saveEngineCardStrict(

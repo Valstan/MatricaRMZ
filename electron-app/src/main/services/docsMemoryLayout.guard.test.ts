@@ -19,8 +19,25 @@ const INDEX_LIMIT_BYTES = 50 * 1024;
  * артефакт платформы (Windows CRLF, Linux LF), и из-за них один и тот же индекс
  * проходил гейт в CI и падал на машине разработчика. Считаем то, что уедет в git.
  */
+/**
+ * Чтение с кэшем: каждый файл читается с диска ровно один раз за прогон.
+ *
+ * Раскладка памяти — это сотни файлов записей (грабли, пункты, части профилей),
+ * и раньше один и тот же файл читался по два-три раза разными проверками. Повторное
+ * чтение съедало общий ресурс машины (диск и антивирус) — на монорепо-прогоне
+ * (промт КАРМАНА #278) это выносило сторож за его бюджет времени.
+ */
+const fileCache = new Map<string, string>();
+function readCached(path: string): string {
+  const hit = fileCache.get(path);
+  if (hit !== undefined) return hit;
+  const text = readFileSync(path, 'utf-8');
+  fileCache.set(path, text);
+  return text;
+}
+
 function contentBytes(path: string): number {
-  return Buffer.from(readFileSync(path, 'utf-8').replace(/\r\n/g, '\n'), 'utf8').length;
+  return Buffer.from(readCached(path).replace(/\r\n/g, '\n'), 'utf8').length;
 }
 
 const PENDING_INDEX_PATH = resolve(DOCS, 'PENDING_FOLLOWUPS.md');
@@ -47,6 +64,16 @@ const chunkFiles = existsSync(CHUNKS_DIR)
   ? readdirSync(CHUNKS_DIR).filter((f) => /^M\d+\.md$/.test(f))
   : [];
 
+/**
+ * Содержимое файлов записей читается ОДИН раз, на этапе импорта файла.
+ *
+ * Файлов записей — сотни, и раньше каждая проверка читала их сама по себе, внутри
+ * своего бюджета времени. На монорепо-прогоне (промт КАРМАНА #278) это выносило
+ * сторож за таймаут на ровном месте: общий ресурс машины делили четыре набора
+ * тестов разом. Проверки (что именно не так с заголовком) не изменились.
+ */
+const chunkContents = new Map(chunkFiles.map((f) => [f, readCached(resolve(CHUNKS_DIR, f))]));
+
 describe('раскладка docs: индекс грабель + файл на запись', () => {
   it('индекс не толще потолка', () => {
     expect(contentBytes(INDEX_PATH)).toBeLessThanOrEqual(INDEX_LIMIT_BYTES);
@@ -71,7 +98,7 @@ describe('раскладка docs: индекс грабель + файл на �
   it('файл записи начинается со своего номера', () => {
     const wrong = chunkFiles.filter((f) => {
       const id = f.replace(/\.md$/, '');
-      return !readFileSync(resolve(CHUNKS_DIR, f), 'utf8').startsWith(`# ${id} `);
+      return !(chunkContents.get(f) ?? '').startsWith(`# ${id} `);
     });
     expect(wrong).toEqual([]);
   });
@@ -89,8 +116,11 @@ const pendingRows = [
 const pendingFiles = existsSync(PENDING_CHUNKS_DIR)
   ? readdirSync(PENDING_CHUNKS_DIR).filter((f) => /^[a-z0-9-]+\.md$/.test(f))
   : [];
-const pendingH1 = (file: string) =>
-  readFileSync(resolve(PENDING_CHUNKS_DIR, file), 'utf8').split(/\r?\n/)[0] ?? '';
+/** Содержимое файлов пунктов — тоже один раз, на этапе импорта файла (см. выше). */
+const pendingContents = new Map(
+  pendingFiles.map((f) => [f, readCached(resolve(PENDING_CHUNKS_DIR, f))]),
+);
+const pendingH1 = (file: string) => (pendingContents.get(file) ?? '').split(/\r?\n/)[0] ?? '';
 
 describe('раскладка docs: индекс открытых задач + файл на пункт', () => {
   it('индекс не толще потолка', () => {
@@ -132,7 +162,7 @@ describe('раскладка docs: индекс открытых задач + ф
 });
 
 const tableRows = (path: string) =>
-  readFileSync(path, 'utf8')
+  readCached(path)
     .split(/\r?\n/)
     .filter((line) => /^\|/.test(line))
     .filter((line) => !/^\|\s*✅?\s*\|\s*Нитка\s*\|/.test(line) && !/^\|\s*-{3,}/.test(line))
@@ -147,7 +177,7 @@ describe('раскладка docs: done-индекс и архив прошлы�
   });
 
   it('шапка держит правило «одна строка» и ссылку на архив', () => {
-    const head = readFileSync(COMPLETED_PATH, 'utf8').split(/\r?\n/).slice(0, 20).join('\n');
+    const head = readCached(COMPLETED_PATH).split(/\r?\n/).slice(0, 20).join('\n');
     expect(head).toContain('одна строка');
     expect(head).toContain('_archive/COMPLETED-2026H1.md');
   });
@@ -163,7 +193,7 @@ describe('раскладка docs: done-индекс и архив прошлы�
 
   it('архив прошлых поколений существует и ссылается обратно на живой индекс', () => {
     expect(existsSync(COMPLETED_ARCHIVE_PATH)).toBe(true);
-    expect(readFileSync(COMPLETED_ARCHIVE_PATH, 'utf8')).toContain('../COMPLETED.md');
+    expect(readCached(COMPLETED_ARCHIVE_PATH)).toContain('../COMPLETED.md');
   });
 
   it('в архиве нет записей поколения 3.x', () => {
@@ -172,7 +202,7 @@ describe('раскладка docs: done-индекс и архив прошлы�
   });
 
   it('форма строки держится: итог короткий, абзацы не вернулись', () => {
-    const long = readFileSync(COMPLETED_PATH, 'utf8')
+    const long = readCached(COMPLETED_PATH)
       .split(/\r?\n/)
       .filter((line) => /^\| \d{4}-\d{2}-\d{2} \|/.test(line))
       .map((line) => ({ bytes: Buffer.byteLength(line, 'utf8'), line: line.slice(0, 120) }))
@@ -187,7 +217,7 @@ describe('раскладка docs: done-индекс и архив прошлы�
       .sort();
     expect(archives.length).toBeGreaterThan(0);
     for (const name of archives) {
-      const text = readFileSync(resolve(archivesDir, name), 'utf8');
+      const text = readCached(resolve(archivesDir, name));
       // Граница записана в шапке архива: «записи строго раньше <дата>».
       const boundary = text.match(/строго \*\*раньше\*\* (\d{4}-\d{2}-\d{2})/)?.[1];
       expect(boundary, `в шапке ${name} нет границы ротации`).toBeTruthy();
@@ -198,7 +228,7 @@ describe('раскладка docs: done-индекс и архив прошлы�
     }
     // В живом индексе не должно остаться записей, которые уже ушли в последний архив.
     const latest = archives[archives.length - 1] as string;
-    const latestText = readFileSync(resolve(archivesDir, latest), 'utf8');
+    const latestText = readCached(resolve(archivesDir, latest));
     const boundary = latestText.match(/строго \*\*раньше\*\* (\d{4}-\d{2}-\d{2})/)?.[1] as string;
     const stale = tableRows(COMPLETED_PATH).filter(
       (row) => /^\d{4}-\d{2}-\d{2}$/.test(row.first) && row.first < boundary,
@@ -258,7 +288,7 @@ describe('профили машин: индекс + части по hostname', (
     for (const host of machineHosts) {
       const indexPath = resolve(MACHINES_DIR, `${host}.md`);
       if (!existsSync(indexPath)) continue;
-      const indexText = readFileSync(indexPath, 'utf8');
+      const indexText = readCached(indexPath);
       for (const name of readdirSync(resolve(MACHINE_PARTS_ROOT, host))) {
         if (!indexText.includes(`parts/${host}/${name}`)) broken.push(`${host}.md → ${name}`);
       }
@@ -271,7 +301,7 @@ describe('профили машин: индекс + части по hostname', (
     for (const host of machineHosts) {
       const indexPath = resolve(MACHINES_DIR, `${host}.md`);
       if (!existsSync(indexPath)) continue;
-      const indexText = readFileSync(indexPath, 'utf8');
+      const indexText = readCached(indexPath);
       for (const name of readdirSync(resolve(MACHINE_PARTS_ROOT, host))) {
         if (!indexText.includes(name)) orphans.push(`${host}/${name}`);
       }

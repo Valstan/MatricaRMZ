@@ -33,6 +33,15 @@ vi.mock('../utils/logger.js', () => ({
   logInfo: vi.fn(),
 }));
 
+/**
+ * Загрузка модуля — до измеряемой части (промт КАРМАНА #278).
+ *
+ * Раньше `await import(...)` стоял внутри каждого теста, и на монорепо-прогоне
+ * ожидание загрузки съедало бюджет теста: краснел не тот тест, что проверял не то,
+ * а тот, кто первым грузил модуль. Загрузка — подготовка, а не предмет проверки.
+ */
+const { evaluateAutohealForClient } = await import('../services/diagnosticsAutohealService.js');
+
 describe('diagnostics autoheal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -47,7 +56,7 @@ describe('diagnostics autoheal', () => {
   });
 
   it('skips when server snapshot is unknown', async () => {
-    const { evaluateAutohealForClient } = await import('../services/diagnosticsAutohealService.js');
+    // оценка — см. модуль, загруженный выше (загрузка не должна съедать бюджет теста)
     const now = Date.now();
     getConsistencyReportMock.mockResolvedValue({
       server: { source: 'unknown', serverSeq: null },
@@ -60,7 +69,7 @@ describe('diagnostics autoheal', () => {
   });
 
   it('does not enqueue on a single critical spike', async () => {
-    const { evaluateAutohealForClient } = await import('../services/diagnosticsAutohealService.js');
+    // оценка — см. модуль, загруженный выше (загрузка не должна съедать бюджет теста)
     // 1) client_settings row, 2) diagnostics history rows
     const now = Date.now();
     selectQueue.push(
@@ -90,7 +99,7 @@ describe('diagnostics autoheal', () => {
   });
 
   it('respects cooldown for existing request', async () => {
-    const { evaluateAutohealForClient } = await import('../services/diagnosticsAutohealService.js');
+    // оценка — см. модуль, загруженный выше (загрузка не должна съедать бюджет теста)
     const now = Date.now();
     selectQueue.push(
       [{ clientId: 'c1', syncRequestAt: now, syncRequestType: null, syncRequestPayload: '{}' }],
@@ -118,7 +127,7 @@ describe('diagnostics autoheal', () => {
   });
 
   it('does not enqueue for isolated weak drift (below action threshold)', async () => {
-    const { evaluateAutohealForClient } = await import('../services/diagnosticsAutohealService.js');
+    // оценка — см. модуль, загруженный выше (загрузка не должна съедать бюджет теста)
     const now = Date.now();
     selectQueue.push([], []);
     getConsistencyReportMock.mockResolvedValue({
@@ -140,7 +149,7 @@ describe('diagnostics autoheal', () => {
   });
 
   it('keeps degraded streak in observe mode without immediate reset', async () => {
-    const { evaluateAutohealForClient } = await import('../services/diagnosticsAutohealService.js');
+    // оценка — см. модуль, загруженный выше (загрузка не должна съедать бюджет теста)
     const now = Date.now();
     selectQueue.push(
       [],
@@ -175,7 +184,7 @@ describe('diagnostics autoheal', () => {
   });
 
   it('does not enqueue when report status is ok', async () => {
-    const { evaluateAutohealForClient } = await import('../services/diagnosticsAutohealService.js');
+    // оценка — см. модуль, загруженный выше (загрузка не должна съедать бюджет теста)
     const now = Date.now();
     getConsistencyReportMock.mockResolvedValue({
       server: { source: 'ledger', serverSeq: 1000 },
@@ -188,7 +197,7 @@ describe('diagnostics autoheal', () => {
   });
 
   it('does not enqueue for warning-only signal without streak', async () => {
-    const { evaluateAutohealForClient } = await import('../services/diagnosticsAutohealService.js');
+    // оценка — см. модуль, загруженный выше (загрузка не должна съедать бюджет теста)
     const now = Date.now();
     selectQueue.push([], []);
     getConsistencyReportMock.mockResolvedValue({
@@ -216,7 +225,7 @@ describe('diagnostics autoheal', () => {
   // `daily_budget_exceeded` — и это знал только журнал. Отложенное лечение должно быть
   // видно: явной отметкой в журнале и тревогой владельцу.
   it('помечает лечение отложенным и поднимает тревогу, когда дневной бюджет исчерпан', async () => {
-    const { evaluateAutohealForClient } = await import('../services/diagnosticsAutohealService.js');
+    // оценка — см. модуль, загруженный выше (загрузка не должна съедать бюджет теста)
     const now = Date.now();
     // 1) история автолечения, 2) строка client_settings
     selectQueue.push(
@@ -270,7 +279,7 @@ describe('diagnostics autoheal', () => {
   });
 
   it('не повторяет тревогу об отложенном лечении чаще раза в 6 часов', async () => {
-    const { evaluateAutohealForClient } = await import('../services/diagnosticsAutohealService.js');
+    // оценка — см. модуль, загруженный выше (загрузка не должна съедать бюджет теста)
     const now = Date.now();
     selectQueue.push(
       [

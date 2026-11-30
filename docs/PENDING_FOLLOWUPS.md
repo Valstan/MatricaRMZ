@@ -278,7 +278,6 @@
 - [Рейтинг ярлыков начинает с нуля: посев из «Быстрого запуска» отклонён 🗓 since:2026-08-25 🟢](pending/reyting-yarlykov-nachinaet-s-nulya-posev-iz-bystrogo.md)
 - [Папки Рабочего стола нельзя двигать: у них нет координат 🗓 since:2026-08-25 🟢](pending/papki-rabochego-stola-nelzya-dvigat-u-nikh-net-koordinat.md)
 - [Тест-сторож этапа A оставил три класса непочиненного 🗓 since:2026-08-22](pending/test-storozh-etapa-a-ostavil-tri-klassa-nepochinennogo.md)
-- [Параллельный `-r test` даёт случайный красный — это перегруз, а не три бага 🗓 since:2026-08-22](pending/parallelnyy-r-test-daet-sluchaynyy-krasnyy-eto-peregruz.md)
 - [Каталог `uploads` не входит в ночную резервную копию 🗓 since:2026-08-20](pending/katalog-uploads-ne-vkhodit-v-nochnuyu-rezervnuyu-kopiyu-2.md)
 - [Серверный конструктор отчётов не имеет ни одного экрана 🗓 since:2026-08-20](pending/servernyy-konstruktor-otchetov-ne-imeet-ni-odnogo-ekrana.md)
 - [Трёхзначный код договора неоднозначен — 69 договоров на 36 кодов 🗓 since:2026-08-17](pending/trekhznachnyy-kod-dogovora-neodnoznachen-69-dogovorov.md)

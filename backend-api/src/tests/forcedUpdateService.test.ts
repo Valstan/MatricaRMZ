@@ -66,8 +66,16 @@ function row(overrides: Record<string, unknown> = {}) {
   };
 }
 
-async function sweep() {
-  const { runForcedUpdateSweep } = await import('../services/forcedUpdateService.js');
+/**
+ * Загрузка модуля — до измеряемой части (промт КАРМАНА #278).
+ *
+ * Раньше `await import(...)` стоял внутри теста, и на монорепо-прогоне ожидание
+ * загрузки съедало бюджет теста: краснел не тот тест, что проверял не то, а тот,
+ * кто первым грузил модуль. Загрузка — подготовка, а не предмет проверки.
+ */
+const { runForcedUpdateSweep } = await import('../services/forcedUpdateService.js');
+
+function sweep() {
   return runForcedUpdateSweep({ now: NOW });
 }
 

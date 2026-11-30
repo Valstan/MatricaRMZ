@@ -12,20 +12,29 @@ let fetchTelegramUpdates: (args?: {
 }) => Promise<{ ok: boolean; error?: string; aborted?: boolean; updates?: unknown[] }>;
 let stopSyncPipelineSupervisorService: () => void;
 
+/**
+ * Загрузка модулей — до измеряемой части (промт КАРМАНА #278).
+ *
+ * Раньше импорт стоял ВНУТРИ `beforeAll`, и на монорепо-прогоне ожидание загрузки
+ * съедало бюджет хука (10 с): краснел набор целиком, а не тот тест, что проверял
+ * не то. Загрузка — подготовка, а не предмет проверки, поэтому она живёт в фазе
+ * импорта файла, где таймаут хука её не считает.
+ */
+const tg = await import('../services/telegramBotService.js');
+const supervisor = await import('../services/syncPipelineSupervisorService.js');
+
 const okUpdates = () => ({ ok: true, json: async () => ({ ok: true, result: [] }), text: async () => '' });
 
 describe('обрыв опроса Telegram на останов', () => {
   const originalFetch = globalThis.fetch;
 
-  beforeAll(async () => {
+  beforeAll(() => {
     process.env.MATRICA_TELEGRAM_ENABLED = 'true';
     process.env.MATRICA_TELEGRAM_BOT_TOKEN = 'test-token';
     process.env.MATRICA_TELEGRAM_POLL_ATTEMPTS = '2';
     process.env.MATRICA_TELEGRAM_POLL_ATTEMPT_TIMEOUT_MS = '50';
-    const tg = await import('../services/telegramBotService.js');
     fetchTelegramUpdates = tg.fetchTelegramUpdates;
-    stopSyncPipelineSupervisorService = (await import('../services/syncPipelineSupervisorService.js'))
-      .stopSyncPipelineSupervisorService;
+    stopSyncPipelineSupervisorService = supervisor.stopSyncPipelineSupervisorService;
   });
 
   beforeEach(() => {

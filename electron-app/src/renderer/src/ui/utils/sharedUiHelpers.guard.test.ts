@@ -39,13 +39,25 @@ function readUi(fileRel: string): string {
   return readFileSync(resolve(UI_ROOT, fileRel), 'utf8').replace(/\r\n/g, '\n');
 }
 
-/** Где в слое интерфейса встречается кусок кода (тесты-образцы не считаются). */
-function filesWith(marker: string): string[] {
-  return listFiles(UI_ROOT)
-    .filter((file) => !/\.test\.tsx?$/.test(file))
-    .filter((file) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n').includes(marker))
-    .map(rel)
-    .sort();
+/**
+ * Где в слое интерфейса встречается кусок кода (тесты-образцы не считаются).
+ *
+ * Все маркеры — за один проход по дереву: каждый файл читается с диска ровно
+ * один раз. Раньше на каждый маркер делался свой проход (четыре прохода по всему
+ * слою интерфейса), и проход стоял внутри теста — на монорепо-прогоне ожидание
+ * чтения дерева съедало бюджет теста (промт КАРМАНА #278).
+ */
+function filesWithAllMarkers(markers: string[]): Map<string, string[]> {
+  const found = new Map<string, string[]>(markers.map((marker) => [marker, [] as string[]]));
+  for (const file of listFiles(UI_ROOT)) {
+    if (/\.test\.tsx?$/.test(file)) continue;
+    const content = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+    for (const marker of markers) {
+      if (content.includes(marker)) found.get(marker)?.push(rel(file));
+    }
+  }
+  for (const list of found.values()) list.sort();
+  return found;
 }
 
 /** Канонические тела общих хелперов — маркеры, по которым ищутся свежие копии. */
@@ -71,6 +83,9 @@ const CANONICAL = [
     owner: 'utils/printPreview.ts',
   },
 ];
+
+/** Где какой маркер встречается — собрано один раз, на этапе импорта файла. */
+const FOUND_BY_MARKER = filesWithAllMarkers(CANONICAL.map((zone) => zone.marker));
 
 /** Карточки, у которых печатные блоки теперь живут в общем модуле. */
 const PRINT_CARDS = [
@@ -115,9 +130,13 @@ const NOON_PARSE_FILES = [
 ];
 
 describe('общие хелперы слоя интерфейса — копий больше нет', () => {
+  // Скан дерева интерфейса прочитан выше, на этапе импорта файла: это подготовка
+  // данных для проверки, а не сама проверка, и в теле теста он попадал в бюджет
+  // времени наравне с проверкой (промт КАРМАНА #278). Что нашлось — проверяется
+  // ровно так же, как было.
   for (const zone of CANONICAL) {
     it(`${zone.id}: тело живёт только в ${zone.owner}`, () => {
-      const found = filesWith(zone.marker);
+      const found = FOUND_BY_MARKER.get(zone.marker) ?? [];
       expect(
         found,
         `появилась своя копия «${zone.id}»: ${found.join(', ')} — бери общий модуль (${zone.owner})`,
