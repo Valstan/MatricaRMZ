@@ -179,7 +179,10 @@ export function resolveRoomToken(params: {
   const machineToken = (params.machineToken ?? '').trim();
   if (machineToken) {
     // Копию в хранилище кладём сами: после этого файл ключа можно убрать.
-    params.store.write(machineToken);
+    // Пишем только когда хранилище ещё не держит этот токен: конфиг читается на
+    // КАЖДЫЙ вопрос и на КАЖДЫЙ опрос статуса, а переписывать файл без нужды —
+    // значит лишний шифр и лишняя запись на диске.
+    if (params.store.read() !== machineToken) params.store.write(machineToken);
     return { token: machineToken, source: 'machine-file' };
   }
 

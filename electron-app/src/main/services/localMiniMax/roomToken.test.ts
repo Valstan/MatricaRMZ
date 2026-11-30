@@ -86,6 +86,17 @@ describe('токен комнаты «Кармана» на машине опе�
     expect(store.read()).toBe('file-token');
   });
 
+  it('хранилище не переписывается на каждом опросе статуса', () => {
+    // Конфиг читается на каждый вопрос и на каждый опрос статуса ⇒ запись в файл
+    // без нужды (шифр + перезапись) — лишняя работа на каждый пульс.
+    const dir = tempDir();
+    const store = createRoomTokenStore(dir, fakeSafeStorage());
+    resolveRoomToken({ machineToken: 'file-token', store });
+    const first = readFileSync(join(dir, 'room-token.json'), 'utf8');
+    resolveRoomToken({ machineToken: 'file-token', store });
+    expect(readFileSync(join(dir, 'room-token.json'), 'utf8')).toBe(first);
+  });
+
   it('без файла берётся хранилище машины, а не бандл', () => {
     const dir = tempDir();
     const store = createRoomTokenStore(dir, fakeSafeStorage());
