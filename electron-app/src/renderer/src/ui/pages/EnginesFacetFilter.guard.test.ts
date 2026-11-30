@@ -80,18 +80,18 @@ describe('ступенчатый фильтр доезжает до строк �
     // Закреплена: без `ToolbarPin` кнопка уехала бы в меню переполнения «⋯».
     const at = PAGE.indexOf('<FacetPanelToggle');
     expect(at, 'кнопки «Фильтры» нет').toBeGreaterThan(-1);
-    expect(PAGE.slice(Math.max(0, at - 200), at)).toContain('<ToolbarPin>');
+    expect(PAGE.slice(Math.max(0, at - 200), at)).toContain('<ToolbarPin');
     // Панель при этом на месте — под тулбаром, как и просили.
     expect(PAGE).toContain('<EngineFacetFilter');
     // Поиск и его спутники не уезжают в меню переполнения: без них список неуправляем.
-    expect(PAGE).toContain('<ToolbarPin>');
+    expect(PAGE).toContain('<ToolbarPin');
   });
 
   it('ряд кнопок — влево, лишнее переносится на вторую строку, дальше — в меню', () => {
     // Владелец 24.11.2026 (промт КАРМАНА #118) отменил прежнее «строго одна строка»:
     // кнопка, не поместившаяся по ширине, переносится ВЛЕВО (на вторую строку), а не
     // уезжает за правый край. Предел — две строки (выше тулбар съедал бы высоту списка).
-    expect(PAGE).toContain('<PageToolbar>');
+    expect(PAGE).toContain('<PageToolbar');
     expect(TOOLBAR).toContain("flexWrap: 'wrap'");
     expect(TOOLBAR).toContain("justifyContent: 'flex-start'");
     expect(TOOLBAR).toContain('const MAX_ROWS = 2;');
@@ -108,7 +108,7 @@ describe('ступенчатый фильтр доезжает до строк �
     // управлять вот этими плашками». Ряд плашек — между панелью фильтров и шапкой списка.
     expect(PAGE, 'кнопка «Колонки списка» вернулась бы в тулбар').not.toContain('ColumnSettingsButton');
     expect(PAGE, 'ряд плашек колонок на месте').toContain('<ListColumnChips');
-    const toolbar = PAGE.slice(PAGE.indexOf('<PageToolbar>'), PAGE.indexOf('</PageToolbar>'));
+    const toolbar = PAGE.slice(PAGE.indexOf('<PageToolbar'), PAGE.indexOf('</PageToolbar>'));
     expect(toolbar, 'в тулбаре колонок больше нет').not.toContain('<ListColumnChips');
     // Порядок на экране: панель фильтров → ряд плашек → шапка списка.
     const chips = PAGE.indexOf('<ListColumnChips');

@@ -1120,12 +1120,13 @@ export function ContractsPage(props: {
 
   return (
     <div data-list-root="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      <PageToolbar>
+      <PageToolbar layoutId="toolbar:list:contracts">
         {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Контракты». */}
-        <AiSectionButton section="contracts" />
+        <AiSectionButton key="ai" section="contracts" />
         {props.canCreate && (
           <Button
+            key="create"
             onClick={async () => {
               if (!contractTypeId) return;
               try {
@@ -1141,8 +1142,9 @@ export function ContractsPage(props: {
             Создать контракт
           </Button>
         )}
-        {/* Поиск и то, что им управляет, в меню не уезжают: без них список неуправляем. */}
-        <ToolbarPin>
+        {/* Поиск и то, что им управляет, в меню не уезжают: без них список неуправляем.
+            `keep` — поиск и «искать везде» не уходят даже под спойлер оператора. */}
+        <ToolbarPin key="search" keep>
           <ToolbarSearchField
             value={query}
             onChange={(v) => patchState({ query: v })}
@@ -1152,15 +1154,20 @@ export function ContractsPage(props: {
             onSelectField={selectField}
           />
         </ToolbarPin>
+        {/* «Похожие» — рядом с поиском (промт КАРМАНА #281): на заводе режим совпадения
+            нужен постоянно, а стоял далеко от кнопки «искать везде». */}
+        <ToolbarPin key="similar">
+          <SearchModeToggle similar={searchSimilar} onToggle={toggleSearchMode} />
+        </ToolbarPin>
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
             промт КАРМАНА #151). */}
-        <ToolbarPin>
+        <ToolbarPin key="filters">
           <FacetPanelToggle usageKey="list:contracts" />
         </ToolbarPin>
         {/* Быстрый доступ к отбору по виду (промт КАРМАНА #163): панель фильтров свёрнута
             за кнопку, и до ступени «Вид контракта» в ней ещё надо дотянуться. Кнопка пишет
             в то же состояние отбора, что и панель ступеней. */}
-        <ToolbarPin>
+        <ToolbarPin key="kind-quick">
           <KindQuickFilter
             facets={CONTRACT_FACETS as readonly FacetDescriptor<Row>[]}
             rows={searched}
@@ -1168,16 +1175,14 @@ export function ContractsPage(props: {
             onChangeSelection={(next) => patchState({ facets: next as ContractFacetSelection })}
           />
         </ToolbarPin>
-        <ToolbarPin>
-          <SearchModeToggle similar={searchSimilar} onToggle={toggleSearchMode} />
-        </ToolbarPin>
-        <Button variant="ghost" onClick={() => void loadContracts()}>
+        <Button key="refresh" variant="ghost" onClick={() => void loadContracts()}>
           Обновить
         </Button>
         {/* Колонку «Превью» оператор убирает в шапке столбцов (владелец 08.09.2026) —
             второй способ управлять той же колонкой не нужен. */}
         {!isAndroidPlatform() && (
           <Button
+            key="print"
             variant="ghost"
             data-list-print
             onClick={() => setPrintDialogOpen(true)}
@@ -1187,6 +1192,7 @@ export function ContractsPage(props: {
           </Button>
         )}
         <ListExportButtons
+          key="export"
           title="Список договоров"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}

@@ -259,12 +259,13 @@ export function SupplyRequestsPage(props: {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      <PageToolbar>
+      <PageToolbar layoutId="toolbar:list:supply-requests">
         {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Заявки». */}
-        <AiSectionButton section="requests" />
+        <AiSectionButton key="ai" section="requests" />
         {props.canCreate && (
           <Button
+            key="create"
             onClick={async () => {
               // Phase 2 (deferred-create): create() no longer writes a row — open the card seeded
               // with the empty payload; the row + number materialize on the first save.
@@ -279,17 +280,18 @@ export function SupplyRequestsPage(props: {
             Создать закупку
           </Button>
         )}
-        <ToolbarPin>
+        <ToolbarPin key="search" keep>
           <ToolbarSearchField value={query} onChange={(v) => patchState({ query: v })} placeholder="Поиск по всем данным заявки…" />
         </ToolbarPin>
-        <div style={{ width: 160 }}>
+        <div key="month" style={{ width: 160 }}>
           <Input type="month" value={month} onChange={(e) => patchState({ month: e.target.value })} title="Месяц заявок" />
         </div>
-        <Button variant="ghost" onClick={() => void refresh()}>
+        <Button key="apply" variant="ghost" onClick={() => void refresh()}>
           Применить фильтр
         </Button>
         {!isAndroidPlatform() && (
           <Button
+            key="print"
             variant="ghost"
             data-list-print
             onClick={() => setPrintDialogOpen(true)}
@@ -299,6 +301,7 @@ export function SupplyRequestsPage(props: {
           </Button>
         )}
         <ListExportButtons
+          key="export"
           title="Заявки в снабжение"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}

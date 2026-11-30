@@ -385,21 +385,25 @@ export function EnginesReportPage(props: ListReportPageProps) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }} data-engines-report data-list-root="true">
-      <PageToolbar>
-        <Button variant="ghost" onClick={props.onBack}>
+      <PageToolbar layoutId="toolbar:report:engines">
+        <Button key="back" variant="ghost" onClick={props.onBack}>
           К списку Отчётов
         </Button>
-        <ToolbarPin>
+        <ToolbarPin key="search" keep>
           <ToolbarSearchField value={ui.query} onChange={(v) => patchState({ query: v })} placeholder="Поиск по двигателям…" />
+        </ToolbarPin>
+        {/* «Похожие» — рядом с поиском (промт КАРМАНА #281). */}
+        <ToolbarPin key="similar">
+          <SearchModeToggle similar={searchSimilar} onToggle={toggleSearchMode} />
         </ToolbarPin>
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
             промт КАРМАНА #151). */}
-        <ToolbarPin>
+        <ToolbarPin key="filters">
           <FacetPanelToggle usageKey="report:engines:ui" />
         </ToolbarPin>
         {/* Быстрый доступ к отбору по виду (промт КАРМАНА #163): панель фильтров свёрнута
             за кнопку, и до ступени «Вид» в ней ещё надо дотянуться. */}
-        <ToolbarPin>
+        <ToolbarPin key="kind-quick">
           <KindQuickFilter
             facets={facets}
             rows={deep.filtered}
@@ -407,10 +411,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
             onChangeSelection={onChangeFacets}
           />
         </ToolbarPin>
-        <ToolbarPin>
-          <SearchModeToggle similar={searchSimilar} onToggle={toggleSearchMode} />
-        </ToolbarPin>
-        <ToolbarPin>
+        <ToolbarPin key="group-by">
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
             <select value={ui.groupBy} onChange={(e) => patchState({ groupBy: e.target.value as GroupBy })} title="Группировать" data-report-group-by>
               {(Object.keys(GROUP_BY_LABELS) as GroupBy[]).map((k) => (
@@ -422,11 +423,12 @@ export function EnginesReportPage(props: ListReportPageProps) {
           </label>
         </ToolbarPin>
         {!isAndroidPlatform() && props.canExport && (
-          <Button variant="ghost" data-list-print onClick={() => { setPrintScopeRows(null); setPrintOpen(true); }} title="Печать текущего списка (по фильтру, с заголовками групп) с выбором полей">
+          <Button key="print" variant="ghost" data-list-print onClick={() => { setPrintScopeRows(null); setPrintOpen(true); }} title="Печать текущего списка (по фильтру, с заголовками групп) с выбором полей">
             Печать списка
           </Button>
         )}
         <ListExportButtons
+          key="export"
           enabled={props.canExport}
           title="Двигатели"
           columns={buildListPrintColumns(columns)}

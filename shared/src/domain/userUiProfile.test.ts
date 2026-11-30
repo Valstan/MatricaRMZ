@@ -115,6 +115,22 @@ describe('mergeUserUiProfiles', () => {
     expect(profile.aiChatTemplates?.[0]?.id).toBe('tpl9');
   });
 
+  it('panelLayouts section roams through merge and is sanitized per layout', () => {
+    const { profile } = mergeUserUiProfiles(storedProfile(), {
+      updatedAt: T3,
+      keyUpdatedAt: { panelLayouts: T3 },
+      panelLayouts: {
+        'toolbar:list:engines': { order: ['print', 'search'], hidden: ['print'], updatedAt: T3 },
+        'toolbar:list:bad': 'not an object',
+      },
+    });
+    expect(profile.panelLayouts?.['toolbar:list:engines']?.order).toEqual(['print', 'search']);
+    expect(profile.panelLayouts?.['toolbar:list:engines']?.hidden).toEqual(['print']);
+    expect(profile.panelLayouts?.['toolbar:list:bad']).toBeUndefined();
+    // Другие секции не задеты.
+    expect(profile.shortcuts).toEqual(storedProfile().shortcuts);
+  });
+
   it('columnLayouts section survives merge and is sanitized per layout', () => {
     const { profile } = mergeUserUiProfiles(storedProfile(), {
       updatedAt: T3,

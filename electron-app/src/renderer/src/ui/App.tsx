@@ -146,6 +146,12 @@ import {
   readAllColumnLayouts,
   setColumnLayoutUser,
 } from './hooks/columnLayoutStore.js';
+import {
+  PANEL_LAYOUT_CHANGE_EVENT,
+  hydratePanelLayouts,
+  readAllPanelLayouts,
+  setPanelLayoutUser,
+} from './hooks/panelLayoutStore.js';
 import { useListColumnsMode } from './hooks/useListColumnsMode.js';
 import { useUiMode, useTabletDevice } from './hooks/useUiMode.js';
 import { useOperatorMenuPreset } from './hooks/useOperatorMenuPreset.js';
@@ -1342,6 +1348,8 @@ export function App() {
   // маунте страницы), в профиль едут отдельной секцией: событие об изменении
   // поднимает nonce → пуш перечитывает актуальный набор.
   const [columnLayoutsNonce, setColumnLayoutsNonce] = useState(0);
+  // Раскладки переставляемых рядов (кнопки тулбара, плашки фильтров) — своя секция профиля.
+  const [panelLayoutsNonce, setPanelLayoutsNonce] = useState(0);
   // «Верстак» (этап 5, 19.08б): ярлыки/папки/корзина + раскладка сплитов.
   // Секция `desktop` профиля — применяется с GET, уезжает push-эффектом ниже.
   const [desktopUi, setDesktopUi] = useState<UserUiProfileDesktop>(() => createEmptyDesktop());
@@ -2315,6 +2323,9 @@ export function App() {
     // Скоуп ключей раскладок колонок: на общей рабочей станции раскладки одного
     // оператора не должны быть видны другому (до v3.5.0 ключ был общим).
     setColumnLayoutUser(userId);
+    // Скоуп ключей раскладок переставляемых рядов (кнопки тулбара, плашки фильтров) —
+    // та же история: перестановка одного оператора не должна уехать к другому.
+    setPanelLayoutUser(userId);
     let retryTimer: number | null = null;
     const scheduleRetry = () => {
       // Push остаётся выключенным (ready не выставлен) до первого успешного GET:
@@ -2385,6 +2396,16 @@ export function App() {
             const applied = hydrateColumnLayouts(layouts);
             uiProfileKeySigsRef.current.columnLayouts = JSON.stringify(readAllColumnLayouts());
             if (applied > 0) setColumnLayoutsNonce((n) => n + 1);
+          }
+          // Раскладки переставляемых рядов (порядок кнопок тулбара и плашек фильтров +
+          // что убрано под спойлер) — та же форма и тот же канал, LWW по-раскладочно.
+          const panelLayouts = p.panelLayouts as
+            | Record<string, { order?: unknown; hidden?: unknown; updatedAt?: unknown }>
+            | undefined;
+          if (panelLayouts) {
+            const applied = hydratePanelLayouts(panelLayouts);
+            uiProfileKeySigsRef.current.panelLayouts = JSON.stringify(readAllPanelLayouts());
+            if (applied > 0) setPanelLayoutsNonce((n) => n + 1);
           }
           // «Верстак»: серверная секция применяется поверх локальной (LWW
           // секцией целиком решает merge на сервере; sanitize терпит незнакомые link'и).
@@ -2500,6 +2521,9 @@ export function App() {
     }
     const layouts = readAllColumnLayouts();
     if (Object.keys(layouts).length > 0) snapshot.columnLayouts = layouts;
+    // Раскладки переставляемых рядов — своей секцией (порядок + состав под спойлером).
+    const panelLayouts = readAllPanelLayouts();
+    if (Object.keys(panelLayouts).length > 0) snapshot.panelLayouts = panelLayouts;
     // «Верстак» едет своей секцией. Пуш включается только после успешного
     // GET (ready-гейт выше), так что серверный Верстак уже применён и затереть его
     // дефолтом нельзя.
@@ -2558,6 +2582,7 @@ export function App() {
     shellPrefs,
     uiProfilePushNonce,
     columnLayoutsNonce,
+    panelLayoutsNonce,
     desktopUi,
     desktopUsage,
     reportTemplatesSnap,
@@ -2573,6 +2598,16 @@ export function App() {
     }
     window.addEventListener(COLUMN_LAYOUT_CHANGE_EVENT, onChange);
     return () => window.removeEventListener(COLUMN_LAYOUT_CHANGE_EVENT, onChange);
+  }, []);
+
+  // Правка раскладки переставляемого ряда (порядок кнопок/плашек, состав под спойлером)
+  // поднимает nonce — push-эффект перечитывает раскладки и отправляет секцию своим ключом.
+  useEffect(() => {
+    function onChange() {
+      setPanelLayoutsNonce((n) => n + 1);
+    }
+    window.addEventListener(PANEL_LAYOUT_CHANGE_EVENT, onChange);
+    return () => window.removeEventListener(PANEL_LAYOUT_CHANGE_EVENT, onChange);
   }, []);
 
   // Правка «Моих отчётов» (сохранение, удаление, вливание с другой машины) поднимает тот же

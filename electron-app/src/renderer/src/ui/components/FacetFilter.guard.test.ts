@@ -112,9 +112,13 @@ describe('фильтры списков — рейтинг ступеней', ()
   it('выбранное значение спрятанной ступени видно сразу', () => {
     // Спрятать отбор молча нельзя: плашки спрятанных ступеней рисуются в ряду панели ВСЕГДА,
     // независимо от того, раскрыт спойлер или нет.
-    expect(FILTER).toContain('rankedFields.map(renderChipGroup)');
+    // ⚠️ **Разворот 30.11.2026 (промт КАРМАНА #281): плашки больше не ходят группами по
+    // ступеням** — порядок в ряду задаёт оператор, и плашка может встать в любое место
+    // (перетаскиванием или стрелками). Сторож ниже держит НОВОЕ правило.
+    expect(FILTER).toContain('const orderedChips = React.useMemo(');
     const chips = FILTER.slice(FILTER.indexOf('function renderChipRow()'));
-    expect(chips).toContain('rankedFields.map(renderChipGroup)');
+    expect(chips).toContain('visibleChips.map(renderChip)');
+    expect(chips).toContain('hiddenChips.map((c)');
     // И плашка «сейчас на этом этапе» — отдельное значение той же ступени, но своя плашка.
     expect(FILTER).toContain('option.now?.selected');
     expect(FILTER).toContain('`${option.label} · сейчас`');
@@ -229,7 +233,7 @@ describe('панель фильтров — кнопка «Фильтры» в �
       const at = host.source.indexOf('<FacetPanelToggle');
       expect(at, `${host.name}: кнопки «Фильтры» нет`).toBeGreaterThan(-1);
       const before = host.source.slice(Math.max(0, at - 200), at);
-      expect(before, `${host.name}: кнопка «Фильтры» не закреплена`).toContain('<ToolbarPin>');
+      expect(before, `${host.name}: кнопка «Фильтры» не закреплена`).toContain('<ToolbarPin');
     }
   });
 

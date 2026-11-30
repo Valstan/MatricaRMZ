@@ -52,13 +52,13 @@ describe('ступенчатый фильтр доезжает до строк �
   });
 
   it('ряд кнопок — одна строка, а выбор колонок — рядом плашек над списком', () => {
-    expect(PAGE).toContain('<PageToolbar>');
-    expect(PAGE).toContain('<ToolbarPin>');
+    expect(PAGE).toContain('<PageToolbar');
+    expect(PAGE).toContain('<ToolbarPin');
     // Владелец 12.11.2026: кнопка «Колонки списка» из тулбара убрана совсем — колонками
     // управляет ряд плашек между фильтрами и шапкой списка.
     expect(PAGE, 'кнопка «Колонки списка» вернулась бы в тулбар').not.toContain('ColumnSettingsButton');
     expect(PAGE, 'ряд плашек колонок на месте').toContain('<ListColumnChips');
-    const toolbar = PAGE.slice(PAGE.indexOf('<PageToolbar>'), PAGE.indexOf('</PageToolbar>'));
+    const toolbar = PAGE.slice(PAGE.indexOf('<PageToolbar'), PAGE.indexOf('</PageToolbar>'));
     expect(toolbar, 'в тулбаре колонок больше нет').not.toContain('<ListColumnChips');
     const chips = PAGE.indexOf('<ListColumnChips');
     expect(chips, 'ряд плашек — под тулбаром').toBeGreaterThan(PAGE.indexOf('</PageToolbar>'));
@@ -81,7 +81,7 @@ describe('ступенчатый фильтр доезжает до строк �
     expect(PAGE).toContain('<FacetPanelToggle usageKey="list:contracts" />');
     const at = PAGE.indexOf('<FacetPanelToggle');
     expect(at, 'кнопки «Фильтры» нет').toBeGreaterThan(-1);
-    expect(PAGE.slice(Math.max(0, at - 200), at), 'кнопка не закреплена').toContain('<ToolbarPin>');
+    expect(PAGE.slice(Math.max(0, at - 200), at), 'кнопка не закреплена').toContain('<ToolbarPin');
     expect(PAGE, 'у списка больше нет состояния раскрытости панели').not.toContain('facetsOpen');
     expect(FILTER, 'панель должна исчезать с экрана целиком').toContain('if (!expanded) return null;');
     // Панель при этом на месте — под тулбаром.

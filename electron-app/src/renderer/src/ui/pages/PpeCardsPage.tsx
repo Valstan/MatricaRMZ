@@ -567,11 +567,11 @@ export function PpeCardsPage(props: { onOpen: (employeeId: string) => void }) {
 
   return (
     <div data-list-root="true" style={{ display: 'flex', flexDirection: 'column', gap: 10, height: '100%', minHeight: 0 }}>
-      <PageToolbar>
+      <PageToolbar layoutId="toolbar:list:ppe-cards">
         {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Карточки СИЗ». */}
-        <AiSectionButton section="ppe_cards" />
-        <ToolbarPin>
+        <AiSectionButton key="ai" section="ppe_cards" />
+        <ToolbarPin key="search" keep>
           <ToolbarSearchField
             value={query}
             onChange={(v) => patchState({ query: v })}
@@ -580,14 +580,15 @@ export function PpeCardsPage(props: { onOpen: (employeeId: string) => void }) {
         </ToolbarPin>
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
             промт КАРМАНА #151). */}
-        <ToolbarPin>
+        <ToolbarPin key="filters">
           <FacetPanelToggle usageKey="list:ppe-cards" />
         </ToolbarPin>
-        <Button variant="ghost" onClick={() => void load()} disabled={loading}>
+        <Button key="refresh" variant="ghost" onClick={() => void load()} disabled={loading}>
           Обновить
         </Button>
         {!isAndroidPlatform() && (
           <Button
+            key="print"
             variant="ghost"
             data-list-print
             onClick={() => {
@@ -600,6 +601,7 @@ export function PpeCardsPage(props: { onOpen: (employeeId: string) => void }) {
           </Button>
         )}
         <ListExportButtons
+          key="export"
           title="Карточки СИЗ"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}

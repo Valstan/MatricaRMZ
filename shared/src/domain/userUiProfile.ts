@@ -10,6 +10,7 @@ import {
   type V2ColumnId,
   type V2ColumnState,
 } from './uiShellV2.js';
+import { sanitizePanelLayouts, type PanelLayoutEntry } from './panelLayout.js';
 import {
   sanitizeDesktopSection,
   sanitizeDesktopUsageSection,
@@ -90,6 +91,11 @@ export type UserUiProfile = {
    */
   columnLayouts?: Record<string, UserUiProfileColumnLayout>;
   /**
+   * Раскладки переставляемых рядов (кнопки панели управления, плашки фильтров) —
+   * промт КАРМАНА #281. Порядок + состав (что под спойлером), LWW — по-раскладочно.
+   */
+  panelLayouts?: Record<string, UserUiProfilePanelLayout>;
+  /**
    * «Верстак» (v3.7.0, этап 5 пакета 19.08б): ярлыки, папки, корзина,
    * раскладка сплитов экрана «чат + Верстак». LWW — секцией целиком.
    */
@@ -153,6 +159,17 @@ export type UserUiProfileColumnLayout = {
   hidden: string[];
   updatedAt: number;
 };
+
+/**
+ * Раскладки переставляемых рядов (промт КАРМАНА #281): порядок кнопок панели
+ * управления и порядок плашек фильтров + что убрано под спойлер.
+ *
+ * Та же форма, что у `columnLayouts` (порядок + скрытые + свой `updatedAt`),
+ * и тот же канал — профиль пользователя на сервере: перестановка едет за
+ * оператором на любой клиент, а у другого оператора остаётся исходная
+ * (заводская) раскладка.
+ */
+export type UserUiProfilePanelLayout = PanelLayoutEntry;
 
 const MAX_LIST = 200;
 const MAX_STR = 300;
@@ -481,6 +498,8 @@ export function sanitizeUserUiProfile(raw: unknown): UserUiProfile {
   if (shellPrefs !== undefined) out.shellPrefs = shellPrefs;
   const columnLayouts = sanitizeColumnLayouts(r.columnLayouts);
   if (columnLayouts !== undefined) out.columnLayouts = columnLayouts;
+  const panelLayouts = sanitizePanelLayouts(r.panelLayouts);
+  if (panelLayouts !== undefined) out.panelLayouts = panelLayouts;
   const desktop = sanitizeDesktopSection(r.desktop);
   if (desktop !== undefined) out.desktop = desktop;
   const desktopUsage = sanitizeDesktopUsageSection(r.desktopUsage);

@@ -624,12 +624,13 @@ export function CounterpartiesPage(props: {
 
   return (
     <div data-list-root="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      <PageToolbar>
+      <PageToolbar layoutId="toolbar:list:counterparties">
         {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Контрагенты». */}
-        <AiSectionButton section="counterparties" />
+        <AiSectionButton key="ai" section="counterparties" />
         {props.canCreate && (
           <Button
+            key="create"
             onClick={async () => {
               if (!typeId) return;
               try {
@@ -645,18 +646,22 @@ export function CounterpartiesPage(props: {
             Добавить контрагента
           </Button>
         )}
-        <ToolbarPin>
+        <ToolbarPin key="search" keep>
           <ToolbarSearchField value={query} onChange={(v) => patchState({ query: v, pageIndex: 0 })} placeholder="Поиск по всем данным контрагента…" />
+        </ToolbarPin>
+        {/* «Похожие» — рядом с поиском (промт КАРМАНА #281). */}
+        <ToolbarPin key="similar">
+          <SearchModeToggle similar={searchSimilar} onToggle={() => { toggleSearchMode(); patchState({ pageIndex: 0 }); }} />
         </ToolbarPin>
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
             промт КАРМАНА #151). */}
-        <ToolbarPin>
+        <ToolbarPin key="filters">
           <FacetPanelToggle usageKey="list:counterparties" />
         </ToolbarPin>
         {/* Быстрый доступ к отбору по виду (промт КАРМАНА #163): панель фильтров свёрнута
             за кнопку, и до ступени «Вид» в ней ещё надо дотянуться. Кнопка пишет в то же
             состояние отбора, что и панель ступеней, — одна правка, два входа. */}
-        <ToolbarPin>
+        <ToolbarPin key="kind-quick">
           <KindQuickFilter
             facets={COUNTERPARTY_FACETS as readonly FacetDescriptor<Row>[]}
             rows={filtered}
@@ -664,11 +669,9 @@ export function CounterpartiesPage(props: {
             onChangeSelection={(next) => patchState({ facets: next as CounterpartyFacetSelection })}
           />
         </ToolbarPin>
-        <ToolbarPin>
-          <SearchModeToggle similar={searchSimilar} onToggle={() => { toggleSearchMode(); patchState({ pageIndex: 0 }); }} />
-        </ToolbarPin>
         {!isAndroidPlatform() && (
           <Button
+            key="print"
             variant="ghost"
             data-list-print
             onClick={() => setPrintDialogOpen(true)}
@@ -678,6 +681,7 @@ export function CounterpartiesPage(props: {
           </Button>
         )}
         <ListExportButtons
+          key="export"
           title="Список контрагентов"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
