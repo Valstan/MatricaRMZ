@@ -153,12 +153,10 @@ async function main() {
   // опустело. Перезагрузка монтирует панель заново — иначе смоук не может
   // задать вопрос (лимит в окне стоит).
   await call('Page.reload', { ignoreCache: false });
-  for (let i = 0; i < 40; i += 1) {
-    const ready = await evaluate(call, `typeof window.matrica !== 'undefined' && Boolean(window.matrica.auth)`);
-    if (ready) break;
-    await sleep(500);
-  }
-  await sleep(2500);
+  // После перезагрузки контекст страницы пересоздаётся: любой evaluate, отправленный
+  // в этот момент, повиснет до таймаута сессии. Поэтому ждём, пока приложение
+  // поднимется, и только потом идём дальше.
+  await sleep(10000);
   const evalIn = async (body) => evaluate(call, `(async () => { ${HELPERS} ${body} })()`);
 
   // ── Вход ──────────────────────────────────────────────────────────────────
