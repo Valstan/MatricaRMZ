@@ -8,17 +8,23 @@ import {
   PRINT_FORM_KINDS,
   PRINT_IMAGE_PLACEMENT_TITLES,
   PRINT_IMAGE_PLACEMENTS,
+  diffPrintTypography,
   printFormKind,
+  resolvePrintTypography,
   type PrintFieldSource,
   type PrintImagePlacement,
   type PrintTemplateField,
   type PrintTemplateImage,
   type PrintTemplateLayout,
   type PrintTemplateRow,
+  type PrintTypography,
+  type PrintTypographyPatch,
 } from '@matricarmz/shared';
 
 import { Button } from './Button.js';
 import { Input } from './Input.js';
+import { PrintTypographyEditor } from './PrintTypographyEditor.js';
+import { getPrintTypography, printTypographyPatchFromRow } from '../utils/printTypographySettings.js';
 
 type EditorState = {
   id: string | null;
@@ -32,6 +38,10 @@ type EditorState = {
   disabledSections: string[];
   images: PrintTemplateImage[];
   fields: PrintTemplateField[];
+  /** Типографика формы: кегль и начертание по ролям, ориентация, поля. */
+  typography: PrintTypography;
+  /** Типографика на момент открытия — от неё считается разница при сохранении. */
+  typographyBase: PrintTypography;
 };
 
 const EMPTY: EditorState = {
@@ -45,6 +55,8 @@ const EMPTY: EditorState = {
   disabledSections: [],
   images: [],
   fields: [],
+  typography: getPrintTypography(),
+  typographyBase: getPrintTypography(),
 };
 
 function stateFromRow(row: PrintTemplateRow): EditorState {
@@ -55,6 +67,9 @@ function stateFromRow(row: PrintTemplateRow): EditorState {
     layout = {};
   }
   const sections = Array.isArray(layout.sections) ? layout.sections : [];
+  // Типографика формы — общая настройка, перекрытая этой формой: редактор показывает
+  // итоговую, а сохраняет только разницу (иначе форма заморозила бы общую настройку).
+  const typographyBase = resolvePrintTypography(getPrintTypography(), printTypographyPatchFromRow(row));
   return {
     id: row.id,
     name: row.name,
@@ -66,6 +81,8 @@ function stateFromRow(row: PrintTemplateRow): EditorState {
     disabledSections: sections.filter((s) => s.enabled === false).map((s) => String(s.id)),
     images: Array.isArray(layout.images) ? layout.images : [],
     fields: Array.isArray(layout.fields) ? layout.fields : [],
+    typography: typographyBase,
+    typographyBase,
   };
 }
 
@@ -76,12 +93,16 @@ function layoutFromState(state: EditorState): PrintTemplateLayout {
     title: s.title,
     enabled: !state.disabledSections.includes(s.id),
   }));
+  // В шаблон кладём только то, что оператор поменял: общая настройка печати продолжает
+  // действовать для этой формы в части, которую не трогали.
+  const typography: PrintTypographyPatch = diffPrintTypography(state.typographyBase, state.typography);
   return {
     sections,
     ...(state.headerNote.trim() ? { headerNote: state.headerNote.trim() } : {}),
     ...(state.footerNote.trim() ? { footerNote: state.footerNote.trim() } : {}),
     ...(state.images.length ? { images: state.images } : {}),
     ...(state.fields.length ? { fields: state.fields } : {}),
+    ...(Object.keys(typography).length ? { typography } : {}),
   };
 }
 
@@ -475,6 +496,19 @@ export function PrintTemplateEditorDialog(props: {
         <Button onClick={addField} disabled={!editable}>
           + Поле
         </Button>
+
+        <h4 style={{ margin: '16px 0 6px' }}>Типографика</h4>
+        <div style={{ fontSize: 11, color: 'var(--subtle)', marginBottom: 6 }}>
+          Кегль и начертание — по ролям: шапка документа, шапки столбцов, строки данных,
+          колонка «№», подвал. Плюс ориентация листа и поля. Здесь — то, что отличается от
+          общих настроек печати: если ничего не менять, форма продолжит печататься по общим
+          настройкам.
+        </div>
+        <PrintTypographyEditor
+          value={editor.typography}
+          disabled={!editable}
+          onChange={(typography) => set({ typography })}
+        />
 
         <h4 style={{ margin: '16px 0 6px' }}>Примечания</h4>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>

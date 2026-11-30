@@ -4,8 +4,14 @@ import {
   DEFAULT_PRINT_FORM_KEY,
   PRINT_FORM_GROUP_TITLES,
   PRINT_FORM_KINDS,
+  PRINT_SETTINGS_ENTITY_KEY,
+  PRINT_SETTINGS_TEMPLATE_NAME,
+  diffPrintTypography,
   printFormKindTitle,
+  printTypographyToPatch,
+  resolvePrintTypography,
   type PrintTemplateRow,
+  type PrintTypography,
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
@@ -15,6 +21,13 @@ import { Input } from '../components/Input.js';
 import { ListCount } from '../components/ListCount.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
 import { PrintTemplateEditorDialog } from '../components/PrintTemplateEditorDialog.js';
+import { PrintTypographyEditor } from '../components/PrintTypographyEditor.js';
+import {
+  getPrintTypography,
+  printTypographyPatchFromRow,
+  resolvePrintTypographyFromRows,
+  setPrintTypography,
+} from '../utils/printTypographySettings.js';
 
 const ENTITY_FILTER_ALL = '__all__';
 
@@ -33,6 +46,69 @@ export function PrintFormsPage(props: { canEdit: boolean; canEditShared: boolean
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState('');
   const [dialog, setDialog] = useState<{ template: PrintTemplateRow | null; entityKey: string } | null>(null);
+  /**
+   * Общие настройки печати — одна типографика на всю программу (промт КАРМАНА #271).
+   * Живут там же, где шаблоны форм: личная перекрывает общую.
+   */
+  const [settingsRows, setSettingsRows] = useState<PrintTemplateRow[]>([]);
+  const [settingsScope, setSettingsScope] = useState<'personal' | 'shared'>('personal');
+  const [settingsTypography, setSettingsTypography] = useState<PrintTypography>(() => getPrintTypography());
+  const [settingsStatus, setSettingsStatus] = useState('');
+
+  const refreshSettings = useCallback(async () => {
+    try {
+      const res = await window.matrica.printForms.templates.list({ entityKey: PRINT_SETTINGS_ENTITY_KEY });
+      const rows = (res.ok && Array.isArray(res.rows) ? res.rows : []) as PrintTemplateRow[];
+      setSettingsRows(rows);
+      setPrintTypography(resolvePrintTypographyFromRows(rows));
+    } catch {
+      setSettingsRows([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshSettings();
+  }, [refreshSettings]);
+
+  /** Общая настройка отдела — база, от которой считается разница личной. */
+  const sharedTypography = useMemo(
+    () =>
+      resolvePrintTypography(
+        getPrintTypography(),
+        printTypographyPatchFromRow(settingsRows.find((r) => r.ownerId === 'shared')),
+      ),
+    [settingsRows],
+  );
+
+  const saveSettings = useCallback(async () => {
+    setSettingsStatus('');
+    const row = settingsRows.find((r) => r.ownerId === (settingsScope === 'shared' ? 'shared' : 'personal'));
+    // Общая настройка — сама база (хранится целиком); личная — только разница с общей,
+    // иначе она заморозила бы общую и правка отдела до неё бы не доехала.
+    const typography =
+      settingsScope === 'shared'
+        ? printTypographyToPatch(settingsTypography)
+        : diffPrintTypography(sharedTypography, settingsTypography);
+    const res = await window.matrica.printForms.templates.save({
+      ...(row ? { id: row.id } : {}),
+      ownerId: settingsScope,
+      entityKey: PRINT_SETTINGS_ENTITY_KEY,
+      formKey: PRINT_SETTINGS_ENTITY_KEY,
+      name: PRINT_SETTINGS_TEMPLATE_NAME,
+      layoutJson: JSON.stringify({ typography }),
+      isDefault: true,
+    });
+    if (!res.ok) {
+      setSettingsStatus(`Ошибка сохранения: ${res.error}`);
+      return;
+    }
+    setSettingsStatus(
+      settingsScope === 'shared'
+        ? 'Общие настройки печати сохранены — их видят все операторы отдела.'
+        : 'Личные настройки печати сохранены.',
+    );
+    await refreshSettings();
+  }, [refreshSettings, settingsRows, settingsScope, settingsTypography, sharedTypography]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -57,6 +133,8 @@ export function PrintFormsPage(props: { canEdit: boolean; canEditShared: boolean
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     return rows
+      // Настройки печати — не печатная форма: в списке форм им не место.
+      .filter((r) => r.entityKey !== PRINT_SETTINGS_ENTITY_KEY)
       .filter((r) => entityFilter === ENTITY_FILTER_ALL || r.entityKey === entityFilter)
       .filter((r) => !query || r.name.toLowerCase().includes(query))
       .sort((a, b) => {
@@ -123,6 +201,47 @@ export function PrintFormsPage(props: { canEdit: boolean; canEditShared: boolean
       <div style={{ fontSize: 12, color: 'var(--subtle)', marginBottom: 10 }}>
         Шаблон описывает, что печатать: какие пункты оставить, какие картинки поставить и
         чьи подписи нужны. Шаблоны хранятся в БД — настройка едет за оператором на любую машину.
+      </div>
+
+      {/* Настройки печати — общий пункт программы (промт КАРМАНА #271): одна типографика
+          на все печатные формы. Отсюда идёт и любая печать списка, бирки, наряда. */}
+      <div
+        style={{
+          border: '1px solid var(--border, #e5e7eb)',
+          borderRadius: 8,
+          padding: 12,
+          marginBottom: 14,
+          background: 'var(--surface, #fff)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
+          <span style={{ fontWeight: 700 }}>Настройки печати</span>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: 12, color: 'var(--subtle)' }}>Кому:</span>
+            <select
+              value={settingsScope}
+              onChange={(e) => setSettingsScope(e.target.value as 'personal' | 'shared')}
+              style={{ padding: '4px 8px' }}
+            >
+              <option value="personal">Личные</option>
+              <option value="shared">Общие (для отдела)</option>
+            </select>
+          </label>
+          <Button onClick={() => void saveSettings()}>Сохранить настройки печати</Button>
+        </div>
+        <div style={{ fontSize: 11, color: 'var(--subtle)', marginBottom: 8 }}>
+          Кегль и начертание — по ролям (шапка, шапки столбцов, строки, колонка «№», подвал),
+          плюс ориентация листа и поля. Личная настройка перекрывает общую; общую правит тот,
+          у кого есть право на справочники. Правка действует на ВСЕ печатные формы программы.
+        </div>
+        {settingsStatus ? (
+          <div style={{ fontSize: 12, color: 'var(--subtle)', marginBottom: 8 }}>{settingsStatus}</div>
+        ) : null}
+        <PrintTypographyEditor
+          value={settingsTypography}
+          disabled={settingsScope === 'shared' ? !props.canEditShared : !props.canEdit}
+          onChange={setSettingsTypography}
+        />
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 12 }}>

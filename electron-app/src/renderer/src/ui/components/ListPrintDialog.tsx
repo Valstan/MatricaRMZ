@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
-import { DEFAULT_LIST_NUMBER_COLUMNS } from '@matricarmz/shared';
+import { DEFAULT_LIST_NUMBER_COLUMNS, type PrintTypography } from '@matricarmz/shared';
 
 import { Button } from './Button.js';
 import { persistPrintColumnIds, resolvePrintColumnIds } from '../utils/listColumnSelection.js';
@@ -20,6 +20,7 @@ import {
   type ListPrintNumberColumns,
 } from '../utils/listPrintTable.js';
 import { formatMomentLabel, openPrintPreview, type PrintPreviewState } from '../utils/printPreview.js';
+import { getPrintTypography, loadPrintTypography } from '../utils/printTypographySettings.js';
 
 export type ListPrintColumn<T> = {
   id: string;
@@ -36,7 +37,7 @@ export type ListPrintColumn<T> = {
  */
 function rowsPerPage(plan: PrintLayoutPlan): number {
   const rowMm = plan.fontSizePt * 0.3528 * 1.25 + 4.2;
-  return Math.max(1, Math.floor((printableHeightMm(plan.orientation) - 24) / rowMm));
+  return Math.max(1, Math.floor((printableHeightMm(plan.orientation, plan.marginMm) - 24) / rowMm));
 }
 
 /** Больше этого — спрашиваем подтверждение: дальше начинается лоток бумаги, а не список. */
@@ -71,13 +72,14 @@ function pluralPages(n: number): string {
  */
 function listPrintCss(plan: PrintLayoutPlan): string {
   const clippedCss =
-    plan.clippedLabels.length > 0
-      ? 'table.list-print td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }'
+    plan.clippedLabels.length > 0 || plan.truncatedLabels.length > 0
+      ? 'table.list-print td { overflow: hidden; text-overflow: ellipsis; }'
       : '';
   return `table.list-print { table-layout: fixed; width: ${plan.tableWidthMm}mm; }
     table.list-print th, table.list-print td { font-size: ${plan.fontSizePt}pt; }
-    table.list-print th { white-space: normal; overflow-wrap: anywhere; }
-    table.list-print td { overflow-wrap: anywhere; }
+    table.list-print th { font-size: ${plan.columnHeaderFontSizePt}pt; white-space: normal; overflow-wrap: anywhere; }
+    table.list-print td { font-size: ${plan.fontSizePt}pt; white-space: nowrap; }
+    table.list-print th.print-num, table.list-print td.print-num { font-size: ${plan.rowNumberFontSizePt}pt; }
     ${clippedCss}`;
 }
 
@@ -146,6 +148,28 @@ export function ListPrintDialog<T>(props: {
   const [pendingConfirm, setPendingConfirm] = useState<number | null>(null);
   const [orientation, setOrientation] = useState<PrintOrientationChoice>('auto');
   const [printedBy, setPrintedBy] = useState('');
+  /**
+   * Типографика печати — общая настройка программы (кегль и начертание по ролям,
+   * ориентация, поля). Промт КАРМАНА #271: правка, сделанная один раз, применяется
+   * ко всем печатным формам, а не только к одному отчёту.
+   */
+  const [typography, setTypography] = useState<PrintTypography>(() => getPrintTypography());
+  /** Ориентацию оператор ещё не трогал — тогда её можно взять из настройки печати. */
+  const orientationTouched = useRef(false);
+
+  useEffect(() => {
+    let alive = true;
+    void loadPrintTypography().then((loaded) => {
+      if (!alive) return;
+      setTypography(loaded);
+      if (!orientationTouched.current && loaded.orientation !== 'auto') {
+        setOrientation(loaded.orientation);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -174,26 +198,26 @@ export function ListPrintDialog<T>(props: {
    */
   const numberColumns: ListPrintNumberColumns = props.numberColumns ?? DEFAULT_LIST_NUMBER_COLUMNS;
   /**
-   * Раскладка листа считается по тем колонкам, что реально поедут на печать. Список, который
-   * прислал свои колонки-номера (промт КАРМАНА #164), считает их вместе с полями — иначе
-   * лист оказался бы уже таблицы, и лишняя ширина ушла бы не в ту колонку.
+   * Раскладка листа считается по тем колонкам, что реально поедут на печать. Колонки-номера
+   * раскладка считает сама (промт КАРМАНА #271): раньше они попадали в расчёт ещё и отдельной
+   * колонкой «№», и ширины уезжали на колонку вбок — колонки наезжали друг на друга.
    */
-  const columnSpecs: PrintColumnSpec[] = [
-    ...(props.numberColumns
-      ? [
-          ...(numberColumns.number ? [{ label: '№', valueChars: 3 }] : []),
-          ...(numberColumns.groupNumber ? [{ label: '№ в группе', valueChars: 5 }] : []),
-        ]
-      : []),
-    ...fields.map((field) => {
-      let valueChars = 0;
-      for (const row of rows.slice(0, PRINT_SAMPLE_ROWS)) {
-        valueChars = Math.max(valueChars, field.printValue(row).length);
-      }
-      return { label: field.label, valueChars };
-    }),
-  ];
-  const layout = planListPrintLayout({ columns: columnSpecs, orientation });
+  const columnSpecs: PrintColumnSpec[] = fields.map((field) => {
+    let valueChars = 0;
+    for (const row of rows.slice(0, PRINT_SAMPLE_ROWS)) {
+      valueChars = Math.max(valueChars, field.printValue(row).length);
+    }
+    return { label: field.label, valueChars };
+  });
+  /** Сколько знаков в номере строки — по этому считается ширина колонки «№». */
+  const numberChars = String(Math.max(rows.length, 1)).length;
+  const layout = planListPrintLayout({
+    columns: columnSpecs,
+    numberColumns,
+    numberChars,
+    orientation,
+    typography,
+  });
   const pages = Math.max(1, Math.ceil(rows.length / rowsPerPage(layout)));
   const canPrint = fields.length > 0 && rows.length > 0;
 
@@ -246,10 +270,13 @@ export function ListPrintDialog<T>(props: {
     const planFor = (state: PrintPreviewState): PrintLayoutPlan =>
       planListPrintLayout({
         columns: columnSpecs,
+        numberColumns,
+        numberChars,
         orientation: state.orientation,
         // Пока оператор не тронул переключатель кегля, его подбирает раскладка под выбранный
         // лист: иначе на книжном листе остались бы колонки от альбомных 12 pt и все обрезались.
         ...(state.fontSizePinned ? { fontSizePt: state.fontSizePt } : {}),
+        typography,
       });
     // Колонки-номера и заголовки групп собирает общий сборщик (`listPrintTable.ts`): печать
     // из тулбара, печать из контекстного меню и выгрузка в файл берут ОДИН ряд — иначе
@@ -264,16 +291,14 @@ export function ListPrintDialog<T>(props: {
     // ширины колонок, поэтому `<col>` из старого плана («книжный» на альбомном листе оставил
     // бы узкую полосу) на новом листе были бы неправдой.
     const tableHtml = (plan: PrintLayoutPlan): string => {
-      const colgroup = `<colgroup><col style="width:${plan.widthsMm[0]}mm"/>${plan.widthsMm
-        .slice(1)
-        .map((w) => `<col style="width:${w}mm"/>`)
-        .join('')}</colgroup>`;
+      const colgroup = `<colgroup>${plan.widthsMm.map((w) => `<col style="width:${w}mm"/>`).join('')}</colgroup>`;
       return `<table class="list-print">${colgroup}<thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table>
 <div class="muted" style="margin-top:8px">Итого: ${rows.length}</div>`;
     };
 
     openPrintPreview({
       title: props.title,
+      typography,
       printHeader: (state) => {
         const plan = planFor(state);
         return {
@@ -285,15 +310,31 @@ export function ListPrintDialog<T>(props: {
             ...(plan.clippedLabels.length > 0
               ? [`Не поместились колонки: ${plan.clippedLabels.join(', ')}`]
               : []),
+            ...(plan.truncatedLabels.length > 0
+              ? [`Обрезаны значения в колонках: ${plan.truncatedLabels.join(', ')}`]
+              : []),
           ],
-          meta: `Печать: ${formatMomentLabel(new Date())}${printedBy ? ` · ${printedBy}` : ''}`,
+          // «Кто и когда печатал» — это подвал: у него своя роль типографики (кегль и
+          // начертание задаются отдельно от шапки).
+          footer: `Печать: ${formatMomentLabel(new Date())}${printedBy ? ` · ${printedBy}` : ''}`,
         };
       },
       orientation: layout.orientation,
       orientationSwitch: true,
       fontSizePt: layout.fontSizePt,
       fontSizeSwitch: true,
-      plan: planFor,
+      plan: (state) => {
+        const plan = planFor(state);
+        return {
+          orientation: plan.orientation,
+          fontSizePt: plan.fontSizePt,
+          roleSizes: {
+            row: plan.fontSizePt,
+            columnHeader: plan.columnHeaderFontSizePt,
+            rowNumber: plan.rowNumberFontSizePt,
+          },
+        };
+      },
       extraCss: (state) => listPrintCss(planFor(state)),
       sections: (state) => [
         {
@@ -408,7 +449,10 @@ export function ListPrintDialog<T>(props: {
                 <input
                   type="radio"
                   checked={orientation === option.value}
-                  onChange={() => setOrientation(option.value)}
+                  onChange={() => {
+                    orientationTouched.current = true;
+                    setOrientation(option.value);
+                  }}
                 />
                 {option.label}
               </label>
@@ -422,6 +466,12 @@ export function ListPrintDialog<T>(props: {
             <div style={{ fontSize: 12, color: '#b91c1c', lineHeight: 1.45 }}>
               Не хватает места колонкам: {layout.clippedLabels.join(', ')}. Снимите лишние колонки или выберите
               альбомную — иначе их содержимое напечатается обрезанным.
+            </div>
+          ) : null}
+          {layout.truncatedLabels.length > 0 ? (
+            <div style={{ fontSize: 12, color: '#b91c1c', lineHeight: 1.45 }}>
+              Значения не помещаются целиком в колонках: {layout.truncatedLabels.join(', ')}. На листе они
+              закончатся многоточием — снимите колонку или уменьшите кегль.
             </div>
           ) : null}
         </div>
