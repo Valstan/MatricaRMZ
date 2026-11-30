@@ -6,7 +6,7 @@ import { SYNTHETIC_NOMENCLATURE_CODE_REJECT, isSyntheticNomenclatureCode } from 
 
 import { requireAuth, requirePermission } from '../auth/middleware.js';
 import { PermissionCode } from '../auth/permissions.js';
-import { intakeRepairFundFromEngine, intakeScrapFromEngine, previewRepairFundIntakeFromEngine, previewScrapIntakeFromEngine } from '../services/repairFundService.js';
+import { intakeRepairFundFromEngine, intakeScrapFromEngine, measureScrapFundDiscrepancies, previewRepairFundIntakeFromEngine, previewScrapIntakeFromEngine, returnScrapToRepairFund } from '../services/repairFundService.js';
 import {
   conductDefect,
   listAvailableDefectPartInstances,
@@ -1297,6 +1297,41 @@ warehouseRouter.post('/scrap/intake-preview', requirePermission(PermissionCode.E
     engineId: parsed.data.engineId,
     items: parsed.data.items.map((i) => ({ partId: i.partId, partLabel: i.partLabel, qty: i.qty })),
   });
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+// Промт КАРМАНА #380: обратное складское движение «утиль → ремонтный фонд».
+// Деталь сначала выходит из локации «утиль» и только потом ложится в фонд.
+warehouseRouter.post('/scrap/return-to-repair-fund', requirePermission(PermissionCode.ErpDocumentsPost), async (req, res) => {
+  const schema = z.object({
+    engineId: z.string().min(1),
+    items: z
+      .array(
+        z.object({
+          partId: z.string().min(1),
+          partLabel: z.string().optional().default(''),
+          qty: z.coerce.number().int(),
+        }),
+      )
+      .default([]),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
+  const user = (req as any).user as { id?: string; username?: string; role?: string } | undefined;
+  const result = await returnScrapToRepairFund({
+    engineId: parsed.data.engineId,
+    items: parsed.data.items.map((i) => ({ partId: i.partId, partLabel: i.partLabel, qty: i.qty })),
+    actor: { id: String(user?.id ?? ''), username: String(user?.username ?? 'unknown') },
+  });
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+// Промт КАРМАНА #380: read-only замер расхождений по деталям (по образу engines:scrap:consistency).
+// Ничего не гасит и не правит — только честный список.
+warehouseRouter.get('/scrap/fund-discrepancies', requirePermission(PermissionCode.ErpDocumentsView), async (_req, res) => {
+  const result = await measureScrapFundDiscrepancies();
   if (!result.ok) return res.status(400).json(result);
   return res.json(result);
 });
