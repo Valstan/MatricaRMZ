@@ -20,6 +20,8 @@ import { Button } from './Button.js';
 /** Что программа «Валентинки» сейчас на машине — одной строкой для оператора. */
 function valentinkiStateText(state: ValentinkiState | null): string {
   if (!state) return 'Календарь и напоминания на этой машине.';
+  // Планшет: канала нет, мост отвечает отказом. Обещать установку там нельзя — её не будет.
+  if (state.unavailable) return state.unavailableReason || 'На этом устройстве оформление недоступно.';
   if (state.running) return 'Программа запущена.';
   if (state.installed) return 'Программа установлена, но не запущена.';
   return 'Программа не установлена — поставится из поставки клиента, без вопросов.';
@@ -190,9 +192,11 @@ export function ClientOpsDialog(props: {
           }}
         >
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <Button data-valentinki-launch="1" onClick={() => void launchValentinki()} disabled={valentinkiBusy}>
-              💌 Валентинки
-            </Button>
+            {valentinki?.unavailable ? null : (
+              <Button data-valentinki-launch="1" onClick={() => void launchValentinki()} disabled={valentinkiBusy}>
+                💌 Валентинки
+              </Button>
+            )}
             <span style={{ color: 'var(--subtle)', fontSize: 13 }}>{valentinkiStateText(valentinki)}</span>
           </div>
           {valentinkiStatus ? (

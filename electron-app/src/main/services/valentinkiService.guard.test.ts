@@ -165,3 +165,41 @@ describe('«Валентинки» ставятся вместе с клиент
     expect(macro.slice(0, macro.indexOf('!macroend'))).toContain('${ifNot} ${isUpdated}');
   });
 });
+
+/**
+ * Честность на планшете (промт КАРМАНА #285).
+ *
+ * Рендерер у десктопа и у планшета ОДИН, а канала `clientOps:valentinki:*` на планшете
+ * нет — мост отвечает отказом. Раньше renderer читал у такого ответа `installed ===
+ * undefined` и обещал оператору «поставится из поставки клиента»: на планшете этого не
+ * бывает никогда, и обещание было враньём. Теперь отказ приводится к честному состоянию
+ * «недоступно» с причиной, а кнопки установки там, где оформления не бывает, нет.
+ */
+describe('планшету не обещают то, чего на планшете не бывает', () => {
+  const TABLET_DOMAINS = src('../../../../android-app/src/core/tabletDomains.ts');
+
+  it('ответ канала приводится к состоянию — отказ моста не остаётся «неизвестным»', () => {
+    expect(PRELOAD).toContain('normalizeValentinkiState');
+    expect(PRELOAD).toMatch(/normalizeValentinkiState\(await ipcRenderer\.invoke\('clientOps:valentinki:status'\)\)/);
+    expect(TYPES).toContain('unavailable: boolean');
+    expect(TYPES).toContain('unavailableReason: string');
+  });
+
+  it('настройки не обещают установку там, где оформления нет', () => {
+    expect(SETTINGS).toContain('valentinki?.unavailable ? null : (');
+    expect(SETTINGS).toContain('state.unavailable');
+    // Обещание установки остаётся — но только для устройства, где установка бывает.
+    expect(SETTINGS).toContain('поставится из поставки клиента');
+  });
+
+  it('окно обслуживания — тоже: на планшете кнопки запуска нет', () => {
+    expect(DIALOG).toContain('valentinki?.unavailable ? null : (');
+    expect(DIALOG).toContain('state.unavailable');
+  });
+
+  it('планшет получает отказ с названной причиной', () => {
+    expect(TABLET_DOMAINS).toContain('clientOps:valentinki:status');
+    expect(TABLET_DOMAINS).toContain('clientOps:valentinki:launch');
+    expect(TABLET_DOMAINS).toContain('на планшете украшать нечего');
+  });
+});

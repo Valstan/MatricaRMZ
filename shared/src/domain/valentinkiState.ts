@@ -1,0 +1,77 @@
+import type { ValentinkiState } from '../ipc/types.js';
+
+/**
+ * Состояние «Валентинок» — приведение ответа канала к честному виду.
+ *
+ * Зачем отдельный модуль: renderer у десктопа и у планшета ОДИН (промт КАРМАНА #142),
+ * а канал `clientOps:valentinki:status` на планшете не заведён — мост отвечает отказом
+ * `{ ok: false, error: «канал не заведён на планшете: … — <причина>» }`. Без приведения
+ * рендерер читал бы у такого ответа `installed === undefined` и обещал оператору
+ * «поставится из поставки клиента» — а на планшете этого не бывает никогда.
+ *
+ * Правило простое: ответ с признаком состояния — состояние и есть; отказ — честное
+ * «недоступно» с причиной из текста отказа.
+ */
+
+/** Ответ моста об отказе: `{ ok: false, error }`. */
+type Refusal = { ok: false; error: string };
+
+function isRefusal(raw: unknown): raw is Refusal {
+  if (!raw || typeof raw !== 'object') return false;
+  const r = raw as { ok?: unknown; error?: unknown };
+  return r.ok === false && typeof r.error === 'string';
+}
+
+function isState(raw: unknown): raw is ValentinkiState {
+  if (!raw || typeof raw !== 'object') return false;
+  return typeof (raw as { installed?: unknown }).installed === 'boolean';
+}
+
+/**
+ * Причина из текста отказа моста: «канал не заведён на планшете: <канал> — <причина>».
+ * Причина — хвост после тире; если тира нет, берём текст как есть.
+ */
+export function valentinkiRefusalReason(error: string): string {
+  const text = error.trim();
+  const dash = text.lastIndexOf('—');
+  if (dash >= 0 && dash + 1 < text.length) return text.slice(dash + 1).trim();
+  const ascii = text.lastIndexOf('-');
+  if (ascii >= 0 && ascii + 1 < text.length) return text.slice(ascii + 1).trim();
+  return text;
+}
+
+/** Честное состояние «здесь украшать нечего». */
+export function unavailableValentinkiState(reason: string): ValentinkiState {
+  return {
+    installed: false,
+    running: false,
+    exePath: '',
+    installDir: '',
+    supplyAvailable: false,
+    supplyVersion: '',
+    installedVersion: '',
+    unavailable: true,
+    unavailableReason: reason,
+  };
+}
+
+/**
+ * Привести ответ канала к состоянию.
+ *
+ * - Ответ-состояние — возвращаем как есть (с честным `unavailable: false`).
+ * - Отказ моста (планшет) — честное «недоступно» с причиной.
+ * - Мусор вместо ответа — «недоступно» с внятной причиной, а не «состояние неизвестно».
+ */
+export function normalizeValentinkiState(raw: unknown): ValentinkiState {
+  if (isState(raw)) {
+    return {
+      ...raw,
+      unavailable: raw.unavailable === true,
+      unavailableReason: typeof raw.unavailableReason === 'string' ? raw.unavailableReason : '',
+    };
+  }
+  if (isRefusal(raw)) {
+    return unavailableValentinkiState(valentinkiRefusalReason(raw.error));
+  }
+  return unavailableValentinkiState('клиент не ответил, что с праздничным оформлением');
+}

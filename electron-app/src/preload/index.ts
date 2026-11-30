@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { CardExportSpec, ChatDeepLinkPayload, EngineBulkIntakeApplyInput, FileSearchFolderSearchScope, FileSearchFolderSource, FileSearchSource, FolderIndexProgress, ListExportFormat, ListExportSpec, PartMetadata, ScanProgressEvent, ScanSettings, SearchProgressEvent, ValentinkiProgress } from '@matricarmz/shared';
+import { normalizeValentinkiState } from '@matricarmz/shared';
 import type { MailAttachmentSpec } from '../main/services/mailService.js';
 
 // Нативный сканер QR ставит сюда планшет (android-app/src/platform/qrScan.ts) до
@@ -223,7 +224,9 @@ const matricaApi = {
     saveCopy: async () => ipcRenderer.invoke('clientOps:saveCopy'),
     adminInstruction: async () => ipcRenderer.invoke('clientOps:adminInstruction'),
     valentinki: {
-      status: async () => ipcRenderer.invoke('clientOps:valentinki:status'),
+      // Ответ канала приводим к честному состоянию: на планшете канала нет, мост отвечает
+      // отказом, и без приведения renderer обещал бы там установку, которой не будет.
+      status: async () => normalizeValentinkiState(await ipcRenderer.invoke('clientOps:valentinki:status')),
       launch: async () => ipcRenderer.invoke('clientOps:valentinki:launch'),
       onProgress: (handler: (progress: ValentinkiProgress) => void) => {
         const wrapped = (_e: Electron.IpcRendererEvent, payload: ValentinkiProgress) => handler(payload);

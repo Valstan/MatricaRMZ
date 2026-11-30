@@ -127,6 +127,12 @@ describe('«Валентинки»: состояние на машине', () =>
     expect(state.supplyVersion).toBe('1.7.1');
     expect(state.installedVersion).toBe('');
   });
+
+  it('на десктопе оформление доступно — «недоступно» бывает только на планшете', async () => {
+    const state = await getValentinkiState({ env: fakeEnv(), supply });
+    expect(state.unavailable).toBe(false);
+    expect(state.unavailableReason).toBe('');
+  });
 });
 
 describe('«Валентинки»: нажатие в окне обслуживания и в настройках', () => {

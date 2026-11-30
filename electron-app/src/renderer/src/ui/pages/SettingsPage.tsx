@@ -36,6 +36,8 @@ type CriticalEventItem = {
  */
 function valentinkiStateText(state: ValentinkiState | null): string {
   if (!state) return 'Состояние оформления неизвестно.';
+  // Планшет: канала нет, мост отвечает отказом — обещать установку там нельзя, её не будет.
+  if (state.unavailable) return state.unavailableReason || 'На этом устройстве оформление недоступно.';
   if (!state.installed) return 'Оформление не установлено — поставится из поставки клиента, без интернета.';
   if (state.running) return 'Оформление установлено и работает.';
   return 'Оформление установлено, но программа не запущена.';
@@ -1008,28 +1010,35 @@ export function SettingsPage(props: {
         <div style={{ ...sectionBaseStyle, background: 'rgba(236, 72, 153, 0.1)' }}>
           <h3 style={{ marginTop: 0, marginBottom: 10 }}>Валентинки</h3>
           <p style={{ color: 'var(--muted)', marginBottom: 12 }}>
-            Праздничное оформление рабочего стола: ёлка, рамки окон, неон, метель. Ставится
-            вместе с «Матрицей РМЗ» — отдельно ничего скачивать не нужно.
+            {valentinki?.unavailable
+              ? 'Праздничное оформление рабочего стола на этом устройстве недоступно.'
+              : 'Праздничное оформление рабочего стола: ёлка, рамки окон, неон, метель. Ставится вместе с «Матрицей РМЗ» — отдельно ничего скачивать не нужно.'}
           </p>
           <div style={{ display: 'grid', gap: 8 }}>
             <div style={{ color: 'var(--muted)', fontSize: 13 }}>{valentinkiStateText(valentinki)}</div>
-            {valentinki?.supplyVersion ? (
-              <div style={{ color: 'var(--muted)', fontSize: 12 }}>
-                Версия оформления: {valentinki.installedVersion || valentinki.supplyVersion}
-                {valentinki.installedVersion && valentinki.installedVersion !== valentinki.supplyVersion
-                  ? ` (в клиенте есть ${valentinki.supplyVersion} — обновится при следующем запуске)`
-                  : ''}
-                .
-              </div>
-            ) : null}
-            <div>
-              <Button variant="ghost" onClick={() => void openValentinkiSettings()} disabled={valentinkiBusy}>
-                Открыть настройки «Валентинок»
-              </Button>
-            </div>
-            <div style={{ color: 'var(--muted)', fontSize: 12 }}>
-              В окне «Валентинок» — галочки каждого украшения. Переключение действует сразу.
-            </div>
+            {/* На устройстве, где оформления нет (планшет), кнопки нет: обещать установку,
+                которой не будет, нельзя — показываем честную причину. */}
+            {valentinki?.unavailable ? null : (
+              <>
+                {valentinki?.supplyVersion ? (
+                  <div style={{ color: 'var(--muted)', fontSize: 12 }}>
+                    Версия оформления: {valentinki.installedVersion || valentinki.supplyVersion}
+                    {valentinki.installedVersion && valentinki.installedVersion !== valentinki.supplyVersion
+                      ? ` (в клиенте есть ${valentinki.supplyVersion} — обновится при следующем запуске)`
+                      : ''}
+                    .
+                  </div>
+                ) : null}
+                <div>
+                  <Button variant="ghost" onClick={() => void openValentinkiSettings()} disabled={valentinkiBusy}>
+                    Открыть настройки «Валентинок»
+                  </Button>
+                </div>
+                <div style={{ color: 'var(--muted)', fontSize: 12 }}>
+                  В окне «Валентинки» — галочки каждого украшения. Переключение действует сразу.
+                </div>
+              </>
+            )}
             {valentinkiStatus ? <div style={{ fontSize: 13 }}>{valentinkiStatus}</div> : null}
             {valentinkiError ? <div style={{ color: 'var(--danger)', fontSize: 13 }}>{valentinkiError}</div> : null}
           </div>

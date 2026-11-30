@@ -379,6 +379,10 @@ export async function getValentinkiState(opts: {
     supplyAvailable: Boolean(opts.supply.archivePath),
     supplyVersion: readSupplyVersion(opts.supply),
     installedVersion: readInstalledVersion(opts.supply.workDir),
+    // На десктопе оформление доступно всегда; «недоступно» — честный ответ планшета,
+    // где украшать нечего (там канала нет, и мост отвечает отказом).
+    unavailable: false,
+    unavailableReason: '',
   };
 }
 
