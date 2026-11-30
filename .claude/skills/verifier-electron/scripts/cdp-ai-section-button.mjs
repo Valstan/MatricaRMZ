@@ -124,14 +124,18 @@ const HELPERS = `
   };
 `;
 
-/** Разделы, где ждём кнопку. Префикс 'tab:' — открыть вкладкой меню, 'preset:' — пресетом. */
+/** Разделы, где ждём кнопку. Префикс 'tab:' — открыть вкладкой меню, 'preset:' — пресетом.
+ *
+ *  «Сейчас на заводе» (now_at_plant) в списке НЕТ: это пресет-отчёт
+ *  (`ReportPresetPage presetId="engines_now_at_plant"`), а не раздел с кнопкой
+ *  «Нейросеть» — там её нет по устройству. До 30.11.2026 смоук ждал её и падал
+ *  двумя шагами (те же два FAIL'а — в отчёте прогона 30.11). */
 const SECTIONS = [
   { tab: 'engine_rmz_numbers', section: 'engine_rmz_numbers', title: 'Номера РМЗ' },
   { tab: 'stock_balances', section: 'stock_balances', title: 'Остатки' },
   { tab: 'ppe_norms', section: 'ppe_norms', title: 'Нормы выдачи' },
   { tab: 'changes', section: 'changes', title: 'Изменения' },
   { tab: 'settings', section: 'settings', title: 'Настройки' },
-  { tab: 'now_at_plant', section: 'now_at_plant', title: 'Сейчас на заводе' },
 ];
 
 async function main() {
@@ -184,16 +188,23 @@ async function main() {
   }
 
   // ── Кнопка в разделах ─────────────────────────────────────────────────────
+  // Проверяем, что в разделе есть кнопка И СВОЕГО раздела (`data-ai-section`).
+  // Видимость здесь не требуется: приложение держит панели закрытых вкладок в
+  // DOM, и «скрытая» кнопка — обычное состояние вкладки, а не дефект (живой
+  // прогон 30.11.2026: «Номера РМЗ» отдавал кнопку в скрытой панели).
   for (const item of SECTIONS) {
     const found = await evalIn(`
       let переход = null;
       try {
         переход = await withTimeout(window.matrica.app.navigateDeepLink({ kind: 'app_link', tab: ${JSON.stringify(item.tab)} }), 20000);
       } catch (e) { переход = { ok: false, error: String(e?.message ?? e) }; }
-      await wait(3000);
-      // Кнопка ИМЕННО этого раздела: скрытые вкладки оставляют свои кнопки в DOM.
-      const own = [...document.querySelectorAll('[data-ai-action="open-chat"][data-ai-section=${JSON.stringify(item.section)}]')];
-      const btn = own.filter(visible)[0];
+      let own = [];
+      for (let i = 0; i < 15; i += 1) {
+        own = [...document.querySelectorAll('[data-ai-action="open-chat"][data-ai-section=${JSON.stringify(item.section)}]')];
+        if (own.length > 0) break;
+        await wait(1000);
+      }
+      const btn = own[0];
       return {
         ok: Boolean(btn),
         переход: переход?.ok ?? null,
@@ -213,20 +224,34 @@ async function main() {
   }
 
   // ── Клик: чат открылся, вопрос с контекстом раздела ──────────────────────
+  // Кликаем по первому разделу с ВИДИМОЙ кнопкой: закрытые вкладки лежат в
+  // DOM скрытыми, и требовать конкретный раздел значило бы зависеть от того,
+  // какая вкладка сейчас открыта.
   const clicked = await evalIn(`
-    // Кликаем в разделе, где кнопка точно есть.
-    try { await withTimeout(window.matrica.app.navigateDeepLink({ kind: 'app_link', tab: 'engine_rmz_numbers' }), 20000); } catch (e) {}
-    await wait(2500);
-    const btn = [...document.querySelectorAll('[data-ai-action="open-chat"][data-ai-section="engine_rmz_numbers"]')].filter(visible)[0];
-    if (!btn) return { ok: false, причина: 'кнопки нет' };
+    let btn = null;
+    let раздел = null;
+    for (const tab of ${JSON.stringify(SECTIONS.map((s) => s.tab))}) {
+      try { await withTimeout(window.matrica.app.navigateDeepLink({ kind: 'app_link', tab }), 20000); } catch (e) {}
+      for (let i = 0; i < 10 && !btn; i += 1) {
+        btn = [...document.querySelectorAll('[data-ai-action="open-chat"]')].filter(visible)[0] ?? null;
+        if (!btn) await wait(1000);
+      }
+      if (btn) { раздел = btn.getAttribute('data-ai-section'); break; }
+    }
+    if (!btn) return { ok: false, причина: 'нет видимой кнопки' };
     click(btn);
-    await wait(3000);
-    const ta = [...document.querySelectorAll('textarea')].filter(visible)
-      .find((t) => (t.placeholder ?? '').includes('Введите вопрос'));
+    // Поле вопроса и заголовок статуса появляются после открытия панели.
+    let ta = null;
+    for (let i = 0; i < 20 && !ta; i += 1) {
+      ta = [...document.querySelectorAll('textarea')].filter(visible)
+        .find((t) => (t.placeholder ?? '').includes('Введите вопрос')) ?? null;
+      if (!ta) await wait(500);
+    }
     const line = document.querySelector('[data-ivanych-status-line]');
     const meta = await withTimeout(window.matrica.aiChat.meta(), 10000).catch(() => null);
     return {
       ok: Boolean(ta),
+      раздел,
       вопрос: ta ? ta.value : null,
       статус: line ? txt(line) : null,
       статусВид: line?.getAttribute('data-ivanych-status-line') ?? null,
@@ -246,9 +271,18 @@ async function main() {
   );
 
   // ── Вопрос доезжает до ответа ────────────────────────────────────────────
-  // Сколько ответов в списке БЫЛО: ждать надо НОВЫЙ, а не старый. Раньше смоук
-  // брал последний блок «🔧 ИИваныч ответил» — и зеленел на чужом ответе из
-  // прошлой сессии, пока новый вопрос ещё висел (живой прогон 30.11.2026).
+  // Ждать надо ОТВЕТ НА СВОЙ ВОПРОС, а не «новый блок в списке». Панель
+  // показывает ВСЕ вопросы оператора, и чужой ответ (на вопрос прошлого
+  // прогона) приезжает в DOM позже нашего — смоук зеленел на чужом ответе
+  // (живой прогон 30.11.2026) и на том же месте после правки доставки
+  // (30.11.2026, промт КАРМАНА #274). Поэтому свой вопрос опознаём по id:
+  // он новый относительно списка ДО отправки, и ответ ждём именно у него.
+  const questionIdsBefore = await evalIn(`
+    (async () => {
+      const res = await window.matrica.aiChat.list();
+      return (res?.items ?? []).map((i) => String(i.id));
+    })()
+  `);
   const answersBefore = await evalIn(`
     [...document.querySelectorAll('div')].filter((d) => txt(d).startsWith('🔧 ИИваныч ответил')).length
   `);
@@ -269,21 +303,62 @@ async function main() {
     return { ok: true, кнопкаВКонтейнере: Boolean(btn), вопрос: ta.value };  `);
   note(sent.ok, 'вопрос отправлен', sent);
 
+  // ── Свой вопрос: тот, которого не было в списке до отправки ──────────────
+  let ownQuestionId = null;
+  const idDeadline = Date.now() + 30000;
+  while (Date.now() < idDeadline) {
+    ownQuestionId = await evalIn(`
+      (async () => {
+        const res = await window.matrica.aiChat.list();
+        const before = new Set(${JSON.stringify(questionIdsBefore)});
+        const fresh = (res?.items ?? []).filter((i) => !before.has(String(i.id)));
+        return fresh.length ? String(fresh[0].id) : null;
+      })()
+    `);
+    if (ownQuestionId) break;
+    await sleep(1000);
+  }
+  note(Boolean(ownQuestionId), 'свой вопрос виден в списке ИИваныча', { id: ownQuestionId });
+
+  // ── Ответ именно на свой вопрос ─────────────────────────────────────────
   let answer = null;
   const deadline = Date.now() + 240000;
   while (Date.now() < deadline) {
-    answer = await evalIn(`
-      const nodes = [...document.querySelectorAll('div')].filter((d) => txt(d).startsWith('🔧 ИИваныч ответил'));
-      if (nodes.length <= ${answersBefore}) return null;
-      const last = nodes[nodes.length - 1];
-      if (!last) return null;
-      const text = txt(last);
-      return text.length > 40 ? text : null;
+    const own = await evalIn(`
+      (async () => {
+        const res = await window.matrica.aiChat.list();
+        const row = (res?.items ?? []).find((i) => String(i.id) === ${JSON.stringify(ownQuestionId ?? '')});
+        if (!row) return null;
+        return {
+          status: row.status ?? null,
+          answer: row.answerText ?? null,
+          source: row.answerSource ?? row.serverAnswerSource ?? null,
+        };
+      })()
     `);
-    if (answer) break;
+    if (own?.status === 'answered' && own.answer) {
+      answer = own;
+      break;
+    }
     await sleep(3000);
   }
-  note(Boolean(answer), 'ответ локального агента пришёл', answer ? { ответ: answer.slice(0, 400) } : { ответ: null, ответовДо: answersBefore });
+  note(Boolean(answer), 'ответ локального агента пришёл', answer
+    ? { источник: answer.source, ответ: String(answer.answer).slice(0, 400) }
+    : { ответ: null, вопрос: ownQuestionId });
+
+  // ── Панель показала ответ (блок добавился и помечен источником) ─────────
+  const shown = await evalIn(`
+    (() => {
+      const nodes = [...document.querySelectorAll('div')].filter((d) => txt(d).startsWith('🔧 ИИваныч ответил'));
+      const last = nodes[nodes.length - 1];
+      return { всего: nodes.length, последний: last ? txt(last) : null };
+    })()
+  `);
+  note(
+    Boolean(answer) && Number(shown?.всего ?? 0) > Number(answersBefore) && /считал этот компьютер/.test(String(shown?.последний ?? '')),
+    'панель показала ответ на этот вопрос',
+    { ответовДо: answersBefore, показано: shown?.последний ?? null },
+  );
 
   writeFileSync(OUT, JSON.stringify({ steps, local, answer }, null, 2), 'utf8');
   const failed = steps.filter((s) => !s.ok).length;
