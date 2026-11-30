@@ -160,18 +160,28 @@ async function main() {
   const evalIn = async (body) => evaluate(call, `(async () => { ${HELPERS} ${body} })()`);
 
   // ── Вход ──────────────────────────────────────────────────────────────────
+  // Учёт стенда по умолчанию — «verify». Он берёт обычный лимит вопросов в час
+  // (5), и прогон, исчерпавший лимит своими же вопросами, дальше задать вопрос
+  // не может ⇒ смоук падает не по существу. Переменные окружения позволяют
+  // взять другого оператора (админ от лимита не ограничен — гейт сервера
+  // `ai_chat_rate_limit` смотрит на роль).
+  const SMOKE_USER = process.env.MATRICA_SMOKE_USER || 'verify';
+  const SMOKE_PASSWORD = process.env.MATRICA_SMOKE_PASSWORD || 'verify123';
+  // Явный пользователь ⇒ входим им даже если сессия уже есть: лимит вопросов в
+  // час считается от пользователя, и «уже залогинен» оставило бы старую учётку.
+  const FORCE_USER = Boolean(process.env.MATRICA_SMOKE_USER);
   const login = await evalIn(`
     const st0 = await withTimeout(window.matrica.auth.status(), 10000).catch(() => null);
-    if (st0?.loggedIn === true) return { ok: true, как: 'уже залогинен' };
+    if (st0?.loggedIn === true && !${FORCE_USER}) return { ok: true, как: 'уже залогинен' };
     const inputs = [...document.querySelectorAll('input')].filter(visible);
     const pwd = inputs.find((i) => i.type === 'password');
     const user = inputs.find((i) => i.type !== 'password' && (i.placeholder ?? '').toLowerCase().includes('логин'))
                ?? inputs.find((i) => i.type !== 'password' && i.type !== 'checkbox');
     if (!pwd || !user) {
-      await withTimeout(window.matrica.auth.login({ username: 'verify', password: 'verify123' }), 20000);
+      await withTimeout(window.matrica.auth.login({ username: ${JSON.stringify(SMOKE_USER)}, password: ${JSON.stringify(SMOKE_PASSWORD)} }), 20000);
     } else {
-      setVal(user, 'verify'); await wait(300);
-      setVal(pwd, 'verify123'); await wait(300);
+      setVal(user, ${JSON.stringify(SMOKE_USER)}); await wait(300);
+      setVal(pwd, ${JSON.stringify(SMOKE_PASSWORD)}); await wait(300);
       const btn = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b) === 'Войти');
       if (btn) { click(btn); await wait(4500); }
     }
@@ -289,14 +299,19 @@ async function main() {
   // (живой прогон 30.11.2026) и на том же месте после правки доставки
   // (30.11.2026, промт КАРМАНА #274). Поэтому свой вопрос опознаём по id:
   // он новый относительно списка ДО отправки, и ответ ждём именно у него.
-  const questionIdsBefore = await evalIn(`
-    (async () => {
-      const res = await window.matrica.aiChat.list();
-      return (res?.items ?? []).map((i) => String(i.id));
-    })()
-  `);
   const answersBefore = await evalIn(`
     [...document.querySelectorAll('div')].filter((d) => txt(d).startsWith('🔧 ИИваныч ответил')).length
+  `);
+
+  // ── Свой вопрос: тот, что создан ПОСЛЕ отправки ────────────────────────
+  // Оперуемся по времени создания, а не по набору id: список реплики может
+  // обновиться позже отправки, и тогда «новый id» ещё не виден.
+  const beforeMaxCreatedAt = await evalIn(`
+    (async () => {
+      const res = await window.matrica.aiChat.list();
+      const items = res?.items ?? [];
+      return items.reduce((max, i) => Math.max(max, Number(i.createdAt ?? 0)), 0);
+    })()
   `);
 
   const sent = await evalIn(`
@@ -315,20 +330,20 @@ async function main() {
     return { ok: true, кнопкаВКонтейнере: Boolean(btn), вопрос: ta.value };  `);
   note(sent.ok, 'вопрос отправлен', sent);
 
-  // ── Свой вопрос: тот, которого не было в списке до отправки ──────────────
+  // ── Свой вопрос: тот, что создан ПОСЛЕ отправки ────────────────────────
   let ownQuestionId = null;
-  const idDeadline = Date.now() + 30000;
+  const idDeadline = Date.now() + 60000;
   while (Date.now() < idDeadline) {
     ownQuestionId = await evalIn(`
       (async () => {
         const res = await window.matrica.aiChat.list();
-        const before = new Set(${JSON.stringify(questionIdsBefore)});
-        const fresh = (res?.items ?? []).filter((i) => !before.has(String(i.id)));
+        const items = res?.items ?? [];
+        const fresh = items.filter((i) => Number(i.createdAt ?? 0) > ${Number(beforeMaxCreatedAt ?? 0)});
         return fresh.length ? String(fresh[0].id) : null;
       })()
     `);
     if (ownQuestionId) break;
-    await sleep(1000);
+    await sleep(1500);
   }
   note(Boolean(ownQuestionId), 'свой вопрос виден в списке ИИваныча', { id: ownQuestionId });
 
