@@ -76,8 +76,7 @@ describe('переставляемый ряд: одно правило на кн
   });
 });
 
-describe('раскладка ряда живёт в профиле пользователя', () => {
-  it('модель одна — порядок + состав (что под спойлером)', () => {
+describe('раскладка ряда живёт в профиле пользователя', () => {  it('модель одна — порядок + состав (что под спойлером)', () => {
     expect(STORE).toContain('export function readPanelLayout(');
     expect(STORE).toContain('export function writePanelLayout(');
     expect(STORE).toContain('export function hydratePanelLayouts(');
@@ -118,5 +117,28 @@ describe('«Похожие» рядом с поиском, а поиск — п�
     expect(TOOLBAR, 'у тулбара ключа раскладки нет').toContain('layoutId');
     expect(FILTER, 'у плашек фильтров ключа раскладки нет').toContain('chipLayoutId');
     expect(FILTER).toContain('facetchips:');
+  });
+});
+
+// Дефекты, найденные живым смоуком 30.11.2026: оба выглядели как «всё работает»
+// в коде, но ломались на живой машине. Сторож держит оба.
+describe('дефекты, найденные живым смоуком (30.11.2026)', () => {
+  it('перетаскиваемый элемент помнится в ref, а не только в state', () => {
+    // Между `dragstart` и `drop` React не обязан успеть перерисоваться: если id
+    // перетаскиваемого лежит только в state, обработчик `drop` увидит null и
+    // потеряет элемент (порядок не меняется, элемент не улетает под спойлер).
+    expect(ITEMS).toContain('const dragIdRef = useRef<string | null>(null);');
+    expect(ITEMS).toContain('dragIdRef.current = id;');
+    expect(ITEMS).toContain('const dragged = dragIdRef.current;');
+    // Сброс перетаскивания обязан чистить и ref — иначе следующий бросок утащит
+    // не тот элемент.
+    expect(ITEMS).toContain('dragIdRef.current = null;');
+  });
+
+  it('кнопка-спойлер открывает список спрятанного', () => {
+    // Без клика по кнопке список спойлера не открывался: оператор прятал кнопку
+    // и не мог её вернуть (в списке пусто, а кнопка молча ничего не делала).
+    expect(ITEMS).toContain('onClick={() => setOpen((v) => !v)}');
+    expect(ITEMS).toContain('data-panel-spoiler-list');
   });
 });

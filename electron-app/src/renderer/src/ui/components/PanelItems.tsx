@@ -65,10 +65,16 @@ export function usePanelItemDrag(actions: PanelItemActions) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
   const [overSpoiler, setOverSpoiler] = useState(false);
+  // Источник истины по перетаскиваемому элементу — ref, а НЕ state: между
+  // `dragstart` и `drop` React не обязан успеть перерисоваться (state обновляется
+  // батчем), и обработчик `drop`, читающий id из замыкания на state, увидел бы
+  // `null` и потерял бы элемент. Ref обновляется сразу.
+  const dragIdRef = useRef<string | null>(null);
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
 
   const clear = useCallback(() => {
+    dragIdRef.current = null;
     setDragId(null);
     setDropTargetId(null);
     setOverSpoiler(false);
@@ -92,12 +98,14 @@ export function usePanelItemDrag(actions: PanelItemActions) {
     (id: string) => ({
       draggable: true,
       onDragStart: (event: React.DragEvent<HTMLElement>) => {
+        dragIdRef.current = id;
         setDragId(id);
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', id);
       },
       onDragOver: (event: React.DragEvent<HTMLElement>) => {
-        if (!dragId || dragId === id) return;
+        const dragged = dragIdRef.current;
+        if (!dragged || dragged === id) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = 'move';
         setDropTargetId(id);
@@ -108,7 +116,7 @@ export function usePanelItemDrag(actions: PanelItemActions) {
       onDrop: (event: React.DragEvent<HTMLElement>) => {
         event.preventDefault();
         event.stopPropagation();
-        const dragged = dragId;
+        const dragged = dragIdRef.current;
         clear();
         if (!dragged || dragged === id) return;
         // Элемент, вытащенный ИЗ спойлера, возвращается в ряд на это место; элемент,
@@ -121,14 +129,14 @@ export function usePanelItemDrag(actions: PanelItemActions) {
       },
       onDragEnd: () => clear(),
     }),
-    [dragId, clear],
+    [clear],
   );
 
   /** Свойства кнопки-спойлера: принимает отпущенный элемент. */
   const spoilerProps = useCallback(
     () => ({
       onDragOver: (event: React.DragEvent<HTMLElement>) => {
-        if (!dragId) return;
+        if (!dragIdRef.current) return;
         event.preventDefault();
         event.stopPropagation();
         event.dataTransfer.dropEffect = 'move';
@@ -138,13 +146,13 @@ export function usePanelItemDrag(actions: PanelItemActions) {
       onDrop: (event: React.DragEvent<HTMLElement>) => {
         event.preventDefault();
         event.stopPropagation();
-        const dragged = dragId;
+        const dragged = dragIdRef.current;
         clear();
         if (!dragged) return;
         actionsRef.current.onHide(dragged);
       },
     }),
-    [dragId, clear],
+    [clear],
   );
 
   /** Свойства элемента, лежащего В спойлере: его можно вытащить обратно в ряд. */
@@ -152,6 +160,7 @@ export function usePanelItemDrag(actions: PanelItemActions) {
     (id: string) => ({
       draggable: true,
       onDragStart: (event: React.DragEvent<HTMLElement>) => {
+        dragIdRef.current = id;
         setDragId(id);
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', id);
@@ -426,6 +435,7 @@ export function PanelSpoiler(props: {
         data-panel-spoiler
         aria-expanded={open}
         title="Ненужное — сюда: отпустите элемент на кнопке или выберите «Убрать под спойлер» правой кнопкой мыши"
+        onClick={() => setOpen((v) => !v)}
         {...props.dragProps}
         style={{
           padding: '2px 6px',

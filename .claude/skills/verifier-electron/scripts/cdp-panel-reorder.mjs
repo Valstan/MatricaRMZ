@@ -50,8 +50,15 @@ async function targets() {
 function connect(url) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(url);
-    ws.on('open', () => resolve(ws));
-    ws.on('error', reject);
+    const timer = setTimeout(() => reject(new Error('timeout подключения к CDP')), 15000);
+    ws.on('open', () => {
+      clearTimeout(timer);
+      resolve(ws);
+    });
+    ws.on('error', (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
   });
 }
 let msgId = 0;
@@ -205,15 +212,51 @@ async function openSection(ws, group, item) {
   return 'через меню';
 }
 
-/** Живой сценарий на экране «Двигатели». */
-async function run(ws) {
-  // 0. Чистое состояние: прошлый прогон мог оставить перестановку.
+/**
+ * Чистый лист: убрать раскладки из локального хранилища и ПЕРЕЗАГРУЗИТЬ страницу.
+ *
+ * Одной чистки localStorage мало: приложение держит раскладку в своём стейте и
+ * не узнаёт об удалении записи (событие изменения оно слушает, а удаление ключа —
+ * не событие). Без перезагрузки прогон стартовал бы с тем, что осталось от
+ * предыдущего прогона.
+ *
+ * ВНИМАНИЕ: серверный профиль оператора переживает и это (в этом и смысл —
+ * раскладка едет за оператором), поэтому часть кнопок может остаться спрятанной
+ * от прошлых прогонов. Проверки смоука к этому приспособлены: они работают по
+ * последнему элементу ряда, а не по конкретному ключу.
+ */
+async function resetState(ws) {
   await evaluate(
     ws,
     `for (const k of Object.keys(localStorage)) if (k.includes('panelLayout')) localStorage.removeItem(k);
      return true;`,
   );
-  await evaluate(ws, 'await wait(400); return true;');
+  await evaluate(ws, 'setTimeout(() => location.reload(), 50); return true;');
+  await sleep(3000);
+  const needLogin = await evaluate(ws, 'return Boolean(document.querySelector(\'input[type="password"]\'));');
+  if (needLogin) await login(ws);
+  console.log(`  раздел после сброса: ${await openSection(ws, 'Производство', 'Двигатели')}`);
+  await waitFor(ws, 'Boolean(BAR())', 'панель кнопок появилась после перезагрузки', 30000);
+}
+
+/**
+ * Перезагрузка страницы приложения (без сброса раскладок): после неё раскладку
+ * подхватывает серверный профиль оператора — так проверяется, что состав ряда
+ * переживает перезапуск программы.
+ */
+async function reloadApp(ws) {
+  await evaluate(ws, 'setTimeout(() => location.reload(), 50); return true;');
+  await sleep(3000);
+  const needLogin = await evaluate(ws, 'return Boolean(document.querySelector(\'input[type="password"]\'));');
+  if (needLogin) await login(ws);
+  await openSection(ws, 'Производство', 'Двигатели');
+  await waitFor(ws, 'Boolean(BAR())', 'панель кнопок появилась после перезагрузки', 30000);
+}
+
+/** Живой сценарий на экране «Двигатели». */
+async function run(ws) {
+  // 0. Чистое состояние: прошлый прогон мог оставить перестановку.
+  await resetState(ws);
 
   // 1. Ряд и «Похожие» рядом с поиском.
   const facts = await evaluate(
@@ -335,7 +378,28 @@ async function run(ws) {
   note(menu.labels.length >= 3, 'контекстное меню по правой кнопке открылось', { labels: menu.labels });
   note(!menu.after.includes(menu.key), 'через правую кнопку элемент убран под спойлер', { key: menu.key, after: menu.after });
 
-  // 6. Раскладка записана по оператору (она едет в профиль).
+  // 6. Перезапуск программы: спрятанное должно остаться спрятанным.
+  //    Раскладка лежит в профиле оператора, поэтому после перезагрузки страницы
+  //    её подхватывает серверный профиль — это и есть «пережил перезапуск».
+  await sleep(3000); // пуш раскладки в профиль не мгновенный
+  await reloadApp(ws);
+  const persisted = await evaluate(
+    ws,
+    `const b = BAR();
+     const spoiler = b.querySelector('[data-panel-spoiler]');
+     const inRow = rowKeys();
+     if (spoiler) { spoiler.click(); await wait(700); }
+     const list = b.querySelector('[data-panel-spoiler-list]');
+     const inSpoiler = list ? [...list.querySelectorAll('[data-panel-spoiler-item]')].map((e) => e.getAttribute('data-panel-spoiler-item')) : [];
+     return { inRow, inSpoiler };`,
+  );
+  note(
+    !persisted.inRow.includes(menu.key) && persisted.inSpoiler.includes(menu.key),
+    'состав пережил перезапуск программы (вернулся из профиля, не из ряда)',
+    { key: menu.key, inRow: persisted.inRow, inSpoiler: persisted.inSpoiler },
+  );
+
+  // 7. Раскладка записана по оператору (она едет в профиль).
   const store = await evaluate(ws, `return stored();`);
   const keys = Object.keys(store);
   note(
@@ -344,20 +408,23 @@ async function run(ws) {
     { keys },
   );
 
-  // 7. Возврат к умолчанию (стенд живёт между прогонами).
+  // 8. Возврат к умолчанию (стенд живёт между прогонами).
   await evaluate(
     ws,
     `for (const k of Object.keys(localStorage)) if (k.includes('panelLayout')) localStorage.removeItem(k);
      return true;`,
   );
-  await evaluate(ws, 'await wait(500); return true;');
+  // Перезагрузка — иначе в стейте приложения останется перестановка этого прогона.
+  await evaluate(ws, 'setTimeout(() => location.reload(), 50); return true;');
+  await sleep(1500);
 }
 
 async function main() {
   const list = await targets();
   if (!list.length) throw new Error('нет ни одной цели CDP — клиент не запущен?');
+  // connect() уже дожидается открытия сокета: повторно вешать слушатель 'open' нельзя —
+  // событие уже сработало и промис не резолвится никогда (смоук висел намертво).
   const ws = await connect(list[0].webSocketDebuggerUrl);
-  await new Promise((r) => ws.on('open', r));
   try {
     console.log(`[cdp-panel-reorder] порт ${PORT}`);
     console.log(`  вход: ${await login(ws)}`);
