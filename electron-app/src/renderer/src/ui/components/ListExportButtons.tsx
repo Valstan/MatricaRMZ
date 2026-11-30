@@ -105,21 +105,14 @@ export function ListExportButtons<T>(props: {
     const specFields = props.columns.filter((c) => ids.includes(c.id));
     const sample = scopeRows.slice(0, LAYOUT_SAMPLE_ROWS);
     const plan = planListPrintLayout({
-      columns: [
-        // Колонки-номера — часть набора файла, значит, и ширины считаются вместе с ними
-        // (промт КАРМАНА #164): иначе ширины не совпали бы с числом колонок, и сборщик
-        // разложил бы таблицу по-своему.
-        ...(props.numberColumns
-          ? [
-              ...(props.numberColumns.number ? [{ label: '№', valueChars: 3 }] : []),
-              ...(props.numberColumns.groupNumber ? [{ label: '№ в группе', valueChars: 5 }] : []),
-            ]
-          : []),
-        ...specFields.map((field) => ({
-          label: field.label,
-          valueChars: sample.reduce((max, row) => Math.max(max, field.printValue(row).length), 0),
-        })),
-      ],
+      // Колонки-номера считает раскладка печати сама (промт КАРМАНА #271): раньше они
+      // попадали в расчёт ещё и отдельной колонкой «№», и ширины уезжали на колонку
+      // вбок — сборщик разложил бы файл по своим ширинам.
+      columns: specFields.map((field) => ({
+        label: field.label,
+        valueChars: sample.reduce((max, row) => Math.max(max, field.printValue(row).length), 0),
+      })),
+      ...(props.numberColumns ? { numberColumns: props.numberColumns } : {}),
     });
     // Ряд для файла — тот же, что идёт на печать: сгруппированный, с теми же заголовками
     // групп и тем же порядком строк (промт КАРМАНА #164).

@@ -7,32 +7,69 @@
  * `table-layout: fixed` + ширины из `<colgroup>` делают результат предсказуемым: сумма
  * ширин равна печатной области, поэтому «уехать за край» физически нечему. Цена —
  * колонку, которой не хватило места, приходится называть оператору вслух; за это
- * отвечает `clippedLabels`.
+ * отвечает `clippedLabels` (не поместилась даже шапка) и `truncatedLabels` (значение
+ * не влезло целиком и будет обрезано многоточием).
+ *
+ * Кегль считается ПО РОЛЯМ (промт КАРМАНА #271): строки данных, шапки столбцов и
+ * колонка «№» могут иметь разный размер и начертание — настройка приходит из общей
+ * типографики печати (`shared/src/domain/printTypography.ts`).
  */
-export type PrintOrientation = 'portrait' | 'landscape';
-export type PrintOrientationChoice = 'auto' | PrintOrientation;
+import {
+  DEFAULT_PRINT_TYPOGRAPHY,
+  PRINT_FONT_WEIGHT_WIDTH_FACTOR,
+  PRINT_MARGIN_MM,
+  PRINT_TYPOGRAPHY_AUTO_FALLBACK_PT,
+  type PrintFontWeight,
+  type PrintOrientation,
+  type PrintOrientationChoice,
+  type PrintTypography,
+} from '@matricarmz/shared';
+
+export type { PrintOrientation, PrintOrientationChoice };
+export { PRINT_MARGIN_MM } from '@matricarmz/shared';
 
 export type PrintColumnSpec = {
   /** Заголовок колонки: по его самому длинному слову считается минимум ширины. */
   label: string;
   /** Самое длинное значение колонки в символах (0 — значений нет). */
   valueChars: number;
+  /**
+   * Значение в колонке РАЗРЕШЕНО переносить.
+   *
+   * По умолчанию переноса нет: строка должна помещаться на листе целиком, в одну строку.
+   * Перенос разрешают явно и только там, где он нужен (длинное примечание, описание).
+   */
+  allowWrap?: boolean;
 };
+
+/** Колонки-номера на листе: сквозная «№» и «№ в группе». */
+export type PrintNumberColumns = { number: boolean; groupNumber: boolean };
 
 export type PrintLayoutPlan = {
   orientation: PrintOrientation;
-  /** Кегль таблицы, pt. */
+  /** Кегль строк данных, pt. */
   fontSizePt: number;
-  /** Ширины всех колонок в мм; первая — «№». */
+  /** Кегль шапок столбцов, pt. */
+  columnHeaderFontSizePt: number;
+  /** Кегль шапки документа, pt. */
+  docHeaderFontSizePt: number;
+  /** Кегль колонки «№», pt. */
+  rowNumberFontSizePt: number;
+  /** Кегль подвала, pt. */
+  footerFontSizePt: number;
+  /** Ширины колонок в мм — по одной на колонку таблицы, в порядке печати. */
   widthsMm: number[];
-  /** Колонки, которым не хватило места даже на минимальном кегле. */
+  /** Колонки, которым не хватило места даже на шапку. */
   clippedLabels: string[];
+  /** Колонки, значение которых не поместилось целиком (на листе будет многоточие). */
+  truncatedLabels: string[];
   /** Ширина таблицы в мм — ровно печатная область листа. */
   tableWidthMm: number;
+  /** Поля листа, мм. */
+  marginMm: number;
 };
 
-export const PRINT_MARGIN_MM = 12;
-/** Колонка «№» — фиксированная: номер не длиннее пяти знаков даже в большом списке. */
+/** Колонка «№» — минимум: номер не длиннее пяти знаков даже в большом списке. */
 export const ROW_NUMBER_COLUMN_MM = 8;
 export const PRINT_FONT_STEPS = [12, 10, 9, 8] as const;
 
@@ -48,24 +85,19 @@ const CHAR_MM_PER_PT = 0.19;
 const CELL_PADDING_MM = 4.4;
 const MIN_COLUMN_MM = 6;
 const MAX_COLUMN_MM = 90;
-/** Длиннее значения в расчёт не берём: такая ячейка всё равно переносится на строки. */
+/** Длиннее значения в расчёт не берём: такая ячейка всё равно обрежется многоточием. */
 const MAX_VALUE_CHARS = 45;
 /** Минимум по заголовку: самое длинное слово должно влезть, иначе шапка нечитаема. */
 const MAX_LABEL_WORD_CHARS = 14;
-/**
- * Заголовок печатается жирным, а `CHAR_MM_PER_PT` мерен по обычному тексту. Тот же замер:
- * жирная шапка — 0.185…0.234 в среднем 0.205, и хуже всего короткие слова с широкими
- * буквами («Номер» — 0.234): именно они рвались посередине, пока запас был меньше.
- * 0.234 / 0.19 = 1.23 — держим минимум по худшему замеренному слову, а не по среднему.
- */
-const HEADER_BOLD_FACTOR = 1.23;
+/** Сколько знаков в номере строки, пока оператор не задал иначе. */
+const DEFAULT_NUMBER_CHARS = 3;
 
-export function printableWidthMm(orientation: PrintOrientation): number {
-  return PAGE_WIDTH_MM[orientation] - 2 * PRINT_MARGIN_MM;
+export function printableWidthMm(orientation: PrintOrientation, marginMm: number = PRINT_MARGIN_MM): number {
+  return PAGE_WIDTH_MM[orientation] - 2 * marginMm;
 }
 
-export function printableHeightMm(orientation: PrintOrientation): number {
-  return PAGE_HEIGHT_MM[orientation] - 2 * PRINT_MARGIN_MM;
+export function printableHeightMm(orientation: PrintOrientation, marginMm: number = PRINT_MARGIN_MM): number {
+  return PAGE_HEIGHT_MM[orientation] - 2 * marginMm;
 }
 
 function longestWord(label: string): number {
@@ -75,24 +107,38 @@ function longestWord(label: string): number {
 }
 
 /** Ширина по значениям колонки: сколько знаков бывает в самой длинной ячейке. */
-function valueMm(spec: PrintColumnSpec, pt: number): number {
+function valueMm(spec: PrintColumnSpec, pt: number, factor: number): number {
   const chars = Math.max(3, Math.min(MAX_VALUE_CHARS, spec.valueChars));
-  return chars * pt * CHAR_MM_PER_PT + CELL_PADDING_MM;
+  return chars * pt * CHAR_MM_PER_PT * factor + CELL_PADDING_MM;
 }
 
-/** Ширина по самому длинному слову заголовка — жирного, поэтому с запасом. */
-function headerMm(spec: PrintColumnSpec, pt: number, maxChars: number): number {
+/** Ширина по самому длинному слову заголовка. */
+function headerMm(spec: PrintColumnSpec, pt: number, maxChars: number, factor: number): number {
   const chars = Math.max(3, Math.min(maxChars, longestWord(spec.label)));
-  return chars * pt * CHAR_MM_PER_PT * HEADER_BOLD_FACTOR + CELL_PADDING_MM;
+  return chars * pt * CHAR_MM_PER_PT * factor + CELL_PADDING_MM;
 }
 
-function desiredMm(spec: PrintColumnSpec, pt: number): number {
-  // Колонка обязана вместить и своё самое длинное значение, и самое длинное слово шапки.
-  return Math.min(MAX_COLUMN_MM, Math.max(valueMm(spec, pt), headerMm(spec, pt, MAX_LABEL_WORD_CHARS)));
+/**
+ * Желаемая ширина колонки.
+ *
+ * Обычная колонка обязана вместить своё самое длинное значение ЦЕЛИКОМ (строка не
+ * переносится) и самое длинное слово шапки. Колонка с разрешённым переносом может
+ * быть уже: значение ляжет в несколько строк, поэтому берём половину его ширины.
+ */
+function desiredMm(spec: PrintColumnSpec, rowPt: number, headerPt: number, rowFactor: number, headerFactor: number): number {
+  const value = valueMm(spec, rowPt, rowFactor);
+  const header = headerMm(spec, headerPt, MAX_LABEL_WORD_CHARS, headerFactor);
+  const base = spec.allowWrap ? Math.max(header, value / 2) : Math.max(value, header);
+  return Math.min(MAX_COLUMN_MM, base);
 }
 
-function minimumMm(spec: PrintColumnSpec, pt: number, desired: number): number {
-  return Math.min(desired, headerMm(spec, pt, 12));
+function minimumMm(
+  spec: PrintColumnSpec,
+  headerPt: number,
+  headerFactor: number,
+  desired: number,
+): number {
+  return Math.min(desired, headerMm(spec, headerPt, 12, headerFactor));
 }
 
 function sum(values: readonly number[]): number {
@@ -117,6 +163,20 @@ function fitToWidth(widths: readonly number[], availableMm: number): number[] {
   return widths.map((w, i) => w - (excess * (reducible[i] ?? 0)) / totalReducible);
 }
 
+/** Размеры ролей, по которым считается одна конкретная раскладка. */
+type RoleSizes = {
+  rowPt: number;
+  headerPt: number;
+  numberPt: number;
+  rowFactor: number;
+  headerFactor: number;
+  numberFactor: number;
+};
+
+function weightFactor(weight: PrintFontWeight): number {
+  return PRINT_FONT_WEIGHT_WIDTH_FACTOR[weight];
+}
+
 /**
  * Разложить колонки по доступной ширине. Сначала пробуем желаемую ширину (по содержимому);
  * не влезло — отдаём свободное место пропорционально недостающему, но не ниже минимума по
@@ -124,13 +184,17 @@ function fitToWidth(widths: readonly number[], availableMm: number): number[] {
  */
 function fitColumns(
   columns: readonly PrintColumnSpec[],
-  pt: number,
+  sizes: RoleSizes,
   availableMm: number,
-): { widths: number[]; fits: boolean; clippedLabels: string[] } {
-  const desired = columns.map((c) => desiredMm(c, pt));
-  if (sum(desired) <= availableMm) return { widths: desired, fits: true, clippedLabels: [] };
+): { widths: number[]; clippedLabels: string[]; truncatedLabels: string[] } {
+  const desired = columns.map((c) =>
+    desiredMm(c, sizes.rowPt, sizes.headerPt, sizes.rowFactor, sizes.headerFactor),
+  );
+  if (sum(desired) <= availableMm) {
+    return { widths: desired, clippedLabels: [], truncatedLabels: truncatedBy(columns, desired, sizes) };
+  }
 
-  const minimum = columns.map((c, i) => minimumMm(c, pt, desired[i] ?? 0));
+  const minimum = columns.map((c, i) => minimumMm(c, sizes.headerPt, sizes.headerFactor, desired[i] ?? 0));
   if (sum(minimum) <= availableMm) {
     const slack = availableMm - sum(minimum);
     const weights = desired.map((d, i) => Math.max(0, d - (minimum[i] ?? 0)));
@@ -139,7 +203,7 @@ function fitColumns(
       const weight = weights[i] ?? 0;
       return totalWeight > 0 ? m + (slack * weight) / totalWeight : m + slack / columns.length;
     });
-    return { widths, fits: true, clippedLabels: [] };
+    return { widths, clippedLabels: [], truncatedLabels: truncatedBy(columns, widths, sizes) };
   }
 
   const scale = availableMm / sum(minimum);
@@ -150,54 +214,202 @@ function fitColumns(
     .map((c, i) => ({ label: c.label, width: widths[i] ?? 0, minimum: minimum[i] ?? 0 }))
     .filter((column) => column.width + 0.01 < column.minimum)
     .map((column) => column.label);
-  return { widths, fits: false, clippedLabels };
-}
-
-function planFor(orientation: PrintOrientation, columns: readonly PrintColumnSpec[]): PrintLayoutPlan[] {
-  const tableWidthMm = printableWidthMm(orientation);
-  const availableMm = tableWidthMm - ROW_NUMBER_COLUMN_MM;
-  return PRINT_FONT_STEPS.map((fontSizePt) => {
-    const fit = fitColumns(columns, fontSizePt, availableMm);
-    return {
-      orientation,
-      fontSizePt,
-      widthsMm: [ROW_NUMBER_COLUMN_MM, ...roundWidths(fitToWidth(fit.widths, availableMm))],
-      clippedLabels: fit.clippedLabels,
-      tableWidthMm,
-    };
-  });
+  return { widths, clippedLabels, truncatedLabels: truncatedBy(columns, widths, sizes) };
 }
 
 /**
- * Подбор ориентации и кегля. «Авто» выбирает план с самым крупным кеглем: повернуть лист
- * ради читаемых 12 pt лучше, чем ужать список до 8 pt на книжном. При равном кегле остаётся
- * книжная — её и ждёт оператор; при равном числе урезанных колонок тоже она.
+ * Колонки, значение которых не влезло целиком: на листе будет многоточие.
  *
- * `fontSizePt` прибивает кегль: так переключатель кегля в окне предпросмотра пересчитывает
- * ширины той же раскладкой, а не оставляет колонки от прежнего размера.
+ * Их надо назвать вслух — иначе оператор увидит «двигатель 1234…» и не поймёт, что
+ * данные обрезаны. Колонки с разрешённым переносом сюда не попадают: там значение
+ * переносится, а не теряется.
+ */
+function truncatedBy(
+  columns: readonly PrintColumnSpec[],
+  widths: readonly number[],
+  sizes: RoleSizes,
+): string[] {
+  return columns
+    .map((c, i) => ({
+      label: c.label,
+      allowWrap: c.allowWrap === true,
+      width: widths[i] ?? 0,
+      need: valueMm(c, sizes.rowPt, sizes.rowFactor),
+    }))
+    .filter((column) => !column.allowWrap && column.width + 0.01 < column.need)
+    .map((column) => column.label);
+}
+
+/** Ширина колонки-номера: под своё начертание и число знаков номера. */
+function numberColumnWidthMm(chars: number, pt: number, factor: number): number {
+  const text = Math.max(1, Math.min(6, chars)) * pt * CHAR_MM_PER_PT * factor + CELL_PADDING_MM;
+  return Math.max(ROW_NUMBER_COLUMN_MM, Math.floor(text * 10) / 10);
+}
+
+/** Ширина колонки «№ в группе»: и заголовок, и номер должны поместиться. */
+function groupNumberColumnWidthMm(pt: number, factor: number): number {
+  const spec: PrintColumnSpec = { label: '№ в группе', valueChars: 5 };
+  return Math.floor(
+    Math.max(valueMm(spec, pt, factor), headerMm(spec, pt, MAX_LABEL_WORD_CHARS, factor)) * 10,
+  ) / 10;
+}
+
+function planFor(
+  orientation: PrintOrientation,
+  columns: readonly PrintColumnSpec[],
+  sizes: RoleSizes,
+  args: {
+    marginMm: number;
+    numberColumns: PrintNumberColumns;
+    numberChars: number;
+    docHeaderFontSizePt: number;
+    footerFontSizePt: number;
+  },
+): PrintLayoutPlan {
+  const tableWidthMm = printableWidthMm(orientation, args.marginMm);
+  const numberWidths = [
+    ...(args.numberColumns.number ? [numberColumnWidthMm(args.numberChars, sizes.numberPt, sizes.numberFactor)] : []),
+    ...(args.numberColumns.groupNumber ? [groupNumberColumnWidthMm(sizes.numberPt, sizes.numberFactor)] : []),
+  ];
+  const availableMm = tableWidthMm - sum(numberWidths);
+  const fit = fitColumns(columns, sizes, availableMm);
+  return {
+    orientation,
+    fontSizePt: sizes.rowPt,
+    columnHeaderFontSizePt: sizes.headerPt,
+    docHeaderFontSizePt: args.docHeaderFontSizePt,
+    rowNumberFontSizePt: sizes.numberPt,
+    footerFontSizePt: args.footerFontSizePt,
+    widthsMm: [...numberWidths, ...roundWidths(fitToWidth(fit.widths, availableMm))],
+    clippedLabels: fit.clippedLabels,
+    truncatedLabels: fit.truncatedLabels,
+    tableWidthMm,
+    marginMm: args.marginMm,
+  };
+}
+/** Лучший план среди fitting: самый крупный кегль (шапка и строки крупнее — читаемее). */
+function bestFitting(plans: readonly PrintLayoutPlan[]): PrintLayoutPlan | null {
+  const fitting = plans.filter((plan) => plan.clippedLabels.length === 0);
+  if (fitting.length === 0) return null;
+  return fitting.reduce((best, plan) => (plan.fontSizePt > best.fontSizePt ? plan : best));
+}
+
+/**
+ * Лучший план, в котором ЗНАЧЕНИЯ помещаются целиком (ничего не обрезано).
+ *
+ * Это предпочтительный выбор: кегль уменьшается, чтобы значения влезли, — а не
+ * раскладка берёт крупный кегль и потом жмёт колонки, обрезая содержимое многоточием.
+ * Владелец просил ровно этого: «значения помещаются» (промт КАРМАНА #271).
+ */
+function bestClean(plans: readonly PrintLayoutPlan[]): PrintLayoutPlan | null {
+  const clean = plans.filter((plan) => plan.clippedLabels.length === 0 && plan.truncatedLabels.length === 0);
+  if (clean.length === 0) return null;
+  return clean.reduce((best, plan) => (plan.fontSizePt > best.fontSizePt ? plan : best));
+}
+
+/**
+ * Подбор ориентации и кегля.
+ *
+ * Правило «авто» (промт КАРМАНА #271): **широкая форма печатается альбомно**.
+ * Узкая — та, что влезает в книжный лист крупным кеглем: она остаётся книжной, иначе
+ * лист с half-empty. Широкая — та, что в книжном листе требует ужать кегль: её выгодно
+ * повернуть, и на альбомном листе кегль выходит крупнее, а лист используется целиком.
+ *
+ * `fontSizePt` прибивает кегль строк: так переключатель кегля в окне предпросмотра
+ * пересчитывает ширины той же раскладкой, а не оставляет колонки от прежнего размера.
  */
 export function planListPrintLayout(opts: {
   columns: readonly PrintColumnSpec[];
+  /** Колонки-номера на листе (по умолчанию — сквозная «№», как печатали все списки). */
+  numberColumns?: PrintNumberColumns;
+  /** Сколько знаков в номере строки — по нему считается ширина колонки «№». */
+  numberChars?: number;
   orientation?: PrintOrientationChoice;
+  /** Зафиксированный кегль строк, pt (переключатель окна предпросмотра). */
   fontSizePt?: number;
+  /** Типографика печати: кегль и начертание по ролям, ориентация, поля. */
+  typography?: PrintTypography;
 }): PrintLayoutPlan {
-  const choice = opts.orientation ?? 'auto';
+  const typography = opts.typography ?? DEFAULT_PRINT_TYPOGRAPHY;
+  const marginMm = typography.marginMm;
+  const choice = opts.orientation ?? typography.orientation;
+  const numberColumns = opts.numberColumns ?? { number: true, groupNumber: false };
+  const numberChars = Math.max(1, Math.trunc(opts.numberChars ?? DEFAULT_NUMBER_CHARS));
+
+  const rowFactor = weightFactor(typography.roles.row.fontWeight);
+  const headerFactor = weightFactor(typography.roles.columnHeader.fontWeight);
+  const numberFactor = weightFactor(typography.roles.rowNumber.fontWeight);
+
+  // Зафиксированный кегль: из настроек типографики или из переключателя окна предпросмотра.
+  const pinnedRowPt = opts.fontSizePt ?? typography.roles.row.fontSizePt ?? null;
+  const pinnedHeaderPt = typography.roles.columnHeader.fontSizePt ?? null;
+  const pinnedNumberPt = typography.roles.rowNumber.fontSizePt ?? null;
+
+  const rowSizes: number[] = pinnedRowPt != null ? [pinnedRowPt] : [...PRINT_FONT_STEPS];
+
+  const sizesFor = (rowPt: number): RoleSizes => ({
+    rowPt,
+    headerPt: pinnedHeaderPt ?? rowPt,
+    numberPt: pinnedNumberPt ?? rowPt,
+    rowFactor,
+    headerFactor,
+    numberFactor,
+  });
+
+  const planArgs = {
+    marginMm,
+    numberColumns,
+    numberChars,
+    docHeaderFontSizePt: typography.roles.docHeader.fontSizePt ?? PRINT_TYPOGRAPHY_AUTO_FALLBACK_PT.docHeader,
+    footerFontSizePt: typography.roles.footer.fontSizePt ?? PRINT_TYPOGRAPHY_AUTO_FALLBACK_PT.footer,
+  };
   const orientations: PrintOrientation[] = choice === 'auto' ? ['portrait', 'landscape'] : [choice];
-  const candidates = orientations
-    .flatMap((orientation) => planFor(orientation, opts.columns))
-    .filter((plan) => opts.fontSizePt == null || plan.fontSizePt === opts.fontSizePt);
-  const fitting = candidates.filter((plan) => plan.clippedLabels.length === 0);
-  if (fitting.length > 0) {
-    return fitting.reduce((best, plan) => {
-      if (plan.fontSizePt !== best.fontSizePt) return plan.fontSizePt > best.fontSizePt ? plan : best;
-      return best;
-    });
+  const candidates = orientations.flatMap((orientation) =>
+    rowSizes.map((rowPt) => planFor(orientation, opts.columns, sizesFor(rowPt), planArgs)),
+  );
+  const largestRowPt = Math.max(...rowSizes);
+  const inOrientation = (orientation: PrintOrientation) =>
+    candidates.filter((plan) => plan.orientation === orientation);
+
+  if (choice !== 'auto') {
+    const plans = inOrientation(choice);
+    // Сначала — кегль, при котором значения помещаются целиком; потом — тот, при котором
+    // помещаются хотя бы шапки (значения будут обрезаны, и мы скажем об этом вслух).
+    return (
+      bestClean(plans) ??
+      bestFitting(plans) ??
+      fallbackPlan(candidates)
+    );
   }
-  // Ни один вариант не влез: показываем самый мелкий кегль (при равных потерях он покажет
-  // больше знаков), а при равном кегле — альбомный лист: колонки шире, читать легче.
+
+  const portraitPlans = inOrientation('portrait');
+  const landscapePlans = inOrientation('landscape');
+
+  // Узкая форма: в книжном листе помещается крупным кеглем — печатаем книжно.
+  const narrowPortrait = bestClean(portraitPlans.filter((plan) => plan.fontSizePt === largestRowPt));
+  if (narrowPortrait) return narrowPortrait;
+
+  // Широкая форма: книжный лист требует ужать кегль — поворачиваем лист, и на нём ищем
+  // самый крупный кегль, при котором значения ещё помещаются.
+  return (
+    bestClean(landscapePlans) ??
+    bestFitting(landscapePlans) ??
+    bestFitting(portraitPlans) ??
+    fallbackPlan(candidates)
+  );
+}
+
+/**
+ * Ни один вариант не влез: показываем самый мелкий кегль (при равных потерях он покажет
+ * больше знаков), а при равном кегле — альбомный лист: колонки шире, читать легче.
+ */
+function fallbackPlan(candidates: readonly PrintLayoutPlan[]): PrintLayoutPlan {
   return candidates.reduce((best, plan) => {
     if (plan.clippedLabels.length !== best.clippedLabels.length) {
       return plan.clippedLabels.length < best.clippedLabels.length ? plan : best;
+    }
+    if (plan.truncatedLabels.length !== best.truncatedLabels.length) {
+      return plan.truncatedLabels.length < best.truncatedLabels.length ? plan : best;
     }
     if (plan.fontSizePt !== best.fontSizePt) return plan.fontSizePt < best.fontSizePt ? plan : best;
     return plan.orientation === 'landscape' ? plan : best;

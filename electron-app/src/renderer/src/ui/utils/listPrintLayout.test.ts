@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { DEFAULT_PRINT_TYPOGRAPHY, resolvePrintTypography } from '@matricarmz/shared';
+
 import {
   PRINT_FONT_STEPS,
   ROW_NUMBER_COLUMN_MM,
@@ -9,10 +11,6 @@ import {
 } from './listPrintLayout.js';
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
-
-function dataWidth(columns: readonly PrintColumnSpec[], orientation: 'portrait' | 'landscape' = 'portrait') {
-  return printableWidthMm(orientation) - ROW_NUMBER_COLUMN_MM;
-}
 
 describe('раскладка печати списка', () => {
   it('узкий список печатается книжно, крупным кеглем и без потерь', () => {
@@ -26,13 +24,20 @@ describe('раскладка печати списка', () => {
     expect(plan.orientation).toBe('portrait');
     expect(plan.fontSizePt).toBe(12);
     expect(plan.clippedLabels).toEqual([]);
-    expect(sum(plan.widthsMm.slice(1))).toBeLessThanOrEqual(printableWidthMm('portrait') - ROW_NUMBER_COLUMN_MM + 0.01);
+    expect(plan.truncatedLabels).toEqual([]);
+    expect(sum(plan.widthsMm)).toBeLessThanOrEqual(printableWidthMm('portrait', plan.marginMm) + 0.01);
   });
 
-  it('первая колонка — «№», её ширина фиксирована', () => {
+  it('первая колонка — «№», её ширина не меньше служебного минимума', () => {
     const plan = planListPrintLayout({ columns: [{ label: 'Дата', valueChars: 10 }] });
     expect(plan.widthsMm).toHaveLength(2);
-    expect(plan.widthsMm[0]).toBe(ROW_NUMBER_COLUMN_MM);
+    expect(plan.widthsMm[0] ?? 0).toBeGreaterThanOrEqual(ROW_NUMBER_COLUMN_MM);
+  });
+
+  it('ширина колонки «№» растёт под номер строки: четырёхзначный номер влезает целиком', () => {
+    const short = planListPrintLayout({ columns: [{ label: 'Дата', valueChars: 10 }], numberChars: 2 });
+    const long = planListPrintLayout({ columns: [{ label: 'Дата', valueChars: 10 }], numberChars: 4 });
+    expect(long.widthsMm[0] ?? 0).toBeGreaterThan(short.widthsMm[0] ?? 0);
   });
 
   it('ширины не вылезают за печатную область листа', () => {
@@ -40,21 +45,38 @@ describe('раскладка печати списка', () => {
       const columns = Array.from({ length: count }, (_, i) => ({ label: `Колонка ${i + 1}`, valueChars: 30 }));
       for (const orientation of ['auto', 'portrait', 'landscape'] as const) {
         const plan = planListPrintLayout({ columns, orientation });
-        const available = dataWidth(columns, plan.orientation);
-        expect(sum(plan.widthsMm.slice(1)), `${count} колонок, ${orientation}`).toBeLessThanOrEqual(available + 0.01);
-        expect(plan.tableWidthMm).toBe(printableWidthMm(plan.orientation));
+        expect(sum(plan.widthsMm), `${count} колонок, ${orientation}`).toBeLessThanOrEqual(
+          printableWidthMm(plan.orientation, plan.marginMm) + 0.01,
+        );
+        expect(plan.tableWidthMm).toBe(printableWidthMm(plan.orientation, plan.marginMm));
       }
     }
+  });
+
+  it('широкое по числу колонок значение не влезает в книжный лист — ширины считаются по факту', () => {
+    const columns = Array.from({ length: 6 }, (_, i) => ({ label: `Поле ${i + 1}`, valueChars: 40 }));
+    const plan = planListPrintLayout({ columns, orientation: 'portrait' });
+    // Ширина колонки — по самому длинному значению, а не «по среднему»: иначе значение
+    // обрезалось бы на бумаге, хотя места на листе ещё вагон.
+    expect(sum(plan.widthsMm)).toBeLessThanOrEqual(printableWidthMm('portrait', plan.marginMm) + 0.01);
+    expect(plan.truncatedLabels.length).toBeGreaterThan(0);
   });
 
   it('широкий список поворачивает лист, а не ужимает кегль до нечитаемого', () => {
     const columns = Array.from({ length: 8 }, () => ({ label: 'Наименование', valueChars: 20 }));
     const plan = planListPrintLayout({ columns, orientation: 'auto' });
     expect(plan.orientation).toBe('landscape');
-    // Жирная шапка широкая (12 знаков на колонку), поэтому на альбомный лист восемь
+    // Жирная шапка широкая (11 знаков на колонку), поэтому на альбомный лист восемь
     // «Наименований» влезают при 10 pt, а не при 12 — но и не на самом мелком кегле.
     expect(plan.fontSizePt).toBe(10);
     expect(plan.clippedLabels).toEqual([]);
+  });
+
+  it('средняя форма тоже печатается альбомно: книжный лист заставил бы ужать кегль', () => {
+    const columns = Array.from({ length: 5 }, () => ({ label: 'Наименование', valueChars: 20 }));
+    const plan = planListPrintLayout({ columns, orientation: 'auto' });
+    expect(plan.orientation).toBe('landscape');
+    expect(plan.fontSizePt).toBeGreaterThanOrEqual(10);
   });
 
   it('книжная ориентация, выбранная руками, не подменяется альбомной', () => {
@@ -65,7 +87,7 @@ describe('раскладка печати списка', () => {
     // Восемь «Наименований» на книжный лист не влезают даже мелким кеглем — планировщик
     // называет потери, а не делает вид, что всё уместилось (лист при этом остаётся книжным).
     expect(plan.clippedLabels.length).toBeGreaterThan(0);
-    expect(sum(plan.widthsMm.slice(1))).toBeLessThanOrEqual(dataWidth(columns, 'portrait') + 0.01);
+    expect(sum(plan.widthsMm)).toBeLessThanOrEqual(printableWidthMm('portrait', plan.marginMm) + 0.01);
   });
 
   it('когда не влезает даже 8 pt — называет колонки, которым не хватило места', () => {
@@ -74,12 +96,12 @@ describe('раскладка печати списка', () => {
     expect(plan.fontSizePt).toBe(Math.min(...PRINT_FONT_STEPS));
     expect(plan.clippedLabels.length).toBeGreaterThan(0);
     expect(plan.clippedLabels.length).toBeLessThanOrEqual(columns.length);
-    expect(sum(plan.widthsMm.slice(1))).toBeLessThanOrEqual(dataWidth(columns, plan.orientation) + 0.01);
+    expect(sum(plan.widthsMm)).toBeLessThanOrEqual(printableWidthMm(plan.orientation, plan.marginMm) + 0.01);
   });
 
   it('пустой список колонок даёт колонку «№» и не падает', () => {
     const plan = planListPrintLayout({ columns: [] });
-    expect(plan.widthsMm).toEqual([ROW_NUMBER_COLUMN_MM]);
+    expect(plan.widthsMm).toHaveLength(1);
     expect(plan.fontSizePt).toBe(12);
   });
 
@@ -117,12 +139,138 @@ describe('раскладка печати списка', () => {
       const plan = planListPrintLayout({ columns, orientation: 'landscape', fontSizePt });
       expect(plan.fontSizePt).toBe(fontSizePt);
       expect(plan.orientation).toBe('landscape');
-      expect(sum(plan.widthsMm.slice(1))).toBeLessThanOrEqual(dataWidth(columns, 'landscape') + 0.01);
+      expect(sum(plan.widthsMm)).toBeLessThanOrEqual(printableWidthMm('landscape', plan.marginMm) + 0.01);
     }
     // Крупный кегль на альбомном листе честно называет то, что перестало влезать, —
     // вместо молчаливой обрезки на печати.
     const big = planListPrintLayout({ columns, orientation: 'landscape', fontSizePt: 12 });
     const small = planListPrintLayout({ columns, orientation: 'landscape', fontSizePt: 8 });
     expect(small.clippedLabels.length).toBeLessThanOrEqual(big.clippedLabels.length);
+  });
+});
+
+describe('раскладка печати: колонки-номера', () => {
+  it('ширина колонки — одна на колонку таблицы, без сдвига', () => {
+    // Раньше колонки-номера попадали в расчёт И отдельной колонкой «№» — ширины уезжали
+    // на одну колонку вбок, и на листе колонки наезжали друг на друга.
+    const fields: PrintColumnSpec[] = [
+      { label: 'Двигатель', valueChars: 8 },
+      { label: 'Заказчик', valueChars: 14 },
+    ];
+    const plan = planListPrintLayout({
+      columns: fields,
+      numberColumns: { number: true, groupNumber: true },
+    });
+    expect(plan.widthsMm).toHaveLength(2 + fields.length);
+  });
+
+  it('без колонок-номеров ширины — только по колонкам данных', () => {
+    const fields: PrintColumnSpec[] = [{ label: 'Двигатель', valueChars: 8 }];
+    const plan = planListPrintLayout({ columns: fields, numberColumns: { number: false, groupNumber: false } });
+    expect(plan.widthsMm).toHaveLength(fields.length);
+  });
+});
+
+describe('раскладка печати: типографика по ролям', () => {
+  it('у каждой роли свой кегль: строки, шапка столбцов, колонка «№»', () => {
+    const typography = resolvePrintTypography(DEFAULT_PRINT_TYPOGRAPHY, {
+      roles: {
+        row: { fontSizePt: 9 },
+        columnHeader: { fontSizePt: 12 },
+        rowNumber: { fontSizePt: 8 },
+        docHeader: { fontSizePt: 18 },
+        footer: { fontSizePt: 7 },
+      },
+    });
+    const plan = planListPrintLayout({
+      columns: [{ label: 'Двигатель', valueChars: 8 }],
+      orientation: 'portrait',
+      typography,
+    });
+    expect(plan.fontSizePt).toBe(9);
+    expect(plan.columnHeaderFontSizePt).toBe(12);
+    expect(plan.rowNumberFontSizePt).toBe(8);
+    expect(plan.docHeaderFontSizePt).toBe(18);
+    expect(plan.footerFontSizePt).toBe(7);
+  });
+
+  it('кегль строк из настройки не перебивается подбором по ширине', () => {
+    const typography = resolvePrintTypography(DEFAULT_PRINT_TYPOGRAPHY, { roles: { row: { fontSizePt: 9 } } });
+    const plan = planListPrintLayout({ columns: [{ label: 'Дата', valueChars: 10 }], typography });
+    expect(plan.fontSizePt).toBe(9);
+  });
+
+  it('поля из настройки попадают в расчёт листа', () => {
+    const typography = resolvePrintTypography(DEFAULT_PRINT_TYPOGRAPHY, { marginMm: 20 });
+    const plan = planListPrintLayout({ columns: [{ label: 'Дата', valueChars: 10 }], typography });
+    expect(plan.marginMm).toBe(20);
+    expect(plan.tableWidthMm).toBe(printableWidthMm('portrait', 20));
+    expect(sum(plan.widthsMm)).toBeLessThanOrEqual(printableWidthMm('portrait', 20) + 0.01);
+  });
+
+  it('ориентация из настройки побеждает «авто»', () => {
+    const typography = resolvePrintTypography(DEFAULT_PRINT_TYPOGRAPHY, { orientation: 'landscape' });
+    const plan = planListPrintLayout({ columns: [{ label: 'Дата', valueChars: 10 }], typography });
+    expect(plan.orientation).toBe('landscape');
+  });
+
+  it('жирная шапка столбцов шире обычной — колонка под неё резервирует место', () => {
+    const columns: PrintColumnSpec[] = [{ label: 'Контрагент', valueChars: 1 }];
+    const bold = planListPrintLayout({
+      columns,
+      orientation: 'portrait',
+      fontSizePt: 12,
+      typography: resolvePrintTypography(DEFAULT_PRINT_TYPOGRAPHY, {
+        roles: { columnHeader: { fontWeight: 'bold' } },
+      }),
+    });
+    const plain = planListPrintLayout({
+      columns,
+      orientation: 'portrait',
+      fontSizePt: 12,
+      typography: resolvePrintTypography(DEFAULT_PRINT_TYPOGRAPHY, {
+        roles: { columnHeader: { fontWeight: 'normal' } },
+      }),
+    });
+    expect(bold.widthsMm[1] ?? 0).toBeGreaterThan(plain.widthsMm[1] ?? 0);
+  });
+});
+
+describe('раскладка печати: строка в одну строку', () => {
+  it('значение, которое не помещается, честно называется обрезанным', () => {
+    const plan = planListPrintLayout({
+      columns: [{ label: 'Комментарий', valueChars: 45 }],
+      orientation: 'portrait',
+      fontSizePt: 12,
+    });
+    expect(plan.truncatedLabels).toEqual(['Комментарий']);
+  });
+
+  it('колонка с разрешённым переносом обрезанной не считается', () => {
+    const plan = planListPrintLayout({
+      columns: [{ label: 'Комментарий', valueChars: 45, allowWrap: true }],
+      orientation: 'portrait',
+      fontSizePt: 12,
+    });
+    expect(plan.truncatedLabels).toEqual([]);
+  });
+
+  it('кегль уменьшается, чтобы значения помещались, а не обрезались многоточием', () => {
+    // Шесть колонок по 20 знаков на альбомном листе: при 12 pt значения не влезают, и
+    // раскладка берёт тот кегль, при котором они помещаются ЦЕЛИКОМ. Так и просил
+    // владелец: «значения помещаются», а не «обрезаются по краю листа».
+    const columns = Array.from({ length: 6 }, (_, i) => ({ label: `Поле ${i + 1}`, valueChars: 20 }));
+    const plan = planListPrintLayout({ columns, orientation: 'landscape' });
+    expect(plan.fontSizePt).toBe(10);
+    expect(plan.truncatedLabels).toEqual([]);
+    expect(plan.clippedLabels).toEqual([]);
+  });
+
+  it('узкая форма остаётся книжной — правило альбомного не срабатывает зря', () => {
+    const columns = Array.from({ length: 3 }, (_, i) => ({ label: `Поле ${i + 1}`, valueChars: 20 }));
+    const plan = planListPrintLayout({ columns, orientation: 'auto' });
+    expect(plan.orientation).toBe('portrait');
+    expect(plan.fontSizePt).toBe(12);
+    expect(plan.truncatedLabels).toEqual([]);
   });
 });

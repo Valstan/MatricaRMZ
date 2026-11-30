@@ -15,6 +15,8 @@
 //      заново (как в диалоге), радио остаётся на выбранном варианте;
 //  [7] обрезка и предупреждение совпадают: если ячейки обрезаны, шапка называет колонки,
 //      если нет — предупреждения нет; выбранный оператором кегль при этом не подменяется;
+//      обрезанные ЗНАЧЕНИЯ (не шапки) тоже называются вслух — «строка в одну строку»
+//      не значит «тихо отрезать хвост» (промт КАРМАНА #271);
 //  [8] ступени кегля (12 → 8 pt) меняют кегль таблицы, не ломая ширины;
 //  [9] кнопка «Печать / PDF» доходит до печати (`window.print`) — дальше лист печатает
 //      Chromium по тому же `@page`, что проверен выше. CDP Electron домена Page.printToPDF
@@ -264,6 +266,8 @@ async function openSection(ws, group, item) {
 
 const PX_PER_MM = 96 / 25.4;
 const printablePx = (orientation) => (orientation === 'landscape' ? 273 : 186) * PX_PER_MM;
+/** Лист A4 целиком (с полями) — предпросмотр показывает его в масштабе 1:1. */
+const sheetPx = (orientation) => (orientation === 'landscape' ? 297 : 210) * PX_PER_MM;
 
 /** Мерки листа в окне предпросмотра: ширины колонок, @page, шапка. */
 const MEASURE = `
@@ -275,11 +279,16 @@ const MEASURE = `
   const round1 = (v) => Math.round(v * 10) / 10;
   const pageCss = (document.querySelector('style')?.textContent ?? '').match(/@page[^}]*}/)?.[0] ?? '';
   const firstTd = table.querySelector('tbody td');
+  const sheet = document.querySelector('.print-sheet');
   return {
     ok: true,
     header: txt(document.querySelector('.doc-head') ?? document.body),
     lines: [...document.querySelectorAll('.doc-filter')].map(txt),
     meta: txt(document.querySelector('.doc-meta')),
+    // «Кто и когда печатал» — подвал: у него своя роль типографики (промт КАРМАНА #271).
+    footer: txt(document.querySelector('.doc-footer')),
+    sheetWidthPx: sheet ? round1(sheet.getBoundingClientRect().width) : 0,
+    sheetHeightPx: sheet ? round1(sheet.getBoundingClientRect().height) : 0,
     pageCss,
     tableWidth: round1(table.getBoundingClientRect().width),
     colSum: round1(widths.reduce((s, w) => s + w, 0)),
@@ -408,10 +417,14 @@ async function main() {
      const boxOf = (label) => [...printDialogRoot().querySelectorAll('label')].find((l) => txt(l) === label)?.querySelector('input') ?? null;
      let changed = 0;
      let measured = null;
+     // Галочки, которые смоук ВКЛЮЧИЛ сам: снять надо именно их. Иначе колонка, уже
+     // выбранная оператором, молча выключалась — и список терял колонку (смоук ломал
+     // настройку, которой сам же и касался).
+     const enabledBySmoke = [];
      try {
        for (const label of extra) {
          const box = boxOf(label);
-         if (box && !box.checked) { click(box); changed += 1; await wait(250); }
+         if (box && !box.checked) { click(box); enabledBySmoke.push(label); changed += 1; await wait(250); }
        }
        await wait(500);
        const after = printDialogRoot();
@@ -419,7 +432,7 @@ async function main() {
        const warn = warnOf(after);
        measured = { hint, warn, parsed: parseHint(hint), columns: after.querySelectorAll('input[type=checkbox]:checked').length };
      } finally {
-       for (const label of extra) {
+       for (const label of enabledBySmoke) {
          const box = boxOf(label);
          if (box?.checked) { click(box); await wait(200); }
        }
@@ -488,7 +501,12 @@ async function main() {
   if (!sheet.ok) throw new Error(sheet.reason ?? 'лист не измерен');
   note(sheet.header.includes('Список двигателей'), 'в шапке листа — название списка', { header: sheet.header.slice(0, 140) });
   note(sheet.lines.some((l) => l === 'Поиск: «TEST»'), 'в шапке листа — отбор поиском по-русски', { lines: sheet.lines });
-  note(/^Печать: \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}/.test(sheet.meta), 'в шапке — когда и кем печаталось', { meta: sheet.meta });
+  note(/^Печать: \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}/.test(sheet.footer), 'в подвале — когда и кем печаталось', { footer: sheet.footer });
+  note(
+    Math.abs(sheet.sheetWidthPx - sheetPx('landscape')) <= 3,
+    'лист показан в масштабе 1:1 (A4, настоящие поля)',
+    { sheetWidthPx: sheet.sheetWidthPx, a4LandscapePx: Math.round(sheetPx('landscape') * 10) / 10 },
+  );
   note(sheet.cols === promise.columns + 1, 'колонок на листе — как обещал диалог (плюс «№»)', {
     cols: sheet.cols,
     promised: promise.columns,
@@ -564,10 +582,15 @@ async function main() {
      return { ok: true };`,
   );
   const wide = await evaluate(pw, MEASURE);
+  // Кегль оператор перед этим прибил на 12 pt — он и остаётся (его не подменяем). На
+  // таком кегле значения могут не влезть: тогда лист ОБЯЗАН назвать обрезанные
+  // колонки. Молчаливого обрезания быть не должно ни при каких настройках.
   note(
-    back.ok && Math.abs(wide.tableWidth - printablePx('landscape')) <= 3 && wide.clippedCells === 0,
-    'возврат на альбомный лист снова показывает все колонки',
-    { tableWidthPx: wide.tableWidth, clippedCells: wide.clippedCells },
+    back.ok &&
+      Math.abs(wide.tableWidth - printablePx('landscape')) <= 3 &&
+      (wide.clippedCells === 0 || wide.header.includes('Обрезаны значения в колонках:')),
+    'возврат на альбомный лист: либо значения влезли, либо лист назвал обрезанные колонки',
+    { tableWidthPx: wide.tableWidth, clippedCells: wide.clippedCells, header: wide.header.slice(0, 160) },
   );
 
   /* ── [8] ступени кегля ─────────────────────────────────────────────────── */

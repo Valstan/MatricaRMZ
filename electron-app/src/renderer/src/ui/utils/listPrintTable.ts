@@ -71,8 +71,8 @@ export function buildListPrintTableHtml<T>(args: {
 }): { thead: string; tbody: string } {
   const { numberColumns } = args;
   const numberHeaders = [
-    ...(numberColumns.number ? ['<th style="text-align:right">№</th>'] : []),
-    ...(numberColumns.groupNumber ? ['<th style="text-align:right">№ в группе</th>'] : []),
+    ...(numberColumns.number ? ['<th class="print-num" style="text-align:right">№</th>'] : []),
+    ...(numberColumns.groupNumber ? ['<th class="print-num" style="text-align:right">№ в группе</th>'] : []),
   ].join('');
   const thead = `${numberHeaders}${args.fields.map((f) => `<th>${escapeHtml(f.label)}</th>`).join('')}`;
 
@@ -85,8 +85,8 @@ export function buildListPrintTableHtml<T>(args: {
         return `<tr><td colspan="${colSpan}" style="font-weight:600;background:#f3f4f6;${indent}">${escapeHtml(item.label)}${count}</td></tr>`;
       }
       const numberCells = [
-        ...(numberColumns.number ? [`<td style="text-align:right">${item.number}</td>`] : []),
-        ...(numberColumns.groupNumber ? [`<td style="text-align:right">${item.groupNumber ?? ''}</td>`] : []),
+        ...(numberColumns.number ? [`<td class="print-num" style="text-align:right">${item.number}</td>`] : []),
+        ...(numberColumns.groupNumber ? [`<td class="print-num" style="text-align:right">${item.groupNumber ?? ''}</td>`] : []),
       ].join('');
       // Фон строки (розовая пометка утиля) — инлайном: в печатном окне стили таблицы
       // перебиваются, а фон строки должен пережить и перерисовку.

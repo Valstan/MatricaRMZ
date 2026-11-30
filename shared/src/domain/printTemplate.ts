@@ -1,3 +1,5 @@
+import { parsePrintTypographyPatch, type PrintTypographyPatch } from './printTypography.js';
+
 /**
  * Печатные формы: единая модель шаблона.
  *
@@ -113,6 +115,14 @@ export type PrintTemplateLayout = {
   images?: PrintTemplateImage[];
   /** Правила подстановки значений. */
   fields?: PrintTemplateField[];
+  /**
+   * Типографика формы: кегль и начертание по ролям, ориентация и поля.
+   *
+   * Живёт в шаблоне, чтобы ехать вместе с формой: настройка «шапка жирная, строки 9 pt»
+   * должна быть свойством этой формы, а не отдельного отчёта. Незаполненные поля
+   * берутся из общих настроек печати программы.
+   */
+  typography?: PrintTypographyPatch;
 };
 
 /** Потолок картинки в шаблоне: data URI едет в каждый клиент, поэтому он не должен быть безразмерным. */
@@ -135,6 +145,7 @@ export function parsePrintTemplateLayout(raw: string | null | undefined): PrintT
       ...(typeof obj.footerNote === 'string' ? { footerNote: obj.footerNote } : {}),
       ...(Array.isArray(obj.images) ? { images: obj.images.filter(isPrintTemplateImage) } : {}),
       ...(Array.isArray(obj.fields) ? { fields: obj.fields.filter(isPrintTemplateField) } : {}),
+      ...(obj.typography ? { typography: parsePrintTypographyPatch(obj.typography) } : {}),
     };
   } catch {
     return {};
@@ -177,6 +188,7 @@ export function buildPrintTemplateLayout(args: {
   footerNote?: string;
   images?: PrintTemplateImage[];
   fields?: PrintTemplateField[];
+  typography?: PrintTypographyPatch;
 }): PrintTemplateLayout {
   return {
     sections: args.sections.map((s) => ({ id: s.id, enabled: s.checked !== false, title: s.title })),
@@ -184,6 +196,7 @@ export function buildPrintTemplateLayout(args: {
     ...(args.footerNote ? { footerNote: args.footerNote } : {}),
     ...(args.images?.length ? { images: args.images } : {}),
     ...(args.fields?.length ? { fields: args.fields } : {}),
+    ...(args.typography ? { typography: args.typography } : {}),
   };
 }
 

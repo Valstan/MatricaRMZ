@@ -332,7 +332,9 @@ describe('счётчик и нумерация строк', () => {
   it('печать списка ведёт колонку «№» первой', () => {
     // Колонку-номер печатает общий сборщик печатной таблицы (`listPrintTable.ts`) — печать
     // из тулбара, печать из контекстного меню и выгрузка берут ОДИН код (промт КАРМАНА #164).
-    expect(PRINT_TABLE).toContain('<th style="text-align:right">№</th>');
+    // У колонок-номеров своя роль типографики (кегль и начертание) — помечает класс.
+    expect(PRINT_TABLE).toContain('<th class="print-num" style="text-align:right">№</th>');
+    expect(PRINT_TABLE).toContain('<td class="print-num" style="text-align:right">${item.number}</td>');
     expect(PRINT_DIALOG).toContain('buildListPrintTableHtml');
   });
 });
@@ -432,7 +434,8 @@ const PRINT_LAYOUT = src('../utils/listPrintLayout.ts');
 // проверяется, а рвётся молча: список «печатается», просто снова уезжает за правый край.
 describe('печать списка', () => {
   it('диалог печати считает раскладку сам, а не отдаёт её браузеру', () => {
-    expect(PRINT_DIALOG).toContain('planListPrintLayout({ columns: columnSpecs, orientation })');
+    expect(PRINT_DIALOG).toContain('planListPrintLayout({');
+    expect(PRINT_DIALOG).toContain('columns: columnSpecs,');
     expect(PRINT_DIALOG).toContain('<colgroup>');
     expect(PRINT_DIALOG).toContain('table-layout: fixed');
     // Обрезанным колонкам оператор назван поимённо, а не оставлен догадываться по листу.
@@ -471,7 +474,7 @@ describe('печать списка', () => {
     // Иначе на книжном листе остались бы колонки от альбомных 12 pt и обрезались бы все —
     // при том что раскладка для того же листа сама подобрала бы 10 pt.
     expect(PRINT_DIALOG).toContain('...(state.fontSizePinned ? { fontSizePt: state.fontSizePt } : {})');
-    expect(PRINT_DIALOG).toContain('plan: planFor,');
+    expect(PRINT_DIALOG).toContain('plan: (state) => {');
     expect(PRINT_PREVIEW).toContain('fontSizePinned = true');
   });
 
@@ -479,9 +482,24 @@ describe('печать списка', () => {
     expect(PRINT_LAYOUT).toContain('printableWidthMm');
     expect(PRINT_LAYOUT).toContain('ROW_NUMBER_COLUMN_MM');
     expect(PRINT_LAYOUT).toContain('PRINT_FONT_STEPS');
-    // Шапка жирная, значение — нет: без поправки слово шапки вылезало из своей колонки.
-    expect(PRINT_LAYOUT).toContain('HEADER_BOLD_FACTOR');
-    expect(PRINT_DIALOG).toContain('table.list-print th { white-space: normal; overflow-wrap: anywhere; }');
+    // Ширина колонки считается по начертанию роли: шапка жирная, значение — нет; без
+    // поправки слово шапки вылезало из своей колонки. Множитель — общий контракт.
+    expect(PRINT_LAYOUT).toContain('PRINT_FONT_WEIGHT_WIDTH_FACTOR');
+    // Шапка столбцов переносится (это разрешено явно), значение в строке — нет.
+    expect(PRINT_DIALOG).toContain('table.list-print th {');
+    expect(PRINT_DIALOG).toContain('white-space: normal; overflow-wrap: anywhere;');
+    expect(PRINT_DIALOG).toContain('table.list-print td {');
+    expect(PRINT_DIALOG).toContain('white-space: nowrap;');
+  });
+
+  it('типографика печати — общая настройка программы, роли разные', () => {
+    // Промт КАРМАНА #271: кегль и начертание по ролям (шапка, шапки столбцов, строки,
+    // колонка «№», подвал) — и одна настройка на все печатные формы.
+    expect(PRINT_DIALOG).toContain('typography');
+    expect(PRINT_PREVIEW).toContain('printTypographyCss');
+    expect(PRINT_PREVIEW).toContain('.print-sheet');
+    // Обрезанные значения называются вслух, а не молча уезжают за край.
+    expect(PRINT_DIALOG).toContain('plan.truncatedLabels');
   });
 });
 

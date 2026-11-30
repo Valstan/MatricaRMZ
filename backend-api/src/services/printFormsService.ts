@@ -16,6 +16,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 
 import {
   MAX_PRINT_TEMPLATE_IMAGE_BYTES,
+  PRINT_SETTINGS_ENTITY_KEY,
   parsePrintTemplateLayout,
   type PrintDocumentDto,
   type PrintTemplateLayout,
@@ -83,10 +84,17 @@ export async function listPrintTemplates(args: {
     .sort((a, b) => (a.ownerId === 'shared' ? 1 : 0) - (b.ownerId === 'shared' ? 1 : 0));
 }
 
-/** Все шаблоны всех видов объектов — для раздела «Печатные формы». */
+/**
+ * Все шаблоны всех видов объектов — для раздела «Печатные формы».
+ *
+ * Настройки печати (`PRINT_SETTINGS_ENTITY_KEY`) — не печатная форма: в списке форм им
+ * не место, их читает отдельным запросом (типографика программы).
+ */
 export async function listAllPrintTemplates(args: { ownerId: string }): Promise<PrintTemplateDto[]> {
   const rows = await db.select().from(printTemplates).where(isNull(printTemplates.deletedAt));
-  const visible = rows.filter((r) => r.ownerId === 'shared' || r.ownerId === args.ownerId);
+  const visible = rows.filter(
+    (r) => (r.ownerId === 'shared' || r.ownerId === args.ownerId) && r.entityKey !== PRINT_SETTINGS_ENTITY_KEY,
+  );
   return visible
     .map((r) => ({
       id: String(r.id),

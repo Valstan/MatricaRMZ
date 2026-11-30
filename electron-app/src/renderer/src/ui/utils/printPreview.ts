@@ -1,4 +1,14 @@
-import { PRINT_MARGIN_MM, type PrintOrientation } from './listPrintLayout.js';
+import {
+  PRINT_MARGIN_MM,
+  printTypographyCss,
+  resolvePrintTypographySizes,
+  type PrintOrientation,
+  type PrintTypography,
+  type PrintTypographyRole,
+  type ResolvedPrintTypography,
+} from '@matricarmz/shared';
+
+import { getPrintTypography } from './printTypographySettings.js';
 import type { PrintSection } from '@matricarmz/shared';
 
 // Тип блока печатной формы живёт в shared: шаблон (данные) ссылается на блоки формы,
@@ -19,6 +29,11 @@ export type PrintHeader = {
   lines?: readonly string[];
   /** Кто и когда печатал. */
   meta?: string;
+  /**
+   * Подвал листа: подписи, кто и когда печатал. Отдельная роль типографики — у неё
+   * свой кегль и начертание, как у шапки документа.
+   */
+  footer?: string;
 };
 
 /** Состояние окна предпросмотра: переключатели меняют его и перерисовывают документ на месте. */
@@ -33,6 +48,11 @@ export type PrintPreviewState = {
 export type PrintPreviewPlan = {
   orientation: PrintOrientation;
   fontSizePt: number;
+  /**
+   * Кегли по ролям — если раскладка их посчитала (шапка столбцов, колонка «№»).
+   * Нет — роли берут кегль из общей типографики печати.
+   */
+  roleSizes?: Partial<Record<PrintTypographyRole, number>>;
 };
 
 export type PrintPreviewOptions = {
@@ -65,10 +85,68 @@ export type PrintPreviewOptions = {
    * от прежнего размера — оператор увидел бы обрезанную таблицу вместо подобранной заново.
    */
   plan?: (state: PrintPreviewState) => PrintPreviewPlan;
+  /**
+   * Типографика печати: кегль и начертание по ролям, ориентация, поля.
+   *
+   * Не задана — берётся общая настройка печати программы: одна правка применяется
+   * ко всем печатным формам (промт КАРМАНА #271).
+   */
+  typography?: PrintTypography;
+  /**
+   * Лист «широкий» — много колонок. Влияет на правило ориентации для форм, у которых
+   * нет собственной раскладки (отчёты, документы): широкие печатаются альбомно.
+   */
+  wide?: boolean;
 };
+
+/** Сколько колонок в таблице считается «широкой формой». */
+export const WIDE_FORM_COLUMNS = 6;
 
 /** Ступени кегля в окне предпросмотра — те же, что подбирает планировщик раскладки. */
 const PREVIEW_FONT_STEPS = [12, 10, 9, 8] as const;
+
+/**
+ * Лист A4 в масштабе 1:1 — «предпросмотр как на бумаге» (промт КАРМАНА #271).
+ *
+ * На экране лист показан настоящим листом: ширина 210 (или 297) мм, поля — настоящие
+ * миллиметры, кегли — те же, что уйдут в принтер. Печать идёт из этого же окна и из
+ * этого же документа, поэтому предпросмотр и отпечаток — один и тот же лист.
+ *
+ * Линия на полях — граница страницы: по ней видно, где бумага кончится. Разбивка
+ * совпадает с печатью, потому что ширина полосы набора одна и та же (186 мм) и шрифт
+ * тот же.
+ */
+export function printSheetCss(opts: { orientation: PrintOrientation; marginMm: number }): string {
+  const landscape = opts.orientation === 'landscape';
+  const pageW = landscape ? 297 : 210;
+  const pageH = landscape ? 210 : 297;
+  const contentH = pageH - 2 * opts.marginMm;
+  return `
+    html, body { margin: 0; background: #e7e9ef; }
+    .print-sheet {
+      box-sizing: border-box;
+      width: ${pageW}mm;
+      min-height: ${pageH}mm;
+      padding: ${opts.marginMm}mm;
+      margin: 16px auto;
+      background: #fff;
+      box-shadow: 0 1px 8px rgba(15,23,42,0.20);
+      background-image: repeating-linear-gradient(to bottom, transparent 0, transparent ${contentH - 0.25}mm, #cbd5e1 ${contentH - 0.25}mm, #cbd5e1 ${contentH}mm);
+      background-origin: content-box;
+      background-repeat: repeat-y;
+    }
+    @media print {
+      body { background: #fff; }
+      .print-sheet {
+        margin: 0;
+        box-shadow: none;
+        width: auto;
+        min-height: 0;
+        padding: 0;
+        background-image: none;
+      }
+    }`;
+}
 
 function renderPrintHeader(header: PrintHeader): string {
   const lines = (header.lines ?? [])
@@ -82,6 +160,12 @@ function renderPrintHeader(header: PrintHeader): string {
   ${lines}
   ${meta ? `<div class="doc-meta">${escapeHtml(meta)}</div>` : ''}
 </header>`;
+}
+
+/** Подвал листа: подписи, кто и когда печатал. Своя роль типографики. */
+function renderPrintFooter(header: PrintHeader | undefined): string {
+  const footer = String(header?.footer ?? '').trim();
+  return footer ? `<div class="doc-footer">${escapeHtml(footer)}</div>` : '';
 }
 
 export function escapeHtml(s: string) {
@@ -195,10 +279,15 @@ export function buildPrintPreviewDocumentHtml(opts: {
   visibilityCss?: string | undefined;
   /** Служебный блок управления окна (кнопка «Печать / PDF»). Пусто — для аудита. */
   controlsHtml?: string | undefined;
+  /** Типографика с числами по ролям: кегль и начертание каждой роли. */
+  typography?: ResolvedPrintTypography | undefined;
+  /** Поля листа, мм. */
+  marginMm?: number | undefined;
 }): string {
   const title = escapeHtml(opts.title);
   const subtitle = opts.subtitle ? escapeHtml(opts.subtitle) : '';
   const header = opts.printHeader;
+  const marginMm = opts.marginMm ?? PRINT_MARGIN_MM;
   // Шапка окна (заголовок и подзаголовок) — печатается вместе с листом, если форма
   // не отдала свою (`printHeader`).
   const windowHead =
@@ -209,23 +298,31 @@ export function buildPrintPreviewDocumentHtml(opts: {
     ${header || !subtitle ? '' : `<div class="subtitle">${subtitle}</div>`}
     ${opts.controlsHtml}
   </div>`;
+  // Кегли по ролям: когда типографика задана — её правила, иначе один кегль на таблицу.
+  const typographyCss = opts.typography
+    ? printTypographyCss(opts.typography)
+    : `table th, table td { font-size: ${opts.fontSizePt}pt; }`;
   return `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8"/>
   <title>${title}</title>
   <style>${PRINT_BASE_CSS}
+    ${printSheetCss({ orientation: opts.orientation, marginMm })}
     ${opts.visibilityCss ?? ''}
-    @page { size: A4 ${opts.orientation}; margin: ${PRINT_MARGIN_MM}mm; }
+    @page { size: A4 ${opts.orientation}; margin: ${marginMm}mm; }
     @media print { body { margin: 0; } }
-    table th, table td { font-size: ${opts.fontSizePt}pt; }
+    ${typographyCss}
     ${opts.extraCss ?? ''}
   </style>
 </head>
 <body>
   ${windowHead}
+  <div class="print-sheet">
   ${header ? renderPrintHeader(header) : ''}
   ${renderSectionsHtml(opts.sections)}
+  ${renderPrintFooter(header)}
+  </div>
 </body>
 </html>`;
 }
@@ -304,13 +401,42 @@ ${renderSectionsHtml(opts.sections)}
  * переключатели молчали бы, а разделы застревали бы скрытыми — «пустая страница»).
  */
 export function openPrintPreview(opts: PrintPreviewOptions) {
-  const previewState: PrintPreviewState = {
-    orientation: opts.orientation ?? 'portrait',
-    fontSizePt: opts.fontSizePt ?? PREVIEW_FONT_STEPS[0],
-    fontSizePinned: false,
-  };
+  // Типографика печати: своя у формы или общая настройка программы. Одна правка
+  // применяется ко всем печатным формам (промт КАРМАНА #271).
+  const typography = opts.typography ?? getPrintTypography();
   const sectionsFor = (state: PrintPreviewState): PrintSection[] =>
     typeof opts.sections === 'function' ? opts.sections(state) : opts.sections;
+
+  /**
+   * Широкую форму узнаём по числу колонок в её таблице: у отчётов и документов своей
+   * раскладки нет, но правило ориентации им тоже нужно (широкое — альбомно).
+   */
+  const estimateColumns = (sections: readonly PrintSection[]): number => {
+    let max = 0;
+    for (const section of sections) {
+      for (const row of String(section.html ?? '').matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
+        const cells = (row[1]?.match(/<t[dh][\s>]/gi) ?? []).length;
+        if (cells > max) max = cells;
+      }
+    }
+    return max;
+  };
+
+  const initialSections = sectionsFor({
+    orientation: 'portrait',
+    fontSizePt: PREVIEW_FONT_STEPS[0],
+    fontSizePinned: false,
+  });
+  const wide = opts.wide ?? estimateColumns(initialSections) >= WIDE_FORM_COLUMNS;
+  // Ориентация из настройки печати: «авто» решается правилом (широкое — альбомно).
+  const configuredOrientation: PrintOrientation =
+    typography.orientation === 'auto' ? (wide ? 'landscape' : 'portrait') : typography.orientation;
+
+  const previewState: PrintPreviewState = {
+    orientation: opts.orientation ?? configuredOrientation,
+    fontSizePt: opts.fontSizePt ?? typography.roles.row.fontSizePt ?? PREVIEW_FONT_STEPS[0],
+    fontSizePinned: false,
+  };
   const state = {
     ...previewState,
     sections: sectionsFor(previewState).map((s) => ({ ...s })),
@@ -343,10 +469,19 @@ export function openPrintPreview(opts: PrintPreviewOptions) {
     : () => '';
 
   const fontControls = opts.fontSizeSwitch
-    ? () => `<span class="toggle">Кегль:</span>${PREVIEW_FONT_STEPS.map(
-        (pt) =>
-          `<label class="toggle"><input type="radio" name="print-font" data-font-size="${pt}" ${state.fontSizePt === pt ? 'checked' : ''}/><span>${pt} pt</span></label>`,
-      ).join('\n      ')}`
+    ? () => {
+        // Кегль из настройки может быть любым (9, 11, 14 pt) — показываем и его,
+        // иначе переключатель врал бы оператору, мол, ничего не выбрано.
+        const steps = (PREVIEW_FONT_STEPS as readonly number[]).includes(state.fontSizePt)
+          ? [...PREVIEW_FONT_STEPS]
+          : [...PREVIEW_FONT_STEPS, state.fontSizePt].sort((a, b) => b - a);
+        return `<span class="toggle">Кегль:</span>${steps
+          .map(
+            (pt) =>
+              `<label class="toggle"><input type="radio" name="print-font" data-font-size="${pt}" ${state.fontSizePt === pt ? 'checked' : ''}/><span>${pt} pt</span></label>`,
+          )
+          .join('\n      ')}`;
+      }
     : () => '';
 
   const build = () => {
@@ -358,6 +493,13 @@ export function openPrintPreview(opts: PrintPreviewOptions) {
       const previous = state.sections.find((old) => old.id === s.id);
       return previous?.checked == null ? s : { ...s, checked: previous.checked };
     });
+    // Кегли по ролям: раскладка посчитала свои (шапка столбцов, «№»), остальные — из
+    // типографики печати. Роль строк всегда равна текущему кеглю окна.
+    const typography = resolvePrintTypographySizes(
+      opts.typography ?? getPrintTypography(),
+      state.fontSizePt,
+      { row: state.fontSizePt, ...(lastPlan?.roleSizes ?? {}) },
+    );
     return buildPrintPreviewDocumentHtml({
       title: opts.title,
       subtitle: opts.subtitle,
@@ -367,6 +509,8 @@ export function openPrintPreview(opts: PrintPreviewOptions) {
       fontSizePt: state.fontSizePt,
       printHeader: header,
       visibilityCss,
+      typography,
+      marginMm: typography.marginMm,
       controlsHtml: `<div class="controls">
       ${orientationControls()}
       ${fontControls()}
@@ -381,12 +525,14 @@ export function openPrintPreview(opts: PrintPreviewOptions) {
 
   // Раскладка — источник правды по листу и кеглю: пока оператор не выбрал кегль сам, его
   // подбирает раскладка под текущий лист, и переключатели обязаны показывать именно его.
+  let lastPlan: PrintPreviewPlan | null = null;
   const resolvePlan = (): PrintPreviewPlan => {
     const planned = opts.plan
       ? opts.plan(state)
       : { orientation: state.orientation, fontSizePt: state.fontSizePt };
     state.orientation = planned.orientation;
     state.fontSizePt = planned.fontSizePt;
+    lastPlan = planned;
     return planned;
   };
 

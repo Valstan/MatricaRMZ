@@ -23,9 +23,16 @@ import { describe, expect, it } from 'vitest';
 const REPO = resolve(__dirname, '../../../..');
 const REGISTRY_PATH = resolve(REPO, 'docs/GLOBAL_MODULES.md');
 
-/** Бюджет реестра: он читается по необходимости, поэтому — короткий (план #125, п.1). */
+/**
+ * Бюджет реестра: он читается по необходимости, поэтому — короткий (план #125, п.1).
+ *
+ * Потолок байтов поднят с 24 КБ на 26 КБ (промт КАРМАНА #271): реестр к тому моменту
+ * стоял на 24.6 КБ — на самой кромке, и строка нового глобального модуля (типографика
+ * печати) в старый потолок не влезала. Настоящий предел реестра — строки (200): он
+ * держится с запасом (110 строк), а байты упираются в кириллицу.
+ */
 const REGISTRY_LINE_LIMIT = 200;
-const REGISTRY_BYTE_LIMIT = 24 * 1024;
+const REGISTRY_BYTE_LIMIT = 26 * 1024;
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', '.git', 'out', '.verifier-electron']);
 

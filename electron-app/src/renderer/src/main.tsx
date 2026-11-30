@@ -12,6 +12,7 @@ import { GlobalSearchScopeProvider } from './ui/context/globalSearchScope.js';
 import { ChromeHandleRail } from './ui/shell/ChromeHandleRail.js';
 import { ChromeVisibilityProvider } from './ui/shell/ChromeVisibilityContext.js';
 import { startActivityTracker } from './ui/utils/activityTracker.js';
+import { loadPrintTypography } from './ui/utils/printTypographySettings.js';
 
 if (!('workOrderId' in globalThis)) {
   (globalThis as any).workOrderId = null;
@@ -66,6 +67,9 @@ if (!root) {
   );
   safeLog('info', 'renderer boot mounted');
   startActivityTracker();
+  // Настройки печати (типографика по ролям) — грузим заранее: к первому открытию печати
+  // они уже должны быть в памяти, иначе первый лист ушёл бы со значениями по умолчанию.
+  void loadPrintTypography();
 }
 
 
