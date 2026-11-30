@@ -20,6 +20,7 @@
 // Договор и контрагент — СВОИ у каждого заезда (владелец 19.11.2026): движок мог
 // вернуться по рекламации уже по другому договору и по другому контрагенту.
 
+import { timestampMsLoose } from './dateTime.js';
 import { resolveEngineCustomer, type EngineCustomerSource } from './engineCustomer.js';
 import { findSlotForEngine, slotTotals, type ContractPayments } from './payments.js';
 
@@ -81,11 +82,6 @@ export type EngineReclamationInput = {
   comment?: string | null | undefined;
 };
 
-function ms(value: number | null | undefined): number | null {
-  const n = Number(value ?? 0);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
-
 function text(value: string | null | undefined): string | null {
   const t = String(value ?? '').trim();
   return t ? t : null;
@@ -131,12 +127,12 @@ export function engineReclamationFacts(
   // «Текущий заезд» — последняя рекламация, по которой движок УЖЕ вернулся (есть
   // дата приёма). Рекламация может быть заявлена, но ещё не принята — тогда заезда
   // не было, и даты основного цикла остаются правдой о движке.
-  const visited = queue.filter((row) => ms(row.acceptedAt) != null);
+  const visited = queue.filter((row) => timestampMsLoose(row.acceptedAt) != null);
   const current = visited.length > 0 ? visited[visited.length - 1] : null;
   return {
     isReclamation: true,
-    acceptedAt: current ? ms(current.acceptedAt) : null,
-    shippedAt: current ? ms(current.shippedAt) : null,
+    acceptedAt: current ? timestampMsLoose(current.acceptedAt) : null,
+    shippedAt: current ? timestampMsLoose(current.shippedAt) : null,
   };
 }
 
@@ -161,7 +157,7 @@ export function engineReclamationArrivals(
 ): EngineReclamationArrival[] {
   const out: EngineReclamationArrival[] = [];
   for (const row of sortEngineReclamations(rows ?? [])) {
-    const at = ms(row.acceptedAt);
+    const at = timestampMsLoose(row.acceptedAt);
     if (at == null) continue;
     out.push({ queueNo: Number(row.queueNo ?? 0), at });
   }
@@ -190,7 +186,7 @@ export function engineReclamationShipments(
 ): EngineReclamationShipment[] {
   const out: EngineReclamationShipment[] = [];
   for (const row of sortEngineReclamations(rows ?? [])) {
-    const at = ms(row.shippedAt);
+    const at = timestampMsLoose(row.shippedAt);
     if (at == null) continue;
     out.push({ queueNo: Number(row.queueNo ?? 0), at });
   }
@@ -213,8 +209,8 @@ export function validateEngineReclamationQueue(args: {
 }): string | null {
   const rows = [...args.rows];
 
-  const mainArrival = ms(args.mainArrivalDate);
-  const mainShipping = ms(args.mainShippingDate);
+  const mainArrival = timestampMsLoose(args.mainArrivalDate);
+  const mainShipping = timestampMsLoose(args.mainShippingDate);
   if (mainArrival != null && mainShipping != null && mainShipping < mainArrival) {
     return 'Отгрузка по основному циклу раньше прихода — проверьте даты на вкладке «Основное».';
   }
@@ -238,8 +234,8 @@ export function validateEngineReclamationQueue(args: {
   for (let no = 1; no <= rows.length; no += 1) {
     const row = byNo.get(no);
     if (!row) continue;
-    const accepted = ms(row.acceptedAt);
-    const shipped = ms(row.shippedAt);
+    const accepted = timestampMsLoose(row.acceptedAt);
+    const shipped = timestampMsLoose(row.shippedAt);
     if (accepted != null && shipped != null && shipped < accepted) {
       return `Рекламация №${no}: отправка раньше приёма.`;
     }
@@ -303,8 +299,8 @@ export function buildEngineVisits(args: {
   reclamations?: readonly EngineReclamationDto[] | null | undefined;
 }): EngineVisit[] {
   const visits: EngineVisit[] = [];
-  const mainArrival = ms(args.mainArrivalDate);
-  const mainShipping = ms(args.mainShippingDate);
+  const mainArrival = timestampMsLoose(args.mainArrivalDate);
+  const mainShipping = timestampMsLoose(args.mainShippingDate);
   if (mainArrival != null || mainShipping != null) {
     visits.push({
       visitNo: 1,
@@ -325,8 +321,8 @@ export function buildEngineVisits(args: {
       visitNo: visits.length + 1,
       reclamation,
       kind: 'reclamation',
-      arrivalDate: ms(reclamation.acceptedAt),
-      shippingDate: ms(reclamation.shippedAt),
+      arrivalDate: timestampMsLoose(reclamation.acceptedAt),
+      shippingDate: timestampMsLoose(reclamation.shippedAt),
       contractId: text(reclamation.contractId),
       customerId: text(reclamation.customerId),
       arrivalInvoice: text(reclamation.arrivalInvoice),
@@ -404,8 +400,8 @@ export function engineVisitPayments(args: {
  */
 export function engineReclamationHistoryLines(reclamation: EngineReclamationDto): string[] {
   const lines: string[] = [];
-  const accepted = ms(reclamation.acceptedAt);
-  const shipped = ms(reclamation.shippedAt);
+  const accepted = timestampMsLoose(reclamation.acceptedAt);
+  const shipped = timestampMsLoose(reclamation.shippedAt);
   if (accepted != null) lines.push(`Приём по рекламации №${reclamation.queueNo} — ${formatQueueDate(accepted)}`);
   if (shipped != null) lines.push(`Отправка по рекламации №${reclamation.queueNo} — ${formatQueueDate(shipped)}`);
   const nature = text(reclamation.defectNature);

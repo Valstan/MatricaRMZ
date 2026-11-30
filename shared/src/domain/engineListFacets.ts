@@ -26,6 +26,7 @@ import {
   repairStageValue,
 } from './repairStageList.js';
 import { COUNTDOWN_STALE_DAYS, countdownThresholds, isEngineDoneForCountdown } from './payments.js';
+import { timestampMs } from './dateTime.js';
 import {
   activeFacetCount,
   applyFacets,
@@ -88,11 +89,6 @@ const NO_VALUE = null;
 
 function text(value: unknown): string {
   return String(value ?? '').trim();
-}
-
-function dateMs(value: unknown): number | null {
-  const ms = typeof value === 'number' && Number.isFinite(value) ? value : null;
-  return ms != null && ms > 0 ? ms : null;
 }
 
 /**
@@ -313,8 +309,8 @@ export function stageByCode(code: string, stageTemplates?: readonly RepairStageT
 function repairDeadlineKey(e: EngineListItem, now = Date.now()): RepairDeadlineKey {
   // Ремонт закончен (или двигатель уехал) — отсчёт погашен тем же правилом, что в карточке.
   if (isEngineDoneForCountdown(e)) return 'done';
-  const arrival = dateMs(e.arrivalDate);
-  const due = dateMs(e.repairDueDate);
+  const arrival = timestampMs(e.arrivalDate);
+  const due = timestampMs(e.repairDueDate);
   if (arrival == null || due == null) return 'no_arrival';
   const daysLeft = typeof e.daysLeftForRepair === 'number' && Number.isFinite(e.daysLeftForRepair) ? e.daysLeftForRepair : null;
   // Даты есть, а отсчёта нет — поступление датировано будущим: гореть ещё нечему.
@@ -329,7 +325,7 @@ function repairDeadlineKey(e: EngineListItem, now = Date.now()): RepairDeadlineK
   // из 335 «горящих» у 198 не было ни одной работы два месяца). Гасим ровно так же, как
   // `countdownStatus`: только тревожные ключи. «В сроке» внимания и так не просит, а назвать
   // его «без движения» значило бы соврать, будто по двигателю идёт работа.
-  const lastActivity = dateMs(e.lastActivityAt);
+  const lastActivity = timestampMs(e.lastActivityAt);
   const daysIdle = lastActivity == null ? null : Math.floor((now - lastActivity) / DAY_MS);
   if (daysIdle != null && daysIdle > COUNTDOWN_STALE_DAYS && (key === 'danger' || key === 'warning')) return 'stale';
   return key;
@@ -376,18 +372,18 @@ function stagePassageDates(e: EngineListItem, picked: readonly string[]): number
   for (const entry of e.stageEntries ?? []) {
     const code = text(entry.code).toLowerCase();
     if (picked.length > 0 && !picked.includes(code)) continue;
-    push(dateMs(entry.at));
+    push(timestampMs(entry.at));
   }
   if (out.length === 0) {
     const entries = Object.entries(e.stageDates ?? {});
     for (const [code, at] of entries) {
       if (picked.length > 0 && !picked.includes(code.toLowerCase())) continue;
-      push(dateMs(at));
+      push(timestampMs(at));
     }
   }
   // Выбранные этапы без дат день не подтверждают: пусть лучше строка промолчит, чем попадёт
   // в чужой день по последнему этапу.
-  if (out.length === 0 && picked.length === 0) push(dateMs(e.lastStageAt));
+  if (out.length === 0 && picked.length === 0) push(timestampMs(e.lastStageAt));
   return out;
 }
 
@@ -474,8 +470,8 @@ export function engineFacets(
       id: 'arrivalYear',
       label: 'Год прихода',
       valueOf: (e) => {
-        const ms = typeof e.arrivalDate === 'number' && Number.isFinite(e.arrivalDate) ? e.arrivalDate : null;
-        if (ms == null || ms <= 0) return NO_VALUE;
+        const ms = timestampMs(e.arrivalDate);
+        if (ms == null) return NO_VALUE;
         const year = String(new Date(ms).getFullYear());
         return { value: year, label: year };
       },
@@ -570,19 +566,19 @@ export function engineFacets(
       kind: 'dateRange',
       id: 'arrivalDate',
       label: 'Дата прихода',
-      dateOf: (e) => dateMs(e.arrivalDate),
+      dateOf: (e) => timestampMs(e.arrivalDate),
     },
     {
       kind: 'dateRange',
       id: 'defectDate',
       label: 'Дата дефектовки',
-      dateOf: (e) => dateMs(e.defectDate),
+      dateOf: (e) => timestampMs(e.defectDate),
     },
     {
       kind: 'dateRange',
       id: 'shippingDate',
       label: 'Дата отгрузки',
-      dateOf: (e) => dateMs(e.shippingDate),
+      dateOf: (e) => timestampMs(e.shippingDate),
     },
     // Приёмка по рекламации — отдельная дата карточки (не стадия ремонта): по ней считают,
     // сколько рекламаций приняли за месяц и какие именно.
@@ -590,7 +586,7 @@ export function engineFacets(
       kind: 'dateRange',
       id: 'reclamationAccepted',
       label: 'Дата приёмки рекламации',
-      dateOf: (e) => dateMs(e.reclamationAcceptedDate),
+      dateOf: (e) => timestampMs(e.reclamationAcceptedDate),
     },
     // Отправка по рекламации — симметричная приёмке дата (владелец 13.11.2026): сколько
     // двигателей уехало заказчику после ремонта по рекламации за месяц и какие именно.
@@ -598,7 +594,7 @@ export function engineFacets(
       kind: 'dateRange',
       id: 'reclamationShipped',
       label: 'Дата отправки по рекламации',
-      dateOf: (e) => dateMs(e.reclamationShippedDate),
+      dateOf: (e) => timestampMs(e.reclamationShippedDate),
     },
     // Даты стадий карточки (B2 программы осень-2026): отчёт «Двигатели» отбирает по ним
     // «ремонт начат в периоде» и «отремонтированы в периоде» — исторически, включая отгруженные.
@@ -664,7 +660,7 @@ export function engineFacets(
       // на вопрос «кто укладывал в понедельник» не находился.
       id: 'stageDate',
       label: 'Дата этапа',
-      dateOf: (e) => dateMs(e.lastStageAt),
+      dateOf: (e) => timestampMs(e.lastStageAt),
       datesOf: (e) => stagePassageDates(e, pickedCodes),
     },
     {

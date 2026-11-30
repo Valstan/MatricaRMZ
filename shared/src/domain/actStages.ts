@@ -1,4 +1,4 @@
-import { moscowDayKey } from './workSheetDuplicates.js';
+import { moscowDayKey, timestampMs } from './dateTime.js';
 import { compareStageRecency, repairStageTemplate, resolveStageCode } from './repairStages.js';
 
 /**
@@ -26,10 +26,6 @@ export type ActStageEntry = {
   origin: 'act';
 };
 
-function asEventMs(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
-}
-
 /**
  * Даты акта из ответов листа `engine_inventory`: поля вида `{kind:'date', value}`.
  * Всё остальное (тексты, пусто, чужие kind) — не даты и игнорируются.
@@ -44,7 +40,7 @@ export function actDatesFromAnswers(answers: unknown): ActDates {
     if (!field || typeof field !== 'object') return null;
     const o = field as Record<string, unknown>;
     if (o.kind !== 'date') return null;
-    return asEventMs(o.value);
+    return timestampMs(o.value);
   };
   return {
     arrivalDate: dateAnswer('arrival_date'),
@@ -60,11 +56,11 @@ export function actDatesFromAnswers(answers: unknown): ActDates {
 export function actStageEntries(dates: ActDates | null | undefined): ActStageEntry[] {
   if (!dates) return [];
   const out: ActStageEntry[] = [];
-  const arrivalAt = asEventMs(dates.completenessInspectionDate) ?? asEventMs(dates.arrivalDate);
+  const arrivalAt = timestampMs(dates.completenessInspectionDate) ?? timestampMs(dates.arrivalDate);
   if (arrivalAt != null) {
     out.push({ code: 'arrival', name: repairStageTemplate('arrival').name, atMs: arrivalAt, origin: 'act' });
   }
-  const defectAt = asEventMs(dates.defectStartDate);
+  const defectAt = timestampMs(dates.defectStartDate);
   if (defectAt != null) {
     out.push({
       code: 'disassembly_defect',

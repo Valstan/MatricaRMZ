@@ -7,7 +7,7 @@
 // (`moscowDayKey`), а не по локальной зоне машины, иначе один и тот же двигатель
 // попал бы в разные группы на разных машинах парка.
 
-import { moscowDayKey } from './workSheetDuplicates.js';
+import { moscowDayKey } from './dateTime.js';
 import type { GroupKey } from './listGrouping.js';
 
 const MONTH_NAMES = [

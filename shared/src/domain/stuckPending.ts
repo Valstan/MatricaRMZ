@@ -1,3 +1,5 @@
+import { moscowReportDateTime } from './dateTime.js';
+
 /**
  * Что считать «застрявшей» неотправленной строкой.
  *
@@ -102,18 +104,6 @@ export type StuckPendingOperator = {
 /** Откуда пришёл отчёт: машина сама (авто) или оператор нажал кнопку. */
 export type StuckPendingTrigger = 'auto' | 'manual';
 
-const REPORT_TZ = 'Europe/Moscow';
-
-function reportDateTime(ms: number | null | undefined): string {
-  const ts = Number(ms);
-  if (!Number.isFinite(ts) || ts <= 0) return '—';
-  try {
-    return new Date(ts).toLocaleString('ru-RU', { timeZone: REPORT_TZ });
-  } catch {
-    return new Date(ts).toISOString();
-  }
-}
-
 function reportOperator(op: StuckPendingOperator | null | undefined): string {
   const username = String(op?.username ?? '').trim();
   const fullName = String(op?.fullName ?? '').trim();
@@ -152,7 +142,7 @@ export function formatStuckPendingReport(args: {
   lines.push('🚨 Матрица РМЗ: очередь отправки на сервер застряла');
   lines.push(`Машина: ${clientName ? `${clientName} (${clientId})` : clientId}`);
   lines.push(
-    `Когда: ${reportDateTime(now)} · самая старая ждёт ${ageMin} мин (порог — ${stuck.thresholdMinutes} мин)`,
+    `Когда: ${moscowReportDateTime(now)} · самая старая ждёт ${ageMin} мин (порог — ${stuck.thresholdMinutes} мин)`,
   );
   // По кнопке отчёт отправляет оператор — «Оператор» тут точно он. По авто-аларму на
   // машине может сидеть кто угодно, и называть его «оператором» значило бы приписать
@@ -162,13 +152,13 @@ export function formatStuckPendingReport(args: {
   );
   lines.push(`Причина: строки не уходят на сервер — ${stuck.count} шт.`);
   for (const row of [...(stuck.byTable ?? [])].sort((a, b) => b.n - a.n)) {
-    const oldest = row.oldestPendingAt == null ? '' : `, самая старая ${reportDateTime(row.oldestPendingAt)}`;
+    const oldest = row.oldestPendingAt == null ? '' : `, самая старая ${moscowReportDateTime(row.oldestPendingAt)}`;
     lines.push(`  • ${row.table}: ${row.n}${oldest}`);
   }
   const lastError = String(stuck.lastError ?? '').trim();
   if (lastError) lines.push(`Ошибка синка: ${lastError}`);
   const lastSyncAt = Number(stuck.lastSyncAt ?? 0);
-  lines.push(`Последний успешный синк: ${lastSyncAt > 0 ? reportDateTime(lastSyncAt) : 'не было'}`);
+  lines.push(`Последний успешный синк: ${lastSyncAt > 0 ? moscowReportDateTime(lastSyncAt) : 'не было'}`);
   const version = String(args.appVersion ?? '').trim();
   if (version) lines.push(`Версия программы: ${version}`);
   lines.push(

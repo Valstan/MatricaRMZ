@@ -1,3 +1,4 @@
+import { moscowDateText } from './dateTime.js';
 import type { WorkOrderRoute } from './workOrderRoute.js';
 import { normalizeWorkOrderRoute } from './workOrderRoute.js';
 
@@ -962,20 +963,10 @@ export function isAssemblyWorkOrderBlocking(ref: AssemblyEngineWorkOrderRef): bo
   return ref.statusCode === 'issued' || ref.statusCode === 'overdue';
 }
 
-function formatAssemblyRefDate(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return '';
-  return new Intl.DateTimeFormat('ru-RU', {
-    timeZone: 'Europe/Moscow',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(new Date(ms));
-}
-
 /** «№ 12 от 03.08.2026 (Выдан)» — как наряд называется в сообщении гейта. */
 export function formatAssemblyWorkOrderRef(ref: AssemblyEngineWorkOrderRef): string {
   const number = ref.workOrderNumber > 0 ? `№ ${ref.workOrderNumber}` : 'без номера';
-  const date = formatAssemblyRefDate(ref.orderDate);
+  const date = moscowDateText(ref.orderDate);
   const status = WORK_ORDER_STATUS_LABELS[ref.statusCode] ?? '';
   return `${number}${date ? ` от ${date}` : ''}${status ? ` (${status})` : ''}`;
 }

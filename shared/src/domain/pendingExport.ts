@@ -1,3 +1,5 @@
+import { moscowReportDateTime } from './dateTime.js';
+
 /**
  * Неотправленные данные, выгруженные в файл на машине оператора.
  *
@@ -63,18 +65,6 @@ export function pendingExportReasonText(reason: string | null | undefined): stri
   return PENDING_EXPORT_REASON_TEXT[key] ?? key;
 }
 
-const REPORT_TZ = 'Europe/Moscow';
-
-function reportDateTime(ms: number | null | undefined): string {
-  const ts = Number(ms);
-  if (!Number.isFinite(ts) || ts <= 0) return '—';
-  try {
-    return new Date(ts).toLocaleString('ru-RU', { timeZone: REPORT_TZ });
-  } catch {
-    return new Date(ts).toISOString();
-  }
-}
-
 /**
  * Текст отчёта для администратора: что за данные, сколько их, в каком файле и куда их
  * девать. Отчёт **не отправляется на сервер сам** — данные лежат на машине оператора, и
@@ -99,8 +89,8 @@ export function formatPendingExportReport(args: {
 
   lines.push('🚨 Матрица РМЗ: неотправленные данные лежат файлом на этой машине');
   lines.push(`Машина: ${clientId}`);
-  lines.push(`Когда: ${reportDateTime(now)}`);
-  lines.push(`Данные выгружены: ${reportDateTime(summary.oldestExportedAt)} — всего ${summary.rows} шт.`);
+  lines.push(`Когда: ${moscowReportDateTime(now)}`);
+  lines.push(`Данные выгружены: ${moscowReportDateTime(summary.oldestExportedAt)} — всего ${summary.rows} шт.`);
   lines.push(`Причина выгрузки: ${pendingExportReasonText(summary.reason)}`);
   lines.push('Что не уехало на сервер:');
   for (const row of [...summary.byTable].sort((a, b) => b.n - a.n)) {
@@ -108,7 +98,7 @@ export function formatPendingExportReport(args: {
   }
   lines.push('Файлы (нужно приложить к отчёту):');
   for (const file of summary.files) {
-    lines.push(`  • ${file.name} — ${file.rows} шт. (выгружен ${reportDateTime(file.exportedAt)})`);
+    lines.push(`  • ${file.name} — ${file.rows} шт. (выгружен ${moscowReportDateTime(file.exportedAt)})`);
   }
   const version = String(args.appVersion ?? '').trim();
   if (version) lines.push(`Версия программы: ${version}`);

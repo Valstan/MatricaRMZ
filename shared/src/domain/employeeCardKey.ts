@@ -30,6 +30,8 @@
 // записи»: гейт блокирует только НОВУЮ связь (см. `isNewRelation`) — иначе нельзя было
 // бы ни поправить, ни слить дубль, который был до нас.
 
+import { MSK_TIME_ZONE } from './dateTime.js';
+
 /** Коды атрибутов, из которых собирается ключ личности. */
 export const EMPLOYEE_CARD_KEY_CODES = [
   'full_name',
@@ -86,8 +88,6 @@ export function employeeCardRelationLevel(relation: EmployeeCardRelation): numbe
  * календарный день считается в зоне Europe/Moscow: и полночь по Москве, и полночь по
  * UTC попадают в один и тот же московский день — и для 1985 года, и для 2026-го.
  */
-const MSK_TIME_ZONE = 'Europe/Moscow';
-
 const mskDateFormatter = new Intl.DateTimeFormat('en-US', {
   timeZone: MSK_TIME_ZONE,
   year: 'numeric',

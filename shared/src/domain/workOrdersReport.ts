@@ -3,6 +3,7 @@
  * суперсет доступных колонок, проекция выбранных колонок, сортировка (в т.ч. по статусу),
  * и красивый HTML-рендер под стиль формы печати наряда. Тестируется и рендерится изолированно.
  */
+import { moscowDateText } from './dateTime.js';
 import type { ReportCellValue, ReportColumn } from './reports.js';
 import { WORK_ORDER_STATUS_LABELS, type WorkOrderStatusCode } from './workOrder.js';
 
@@ -193,16 +194,6 @@ function esc(s: unknown): string {
   );
 }
 
-function fmtMoscowDate(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return '';
-  return new Intl.DateTimeFormat('ru-RU', {
-    timeZone: 'Europe/Moscow',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  }).format(new Date(ms));
-}
-
 function fmtRub(v: number): string {
   const n = Math.round((Number(v) || 0) * 100) / 100;
   return n.toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -210,7 +201,7 @@ function fmtRub(v: number): string {
 
 function fmtCell(col: ReportColumn, value: ReportCellValue): string {
   if (value == null || value === '') return '—';
-  if (col.kind === 'date') return fmtMoscowDate(Number(value)) || '—';
+  if (col.kind === 'date') return moscowDateText(Number(value)) || '—';
   if (col.kind === 'number') return col.key === 'amountRub' ? fmtRub(Number(value)) : String(value);
   return String(value);
 }

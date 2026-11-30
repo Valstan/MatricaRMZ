@@ -18,17 +18,14 @@
 // заводе. Поэтому отгрузка рекламации — ровно то, что записано в карточке
 // (`reclamation_shipped_date`), без подстановки старой даты основного цикла.
 
+import { timestampMsLoose } from './dateTime.js';
+
 export type EngineTruthDates = {
   /** Дата прихода на завод: по рекламации — приёмка по рекламации. */
   arrivalDate: number | null;
   /** Дата отправки заказчику: по рекламации — отправка с рекламации. */
   shippingDate: number | null;
 };
-
-function ms(value: number | null | undefined): number | null {
-  const n = Number(value ?? 0);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
 
 /**
  * Даты двигателя по источнику правды: рекламация выше основного цикла.
@@ -51,14 +48,14 @@ export function resolveEngineTruthDates(args: {
   // заезда ещё не было, движок в основном цикле, и правдой остаются даты основного
   // цикла — «пришёл/ушёл» по нему. Раньше случай «заявлено, но не принято» был
   // невозможен: флаг ставился только вместе с датой приёма.
-  if (args.isReclamation === true && ms(args.reclamationAcceptedDate) != null) {
+  if (args.isReclamation === true && timestampMsLoose(args.reclamationAcceptedDate) != null) {
     // Приёмка по рекламации — позже прихода по основному циклу. Если дату не завели,
     // лучше старый приход, чем пустота: карточка рекламации без даты приёмки — редкость.
-    const arrival = ms(args.reclamationAcceptedDate) ?? ms(args.mainArrivalDate);
+    const arrival = timestampMsLoose(args.reclamationAcceptedDate) ?? timestampMsLoose(args.mainArrivalDate);
     // Отправка с рекламации — своя. Старая отправка по основному циклу сюда НЕ
     // подставляется: двигатель сейчас на заводе по рекламации, «уехал» он будет
     // только после ремонта по рекламации.
-    return { arrivalDate: arrival, shippingDate: ms(args.reclamationShippedDate) };
+    return { arrivalDate: arrival, shippingDate: timestampMsLoose(args.reclamationShippedDate) };
   }
-  return { arrivalDate: ms(args.mainArrivalDate), shippingDate: ms(args.mainShippingDate) };
+  return { arrivalDate: timestampMsLoose(args.mainArrivalDate), shippingDate: timestampMsLoose(args.mainShippingDate) };
 }

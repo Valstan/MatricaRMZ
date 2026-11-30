@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  buildWorkSheetDuplicateMessage,
-  formatWorkSheetDuplicateRef,
-  isSameWorkSheetDay,
-  moscowDayKey,
-  nextWorkSheetPass,
-  repeatForPass,
-  type WorkSheetDuplicateRef,
-} from './workSheetDuplicates.js';
+import { buildWorkSheetDuplicateMessage, formatWorkSheetDuplicateRef, isSameWorkSheetDay, nextWorkSheetPass, repeatForPass, type WorkSheetDuplicateRef } from './workSheetDuplicates.js';
+import { moscowDayKey } from './dateTime.js';
 
 /** 15.09.2026, локальная полночь в MSK = 21:00 UTC 14-го. */
 const MSK_15_SEP = Date.UTC(2026, 8, 14, 21, 0, 0);

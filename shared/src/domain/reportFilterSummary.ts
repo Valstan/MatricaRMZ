@@ -1,3 +1,4 @@
+import { timestampMs } from './dateTime.js';
 import type { ReportFilterOption, ReportFilterSpec, ReportPresetDefinition, ReportPresetFilters } from './reports.js';
 
 /**
@@ -19,8 +20,8 @@ export type ReportFilterSummaryPart = { label: string; value: string };
 const MAX_LISTED_VALUES = 3;
 
 function formatDay(ms: unknown): string | null {
-  const n = typeof ms === 'number' && Number.isFinite(ms) ? ms : null;
-  if (n == null || n <= 0) return null;
+  const n = timestampMs(ms);
+  if (n == null) return null;
   const d = new Date(n);
   if (Number.isNaN(d.getTime())) return null;
   const dd = String(d.getDate()).padStart(2, '0');

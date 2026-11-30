@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { actDatesFromAnswers, actStageBest, actStageCodes, actStageEntries, mergeActStages } from './actStages.js';
-import { moscowDayKey } from './workSheetDuplicates.js';
+import { moscowDayKey } from './dateTime.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const T0 = Date.UTC(2026, 9, 10, 12, 0, 0);

@@ -1,3 +1,4 @@
+import { timestampMs } from './dateTime.js';
 import {
   activeFacetCount,
   applyFacets,
@@ -70,11 +71,6 @@ function text(value: unknown): string {
   return String(value ?? '').trim();
 }
 
-function dateMs(value: unknown): number | null {
-  const ms = typeof value === 'number' && Number.isFinite(value) ? value : null;
-  return ms != null && ms > 0 ? ms : null;
-}
-
 function yesNo(on: boolean, yes: string, no: string) {
   return { value: on ? 'yes' : 'no', label: on ? yes : no };
 }
@@ -145,7 +141,7 @@ export const COUNTERPARTY_FACETS: readonly CounterpartyFacetDescriptor[] = [
     label: 'Файлы',
     valueOf: (r) => yesNo(r.hasFiles === true, 'есть', 'нет'),
   },
-  { kind: 'dateRange', id: 'updatedAt', label: 'Дата изменения', dateOf: (r) => dateMs(r.updatedAt) },
+  { kind: 'dateRange', id: 'updatedAt', label: 'Дата изменения', dateOf: (r) => timestampMs(r.updatedAt) },
 ] as const;
 
 const SELECTION = (selection: CounterpartyFacetSelection): FacetSelection => selection as FacetSelection;

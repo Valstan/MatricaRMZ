@@ -1,4 +1,5 @@
 import type { RepairHistoryRepeat } from './engineRepairHistory.js';
+import { moscowDayKey } from './dateTime.js';
 
 /**
  * Гейт дублей строк этапов работ (просьба владельца 18.09.2026).
@@ -39,30 +40,13 @@ export type WorkSheetDuplicateRef = {
   performedBy: string | null;
 };
 
-const MOSCOW_DAY_FORMAT = new Intl.DateTimeFormat('ru-RU', {
-  timeZone: 'Europe/Moscow',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
 /**
- * Календарный день по московскому времени, в виде `ДД.ММ.ГГГГ`.
+ * Тот же календарный день по московскому времени.
  *
  * «Тот же день» нельзя сравнивать по `at === at`: дата этапа записывается как ЛОКАЛЬНАЯ полночь
  * машины оператора, а показывается в московской зоне. Две машины в разных часовых поясах,
  * введя одно и то же число, дадут разные `at` — сравнение по равенству такой дубль пропустит.
- *
- * ⚠️ В `shared` уже есть три приватные копии этого форматтера (`customReport.ts`, `workOrder.ts`,
- * `workOrdersReport.ts`). Эта — экспортируемая; сводить их в одну надо отдельной правкой,
- * четвёртую приватную копию заводить нельзя.
  */
-export function moscowDayKey(ts: number): string {
-  if (!Number.isFinite(ts)) return '';
-  return MOSCOW_DAY_FORMAT.format(new Date(ts));
-}
-
-/** Тот же календарный день по московскому времени. */
 export function isSameWorkSheetDay(a: number, b: number): boolean {
   const ka = moscowDayKey(a);
   return ka !== '' && ka === moscowDayKey(b);
