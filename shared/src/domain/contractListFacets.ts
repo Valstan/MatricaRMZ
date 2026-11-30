@@ -1,5 +1,6 @@
 import { DEFAULT_CONTRACT_KIND, parseContractKind } from './contract.js';
 import { engineKindFacetDescriptor } from './engineKindList.js';
+import { timestampMs } from './dateTime.js';
 import {
   activeFacetCount,
   applyFacets,
@@ -74,11 +75,6 @@ export type ContractFacetOption = FacetOption;
 
 function text(value: unknown): string {
   return String(value ?? '').trim();
-}
-
-function dateMs(value: unknown): number | null {
-  const ms = typeof value === 'number' && Number.isFinite(value) ? value : null;
-  return ms != null && ms > 0 ? ms : null;
 }
 
 function yesNo(on: boolean, yes: string, no: string) {
@@ -205,9 +201,9 @@ export const CONTRACT_FACETS: readonly ContractFacetDescriptor[] = [
       return { value: 'gte10m', label: 'от 10 млн' };
     },
   },
-  { kind: 'dateRange', id: 'signedAt', label: 'Дата заключения', dateOf: (r) => dateMs(r.dateMs) },
-  { kind: 'dateRange', id: 'dueAt', label: 'Дата исполнения', dateOf: (r) => dateMs(r.dueDateMs) },
-  { kind: 'dateRange', id: 'updatedAt', label: 'Дата изменения', dateOf: (r) => dateMs(r.updatedAt) },
+  { kind: 'dateRange', id: 'signedAt', label: 'Дата заключения', dateOf: (r) => timestampMs(r.dateMs) },
+  { kind: 'dateRange', id: 'dueAt', label: 'Дата исполнения', dateOf: (r) => timestampMs(r.dueDateMs) },
+  { kind: 'dateRange', id: 'updatedAt', label: 'Дата изменения', dateOf: (r) => timestampMs(r.updatedAt) },
 ] as const;
 
 const SELECTION = (selection: ContractFacetSelection): FacetSelection => selection as FacetSelection;

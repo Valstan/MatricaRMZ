@@ -1,5 +1,6 @@
 import type { EngineListItem } from '../ipc/types.js';
 import type { StatusCode } from './contract.js';
+import { timestampMs } from './dateTime.js';
 import { DEFAULT_REPAIR_STAGE_TEMPLATES, isServiceStageCode, repairStageRank, type RepairStageTemplate } from './repairStages.js';
 
 /**
@@ -59,17 +60,13 @@ export const ENGINE_FACTORY_STAGE_LABELS = {
   scrap: 'Утиль',
 } as const;
 
-function dateMs(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
-}
-
 function norm(value: unknown): string {
   return String(value ?? '').trim().toLowerCase();
 }
 
 /** Пришёл и ещё не отгружен: дата прихода есть, даты отгрузки нет. */
 export function isEngineAtPlant(e: Pick<EngineListItem, 'arrivalDate' | 'shippingDate'>): boolean {
-  return dateMs(e.arrivalDate) != null && dateMs(e.shippingDate) == null;
+  return timestampMs(e.arrivalDate) != null && timestampMs(e.shippingDate) == null;
 }
 
 /** Виды работ по порядку справочника — ранг этапа работ растёт с индексом. */
@@ -96,7 +93,7 @@ function stageRow(
   templates: readonly RepairStageTemplate[] | undefined,
 ): EngineFactoryStage | null {
   const code = String(e.lastStageCode ?? '').trim().toLowerCase();
-  const at = dateMs(e.lastStageAt);
+  const at = timestampMs(e.lastStageAt);
   if (!code || at == null) return null;
   // Служебный этап (заведение карточки) местом двигателя не является: он не этап
   // ремонта, и в отчётах ему не полагается своя группа (решение владельца 02.11.2026).
@@ -132,7 +129,7 @@ function sheetStage(
     key: `sheet:${type?.code || code || norm(node)}`,
     label: type?.name || node || code,
     rank: ENGINE_FACTORY_STAGE_RANK.sheetBase + Math.max(0, idx),
-    at: dateMs(e.lastSheetAt),
+    at: timestampMs(e.lastSheetAt),
     repeatPass: 1,
   };
 }
@@ -148,7 +145,7 @@ export function returnsPass(e: Pick<EngineListItem, 'lastStagePass'>): number {
 
 /** Дата стадии карточки из строки списка (`status_<code>_date`); нет — `null`. */
 export function engineStatusDate(e: Pick<EngineListItem, 'statusDates'>, code: StatusCode): number | null {
-  return dateMs(e.statusDates?.[code]);
+  return timestampMs(e.statusDates?.[code]);
 }
 
 /** Дата утиля — по той же паре меток, что и `isScrapEngine`; забракованный без них — дата брака. */
@@ -187,11 +184,11 @@ export function engineStateLabel(
   // «отправлен/принят» с его этапами больше не решают, что с двигателем. Состояние
   // определяет ветка рекламации: уехал с рекламации — «Отгружен», иначе он на заводе.
   if (e.isReclamation === true) {
-    if (dateMs(e.reclamationShippedDate) != null || dateMs(e.shippingDate) != null) return 'Отгружен';
-    return dateMs(e.arrivalDate) != null ? 'На заводе' : 'Заведён';
+    if (timestampMs(e.reclamationShippedDate) != null || timestampMs(e.shippingDate) != null) return 'Отгружен';
+    return timestampMs(e.arrivalDate) != null ? 'На заводе' : 'Заведён';
   }
   if (
-    dateMs(e.shippingDate) != null ||
+    timestampMs(e.shippingDate) != null ||
     flags.status_customer_sent ||
     flags.status_customer_accepted ||
     (stageAt !== null && (stageCode === 'shipped' || stageCode === 'accepted'))
@@ -201,14 +198,14 @@ export function engineStateLabel(
   if (flags.status_repaired || (stageAt !== null && stageRank >= repairStageRank('obkatka'))) return 'Готов, не отгружен';
   if (flags.status_repair_started || (stageAt !== null && stageRank > repairStageRank('arrival'))) return 'В ремонте';
   if (flags.status_storage_received || (stageAt !== null && stageCode === 'arrival')) return 'Принят';
-  return dateMs(e.arrivalDate) != null ? 'На заводе' : 'Заведён';
+  return timestampMs(e.arrivalDate) != null ? 'На заводе' : 'Заведён';
 }
 
 /** Дней на заводе: до отгрузки — по дате отгрузки, иначе по сегодняшнему дню; без даты прихода — `null`. */
 export function engineDaysOnSite(e: Pick<EngineListItem, 'arrivalDate' | 'shippingDate'>, now = Date.now()): number | null {
-  const arrival = dateMs(e.arrivalDate);
+  const arrival = timestampMs(e.arrivalDate);
   if (arrival == null) return null;
-  const end = dateMs(e.shippingDate) ?? now;
+  const end = timestampMs(e.shippingDate) ?? now;
   return Math.max(0, Math.round((end - arrival) / 86_400_000));
 }
 
@@ -239,7 +236,7 @@ export function engineFactoryStage(
   const sheet = sheetStage(e, types);
   if (sheet) return sheet;
   if (e.hasDefectAct === true) {
-    return { key: 'defect_act', label: ENGINE_FACTORY_STAGE_LABELS.defectAct, rank: ENGINE_FACTORY_STAGE_RANK.defectAct, at: dateMs(e.defectDate), repeatPass: 1 };
+    return { key: 'defect_act', label: ENGINE_FACTORY_STAGE_LABELS.defectAct, rank: ENGINE_FACTORY_STAGE_RANK.defectAct, at: timestampMs(e.defectDate), repeatPass: 1 };
   }
   // Дата берётся из акта («Провести комплектность» её и ставит): до этого группа была
   // единственной без «Даты этапа». Признак «акт начали заполнять» пока оставлен вторым
@@ -250,14 +247,14 @@ export function engineFactoryStage(
       key: 'completeness_act',
       label: ENGINE_FACTORY_STAGE_LABELS.completenessAct,
       rank: ENGINE_FACTORY_STAGE_RANK.completenessAct,
-      at: dateMs(e.completenessActDate),
+      at: timestampMs(e.completenessActDate),
       repeatPass: 1,
     };
   }
   if (flags.status_repair_started === true) {
     return { key: 'repair_started', label: ENGINE_FACTORY_STAGE_LABELS.repairStarted, rank: ENGINE_FACTORY_STAGE_RANK.repairStarted, at: engineStatusDate(e, 'status_repair_started'), repeatPass: 1 };
   }
-  return { key: 'arrived', label: ENGINE_FACTORY_STAGE_LABELS.arrived, rank: ENGINE_FACTORY_STAGE_RANK.arrived, at: dateMs(e.arrivalDate), repeatPass: 1 };
+  return { key: 'arrived', label: ENGINE_FACTORY_STAGE_LABELS.arrived, rank: ENGINE_FACTORY_STAGE_RANK.arrived, at: timestampMs(e.arrivalDate), repeatPass: 1 };
 }
 
 /**

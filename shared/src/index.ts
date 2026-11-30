@@ -5,6 +5,7 @@ export * from './sync/erpDto.js';
 export * from './domain/enums.js';
 export * from './domain/entityReference.js';
 export * from './domain/lookupNormalize.js';
+export * from './domain/dateTime.js';
 export * from './domain/tieredSearch.js';
 export * from './domain/partsDedup.js';
 export * from './domain/fileStorage.js';

@@ -24,7 +24,7 @@ import { parseContractKind, shortContractSuffix } from './contract.js';
 import { engineStateLabel } from './engineFactoryStage.js';
 import { resolveEngineTruthDates } from './engineReclamation.js';
 import { DEFAULT_REPAIR_STAGE_TEMPLATES, repairStageRank, type RepairStageTemplate } from './repairStages.js';
-import { moscowDayKey } from './workSheetDuplicates.js';
+import { moscowDayKey } from './dateTime.js';
 import { findEmployeeByPositionGroups, formatEmployeeSurnameInitials, type WorkOrderSignatureEmployee } from './workOrderSignatures.js';
 import {
   parsePrintSignatureSlots,

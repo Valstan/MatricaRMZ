@@ -17,6 +17,7 @@
 // местах, «движок сейчас на заводе» и «история по заездам» разъедутся.
 
 import type { EngineVisit } from './engineReclamations.js';
+import { timestampMsLoose } from './dateTime.js';
 
 /** Роль заезда: `current` — движок на нём сейчас; `past` — заезд уже закрыт. */
 export type EngineVisitRole = 'current' | 'past';
@@ -64,11 +65,6 @@ export function engineVisitToneBackground(tone: EngineVisitTone): string {
   return ENGINE_VISIT_TONE_BACKGROUNDS[tone] ?? ENGINE_VISIT_TONE_BACKGROUNDS.current;
 }
 
-function dateMs(value: number | null | undefined): number | null {
-  const n = Number(value ?? 0);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
-
 /**
  * Разделы заездов: свежие сверху, прошлые — ниже и темнее.
  *
@@ -81,8 +77,8 @@ export function buildEngineVisitViews(visits: readonly EngineVisit[]): EngineVis
   const ordered = [...(visits ?? [])]
     .map((v, i) => ({ v, i }))
     .sort((a, b) => {
-      const da = dateMs(a.v.arrivalDate);
-      const db = dateMs(b.v.arrivalDate);
+      const da = timestampMsLoose(a.v.arrivalDate);
+      const db = timestampMsLoose(b.v.arrivalDate);
       if (da == null && db == null) return a.i - b.i;
       if (da == null) return 1;
       if (db == null) return -1;
@@ -141,8 +137,8 @@ export function splitEngineHistoryByVisits<T extends { at: number }>(
   views: readonly EngineVisitView[],
 ): Map<number, T[]> {
   const ordered = [...(views ?? [])].sort((a, b) => {
-    const da = dateMs(a.arrivalDate);
-    const db = dateMs(b.arrivalDate);
+    const da = timestampMsLoose(a.arrivalDate);
+    const db = timestampMsLoose(b.arrivalDate);
     if (da == null && db == null) return a.visitNo - b.visitNo;
     if (da == null) return 1;
     if (db == null) return -1;
@@ -156,7 +152,7 @@ export function splitEngineHistoryByVisits<T extends { at: number }>(
     const at = Number(item?.at ?? 0);
     let target: EngineVisitView | null = null;
     for (const v of ordered) {
-      const from = dateMs(v.arrivalDate);
+      const from = timestampMsLoose(v.arrivalDate);
       if (from == null) continue;
       if (at < from) continue;
       target = v;

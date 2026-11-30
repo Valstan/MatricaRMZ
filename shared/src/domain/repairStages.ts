@@ -20,7 +20,7 @@
 // с датой выполнения и цехом, произведёвшим фазу.
 
 import type { WorkSheetDuplicateRef } from './workSheetDuplicates.js';
-import { moscowDayKey } from './workSheetDuplicates.js';
+import { moscowDayKey } from './dateTime.js';
 import type { RepairHistoryExtinguishedMark, RepairHistorySourceMark } from './repairStageCardSource.js';
 
 export const REPAIR_STAGE_CODES = [

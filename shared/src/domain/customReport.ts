@@ -12,6 +12,7 @@
  */
 
 import type { ReportCellValue, ReportColumn, ReportRow, ReportTotals } from './reports.js';
+import { formatMoscowDay } from './dateTime.js';
 
 /** Presets usable as a data source: catalog/list-shaped, valid with empty filters. */
 export const CUSTOM_REPORT_SOURCE_PRESET_IDS = [
@@ -212,22 +213,6 @@ function parseCellDate(value: ReportCellValue): number | null {
   return null;
 }
 
-const MOSCOW_DAY_FORMAT = new Intl.DateTimeFormat('ru-RU', {
-  timeZone: 'Europe/Moscow',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
-/**
- * Календарный день по московскому времени. Нужен для «равно» по дате: ячейка показывает
- * оператору московскую дату, а сравнивать epoch-в-epoch бессмысленно — у значения есть
- * время, у введённой даты нет, и совпадения не будет никогда.
- */
-function moscowDayKey(ts: number): string {
-  return MOSCOW_DAY_FORMAT.format(new Date(ts));
-}
-
 function cellText(value: ReportCellValue): string {
   if (value == null) return '';
   if (typeof value === 'boolean') return value ? 'да' : 'нет';
@@ -276,7 +261,7 @@ function matchesFilter(value: ReportCellValue, filter: CustomReportFilter, kind:
         // никогда. Сравниваем день в день по московскому времени — так же, как ячейка
         // показывает дату оператору; при введённом времени сравниваем точно.
         const needleHasTime = /\d{2}[ T]\d{2}:\d{2}/.test(needle);
-        equal = needleHasTime ? dv === dn : moscowDayKey(dv) === moscowDayKey(dn);
+        equal = needleHasTime ? dv === dn : formatMoscowDay(dv) === formatMoscowDay(dn);
         return filter.op === 'eq' ? equal : !equal;
       }
       const nv = parseCellNumber(value);

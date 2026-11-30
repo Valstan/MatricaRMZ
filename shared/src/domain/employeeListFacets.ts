@@ -1,5 +1,6 @@
 import { employmentStatusLabelRu, resolveEmploymentStatusCode } from './employees.js';
 import { systemRoleTitleRu } from './permissions.js';
+import { timestampMs } from './dateTime.js';
 import {
   activeFacetCount,
   applyFacets,
@@ -59,11 +60,6 @@ export type EmployeeFacetOption = FacetOption;
 
 function text(value: unknown): string {
   return String(value ?? '').trim();
-}
-
-function dateMs(value: unknown): number | null {
-  const ms = typeof value === 'number' && Number.isFinite(value) ? value : null;
-  return ms != null && ms > 0 ? ms : null;
 }
 
 function yesNo(on: boolean, yes: string, no: string) {
@@ -156,9 +152,9 @@ export const EMPLOYEE_FACETS: readonly EmployeeFacetDescriptor[] = [
     id: 'deleteRequested',
     label: 'Заявка на удаление',
     // Вариант «нет» тут не нужен: ступень отвечает на вопрос «покажи, что ждёт решения».
-    valueOf: (r) => (dateMs(r.deleteRequestedAt) ? { value: 'yes', label: 'подана' } : null),
+    valueOf: (r) => (timestampMs(r.deleteRequestedAt) ? { value: 'yes', label: 'подана' } : null),
   },
-  { kind: 'dateRange', id: 'updatedAt', label: 'Дата изменения', dateOf: (r) => dateMs(r.updatedAt) },
+  { kind: 'dateRange', id: 'updatedAt', label: 'Дата изменения', dateOf: (r) => timestampMs(r.updatedAt) },
 ] as const;
 
 const SELECTION = (selection: EmployeeFacetSelection): FacetSelection => selection as FacetSelection;

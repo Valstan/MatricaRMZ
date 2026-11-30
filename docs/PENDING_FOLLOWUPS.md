@@ -20,7 +20,7 @@
 - **При закрытии — НЕ оставлять ✅-запись здесь:** удалить пункт и перенести 1 строкой в [`COMPLETED.md`](COMPLETED.md) (делает `/close_session` §7).
 - **Метки старения** ([ADR-0004](../mailbox/to-brain/2026-06-09-deferred-backlog-aging-applied.md)): к открытому пункту — `🗓 since:YYYY-MM-DD`. `/start` всплывает пункты старше ~30 дней. Externally-blocked метку не несут (ждут события, не «забыты»).
 
-> _Сверено и вычищено 2026-07-12 (сессия backlog-reconciliation): удалены ✅-стены уже отгруженного (owner-batch 2026-07-10 A→H, черновики 3d, товары/услуги deferred-create, прогноз Фаза 3b, security H1/H8/ротация ключей и пр.) — они в COMPLETED/git. Оставлено только реально открытое._
+> _Сверено и вычищено 2026-07-12 (backlog-reconciliation): удалены ✅-стены уже отгруженного — они в COMPLETED/git; осталось только реально открытое._
 
 ---
 
@@ -37,13 +37,13 @@
 | **✅ 2026-11-27** | **Ротация ключа PC79 сделана**: новый положен на прод рядом со старым, старый снят по телу ключа, бэкап рядом, вход проверен. Ключ `RMZ4VAL` от 2026-06-02 просрочен — за своей машиной. Остался вопрос: третий ключ (с бокса es-vps) | [третий ключ](pending/tretiy-klyuch-na-prode-es-vps.md) |
 | **2026-11-23, 03:00 МСК** | **Приёмка MiniMax-воркера** — первый живой ответ от MiniMax: пул пуст (`no_free_accounts` в 03:00 и 06:00 МСК) — аккаунтов в комнате нет, это сторона Кармана (письмо Мозгу 23.11). До наполнения пула нечем мерить пик RAM `mcode exec` | [нитка воркера](pending/minimax-worker-ekspluataciya-na-prode.md) |
 | **Q3 2026 (авг–сен)** | Квартальный стратегический self-review → письмо в `to-brain` | [deadcode-сканер](pending/deadcode-skaner-mesyachnaya-delta-standing.md) |
-| **2026-10-01** | Мозгу строкой: три места `grep -q` под `pipefail` переписаны? (G355/G322). **Ответ готов заранее:** три в `scripts/prod-ops/` переписаны 16.09 (PR #942, v3.36.0), 4-е найдено 18.09 в `deploy/systemd/install.sh:60` и закрыто тем же PR, что и это письмо | закрыт 18.09 — [COMPLETED.md](COMPLETED.md) §Инфра |
+| **2026-10-01** | Мозгу строкой: три места `grep -q` под `pipefail` переписаны? (G355/G322). **Ответ готов заранее:** три в `scripts/prod-ops/` переписаны 16.09 (PR #942, v3.36.0), 4-е найдено 18.09 в `deploy/systemd/install.sh:60` — закрыто тем же PR | закрыт 18.09 — [COMPLETED.md](COMPLETED.md) §Инфра |
 | **2026-10-02** | Мандат brain **D-096**, пять строк по дешёвому: где собирается прод-бэкенд (#324) · `default_server` + чужой Host (#251) · заголовки трёх ассетов прода (#250) · чисто ли в логах CI (#223) · три правила в каноне (#166/#125/#152). **Отправлено досрочно 18.09** письмом в `mailbox/to-brain/` | письмо-мандат `2026-09-18-d096-ten-pool-ideas-go-to-work-your-slice-and-three-dates` |
 | **2026-10-02** | Мандат brain **D-097** (ADR-0013, одна память на экосистему), ack `report` тремя строками; отправлен досрочно 21.09 письмом `2026-09-21-d097-three-lines-early-three-registries-over-the-cap-and-a-layout-plan`; первая раскладка — `docs/GOTCHAS.md` → индекс + `docs/gotchas/M<N>.md` | план [`plans/_archive/memory-index-plus-chunks-2026-09.md`](plans/_archive/memory-index-plus-chunks-2026-09.md) |
 | **≤2026-11-08** | **Раскладка реестров > 50 КБ** по плану D-097 — ✅ сделано: `GOTCHAS.md` и `PENDING_FOLLOWUPS.md` разложены «индекс + файл записи», `COMPLETED.md` переработан; потолок и ссылки «индекс ↔ файл» держит сторож `docsMemoryLayout.guard.test.ts` | план [`plans/_archive/memory-index-plus-chunks-2026-09.md`](plans/_archive/memory-index-plus-chunks-2026-09.md) |
 | **2026-10-16** | ✅ Ack `line` отдан досрочно 21.09 письмом `2026-09-21-three-lines-early-open-redirect-closed-rollback-rehearsed-failed-ci-log-read`; остаток строки — сделанное по D-096 (`tsc` с бокса, `immutable` с хэшем, пути записи, `web-admin/dist` в артефакт). Open redirect в nginx закрыт (G371), откат выката отрепетирован, лог упавшего CI просмотрен | [долги D-096](pending/dolgi-vskrytye-razborom-mandata-d-096-18-09.md) |
 | **2026-10-16** | ✅ Строка «комната КАРМАНа `matricarmz`» в канон закрыта 30.09 (мандат D-102, `ack: line`); строка в `AGENTS.md` §Prod server, ключи — в `docs/OPERATIONS.md` §8а; факты перепроверены вживую с бокса перед написанием | §«Комната КАРМАНа» в `OPERATIONS.md` §8а, `AGENTS.md` §Prod server |
-| **2026-10-03** | Перемер роста диска прод-бокса. **Точка отсчёта обновлена 30.09** после уборок: база **1532 МБ**, диск 64%, свободно 3.4 ГБ (после чистки `operations.meta_json` (−119 МБ) и сноса 271 дубля объём всё равно вырос: журнал выкатов, бэкапы, откатные копии `dist`) | §Техдолг, `SESSION_HANDOFF` §Не забыть |
+| **2026-10-03** | Перемер роста диска прод-бокса. **Точка отсчёта обновлена 30.09** после уборок: база **1532 МБ**, диск 64%, свободно 3.4 ГБ (после чистки `operations.meta_json` (−119 МБ) и сноса 271 дубля объём вырос: выкаты, бэкапы, откатные копии `dist`) | §Техдолг, `SESSION_HANDOFF` §Не забыть |
 | **✅ 2026-11-29** | Мандат **D-096**, security-аудит (#057): долг по **покрытию** закрыт — второй аудит 29.11 с отчётом о покрытии; первый (июнь) — 51 → 46, план [`security-hardening-2026-06`](plans/security-hardening-2026-06.md) | [прогон](audits/2026-11-29-security-audit-2/00-brief.md) |
 | **после релиза с #1454** | Пересчёт ложных «Возвратов» в этапах на проде: `stages:recount-passes` (сначала dry-run, `--apply` — только после ОК владельца на список) | [ложные «Возвраты»](pending/lozhnye-vozvraty-v-etapakh-remonta-na-prode-pereschet.md) |
 | **✅ 2026-11-27** | **Релиз v3.149.0 выкачен**: бэкенд 3.149.0 на обоих инстансах, инсталлятор и APK на проде, манифест сошёлся с файлом. **Ждёт полевой приёмки** (4 пункта) | [план](plans/v3-149-0-release-and-field-acceptance-2026-11.md) |
@@ -77,6 +77,7 @@
 - [🟡 Списки вне кита: 40 таблиц-страниц ещё не переведены 🗓 since:2026-11-25](pending/list-kit-remaining-pages.md)
 
 - [🟡 Дубли общих модулей: объединить лестницы «где двигатель сейчас» и общий escapeHtml — решения владельца 🗓 since:2026-11-25](pending/dubl-obshchih-modulev-lestnicy-i-escapehtml.md)
+- [Дубли доменного слоя `shared/src/domain/` — реестр находок промта КАРМАНА #264 🗓 since:2026-11-30](pending/dubli-obshchego-doma-shared-pravila-dat.md)
 
 - [🟡 Отчётные таблицы вне кита: пресеты и конструктор отчётов — нужен устойчивый ключ строки 🗓 since:2026-11-23](pending/otchetnye-tablitsy-presetov-i-konstruktor-otchetov-vne-kita.md)
 
