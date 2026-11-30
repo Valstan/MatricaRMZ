@@ -49,6 +49,8 @@ export function ClientAdminPage() {
   const [reinstallStatus, setReinstallStatus] = useState<Record<string, string>>({});
   const [cleanupStatus, setCleanupStatus] = useState<Record<string, string>>({});
   const [removalStatus, setRemovalStatus] = useState<Record<string, string>>({});
+  /** Отчёт о снятии — на уровне страницы: снятый клиент уходит из списка, а отчёт должен остаться виден. */
+  const [removalReport, setRemovalReport] = useState<string>('');
 
   function isOnline(lastSeenAt: number | null) {
     if (!lastSeenAt) return false;
@@ -181,6 +183,12 @@ export function ClientAdminPage() {
           `Клиент снят. Следов по нему осталось: ${leftoverTotal}. ` +
           (warnings.length ? warnings.join(' ') : ''),
       }));
+      // Отчёт — на уровне страницы: снятый клиент уходит из списка, и в его карточке
+      // сообщение уже не прочитать.
+      setRemovalReport(
+        `Клиент ${clientId} снят. Следов по нему осталось: ${leftoverTotal}. ` +
+          (warnings.length ? warnings.join(' ') : 'Предупреждений нет.'),
+      );
       await refresh();
     } else {
       setRemovalStatus((prev) => ({ ...prev, [clientId]: `Ошибка: ${(r as any)?.error ?? 'unknown'}` }));
@@ -408,6 +416,11 @@ export function ClientAdminPage() {
         </div>
       )}
 
+      {removalReport && (
+        <div className="card" style={{ marginTop: 12, borderLeft: '3px solid #16a34a' }}>
+          {removalReport}
+        </div>
+      )}
       {status && <div style={{ marginTop: 10, color: MUTED }}>{status}</div>}
     </div>
   );
