@@ -59,6 +59,7 @@
 - [🟡 Security-аудит 29.11: 10 high-находок — решения владельцем 🗓 since:2026-11-29](pending/naidki-security-audita-2026-11-29.md)
 - [🟡 Корзина промтов: развилки (промт #183) 🗓 since:2026-11-28](pending/korzina-promtov.md)
 - [🟡 Корзина промтов: дыры пути события и готовность выкатки (промт #267) 🗓 since:2026-11-30](pending/korzina-promtov-dyry-i-gotovnost-267.md)
+- [🟡 Корзина промтов: канал не настроен на проде и «PC76 молчит с января» — отчёт по живым данным (промт #306) 🗓 since:2026-11-30](pending/korzina-promtov-kanal-i-pc76-otchet-306.md)
 - [🟡 Список двигателей: этап и шаблоны фильтров — развилки владельца (промт #181) 🗓 since:2026-11-27](pending/spisok-dvigatelej-etap-remonta-i-shablony-filtrov.md)
 - [🟡 ПП: плашки и полный экран — полевая приёмка глазами оператора (промт #179) 🗓 since:2026-11-28](pending/proizvodstvennye-programmy-plashki.md)
 - [🟡 Сторож моста preload сверяет разделы, но не аргументы — поле теряется молча 🗓 since:2026-11-27](pending/storozh-mosta-preload-sveryaet-tolko-razdely.md)
