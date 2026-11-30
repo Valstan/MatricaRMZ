@@ -65,6 +65,7 @@
 - [🟡 Утиль и этапы ремонта: деталь ушла в утиль, учёт говорит «в ремонтном фонде» — обратное движение заводим 🗓 since:2026-11-27](pending/vozvrat-detali-iz-util-raskhozhdenie.md)
 - [🟡 Вид «ГОЗ / гражданка»: проставить пачкой — действие сделано, наполнить парк — за оператором 🗓 since:2026-11-26](pending/prostat-vid-pachkoy-zakazchikam-i-dogovoram.md)
 - [🟡 Печать картинок: проверить диалог печати Chromium на живой машине парка 🗓 since:2026-11-26](pending/pechat-kartinok-dialog-pechati-na-parke.md)
+- [🟡 «Валентинки»: полевая приёмка кнопки на машине парка (промт #268) 🗓 since:2026-11-30](pending/valentinki-polevaya-priemka.md)
 
 - [🟡 Класс «застрявшая очередь»: правки выходят в 3.149.0, ждём полевой приёмки 🗓 since:2026-11-26](pending/trevoga-ochered-zastryla-otchet-po-ustarevshey-probe.md)
 - [🟡 Шум журнала: телеметрия интерфейса и повторные пуши — решения владельца 🗓 since:2026-11-26](pending/shum-zhurnala-telemetriya-i-povtory.md)

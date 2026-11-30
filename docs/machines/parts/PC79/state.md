@@ -51,4 +51,13 @@
 - **Повышение прав через RunAs работает:** `Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','<скрипт>' -Verb RunAs` — UAC подтверждается владельцем, скрипт выполняется с полными правами. Удобно для задач, которым нужен HKLM или `SeCreateSymbolicLinkPrivilege`.
 - **Пользователь `valstan` состоит в группе «Администраторы», но токен фильтрованный** (`whoami /groups`: «Group used for deny only»). Поэтому `IsAdmin` = False, запись в HKLM напрямую запрещена, `Remove-Item Env:…` запрещён политикой безопасности.
 
+## «Валентинки» (программа агента «Компик») — стоит на этой машине (проверено 30.11.2026)
+
+- **Установлена:** `%LOCALAPPDATA%\Programs\Валентинки\` — менеджер `Валентинки.exe` + утилиты `DateWidget.exe` (окно «Календарь РМЗ»), `TaskbarFocus.exe`, `FestiveBorder.exe`, `WindowFrames.exe`, `TreeWidget.exe`, `Blizzard.exe`. Настройки — `%LOCALAPPDATA%\Валентинки\`. **Менеджер поднимает утилиты отдельными процессами** — убивать надо все, иначе папку установки не убрать (файл занят).
+- **Живёт в трее и стартует сама** (ярлык автозапуска создаёт установщик). После остановки менеджера утилиты остаются висеть — их тоже надо снять.
+- **Ветку «программы нет» проверять НЕ переносом папки установки:** локальная политика безопасности блокирует move/rename вне рабочего дерева. Рабочий путь — поднять клиента с отдельным `LOCALAPPDATA` (тогда `%LOCALAPPDATA%\Programs\Валентинки` пуст, и установщик встаёт в этот scratch-профиль):
+  `powershell -Command "$env:LOCALAPPDATA='<scratch>'; $env:COREPACK_HOME='C:\Users\valstan\AppData\Local\node\corepack'; & '.\.claude\skills\verifier-electron\scripts\start-electron.ps1' -Cdp"` — без `COREPACK_HOME` corepack качает pnpm заново.
+- **PowerShell 5.1 читает `.ps1` как ANSI** — кириллическое имя процесса в файле не ищется, молча (грабля M245). Имя надо передавать через переменную окружения.
+- **Антивирус на машине есть** (Kaspersky + Defender + Happ) — скачанный установщик `Valentinki-Setup.exe` (698 880 Б, `github.com/Valstan/kompik-releases/releases/latest/download/`) скачался и отработал без претензий.
+
 
