@@ -21,9 +21,9 @@ import { DocumentHistoryPanel } from '../components/DocumentHistoryPanel.js';
 import { EntityReferenceField } from '../components/EntityReferenceField.js';
 import { SearchSelect, type SearchSelectOption } from '../components/SearchSelect.js';
 import { DraggableFieldList } from '../components/DraggableFieldList.js';
-import { escapeHtml, openPrintPreview } from '../utils/printPreview.js';
+import { escapeHtml, fileListHtml, keyValueTable, openPrintPreview } from '../utils/printPreview.js';
 import { buildEngineReclamationPrintModel } from '../utils/enginePrintModel.js';
-import { formatMoscowDate, formatMoscowDateTime } from '../utils/dateUtils.js';
+import { formatMoscowDate, formatMoscowDateTime, fromInputDateValue, toInputDateValue } from '../utils/dateUtils.js';
 import { ensureAttributeDefs, orderFieldsByDefs, persistFieldOrder, type AttributeDefRow } from '../utils/fieldOrder.js';
 import { CardActionBar } from '../components/CardActionBar.js';
 import { buildCardActions } from '../utils/objectActions.js';
@@ -317,24 +317,6 @@ const STATUS_DISPLAY_ORDER: StatusCode[] = [
   'status_rework_sent',
 ];
 
-function toInputDate(ms: number | null | undefined): string {
-  if (!ms || !Number.isFinite(ms)) return '';
-  const d = new Date(ms);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function fromInputDate(v: string): number | null {
-  if (!v) return null;
-  const [y, m, d] = v.split('-').map((x) => Number(x));
-  if (!y || !m || !d) return null;
-  const dt = new Date(y, m - 1, d, 0, 0, 0, 0);
-  const ms = dt.getTime();
-  return Number.isFinite(ms) ? ms : null;
-}
-
 function normalizeDateInput(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (value == null) return null;
@@ -343,40 +325,16 @@ function normalizeDateInput(value: unknown): number | null {
 }
 
 function formatDateLabel(v: string): string {
-  const ms = fromInputDate(v);
+  const ms = fromInputDateValue(v);
   if (!ms) return '';
   return formatMoscowDate(ms);
 }
 
-function keyValueTable(rows: Array<[string, string]>) {
-  const body = rows
-    .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value || '—')}</td></tr>`)
-    .join('\n');
-  return `<table><tbody>${body}</tbody></table>`;
-}
-
 function statusPrintValue(flag: boolean, dateMs: number | null | undefined): string {
   const yn = flag ? 'Да' : 'Нет';
-  const dateLabel = toInputDate(dateMs);
+  const dateLabel = toInputDateValue(dateMs);
   if (!flag || !dateLabel) return yn;
   return `${yn} ${formatDateLabel(dateLabel)}`;
-}
-
-function fileListHtml(list: unknown) {
-  const items = Array.isArray(list)
-    ? list.filter((x) => x && typeof x === 'object' && typeof (x as any).name === 'string')
-    : [];
-  if (items.length === 0) return '<div class="muted">Нет файлов</div>';
-  return `<ul>${items
-    .map((f) => {
-      const entry = f as { name: string; isObsolete?: boolean };
-      const obsoleteBadge =
-        entry.isObsolete === true
-          ? ' <span style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;color:#991b1b;background:#fee2e2;border:1px solid #fecaca;">Устаревшая версия</span>'
-          : '';
-      return `<li>${escapeHtml(String(entry.name))}${obsoleteBadge}</li>`;
-    })
-    .join('')}</ul>`;
 }
 
 function printEngineReport(
@@ -405,7 +363,7 @@ function printEngineReport(
             ),
           ],
           ['Марка двигателя', String(context?.engineBrand ?? attrs.engine_brand ?? '')],
-          ['Дата прихода', String(context?.arrivalDate ?? formatDateLabel(toInputDate(attrs.arrival_date as number | null | undefined)) ?? '')],
+          ['Дата прихода', String(context?.arrivalDate ?? formatDateLabel(toInputDateValue(attrs.arrival_date as number | null | undefined)) ?? '')],
           ['Контрагент', String(context?.customer ?? attrs.customer_id ?? '')],
           ['Контракт', String(context?.contract ?? attrs.contract_id ?? '')],
         ];
@@ -556,7 +514,7 @@ export function EngineDetailsPage(props: {
   );
   const [internalDup, setInternalDup] = useState<EngineInternalNumberDuplicate | null>(null);
   const [arrivalDate, setArrivalDate] = useState(
-    toInputDate(props.engine.attributes?.arrival_date as number | null | undefined),
+    toInputDateValue(props.engine.attributes?.arrival_date as number | null | undefined),
   );
 
   const [customerId, setCustomerId] = useState(String(props.engine.attributes?.customer_id ?? ''));
@@ -677,7 +635,7 @@ export function EngineDetailsPage(props: {
   // «Рекламация», сохраняется тем же батчем saveAllAndClose.
   const [reclFlag, setReclFlag] = useState(Boolean(props.engine.attributes?.reclamation_flag));
   const [reclAcceptedDate, setReclAcceptedDate] = useState(
-    toInputDate(props.engine.attributes?.reclamation_accepted_date as number | null | undefined),
+    toInputDateValue(props.engine.attributes?.reclamation_accepted_date as number | null | undefined),
   );
   const [reclCustomerReason, setReclCustomerReason] = useState(String(props.engine.attributes?.reclamation_customer_reason ?? ''));
   // Переделка 2026-08: «Вердикт после разбора» и «Статус ремонта» выведены из обращения,
@@ -686,11 +644,11 @@ export function EngineDetailsPage(props: {
   const [reclDefectNature, setReclDefectNature] = useState(String(props.engine.attributes?.reclamation_defect_nature ?? ''));
   const [reclActNumber, setReclActNumber] = useState(String(props.engine.attributes?.reclamation_act_number ?? ''));
   const [reclVerdictDate, setReclVerdictDate] = useState(
-    toInputDate(props.engine.attributes?.reclamation_verdict_date as number | null | undefined),
+    toInputDateValue(props.engine.attributes?.reclamation_verdict_date as number | null | undefined),
   );
   const [reclNatureOptions, setReclNatureOptions] = useState<string[]>([...DEFECT_NATURE_SEED_LABELS]);
   const [reclShippedDate, setReclShippedDate] = useState(
-    toInputDate(props.engine.attributes?.reclamation_shipped_date as number | null | undefined),
+    toInputDateValue(props.engine.attributes?.reclamation_shipped_date as number | null | undefined),
   );
   const [reclComment, setReclComment] = useState(String(props.engine.attributes?.reclamation_comment ?? ''));
   // Причина утиля двигателя (scrap-transparency 2026-07): показывается при утильных статусах.
@@ -700,7 +658,7 @@ export function EngineDetailsPage(props: {
   // выходит из утиля во всех списках, но след утиля остаётся в акте и в истории.
   const [scrapResolveOpen, setScrapResolveOpen] = useState(false);
   const [scrapResolveOutcome, setScrapResolveOutcome] = useState<'repaired' | 'replaced'>('repaired');
-  const [scrapResolveDate, setScrapResolveDate] = useState(toInputDate(Date.now()));
+  const [scrapResolveDate, setScrapResolveDate] = useState(toInputDateValue(Date.now()));
   const [scrapResolveNote, setScrapResolveNote] = useState('');
   /**
    * Причина снятия утиля (промт КАРМАНА #170, пункт 10): без неё след снятия неполон —
@@ -742,7 +700,7 @@ export function EngineDetailsPage(props: {
     for (const f of ENGINE_FLAT_FIELDS) {
       // булевы держим здесь же строкой '1'/'' — карта одна на все плоские поля
       init[f.code] =
-        f.kind === 'date' ? toInputDate(a[f.code] as number | null | undefined)
+        f.kind === 'date' ? toInputDateValue(a[f.code] as number | null | undefined)
         : f.kind === 'bool' ? (a[f.code] ? '1' : '')
         : String(a[f.code] ?? '');
     }
@@ -1110,7 +1068,7 @@ export function EngineDetailsPage(props: {
     setEngineNumber(String(committed.engine_number ?? ''));
     setEngineBrand(String(committed.engine_brand ?? ''));
     setEngineBrandId(String(committed.engine_brand_id ?? ''));
-    setArrivalDate(toInputDate(committed.arrival_date as number | null | undefined));
+    setArrivalDate(toInputDateValue(committed.arrival_date as number | null | undefined));
     setCustomerId(String(committed.customer_id ?? ''));
     setContractId(String(committed.contract_id ?? ''));
     setEngineKind(String(committed.engine_kind ?? ''));
@@ -1123,13 +1081,13 @@ export function EngineDetailsPage(props: {
     for (const c of STATUS_CODES) dates[c] = normalizeDateInput(attrs[statusDateCode(c)]);
     setStatusDates(dates);
     setReclFlag(isEavFlagSet(attrs.reclamation_flag));
-    setReclAcceptedDate(toInputDate(attrs.reclamation_accepted_date as number | null | undefined));
+    setReclAcceptedDate(toInputDateValue(attrs.reclamation_accepted_date as number | null | undefined));
     setReclCustomerReason(String(attrs.reclamation_customer_reason ?? ''));
     setReclActualDefect(String(attrs.reclamation_actual_defect ?? ''));
     setReclDefectNature(String(attrs.reclamation_defect_nature ?? ''));
     setReclActNumber(String(attrs.reclamation_act_number ?? ''));
-    setReclVerdictDate(toInputDate(attrs.reclamation_verdict_date as number | null | undefined));
-    setReclShippedDate(toInputDate(attrs.reclamation_shipped_date as number | null | undefined));
+    setReclVerdictDate(toInputDateValue(attrs.reclamation_verdict_date as number | null | undefined));
+    setReclShippedDate(toInputDateValue(attrs.reclamation_shipped_date as number | null | undefined));
     setReclComment(String(attrs.reclamation_comment ?? ''));
     setScrapReason(String(attrs.scrap_reason ?? ''));
     setRepeatArrivalFlag(isEavFlagSet(attrs.repeat_arrival_flag));
@@ -1279,7 +1237,7 @@ export function EngineDetailsPage(props: {
         props.engine.attributes?.[ENGINE_INTERNAL_NUMBER_YEAR_CODE],
       ),
       engineBrand: String(props.engine.attributes?.engine_brand ?? ''),
-      arrivalDate: toInputDate(props.engine.attributes?.arrival_date as number | null | undefined),
+      arrivalDate: toInputDateValue(props.engine.attributes?.arrival_date as number | null | undefined),
     };
     setSessionChanged(false);
     setActiveTab(props.initialTab ?? 'main');
@@ -1299,7 +1257,7 @@ export function EngineDetailsPage(props: {
    */
   async function applyScrapResolve() {
     if (!canEditEnginesEff) return;
-    const atMs = fromInputDate(scrapResolveDate);
+    const atMs = fromInputDateValue(scrapResolveDate);
     if (atMs === null) {
       setScrapResolveStatus('Укажите дату');
       return;
@@ -1454,7 +1412,7 @@ export function EngineDetailsPage(props: {
         engine_number: engineNumber,
         engine_brand_id: asNullableText(engineBrandId),
         engine_brand: asNullableText(brandLabel),
-        arrival_date: fromInputDate(arrivalDate),
+        arrival_date: fromInputDateValue(arrivalDate),
         [statusDateCode('status_customer_sent')]: statusDates.status_customer_sent,
         [statusDateCode('status_customer_accepted')]: statusDates.status_customer_accepted,
         // Заказчик вычисляется из договора — тогда карточку не переписываем: отдаём то же
@@ -1475,7 +1433,7 @@ export function EngineDetailsPage(props: {
       nextValues.scrap_reason = asNullableText(scrapReason);
       for (const f of ENGINE_FLAT_FIELDS) {
         nextValues[f.code] =
-          f.kind === 'date' ? fromInputDate(flatValues[f.code] ?? '')
+          f.kind === 'date' ? fromInputDateValue(flatValues[f.code] ?? '')
           : f.kind === 'bool' ? Boolean(flatValues[f.code])
           : asNullableText(flatValues[f.code]);
       }
@@ -2302,16 +2260,16 @@ export function EngineDetailsPage(props: {
       defaultOrder: 55,
       // Накладная отгрузки имеет defaultOrder 56 — между датой отгрузки и приёмкой.
       label: 'Дата отгрузки',
-      value: toInputDate(statusDates.status_customer_sent),
+      value: toInputDateValue(statusDates.status_customer_sent),
       render: (
         <Input
           type="date"
-          value={toInputDate(statusDates.status_customer_sent)}
+          value={toInputDateValue(statusDates.status_customer_sent)}
           disabled={!canEditEnginesEff}
           style={elasticFieldStyle}
           onChange={(e) => {
             setSessionChanged(true);
-            setStatusDates((prev) => ({ ...prev, status_customer_sent: fromInputDate(e.target.value) }));
+            setStatusDates((prev) => ({ ...prev, status_customer_sent: fromInputDateValue(e.target.value) }));
           }}
         />
       ),
@@ -2320,16 +2278,16 @@ export function EngineDetailsPage(props: {
       code: 'status_customer_accepted',
       defaultOrder: 57,
       label: 'Дата приёмки заказчиком',
-      value: toInputDate(statusDates.status_customer_accepted),
+      value: toInputDateValue(statusDates.status_customer_accepted),
       render: (
         <Input
           type="date"
-          value={toInputDate(statusDates.status_customer_accepted)}
+          value={toInputDateValue(statusDates.status_customer_accepted)}
           disabled={!canEditEnginesEff}
           style={elasticFieldStyle}
           onChange={(e) => {
             setSessionChanged(true);
-            setStatusDates((prev) => ({ ...prev, status_customer_accepted: fromInputDate(e.target.value) }));
+            setStatusDates((prev) => ({ ...prev, status_customer_accepted: fromInputDateValue(e.target.value) }));
           }}
         />
       ),
@@ -2652,7 +2610,7 @@ export function EngineDetailsPage(props: {
   // для карточки, акта и этапа «Приемка», и незаписанный черновик в акт не должен
   // попадать (иначе акт печатает дату, которой в базе нет).
   const arrivalDateMsForChecklist =
-    fromInputDate(toInputDate(normalizeDateInput(props.engine.attributes?.arrival_date))) ?? fromInputDate(arrivalDate);
+    fromInputDateValue(toInputDateValue(normalizeDateInput(props.engine.attributes?.arrival_date))) ?? fromInputDateValue(arrivalDate);
   // Номер накладной прихода — в акт комплектности (решение владельца 07.10.2026):
   // накладная живёт полем карточки, но печатный акт её не называл. Берём СОХРАНЁННОЕ
   // значение (EAV + оверлей реплики, как дату прихода), а не черновик поля: акт не
@@ -3101,7 +3059,7 @@ export function EngineDetailsPage(props: {
               setEngineNumber(String(props.engine.attributes?.engine_number ?? ''));
               setEngineBrand(String(props.engine.attributes?.engine_brand ?? ''));
               setEngineBrandId(String(props.engine.attributes?.engine_brand_id ?? ''));
-              setArrivalDate(toInputDate(props.engine.attributes?.arrival_date as number | null | undefined));
+              setArrivalDate(toInputDateValue(props.engine.attributes?.arrival_date as number | null | undefined));
               setCustomerId(String(props.engine.attributes?.customer_id ?? ''));
               setContractId(String(props.engine.attributes?.contract_id ?? ''));
               setContractSectionNumber(canonicalContractSectionKey(props.engine.attributes?.contract_section_number as string | null | undefined));
@@ -3113,13 +3071,13 @@ export function EngineDetailsPage(props: {
               for (const c of STATUS_CODES) dates[c] = normalizeDateInput(attrs[statusDateCode(c)]);
               setStatusDates(dates);
               setReclFlag(isEavFlagSet(attrs.reclamation_flag));
-              setReclAcceptedDate(toInputDate(attrs.reclamation_accepted_date as number | null | undefined));
+              setReclAcceptedDate(toInputDateValue(attrs.reclamation_accepted_date as number | null | undefined));
               setReclCustomerReason(String(attrs.reclamation_customer_reason ?? ''));
               setReclActualDefect(String(attrs.reclamation_actual_defect ?? ''));
               setReclDefectNature(String(attrs.reclamation_defect_nature ?? ''));
               setReclActNumber(String(attrs.reclamation_act_number ?? ''));
-              setReclVerdictDate(toInputDate(attrs.reclamation_verdict_date as number | null | undefined));
-              setReclShippedDate(toInputDate(attrs.reclamation_shipped_date as number | null | undefined));
+              setReclVerdictDate(toInputDateValue(attrs.reclamation_verdict_date as number | null | undefined));
+              setReclShippedDate(toInputDateValue(attrs.reclamation_shipped_date as number | null | undefined));
               setReclComment(String(attrs.reclamation_comment ?? ''));
               setScrapReason(String(attrs.scrap_reason ?? ''));
               setRepeatArrivalFlag(isEavFlagSet(attrs.repeat_arrival_flag));
@@ -3135,7 +3093,7 @@ export function EngineDetailsPage(props: {
                 const next: Record<string, string> = {};
                 for (const f of ENGINE_FLAT_FIELDS) {
                   next[f.code] =
-                    f.kind === 'date' ? toInputDate(attrs[f.code] as number | null | undefined)
+                    f.kind === 'date' ? toInputDateValue(attrs[f.code] as number | null | undefined)
                     : f.kind === 'bool' ? (attrs[f.code] ? '1' : '')
                     : String(attrs[f.code] ?? '');
                 }
@@ -3414,7 +3372,7 @@ export function EngineDetailsPage(props: {
           readOnlyNote={reclamationReadOnlyNote}
           engineId={String(props.engineId)}
           mainAcceptedDate={arrivalDate}
-          mainShippedDate={toInputDate(statusDates.status_customer_sent)}
+          mainShippedDate={toInputDateValue(statusDates.status_customer_sent)}
           onPatchFlag={(flag) => {
             setSessionChanged(true);
             setReclFlag(flag);
@@ -3457,8 +3415,8 @@ export function EngineDetailsPage(props: {
             paymentsTabHandleRef.current = handle;
           }}
           {...(engineBrandId ? { engineBrandId } : {})}
-          arrivalIso={toInputDate(props.engine.attributes?.arrival_date as number | null | undefined)}
-          lastActivityIso={toInputDate(lastActivityAt)}
+          arrivalIso={toInputDateValue(props.engine.attributes?.arrival_date as number | null | undefined)}
+          lastActivityIso={toInputDateValue(lastActivityAt)}
           engineRepaired={isEngineDoneForCountdown({
             statusFlags,
             lastStageCode: lastStage?.code ?? null,

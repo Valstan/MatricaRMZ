@@ -19,7 +19,7 @@ import { SearchSelect } from './SearchSelect.js';
 import { TransferStagesDialog } from './TransferStagesDialog.js';
 import { emojiAttrs } from '../utils/labelEmoji.js';
 import { useConfirmOptional } from './ConfirmContext.js';
-import { formatMoscowDate } from '../utils/dateUtils.js';
+import { formatMoscowDate, toInputDateValue } from '../utils/dateUtils.js';
 import { confirmShipmentWithOpenAssembly } from '../utils/shipmentAssemblyGate.js';
 import { handleScrapStageResult } from '../utils/scrapStageGate.js';
 
@@ -38,20 +38,15 @@ import { handleScrapStageResult } from '../utils/scrapStageGate.js';
 
 type StageTemplate = RepairStageTemplate;
 
-function toInputDate(ms: number | null): string {
-  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return '';
-  const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
+// Дата этапа разбирается по полдню (`T12:00:00`): этап ремонта — целый день,
+// и полночная метка уводила бы его на предыдущие сутки.
 function fromInputDate(v: string): number | null {
   const ms = v ? Date.parse(`${v}T12:00:00`) : Number.NaN;
   return Number.isFinite(ms) ? ms : null;
 }
 
 function today(): string {
-  return toInputDate(Date.now());
+  return toInputDateValue(Date.now());
 }
 
 export function EngineHistoryFeedPanel(props: {
@@ -839,7 +834,7 @@ export function EngineHistoryFeedPanel(props: {
                               disabled={busy}
                               title="Править этап: дата, цех, примечание"
                               data-repair-stage-edit-date={item.id}
-                              onClick={() => setEditingDate({ id: item.id, code: item.stageCode, value: toInputDate(item.at), workshopId: item.workshopId, workshopName: item.workshopName ?? '', note: item.note, repeat: item.pass >= 2, repeatReason: item.repeatReason })}
+                              onClick={() => setEditingDate({ id: item.id, code: item.stageCode, value: toInputDateValue(item.at), workshopId: item.workshopId, workshopName: item.workshopName ?? '', note: item.note, repeat: item.pass >= 2, repeatReason: item.repeatReason })}
                             >
                               ✎
                             </Button>
@@ -865,7 +860,7 @@ export function EngineHistoryFeedPanel(props: {
                               title="Править запись"
                               data-manual-edit={item.id}
                               onClick={() =>
-                                setEditingManual({ id: item.id, action: item.title, date: toInputDate(item.at > 0 ? item.at : null), workshopId: item.workshopId, workshopName: item.workshopName ?? '', note: item.note })
+                                setEditingManual({ id: item.id, action: item.title, date: toInputDateValue(item.at > 0 ? item.at : null), workshopId: item.workshopId, workshopName: item.workshopName ?? '', note: item.note })
                               }
                             >
                               ✎

@@ -30,8 +30,8 @@ import type { AccessSection, EntityReferenceTarget, QuickCreateRequest, QuickCre
 import { buildLinkTypeOptions, normalizeForMatch, suggestLinkTargetCodeWithRules, type LinkRule } from '@matricarmz/shared';
 import { EMPLOYEE_SIZE_ATTR_CODES } from '@matricarmz/shared';
 import { findPpeEmployeeIdByPersonnelNo } from '@matricarmz/shared';
-import { escapeHtml, openPrintPreview } from '../utils/printPreview.js';
-import { formatMoscowDate } from '../utils/dateUtils.js';
+import { escapeHtml, fileListHtml, keyValueTable, openPrintPreview } from '../utils/printPreview.js';
+import { formatMoscowDate, fromInputDateValue, toInputDateValue } from '../utils/dateUtils.js';
 import { ensureAttributeDefs, orderFieldsByDefs, persistFieldOrder, type AttributeDefRow } from '../utils/fieldOrder.js';
 import { useLiveDataRefresh } from '../hooks/useLiveDataRefresh.js';
 import type { SearchSelectOption } from '../components/SearchSelect.js';
@@ -81,24 +81,6 @@ type AttrDef = {
 type EntityTypeRow = { id: string; code: string; name: string };
 function buildFullName(lastName: string, firstName: string, middleName: string) {
   return [lastName, firstName, middleName].map((p) => p.trim()).filter(Boolean).join(' ').trim();
-}
-
-function toInputDate(ms: number | null) {
-  if (!ms) return '';
-  const d = new Date(ms);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function fromInputDate(v: string): number | null {
-  if (!v) return null;
-  const [y, m, d] = v.split('-').map((x) => Number(x));
-  if (!y || !m || !d) return null;
-  const dt = new Date(y, m - 1, d, 0, 0, 0, 0);
-  const ms = dt.getTime();
-  return Number.isFinite(ms) ? ms : null;
 }
 
 function translitRuToLat(s: string): string {
@@ -202,30 +184,6 @@ function getTextLookupConfig(def: AttrDef, knownTypeCodes: Set<string>): TextLoo
   const explicitStoreAs = typeof meta?.lookupStoreAs === 'string' ? meta.lookupStoreAs.trim().toLowerCase() : '';
   const storeAs: 'id' | 'label' = explicitStoreAs === 'label' ? 'label' : baseCode.endsWith('_id') ? 'id' : 'label';
   return { targetTypeCode, storeAs };
-}
-
-function keyValueTable(rows: Array<[string, string]>) {
-  const body = rows
-    .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value || '—')}</td></tr>`)
-    .join('\n');
-  return `<table><tbody>${body}</tbody></table>`;
-}
-
-function fileListHtml(list: unknown) {
-  const items = Array.isArray(list)
-    ? list.filter((x) => x && typeof x === 'object' && typeof (x as any).name === 'string')
-    : [];
-  if (items.length === 0) return '<div class="muted">Нет файлов</div>';
-  return `<ul>${items
-    .map((f) => {
-      const entry = f as { name: string; isObsolete?: boolean };
-      const obsoleteBadge =
-        entry.isObsolete === true
-          ? ' <span style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;color:#991b1b;background:#fee2e2;border:1px solid #fecaca;">Устаревшая версия</span>'
-          : '';
-      return `<li>${escapeHtml(String(entry.name))}${obsoleteBadge}</li>`;
-    })
-    .join('')}</ul>`;
 }
 
 function formatValue(v: unknown): string {
@@ -909,11 +867,11 @@ export function EmployeeDetailsPage(props: {
         ['middle_name', middleName.trim() || null],
         ['full_name', computedFullName || null],
         ['personnel_number', personnelNumber.trim() || null],
-        ['birth_date', fromInputDate(birthDate)],
+        ['birth_date', fromInputDateValue(birthDate)],
         ['role', position.trim() || null],
         ['employment_status', employmentStatus],
-        ['hire_date', fromInputDate(hireDate)],
-        ['termination_date', fromInputDate(terminationDate)],
+        ['hire_date', fromInputDateValue(hireDate)],
+        ['termination_date', fromInputDateValue(terminationDate)],
         ['department_id', departmentId || null],
         ['workshop_id', workshopId || null],
         ['transfers', transfers],
@@ -1260,7 +1218,7 @@ export function EmployeeDetailsPage(props: {
     }
     if (def.dataType === 'date') {
       const ms = typeof value === 'number' ? value : value != null ? Number(value) : null;
-      const dateValue = toInputDate(Number.isFinite(ms as number) ? (ms as number) : null);
+      const dateValue = toInputDateValue(Number.isFinite(ms as number) ? (ms as number) : null);
       return (
         <Input
           type="date"
@@ -1269,7 +1227,7 @@ export function EmployeeDetailsPage(props: {
           onChange={(e) => {
             if (!props.canEdit) return;
             dirtyRef.current = true;
-            setCustomDraftValues((prev) => ({ ...prev, [def.code]: fromInputDate(e.target.value) }));
+            setCustomDraftValues((prev) => ({ ...prev, [def.code]: fromInputDateValue(e.target.value) }));
           }}
         />
       );
@@ -1453,12 +1411,12 @@ export function EmployeeDetailsPage(props: {
     setAttachments(Array.isArray(vAttach) ? vAttach : []);
     setPersonnelNumber(vPersonnel == null ? '' : String(vPersonnel));
     const birthMs = typeof vBirth === 'number' ? vBirth : vBirth != null ? Number(vBirth) : null;
-    setBirthDate(toInputDate(Number.isFinite(birthMs as number) ? (birthMs as number) : null));
+    setBirthDate(toInputDateValue(Number.isFinite(birthMs as number) ? (birthMs as number) : null));
     setEmploymentStatus(parseEmploymentStatusAttr(vStatus == null ? '' : String(vStatus)));
     const hireMs = typeof vHire === 'number' ? vHire : vHire != null ? Number(vHire) : null;
-    setHireDate(toInputDate(Number.isFinite(hireMs as number) ? (hireMs as number) : null));
+    setHireDate(toInputDateValue(Number.isFinite(hireMs as number) ? (hireMs as number) : null));
     const termMs = typeof vTermination === 'number' ? vTermination : vTermination != null ? Number(vTermination) : null;
-    setTerminationDate(toInputDate(Number.isFinite(termMs as number) ? (termMs as number) : null));
+    setTerminationDate(toInputDateValue(Number.isFinite(termMs as number) ? (termMs as number) : null));
     setTransfers(Array.isArray(vTransfers) ? vTransfers : []);
     const draft: Record<string, unknown> = {};
     for (const def of customDefs) draft[def.code] = (attrs as any)?.[def.code];
@@ -2073,7 +2031,7 @@ export function EmployeeDetailsPage(props: {
             onClick={async () => {
               if (!props.canEdit) return;
               const value = transferValue.trim();
-              const date = fromInputDate(transferDate);
+              const date = fromInputDateValue(transferDate);
               if (!value || !date) {
                 setStatus('Заполните дату и описание перевода.');
                 return;

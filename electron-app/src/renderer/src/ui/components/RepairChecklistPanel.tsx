@@ -16,7 +16,7 @@ import { AttachmentsPanel } from './AttachmentsPanel.js';
 import { useListUiState } from '../hooks/useListBehavior.js';
 import { isAndroidPlatform } from '../platform.js';
 import { SearchSelect } from './SearchSelect.js';
-import { formatMoscowDate, formatMoscowDateTime } from '../utils/dateUtils.js';
+import { formatMoscowDate, formatMoscowDateTime, fromInputDateValue, toInputDateValue } from '../utils/dateUtils.js';
 import { printSectionsToText } from '../utils/mailText.js';
 import { useTabletDevice, useUiMode } from '../hooks/useUiMode.js';
 import {
@@ -251,23 +251,6 @@ function downloadText(filename: string, content: string, mime: string) {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
-}
-
-function toInputDate(ms: number) {
-  const d = new Date(ms);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function fromInputDate(v: string): number | null {
-  if (!v) return null;
-  const [y, m, d] = v.split('-').map((x) => Number(x));
-  if (!y || !m || !d) return null;
-  const dt = new Date(y, m - 1, d, 0, 0, 0, 0);
-  const ms = dt.getTime();
-  return Number.isFinite(ms) ? ms : null;
 }
 
 function inventoryRawRows(answers: RepairChecklistAnswers): Record<string, unknown>[] {
@@ -1961,7 +1944,7 @@ export function RepairChecklistPanel(props: {
     // Дата осмотра = дата прихода карточки (PR4: дата прихода = дата приёмки = дата
     // акта комплектности). У карточки без даты берём сегодня — тогда кнопка дописывает
     // её и в карточку, и в акт, и оба показывают одно число.
-    const inspectionAt = cardArrival ?? (fromInputDate(toInputDate(Date.now())) ?? Date.now());
+    const inspectionAt = cardArrival ?? (fromInputDateValue(toInputDateValue(Date.now())) ?? Date.now());
     const next = { ...answers, completeness_inspection_date: { kind: 'date' as const, value: inspectionAt } };
     setAnswers(next);
     setCompletenessBusy(true);
@@ -2276,10 +2259,10 @@ export function RepairChecklistPanel(props: {
               {it.kind === 'date' && (
                 <Input
                   type="date"
-                  value={a?.kind === 'date' && a.value ? toInputDate(a.value) : ''}
+                  value={a?.kind === 'date' && a.value ? toInputDateValue(a.value) : ''}
                   disabled={!props.canEdit}
                   onChange={(e) => {
-                    const nextVal = fromInputDate(e.target.value);
+                    const nextVal = fromInputDateValue(e.target.value);
                     const next = { ...answers, [it.id]: { kind: 'date', value: nextVal } } as RepairChecklistAnswers;
                     setAnswers(next);
                     void save(next);
@@ -2402,11 +2385,11 @@ export function RepairChecklistPanel(props: {
                   />
                   <Input
                     type="date"
-                    value={a?.kind === 'signature' && a.signedAt ? toInputDate(a.signedAt) : ''}
+                    value={a?.kind === 'signature' && a.signedAt ? toInputDateValue(a.signedAt) : ''}
                     disabled={!props.canEdit}
                     onChange={(e) => {
                       const prev = a?.kind === 'signature' ? a : { fio: '', position: '', signedAt: null };
-                      const nextVal = fromInputDate(e.target.value);
+                      const nextVal = fromInputDateValue(e.target.value);
                       const next = { ...answers, [it.id]: { kind: 'signature', fio: prev.fio, position: prev.position, signedAt: nextVal } } as RepairChecklistAnswers;
                       setAnswers(next);
                       void save(next);
@@ -3336,9 +3319,9 @@ export function RepairChecklistPanel(props: {
                         />
                         <Input
                           type="date"
-                          value={m.signedAt ? toInputDate(m.signedAt) : ''}
+                          value={m.signedAt ? toInputDateValue(m.signedAt) : ''}
                           disabled={!props.canEdit}
-                          onChange={(e) => props.canEdit && updateAt(idx, { signedAt: fromInputDate(e.target.value) })}
+                          onChange={(e) => props.canEdit && updateAt(idx, { signedAt: fromInputDateValue(e.target.value) })}
                         />
                         {props.canEdit ? (
                           <button type="button" onClick={() => commit(members.filter((_, i) => i !== idx))} style={ghostBtn}>

@@ -100,6 +100,35 @@ export function parseIsoDateToMs(value: string): number | null {
   return Number.isFinite(ts) ? ts : null;
 }
 
+// Значение поля ввода даты («ГГГГ-ММ-ДД») → метка времени. ПОЛНОЧЬ по местному
+// времени — так пишут даты в атрибуты карточек; разница с `parseIsoDateToMs` (полдень)
+// осознанная.
+//
+// Раньше эта пара была написана в карточках слоя интерфейса двадцать с лишним раз:
+// правка разбора даты доезжала только до той карточки, где её поправили. Варианты с
+// ДРУГИМ смыслом (разбор по полдню в диалогах смены, нулевая метка как видимая дата)
+// остались локальными — список и цена решения — в
+// `docs/pending/dubl-obshchih-modulev-lestnicy-i-escapehtml.md`.
+export function fromInputDateValue(value: string): number | null {
+  if (!value) return null;
+  const [y, m, d] = value.split('-').map((x) => Number(x));
+  if (!y || !m || !d) return null;
+  const dt = new Date(y, m - 1, d, 0, 0, 0, 0);
+  const ms = dt.getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+
+// Метка времени → значение поля ввода даты («ГГГГ-ММ-ДД»).
+// Пустое и нечисловое значение → пустая строка (значение даты не показываем).
+export function toInputDateValue(ms: number | null | undefined): string {
+  if (!ms || !Number.isFinite(ms)) return '';
+  const d = new Date(ms);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 // Подпись разделителя дня в ленте чата: «Сегодня» / «Вчера» / «15 августа 2026».
 export function formatChatDaySeparator(value: number | Date, now: number | Date = Date.now()): string {
   const dayKey = moscowDayKey(value);

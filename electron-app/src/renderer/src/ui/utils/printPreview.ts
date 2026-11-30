@@ -93,6 +93,41 @@ export function escapeHtml(s: string) {
     .replaceAll("'", '&#039;');
 }
 
+/**
+ * Таблица «поле — значение» для печатной секции карточки.
+ *
+ * Раньше такая таблица была написана в каждой карточке отдельно (пять копий): правка
+ * формы печати доезжала только до той карточки, где её поправили. Здесь — одна копия
+ * на всю программу.
+ */
+export function keyValueTable(rows: Array<[string, string]>): string {
+  const body = rows
+    .map(([label, value]) => `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value || '—')}</td></tr>`)
+    .join('\n');
+  return `<table><tbody>${body}</tbody></table>`;
+}
+
+/**
+ * Список файлов печатной секции карточки (значок «Устаревшая версия» — как в панели
+ * вложений). Раньше — четыре копии по карточкам, каждая со своей поправкой.
+ */
+export function fileListHtml(list: unknown): string {
+  const items = Array.isArray(list)
+    ? list.filter((x) => x && typeof x === 'object' && typeof (x as { name?: string }).name === 'string')
+    : [];
+  if (items.length === 0) return '<div class="muted">Нет файлов</div>';
+  return `<ul>${items
+    .map((f) => {
+      const entry = f as { name: string; isObsolete?: boolean };
+      const obsoleteBadge =
+        entry.isObsolete === true
+          ? ' <span style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;color:#991b1b;background:#fee2e2;border:1px solid #fecaca;">Устаревшая версия</span>'
+          : '';
+      return `<li>${escapeHtml(String(entry.name))}${obsoleteBadge}</li>`;
+    })
+    .join('')}</ul>`;
+}
+
 /** Момент для шапки листа и файла: «19.10.2026 05:12». Общий у печати и выгрузки. */
 export function formatMomentLabel(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');

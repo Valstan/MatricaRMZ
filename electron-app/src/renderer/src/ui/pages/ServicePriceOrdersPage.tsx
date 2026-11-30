@@ -12,6 +12,7 @@ import { ListCount } from '../components/ListCount.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
 import { SearchSelect, type SearchSelectOption } from '../components/SearchSelect.js';
 import { SectionCard } from '../components/SectionCard.js';
+import { fromInputDateValue, toInputDateValue } from '../utils/dateUtils.js';
 
 type OrderRow = ServicePriceOrderDto & { linesCount: number };
 type LineRow = ServicePriceHistoryDto & { nomenclatureName: string | null; nomenclatureCode: string | null };
@@ -27,20 +28,7 @@ type OrderDraft = {
   status: 'active' | 'cancelled';
 };
 
-function toInputDate(ms: number | null): string {
-  if (ms == null || !Number.isFinite(ms) || ms <= 0) return '';
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 const ROWNUM_STYLE: React.CSSProperties = { width: '1%', whiteSpace: 'nowrap', textAlign: 'right', color: '#6b7280' };
-
-function fromInputDate(v: string): number | null {
-  if (!v) return null;
-  const [y, m, d] = v.split('-').map((x) => Number(x));
-  if (!y || !m || !d) return null;
-  return new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
-}
 
 function fmtDate(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return '—';
@@ -53,7 +41,7 @@ function money(v: number): string {
 }
 
 function todayInput(): string {
-  return toInputDate(Date.now());
+  return toInputDateValue(Date.now());
 }
 
 const EMPTY_DRAFT: OrderDraft = {
@@ -70,9 +58,9 @@ const EMPTY_DRAFT: OrderDraft = {
 function draftFromOrder(o: ServicePriceOrderDto): OrderDraft {
   return {
     orderNumber: o.orderNumber,
-    orderDate: toInputDate(o.orderDate),
+    orderDate: toInputDateValue(o.orderDate),
     title: o.title,
-    effectiveFrom: toInputDate(o.effectiveFrom),
+    effectiveFrom: toInputDateValue(o.effectiveFrom),
     issuedByEmployeeId: o.issuedByEmployeeId,
     documentLink: o.documentLink ?? '',
     notes: o.notes ?? '',
@@ -182,8 +170,8 @@ export function ServicePriceOrdersPage(props: { canEdit: boolean; onOpenService?
   }
 
   async function saveOrder() {
-    const orderDate = fromInputDate(draft.orderDate);
-    const effectiveFrom = fromInputDate(draft.effectiveFrom);
+    const orderDate = fromInputDateValue(draft.orderDate);
+    const effectiveFrom = fromInputDateValue(draft.effectiveFrom);
     if (!draft.orderNumber.trim()) return setStatus('Укажите номер приказа');
     if (!draft.title.trim()) return setStatus('Укажите название приказа');
     if (orderDate == null) return setStatus('Укажите дату приказа');

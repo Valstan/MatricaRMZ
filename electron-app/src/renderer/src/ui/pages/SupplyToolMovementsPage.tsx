@@ -12,27 +12,9 @@ import { useConfirm } from '../components/ConfirmContext.js';
 import { useLiveDataRefresh } from '../hooks/useLiveDataRefresh.js';
 import { useWarehouseReferenceData } from '../hooks/useWarehouseReferenceData.js';
 import { useWindowWidth } from '../hooks/useWindowWidth.js';
-import { formatMoscowDate } from '../utils/dateUtils.js';
+import { formatMoscowDate, fromInputDateValue, toInputDateValue } from '../utils/dateUtils.js';
 
 type Option = { id: string; label: string };
-
-function toInputDate(ms: number | null) {
-  if (!ms) return '';
-  const d = new Date(ms);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function fromInputDate(v: string): number | null {
-  if (!v) return null;
-  const [y, m, d] = v.split('-').map((x) => Number(x));
-  if (!y || !m || !d) return null;
-  const dt = new Date(y, m - 1, d, 0, 0, 0, 0);
-  const ms = dt.getTime();
-  return Number.isFinite(ms) ? ms : null;
-}
 
 /**
  * Товары как субъект движения. Отбор ТОЛЬКО по `directoryKind` — прежняя сверка названия группы
@@ -220,7 +202,7 @@ export function SupplyToolMovementsPage(props: {
       await updateMovement();
       return;
     }
-    const movementAt = fromInputDate(newMoveDate) ?? Date.now();
+    const movementAt = fromInputDateValue(newMoveDate) ?? Date.now();
     const r = await window.matrica.tools.movements.add({
       toolId: tid,
       movementAt,
@@ -246,7 +228,7 @@ export function SupplyToolMovementsPage(props: {
 
   async function updateMovement() {
     if (!editingMovementId || !editingSubjectId) return;
-    const movementAt = fromInputDate(newMoveDate) ?? Date.now();
+    const movementAt = fromInputDateValue(newMoveDate) ?? Date.now();
     const r = await window.matrica.tools.movements.update({
       id: editingMovementId,
       toolId: editingSubjectId,
@@ -275,7 +257,7 @@ export function SupplyToolMovementsPage(props: {
   function startEditMovement(m: ToolMovementItem) {
     setEditingMovementId(m.id);
     setEditingSubjectId(m.toolId);
-    setNewMoveDate(toInputDate(m.movementAt));
+    setNewMoveDate(toInputDateValue(m.movementAt));
     setNewMoveMode(m.mode);
     setNewMoveEmployeeId(m.employeeId ?? '');
     setNewMoveConfirmed(m.confirmed);

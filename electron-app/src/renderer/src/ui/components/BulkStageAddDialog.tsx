@@ -8,6 +8,7 @@ import { Input } from './Input.js';
 import { EngineQrScanButton } from './EngineQrScanButton.js';
 import { SearchSelect } from './SearchSelect.js';
 import { emojiAttrs } from '../utils/labelEmoji.js';
+import { toInputDateValue } from '../utils/dateUtils.js';
 import { handleScrapStageResult } from '../utils/scrapStageGate.js';
 
 type StageTemplate = { code: string; name: string };
@@ -69,12 +70,8 @@ async function loadEngineCatalog(): Promise<EngineCatalog> {
   return catalog;
 }
 
-function toInputDate(ms: number): string {
-  const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
+// Дата здесь разбирается по полдню (`T12:00:00`), а не по полночи: смена идёт
+// целым днём, и полночная метка уводила бы движение на предыдущие сутки.
 function fromInputDate(v: string): number | null {
   const ms = v ? Date.parse(`${v}T12:00:00`) : Number.NaN;
   return Number.isFinite(ms) ? ms : null;
@@ -129,7 +126,7 @@ export function BulkStageAddDialog(props: {
   const [query, setQuery] = useState('');
   const [selectedEngineIds, setSelectedEngineIds] = useState<string[]>([]);
   const [stageCode, setStageCode] = useState('');
-  const [date, setDate] = useState(toInputDate(Date.now()));
+  const [date, setDate] = useState(toInputDateValue(Date.now()));
   const [workshopId, setWorkshopId] = useState('');
   const [note, setNote] = useState('');
   const [status, setStatus] = useState('');

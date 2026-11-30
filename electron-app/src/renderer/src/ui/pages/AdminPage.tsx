@@ -17,6 +17,7 @@ import { MultiSearchSelect } from '../components/MultiSearchSelect.js';
 import { buildLinkTypeOptions, normalizeForMatch, suggestLinkTargetCodeWithRules, type LinkRule } from '@matricarmz/shared';
 import { applyClassicMasterdataPreset } from './masterdataClassicPreset.js';
 import { matchesQueryInRecord } from '../utils/search.js';
+import { fromInputDateValue, toInputDateValue } from '../utils/dateUtils.js';
 import {
   createEngineBrandSummarySyncState,
   persistEngineBrandSummaries as persistEngineBrandSummariesShared,
@@ -1912,22 +1913,7 @@ function FieldEditor(props: {
     return created.id;
   }
 
-  // date хранится как ms number (unix ms).
-  const toInputDate = (ms: number) => {
-    const d = new Date(ms);
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-  };
-  const fromInputDate = (v: string): number | null => {
-    if (!v) return null;
-    const [y, m, d] = v.split('-').map((x) => Number(x));
-    if (!y || !m || !d) return null;
-    const dt = new Date(y, m - 1, d, 0, 0, 0, 0);
-    const ms = dt.getTime();
-    return Number.isFinite(ms) ? ms : null;
-  };
+  // date хранится как ms number (unix ms); разбор и формат — в `dateUtils`.
 
   if (dt === 'boolean') {
     const checked = Boolean(props.value);
@@ -1952,11 +1938,11 @@ function FieldEditor(props: {
     return (
       <Input
         type="date"
-        value={ms ? toInputDate(ms) : ''}
+        value={ms ? toInputDateValue(ms) : ''}
         disabled={!props.canEdit}
         onChange={(e) => {
           if (!props.canEdit) return;
-          props.onChange(fromInputDate(e.target.value));
+          props.onChange(fromInputDateValue(e.target.value));
         }}
       />
     );

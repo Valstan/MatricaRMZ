@@ -12,6 +12,8 @@ import {
   type ProductionProgramDto,
 } from '@matricarmz/shared';
 
+import { toInputDateValue } from '../utils/dateUtils.js';
+
 import { Button } from './Button.js';
 import { Input } from './Input.js';
 
@@ -60,12 +62,8 @@ export type ProductionProgramAddEnginesResult = {
   programTitle: string;
 };
 
-function toInputDate(ms: number): string {
-  const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
+// Период производственной программы разбирается по полдню (`T12:00:00`): период —
+// целый месяц, и полночная метка уводила бы его на предыдущие сутки.
 function fromInputDate(value: string): number | null {
   const ms = value ? Date.parse(`${value}T12:00:00`) : Number.NaN;
   return Number.isFinite(ms) ? ms : null;
@@ -201,13 +199,13 @@ export function ProductionProgramAddEnginesDialog(props: {
         null;
       if (current) {
         setChoiceId(current.id);
-        setPeriodStart(toInputDate(Number(current.periodStart)));
-        setPeriodEnd(toInputDate(Number(current.periodEnd)));
+        setPeriodStart(toInputDateValue(Number(current.periodStart)));
+        setPeriodEnd(toInputDateValue(Number(current.periodEnd)));
       } else {
         const period = buildProductionProgramPeriod('two_weeks', now);
         setChoiceId('');
-        setPeriodStart(toInputDate(period.start));
-        setPeriodEnd(toInputDate(period.end));
+        setPeriodStart(toInputDateValue(period.start));
+        setPeriodEnd(toInputDateValue(period.end));
       }
     })();
     return () => {
@@ -245,8 +243,8 @@ export function ProductionProgramAddEnginesDialog(props: {
     setChoiceId(id);
     const next = choices.find((c) => c.id === id);
     if (!next) return;
-    setPeriodStart(toInputDate(next.periodStart));
-    setPeriodEnd(toInputDate(next.periodEnd));
+    setPeriodStart(toInputDateValue(next.periodStart));
+    setPeriodEnd(toInputDateValue(next.periodEnd));
   };
 
   const allowedRows = rows.filter((r) => r.allowed);

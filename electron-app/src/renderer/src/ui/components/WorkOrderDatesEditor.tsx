@@ -10,6 +10,7 @@ import {
 } from '@matricarmz/shared';
 
 import { Input } from './Input.js';
+import { toInputDateValue } from '../utils/dateUtils.js';
 
 /**
  * Редактор дат выполнения работ наряда (промт КАРМАНА #165).
@@ -27,15 +28,8 @@ import { Input } from './Input.js';
  * её по-прежнему ставит оператор в шапке карточки.
  */
 
-function toInputDate(ms: number | null | undefined): string {
-  if (!ms) return '';
-  const d = new Date(ms);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-}
-
+// Дата периода наряда разбирается по полдню (`T12:00:00`): период — это целый
+// рабочий день, и полночная метка уводила бы его на предыдущие сутки.
 function fromInputDate(value: string): number | null {
   if (!value) return null;
   const [y, m, d] = value.split('-').map((x) => Number(x));
@@ -123,7 +117,7 @@ export function WorkOrderDatesEditor(props: Props) {
             <span style={{ fontSize: 12 }}>с</span>
             <Input
               type="date"
-              value={toInputDate(common?.from)}
+              value={toInputDateValue(common?.from)}
               disabled={!canEdit}
               style={{ width: 140 }}
               onChange={(e) => setCommonPeriod(fromInputDate(e.target.value), common?.to ?? null)}
@@ -131,7 +125,7 @@ export function WorkOrderDatesEditor(props: Props) {
             <span style={{ fontSize: 12 }}>по</span>
             <Input
               type="date"
-              value={toInputDate(common?.to)}
+              value={toInputDateValue(common?.to)}
               disabled={!canEdit}
               style={{ width: 140 }}
               onChange={(e) => setCommonPeriod(common?.from ?? null, fromInputDate(e.target.value))}
@@ -151,7 +145,7 @@ export function WorkOrderDatesEditor(props: Props) {
                     <span style={{ fontSize: 12 }}>с</span>
                     <Input
                       type="date"
-                      value={toInputDate(own?.from)}
+                      value={toInputDateValue(own?.from)}
                       disabled={!canEdit}
                       style={{ width: 140 }}
                       onChange={(e) => setEmployeePeriod(String(member.employeeId ?? ''), fromInputDate(e.target.value), own?.to ?? null)}
@@ -159,7 +153,7 @@ export function WorkOrderDatesEditor(props: Props) {
                     <span style={{ fontSize: 12 }}>по</span>
                     <Input
                       type="date"
-                      value={toInputDate(own?.to)}
+                      value={toInputDateValue(own?.to)}
                       disabled={!canEdit}
                       style={{ width: 140 }}
                       onChange={(e) => setEmployeePeriod(String(member.employeeId ?? ''), own?.from ?? null, fromInputDate(e.target.value))}

@@ -10,6 +10,7 @@ import { EntityReferenceField } from './EntityReferenceField.js';
 import { UnifiedDateInput } from './UnifiedDateInput.js';
 import { AutoGrowTextarea } from './AutoGrowTextarea.js';
 import { insertTextAtSelection } from '../utils/insertText.js';
+import { parseIsoDateToMs } from '../utils/dateUtils.js';
 
 /**
  * Вкладка «Рекламация» карточки двигателя — очередь заездов по рекламации.
@@ -108,14 +109,6 @@ function toDraft(row: {
     shippedDate: iso(row.shippedAt),
     comment: row.comment ?? '',
   };
-}
-
-function fromIsoDate(value: string): number | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value ?? '').trim());
-  if (!m) return null;
-  const [, y, mo, d] = m;
-  const ts = new Date(Number(y), Number(mo) - 1, Number(d), 12, 0, 0, 0).getTime();
-  return Number.isFinite(ts) ? ts : null;
 }
 
 /**
@@ -313,11 +306,11 @@ export function EngineReclamationTab(props: {
       validateEngineReclamationQueue({
         rows: queue.map((q) => ({
           queueNo: q.queueNo,
-          acceptedAt: fromIsoDate(q.acceptedDate),
-          shippedAt: fromIsoDate(q.shippedDate),
+          acceptedAt: parseIsoDateToMs(q.acceptedDate),
+          shippedAt: parseIsoDateToMs(q.shippedDate),
         })),
-        mainArrivalDate: fromIsoDate(props.mainAcceptedDate ?? ''),
-        mainShippingDate: fromIsoDate(props.mainShippedDate ?? ''),
+        mainArrivalDate: parseIsoDateToMs(props.mainAcceptedDate ?? ''),
+        mainShippingDate: parseIsoDateToMs(props.mainShippedDate ?? ''),
       }),
     [queue, props.mainAcceptedDate, props.mainShippedDate],
   );
@@ -338,11 +331,11 @@ export function EngineReclamationTab(props: {
     const gate = validateEngineReclamationQueue({
       rows: queue.map((q) => ({
         queueNo: q.queueNo,
-        acceptedAt: fromIsoDate(q.acceptedDate),
-        shippedAt: fromIsoDate(q.shippedDate),
+        acceptedAt: parseIsoDateToMs(q.acceptedDate),
+        shippedAt: parseIsoDateToMs(q.shippedDate),
       })),
-      mainArrivalDate: fromIsoDate(props.mainAcceptedDate ?? ''),
-      mainShippingDate: fromIsoDate(props.mainShippedDate ?? ''),
+      mainArrivalDate: parseIsoDateToMs(props.mainAcceptedDate ?? ''),
+      mainShippingDate: parseIsoDateToMs(props.mainShippedDate ?? ''),
     });
     if (gate) {
       setError(gate);
@@ -357,8 +350,8 @@ export function EngineReclamationTab(props: {
         rows: queue.map((q) => ({
           id: q.id,
           queueNo: q.queueNo,
-          acceptedAt: fromIsoDate(q.acceptedDate),
-          shippedAt: fromIsoDate(q.shippedDate),
+          acceptedAt: parseIsoDateToMs(q.acceptedDate),
+          shippedAt: parseIsoDateToMs(q.shippedDate),
           contractId: q.contractId || null,
           customerId: q.customerId || null,
           arrivalInvoice: q.arrivalInvoice || null,
@@ -367,11 +360,11 @@ export function EngineReclamationTab(props: {
           actualDefect: q.actualDefect || null,
           defectNature: q.defectNature || null,
           actNumber: q.actNumber || null,
-          actDate: fromIsoDate(q.actDate),
+          actDate: parseIsoDateToMs(q.actDate),
           comment: q.comment || null,
         })),
-        mainArrivalDate: fromIsoDate(props.mainAcceptedDate ?? ''),
-        mainShippingDate: fromIsoDate(props.mainShippedDate ?? ''),
+        mainArrivalDate: parseIsoDateToMs(props.mainAcceptedDate ?? ''),
+        mainShippingDate: parseIsoDateToMs(props.mainShippedDate ?? ''),
         // Очистка — только явная: пустой список без подтверждения сервер не сносит.
         clear: queue.length === 0 && queueSource === 'server',
         // Что вкладка видела: сервер снимет только эти строки.
