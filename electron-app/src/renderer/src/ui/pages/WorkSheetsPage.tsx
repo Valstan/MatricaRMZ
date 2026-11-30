@@ -991,7 +991,7 @@ export function WorkSheetsPage(props: {
         Сводка для просмотра и печати — этапы отмечаются в карточке двигателя (вкладка «История ремонта»)
       </div>
       <PageToolbar layoutId="toolbar:list:workSheets:ui">
-        <Button key="bulk-add" onClick={() => setBulkAddOpen(true)} title="Добавить этап на несколько двигателей сразу" data-bulk-stage-add-open>
+        <Button onClick={() => setBulkAddOpen(true)} key="bulk-add" title="Добавить этап на несколько двигателей сразу" data-bulk-stage-add-open>
           Добавить этап
         </Button>
         {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат

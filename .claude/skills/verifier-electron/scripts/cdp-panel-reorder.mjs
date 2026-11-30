@@ -356,7 +356,7 @@ async function run(ws) {
 async function main() {
   const list = await targets();
   if (!list.length) throw new Error('нет ни одной цели CDP — клиент не запущен?');
-  const ws = connect(list[0].webSocketDebuggerUrl);
+  const ws = await connect(list[0].webSocketDebuggerUrl);
   await new Promise((r) => ws.on('open', r));
   try {
     console.log(`[cdp-panel-reorder] порт ${PORT}`);
