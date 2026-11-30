@@ -130,7 +130,7 @@ describe('pull не затирает неподанный локальный о�
   }
 
   /** Тот же ups'ерт, что делает applyPulledChanges, — набор берётся из прод-кода. */
-  function applyPull(sqlite: Database, row: Record<string, unknown>) {
+  function applyPull(sqlite: any, row: Record<string, unknown>) {
     const db = drizzle(sqlite as any);
     const set = buildAiChatPullConflictSet(aiChatRequests);
     return db
