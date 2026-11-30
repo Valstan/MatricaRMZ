@@ -29,6 +29,7 @@ function config(overrides: Partial<LocalMiniMaxConfig> = {}): LocalMiniMaxConfig
   const root = tempDir();
   return {
     configured: true,
+    cause: null,
     reason: 'локальный модуль готов',
     runtime: {
       karmanUrl: 'https://karman.test',
@@ -71,6 +72,26 @@ describe('локальное звено ИИваныча', () => {
     if (outcome.ok) return;
     expect(outcome.reason).toBe('not_configured');
     expect(getLocalLinkStatus({ config: cfg }).state).toBe('off');
+  });
+
+  it('модуля нет на машине — «не работает», а не «не настроен» (промт КАРМАНА #397)', async () => {
+    // Файлов поставки (рантайма) нет ⇒ настроить на машине оператора нечего, и
+    // слово «не настроен» увело бы его и владельца не туда. Причина — машинным
+    // кодом, слова собирает домен («расчёт на этом компьютере не работает»).
+    const cfg = config({
+      configured: false,
+      cause: 'module_failed',
+      reason: 'локальный модуль не готов: нет рантайм MiniMax Code',
+      runtime: null,
+    });
+    const outcome = await answerQuestionLocally('вопрос', { config: cfg });
+    expect(outcome.ok).toBe(false);
+    if (outcome.ok) return;
+    expect(outcome.reason).toBe('module_failed');
+    const status = getLocalLinkStatus({ config: cfg });
+    expect(status.state).toBe('off');
+    expect(status.cause).toBe('module_failed');
+    expect(status.configured).toBe(false);
   });
 
   it('локальный MiniMax ответил — источник «этот компьютер»', async () => {
