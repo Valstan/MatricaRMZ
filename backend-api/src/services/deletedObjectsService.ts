@@ -59,13 +59,22 @@ export type DeletedObjectRow = {
   deletedBy: string;
 };
 
-/** Типы EAV-сущностей, которые попадают в список (код типа → вид объекта). */
+/** Виды EAV-сущностей, которые попадают в список (код типа → вид объекта). */
 const EAV_KIND_BY_TYPE_CODE: Record<string, string> = {
   supply_request: 'supply_request',
   work_order: 'work_order',
   masterdata: 'masterdata',
   employee: 'employee',
 };
+
+/**
+ * Потолок файлов, чьи копии снимаются за один проход уборки (промт КАРМАНА #287).
+ *
+ * Снятие копий ходит в Яндекс.Диск по сети, а уборка стоит на пути открытия списка
+ * «Удалённое» — сотня файлов за проход держала бы страницу открытой минутами.
+ * Остальные ждут следующего прохода.
+ */
+const FILE_PURGE_BATCH = 25;
 
 /** Виды объектов, которые лежат в EAV (`entities`), а не в строгих таблицах. */
 const EAV_KINDS = new Set(Object.values(EAV_KIND_BY_TYPE_CODE));
@@ -583,6 +592,14 @@ export async function purgeExpiredDeletedObjects(days: number = DELETED_RETENTIO
   // старше срока строка уходит совсем (как и при ручном «удалить окончательно») — и
   // вместе со строкой уходят её копии: иначе на диске остаётся мусор, которого не
   // видно ни в одном списке (промт КАРМАНА #287).
+  //
+  // ПОТОЛОК НА ПРОХОД. Снятие копий ходит в Яндекс.Диск (сеть) — а эта уборка стоит
+  // на пути открытия списка «Удалённое». Массовое удаление (например, чистка
+  // чатов) оставляет после себя сотни файлов: сносить их всех подряд значит
+  // держать страницу открытой минутами. Поэтому за проход снимаем копии у limited
+  // файлов, остальные ждут следующего прохода, а строка файла, чьи копии снять не
+  // удалось, ОСТАЁТСЯ: иначе байты осиротеют по-настоящему (запись ушла — а
+  // мусор остался).
   const staleFiles = await db
     .select({
       id: fileAssets.id,
@@ -592,16 +609,18 @@ export async function purgeExpiredDeletedObjects(days: number = DELETED_RETENTIO
       previewLocalRelPath: fileAssets.previewLocalRelPath,
     })
     .from(fileAssets)
-    .where(and(isNotNull(fileAssets.deletedAt), lt(fileAssets.deletedAt, since)));
+    .where(and(isNotNull(fileAssets.deletedAt), lt(fileAssets.deletedAt, since)))
+    .limit(FILE_PURGE_BATCH);
   for (const row of staleFiles) {
-    await db.delete(fileAssets).where(eq(fileAssets.id, row.id as any));
-    await purgeFileCopies({
+    const outcome = await purgeFileCopies({
       id: String(row.id),
       storageKind: row.storageKind ?? null,
       localRelPath: row.localRelPath ?? null,
       yandexDiskPath: row.yandexDiskPath ?? null,
       previewLocalRelPath: row.previewLocalRelPath ?? null,
     });
+    if (outcome.failed.length > 0) continue;
+    await db.delete(fileAssets).where(eq(fileAssets.id, row.id as any));
     purged += 1;
   }
 
