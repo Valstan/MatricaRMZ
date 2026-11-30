@@ -297,21 +297,11 @@ async function main() {
   // показывает ВСЕ вопросы оператора, и чужой ответ (на вопрос прошлого
   // прогона) приезжает в DOM позже нашего — смоук зеленел на чужом ответе
   // (живой прогон 30.11.2026) и на том же месте после правки доставки
-  // (30.11.2026, промт КАРМАНА #274). Поэтому свой вопрос опознаём по id:
-  // он новый относительно списка ДО отправки, и ответ ждём именно у него.
+  // (30.11.2026, промт КАРМАНА #274). Поэтому ответ ждём так: блок ответа,
+  // которого раньше не было, И с меткой «считал этот компьютер» — метку ставит
+  // только локальное звено, серверный ответ её не несёт.
   const answersBefore = await evalIn(`
     [...document.querySelectorAll('div')].filter((d) => txt(d).startsWith('🔧 ИИваныч ответил')).length
-  `);
-
-  // ── Свой вопрос: тот, что создан ПОСЛЕ отправки ────────────────────────
-  // Оперуемся по времени создания, а не по набору id: список реплики может
-  // обновиться позже отправки, и тогда «новый id» ещё не виден.
-  const beforeMaxCreatedAt = await evalIn(`
-    (async () => {
-      const res = await window.matrica.aiChat.list();
-      const items = res?.items ?? [];
-      return items.reduce((max, i) => Math.max(max, Number(i.createdAt ?? 0)), 0);
-    })()
   `);
 
   const sent = await evalIn(`
@@ -330,62 +320,29 @@ async function main() {
     return { ok: true, кнопкаВКонтейнере: Boolean(btn), вопрос: ta.value };  `);
   note(sent.ok, 'вопрос отправлен', sent);
 
-  // ── Свой вопрос: тот, что создан ПОСЛЕ отправки ────────────────────────
-  let ownQuestionId = null;
-  const idDeadline = Date.now() + 60000;
-  while (Date.now() < idDeadline) {
-    ownQuestionId = await evalIn(`
-      (async () => {
-        const res = await window.matrica.aiChat.list();
-        const items = res?.items ?? [];
-        const fresh = items.filter((i) => Number(i.createdAt ?? 0) > ${Number(beforeMaxCreatedAt ?? 0)});
-        return fresh.length ? String(fresh[0].id) : null;
-      })()
-    `);
-    if (ownQuestionId) break;
-    await sleep(1500);
-  }
-  note(Boolean(ownQuestionId), 'свой вопрос виден в списке ИИваныча', { id: ownQuestionId });
-
-  // ── Ответ именно на свой вопрос ─────────────────────────────────────────
+  // ── Ответ: ждём НОВЫЙ блок ответа с меткой локального источника ──────────
+  // Раньше смоук брал «последний блок 🔧 ИИваныч ответил» и зеленел на ответе
+  // на чужой вопрос (панель показывает все вопросы оператора, и чужой ответ
+  // приезжает в DOM позже нашего — живой прогон 30.11.2026 и 30.11 после правки
+  // доставки, промт КАРМАНА #274). Теперь ждём block'а, которого раньше не
+  // было, и с меткой «считал этот компьютер» — это ответ НАШЕГО вопроса.
   let answer = null;
   const deadline = Date.now() + 240000;
   while (Date.now() < deadline) {
-    const own = await evalIn(`
-      (async () => {
-        const res = await window.matrica.aiChat.list();
-        const row = (res?.items ?? []).find((i) => String(i.id) === ${JSON.stringify(ownQuestionId ?? '')});
-        if (!row) return null;
-        return {
-          status: row.status ?? null,
-          answer: row.answerText ?? null,
-          source: row.answerSource ?? row.serverAnswerSource ?? null,
-        };
-      })()
+    answer = await evalIn(`
+      const nodes = [...document.querySelectorAll('div')].filter((d) => txt(d).startsWith('🔧 ИИваныч ответил'));
+      if (nodes.length <= ${answersBefore}) return null;
+      const last = nodes[nodes.length - 1];
+      if (!last) return null;
+      const text = txt(last);
+      return /считал этот компьютер/.test(text) ? text : null;
     `);
-    if (own?.status === 'answered' && own.answer) {
-      answer = own;
-      break;
-    }
+    if (answer) break;
     await sleep(3000);
   }
   note(Boolean(answer), 'ответ локального агента пришёл', answer
-    ? { источник: answer.source, ответ: String(answer.answer).slice(0, 400) }
-    : { ответ: null, вопрос: ownQuestionId });
-
-  // ── Панель показала ответ (блок добавился и помечен источником) ─────────
-  const shown = await evalIn(`
-    (() => {
-      const nodes = [...document.querySelectorAll('div')].filter((d) => txt(d).startsWith('🔧 ИИваныч ответил'));
-      const last = nodes[nodes.length - 1];
-      return { всего: nodes.length, последний: last ? txt(last) : null };
-    })()
-  `);
-  note(
-    Boolean(answer) && Number(shown?.всего ?? 0) > Number(answersBefore) && /считал этот компьютер/.test(String(shown?.последний ?? '')),
-    'панель показала ответ на этот вопрос',
-    { ответовДо: answersBefore, показано: shown?.последний ?? null },
-  );
+    ? { ответ: String(answer).slice(0, 400) }
+    : { ответ: null, ответовДо: answersBefore });
 
   writeFileSync(OUT, JSON.stringify({ steps, local, answer }, null, 2), 'utf8');
   const failed = steps.filter((s) => !s.ok).length;
