@@ -33,6 +33,16 @@ export type FacetValue = {
    * и как «договор», и как «договор — ДС 2», и в списке вариантов оба должны читаться.
    */
   extraLabels?: Readonly<Record<string, string>>;
+  /**
+   * Значения «СЕЙЧАС»: строка СЕЙЧАС на этом значении (например, двигатель стоит на
+   * этапе `stageNow:obkatka`).
+   *
+   * Это ОТДЕЛЬНОЕ пространство имён, а не ещё одна строка в `values`: «проходил этап
+   * когда-то» и «стоит на этапе сейчас» — разные вопросы об одном этапе. Живут они в
+   * ОДНОЙ ступени (промт КАРМАНА #277), и различие видно по пометке «сейчас» рядом с
+   * этапом и остаётся выбираемым — отдельным значением той же ступени.
+   */
+  nowValues?: readonly string[];
 };
 
 /** Диапазон дат ступени: границы включительно, одна дата = «ровно этот день». */
@@ -53,6 +63,25 @@ export type FacetDescriptor<Row> =
        * «обкатки нет в фильтре» — ни один двигатель в ней сейчас не стоял).
        */
       options?: readonly FacetValue[];
+      /**
+       * «Сейчас»-вариант значения: какое значение той же ступени означает «строка СЕЙЧАС
+       * на этом этапе» (для этапа ремонта — `stage:<код>` → `stageNow:<код>`).
+       *
+       * Нужен там, где в одной ступени живут два разных вопроса об одном поле: «проходил
+       * когда-то» и «сейчас». Список значений при этом остаётся ОДНИМ — этап не
+       * выводится вторым списком с другими цифрами (промт КАРМАНА #277).
+       */
+      nowValueOf?: (value: string) => string | null;
+      /**
+       * Заметка к значению ступени — считается по строкам, прошедшим ОСТАЛЬНЫЕ ступени
+       * (например «повторов 3» у этапа, который проходили повторно).
+       */
+      noteOf?: (rows: readonly Row[], value: string) => string | null;
+      /**
+       * Ступень уходит под спойлер: в основном ряду кнопок её нет, она открывается
+       * отдельной кнопкой внутри уже раскрытой панели (промт КАРМАНА #277).
+       */
+      secondary?: boolean;
     }
   | {
       kind: 'dateRange';
@@ -66,6 +95,8 @@ export type FacetDescriptor<Row> =
        * (владелец 19.10.2026: «двигатель попадает в день D, если любой его этап был в D»).
        */
       datesOf?: (row: Row) => readonly (number | null | undefined)[];
+      /** Ступень уходит под спойлер (см. `secondary` у ступени-значений). */
+      secondary?: boolean;
     };
 
 /**
@@ -74,7 +105,17 @@ export type FacetDescriptor<Row> =
  */
 export type FacetSelection = Record<string, string[] | FacetDateRange | undefined>;
 
-export type FacetOption = FacetValue & { count: number; selected: boolean };
+export type FacetOption = FacetValue & {
+  count: number;
+  selected: boolean;
+  /**
+   * «Сейчас»-вариант значения: сколько строк СЕЙЧАС на этом значении и выбрано ли оно.
+   * Значение отдельное (`stageNow:<код>`), но ряд остаётся один — этап не задваивается.
+   */
+  now?: { value: string; count: number; selected: boolean };
+  /** Заметка рядом со счётчиком («повторов 3»). */
+  note?: string;
+};
 
 function text(value: unknown): string {
   return String(value ?? '').trim();
@@ -139,7 +180,10 @@ function passes<Row>(row: Row, facet: FacetDescriptor<Row>, selection: FacetSele
   if (v == null) return false;
   if (selected.includes(v.value)) return true;
   // Строка с несколькими значениями (например, «есть этап»): подходит по любому из них.
-  return (v.values ?? []).some((x) => selected.includes(x));
+  if ((v.values ?? []).some((x) => selected.includes(x))) return true;
+  // «Сейчас»-значения — тот же вопрос об одном поле, но отдельное пространство имён:
+  // выбрали «сейчас на обкатке» — подходит тот, кто стоит на обкатке СЕЙЧАС.
+  return (v.nowValues ?? []).some((x) => selected.includes(x));
 }
 
 /** Отобрать строки по всем ступеням сразу. */
@@ -171,8 +215,15 @@ export function facetOptions<Row>(
 
   const counts = new Map<string, { label: string; count: number }>();
   const labelByValue = new Map((facet.options ?? []).map((o) => [o.value, o.label]));
+  // Строки, прошедшие ОСТАЛЬНЫЕ ступени: по ним считаются и заметки («повторов 3»).
+  const passingRows: Row[] = [];
+  // Счётчики «СЕЙЧАС» по «сейчас»-значениям (`stageNow:<код>`): сколько строк стоит на
+  // этом этапе СЕЙЧАС. Считаются отдельно от «проходил», но в том же ряду значений.
+  const nowCounts = new Map<string, number>();
+  const nowValueSet = new Set<string>();
   for (const row of rows) {
     if (!others.every((f) => passes(row, f, selection))) continue;
+    passingRows.push(row);
     const v = facet.valueOf(row);
     if (!v) continue;
     // Строка с несколькими значениями засчитывается под каждым из них: счётчик отвечает
@@ -189,6 +240,11 @@ export function facetOptions<Row>(
           count: 1,
         });
     }
+    // «Сейчас»-значения в счётчик «проходил» не идут: это другой вопрос об одном этапе.
+    for (const nv of v.nowValues ?? []) {
+      nowValueSet.add(nv);
+      nowCounts.set(nv, (nowCounts.get(nv) ?? 0) + 1);
+    }
   }
 
   const selected = new Set(selectedOf(selection, facetId));
@@ -196,21 +252,41 @@ export function facetOptions<Row>(
   // то, что встретилось в строках сверх ряда (архивный вид работ у старого этапа).
   const seeded = facet.options ?? [];
   const seededValues = new Set(seeded.map((o) => o.value));
-  const out: FacetOption[] = seeded.map((o) => ({
-    value: o.value,
-    label: o.label,
-    count: counts.get(o.value)?.count ?? 0,
-    selected: selected.has(o.value),
-  }));
+  // «Сейчас»-значения НИКОГДА не становятся отдельной строкой ряда: этап должен быть
+  // в списке один (промт КАРМАНА #277) — с пометкой «сейчас» и своим счётчиком.
+  for (const o of seeded) {
+    const nv = facet.nowValueOf?.(o.value);
+    if (nv) nowValueSet.add(nv);
+  }
+  /** Собрать вариант ступени: счётчик, «сейчас»-вариант и заметка. */
+  const build = (value: string, label: string, count: number, isSelected: boolean): FacetOption => {
+    const nowValue = facet.nowValueOf?.(value) ?? null;
+    const now = nowValue
+      ? { value: nowValue, count: nowCounts.get(nowValue) ?? 0, selected: selected.has(nowValue) }
+      : undefined;
+    const note = facet.noteOf?.(passingRows, value) ?? undefined;
+    return {
+      value,
+      label,
+      count,
+      selected: isSelected,
+      ...(now ? { now } : {}),
+      ...(note ? { note } : {}),
+    };
+  };
+  const out: FacetOption[] = seeded.map((o) => build(o.value, o.label, counts.get(o.value)?.count ?? 0, selected.has(o.value)));
   const extra: FacetOption[] = [];
   for (const [value, x] of counts) {
     if (seededValues.has(value)) continue;
-    extra.push({ value, label: x.label, count: x.count, selected: selected.has(value) });
+    if (nowValueSet.has(value)) continue;
+    extra.push(build(value, x.label, x.count, selected.has(value)));
   }
   // Уже выбранное значение, которого не осталось в отборе, всё равно показываем нулём: иначе
   // снять его можно было бы только сбросом всего фильтра.
   for (const value of selected) {
-    if (!counts.has(value) && !seededValues.has(value)) extra.push({ value, label: value, count: 0, selected: true });
+    if (counts.has(value) || seededValues.has(value)) continue;
+    if (nowValueSet.has(value)) continue;
+    extra.push(build(value, value, 0, true));
   }
   extra.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ru'));
   return [...out, ...extra];

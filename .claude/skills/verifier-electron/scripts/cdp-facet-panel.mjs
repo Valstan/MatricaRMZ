@@ -2,7 +2,9 @@
 // Смоук панели фильтров (заказ владельца 12.11.2026 → 25.11.2026, промт КАРМАНА #151):
 //
 //   1. первый уровень — компактные ячейки-надписи (поля в пару пикселей, без рамки, фон —
-//      бледный цвет своей ступени); спойлера «Ещё N» НЕТ: видны все ступени сразу;
+//      бледный цвет своей ступени); спойлер «Ещё N» ВЕРНУЛСЯ (промт КАРМАНА #277): лишние
+//      ступени (заезд, даты рекламации, начало/окончание ремонта, повторный заход) уходят
+//      под спойлер ВНУТРИ уже открытой панели — второго раскрытия подряд не получается;
 //   2. по наведению мыши на ячейку выпадает меню со ВСЕМИ вариантами ступени, первой строкой —
 //      «Сбросить фильтр» (сброс ЭТОЙ ветки);
 //   3. в ряду панели — [сворачивание ▲] [«Сбросить фильтры (N)»] [плашки выбранных значений];
@@ -313,16 +315,19 @@ async function main() {
   note(chrome.inToolbar === true, 'кнопка «Фильтры» стоит в верхней панели управляющих кнопок', chrome);
   note(chrome.panels > 0 && chrome.fields > 0, 'панель фильтров на виду сразу, без нажатий', chrome);
 
-  // ── 1. Ряд ячеек: все ступени на виду, спойлера нет ──────────────────────────────────
+  // ── 1. Ряд ячеек: основные ступени на виду, лишние — под спойлером ─────────────────────
+  const HIDDEN_STEPS = ['arrival', 'reclamationAccepted', 'reclamationShipped', 'repairStartedDate', 'repairedDate', 'hasRepeatPass'];
   const row = await evaluate(
     ws,
     `const all = [...vis('[data-facet-field]')];
      const ids = (list) => list.map((b) => b.getAttribute('data-facet-field'));
-     const more = vis('[data-facet-more="fields"]')[0] ?? null;
+     const spoilerBtn = vis('[data-facet-spoiler]')[0] ?? null;
      const shownNow = ids(all.filter(painted));
      return {
        visible: shownNow.length, ids: shownNow,
-       spoiler: !!more, spoilerText: more ? txt(more.querySelector('summary')) : null,
+       spoilerBtn: !!spoilerBtn, spoilerText: spoilerBtn ? txt(spoilerBtn) : null,
+       hiddenIds: ${JSON.stringify(HIDDEN_STEPS)},
+       hiddenInRow: ${JSON.stringify(HIDDEN_STEPS)}.filter((id) => shownNow.includes(id)),
        // Порядок в ряду панели (владелец 25.11.2026): сперва сворачивание, потом сброс.
        collapseFirst: (() => {
          const c = vis('[data-facet-collapse]')[0];
@@ -340,8 +345,15 @@ async function main() {
        resetText: txt(vis('[data-facet-reset]')[0]),
      };`,
   );
-  note(row.visible > 5, `на виду все ступени (${row.visible}), без ограничения в пять`, { visible: row.visible });
-  note(row.spoiler === false, 'спойлера «Ещё N» в ряду нет', { spoilerText: row.spoilerText });
+  note(row.visible > 5, `на виду основные ступени (${row.visible}), без ограничения в пять`, { visible: row.visible });
+  // ⚠️ Разворот 30.11.2026 (промт КАРМАНА #277): спойлер лишних ступеней ВЕРНУЛСЯ — владелец
+  // 12.11.2026 решал обратное («видны все ступени сразу»). Смоук держит новое правило.
+  note(row.spoilerBtn === true, 'спойлер лишних ступеней есть в ряду панели', { spoilerText: row.spoilerText });
+  note(
+    row.hiddenInRow.length === 0,
+    'лишние ступени в основном ряду не видны — они под спойлером',
+    { hiddenInRow: row.hiddenInRow },
+  );
   note(row.collapseFirst === true, 'в ряду панели сперва сворачивание, потом «Сбросить фильтры»', {
     collapseText: row.collapseText,
     resetText: row.resetText,
@@ -350,6 +362,37 @@ async function main() {
   note(/▲/.test(row.collapseText ?? ''), 'знак сворачивания — треугольник вверх', {
     collapseText: row.collapseText,
   });
+
+  // ── 1.5. Спойлер раскрывается ВНУТРИ уже открытой панели ──────────────────────────────
+  const spoiler = await evaluate(
+    ws,
+    `const btn = vis('[data-facet-spoiler]')[0] ?? null;
+     if (!btn) return { skip: 'кнопки спойлера нет' };
+     const before = vis('[data-facet-field]').map((b) => b.getAttribute('data-facet-field'));
+     click(btn); await wait(700);
+     const after = vis('[data-facet-field]').map((b) => b.getAttribute('data-facet-field'));
+     return {
+       before: before.length, after: after.length,
+       opened: ${JSON.stringify(HIDDEN_STEPS)}.filter((id) => after.includes(id)),
+       text: txt(btn),
+     };`,
+  );
+  if (spoiler.skip) {
+    note(false, `спойлер лишних ступеней: ${spoiler.skip}`);
+  } else {
+    note(
+      spoiler.opened.length === HIDDEN_STEPS.length,
+      'спойлер раскрыл все лишние ступени внутри открытой панели',
+      { opened: spoiler.opened, before: spoiler.before, after: spoiler.after },
+    );
+  }
+  // Спойлер закрываем обратно — дальше смоук проверяет основные ступени.
+  await evaluate(
+    ws,
+    `const btn = vis('[data-facet-spoiler]')[0] ?? null;
+     if (btn) { click(btn); await wait(500); }
+     return true;`,
+  );
 
   // ── 2. Ячейка компактна: надпись без полей, без рамки, фон своего цвета ───────────────
   const cell = await evaluate(

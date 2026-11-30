@@ -87,20 +87,46 @@ describe('фильтры списков — рейтинг ступеней', ()
   });
 
   it('частые ступени идут левее редких: ряд ячеек строится тем же порядком', () => {
-    expect(FILTER).toContain('rankedFields.map(renderFacetColumn)');
+    expect(FILTER).toContain('mainFields.map(renderFacetColumn)');
     // Отдельного списка панелей больше нет (владелец 12.11.2026) — порядок один: и ячейки, и
     // плашки под ними.
     expect(FILTER).not.toContain('orderedFields.map(');
   });
 
-  it('спойлера больше нет: видны все ступени сразу (владелец 12.11.2026)', () => {
-    // Панель после компактной переделки перестала быть «стеной из двух десятков кнопок»,
-    // и владелец снял ограничение: «можно убрать спойлер и показывать сразу все кнопки
-    // фильтров без скрытия». Рейтинг при этом по-прежнему задаёт порядок.
-    expect(FILTER).not.toContain('data-facet-more="fields"');
-    // Кнопки спойлера в разметке нет — слово «Ещё» осталось только в комментариях.
-    expect(FILTER).not.toContain('<summary');
-    expect(FILTER).toContain('rankedFields');
+  // ⚠️ **Разворот 30.11.2026 (промт КАРМАНА #277): спойлер ВЕРНУЛСЯ** — но выборочно:
+  // лишние ступени уходят под спойлер, а не «висят все сразу». Владелец 12.11.2026 решал
+  // обратное («спойлера больше нет: видны все ступени сразу») — сторож ниже держит НОВОЕ
+  // правило, а не старое.
+  it('спойлер лишних ступеней вернулся (промт КАРМАНА #277, владелец 30.11.2026)', () => {
+    // Кнопка спойлера — ВНУТРИ уже открытой панели: панель и так сворачивается кнопкой
+    // «Фильтры» в тулбаре, и второго раскрытия подряд не получается.
+    expect(FILTER).toContain('data-facet-spoiler');
+    expect(FILTER).toContain('{renderSpoilerButton()}');
+    expect(FILTER).toContain('spoilerOpen ? spoilerFields.map(renderFacetColumn) : null');
+    // Основные ступени — в ряд, лишние — под спойлер.
+    expect(FILTER).toContain('mainFields.map(renderFacetColumn)');
+    expect(FILTER).toContain('const mainFields = React.useMemo(() => rankedFields.filter((f) => !f.secondary), [rankedFields]);');
+    expect(FILTER).toContain('const spoilerFields = React.useMemo(() => rankedFields.filter((f) => f.secondary), [rankedFields]);');
+  });
+
+  it('выбранное значение спрятанной ступени видно сразу', () => {
+    // Спрятать отбор молча нельзя: плашки спрятанных ступеней рисуются в ряду панели ВСЕГДА,
+    // независимо от того, раскрыт спойлер или нет.
+    expect(FILTER).toContain('rankedFields.map(renderChipGroup)');
+    const chips = FILTER.slice(FILTER.indexOf('function renderChipRow()'));
+    expect(chips).toContain('rankedFields.map(renderChipGroup)');
+    // И плашка «сейчас на этом этапе» — отдельное значение той же ступени, но своя плашка.
+    expect(FILTER).toContain('option.now?.selected');
+    expect(FILTER).toContain('`${option.label} · сейчас`');
+  });
+
+  it('счётчик активных ступеней считает и спрятанные', () => {
+    // Спрятанные ступени остаются в наборе `props.facets` — значит, `activeFacetCount` их
+    // считает, и число на кнопке «Фильтры» показывает правду.
+    expect(FILTER).toContain('const activeCount = activeFacetCount(props.facets, props.selection);');
+    expect(FILTER).toContain('setFacetPanelActiveCount(props.usageKey, activeCount);');
+    // Кнопка спойлера тоже показывает, сколько спрятанных ступеней отбирает.
+    expect(FILTER).toContain('hiddenActiveCount');
   });
 
   it('в меню ступени — все варианты, отсортированные по рейтингу', () => {
@@ -331,7 +357,7 @@ describe('панель фильтров — сворачивается кноп�
     const markup = FILTER.slice(FILTER.indexOf('data-engine-facets'));
     const collapse = markup.indexOf('{renderCollapseButton()}');
     const reset = markup.indexOf('{renderResetButton()}');
-    const steps = markup.indexOf('rankedFields.map(renderFacetColumn)');
+    const steps = markup.indexOf('mainFields.map(renderFacetColumn)');
     const chips = markup.indexOf('{renderChipRow()}');
     expect(collapse, 'кнопка сворачивания в разметке не найдена').toBeGreaterThan(-1);
     expect(reset, 'кнопка сброса в разметке не найдена').toBeGreaterThan(-1);
@@ -346,8 +372,11 @@ describe('панель фильтров — сворачивается кноп�
     const bar = markup.slice(markup.indexOf('data-facet-panel-bar'));
     expect(bar.indexOf('{renderCollapseButton()}')).toBeGreaterThan(-1);
     expect(bar.indexOf('{renderResetButton()}')).toBeGreaterThan(-1);
-    expect(bar.indexOf('rankedFields.map(renderFacetColumn)')).toBeGreaterThan(-1);
+    expect(bar.indexOf('mainFields.map(renderFacetColumn)')).toBeGreaterThan(-1);
     expect(bar.indexOf('{renderChipRow()}')).toBeGreaterThan(-1);
+    // Спойлер лишних ступеней — ТОЖЕ в этом ряду (промт КАРМАНА #277): второго раскрытия
+    // подряд не получается.
+    expect(bar.indexOf('{renderSpoilerButton()}')).toBeGreaterThan(-1);
   });
 
   it('ступени отбора — в том же ряду, а не отдельной строкой под ним (владелец 30.11.2026)', () => {

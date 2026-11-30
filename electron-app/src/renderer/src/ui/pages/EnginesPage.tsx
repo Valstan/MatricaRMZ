@@ -18,7 +18,7 @@ import {
   facetRangeOf,
   isEngineAtPlant,
   isFactoryStageActive,
-  migrateEngineFacetSelection,
+  migrateEngineListFacetSelection,
   sanitizeEngineFacetSelection,
   stripStageDateWhenWhereNow,
   classifyEngineContractBinding,
@@ -265,16 +265,30 @@ export function createDefaultEnginesPageUiState(): EnginesPageUiState {
 const ENGINE_LIST_HIDDEN_BY_DEFAULT = ['repairStartedDate', 'repairedDate', 'scrapDate', 'stageDate', 'updatedAt', 'binding'];
 
 /**
- * Выбранный в фильтре «История» этап — ровно один (или ни одного). Возвращает
- * КОД этапа (без префикса `stage:`); `'none'` («этапов нет») не код — колонка молчит.
+ * Выбранный в фильтре этап — ровно один (или ни одного). Возвращает
+ * КОД этапа (без префикса `stage:`/`stageNow:`); `'none'` («этапов нет») не код — колонка
+ * молчит.
+ *
+ * Ступень одна — «Этапы и место» (промт КАРМАНА #277): «проходил когда-то» (`stage:<код>`)
+ * и «СЕЙЧАС на этом этапе» (`stageNow:<код>`).
  */
 export function selectedStageCodeFromSelection(selection: EngineFacetSelection): string | null {
-  const values = selection?.hasStage;
+  const values = selection?.stage;
   if (!Array.isArray(values) || values.length !== 1) return null;
   const [only] = values;
-  if (typeof only !== 'string' || !only.startsWith('stage:')) return null;
-  const code = only.slice('stage:'.length).trim();
+  if (typeof only !== 'string') return null;
+  const code = only.startsWith('stageNow:')
+    ? only.slice('stageNow:'.length).trim()
+    : only.startsWith('stage:')
+      ? only.slice('stage:'.length).trim()
+      : '';
   return code || null;
+}
+
+/** Выбран ли в ступени «Этапы и место» вариант «СЕЙЧАС на этом этапе» (`stageNow:<код>`). */
+export function selectedStageIsNow(selection: EngineFacetSelection): boolean {
+  const values = selection?.stage;
+  return Array.isArray(values) && values.length === 1 && typeof values[0] === 'string' && values[0].startsWith('stageNow:');
 }
 
 function toDateLabel(ms?: number | null) {
@@ -589,16 +603,18 @@ export function EnginesPage(props: {
   // не перезапишет первая же правка фильтра. Даты прихода не переезжают вовсе: их поля убраны
   // из тулбара, а сохранённая граница продолжала бы отбирать список, и снять её было бы нечем.
   const facets = useMemo<EngineFacetSelection>(() => {
-    const base = sanitizeEngineFacetSelection(listState.facets);
+    // Переезд сохранённого выбора при СЛИЯНИИ ступеней (промт КАРМАНА #277) — ДО
+    // санитайзера: тот отбрасывает значения ступеней, которых в списке больше нет, и
+    // миграция не увидела бы прежний выбор («История», «Этап ремонта», «Текущее
+    // состояние» → одна ступень «Этапы и место»).
+    const migrated = migrateEngineListFacetSelection(listState.facets as EngineFacetSelection);
+    const base = sanitizeEngineFacetSelection(migrated);
     const out: EngineFacetSelection = { ...base };
     if (customerFilter && !engineFacetIsActive(base, 'customer')) out.customer = [customerFilter];
     if (onlyReclamation && !engineFacetIsActive(base, 'reclamation')) out.reclamation = ['yes'];
     if (completenessFilter !== 'all' && !engineFacetIsActive(base, 'completenessAct')) out.completenessAct = [completenessFilter];
-    // Переезд выбора этапа из «Текущего состояния» в «Этап ремонта» (промт КАРМАНА #181):
-    // сохранённый выбор переезжает сам, и список открывается с тем же отбором.
-    const migrated = migrateEngineFacetSelection(out);
     // Старый сохранённый отбор мог держать период вместе с «Текущим состоянием» — чистим при чтении.
-    return stripStageDateWhenWhereNow(migrated);
+    return stripStageDateWhenWhereNow(out);
   }, [listState.facets, customerFilter, onlyReclamation, completenessFilter]);
   const facetFields = useMemo<EngineFacetId[]>(() => {
     const raw = Array.isArray(listState.facetFields) ? listState.facetFields : [];
@@ -647,11 +663,12 @@ export function EnginesPage(props: {
     filterTemplates.setStatus(`Шаблон «${tpl.name}» применён`);
   };
 
-  // Выбранный этап фильтра «История»: колонка «Дата этапа» отвечает по НЕМУ «когда
+  // Выбранный этап фильтра «Этапы и место»: колонка «Дата этапа» отвечает по НЕМУ «когда
   // проходили», а не по последнему этапу (решение владельца 12.10.2026). При активном периоде
   // колонка показывает тот проход, который в период попал (владелец 19.10.2026: у этапа,
   // пройденного дважды, «дата этапа» — это дата прохода, а не всегда последняя).
   const selectedStageCode = React.useMemo(() => selectedStageCodeFromSelection(facets), [facets]);
+  const selectedStageNow = React.useMemo(() => selectedStageIsNow(facets), [facets]);
   const stageDateRange = React.useMemo(() => facetRangeOf(facets, 'stageDate'), [facets]);
   const selectedStageDateOf = React.useCallback(
     (e: EngineListItem): number | null => {
@@ -861,9 +878,15 @@ export function EnginesPage(props: {
     const code = selectedStageCode;
     if (!code) return atPlantOnly ? 'Сейчас на заводе' : 'Список двигателей';
     const option = engineStageFacetOptions(sheetTypes, stageTemplates).find((o) => o.value === `stage:${code}`);
-    const stage = option?.label ? `Двигатели, прошедшие этап: ${option.label}` : `Двигатели, прошедшие этап: ${code}`;
+    // «Сейчас на этом этапе» — другой вопрос, чем «проходил когда-то»: лист должен
+    // говорить то же, что и экран (промт КАРМАНА #277).
+    const stage = option?.label
+      ? selectedStageNow
+        ? `Двигатели, СЕЙЧАС на этапе: ${option.label}`
+        : `Двигатели, прошедшие этап: ${option.label}`
+      : `Двигатели, прошедшие этап: ${code}`;
     return atPlantOnly ? `Сейчас на заводе · ${stage}` : stage;
-  }, [atPlantOnly, selectedStageCode, sheetTypes, stageTemplates]);
+  }, [atPlantOnly, selectedStageCode, selectedStageNow, sheetTypes, stageTemplates]);
 
   // ПКМ-меню строки: пункт «Наряд на сборку» (тема D) для одиночной строки. Печать/копия/
   // удаление двигателей из списка не поддержаны — меню целевое, без общего набора.

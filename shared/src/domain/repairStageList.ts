@@ -23,6 +23,16 @@ export const REPAIR_STAGE_VALUE_PREFIX = 'stage:';
 export const REPAIR_STAGE_STEP_VALUE_PREFIX = 'repair:';
 
 /**
+ * Префикс значения этапа «СЕЙЧАС на этом этапе»: `stageNow:<код>` (промт КАРМАНА #277).
+ *
+ * Третье пространство имён — рядом с «проходил» (`stage:`) и «этап ремонта» (`repair:`).
+ * Оно нужно, чтобы в ОДНОЙ ступени жили оба вопроса об этапе («проходил когда-то» и
+ * «стоит на нём сейчас»), а ряд значений при этом остался один: этап не выводится
+ * вторым списком с другими цифрами.
+ */
+export const REPAIR_STAGE_NOW_VALUE_PREFIX = 'stageNow:';
+
+/**
  * Значение ступени «История» для кода этапа (`stage:<код>`).
  *
  * Это ПРОШЕДШИЕ этапы («двигатель проходил такой этап»), их список живёт в ступени
@@ -42,10 +52,10 @@ export function repairStageValue(code: string | null | undefined): string | null
   return `${REPAIR_STAGE_STEP_VALUE_PREFIX}${c}`;
 }
 
-/** Код этапа из значения ступени `stage:<код>` или `repair:<код>`; не значение — `null`. */
+/** Код этапа из значения ступени `stage:<код>`, `repair:<код>` или `stageNow:<код>`; не значение — `null`. */
 export function repairStageCodeFromValue(value: string | null | undefined): string | null {
   const v = String(value ?? '').trim().toLowerCase();
-  for (const prefix of [REPAIR_STAGE_VALUE_PREFIX, REPAIR_STAGE_STEP_VALUE_PREFIX]) {
+  for (const prefix of [REPAIR_STAGE_VALUE_PREFIX, REPAIR_STAGE_STEP_VALUE_PREFIX, REPAIR_STAGE_NOW_VALUE_PREFIX]) {
     if (!v.startsWith(prefix)) continue;
     const code = v.slice(prefix.length).trim();
     if (code) return code;

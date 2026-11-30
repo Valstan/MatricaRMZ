@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 
 import {
-  engineFacets,
+  engineListFacets,
   type EngineFacetId,
   type EngineFacetSelection,
   type EngineFactoryStageTypeRef,
@@ -13,14 +13,21 @@ import {
 
 import { FacetFilter } from './FacetFilter.js';
 
-/** Ступени со справочниками: ряд этапов полный, а не «что встретилось». */
+/**
+ * Ступени со справочниками: ряд этапов полный, а не «что встретилось».
+ *
+ * Ступени — из `engineListFacets` (промт КАРМАНА #277): одна ступень по этапам вместо
+ * трёх, лишние ступени помечены как спойлерные (`secondary`) и уходят из основного ряда
+ * кнопок, но остаются в наборе — значит, их выбор виден плашками, а счётчик активных
+ * ступеней на кнопке «Фильтры» считает и их.
+ */
 function useEngineFacetDescriptors(
   types: readonly EngineFactoryStageTypeRef[] | undefined,
   stageTemplates: readonly RepairStageTemplate[] | undefined,
   selection: EngineFacetSelection,
 ) {
   return useMemo(
-    () => engineFacets(types, stageTemplates, selection) as readonly FacetDescriptor<EngineListItem>[],
+    () => engineListFacets(types, stageTemplates, selection) as readonly FacetDescriptor<EngineListItem>[],
     [types, stageTemplates, selection],
   );
 }

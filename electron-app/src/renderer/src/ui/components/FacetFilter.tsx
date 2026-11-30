@@ -42,6 +42,9 @@ const FACET_USAGE_STORAGE_PREFIX = 'facetUsage:';
  */
 type FacetMenu = { facetId: string; anchor: 'cell' | string };
 
+/** Плашка выбранного значения: значение + подпись (у «сейчас»-варианта подпись своя). */
+type SelectedChip = { value: string; label: string };
+
 /** Меню: выбранное значение — синее с белыми буквами, под курсором — серое. */
 const MENU_SELECTED = 'hsl(221 83% 53%)';
 const MENU_SELECTED_HOVER = 'hsl(221 83% 45%)';
@@ -104,6 +107,14 @@ function readFacetUsage(usageKey: string | undefined): FacetUsage {
  * Четвёртое (владелец 12.11.2026, после компактной переделки): спойлера «Ещё N» больше нет —
  * показываются ВСЕ ступени сразу. Рейтинг по-прежнему задаёт порядок, но ничего не прячет:
  * панель стала компактной, и стена из двух десятков кнопок больше не пугает.
+ *
+ * ⚠️ **Разворот 30.11.2026 (промт КАРМАНА #277): спойлер ВЕРНУЛСЯ** — но не «стена кнопок
+ * обратно», а выборочно: лишние ступени (заезд, даты приёмки/отправки по рекламации,
+ * начало и окончание ремонта, повторный заход) уходят ПОД СПОЙЛЕР, а основные остаются в
+ * ряду. Раскрытие спойлера — ВНУТРИ уже открытой панели (панель и так сворачивается
+ * кнопкой «Фильтры» в тулбаре), второго раскрытия подряд не получается. Выбранные
+ * значения спрятанных ступеней видны СРАЗУ (плашки в ряду), а счётчик активных ступеней
+ * на кнопке «Фильтры» считает и спрятанные — спрятать отбор молча нельзя.
  *
  * Пятое (владелец 12.11.2026): ширина плашек выбранных значений НЕ влияет на ширину
  * кнопки-родителя. Раньше колонка была `flex column` с `maxWidth`, и длинное название
@@ -266,12 +277,34 @@ export function FacetFilter<Row>(props: {
     return normalizeLookupCompact(option.label).includes(q);
   }
 
-  // Порядок ступеней в ряду — по рейтингу (частые слева). Спойлера нет: показываются все
-  // (владелец 12.11.2026 — панель стала компактной, прятать больше нечего).
+  // Порядок ступеней в ряду — по рейтингу (частые слева).
   const rankedFields = React.useMemo(
     () => rankByUsage(props.facets, (facet) => facetUsageScore(rating.usage, facet.id, rating.at)),
     [props.facets, rating],
   );
+
+  /**
+   * Спойлер лишних ступеней (промт КАРМАНА #277).
+   *
+   * Владелец: «в принципе, это всё можно убрать, или, по крайней мере, скрыть под спойлер,
+   * чтобы не мешало». Раскрытие спойлера — ВНУТРИ уже открытой панели: панель и так
+   * сворачивается кнопкой «Фильтры» в тулбаре, и второго раскрытия подряд не получается.
+   *
+   * Выбранные значения спрятанных ступеней остаются видны СРАЗУ (плашки в ряду панели) —
+   * иначе оператор не поймёт, почему список короче. Счётчик активных ступеней на кнопке
+   * «Фильтры» считает и спрятанные: ступени остаются в наборе (`props.facets`), просто не
+   * рисуются кнопкой в основном ряду.
+   */
+  const mainFields = React.useMemo(() => rankedFields.filter((f) => !f.secondary), [rankedFields]);
+  const spoilerFields = React.useMemo(() => rankedFields.filter((f) => f.secondary), [rankedFields]);
+  const [spoilerOpen, setSpoilerOpen] = React.useState(false);
+  // Сколько спрятанных ступеней реально отбирает: помечаем кнопку спойлера, чтобы
+  // «почему список короче» не искалось по всему экрану.
+  const hiddenActiveCount = spoilerFields.filter((f) => {
+    const raw = props.selection[f.id];
+    if (Array.isArray(raw)) return raw.length > 0;
+    return facetRangeOf(props.selection, f.id) != null;
+  }).length;
 
   // Открытое меню: наведение открывает, щелчок «прикалывает» (на планшете наведения нет).
   // Приколотое меню главнее наведённого: пока оно не отпущено, наведение его не вытесняет.
@@ -384,18 +417,22 @@ export function FacetFilter<Row>(props: {
       .map((x) => x.option);
   }, [openFacetId, props.facets, props.rows, props.selection, rating]);
 
-  /** Выбранные значения ступени — плашки под её ячейкой (владелец 12.11.2026). */
+  /** Выбранные значения ступени — плашки в ряду панели (владелец 12.11.2026). */
   const selectedOptions = React.useMemo(() => {
-    const out = new Map<string, FacetOption[]>();
+    const out = new Map<string, SelectedChip[]>();
     for (const facet of props.facets) {
       if (facet.kind !== 'values') continue;
       const raw = props.selection[facet.id];
       if (!Array.isArray(raw) || raw.length === 0) continue;
       const options = facetOptions(props.facets, props.rows, props.selection, facet.id);
-      out.set(
-        facet.id,
-        options.filter((o) => o.selected),
-      );
+      const chips: SelectedChip[] = [];
+      for (const option of options) {
+        if (option.selected) chips.push({ value: option.value, label: option.label });
+        // «Сейчас на этом этапе» — отдельное значение той же ступени: плашка своя, с
+        // пометкой «сейчас». Видна сразу, даже когда ступень спрятана под спойлер.
+        if (option.now?.selected) chips.push({ value: option.now.value, label: `${option.label} · сейчас` });
+      }
+      out.set(facet.id, chips);
     }
     return out;
   }, [props.facets, props.rows, props.selection]);
@@ -596,45 +633,99 @@ export function FacetFilter<Row>(props: {
     const options = menuOptions;
     const query = valueQuery[fieldId] ?? '';
     const shown = options.filter((option) => matchValueOption(option, query));
+    /**
+     * Строка варианта: кнопка значения + ПОМЕТКА «сейчас» (сколько строк СЕЙЧАС на этом
+     * этапе) + заметка (например «повторов 3»).
+     *
+     * Пометка «сейчас» — отдельная кнопка: она выбирает «СЕЙЧАС на этом этапе», а не
+     * «проходил когда-то» (промт КАРМАНА #277). Значение у неё своё (`stageNow:<код>`),
+     * но ряд остаётся один — этап не выводится вторым списком с другими цифрами.
+     */
     const valueButton = (option: FacetOption) => (
-      <button
+      <div
         key={option.value}
-        type="button"
-        data-facet-value={`${fieldId}:${option.value}`}
-        onClick={() => {
-          bumpFacet(fieldId, option.value);
-          props.onChangeSelection(toggleFacetValue(props.selection, fieldId, option.value));
-          rememberField(fieldId);
-        }}
-        title={option.selected ? 'Убрать значение из отбора' : 'Оставить только это (и другие выбранные)'}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.background = option.selected ? MENU_SELECTED_HOVER : MENU_HOVER;
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.background = option.selected ? MENU_SELECTED : 'transparent';
-        }}
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 10,
-          width: '100%',
-          padding: '2px 4px',
-          border: 'none',
-          borderRadius: 3,
-          textAlign: 'left',
-          background: option.selected ? MENU_SELECTED : 'transparent',
-          color: option.selected ? '#ffffff' : 'var(--text)',
-          cursor: 'pointer',
-        }}
+        style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%' }}
       >
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {option.label}
-        </span>
-        <span style={{ color: option.selected ? 'rgba(255, 255, 255, 0.75)' : 'var(--subtle)' }}>
-          {option.count}
-        </span>
-      </button>
+        <button
+          type="button"
+          data-facet-value={`${fieldId}:${option.value}`}
+          onClick={() => {
+            bumpFacet(fieldId, option.value);
+            props.onChangeSelection(toggleFacetValue(props.selection, fieldId, option.value));
+            rememberField(fieldId);
+          }}
+          title={option.selected ? 'Убрать значение из отбора' : 'Оставить только это (и другие выбранные)'}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = option.selected ? MENU_SELECTED_HOVER : MENU_HOVER;
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = option.selected ? MENU_SELECTED : 'transparent';
+          }}
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            flex: '1 1 auto',
+            minWidth: 0,
+            padding: '2px 4px',
+            border: 'none',
+            borderRadius: 3,
+            textAlign: 'left',
+            background: option.selected ? MENU_SELECTED : 'transparent',
+            color: option.selected ? '#ffffff' : 'var(--text)',
+            cursor: 'pointer',
+          }}
+        >
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {option.label}
+          </span>
+          <span style={{ color: option.selected ? 'rgba(255, 255, 255, 0.75)' : 'var(--subtle)' }}>
+            {option.count}
+          </span>
+        </button>
+        {option.now && (option.now.count > 0 || option.now.selected) ? (
+          <button
+            type="button"
+            data-facet-now={`${fieldId}:${option.now.value}`}
+            onClick={() => {
+              const nowValue = option.now?.value;
+              if (!nowValue) return;
+              bumpFacet(fieldId, nowValue);
+              props.onChangeSelection(toggleFacetValue(props.selection, fieldId, nowValue));
+              rememberField(fieldId);
+            }}
+            title={
+              option.now.selected
+                ? 'Убрать «сейчас на этом этапе» из отбора'
+                : 'Оставить только тех, кто СЕЙЧАС на этом этапе'
+            }
+            style={{
+              flex: '0 0 auto',
+              padding: '1px 4px',
+              border: '1px solid var(--border)',
+              borderRadius: 3,
+              background: option.now.selected ? MENU_SELECTED : 'var(--surface)',
+              color: option.now.selected ? '#ffffff' : 'var(--subtle)',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              fontSize: 11,
+              lineHeight: 1.25,
+            }}
+          >
+            сейчас {option.now.count}
+          </button>
+        ) : null}
+        {option.note ? (
+          <span
+            className="ui-muted"
+            data-facet-note={`${fieldId}:${option.value}`}
+            style={{ flex: '0 0 auto', fontSize: 11, whiteSpace: 'nowrap' }}
+          >
+            {option.note}
+          </span>
+        ) : null}
+      </div>
     );
     return (
       <>
@@ -703,6 +794,41 @@ export function FacetFilter<Row>(props: {
           {renderFacetMenu(facet, 'cell')}
         </div>
       </div>
+    );
+  }
+
+  /**
+   * Кнопка спойлера лишних ступеней (промт КАРМАНА #277).
+   *
+   * Стоит в ряду панели — то есть ВНУТРИ уже открытой панели: второго раскрытия подряд
+   * не получается (панель сворачивается кнопкой «Фильтры» в тулбаре). Показывает, сколько
+   * спрятанных ступеней отбирает прямо сейчас, — иначе «почему список короче» искалось
+   * бы вслепую.
+   */
+  function renderSpoilerButton() {
+    if (spoilerFields.length === 0) return null;
+    return (
+      <button
+        type="button"
+        data-facet-spoiler
+        aria-expanded={spoilerOpen}
+        onClick={() => setSpoilerOpen((prev) => !prev)}
+        title="Показать лишние ступени отбора"
+        style={{
+          padding: '2px 4px',
+          borderRadius: 4,
+          border: '1px solid var(--border)',
+          background: 'var(--surface)',
+          color: hiddenActiveCount > 0 ? 'var(--text)' : 'var(--subtle)',
+          fontWeight: hiddenActiveCount > 0 ? 700 : 400,
+          cursor: 'pointer',
+          whiteSpace: 'nowrap',
+          lineHeight: 1.25,
+        }}
+      >
+        {spoilerOpen ? '▲ Скрыть лишние' : `Ещё ${spoilerFields.length}`}
+        {hiddenActiveCount > 0 ? ` (${hiddenActiveCount})` : ''}
+      </button>
     );
   }
 
@@ -821,11 +947,13 @@ export function FacetFilter<Row>(props: {
             сразу за ними ступени отбора, а плашки выбранных значений — в конце ряда. */}
         {renderCollapseButton()}
         {renderResetButton()}
-        {/* Спойлера «Ещё N» больше нет (владелец 12.11.2026): после компактной переделки
-            панели показывать все ступени сразу — удобно, а ряд остаётся компактным, потому
-            что ширину задаёт сама кнопка, а не плашки под ней. Рейтинг по-прежнему задаёт
-            порядок — частые слева. */}
-        {rankedFields.map(renderFacetColumn)}
+        {/* Основные ступени — в ряд. Лишние (заезд, даты рекламации, начало/окончание
+            ремонта, повторный заход) — под спойлером ВНУТРИ этой же панели: панель уже
+            раскрыта кнопкой «Фильтры», второго раскрытия подряд не получается
+            (промт КАРМАНА #277). Рейтинг по-прежнему задаёт порядок — частые слева. */}
+        {mainFields.map(renderFacetColumn)}
+        {renderSpoilerButton()}
+        {spoilerOpen ? spoilerFields.map(renderFacetColumn) : null}
         {renderChipRow()}
       </div>
     </div>
