@@ -26,6 +26,14 @@ renderer 5174, CDP 9223.
   `MAVIS_DATA_DIR`; **регион аккаунта — `MCODE_REGION` (`cn`/`en`, значение `prod` рантайм не
   принимает)**; вход лежит в `<dataDir>/auth/prod/<region>/mcode-public/` — **двумя файлами**:
   `auth.json` (учётные данные) и `auth-state.json` (состояние входа, без токенов внутри).
+- **Контракт рантайма по `auth.json` (проверено по коду пакета 01.12.2026, промт КАРМАНА #405):**
+  рантайм читает токен-стор **сам** и требует `accessToken` **непустой строкой** — иначе
+  `CREDENTIAL_RECORD_CORRUPT` («stored OAuth credential record is invalid»); обёртку
+  `{enc,data}` он не примет, а хранилища под OS-ключом у него нет (единственное хранилище —
+  файловое). Поэтому клиент держит access-токен под safeStorage, а на время прогона агента
+  кладёт открытое значение в `auth.json` и убирает обратно: **в покое на диске лежит только
+  обёртка**. Место в коде пакета: `…\npm\node_modules\@minimax-ai\code\chunks\chunk-CMWH3NZU.js`
+  (`Y` — валидатор записи, `P` — хранилище, `z` — атомарная запись с mode 0600).
 - **ABI-свап на этой машине безопасен и без `rm`:** `fsutil hardlink list` показывает, что файл
   `better_sqlite3.node` — одиночная ссылка (не hard link на стор pnpm) ⇒ `Copy-Item -Force` стор
   не портит. (`rm` в PowerShell — это алиас `Remove-Item`, а не рантаймный «в корзину»: локальный
