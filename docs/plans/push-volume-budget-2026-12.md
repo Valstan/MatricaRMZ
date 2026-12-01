@@ -2,7 +2,7 @@
 
 **Ника:** клиентский push (`POST /ledger/tx/submit`) — сколько строк клиент (машина) может записать в журнал за окно и сколько в минуту; при исчерпании — понятный отказ без частичного применения и след в журнале действий.
 **Находка аудита:** [`F-D07`](../audits/2026-11-29-security-audit-2/findings.md) (medium, mass-assignment, «не проверена скептиками»).
-**PR:** [#2241](https://github.com/Valstan/MatricaRMZ/pull/2241) (промт КАРМАНА #429), слит squash; промт #429 в архиве КАРМАНА.
+**PR:** [#2241](https://github.com/Valstan/MatricaRMZ/pull/2241) (промт КАРМАНА #429), слит squash `e2be009c` (CI 11/11 зелёные); промт #429 в архиве КАРМАНА.
 **Территория:** `backend-api/src/routes/ledger.ts`, `backend-api/src/services/sync/syncWriteService.ts`, `backend-api/src/services/sync/ledgerTxService.ts`, новый модуль `backend-api/src/services/sync/pushBudgetService.ts`, тесты рядом (`backend-api/src/routes/ledger.pushBudget.test.ts`, `backend-api/src/services/sync/pushBudgetService.test.ts`).
 **Не тронуто:** путь вытягивания (`services/sync/syncPrivacy.ts`, `services/sync/pullChangesSince.ts`), `shared/src/`, `electron-app/` (клиентский протокол не меняем), база и миграции, прод, реальные аккаунты и ключи.
 
@@ -283,6 +283,6 @@ async function appendBatch(payloads: LedgerTxPayload[], now: number): Promise<Le
 |---|---|
 | `corepack pnpm -r typecheck` | зелёный |
 | `corepack pnpm -r lint` | зелёный |
-| `corepack pnpm -F @matricarmz/backend-api test` | зелёный: новые тесты 16/16 (7 маршрутных + 9 юнит) |
-| `corepack pnpm -r --workspace-concurrency=1 test` | зелёный |
-| CI PR | зелёный (все проверки) |
+| `corepack pnpm -F @matricarmz/backend-api test` | зелёный: **223 test files / 1871 tests passed**, новые тесты 16/16 (7 маршрутных + 9 юнит) |
+| `corepack pnpm vitest run src/main/services/docsMemoryLayout.guard.test.ts` (electron-app) | зелёный: 24/24 (сторож формы строк done-индекса) |
+| CI PR #2241 | зелёный: **11/11** проверок (`test`, `typecheck`, `lint`, `check-sync-contract`, `migrate-and-verify`, `semgrep`, `gitleaks`, `scope`, `audit-tooling`, `prod-ops-backup`; `build-apk` — skipping) |
