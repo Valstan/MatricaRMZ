@@ -4274,7 +4274,21 @@ export type MatricaApi = {
       lowStockOnly?: boolean;
       limit?: number;
       offset?: number;
-    }) => Promise<{ ok: true; rows: WarehouseStockListItem[]; hasMore?: boolean } | { ok: false; error: string }>;
+    }) => Promise<
+      | {
+          ok: true;
+          rows: WarehouseStockListItem[];
+          hasMore?: boolean;
+          /**
+           * Источник чтения: `remote` — с сервера, `local` — с локальной реплики (сервер был
+           * недоступен). Клиенту это нужно, чтобы НЕ сравнивать «до/после» по отставшей
+           * реплике (промт КАРМАНА #483: частичное исполнение должно быть видно поимённо,
+           * а не выдумано).
+           */
+          meta?: { dataSource?: 'remote' | 'local'; isStale?: boolean; lastSyncedAt?: number | null };
+        }
+      | { ok: false; error: string }
+    >;
     documentsList: (args?: {
       status?: string;
       docType?: WarehouseDocumentType;
@@ -4315,6 +4329,36 @@ export type MatricaApi = {
     >;
     scrapIntakePreview: (args: { engineId: string; items: Array<{ partId: string; partLabel: string; qty: number }> }) => Promise<
       | { ok: true; pendingQty: number; pendingPositions: number; skippedNoNom: number }
+      | { ok: false; error: string }
+    >;
+    /**
+     * Промт КАРМАНА #483: обратное складское движение «утиль → ремонтный фонд».
+     *
+     * Деталь сначала выходит из локации «утиль» и только потом ложится в ремонтный фонд.
+     * Отказ сервера приходит словами (`error`) — молчаливых отказов нет; при частичном
+     * исполнении видно числа (`posted`, `movedQty`, `skippedNoNom`).
+     */
+    scrapReturnToRepairFund: (args: { engineId: string; items: Array<{ partId: string; partLabel: string; qty: number }> }) => Promise<
+      | { ok: true; posted: number; movedQty: number; nomenclatureCount: number; unchanged: boolean; documentId: string | null; skippedNoNom?: number }
+      | { ok: false; error: string }
+    >;
+    /** Промт КАРМАНА #483: read-only замер расхождений «фонд ↔ утиль» по номенклатуре. */
+    scrapFundDiscrepancies: () => Promise<
+      | {
+          ok: true;
+          checkedAt: number;
+          discrepancies: Array<{
+            nomenclatureId: string;
+            partLabel: string;
+            engineIds: string[];
+            fundQty: number;
+            scrapQty: number;
+            movedQty: number;
+            qty: number;
+          }>;
+          totalQty: number;
+          totalPositions: number;
+        }
       | { ok: false; error: string }
     >;
     repairFundCaptureInstances: (args: {

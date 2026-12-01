@@ -11,6 +11,7 @@ import { EngineScrapBadge } from '../components/EngineScrapBadge.js';
 import { isScrapEngine } from '@matricarmz/shared';
 import { SectionCard } from '../components/SectionCard.js';
 import { RepairChecklistPanel } from '../components/RepairChecklistPanel.js';
+import { ScrapReturnToFundDialog } from '../components/ScrapReturnToFundDialog.js';
 import { EngineHistoryFeedPanel } from '../components/EngineHistoryFeedPanel.js';
 import { EngineVisitsPanel } from '../components/EngineVisitsPanel.js';
 import { AttachmentsModule } from '../components/AttachmentsModule.js';
@@ -407,6 +408,11 @@ export function EngineDetailsPage(props: {
   canViewAudit?: boolean;
   canConfirmEngineDisassemble?: boolean;
   canAssemblyReturn?: boolean;
+  /**
+   * Промт КАРМАНА #483: право вести складские документы (`erp.documents.post`) — им
+   * двигается склад, в том числе возврат детали из утиля в ремонтный фонд.
+   */
+  canPostWarehouseDocs?: boolean;
   currentUserProfile?: { fullName: string; position: string } | null;
   onOpenEngine?: (engineId: string) => void;
   /** Ф2: открыть карточку другого двигателя сразу на вкладке «Рекламация» (путь «рекламация» из подсказки о дубле). */
@@ -692,6 +698,9 @@ export function EngineDetailsPage(props: {
   }, []);
   const [scrapResolveBusy, setScrapResolveBusy] = useState(false);
   const [scrapResolveStatus, setScrapResolveStatus] = useState('');
+  // Промт КАРМАНА #483: дверь «утиль → ремонтный фонд». Окно живёт ВНЕ вкладок карточки:
+  // переключение вкладки под открытым окном не должно вырывать его у оператора.
+  const [scrapReturnOpen, setScrapReturnOpen] = useState(false);
   // Реквизиты накладных/дефектовки/отчётных документов: однотипные поля, поэтому
   // держатся одной картой code -> строка, а не отдельным useState на каждое.
   const [flatValues, setFlatValues] = useState<Record<string, string>>(() => {
@@ -3222,6 +3231,33 @@ export function EngineDetailsPage(props: {
           {scrapResolveStatus ? <div style={{ fontSize: 12 }} data-scrap-resolve-status>{scrapResolveStatus}</div> : null}
         </div>
       )}
+
+      {/* Промт КАРМАНА #483: возврат деталей из утиля в ремонтный фонд — отдельная складская
+          дверь. Рядом с «Выводом из утиля»: то и другое про утиль, но движения разные —
+          здесь деталь уходит из локации «утиль» в ремонтный фонд, след — в истории склада. */}
+      {props.canViewOperations && activeTab === 'defect' && (
+        <div
+          className="entity-card-span-full"
+          data-scrap-return-block
+          style={{ background: 'rgba(245, 158, 11, 0.10)', borderRadius: 14, padding: 10, display: 'grid', gap: 8 }}
+        >
+          <div style={{ fontWeight: 600 }}>Детали из утиля → в ремонтный фонд</div>
+          <div style={{ color: 'var(--muted)', fontSize: 12 }}>
+            Отдать деталь, ушедшую в утиль, обратно в ремонтный фонд: выбираете детали и количество,
+            подтверждаете — деталь выходит из локации «утиль» и ложится в фонд, след движения виден в
+            истории склада.
+          </div>
+          <div>
+            <Button
+              variant="outline"
+              data-scrap-return-open
+              onClick={() => setScrapReturnOpen(true)}
+            >
+              Отдать в ремонтный фонд…
+            </Button>
+          </div>
+        </div>
+      )}
       {props.canViewOperations && (
         <div
           className="entity-card-span-full"
@@ -3426,6 +3462,17 @@ export function EngineDetailsPage(props: {
           {...(props.onOpenContract ? { onOpenContract: props.onOpenContract } : {})}
         />
       </div>
+
+      {/* Окно возврата из утиля в ремонтный фонд (промт КАРМАНА #483). Вне вкладок:
+          переключение вкладки под открытым окном не вырывает его у оператора. */}
+      {scrapReturnOpen ? (
+        <ScrapReturnToFundDialog
+          engineId={props.engineId}
+          engineLabel={String(engineNumber || props.engineId).trim()}
+          canPost={props.canPostWarehouseDocs === true}
+          onClose={() => setScrapReturnOpen(false)}
+        />
+      ) : null}
     </EntityCardShell>
   );
 }

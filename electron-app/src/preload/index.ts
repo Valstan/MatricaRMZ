@@ -1346,6 +1346,11 @@ const matricaApi = {
       ipcRenderer.invoke('warehouse:scrap:intake', args),
     scrapIntakePreview: async (args: { engineId: string; items: Array<{ partId: string; partLabel: string; qty: number }> }) =>
       ipcRenderer.invoke('warehouse:scrap:intakePreview', args),
+    // Промт КАРМАНА #483: обратное складское движение «утиль → ремонтный фонд».
+    scrapReturnToRepairFund: async (args: { engineId: string; items: Array<{ partId: string; partLabel: string; qty: number }> }) =>
+      ipcRenderer.invoke('warehouse:scrap:returnToRepairFund', args),
+    // Промт КАРМАНА #483: read-only замер расхождений «фонд ↔ утиль».
+    scrapFundDiscrepancies: async () => ipcRenderer.invoke('warehouse:scrap:fundDiscrepancies'),
     repairFundCaptureInstances: async (args: {
       engineId: string;
       instances: Array<{ partId: string; partLabel: string; stampedNumber: string; classification: string }>;
