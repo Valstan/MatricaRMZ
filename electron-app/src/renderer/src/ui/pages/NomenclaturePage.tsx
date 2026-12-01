@@ -34,9 +34,8 @@ import { LabelPrintDialog } from '../components/LabelPrintDialog.js';
 import type { LabelTarget } from '../utils/qrLabels.js';
 import { useRegisterSearchScope } from '../context/globalSearchScope.js';
 import { useWarehouseReferenceData } from '../hooks/useWarehouseReferenceData.js';
-import { createNomenclatureLineFromPreset } from '../utils/createWarehouseNomenclatureFromDirectory.js';
 import { useConfirm } from '../components/ConfirmContext.js';
-import { promptNomenclatureArticle } from '../utils/promptNomenclatureArticle.js';
+import { runNomenclatureCreateScenario } from '../utils/nomenclatureCreateScenario.js';
 import { collapseNomenclatureVariants } from '../utils/nomenclatureParent.js';
 import { fetchWarehouseNomenclatureAllPages } from '../utils/warehousePagedFetch.js';
 import {
@@ -254,6 +253,10 @@ export function NomenclaturePage(props: {
   // срабатывает его ранний выход — группа очищается сразу после создания позиции.
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
+  // Строки списка — для проверки «новая позиция уже видна»: догоняющее перечитывание
+  // после записи идёт по этому признаку (промт КАРМАНА #494).
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
 
   const refreshGovernance = useCallback(async () => {
     if (!props.canEdit) return;
@@ -467,34 +470,22 @@ export function NomenclaturePage(props: {
   const onOpen = props.onOpen;
   const runCreateWithPreset = useCallback(
     async (preset: NomenclatureDirectoryPreset) => {
-      const article = await promptNomenclatureArticle(promptText, preset.createConfig.name);
-      if (article === null) return;
-      setCreatingKind(preset.directoryKind);
-      setStatus(`Создание новой позиции (${preset.createConfig.name})...`);
-      try {
-        const result = await createNomenclatureLineFromPreset({
-          directoryKind: preset.directoryKind,
-          createConfig: preset.createConfig,
-          displayName: preset.createConfig.name,
-          article,
-        });
-        if (!result.ok) {
-          if ('duplicateNomenclatureId' in result) {
-            await refreshRef.current();
-            await onOpen(result.duplicateNomenclatureId);
-            setStatus(`Позиция уже существовала, открыта существующая карточка (${result.duplicateNomenclatureId.slice(0, 8)}...).`);
-            return;
-          }
-          setStatus(`Ошибка: ${result.error}`);
-          return;
-        }
-        await refreshRef.current();
-        setStatus('');
-        setCreateDialogOpen(false);
-        onOpen(result.nomenclatureId);
-      } finally {
-        setCreatingKind(null);
-      }
+      // Единый сценарий создания (промт КАРМАНА #494): артикул, запись, разблокировка
+      // интерфейса и догоняющее перечитывание списка — в одном месте на все экраны.
+      await runNomenclatureCreateScenario({
+        promptText,
+        directoryKind: preset.directoryKind,
+        createConfig: preset.createConfig,
+        displayName: preset.createConfig.name,
+        refresh: () => refreshRef.current(),
+        isVisible: (id) => rowsRef.current.some((row) => String(row.id) === id),
+        onOpen,
+        onStatus: setStatus,
+        onBusy: (busy) => setCreatingKind(busy ? preset.directoryKind : null),
+        onResult: (result) => {
+          if (result.kind === 'created') setCreateDialogOpen(false);
+        },
+      });
     },
     [onOpen, promptText],
   );

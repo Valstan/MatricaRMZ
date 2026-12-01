@@ -22,7 +22,8 @@ import { MailSendButton } from '../components/MailSendButton.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
 import { SearchSelect } from '../components/SearchSelect.js';
 import { useRecentSelectOptions } from '../hooks/useRecentSelectOptions.js';
-import { promptNomenclatureArticle } from '../utils/promptNomenclatureArticle.js';
+import { runNomenclatureCreateScenario } from '../utils/nomenclatureCreateScenario.js';
+import { PARTS_PRESET } from './nomenclatureDirectoryPresets.js';
 import { useWarehouseReferenceData } from '../hooks/useWarehouseReferenceData.js';
 import { fetchWarehouseStockAllPages } from '../utils/warehousePagedFetch.js';
 import { buildStockDocumentSnapshot } from '../utils/stockDocumentDirty.js';
@@ -1041,17 +1042,38 @@ export function StockDocumentDetailsPage(props: {
                               onCreate: async (label: string) => {
                                 const trimmed = label.trim();
                                 if (!trimmed) return null;
-                                const article = await promptNomenclatureArticle(promptText, trimmed);
-                                if (article === null) return null;
-                                const r = await window.matrica.warehouse.nomenclatureDirectoryPartCreate({
-                                  name: trimmed,
-                                  code: article || null,
+                                // Единый сценарий создания (промт КАРМАНА #494): артикул,
+                                // запись, разблокировка и догоняющее перечитывание — как везде.
+                                const outcome = await runNomenclatureCreateScenario({
+                                  promptText,
+                                  directoryKind: 'part',
+                                  createConfig: PARTS_PRESET.createConfig,
+                                  displayName: trimmed,
+                                  create: async ({ article }) => {
+                                    const r = await window.matrica.warehouse.nomenclatureDirectoryPartCreate({
+                                      name: trimmed,
+                                      code: article || null,
+                                    });
+                                    if (!r?.ok || !r.part?.id) {
+                                      return {
+                                        ok: false as const,
+                                        error: String((r as { error?: string })?.error ?? 'Не удалось создать деталь'),
+                                      };
+                                    }
+                                    return {
+                                      ok: true as const,
+                                      nomenclatureId: String(r.part.id),
+                                      sourceId: String(r.part.id),
+                                    };
+                                  },
+                                  refresh: refreshRefs,
+                                  onStatus: setStatus,
                                 });
-                                if (!r?.ok || !r.part?.id) {
-                                  throw new Error(String((r as { error?: string })?.error ?? 'Не удалось создать деталь'));
+                                if (outcome.kind === 'cancelled') return null;
+                                if (outcome.kind !== 'created') {
+                                  throw new Error(outcome.kind === 'error' ? outcome.message : outcome.message);
                                 }
-                                await refreshRefs();
-                                const partId = String(r.part.id);
+                                const partId = outcome.nomenclatureId;
                                 const rowById = (nomenclature ?? []).find((row) => String(row.id) === partId);
                                 if (rowById?.id) {
                                   return String(rowById.id);

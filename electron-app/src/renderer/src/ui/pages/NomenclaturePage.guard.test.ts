@@ -6,9 +6,11 @@ import { describe, expect, it } from 'vitest';
 // E1 программы осень-2026 (17.09): раздел «Детали» номенклатуры тормозил и показывал
 // «Справочники склада: unknown». Три вещи, которые эта правка закрепила и которые
 // рвутся молча при следующем рефакторинге: список рисуется виртуально в одном окне
-// прокрутки; строки и счётчики групп берутся из реплики, REST — только при пустой;
-// запись номенклатуры дожидается догоняющего синка, иначе список перечитает реплику
-// без только что сохранённой строки.
+// прокрутки; строки и счётчики групп берутся из реплики, REST — только при пустой.
+// ПРАВИЛО ОЖИДАНИЯ СИНКА ПЕРЕПИСАНО (промт КАРМАНА #494): раньше запись номенклатуры
+// дожидалась полного прогона синка перед ответом — на клиенте с зависшим прогоном это
+// было «крутит крутит» минутами и не давало создать вторую позицию. Теперь у ответа
+// есть потолок ожидания, а список номенклатуры догоняет запись сам.
 function src(rel: string): string {
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 }
@@ -16,6 +18,8 @@ function src(rel: string): string {
 const PAGE = src('./NomenclaturePage.tsx');
 const SERVICE = src('../../../../main/services/erpService.ts');
 const IPC = src('../../../../main/ipc/register/erp.ts');
+const CATCHUP = src('../../../../main/services/nomenclatureCatchUp.ts');
+const SCENARIO = src('../utils/nomenclatureCreateScenario.ts');
 const SYNC = src('../../../../main/services/syncService.ts');
 const ELECTRON_PARITY = src('../../../../main/database/migrate.ts');
 const ANDROID_PARITY = src('../../../../../../android-app/src/db/migrate.ts');
@@ -57,13 +61,27 @@ describe('номенклатура — список без тормозов (E1)
     expect(SERVICE).toContain('Сервер не ответил (HTTP ${r.status}');
   });
 
-  it('запись номенклатуры дожидается догоняющего синка перед ответом', () => {
+  it('запись номенклатуры отвечает оператору независимо от прогона синка', () => {
     for (const channel of ['warehouse:nomenclature:upsert', 'warehouse:nomenclature:delete', 'warehouse:directoryPart:create', 'warehouse:partsDedupe:merge']) {
       const handler = IPC.slice(IPC.indexOf(`'${channel}'`));
       const body = handler.slice(0, handler.indexOf('ipcMain.handle(', 1));
       expect(body, channel).toContain('afterNomenclatureWrite(');
     }
-    expect(IPC).toContain('if (result.ok) await ctx.mgr.runOnce()');
+    // Прежнее правило «ответ ждёт полного прогона синка» снято (промт КАРМАНА #494):
+    // прогон синка умеет длиться до 30 минут и встаёт в очередь за чужим прогоном —
+    // на этом клиенте создание позиции «крутило крутит» минутами. Теперь у ожидания
+    // есть потолок, а неуложившийся прогон продолжается в фоне.
+    expect(IPC).not.toContain('if (result.ok) await ctx.mgr.runOnce()');
+    expect(CATCHUP).toContain('NOMENCLATURE_CATCHUP_TIMEOUT_MS');
+    expect(CATCHUP).toContain('runNomenclatureCatchUp');
+    expect(CATCHUP).toContain('afterNomenclatureWritePolicy');
+  });
+
+  it('у ответа на запись на стороне рендерера есть потолок ожидания', () => {
+    expect(SCENARIO).toContain('NOMENCLATURE_WRITE_TIMEOUT_MS');
+    expect(SCENARIO).toContain('NOMENCLATURE_WRITE_PENDING_MESSAGE');
+    // Список догоняет запись сам — перечитывание не блокирует оператора.
+    expect(SCENARIO).toContain('catchUpNomenclatureList');
   });
 
   it('индекс родителя ставится и парити-путём у обоих клиентов (PENDING :769)', () => {

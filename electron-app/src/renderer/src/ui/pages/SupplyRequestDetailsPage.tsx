@@ -32,8 +32,7 @@ import { useConfirm } from '../components/ConfirmContext.js';
 import type { CardCloseActions } from '../cardCloseTypes.js';
 import type { SearchSelectOption } from '../components/SearchSelect.js';
 import { buildSearchOption, joinOptionHint, joinOptionSearch, mapEntityRowsToSearchOptions } from '../utils/selectOptions.js';
-import { createNomenclatureLineFromPreset } from '../utils/createWarehouseNomenclatureFromDirectory.js';
-import { promptNomenclatureArticle } from '../utils/promptNomenclatureArticle.js';
+import { runNomenclatureCreateScenario } from '../utils/nomenclatureCreateScenario.js';
 import { useDraftWriteGuard } from '../hooks/useDraftWriteGuard.js';
 import {
   labelForSupplyRequestCreateKind,
@@ -1444,38 +1443,37 @@ export function SupplyRequestDetailsPage(props: {
                               if (!choice) return null;
                               const preset = SUPPLY_REQUEST_LINE_CREATE_PRESETS.find((p) => p.directoryKind === choice);
                               if (!preset) return null;
-                              const article = await promptNomenclatureArticle(promptText, name);
-                              if (article === null) return null;
-                              const r = await createNomenclatureLineFromPreset({
+                              // Единый сценарий создания (промт КАРМАНА #494): артикул, запись,
+                              // разблокировка интерфейса и догоняющее перечитывание — как везде.
+                              let createdId = '';
+                              const outcome = await runNomenclatureCreateScenario({
+                                promptText,
                                 directoryKind: preset.directoryKind,
                                 createConfig: preset.createConfig,
                                 displayName: name,
-                                article,
+                                refresh: loadLinkLists,
+                                onStatus: setSaveStatus,
+                                onResult: async (result) => {
+                                  if (result.kind === 'created' || result.kind === 'duplicate') {
+                                    createdId = result.nomenclatureId;
+                                    await loadLinkLists();
+                                    updateRequestItem(idx, (current) => ({
+                                      ...current,
+                                      productId: result.nomenclatureId,
+                                      name,
+                                      unit: current.unit ?? '',
+                                    }));
+                                  } else if (result.kind === 'error') {
+                                    setSaveStatus(`Ошибка: ${result.message}`);
+                                  }
+                                },
                               });
-                              if (!r.ok) {
-                                if ('duplicateNomenclatureId' in r) {
-                                  setSaveStatus(r.message);
-                                  await loadLinkLists();
-                                  updateRequestItem(idx, (current) => ({
-                                    ...current,
-                                    productId: r.duplicateNomenclatureId,
-                                    name,
-                                    unit: current.unit ?? '',
-                                  }));
-                                  return r.duplicateNomenclatureId;
-                                }
-                                setSaveStatus(`Ошибка: ${r.error}`);
-                                return null;
+                              if (outcome.kind === 'duplicate') {
+                                setSaveStatus(outcome.message);
+                                return outcome.nomenclatureId;
                               }
-                              const id = r.nomenclatureId;
-                              await loadLinkLists();
-                              updateRequestItem(idx, (current) => ({
-                                ...current,
-                                productId: id,
-                                name,
-                                unit: current.unit ?? '',
-                              }));
-                              return id;
+                              if (outcome.kind !== 'created') return null;
+                              return createdId || outcome.nomenclatureId;
                             }}
                           />
                           {!it.productId && it.name?.trim() && (

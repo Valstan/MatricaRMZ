@@ -25,9 +25,8 @@ import { useWindowWidth } from '../hooks/useWindowWidth.js';
 import { useListColumnsMode } from '../hooks/useListColumnsMode.js';
 import { useColumnLayout } from '../hooks/useColumnLayout.js';
 import { listHeaderKindProps, listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
-import { createNomenclatureLineFromPreset } from '../utils/createWarehouseNomenclatureFromDirectory.js';
 import { useConfirm } from '../components/ConfirmContext.js';
-import { promptNomenclatureArticle } from '../utils/promptNomenclatureArticle.js';
+import { runNomenclatureCreateScenario } from '../utils/nomenclatureCreateScenario.js';
 import { parseIdArray } from '../utils/groupBrandIds.js';
 import { formatMoscowDateTime } from '../utils/dateUtils.js';
 import { isAndroidPlatform, tabletColumnLabel } from '../platform.js';
@@ -86,7 +85,13 @@ export function NomenclatureDirectoryPage(props: {
   const [brandPartCounts, setBrandPartCounts] = useState<Record<string, number>>({});
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
+  // Создание позиции идёт — кнопка заблокирована, чтобы второй клик не запустил
+  // второе создание (промт КАРМАНА #494).
+  const [creating, setCreating] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  // Строки списка — признак «новая позиция уже видна» для догоняющего перечитывания.
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
   const width = useWindowWidth();
   const { isMultiColumn } = useListColumnsMode();
   const twoCol = isMultiColumn && width >= 1400;
@@ -704,30 +709,24 @@ export function NomenclatureDirectoryPage(props: {
         ) : props.canCreate ? (
           <Button
             key="create"
+            disabled={creating}
             onClick={async () => {
-              const article = await promptNomenclatureArticle(promptText, props.createConfig.name);
-              if (article === null) return;
-              const r = await createNomenclatureLineFromPreset({
+              // Единый сценарий создания (промт КАРМАНА #494): артикул, запись,
+              // разблокировка и догоняющее перечитывание — как на странице номенклатуры.
+              await runNomenclatureCreateScenario({
+                promptText,
                 directoryKind: props.directoryKind,
                 createConfig: props.createConfig,
                 displayName: props.createConfig.name,
-                article,
+                refresh,
+                isVisible: (id) => rowsRef.current.some((row) => String(row.id) === id),
+                onOpen: props.onOpen,
+                onStatus: setStatus,
+                onBusy: setCreating,
               });
-              if (!r.ok) {
-                if ('duplicateNomenclatureId' in r) {
-                  await refresh();
-                  await props.onOpen(r.duplicateNomenclatureId);
-                  setStatus(`Позиция уже существовала, открыта существующая карточка (${r.duplicateNomenclatureId.slice(0, 8)}...).`);
-                  return;
-                }
-                setStatus(`Ошибка: ${r.error}`);
-                return;
-              }
-              await refresh();
-              await props.onOpen(r.nomenclatureId);
             }}
           >
-            {props.createButtonText}
+            {creating ? 'Создаём…' : props.createButtonText}
           </Button>
         ) : null}
 
