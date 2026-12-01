@@ -1098,6 +1098,9 @@ export function SettingsPage(props: {
           <p style={{ color: 'var(--muted)', marginBottom: 12 }}>
             Обычно не требуется. Используйте при смене адреса сервера или диагностике.
           </p>
+          <p style={{ color: 'var(--muted)', marginBottom: 12, fontSize: 12 }}>
+            Смена адреса подтверждается отдельным окном программы: адрес применяет оператор, а не интерфейс.
+          </p>
           <div style={{ display: 'grid', gap: 10 }}>
             <input
               value={apiBaseUrl}
