@@ -130,6 +130,55 @@ function defaultSettings(): Omit<ClientSettingsRow, 'clientId' | 'createdAt' | '
 
 const GLOBAL_CLIENT_SETTINGS_ID = '__global_ui_defaults__';
 
+/**
+ * Чтение строки парка БЕЗ создания (промт КАРМАНА #441).
+ *
+ * Раньше строка создавалась «на лету» в `getOrCreateClientSettings`, и любой, кто
+ * дотянулся до `GET /client/settings`, мог назваться любым `clientId` и оставить
+ * после себя строку в парке. Теперь создание строки — только за настоящим
+ * heartbeat'ом и только в пределах потолка «новые машины с одного адреса».
+ */
+export async function findClientSettings(clientId: string): Promise<ClientSettingsRow | null> {
+  await ensureClientSettingsSchemaReady();
+  const rows = await db.select().from(clientSettings).where(eq(clientSettings.clientId, clientId)).limit(1);
+  return rows[0] ?? null;
+}
+
+/**
+ * Настройки машины, которой сервер ещё не видел: те же значения, что создаёт
+ * `getOrCreateClientSettings`, но без записи в базу. Нужно маршруту, чтобы
+ * ответить клиенту 200 с настройками, не заведя строку парка на чужой `clientId`.
+ */
+export function defaultClientSettingsSnapshot(clientId: string): ClientSettingsRow {
+  const defaults = defaultSettings();
+  const ts = nowMs();
+  return {
+    clientId,
+    updatesEnabled: defaults.updatesEnabled,
+    torrentEnabled: defaults.torrentEnabled,
+    loggingEnabled: defaults.loggingEnabled,
+    loggingMode: defaults.loggingMode,
+    uiGlobalSettingsJson: defaults.uiGlobalSettingsJson,
+    bomRelationSchemaJson: defaults.bomRelationSchemaJson,
+    uiDefaultsVersion: defaults.uiDefaultsVersion,
+    supportPhone: defaults.supportPhone,
+    supportPerson: defaults.supportPerson,
+    syncRequestId: defaults.syncRequestId,
+    syncRequestType: defaults.syncRequestType,
+    syncRequestAt: defaults.syncRequestAt,
+    syncRequestPayload: defaults.syncRequestPayload,
+    lastSeenAt: defaults.lastSeenAt,
+    lastVersion: defaults.lastVersion,
+    lastIp: defaults.lastIp,
+    lastHostname: defaults.lastHostname,
+    lastPlatform: defaults.lastPlatform,
+    lastArch: defaults.lastArch,
+    lastUsername: defaults.lastUsername,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+}
+
 export async function getOrCreateClientSettings(clientId: string): Promise<ClientSettingsRow> {
   await ensureClientSettingsSchemaReady();
   const rows = await db.select().from(clientSettings).where(eq(clientSettings.clientId, clientId)).limit(1);
@@ -161,8 +210,12 @@ export async function getOrCreateClientSettings(clientId: string): Promise<Clien
     createdAt: ts,
     updatedAt: ts,
   };
-  await db.insert(clientSettings).values(row);
-  return row;
+  // Вставка без гонки: два heartbeat'а одной машины (или heartbeat и опрос
+  // сторожа) могут прийти одновременно, и без `onConflictDoNothing` второй
+  // получал бы 500 на уникальном ключе. Строка одна — побеждает первая.
+  await db.insert(clientSettings).values(row).onConflictDoNothing({ target: clientSettings.clientId });
+  const fresh = await db.select().from(clientSettings).where(eq(clientSettings.clientId, clientId)).limit(1);
+  return fresh[0] ?? row;
 }
 
 export async function touchClientSettings(
