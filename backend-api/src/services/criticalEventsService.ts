@@ -315,9 +315,26 @@ function eventFingerprint(source: 'client' | 'server', username: string | null, 
 }
 
 function shouldSkipDedup(fingerprint: string, now: number): boolean {
+  pruneDedupSeen(now);
   const prev = dedupSeen.get(fingerprint) ?? 0;
   dedupSeen.set(fingerprint, now);
   return prev > 0 && now - prev < DEDUP_WINDOW_MS;
+}
+
+/**
+ * Отпечатки дедупликации живут в памяти процесса, а окно дедупликации — минута.
+ * Без уборки карта растёт бесконечно: каждый новый отпечаток — новая запись
+ * навсегда (и тем быстрее, чем больше разных «машин» пишет в ленту). Записи
+ * старше окна на решение не влияют (сравнение по времени), поэтому их убираем.
+ */
+const DEDUP_MAX_ENTRIES = 5_000;
+
+function pruneDedupSeen(now: number): void {
+  if (dedupSeen.size <= DEDUP_MAX_ENTRIES) return;
+  for (const [key, at] of dedupSeen) {
+    if (now - at >= DEDUP_WINDOW_MS) dedupSeen.delete(key);
+    if (dedupSeen.size <= DEDUP_MAX_ENTRIES) break;
+  }
 }
 
 function parseLine(line: string): CriticalEventRecord | null {
