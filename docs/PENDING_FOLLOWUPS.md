@@ -55,7 +55,6 @@
 ---
 
 ## 🟡 Техдолг и отложенное
-- [🟡 Утиль → ремонтный фонд: клиентская дверь 🗓 since:2026-11-30](pending/util-to-repair-fund-klientskaya-dver.md)
 - [🟡 Снятие клиента: материалы и приёмка (промт #287) 🗓 since:2026-11-30](pending/snyatie-klienta-287.md)
 - [🟡 Планшетный слой: дубли и мёртвый код — что не сделано, промт 265 🗓 since:2026-11-30](pending/planshetnyy-sloy-dubli-i-mertvyi-kod.md)
 - [🟡 Security-аудит 29.11: 10 high-находок — решения владельцем 🗓 since:2026-11-29](pending/naidki-security-audita-2026-11-29.md)
@@ -168,6 +167,10 @@
 ---
 
 ## [🟢 Прод больше не собирает бэкенд у себя — закрыто 14.09, остался один хвост 🗓 since:2026-09-14](pending/prod-bolshe-ne-sobiraet-bekend-u-sebya-zakryto-14-09.md)
+
+---
+
+## [🟢 Утиль → ремонтный фонд: клиентская дверь — закрыто 01.12.2026 🗓 since:2026-11-30](pending/util-to-repair-fund-klientskaya-dver.md)
 
 ---
 

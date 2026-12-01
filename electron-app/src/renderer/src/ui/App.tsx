@@ -5995,6 +5995,7 @@ export function App() {
             canViewAudit={canViewAudit}
             canConfirmEngineDisassemble={caps.canConfirmEngineDisassemble}
             canAssemblyReturn={caps.canAssemblyReturn}
+            canPostWarehouseDocs={caps.canPostWarehouseDocs}
             currentUserProfile={currentUserProfile ? { fullName: currentUserProfile.fullName, position: currentUserProfile.position } : null}
             registerCardCloseActions={reg}
             requestClose={close}
@@ -6395,6 +6396,7 @@ export function App() {
             canViewAudit={canViewAudit}
             canConfirmEngineDisassemble={caps.canConfirmEngineDisassemble}
             canAssemblyReturn={caps.canAssemblyReturn}
+            canPostWarehouseDocs={caps.canPostWarehouseDocs}
             currentUserProfile={currentUserProfile ? { fullName: currentUserProfile.fullName, position: currentUserProfile.position } : null}
             registerCardCloseActions={registerCardCloseActions}
             requestClose={requestCardClose}

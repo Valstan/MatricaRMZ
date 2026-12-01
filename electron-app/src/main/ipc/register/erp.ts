@@ -42,6 +42,8 @@ import {
   warehouseDefectIssuedInstances,
   warehouseScrapIntake,
   warehouseScrapIntakePreview,
+  warehouseScrapReturnToRepairFund,
+  warehouseScrapFundDiscrepancies,
   warehouseRepairFundCaptureInstances,
   warehouseRepairFundSetInstanceRepaired,
   warehouseDocumentsList,
@@ -457,6 +459,24 @@ export function registerErpIpc(ctx: IpcContext) {
     const gate = await requirePermOrResult(ctx, 'erp.documents.view');
     if (!gate.ok) return gate as any;
     return warehouseScrapIntakePreview(ctx.sysDb, ctx.mgr.getApiBaseUrl(), args);
+  });
+
+  // Промт КАРМАНА #483: обратное складское движение «утиль → ремонтный фонд».
+  // Право — `erp.documents.post` (как у соседнего прихода в фонд): движение пишет склад.
+  // Отказ сервера оператору НЕ молчит — причина уходит словами в ответе.
+  ipcMain.handle('warehouse:scrap:returnToRepairFund', async (_e, args: { engineId: string; items: Array<{ partId: string; partLabel: string; qty: number }> }) => {
+    if (isViewMode(ctx)) return { ok: false as const, error: 'view mode: scrap return to repair fund is not available' };
+    const gate = await requirePermOrResult(ctx, 'erp.documents.post');
+    if (!gate.ok) return gate as any;
+    return warehouseScrapReturnToRepairFund(ctx.sysDb, ctx.mgr.getApiBaseUrl(), args);
+  });
+
+  // Промт КАРМАНА #483: read-only замер расхождений «фонд ↔ утиль» — view-право, замер ничего не меняет.
+  ipcMain.handle('warehouse:scrap:fundDiscrepancies', async () => {
+    if (isViewMode(ctx)) return { ok: true as const, checkedAt: 0, discrepancies: [], totalQty: 0, totalPositions: 0 };
+    const gate = await requirePermOrResult(ctx, 'erp.documents.view');
+    if (!gate.ok) return gate as any;
+    return warehouseScrapFundDiscrepancies(ctx.sysDb, ctx.mgr.getApiBaseUrl());
   });
 
   ipcMain.handle(

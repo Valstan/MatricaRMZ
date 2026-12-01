@@ -1575,6 +1575,59 @@ export async function warehouseScrapIntake(
 }
 
 /**
+ * Промт КАРМАНА #483: обратное складское движение «утиль → ремонтный фонд».
+ *
+ * Серверная часть движения сделана в нитке #380 (`POST /warehouse/scrap/return-to-repair-fund`,
+ * право `ErpDocumentsPost`) — эта дверь открывает её оператору из окна клиента.
+ *
+ * Клиент на этой двери НЕ тишина: ответ сервера уходит оператору как есть — с причинами
+ * отказа словами («В локации «утиль» не хватает деталей: …») и с числами частичного
+ * исполнения (`posted`, `movedQty`, `skippedNoNom`). Ошибка HTTP/transport отдаётся
+ * словами через `formatHttpError`/`unreadableResponseError`, а не как «неизвестно».
+ */
+export async function warehouseScrapReturnToRepairFund(
+  db: BetterSQLite3Database,
+  apiBaseUrl: string,
+  args: { engineId: string; items: Array<{ partId: string; partLabel: string; qty: number }> },
+) {
+  const path = '/warehouse/scrap/return-to-repair-fund';
+  try {
+    const r = await warehouseAuthed(db, apiBaseUrl, path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(args),
+    });
+    if (!r.ok) return { ok: false as const, error: formatHttpError(r, path) };
+    if (!r.json?.ok) return { ok: false as const, error: unreadableResponseError(r) };
+    return { ok: true as const, ...(r.json as Record<string, unknown>) };
+  } catch (e) {
+    return { ok: false as const, error: String(e) };
+  }
+}
+
+/**
+ * Промт КАРМАНА #483: read-only замер расхождений «фонд ↔ утиль» по номенклатуре.
+ *
+ * Ничего не гасит и не правит — только честный список (контракт 2 в
+ * `docs/pending/util-to-repair-fund-klientskaya-dver.md`). Право на сервере —
+ * `ErpDocumentsView`: замер ничего не меняет.
+ */
+export async function warehouseScrapFundDiscrepancies(
+  db: BetterSQLite3Database,
+  apiBaseUrl: string,
+) {
+  const path = '/warehouse/scrap/fund-discrepancies';
+  try {
+    const r = await warehouseAuthed(db, apiBaseUrl, path, { method: 'GET' });
+    if (!r.ok) return { ok: false as const, error: formatHttpError(r, path) };
+    if (!r.json?.ok) return { ok: false as const, error: unreadableResponseError(r) };
+    return { ok: true as const, ...(r.json as Record<string, unknown>) };
+  } catch (e) {
+    return { ok: false as const, error: String(e) };
+  }
+}
+
+/**
  * Ремфонд Ф3: захват номерных экземпляров деталей двигателя (личные набитые номера).
  * Требует онлайн-бэкенд (резолв номенклатуры + идемпотентный upsert) — в офлайне
  * вернёт ошибку. Ответ содержит актуальный список экземпляров двигателя для мгновенного

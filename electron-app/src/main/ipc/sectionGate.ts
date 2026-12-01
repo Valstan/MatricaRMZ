@@ -215,6 +215,9 @@ const WRITE_CHANNELS = new Set([
   'warehouse:partsDedupe:merge',
   'warehouse:repairFund:intake',
   'warehouse:scrap:intake',
+  // Промт КАРМАНА #483: возврат детали из утиля в ремонтный фонд — складское движение,
+  // поэтому мимо write-гейта оно проходить не должно (как соседние приходы).
+  'warehouse:scrap:returnToRepairFund',
   'ppe:norms:upsert',
   'ppe:normLines:wearPeriod:set',
   'ppe:cards:open',
