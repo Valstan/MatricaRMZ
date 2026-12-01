@@ -5,7 +5,7 @@
  * Все серверные модификации sync-таблиц ОБЯЗАНЫ проходить через этот сервис.
  */
 import { type LedgerTableName, type LedgerTxPayload } from '@matricarmz/ledger';
-import { and, inArray } from 'drizzle-orm';
+import { and, inArray, sql } from 'drizzle-orm';
 import {
   ENGINE_INVENTORY_STAGE,
   SyncTableName,
@@ -16,7 +16,7 @@ import {
 } from '@matricarmz/shared';
 
 import { db } from '../../database/db.js';
-import { attributeValues, erpEngineInventoryLines } from '../../database/schema.js';
+import { attributeValues, erpEngineInventoryLines, ledgerTxIndex } from '../../database/schema.js';
 import { signAndAppendDetailed } from '../../ledger/ledgerService.js';
 import type { InventoryOperationRow } from '../engineInventoryLinesService.js';
 import { writeEngineCardEavTrail } from '../engineStrictService.js';
@@ -59,6 +59,18 @@ export type SyncWriteOptions = {
    * расходуют — они пишут в журнал по своему существу, а не по воле клиента.
    */
   pushBudget?: PushBudgetPlan | undefined;
+  /**
+   * Базовая линия правила «содержимое не изменилось».
+   *
+   *  - `current-row` (по умолчанию) — серверная копия строки в БД. Это правило КЛИЕНТСКОГО
+   *    push: клиент прислал ровно то, что сервер уже держит ⇒ это не изменение.
+   *  - `published-row` — последняя ПУБЛИКАЦИЯ строки в журнале. Это правило СЕРВЕРНЫХ
+   *    ДВЕРЕЙ: дверь сначала пишет строку в БД, а потом публикует payload, собранный из
+   *    этой же строки, ⇒ сравнение с текущей строкой БД всегда совпадало бы ⇒ строка
+   *    выпадала из журнала, номера не получала, и pull не привозил её машинам парка
+   *    (промт КАРМАНА #503).
+   */
+  noopBaseline?: 'current-row' | 'published-row' | undefined;
 };
 
 export type SyncWriteResult = {
@@ -393,6 +405,117 @@ async function findUnchangedRows(table: SyncTableName, rows: Array<Record<string
   return unchanged;
 }
 
+// ────────────────────────────────────────────────────────────
+// Published baseline — серверные двери (промт КАРМАНА #503)
+// ────────────────────────────────────────────────────────────
+
+/** Формат id строк журнала (`ledger_tx_index.row_id` — uuid). */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Последняя публикация каждой строки в журнале — по паре «таблица + строка».
+ *
+ * Журнал (`ledger_tx_index`) хранит payload публикации открытым текстом, а индекс по
+ * паре «таблица, строка» уже есть ⇒ миграции не нужны. Приём — тот же, что в
+ * `usersSyncPublisherService` («строка новее своей публикации»), только сравнивается не
+ * время, а содержимое: публикация — это ровно то, что сервер уже отдал машинам.
+ */
+async function loadPublishedRows(
+  table: SyncTableName,
+  rowIds: string[],
+): Promise<Map<string, Record<string, unknown>>> {
+  const out = new Map<string, Record<string, unknown>>();
+  const ids = Array.from(new Set(rowIds.filter((id) => UUID_RE.test(id))));
+  if (ids.length === 0) return out;
+  const ledgerTable = SyncTableRegistry.toLedgerName(table);
+  const res = await db.execute(sql`
+    select distinct on (row_id) row_id, payload_json, server_seq, created_at
+      from ledger_tx_index
+     where table_name = ${ledgerTable}
+       and ${inArray(ledgerTxIndex.rowId, ids as any)}
+     order by row_id, server_seq desc
+  `);
+  const rows = (res as unknown as { rows?: Array<Record<string, unknown>> }).rows ?? [];
+  for (const row of rows) {
+    const key = String(row['row_id'] ?? '');
+    if (!key || out.has(key)) continue;
+    let payload: Record<string, unknown> = {};
+    try {
+      payload = JSON.parse(String(row['payload_json'] ?? '{}')) as Record<string, unknown>;
+    } catch {
+      payload = {};
+    }
+    out.set(key, {
+      ...payload,
+      published_at: Number(row['created_at'] ?? 0),
+      published_seq: Number(row['server_seq'] ?? 0),
+    });
+  }
+  return out;
+}
+
+/**
+ * Содержимое пришедшей строки совпало с тем, что сервер УЖЕ ОПУБЛИКОВАЛ.
+ *
+ * Обе стороны — в форме контракта: публикация журнала хранит payload строки. Поля —
+ * те же, что и у клиентского правила (значение, время правки, признак удаления):
+ * меняется только БАЗОВАЯ ЛИНИЯ, а не набор полей.
+ */
+export function isUnchangedPublishedAttributeValueRow(
+  published: Record<string, unknown>,
+  incoming: Record<string, unknown>,
+): boolean {
+  const norm = (v: unknown): string | null => {
+    if (v == null) return null;
+    const s = String(v);
+    return s === 'null' ? null : s;
+  };
+  const sameValue = norm(published['value_json']) === norm(incoming['value_json']);
+  const sameUpdated = Number(published['updated_at'] ?? 0) === Number(incoming['updated_at'] ?? 0);
+  const sameDeleted = (published['deleted_at'] ?? null) === (incoming['deleted_at'] ?? null);
+  return sameValue && sameUpdated && sameDeleted;
+}
+
+/** То же для прочих таблиц: сравнение по общему реестру полей, обе стороны — контракт. */
+function isUnchangedPublishedContentRow(
+  published: Record<string, unknown>,
+  incoming: Record<string, unknown>,
+): boolean {
+  for (const [key, value] of Object.entries(incoming)) {
+    if (key === 'id' || NON_CONTENT_SYNC_FIELDS.has(key)) continue;
+    if (!sameSyncScalar(published[key], value)) return false;
+  }
+  return true;
+}
+
+/**
+ * Строки, содержимое которых сервер УЖЕ публиковал (базовая линия «публикация»).
+ *
+ * Строку, которую сервер НИКОГДА не публиковал, «неизменной» считать нельзя: сравнивать
+ * не с чем ⇒ она обязана попасть в журнал (иначе машины её не узнают никогда).
+ */
+async function findUnchangedPublishedRows(
+  table: SyncTableName,
+  rows: Array<Record<string, unknown>>,
+): Promise<Set<string>> {
+  const unchanged = new Set<string>();
+  const rule = UNCHANGED_RULES[table];
+  if (!rule || rows.length === 0) return unchanged;
+  const rowIds = Array.from(new Set(rows.map((r) => String(r.id ?? '')).filter(Boolean)));
+  if (rowIds.length === 0) return unchanged;
+  const published = await loadPublishedRows(table, rowIds);
+  for (const row of rows) {
+    const lastPublished = published.get(String(row.id ?? ''));
+    if (!lastPublished) continue;
+    const same =
+      table === SyncTableName.AttributeValues
+        ? isUnchangedPublishedAttributeValueRow(lastPublished, row)
+        : isUnchangedPublishedContentRow(lastPublished, row);
+    if (same) unchanged.add(String(row.id ?? ''));
+  }
+  return unchanged;
+}
+
 export async function writeSyncChanges(
   inputs: SyncWriteInput[],
   actor: SyncWriteActor,
@@ -446,9 +569,23 @@ export async function writeSyncChanges(
   // ── Step 0.5: no-op строки (содержимое не изменилось) ─────────────────
   // Их не должно быть в журнале: журнал — лог ИЗМЕНЕНИЙ. Подтверждение
   // (applied_rows) клиенту приходит отдельно и не пострадает.
+  //
+  // Базовая линия — по пути записи (промт КАРМАНА #503):
+  //  - клиентский push (`/ledger/tx/submit`): текущая строка БД — клиент прислал ровно
+  //    то, что сервер уже держит ⇒ это не изменение (правило 03.11.2026: журнал не пухнет);
+  //  - серверные двери: последняя ПУБЛИКАЦИЯ строки в журнале — дверь пишет строку в БД
+  //    ДО публикации, поэтому сравнение с текущей строкой БД всегда совпадало бы, строка
+  //    выпадала из журнала, номера не получала, и pull не привозил правку машинам парка.
+  const baseline = opts.noopBaseline ?? 'current-row';
   const noopIdsByTable = new Map<SyncTableName, Set<string>>();
   for (const table of [SyncTableName.AttributeValues, SyncTableName.ErpEngineInventoryLines]) {
-    noopIdsByTable.set(table, await findUnchangedRows(table, grouped.get(table) ?? []));
+    const rows = grouped.get(table) ?? [];
+    noopIdsByTable.set(
+      table,
+      baseline === 'published-row'
+        ? await findUnchangedPublishedRows(table, rows)
+        : await findUnchangedRows(table, rows),
+    );
   }
 
   // ── Step 1: Sign and append to ledger ────────────────────
