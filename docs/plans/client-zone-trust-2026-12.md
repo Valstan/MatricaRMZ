@@ -2,7 +2,7 @@
 
 **Нитка:** `GET /client/settings` (heartbeat машины) и `POST /client/watchdog/report` (канал сторожа) работают без аутентификации намеренно — клиенту нужны настройки ДО логина, сторож — отдельная программа без сессионного токена. Нитка закрывает дыру «чужой ввод принимается за свой», НЕ закрывая сами каналы.
 **Находки аудита:** [`F-A03`](../audits/2026-11-29-security-audit-2/findings.md) (medium, unauth-external, «не проверена скептиками») и [`F-A05`](../audits/2026-11-29-security-audit-2/findings.md) (medium, unauth-external, «не проверена скептиками»). Проверено по коду, а не по файлу аудита: **обе дыры были открыты** на старой ревизии (замер — §1.5).
-**PR:** _указать после создания_
+**PR:** [#2245](https://github.com/Valstan/MatricaRMZ/pull/2245) (промт КАРМАНА #441), слит squash `70474e86` (CI 11/11 зелёные); закрывающие документы — PR #2246; **промт #441 в архиве КАРМАНА**.
 **Территория:** `backend-api/src/routes/clientSettings.ts`, `backend-api/src/services/clientSettingsService.ts`, `backend-api/src/services/criticalEventsService.ts`, новый модуль `backend-api/src/services/clientTrustService.ts`, тест `backend-api/src/routes/clientSettings.trust.test.ts`.
 **Не тронуто:** `shared/src/`, `electron-app/` (клиент и его протокол), `watchdog/` (Go-сторож), схема базы и миграции, прод, реальные аккаунты и ключи.
 
