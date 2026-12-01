@@ -2,6 +2,7 @@
 
 **Ника:** документы печатных форм (создание, отправка, чтение) — серверный гейт по каталогу прав + проверка «я автор» на отправке.
 **Находка аудита:** [`F-A11`](../audits/2026-11-29-security-audit-2/findings.md) (medium, rbac-bypass).
+**PR:** #2237 (промт КАРМАНА #414), слит squash `8399a605`, CI 10/10 зелёные; промт #414 в архиве КАРМАНА.
 **Территория:** `backend-api/src/routes/printForms.ts`, `backend-api/src/services/printFormsService.ts`, тест рядом.
 **Не тронуто:** клиент (`electron-app/`), каталог прав (`shared/src/domain/permissions.ts` — только чтение), база и миграции, прод, соседние модули печати (`supply_requests.print`, `work_orders.print`, `erp.documents.*`).
 
