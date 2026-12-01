@@ -8,6 +8,13 @@
  *    что и общие шаблоны печати СИЗ;
  *  - документ создаёт и отправляет автор, а принимает или отклоняет — получатель.
  *
+ * Документы — тоже за гейтом (аудит 2026-11-29, F-A11): раньше весь раздел был
+ * под одним `requireAuth`, и саморегистрация (`POST /auth/register`, роль `pending`,
+ * права `{}`) могла создать документ с чужим получателем и отправить его — документ
+ * падал в чужую «входящие». Права на маршрутах документов — те же, что проверяет
+ * клиент: `print_forms.view` на чтение, `print_forms.edit` на создание и отправку.
+ * Приём и удаление остались как были — решает авторство, а не право роли.
+ *
  * Таблицы вне sync-контракта: клиентский push в них невозможен, эти двери —
  * единственный путь записи.
  */
@@ -16,7 +23,7 @@ import { z } from 'zod';
 
 import { PermissionCode } from '@matricarmz/shared';
 
-import { requireAuth } from '../auth/middleware.js';
+import { requireAuth, requirePermission } from '../auth/middleware.js';
 import { hasPermission } from '../auth/permissions.js';
 import {
   countIncomingPrintDocuments,
@@ -128,8 +135,15 @@ printFormsRouter.delete('/templates/:id', async (req: Request, res: Response) =>
 
 // ── Документы ───────────────────────────────────────────────────────────────
 
-/** Документы: `scope=inbox` (пришедшие) | `sent` (отправленные) | `drafts` (черновики). */
-printFormsRouter.get('/documents', async (req: Request, res: Response) => {
+/**
+ * Документы: `scope=inbox` (пришедшие) | `sent` (отправленные) | `drafts` (черновики).
+ *
+ * Чтение — `print_forms.view`, как у шаблонов и как в клиенте: раздел «Документы
+ * и заявки» клиент показывает только с этим правом. Сами строки и раньше отсекались
+ * по актору (входящие — по получателю, отправленные и черновики — по автору),
+ * чужие документы не видны ни одному списку.
+ */
+printFormsRouter.get('/documents', requirePermission(PermissionCode.PrintFormsView), async (req: Request, res: Response) => {
   const actor = actorOf(req);
   const scopeRaw = String(req.query.scope ?? 'inbox');
   const scope = scopeRaw === 'sent' ? 'sent' : scopeRaw === 'drafts' ? 'drafts' : 'inbox';
@@ -138,7 +152,7 @@ printFormsRouter.get('/documents', async (req: Request, res: Response) => {
 });
 
 /** Счётчик входящих — для кнопки «Документы» в меню. */
-printFormsRouter.get('/documents/incoming-count', async (req: Request, res: Response) => {
+printFormsRouter.get('/documents/incoming-count', requirePermission(PermissionCode.PrintFormsView), async (req: Request, res: Response) => {
   const actor = actorOf(req);
   const count = await countIncomingPrintDocuments(actor.username);
   return res.json({ ok: true, count });
@@ -156,7 +170,13 @@ const documentBody = z.object({
   recipientUsername: z.string().nullable().optional(),
 });
 
-printFormsRouter.post('/documents', async (req: Request, res: Response) => {
+/**
+ * Создание документа. Право — `print_forms.edit`: клиент показывает кнопку
+ * «+ Создать документ» только с этим правом (`canEditPrintForms`), и документ уходит
+ * другому человеку — это правка, а не чтение. Саморегистрация (роль `pending`,
+ * права `{}`) через эту дверь больше не проходит.
+ */
+printFormsRouter.post('/documents', requirePermission(PermissionCode.PrintFormsEdit), async (req: Request, res: Response) => {
   const parsed = documentBody.safeParse(req.body ?? {});
   if (!parsed.success) {
     return res.status(400).json({ ok: false, error: parsed.error.flatten() });
@@ -185,15 +205,22 @@ const sendBody = z.object({
   note: z.string().max(5000).optional(),
 });
 
-printFormsRouter.post('/documents/:id/send', async (req: Request, res: Response) => {
+/**
+ * Отправка документа. Право — `print_forms.edit` (то же, что на создание: документ
+ * уходит в чужую «входящие»), и сверх права — авторство: отправить может только
+ * автор черновика, иначе любой правосубъект отправлял бы чужие документы (F-A11).
+ */
+printFormsRouter.post('/documents/:id/send', requirePermission(PermissionCode.PrintFormsEdit), async (req: Request, res: Response) => {
   const parsed = sendBody.safeParse(req.body ?? {});
   if (!parsed.success) {
     return res.status(400).json({ ok: false, error: parsed.error.flatten() });
   }
+  const actor = actorOf(req);
   const result = await sendPrintDocument(String(req.params.id ?? ''), {
     recipientId: parsed.data.recipientId ?? null,
     recipientUsername: parsed.data.recipientUsername,
     note: parsed.data.note ?? '',
+    authorId: actor.id,
   });
   if (!result.ok) return res.status(400).json(result);
   return res.json(result);
@@ -204,6 +231,14 @@ const decideBody = z.object({
   note: z.string().max(5000).optional(),
 });
 
+/**
+ * Приёмка документа: получатель принимает или отклоняет. Правило — по получателю:
+ * принять может только тот, кому документ адресован. Дополнительного права роли здесь
+ * нет намеренно: получателем может быть и сотрудник, которому право на печатные формы
+ * ещё не выдали, а отказать ему в приёме уже отправленного ему документа — значит
+ * сузить рабочую дверь (п.4 промта КАРМАНА #414: «приём и удаление не должны
+ * сломаться»).
+ */
 printFormsRouter.post('/documents/:id/decide', async (req: Request, res: Response) => {
   const parsed = decideBody.safeParse(req.body ?? {});
   if (!parsed.success) {
@@ -219,6 +254,11 @@ printFormsRouter.post('/documents/:id/decide', async (req: Request, res: Respons
   return res.json(result);
 });
 
+/**
+ * Удаление документа. Правило — по авторству: удалить может только автор (своё
+ * удаляет, чужое — нет). Как и у приёмки, дополнительного права роли нет: дверь
+ * сужаться не должна (п.4 промта КАРМАНА #414).
+ */
 printFormsRouter.delete('/documents/:id', async (req: Request, res: Response) => {
   const actor = actorOf(req);
   const result = await deletePrintDocument(String(req.params.id ?? ''), { id: actor.id });
