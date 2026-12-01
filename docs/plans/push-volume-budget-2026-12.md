@@ -2,7 +2,7 @@
 
 **Ника:** клиентский push (`POST /ledger/tx/submit`) — сколько строк клиент (машина) может записать в журнал за окно и сколько в минуту; при исчерпании — понятный отказ без частичного применения и след в журнале действий.
 **Находка аудита:** [`F-D07`](../audits/2026-11-29-security-audit-2/findings.md) (medium, mass-assignment, «не проверена скептиками»).
-**PR:** (дописать номер после создания PR), слит squash; промт #429 в архиве КАРМАНА.
+**PR:** [#2241](https://github.com/Valstan/MatricaRMZ/pull/2241) (промт КАРМАНА #429), слит squash; промт #429 в архиве КАРМАНА.
 **Территория:** `backend-api/src/routes/ledger.ts`, `backend-api/src/services/sync/syncWriteService.ts`, `backend-api/src/services/sync/ledgerTxService.ts`, новый модуль `backend-api/src/services/sync/pushBudgetService.ts`, тесты рядом (`backend-api/src/routes/ledger.pushBudget.test.ts`, `backend-api/src/services/sync/pushBudgetService.test.ts`).
 **Не тронуто:** путь вытягивания (`services/sync/syncPrivacy.ts`, `services/sync/pullChangesSince.ts`), `shared/src/`, `electron-app/` (клиентский протокол не меняем), база и миграции, прод, реальные аккаунты и ключи.
 
