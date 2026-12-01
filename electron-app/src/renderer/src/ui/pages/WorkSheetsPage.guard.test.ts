@@ -74,7 +74,7 @@ describe('этапы работ — экран', () => {
 
   it('вкладка заведена в реестре разделов, меню и приложении под правом на операции', () => {
     expect(SECTIONS).toContain("work_sheets: 'Этапы ремонта'");
-    expect(SECTIONS).toContain("production: ['engines', 'file_search', 'engine_rmz_numbers', 'now_at_plant', 'production_program', 'work_sheets'");
+    expect(SECTIONS).toContain("production: ['engines', 'file_search', 'engine_rmz_numbers', 'production_program', 'work_sheets'");
     expect(ACCESS).toContain("menuTabs: ['engines', 'file_search', 'engine_rmz_numbers', 'work_sheets'");
     expect(APP).toContain("...(caps.canViewOperations ? (['work_sheets'] as const) : [])");
     expect(APP).toContain("{t === 'work_sheets' && (");
@@ -175,16 +175,18 @@ describe('этапы работ — экран', () => {
     expect(PAGE, 'раскладка колонок одна на список, а не на вид').toContain("useColumnLayout('list:workSheets:columns'");
   });
 
-  // P9 (19.10.2026): «Этапы ремонта» и «Сейчас на заводе» — две двери одного вопроса
-  // «где двигатель сейчас». Кнопка в тулбаре этапов ведёт в отчёт-список, а «Назад» в
-  // отчёте называет место возврата: из меню он по-прежнему ведёт в каталог отчётов.
-  it('кнопка «Сейчас на заводе» ведёт в отчёт, возврат — к этапам', () => {
-    expect(PAGE).toContain('data-now-at-plant-open');
-    expect(PAGE, 'колбэк не подключён — кнопка глухая').toContain('props.onOpenNowAtPlant');
-    expect(APP, 'кнопка видна без права видеть отчёт').toContain("sectionGatedTabs.includes('now_at_plant') ? { onOpenNowAtPlant: () => openNowAtPlant('work_sheets') } : {}");
-    expect(APP, 'запоминаем место возврата не на всех входах').toContain("if (t === 'now_at_plant') {");
-    expect(APP, 'возврат из отчёта не контекстный').toContain('onBack={() => setTab(nowAtPlantBack)}');
-    expect(APP, 'подпись возврата не называет место').toContain("{ backLabel: 'К этапам ремонта' }");
+  // Промт КАРМАНА #493 (01.12.2026): вопрос «где двигатель сейчас» остался в списке
+  // двигателей (режим + шаблоны), а отчётная копия и кнопка из этапов ремонта УБРАНЫ —
+  // чтобы не плодить копии одного и того же. Сторож держит: кнопки в этапах нет, и в меню
+  // «Производство» пункта «Сейчас на заводе» тоже нет.
+  it('кнопки «Сейчас на заводе» из этапов ремонта больше нет — срез живёт в списке двигателей', () => {
+    expect(PAGE, 'кнопка «Сейчас на заводе» снова ведёт в отчёт').not.toContain('data-now-at-plant-open');
+    expect(PAGE).not.toContain('props.onOpenNowAtPlant');
+    expect(APP, 'оболочка снова ведёт в снятый раздел').not.toContain('onOpenNowAtPlant');
+    expect(APP).not.toContain("openSectionTab('now_at_plant')");
+    expect(SECTIONS, 'в меню «Производство» снова есть пункт «Сейчас на заводе»').not.toContain(
+      "now_at_plant: 'Сейчас на заводе'",
+    );
   });
 
   it('новый этап работ берёт вид из фильтра, а не первый из справочника', () => {

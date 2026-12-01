@@ -152,6 +152,7 @@ import {
   readAllPanelLayouts,
   setPanelLayoutUser,
 } from './hooks/panelLayoutStore.js';
+import { setFacetPanelUser } from './hooks/facetPanelStore.js';
 import { useListColumnsMode } from './hooks/useListColumnsMode.js';
 import { useUiMode, useTabletDevice } from './hooks/useUiMode.js';
 import { useOperatorMenuPreset } from './hooks/useOperatorMenuPreset.js';
@@ -631,7 +632,6 @@ function appTabTitle(tab: string): string {
     history: 'История',
     engines: 'Двигатели',
     engine_rmz_numbers: 'Номера РМЗ',
-    now_at_plant: 'Сейчас на заводе',
     work_sheets: 'Этапы ремонта',
     assembly_forecast: 'Прогноз сборки',
     engine: 'Карточка двигателя',
@@ -714,7 +714,6 @@ const MENU_LABELS: Record<MenuTabId, string> = {
   engines: 'Двигатели',
   file_search: 'Поиск по файлам',
   engine_rmz_numbers: 'Номера РМЗ',
-  now_at_plant: 'Сейчас на заводе',
   production_program: 'Производственная программа',
   work_sheets: 'Этапы ремонта',
   assembly_forecast: 'Прогноз сборки',
@@ -1014,9 +1013,6 @@ export function App() {
   const [accountSwitchOpen, setAccountSwitchOpen] = useState(false);
   const [currentUserProfile, setCurrentUserProfile] = useState<CurrentUserProfile | null>(null);
   const [tab, setTabRaw] = useState<TabId>('history');
-  // P9 19.10.2026: «Сейчас на заводе» открывают и из меню, и кнопкой из «Этапов ремонта» —
-  // «Назад» ведёт туда, откуда пришли, и подпись кнопки называет это место.
-  const [nowAtPlantBack, setNowAtPlantBack] = useState<TabId>('reports');
   // Полоса вкладок — явное состояние (shared/src/domain/tabsModel.ts). Раньше она
   // выводилась из шести независимых стейтов и расходилась с активным ключом.
   const [tabsState, dispatchTabs] = useReducer(tabsReducer, undefined, () => createTabsState('МЕНЮ'));
@@ -2326,6 +2322,9 @@ export function App() {
     // Скоуп ключей раскладок переставляемых рядов (кнопки тулбара, плашки фильтров) —
     // та же история: перестановка одного оператора не должна уехать к другому.
     setPanelLayoutUser(userId);
+    // Скоуп ключей панелей фильтров: свёрнутая панель — тоже настройка интерфейса
+    // оператора (промт КАРМАНА #493), и на общей станции она не должна уезжать другому.
+    setFacetPanelUser(userId);
     let retryTimer: number | null = null;
     const scheduleRetry = () => {
       // Push остаётся выключенным (ready не выставлен) до первого успешного GET:
@@ -3187,8 +3186,6 @@ export function App() {
     // Реестр номеров РМЗ — тот же контур, что и двигатели (право `engines.view`): там
     // видно, куда делась карточка, и кто её удалил.
     ...(caps.canViewEngines ? (['engine_rmz_numbers'] as const) : []),
-    // Обстановка по заводу — тем же, кто видит двигатели (владелец 14.10.2026: «чтобы все сразу могли попасть»).
-    ...(caps.canViewEngines ? (['now_at_plant'] as const) : []),
     // Производственная программа (ПП): план производства читает весь производственный
     // контур (право `production_program.view`), ведёт его — тот, кому выдано `.edit`.
     ...(caps.canViewProductionProgram ? (['production_program'] as const) : []),
@@ -3547,14 +3544,6 @@ export function App() {
     void persistShellPrefs({ ...shellPrefs, v3: { ...shellPrefs.v3, ...patch } });
   }
 
-  // Связка «Этапы ремонта» ↔ «Сейчас на заводе» (P9 19.10.2026): отчёт открывается кнопкой
-  // из списка этапов или из меню; запоминаем, куда вернуть, — кнопка «Назад» в отчёте
-  // называет это место, а не глухое «Назад» (см. `backLabel` в `listReportPages`).
-  function openNowAtPlant(backTo: TabId) {
-    setNowAtPlantBack(backTo);
-    openSectionTab('now_at_plant');
-  }
-
   // Общий обработчик кнопок меню (v1 Tabs и v2 ButtonPanel): auth-гейт, спец-ярлык
   // «Прогноз сборки» (открывает пресет отчёта), проверка видимости.
   function handleMenuTab(t: MenuTabId) {
@@ -3575,10 +3564,6 @@ export function App() {
     }
     if (t === 'assembly_forecast') {
       openReportPreset('assembly_forecast_7d');
-      return;
-    }
-    if (t === 'now_at_plant') {
-      openNowAtPlant('reports');
       return;
     }
     openSectionTab(t);
@@ -4807,7 +4792,13 @@ export function App() {
     if (route.kind === 'engine_brand') return await openEngineBrand(route.id);
     if (route.kind === 'report_preset') return openReportPreset(route.id as ReportPresetId);
     if (route.kind === 'custom_report') return openCustomReport(route.id);
-    if (route.id === 'now_at_plant') setNowAtPlantBack('reports');
+    // Старая ссылка на снятый раздел «Сейчас на заводе» (промт КАРМАНА #493): срез остался
+    // в списке двигателей (режим + шаблоны), отчётная копия убрана. Ведём на живой раздел,
+    // а не в пустоту.
+    if (route.id === 'now_at_plant') {
+      openSectionTab('engines');
+      return;
+    }
     setTab(route.id as TabId);
   }
 
@@ -6109,7 +6100,6 @@ export function App() {
             onOpenEngine={(id: string) => void openEngine(id)}
             onOpenSheet={(id: string, opts?: { isNew?: boolean; typeCode?: string | null; title?: string }) => void openWorkSheet(id, opts)}
             onWorkshopsLoaded={setWorkSheetWorkshops}
-            {...(sectionGatedTabs.includes('now_at_plant') ? { onOpenNowAtPlant: () => openNowAtPlant('work_sheets') } : {})}
           />
         )}
         {t === 'production_program' && (
@@ -6959,7 +6949,6 @@ export function App() {
               screenId={selectedUserScreenId}
               onEdit={(id: string) => editUserScreen(id)}
               onNavigateTab={(tabId: string) => {
-                if (tabId === 'now_at_plant') setNowAtPlantBack('reports');
                 if ((sectionGatedTabs as string[]).includes(tabId)) setTab(tabId as TabId);
               }}
             />
@@ -6987,23 +6976,6 @@ export function App() {
             userId={authStatus.user?.id ?? ''}
             initialFilters={initialFiltersFor(selectedReportPresetId)}
             onBack={() => setTab('reports')}
-            onOpenWorkOrder={openWorkOrder}
-            onOpenSupplyRequest={(id: string, payload: unknown) => void openRequest(id, { initialPayload: payload as SupplyRequestPayload })}
-            engines={engines}
-            onOpenEngine={(id: string) => void openEngine(id)}
-          />
-        )}
-
-        {/* Кнопка левого меню «Сейчас на заводе» (владелец 14.10.2026): тот же отчёт-список,
-            что пресет engines_now_at_plant, но в один щелчок мимо каталога. */}
-        {t === 'now_at_plant' && (
-          <ReportPresetPage
-            presetId="engines_now_at_plant"
-            canExport={caps.canExportReports}
-            userId={authStatus.user?.id ?? ''}
-            initialFilters={null}
-            onBack={() => setTab(nowAtPlantBack)}
-            {...(nowAtPlantBack === 'work_sheets' ? { backLabel: 'К этапам ремонта' } : {})}
             onOpenWorkOrder={openWorkOrder}
             onOpenSupplyRequest={(id: string, payload: unknown) => void openRequest(id, { initialPayload: payload as SupplyRequestPayload })}
             engines={engines}

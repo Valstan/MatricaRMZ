@@ -142,6 +142,11 @@ type ReportFilterTemplate = {
   disabled: string[];
   /** Какие ступени/фильтры шаблон включает (список двигателей, промт КАРМАНА #181). */
   enabled?: string[];
+  /**
+   * Режим списка, который шаблон помнит (промт КАРМАНА #493): `all` — весь список,
+   * `atPlant` — срез «Сейчас на заводе». У шаблонов отчётов поле пустое.
+   */
+  mode?: string;
   description?: string;
 };
 
@@ -150,6 +155,13 @@ const FILTER_TEMPLATE_DESCRIPTION_LIMIT = 200;
 
 /** Потолок списка включённых ступеней: их число ограничено числом ступеней списка. */
 const FILTER_TEMPLATE_ENABLED_LIMIT = 100;
+
+/**
+ * Потолок и набор режимов шаблона (промт КАРМАНА #493). Режим — одно слово: неизвестное
+ * значение молча превращается в «весь список», чтобы шаблон не открыл список срезом,
+ * которого оператор не выбирал.
+ */
+const FILTER_TEMPLATE_MODES = new Set<string>(['all', 'atPlant']);
 
 // Blob-структура: { [userScope]: { [presetId]: ReportFilterTemplate[] } }
 function sanitizeFilterTemplates(entries: unknown): ReportFilterTemplate[] {
@@ -167,6 +179,7 @@ function sanitizeFilterTemplates(entries: unknown): ReportFilterTemplate[] {
     const enabled = Array.isArray(enabledRaw)
       ? enabledRaw.map((v: unknown) => String(v ?? '').trim()).filter(Boolean).slice(0, FILTER_TEMPLATE_ENABLED_LIMIT)
       : [];
+    const modeRaw = String((row as any)?.mode ?? '').trim();
     out.push({
       id,
       name,
@@ -174,6 +187,7 @@ function sanitizeFilterTemplates(entries: unknown): ReportFilterTemplate[] {
       filters: filters && typeof filters === 'object' && !Array.isArray(filters) ? (filters as Record<string, unknown>) : {},
       disabled: Array.isArray(disabledRaw) ? disabledRaw.map((v: unknown) => String(v ?? '').trim()).filter(Boolean) : [],
       ...(enabled.length > 0 ? { enabled } : {}),
+      ...(FILTER_TEMPLATE_MODES.has(modeRaw) ? { mode: modeRaw } : {}),
       ...(description ? { description } : {}),
     });
     if (out.length >= FILTER_TEMPLATES_LIMIT) break;
@@ -446,7 +460,16 @@ export function registerReportsIpc(ctx: IpcContext) {
       args?: {
         userId?: string;
         presetId?: string;
-        template?: { id?: string; name?: string; filters?: Record<string, unknown>; disabled?: string[]; enabled?: string[]; description?: string };
+        template?: {
+          id?: string;
+          name?: string;
+          filters?: Record<string, unknown>;
+          disabled?: string[];
+          enabled?: string[];
+          /** Режим списка, который шаблон помнит (промт КАРМАНА #493): `all` | `atPlant`. */
+          mode?: string;
+          description?: string;
+        };
       },
     ) => {
       const gate = await requirePermOrResult(ctx, 'reports.view');
@@ -468,6 +491,7 @@ export function registerReportsIpc(ctx: IpcContext) {
           filters: args?.template?.filters ?? {},
           disabled: args?.template?.disabled ?? [],
           enabled: args?.template?.enabled ?? [],
+          mode: args?.template?.mode ?? '',
           description: args?.template?.description ?? '',
         },
       ])[0];

@@ -27,7 +27,6 @@ export type ReportPresetId =
   | 'engines_contracts_overview'
   | 'engines'
   | 'engine_flow_by_counterparty'
-  | 'engines_now_at_plant'
   | 'warehouse_stock_path_audit'
   | 'assembly_forecast_7d'
   | 'part_movement_journal'
@@ -206,12 +205,18 @@ export const ENGINE_FLOW_DEFAULT_PRINT_LAYOUT: ReportPrintLayout = {
  * Алиасы пресетов: старые id остаются валидными (сохранённые ссылки, избранное,
  * шаблоны фильтров, история), но резолвятся в объединённый пресет. Каталог
  * показывает только новый.
+ *
+ * `engine_factory_stages` и `engines_at_plant` — бывшие отчёты «Сейчас на заводе»,
+ * снятые из системы 01.12.2026 (промт КАРМАНА #493): срез остался в списке двигателей
+ * (режим «Сейчас на заводе» + шаблоны фильтров), а отчётная копия убрана. Старые id
+ * ведут на ЖИВОЙ пресет `engines` («Двигатели»), а не в «больше не выпускается»: молчаливый
+ * обрыв сохранённой ссылки — это потерянный ярлык и потерянная история.
  */
 export const REPORT_PRESET_ALIASES: Partial<Record<string, ReportPresetId>> = {
   engines_list: 'engines',
   engines_contracts_overview: 'engines',
-  engine_factory_stages: 'engines_now_at_plant',
-  engines_at_plant: 'engines_now_at_plant',
+  engine_factory_stages: 'engines',
+  engines_at_plant: 'engines',
 };
 
 /** Канонический id пресета: алиас → цель, прочее — как есть. */
@@ -388,7 +393,6 @@ export const REPORT_PRESET_THEMES: Record<ReportPresetId, readonly [ReportThemeI
   engines_contracts_overview: ['engines', 'contracts'],
   engines: ['engines', 'contracts'],
   engine_flow_by_counterparty: ['engines', 'contracts'],
-  engines_now_at_plant: ['engines', 'contracts'],
   warehouse_stock_path_audit: ['audit', 'warehouse'],
   assembly_forecast_7d: ['engines', 'supply'],
   part_movement_journal: ['warehouse'],
@@ -602,6 +606,12 @@ export type ReportPresetFilterTemplate = {
    * там «включено/выключено» живёт в `disabled`.
    */
   enabled?: string[];
+  /**
+   * Режим списка, который шаблон помнит (промт КАРМАНА #493): `all` — весь список,
+   * `atPlant` — срез «Сейчас на заводе». У шаблонов отчётов поле пустое — режим есть
+   * только у списка двигателей.
+   */
+  mode?: string;
   /**
    * Подпись владельца своими словами («для сверки с бухгалтерией»). Настройки витрина
    * и так расписывает именами, но зачем этот набор сохранён — знает только тот, кто его
@@ -1212,15 +1222,6 @@ export const REPORT_PRESET_DEFINITIONS: ReportPresetDefinition[] = [
     title: 'Двигатели',
     description:
       'Все двигатели списком: панель ступеней (заказчик, договор, марка, цех, год и дата прихода, начало и окончание ремонта, отгрузка, состояние, этап на заводе, утиль, рекламация и дата её приёмки, акт комплектности), настройка колонок, группировка по договору / марке / заказчику / месяцу рекламации и печать. Объединяет прежние «Отчёт по двигателям» и «Двигатели и контракты».',
-    filters: [],
-    columns: [],
-    presentation: 'list',
-  },
-  {
-    id: 'engines_now_at_plant',
-    title: 'Сейчас на заводе',
-    description:
-      'Обстановка по заводу на сегодня: кто пришёл и ещё не отгружен — где каждый сейчас. По умолчанию каждый двигатель — одна строка с текущим местом; вопрос про движение («История», «Дата этапа») раскрывает точные срезы проходов. Список с панелью ступеней (заказчик, договор, марка, цех, этапы), настройкой колонок, группировкой по этапу / заказчику / заказчик → этап / дате прихода / дням на заводе / утилю и печатью.',
     filters: [],
     columns: [],
     presentation: 'list',

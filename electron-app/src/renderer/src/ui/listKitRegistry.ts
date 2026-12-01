@@ -56,8 +56,7 @@ export const LIST_KIT_PAGES: ListKitPageEntry[] = [
   //     подключён слой выделения контуром — до него ПП был единственным списком кита
   //     без Ctrl + рамки). ---
   { file: './pages/ProductionProgramPage.tsx', kind: 'list-page', status: 'on-kit' },
-  // --- Отчёты (PR #1927): объём закрыт тремя страницами ---
-  { file: './pages/reports/EnginesNowAtPlantReportPage.tsx', kind: 'report', status: 'on-kit' },
+  // --- Отчёты (PR #1927): объём закрыт страницами ---
   { file: './pages/reports/EnginesReportPage.tsx', kind: 'report', status: 'on-kit' },
   { file: './pages/reports/WorkSheetsReportPage.tsx', kind: 'report', status: 'on-kit' },
   // --- Карточки: списки, которые умеют менять порядок строк (PR #1934 + #1938) ---

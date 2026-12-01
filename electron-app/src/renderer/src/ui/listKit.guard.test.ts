@@ -59,7 +59,6 @@ const REORDER_CARD_PAGES = [
  */
 const REPORT_PAGES = [
   './pages/reports/EnginesReportPage.tsx',
-  './pages/reports/EnginesNowAtPlantReportPage.tsx',
   './pages/reports/WorkSheetsReportPage.tsx',
 ];
 

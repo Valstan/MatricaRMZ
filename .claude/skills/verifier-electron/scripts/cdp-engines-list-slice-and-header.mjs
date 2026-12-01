@@ -1,22 +1,24 @@
-// Смоук P9 (владелец 19.10.2026, план batch-pain-print-and-filters-2026-10):
-// связка «Этапы ремонта» ↔ «Сейчас на заводе» + ступени колонок видов работ + сортировка.
+// Смоук «Срез в списке двигателей» (промт КАРМАНА #493, 01.12.2026).
+//
+// Прежний смоук `cdp-now-at-plant-link.mjs` проверял связку «Этапы ремонта» ↔ отчёт
+// «Сейчас на заводе». Отчётная копия среза УБРАНА из системы: срез остался в списке
+// двигателей (режим + шаблоны фильтров). Смоук переписан под новое правило.
 //
 // Проверки (свойства, а не клики):
 //  [1] фикстура: две строки вида работ с колонкой (обкатка/часы) за разные свободные дни —
-//      одна 42 часа, вторая 13; обе ищутся по метке SMOKE-P9;
-//  [2] список «Этапы ремонта»: кнопка «Сейчас на заводе» в тулбаре ведёт в отчёт-список;
-//      возврат назван по месту («К этапам ремонта») и возвращает в этапы, а фильтр
-//      (поиск SMOKE-P9, две строки) переживает переход туда и обратно;
-//  [3] ступени колонок видов работ (`f:<code>`): ступень «Часы обкатки» на месте и её
-//      значения (42 / 13) отбирают по одной строке;
-//  [4] сортировка: «Дата» переключает стрелку и порядок; при равных «Видах работ»
-//      tie-break держит дату по убыванию;
-//  [5] из меню «Сейчас на заводе» возврат ведёт в каталог отчётов (подпись «К списку
-//      Отчётов») — контекст кнопки из этапов не протёк;
-//  [6] уборка: строки удалены, поиск/ступени/сортировка сброшены, вкладки закрыты.
+//      одна 42 часа, вторая 13; обе ищутся по метке SMOKE-493;
+//  [2] «Этапы ремонта»: кнопки «Сейчас на заводе» там больше НЕТ (отчётная копия убрана),
+//      а ступени колонок видов работ (`f:<code>`) на месте и отбирают по одной строке;
+//  [3] меню «Производство»: пункта «Сейчас на заводе» нет;
+//  [4] список двигателей: режим «Сейчас на заводе» включается кнопкой и сужает список;
+//  [5] шаблоны — ряд кнопок: главный «Все» есть всегда, «запомнить» создаёт кнопку сразу,
+//      шаблон, сохранённый в режиме, возвращает срез целиком, «Все» снимает всё;
+//  [6] шапка сворачивается целиком: управляющие кнопки уходят, кнопки шаблонов остаются,
+//      шапка возвращается одним движением;
+//  [7] уборка: строки фикстуры и шаблон смоука удалены, вкладки закрыты.
 //
 // Пишет фикстуру и убирает за собой. Запуск: стек поднят с -Cdp,
-// `node .claude/skills/verifier-electron/scripts/cdp-now-at-plant-link.mjs`.
+// `node .claude/skills/verifier-electron/scripts/cdp-engines-list-slice-and-header.mjs`.
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -38,7 +40,7 @@ const WebSocket = wsLib();
 
 // 10:00 МСК, чтобы день не зависел от часового пояса машины.
 const DAY_MS = Date.UTC(2026, 9, 6, 7, 0, 0);
-const TAG = 'SMOKE-P9';
+const TAG = 'SMOKE-493';
 
 function mskDay(ms) {
   return new Date(ms + 3 * 3600 * 1000).toISOString().slice(0, 10).split('-').reverse().join('.');
@@ -108,8 +110,12 @@ const HELPERS = `
     label: txt(b).replace(/\\s*\\(\\d+\\)$/, '').trim(),
   }));
   const openFacets = async (root) => {
-    // Кнопки «Фильтры» больше нет (владелец 12.11.2026): панель всегда на виду.
-    await wait(400);
+    // Панель фильтров может быть свёрнута — открываем кнопкой «Фильтры» (она в ряду шапки).
+    const panel = vis('[data-facet-field]', root);
+    if (panel.length > 0) return true;
+    const t = vis('[data-facet-toggle]', root)[0];
+    if (!t) return false;
+    click(t); await wait(900);
     return vis('[data-facet-field]', root).length > 0;
   };
   const fieldOpen = (root, id) =>
@@ -139,16 +145,15 @@ const HELPERS = `
     setVal(inp, q); await wait(1200);
     return true;
   };
-  const activeTabClose = () => {
-    const tab = document.querySelector('.v3-tab[data-active="1"]') ?? document.querySelector('.v3-tab[data-active="true"]');
-    return tab?.querySelector('.v3-tab-close') ?? null;
-  };
   const discardDirtyDialog = async () => {
     const b = byText('Не сохранять все') ?? byText('Не сохранять');
     if (!b) return false;
     click(b); await wait(800);
     return true;
   };
+  const enginesHeader = () => vis('[data-engines-header]')[0] ?? null;
+  const templateBar = () => vis('[data-engine-filter-template]')[0] ?? null;
+  const modeButton = () => vis('[data-at-plant-mode]')[0] ?? null;
 `;
 
 async function evaluate(ws, expression) {
@@ -178,7 +183,7 @@ async function waitVal(ws, expr, label, timeout = 25000) {
 }
 async function shot(ws, name) {
   const s = await send(ws, 'Page.captureScreenshot', { format: 'png' });
-  const p = `${OUT_DIR}/now-at-plant-link-${name}.png`;
+  const p = `${OUT_DIR}/engines-list-slice-${name}.png`;
   writeFileSync(p, Buffer.from(s.data, 'base64'));
   console.log(`      скриншот: ${p}`);
   return p;
@@ -208,6 +213,38 @@ async function openSection(ws, group, item) {
   );
   note(r.ok, `меню: ${group} → ${item}`, r.ok ? undefined : r);
   if (!r.ok) throw new Error(`навигация: ${r.reason}`);
+}
+/** Пункт меню есть? (для проверки, что снятого пункта в меню нет) */
+async function menuHasItem(ws, group, item) {
+  return evaluate(
+    ws,
+    `await dismissModals(); return true;`,
+  ).then(async () => {
+    await evaluate(
+      ws,
+      `if (!document.querySelector('.v3-menu-overlay')) {
+         const el = document.elementFromPoint(75, 17); const b = el && el.closest('button');
+         if (b) { b.click(); await wait(1000); }
+       }
+       return true;`,
+    );
+    const found = await evaluate(
+      ws,
+      `const ov = document.querySelector('.v3-menu-overlay');
+       if (!ov) return { ok: false, items: [] };
+       const g = [...ov.querySelectorAll('button')].find((x) => txt(x).replace(/^▸|^▾/, '').replace(/\\d+$/, '').trim().startsWith(${JSON.stringify(group)}));
+       if (g && txt(g).startsWith('▸')) { g.click(); await wait(900); }
+       const items = [...document.querySelectorAll('.v3-menu-overlay button')].map(txt);
+       return { ok: true, items };`,
+    );
+    await evaluate(
+      ws,
+      `if (document.querySelector('.v3-menu-overlay')) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await wait(500); }
+       return true;`,
+    );
+    const items = found.items ?? [];
+    return { items, has: items.some((t) => t === item || t.endsWith(item)) };
+  });
 }
 async function closeAllTabs(ws) {
   await evaluate(
@@ -311,60 +348,18 @@ async function main() {
   const DAY_LO = Math.min(...fixture.days);
   const COL_ID = `f:${fixture.colCode}`;
 
-  /* ── [2] Список «Этапы ремонта»: кнопка, переход, возврат с фильтром ──────────── */
+  /* ── [2] «Этапы ремонта»: кнопки среза нет, а ступени колонок на месте ─────────── */
   await openSection(ws, 'Производство', 'Этапы ремонта');
   await waitVal(ws, `vis('[data-work-sheets-page]').length > 0`, 'экран «Этапы ремонта»');
   await sleep(1200);
-  const button = await evaluate(
+  const stagesButton = await evaluate(
     ws,
     `const root = vis('[data-work-sheets-page]')[0];
      const b = vis('[data-now-at-plant-open]', root)[0];
      return { ok: Boolean(b), label: txt(b ?? null) };`,
   );
-  note(button.ok && button.label === 'Сейчас на заводе', 'экран «Этапы ремонта»: кнопка «Сейчас на заводе» в тулбаре', button);
+  note(!stagesButton.ok, 'экран «Этапы ремонта»: кнопки «Сейчас на заводе» больше нет', stagesButton);
 
-  const flight = await evaluate(
-    ws,
-    `const root = vis('[data-work-sheets-page]')[0];
-     await setQuery(root, '${TAG}');
-     const before = listRows(root).length;
-     const b = vis('[data-now-at-plant-open]', root)[0];
-     if (!b) return { ok: false, reason: 'кнопки нет' };
-     click(b); await wait(2600);
-     return { ok: true, before };`,
-  );
-  note(flight.ok && flight.before === 2, 'экран: поиск по метке нашёл две строки фикстуры', flight);
-  const atReport = await waitVal(ws, `vis('[data-engines-now-at-plant-report]').length > 0`, 'отчёт «Сейчас на заводе»');
-  note(Boolean(atReport), 'кнопка открыла отчёт-список «Сейчас на заводе»');
-  await shot(ws, '2-report-from-stages');
-
-  const backBtn = await evaluate(
-    ws,
-    `const pane = activePane();
-     const b = vis('button', pane).find((x) => txt(x) === 'К этапам ремонта');
-     return { ok: Boolean(b), label: txt(b ?? null), buttons: vis('button', pane).map(txt).slice(0, 12) };`,
-  );
-  note(backBtn.ok, 'отчёт: возврат назван по месту — «К этапам ремонта»', backBtn);
-  await evaluate(
-    ws,
-    `const pane = activePane();
-     const b = vis('button', pane).find((x) => txt(x) === 'К этапам ремонта');
-     if (!b) return { ok: false };
-     click(b); await wait(2400);
-     return { ok: true };`,
-  );
-  const backToList = await waitVal(ws, `vis('[data-work-sheets-page]').length > 0`, 'возврат в «Этапы ремонта»');
-  note(Boolean(backToList), 'возврат вернул в «Этапы ремонта»');
-  const kept = await evaluate(
-    ws,
-    `const root = vis('[data-work-sheets-page]')[0];
-     const inp = vis('input', root).find((i) => (i.placeholder ?? '').startsWith('Поиск'));
-     return { ok: true, query: inp ? inp.value : null, rows: listRows(root).length };`,
-  );
-  note(kept.query === TAG && kept.rows === 2, 'фильтр пережил переход туда и обратно (поиск и результат)', kept);
-  await shot(ws, '3-back-to-stages');
-
-  /* ── [3] Ступени колонок видов работ (`f:<code>`) ─────────────────────────────── */
   const facetCheck = await evaluate(
     ws,
     `const root = vis('[data-work-sheets-page]')[0];
@@ -384,72 +379,156 @@ async function main() {
   note(Boolean(colField) && colField.label === fixture.colLabel, `экран: ступень колонки «${fixture.colLabel}» подключена (${COL_ID})`, { field: colField });
   note(
     facetCheck.openedCol && facetCheck.pick42.ok && facetCheck.rows42 === 1 &&
-      facetCheck.pick13.ok && facetCheck.rows13 === 1,
+    facetCheck.pick13.ok && facetCheck.rows13 === 1,
     'экран: значения колонки отбирают по одной строке (42 и 13)',
     { values: facetCheck.values, rows42: facetCheck.rows42, rows13: facetCheck.rows13 },
   );
 
-  /* ── [4] Сортировка и tie-break ───────────────────────────────────────────────── */
-  const sortCheck = await evaluate(
-    ws,
-    `const root = vis('[data-work-sheets-page]')[0];
-     const dayIdx = () => headers(root).findIndex((h) => h.startsWith('Дата'));
-     const dates = () => listRows(root).map((r) => String(cellsOf(r)[dayIdx()] ?? ''));
-     const toIso = (s) => { const [d, m, y] = s.split('.'); return y + '-' + m + '-' + d; };
-     const clickTh = async (label) => { const th = thByLabel(root, label); if (!th) return null; click(th); await wait(900); return txt(th); };
-     const t1 = await clickTh('Дата');
-     if (t1 && t1.includes('▲')) await clickTh('Дата');
-     const atHeader = txt(thByLabel(root, 'Дата'));
-     const atDates = dates();
-     const t2 = await clickTh('Вид работ');
-     const typeHeader = txt(thByLabel(root, 'Вид работ'));
-     const dateHeaderAfter = txt(thByLabel(root, 'Дата'));
-     const typeDates = dates();
-     const restore = await clickTh('Дата');
-     return { atHeader, atDates, typeHeader, dateHeaderAfter, typeDates, restore, tag: '${TAG}' };`,
-  );
-  const expectedDesc = [mskDay(DAY_HI), mskDay(DAY_LO)];
-  note(
-    sortCheck.atHeader.includes('▼') && sortCheck.atDates.join(',') === expectedDesc.join(','),
-    'сортировка: «Дата ▼» — новые сверху, стрелка на месте',
-    { header: sortCheck.atHeader, dates: sortCheck.atDates },
-  );
-  note(
-    sortCheck.typeHeader.includes('▲') && !/[▲▼]/.test(sortCheck.dateHeaderAfter) &&
-      sortCheck.typeDates.join(',') === expectedDesc.join(','),
-    'tie-break: при равных «Видах работ» порядок держит дату по убыванию',
-    { typeHeader: sortCheck.typeHeader, dates: sortCheck.typeDates },
-  );
-  await evaluate(ws, `const root = vis('[data-work-sheets-page]')[0]; await setQuery(root, ''); return true;`);
+  /* ── [3] Меню «Производство»: пункта «Сейчас на заводе» нет ───────────────────── */
+  const menu = await menuHasItem(ws, 'Производство', 'Сейчас на заводе');
+  note(!menu.has, 'меню «Производство»: пункта «Сейчас на заводе» нет', { items: menu.items });
 
-  /* ── [5] Из меню: возврат ведёт в каталог отчётов ─────────────────────────────── */
-  await openSection(ws, 'Производство', 'Сейчас на заводе');
-  const menuReport = await waitVal(ws, `vis('[data-engines-now-at-plant-report]').length > 0`, 'отчёт из меню');
-  note(Boolean(menuReport), 'меню: «Сейчас на заводе» открывает тот же отчёт');
-  const menuBack = await evaluate(
+  /* ── [4] Список двигателей: режим «Сейчас на заводе» кнопкой ──────────────────── */
+  await openSection(ws, 'Производство', 'Двигатели');
+  await waitVal(ws, `vis('[data-engines-header]').length > 0`, 'список двигателей');
+  await sleep(1400);
+  const mode = await evaluate(
     ws,
-    `const pane = activePane();
-     const b = vis('button', pane).find((x) => txt(x) === 'К списку Отчётов');
-     if (!b) return { ok: false, buttons: vis('button', pane).map(txt).slice(0, 12) };
-     click(b); await wait(2400);
-     return { ok: true };`,
+    `const b = modeButton();
+     if (!b) return { ok: false, reason: 'кнопки режима нет' };
+     const before = b.getAttribute('data-at-plant-mode');
+     const rowsBefore = listRows(document).length;
+     click(b); await wait(2200);
+     const b2 = modeButton();
+     const after = b2?.getAttribute('data-at-plant-mode') ?? null;
+     const rowsAfter = listRows(document).length;
+     return { ok: true, before, after, rowsBefore, rowsAfter };`,
   );
-  note(menuBack.ok, 'меню: возврат подписан «К списку Отчётов» (контекст этапов не протёк)', menuBack);
-  const catalog = await waitVal(ws, `Boolean(vis('input').find((i) => (i.placeholder ?? '').startsWith('Поиск по названию')));`, 'каталог отчётов');
-  note(Boolean(catalog), 'возврат из меню привёл в каталог отчётов');
+  note(mode.ok && mode.before === 'off' && mode.after === 'on', 'список двигателей: режим «Сейчас на заводе» включается кнопкой', mode);
+  note(mode.ok && mode.rowsAfter <= mode.rowsBefore, 'режим сузил список, а не расширил его', { rowsBefore: mode.rowsBefore, rowsAfter: mode.rowsAfter });
 
-  /* ── [6] Уборка ───────────────────────────────────────────────────────────────── */
+  /* ── [5] Шаблоны — ряд кнопок ─────────────────────────────────────────────────── */
+  const bar = await evaluate(
+    ws,
+    `const b = templateBar();
+     if (!b) return { ok: false, reason: 'ряда шаблонов нет' };
+     const all = vis('[data-engine-filter-template-all]', b)[0];
+     const btns = vis('[data-engine-filter-template-btn]', b);
+     const name = vis('[data-engine-filter-template-name]', b)[0];
+     const save = vis('[data-engine-filter-template-save]', b)[0];
+     const dropdown = vis('select', b).length;
+     return {
+       ok: true, all: txt(all ?? null), allExists: Boolean(all),
+       count: btns.length, names: btns.map(txt),
+       hasName: Boolean(name), hasSave: Boolean(save), dropdown,
+     };`,
+  );
+  note(bar.ok && bar.allExists && bar.all === 'Все', 'шапка: ряд кнопок шаблонов на месте, главный шаблон «Все» есть', bar);
+  note(bar.ok && bar.dropdown === 0, 'шаплоны — ряд кнопок, а не выпадающий список', { selects: bar.dropdown });
+
+  const saved = await evaluate(
+    ws,
+    `const b = templateBar();
+     const name = b ? vis('[data-engine-filter-template-name]', b)[0] : null;
+     const save = b ? vis('[data-engine-filter-template-save]', b)[0] : null;
+     if (!name || !save) return { ok: false, reason: 'поля названия или кнопки нет' };
+     setVal(name, '${TAG}'); await wait(400);
+     click(save); await wait(2600);
+     const b2 = templateBar();
+     const btns = b2 ? vis('[data-engine-filter-template-btn]', b2) : [];
+     const mine = btns.find((x) => txt(x) === '${TAG}');
+     return { ok: Boolean(mine), count: btns.length, mine: mine ? txt(mine) : null };`,
+  );
+  note(saved.ok, 'шаблон сохранён по названию — кнопка появилась в ряду сразу, без перезагрузки', saved);
+
+  const applied = await evaluate(
+    ws,
+    `const b = templateBar();
+     if (!b) return { ok: false, reason: 'ряда шаблонов нет' };
+     const all = vis('[data-engine-filter-template-all]', b)[0];
+     if (all) { click(all); await wait(1800); }
+     const before = modeButton()?.getAttribute('data-at-plant-mode') ?? null;
+     const mine = vis('[data-engine-filter-template-btn]', b).find((x) => txt(x) === '${TAG}');
+     if (!mine) return { ok: false, reason: 'кнопки шаблона нет', before };
+     click(mine); await wait(2600);
+     const after = modeButton()?.getAttribute('data-at-plant-mode') ?? null;
+     return { ok: true, before, after };`,
+  );
+  note(applied.ok && applied.before === 'off' && applied.after === 'on', 'шаблон, сохранённый в режиме «Сейчас на заводе», вернул срез целиком', applied);
+
+  const cleared = await evaluate(
+    ws,
+    `const b = templateBar();
+     if (!b) return { ok: false, reason: 'ряда шаблонов нет' };
+     const all = vis('[data-engine-filter-template-all]', b)[0];
+     if (!all) return { ok: false, reason: 'кнопки «Все» нет' };
+     click(all); await wait(2000);
+     return { ok: true, mode: modeButton()?.getAttribute('data-at-plant-mode') ?? null };`,
+  );
+  note(cleared.ok && cleared.mode === 'off', 'главный шаблон «Все» снял фильтры и сбросил режим', cleared);
+
+  /* ── [6] Шапка сворачивается целиком ──────────────────────────────────────────── */
+  const collapse = await evaluate(
+    ws,
+    `const header = enginesHeader();
+     if (!header) return { ok: false, reason: 'шапки нет' };
+     const toggle = vis('[data-engines-header-toggle="all"]', header)[0];
+     if (!toggle) return { ok: false, reason: 'переключателя шапки нет' };
+     const toolbarBefore = vis('[data-page-toolbar]').length;
+     const facetsBefore = vis('[data-engine-facets]').length;
+     click(toggle); await wait(1800);
+     const header2 = enginesHeader();
+     const toolbarAfter = vis('[data-page-toolbar]').length;
+     const facetsAfter = vis('[data-engine-facets]').length;
+     const templates = vis('[data-engine-filter-template]').length;
+     const collapsed = header2?.getAttribute('data-engines-header-collapsed') ?? null;
+     const restore = header2 ? vis('[data-engines-header-toggle="all"]', header2)[0] : null;
+     if (restore) { click(restore); await wait(1800); }
+     return {
+       ok: true, toolbarBefore, toolbarAfter, facetsBefore, facetsAfter,
+       templates, collapsed, toolbarRestored: vis('[data-page-toolbar]').length,
+     };`,
+  );
+  note(
+    collapse.ok && collapse.toolbarAfter === 0 && collapse.templates > 0,
+    'шапка свёрнута целиком: управляющие кнопки ушли, кнопки шаблонов остались',
+    collapse,
+  );
+  note(collapse.ok && collapse.toolbarRestored > 0, 'шапка возвращается одним движением', collapse);
+  await shot(ws, 'after-collapse');
+
+  /* ── [7] Уборка ───────────────────────────────────────────────────────────────── */
   const cleanup = await evaluate(
     ws,
     `const out = {};
      for (const r of (await call(window.matrica.workSheets.rows.list()))?.rows ?? []) {
        if (String(r.note ?? '').includes('${TAG}')) out[r.id] = await call(window.matrica.workSheets.rows.delete(String(r.id)));
      }
-     const left = ((await call(window.matrica.workSheets.rows.list()))?.rows ?? [])
+     const leftRows = ((await call(window.matrica.workSheets.rows.list()))?.rows ?? [])
        .filter((r) => String(r.note ?? '').includes('${TAG}')).length;
-     return { deleted: Object.keys(out).length, results: Object.values(out).map((r) => Boolean(r?.ok)), left };`,
+     const st = await call(window.matrica.auth.status());
+     const userId = st?.user?.id ?? '';
+     const list = await call(window.matrica.reports.filterTemplatesList({ userId, presetId: 'list:engines' }));
+     const mine = (list?.templates ?? []).filter((t) => t.name === '${TAG}');
+     const del = [];
+     for (const t of mine) del.push(await call(window.matrica.reports.filterTemplateDelete({ userId, presetId: 'list:engines', templateId: t.id })));
+     const after = await call(window.matrica.reports.filterTemplatesList({ userId, presetId: 'list:engines' }));
+     return {
+       deleted: Object.keys(out).length, results: Object.values(out).map((r) => Boolean(r?.ok)), leftRows,
+       templatesDeleted: mine.length, templatesOk: del.every((r) => r?.ok),
+       leftTemplates: (after?.templates ?? []).filter((t) => t.name === '${TAG}').length,
+     };`,
   );
-  note(cleanup.deleted === 2 && cleanup.results.every(Boolean) && cleanup.left === 0, 'уборка: строки фикстуры удалены', cleanup);
+  note(
+    cleanup.deleted === 2 && cleanup.results.every(Boolean) && cleanup.leftRows === 0,
+    'уборка: строки фикстуры удалены',
+    cleanup,
+  );
+  note(
+    cleanup.templatesDeleted === 1 && cleanup.templatesOk && cleanup.leftTemplates === 0,
+    'уборка: шаблон смоука удалён',
+    cleanup,
+  );
 
   await closeAllTabs(ws);
   const tabsLeft = await evaluate(ws, `return document.querySelectorAll('.v3-tab-close').length;`);
@@ -457,7 +536,7 @@ async function main() {
 
   const failed = steps.filter((s) => !s.ok);
   writeFileSync(
-    `${OUT_DIR}/now-at-plant-link-report.json`,
+    `${OUT_DIR}/engines-list-slice-report.json`,
     JSON.stringify({ steps, failed: failed.length, number: fixture.number, typeCode: fixture.typeCode, column: fixture.colCode, days: fixture.days.map(mskDay) }, null, 2),
   );
   console.log(`\nИтого: ${steps.length - failed.length}/${steps.length} проверок зелёные`);
@@ -470,6 +549,6 @@ async function main() {
 
 main().catch((e) => {
   console.error('СМОУК УПАЛ:', e);
-  writeFileSync(`${OUT_DIR}/now-at-plant-link-report.json`, JSON.stringify({ steps, error: String(e), failed: steps.filter((s) => !s.ok).length + 1 }, null, 2));
+  writeFileSync(`${OUT_DIR}/engines-list-slice-report.json`, JSON.stringify({ steps, error: String(e), failed: steps.filter((s) => !s.ok).length + 1 }, null, 2));
   process.exit(1);
 });

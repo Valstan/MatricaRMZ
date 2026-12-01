@@ -3,6 +3,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ENGINE_FACETS,
   ENGINE_LIST_GROUP_BY_LABELS,
+  ENGINE_LIST_TEMPLATE_ALL_NAME,
+  ENGINE_LIST_TEMPLATE_MODE_ALL,
+  ENGINE_LIST_TEMPLATE_MODE_AT_PLANT,
   LIST_NUMBER_COLUMN_IDS,
   LIST_NUMBER_COLUMN_LABELS,
   applyEngineFacets,
@@ -88,6 +91,7 @@ import { openPrintPreview } from '../utils/printPreview.js';
 import { handleScrapStageResult } from '../utils/scrapStageGate.js';
 import { useListUiState, usePersistedScrollTop } from '../hooks/useListBehavior.js';
 import { useListFilterTemplates } from '../hooks/useListFilterTemplates.js';
+import { useListHeaderState } from '../hooks/listHeaderStore.js';
 import { useWorkSheetTypeRefs } from '../hooks/useWorkSheetTypeRefs.js';
 import { resolveWorkshopName, useWorkshopNames } from '../hooks/useWorkshopNames.js';
 import { useRepairStageTemplateRefs } from '../hooks/useRepairStageTemplateRefs.js';
@@ -629,15 +633,21 @@ export function EnginesPage(props: {
   const whereNowActive = isFactoryStageActive(facets);
   const visibleFacetFields = whereNowActive ? facetFields.filter((id) => id !== 'stageDate') : facetFields;
 
-  // ШАБЛОНЫ ФИЛЬТРОВ списка (промт КАРМАНА #181): тот же механизм, что у отчётов по
-  // пресетам — именованные наборы в профиле оператора, едут на другой компьютер.
+  // ШАБЛОНЫ ФИЛЬТРОВ списка (промт КАРМАНА #181; кнопки и режим — промт КАРМАНА #493):
+  // тот же механизм, что у отчётов по пресетам — именованные наборы в профиле оператора,
+  // едут на другой компьютер. Шаблон — это КНОПКА: нажал — список мгновенно отфильтрован,
+  // без диалога и без кнопки «применить».
   // В шаблон НЕ тащат выбор заказчика и договора (владелец): это данные из базы, а не
   // параметры фильтра — по шаблону список открывается по всем заказчикам и договорам.
   const filterTemplates = useListFilterTemplates({ userId: props.userId ?? '', key: 'list:engines' });
   const [filterTemplateName, setFilterTemplateName] = useState('');
   const [selectedFilterTemplateId, setSelectedFilterTemplateId] = useState('');
   const saveFilterTemplate = async () => {
-    const payload = buildEngineListTemplatePayload(facets, ENGINE_FACETS.map((f) => f.id));
+    const payload = buildEngineListTemplatePayload(facets, ENGINE_FACETS.map((f) => f.id), {
+      // Режим — часть шаблона (промт КАРМАНА #493): без него шаблон «Сейчас на заводе»
+      // сохранил бы только набор ступеней, а срез не восстановился бы.
+      mode: atPlantOnly ? ENGINE_LIST_TEMPLATE_MODE_AT_PLANT : ENGINE_LIST_TEMPLATE_MODE_ALL,
+    });
     const ok = await filterTemplates.save(filterTemplateName, payload);
     if (ok) setFilterTemplateName('');
   };
@@ -645,15 +655,18 @@ export function EnginesPage(props: {
     setSelectedFilterTemplateId(templateId);
     const tpl = filterTemplates.templates.find((t) => t.id === templateId);
     if (!tpl) return;
-    const next = applyEngineListTemplatePayload({
+    const applied = applyEngineListTemplatePayload({
       filters: (tpl.filters ?? {}) as Record<string, unknown>,
       enabled: tpl.enabled ?? [],
       disabled: tpl.disabled ?? [],
+      mode: tpl.mode,
     });
     // Сортировку и видимость колонок шаблон НЕ трогает — это обстановка списка, а не фильтр.
     patchState({
-      facets: next,
+      facets: applied.selection,
       facetFields: Array.from(new Set([...(listState.facetFields ?? []), ...(tpl.enabled ?? [])])),
+      // Срез — часть шаблона: шаблон «Сейчас на заводе» возвращает срез целиком.
+      atPlantOnly: applied.mode === ENGINE_LIST_TEMPLATE_MODE_AT_PLANT,
       // Старые одиночные фильтры тулбара в шаблон не попали — снимаем и их.
       customerFilter: '',
       onlyReclamation: false,
@@ -662,6 +675,34 @@ export function EnginesPage(props: {
     });
     filterTemplates.setStatus(`Шаблон «${tpl.name}» применён`);
   };
+  /**
+   * Главный шаблон «Все» — чистый лист (владелец 01.12.2026: «назовите его сами»).
+   *
+   * Это НЕ запись в базе, а состояние по умолчанию: он есть всегда, удалить его нельзя,
+   * и нажатие снимает все фильтры и сбрасывает режим — список показывает все строки.
+   */
+  const applyAllFilterTemplate = () => {
+    setSelectedFilterTemplateId('');
+    resetSearchMode();
+    patchState({
+      facets: {},
+      facetFields: [],
+      atPlantOnly: false,
+      customerFilter: '',
+      onlyReclamation: false,
+      completenessFilter: 'all',
+      query: '',
+      page: 0,
+    });
+    filterTemplates.setStatus('Показан весь список: фильтры и режим сняты');
+  };
+
+  /**
+   * Сворачивание шапки (промт КАРМАНА #493): управляющие кнопки, фильтры и шаблоны
+   * убираются по отдельности, шапка — целиком. Состояние живёт на машине оператора:
+   * переживает перезапуск программы и обновление, на другую машину не уезжает.
+   */
+  const header = useListHeaderState({ userId: props.userId ?? '', listKey: 'list:engines' });
 
   // Выбранный этап фильтра «Этапы и место»: колонка «Дата этапа» отвечает по НЕМУ «когда
   // проходили», а не по последнему этапу (решение владельца 12.10.2026). При активном периоде
@@ -1639,9 +1680,123 @@ export function EnginesPage(props: {
 
   return (
     <div data-list-root="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      {/* mx-page-toolbar — на планшете ряд уезжает, когда оператор листает список
-          (возврат: язычок 🔍 у левого края, он же ставит курсор в поиск). */}
-      <PageToolbar layoutId="toolbar:list:engines">
+      {/*
+        ШАПКА СПИСКА (промт КАРМАНА #493). Три части — управляющие кнопки, фильтры и
+        шаблоны — сворачиваются по отдельности, шапка сворачивается целиком (на планшете
+        тогда остаются кнопки шаблонов и сам список). Состояние — настройка интерфейса
+        оператора: переживает перезапуск программы и обновление, на другую машину не едет.
+      */}
+      <div
+        data-engines-header
+        data-engines-header-collapsed={header.collapsedAll ? 'true' : 'false'}
+        style={{ flex: '0 0 auto' }}
+      >
+        <div
+          data-engines-header-bar
+          style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', rowGap: 6, marginBottom: 6 }}
+        >
+          {header.collapsedAll ? (
+            <Button
+              variant="outline"
+              onClick={header.toggleAll}
+              title="Развернуть шапку списка"
+              data-engines-header-toggle="all"
+            >
+              Развернуть шапку
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="outline"
+                onClick={header.toggleAll}
+                title="Свернуть шапку целиком: останутся кнопки шаблонов и список"
+                data-engines-header-toggle="all"
+              >
+                Свернуть шапку
+              </Button>
+              <Button
+                variant={header.isPartCollapsed('toolbar') ? 'outline' : 'ghost'}
+                onClick={() => header.togglePart('toolbar')}
+                title="Убрать ряд управляющих кнопок (поиск, печать, режим) — вернётся одним движением"
+                data-engines-header-toggle="toolbar"
+              >
+                Кнопки
+              </Button>
+              {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец
+                  25.11.2026, промт КАРМАНА #151). Живёт в ряду шапки, а не в ряду
+                  управляющих кнопок: ряд шапки не сворачивается целиком, и кнопка «Фильтры»
+                  остаётся на экране всегда. */}
+              <FacetPanelToggle usageKey="list:engines" />
+              <Button
+                variant={header.isPartCollapsed('templates') ? 'outline' : 'ghost'}
+                onClick={() => header.togglePart('templates')}
+                title="Убрать ряд кнопок шаблонов"
+                data-engines-header-toggle="templates"
+              >
+                Шаблоны
+              </Button>
+            </>
+          )}
+          {!header.isPartCollapsed('templates') ? (
+            <div
+              data-engine-filter-template
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
+            >
+              {/* Главный шаблон — «чистый лист»: снимает все фильтры и сбрасывает режим. */}
+              <Button
+                variant={selectedFilterTemplateId ? 'ghost' : 'primary'}
+                onClick={applyAllFilterTemplate}
+                title="Снять все фильтры и сбросить режим — показать весь список"
+                data-engine-filter-template-all
+              >
+                {ENGINE_LIST_TEMPLATE_ALL_NAME}
+              </Button>
+              {filterTemplates.templates.map((t) => (
+                <Button
+                  key={t.id}
+                  variant={selectedFilterTemplateId === t.id ? 'primary' : 'ghost'}
+                  onClick={() => applyFilterTemplate(t.id)}
+                  title={`Шаблон «${t.name}»: нажал — список сразу отфильтрован`}
+                  data-engine-filter-template-btn={t.id}
+                >
+                  {t.name}
+                </Button>
+              ))}
+              <Input
+                value={filterTemplateName}
+                onChange={(e) => setFilterTemplateName(e.target.value)}
+                placeholder="Название шаблона"
+                data-engine-filter-template-name
+                style={{ fontSize: 13, width: 150 }}
+              />
+              <Button
+                variant="ghost"
+                onClick={() => void saveFilterTemplate()}
+                title="Запомнить текущий отбор как шаблон: ступени, режим и отключённые фильтры. Без выбранного заказчика и договора"
+                data-engine-filter-template-save
+              >
+                Запомнить
+              </Button>
+              {selectedFilterTemplateId ? (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    void filterTemplates.remove(selectedFilterTemplateId);
+                    setSelectedFilterTemplateId('');
+                  }}
+                  title="Удалить выбранный шаблон"
+                  data-engine-filter-template-delete
+                >
+                  Удалить
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        {/* mx-page-toolbar — на планшете ряд уезжает, когда оператор листает список
+            (возврат: язычок 🔍 у левого края, он же ставит курсор в поиск). */}
+        {!header.collapsedAll && !header.isPartCollapsed('toolbar') ? (
+        <PageToolbar layoutId="toolbar:list:engines">
         {/* Отчёт «Двигатели» живёт в разделе «Отчёты» (пресет `engines`, темы «Двигатели» и
             «Контракты») — вторая точка входа из списка только дублировала каталог. */}
         {props.canCreate && (
@@ -1683,61 +1838,9 @@ export function EnginesPage(props: {
         <ToolbarPin key="similar">
           <SearchModeToggle similar={searchSimilar} onToggle={() => { toggleSearchMode(); patchState({ page: 0 }); }} />
         </ToolbarPin>
-        {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
-            промт КАРМАНА #151). Закреплена: свёрнутая панель исчезает с экрана целиком, и
-            добраться до неё иначе нечем. */}
-        <ToolbarPin key="filters">
-          <FacetPanelToggle usageKey="list:engines" />
-        </ToolbarPin>
-        {/* Шаблоны фильтров списка (промт КАРМАНА #181): выбрал шаблон — список сразу
-            отфильтрован; «Сохранить» — именованный набор отбора, он едет за оператором на
-            другой компьютер (живёт в его профиле). */}
-        <ToolbarPin key="filter-templates">
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <select
-              value={selectedFilterTemplateId}
-              onChange={(e) => applyFilterTemplate(e.target.value)}
-              title="Шаблон фильтров: выбрал — список сразу отфильтрован"
-              data-engine-filter-template
-              style={{ fontSize: 13, maxWidth: 180 }}
-            >
-              <option value="">{filterTemplates.templates.length ? 'Шаблон фильтров…' : 'Шаблонов пока нет'}</option>
-              {filterTemplates.templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-            <Input
-              value={filterTemplateName}
-              onChange={(e) => setFilterTemplateName(e.target.value)}
-              placeholder="Название шаблона"
-              data-engine-filter-template-name
-              style={{ fontSize: 13, width: 150 }}
-            />
-            <Button
-              variant="ghost"
-              onClick={() => void saveFilterTemplate()}
-              title="Сохранить текущий отбор как шаблон: значения ступеней, включённые ступени и отключённые фильтры. Без выбранного заказчика и договора"
-              data-engine-filter-template-save
-            >
-              Сохранить шаблон
-            </Button>
-            {selectedFilterTemplateId ? (
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  void filterTemplates.remove(selectedFilterTemplateId);
-                  setSelectedFilterTemplateId('');
-                }}
-                title="Удалить выбранный шаблон"
-                data-engine-filter-template-delete
-              >
-                Удалить
-              </Button>
-            ) : null}
-          </div>
-        </ToolbarPin>
+        {/* Шаблоны фильтров и кнопка «Фильтры» уехали из ряда управляющих кнопок в ряд
+            шапки (промт КАРМАНА #493): шапка сворачивается по частям и целиком, и кнопки
+            шаблонов обязаны пережить сворачивание — из ряда они бы не пережили. */}
         {/* Быстрый доступ к отбору по виду (промт КАРМАНА #163): панель фильтров свёрнута
             за кнопку, и до ступени «Вид» в ней ещё надо дотянуться. Кнопка пишет в то же
             состояние отбора, что и панель ступеней. */}
@@ -1828,7 +1931,11 @@ export function EnginesPage(props: {
           })}
         />
       </PageToolbar>
+        ) : null}
+      </div>
 
+      {/* Панель фильтров — часть шапки: при свёрнутой шапке целиком её на экране нет. */}
+      {!header.collapsedAll ? (
       <div style={{ marginTop: 8, flex: '0 0 auto' }}>
         <EngineFacetFilter
           engines={facetRows}
@@ -1863,6 +1970,7 @@ export function EnginesPage(props: {
           </div>
         ) : null}
       </div>
+      ) : null}
 
       {tagHintVisible && (
         <div

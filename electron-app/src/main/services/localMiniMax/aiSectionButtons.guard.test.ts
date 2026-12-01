@@ -113,7 +113,6 @@ const SECTION_BUTTONS: ReadonlyArray<{ section: string; page: string }> = [
  * сторожа — что правило есть и что страница им пользуется.
  */
 const PRESET_SECTIONS: ReadonlyArray<{ section: string; presetId: string }> = [
-  { section: 'now_at_plant', presetId: 'engines_now_at_plant' },
   { section: 'assembly_forecast', presetId: 'assembly_forecast_7d' },
 ];
 

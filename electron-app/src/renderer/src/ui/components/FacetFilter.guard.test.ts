@@ -30,11 +30,6 @@ const HOSTS: ReadonlyArray<{ name: string; source: string; usageKey: string }> =
     usageKey: 'report:engines:ui',
   },
   {
-    name: 'EnginesNowAtPlantReportPage',
-    source: src('../pages/reports/EnginesNowAtPlantReportPage.tsx'),
-    usageKey: 'report:enginesNowAtPlant:ui',
-  },
-  {
     name: 'WorkSheetsReportPage',
     source: src('../pages/reports/WorkSheetsReportPage.tsx'),
     usageKey: 'report:workSheets:ui',
@@ -229,12 +224,24 @@ describe('панель фильтров — кнопка «Фильтры» в �
 
   it('кнопка закреплена: в меню переполнения «⋯» она не уедет', () => {
     // Закрепление — обёрткой `ToolbarPin` (признак ставится разметкой, а не типом компонента).
-    for (const host of HOSTS) {
+    // Исключение — список двигателей: там кнопка живёт в РЯДУ ШАПКИ (промт КАРМАНА #493),
+    // а не в ряду управляющих кнопок: ряд шапки не сворачивается целиком, и кнопка
+    // «Фильтры» остаётся на экране всегда — в том числе когда управляющие кнопки убраны.
+    for (const host of HOSTS.filter((h) => h.name !== 'EnginesPage')) {
       const at = host.source.indexOf('<FacetPanelToggle');
       expect(at, `${host.name}: кнопки «Фильтры» нет`).toBeGreaterThan(-1);
       const before = host.source.slice(Math.max(0, at - 200), at);
       expect(before, `${host.name}: кнопка «Фильтры» не закреплена`).toContain('<ToolbarPin');
     }
+    const engines = HOSTS.find((h) => h.name === 'EnginesPage');
+    expect(engines, 'список двигателей потерялся из перечня экранов').toBeDefined();
+    expect(engines?.source, 'у списка двигателей кнопка «Фильтры» не в ряду шапки').toContain(
+      'data-engines-header-bar',
+    );
+    const at = engines?.source.indexOf('<FacetPanelToggle') ?? -1;
+    expect(at, 'у списка двигателей кнопки «Фильтры» нет').toBeGreaterThan(-1);
+    const before = engines?.source.slice(Math.max(0, at - 4000), at) ?? '';
+    expect(before, 'кнопка «Фильтры» у списка двигателей не в ряду шапки').toContain('data-engines-header-bar');
   });
 
   it('кнопка и панель читают ОДНО состояние — свой у каждой не заводим', () => {

@@ -164,15 +164,11 @@ async function dispatchReportPreset(
         return buildPpeCoverageReport(db, args.filters);
       case 'ppe_annual_need':
         return buildPpeAnnualNeedReport(db, args.filters);
-      case 'engines_now_at_plant':
-        // Отчёт-список (`presentation: 'list'`): строится на экране из каталога двигателей
-        // приложения, сервис его не собирает. Сюда попадают только старые ярлыки/CSV-пути.
-        return { ok: false, error: 'Этот отчёт строится на экране как список «Сейчас на заводе» — откройте его из каталога отчётов' };
       default:
-        // Снятые id (`engine_factory_stages`, `engines_at_plant`) резолвятся в новый отчёт —
-        // старые ярлыки ведут на него же, а не в «больше не выпускается».
-        if (resolveReportPresetId(String(args.presetId)) === 'engines_now_at_plant') {
-          return { ok: false, error: 'Этот отчёт строится на экране как список «Сейчас на заводе» — откройте его из каталога отчётов' };
+        // Снятые id (`engine_factory_stages`, `engines_at_plant`) резолвятся в живой пресет
+        // `engines` — старые ярлыки ведут на работающий экран, а не в «больше не выпускается».
+        if (resolveReportPresetId(String(args.presetId)) === 'engines') {
+          return { ok: false, error: 'Этот отчёт строится на экране как список «Двигатели» — откройте его из каталога отчётов' };
         }
         // Оператор мог прийти сюда по ярлыку на снятый отчёт. Называть конкретную замену
         // нельзя — пресет мог быть складским или платёжным; отправляем в каталог.

@@ -86,11 +86,12 @@ describe('контекст раздела для нейросети', () => {
 
   it('отчёт-пресет знает свой раздел, остальные пресеты — «Отчёты»', () => {
     // Отдельные разделы меню, открывающиеся страницей пресета.
-    expect(aiSectionForPreset('engines_now_at_plant')).toBe('now_at_plant');
     expect(aiSectionForPreset('assembly_forecast_7d')).toBe('assembly_forecast');
     // Старые алиасы пресета ведут в тот же раздел (правило — в домене).
-    expect(aiSectionForPreset('engine_factory_stages')).toBe('now_at_plant');
-    expect(aiSectionForPreset('engines_at_plant')).toBe('now_at_plant');
+    // «Сейчас на заводе» как отчёт и раздел убран (промт КАРМАНА #493): срез остался
+    // в списке двигателей, а старые id ведут на живой пресет «Двигатели».
+    expect(aiSectionForPreset('engine_factory_stages')).toBe('reports');
+    expect(aiSectionForPreset('engines_at_plant')).toBe('reports');
     // Остальные пресеты открываются из каталога «Отчёты».
     expect(aiSectionForPreset('work_orders')).toBe('reports');
     expect(aiSectionForPreset('такого_пресета_нет')).toBe('reports');
@@ -102,7 +103,6 @@ describe('контекст раздела для нейросети', () => {
     for (const key of [
       'file_search',
       'engine_rmz_numbers',
-      'now_at_plant',
       'assembly_forecast',
       'engine_brands',
       'engine_brand_groups',

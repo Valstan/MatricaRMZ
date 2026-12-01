@@ -2005,7 +2005,16 @@ export type MatricaApi = {
     filterTemplateSave: (args: {
       userId?: string;
       presetId: FilterTemplateKey;
-      template: { id?: string; name: string; filters: ReportPresetFilters; disabled: string[]; enabled?: string[]; description?: string };
+      template: {
+        id?: string;
+        name: string;
+        filters: ReportPresetFilters;
+        disabled: string[];
+        enabled?: string[];
+        /** Режим списка, который шаблон помнит (промт КАРМАНА #493): `all` | `atPlant`. */
+        mode?: string;
+        description?: string;
+      };
     }) => Promise<ReportPresetFilterTemplateSaveResult>;
     filterTemplateDelete: (args: {
       userId?: string;

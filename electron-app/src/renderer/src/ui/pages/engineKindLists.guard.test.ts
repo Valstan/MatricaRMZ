@@ -18,7 +18,6 @@ const LISTS: { name: string; file: string; grouping: boolean }[] = [
   { name: 'контрагенты', file: './CounterpartiesPage.tsx', grouping: false },
   { name: 'наряды (этапы работ)', file: './WorkSheetsPage.tsx', grouping: true },
   { name: 'отчёт «Двигатели»', file: './reports/EnginesReportPage.tsx', grouping: true },
-  { name: 'отчёт «Сейчас на заводе»', file: './reports/EnginesNowAtPlantReportPage.tsx', grouping: true },
   { name: 'отчёт «Этапы работ»', file: './reports/WorkSheetsReportPage.tsx', grouping: true },
 ];
 

@@ -17,7 +17,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (rel: string) => readFileSync(resolve(HERE, rel), 'utf8');
 
 const ENGINES_REPORT = read('./EnginesReportPage.tsx');
-const AT_PLANT_REPORT = read('./EnginesNowAtPlantReportPage.tsx');
 const ENGINES_LIST = read('../EnginesPage.tsx');
 const WEB_ADMIN_LIST = read('../../../../../../../web-admin/src/ui/EnginesPage.tsx');
 const TAG_QUEUE = read('../../components/EngineTagPrintDialog.tsx');
@@ -28,8 +27,10 @@ describe('розовая пометка утильного двигателя', 
     expect(ENGINES_REPORT).toContain('engineScrapRowStyle(it.row.isScrap)');
   });
 
-  it('отчёт «Сейчас на заводе» розовит утильные строки', () => {
-    expect(AT_PLANT_REPORT).toContain('engineScrapRowStyle(it.row.isScrap)');
+  it('список двигателей с режимом «Сейчас на заводе» розовит утильные строки', () => {
+    // Отчётная копия среза убрана из системы (промт КАРМАНА #493), но сам срез остался
+    // в списке двигателей — и пометка утиля в нём обязана остаться.
+    expect(ENGINES_LIST).toContain('engineScrapRowStyle');
   });
 
   it('список двигателей, веб-админка и очередь бирок берут общее правило', () => {
@@ -41,7 +42,7 @@ describe('розовая пометка утильного двигателя', 
   });
 
   it('литерал цвета не копируется по файлам: берётся общее правило', () => {
-    for (const src of [ENGINES_LIST, ENGINES_REPORT, AT_PLANT_REPORT, WEB_ADMIN_LIST]) {
+    for (const src of [ENGINES_LIST, ENGINES_REPORT, WEB_ADMIN_LIST]) {
       expect(src).not.toContain('rgba(239, 68, 68, 0.18)');
     }
   });

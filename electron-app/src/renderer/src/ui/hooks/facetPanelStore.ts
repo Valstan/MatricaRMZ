@@ -2,7 +2,7 @@ import React from 'react';
 
 /**
  * Состояние панели фильтров — общий источник для кнопки «Фильтры» в тулбаре и для самой панели
- * (владелец 25.11.2026, промт КАРМАНА #151).
+ * (владелец 25.11.2026, промт КАРМАНА #151; переживание перезапуска — промт КАРМАНА #493).
  *
  * Почему отдельный стор, а не `useListUiState` (`hooks/useListBehavior.ts`): тот читает состояние
  * ОДИН раз при монтировании и на внешние изменения НЕ подписан ⇒ кнопка в тулбаре переключила бы
@@ -10,8 +10,11 @@ import React from 'react';
  * открылась). Здесь один источник с подпиской: кто переключил, тот и увидел.
  *
  * Ключ — по `usageKey` списка: своя панель у каждого экрана, переживает переход между экранами.
- * Хранилище — `sessionStorage` (как у состояния списка): панель, свёрнутая вчера, сегодня
- * развёрнута — но перезапуск программы возвращает умолчание.
+ *
+ * Хранилище — `localStorage` (как раскладки рядов в `panelLayoutStore.ts`), а не `sessionStorage`:
+ * сворачивание шапки — это настройка интерфейса ОПЕРАТОРА, и она должна переживать перезапуск
+ * программы и её обновление (промт КАРМАНА #493, пункт 8). Ключ с id оператора: на общей
+ * рабочей станции свёрнутая панель одного оператора не должна уезжать другому.
  */
 
 export type FacetPanelState = {
@@ -28,16 +31,25 @@ export type FacetPanelState = {
 const MEMORY = new Map<string, FacetPanelState>();
 const LISTENERS = new Map<string, Set<(state: FacetPanelState) => void>>();
 
-/** Ключ состояния панели: свой у каждого списка. */
+/** Оператор, чьи панели фильтров живут на этой машине (вызывается из App при логине). */
+let currentUserId = '';
+
+/** Скоуп ключей: вызывается из App при логине/смене пользователя. */
+export function setFacetPanelUser(userId: string): void {
+  currentUserId = String(userId ?? '').trim();
+}
+
+/** Ключ состояния панели: свой у каждого списка и у каждого оператора. */
 export function facetPanelKey(usageKey?: string): string {
-  return `${usageKey ?? 'facets'}:facetPanel`;
+  const user = currentUserId || 'guest';
+  return `${user}:${usageKey ?? 'facets'}:facetPanel`;
 }
 
 function readStored(key: string): FacetPanelState {
   const cached = MEMORY.get(key);
   if (cached) return cached;
   try {
-    const raw = window.sessionStorage.getItem(key);
+    const raw = window.localStorage.getItem(key);
     const parsed = raw ? (JSON.parse(raw) as Partial<FacetPanelState>) : null;
     const count = Number(parsed?.activeCount);
     return {
@@ -52,7 +64,7 @@ function readStored(key: string): FacetPanelState {
 function write(key: string, state: FacetPanelState) {
   MEMORY.set(key, state);
   try {
-    window.sessionStorage.setItem(key, JSON.stringify(state));
+    window.localStorage.setItem(key, JSON.stringify(state));
   } catch {
     // Хранилище недоступно — состояние живёт до перезагрузки окна.
   }

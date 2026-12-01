@@ -61,7 +61,7 @@
 - [🟡 Корзина промтов: развилки (промт #183) 🗓 since:2026-11-28](pending/korzina-promtov.md)
 - [🟡 Корзина промтов: дыры пути события и готовность выкатки (промт #267) 🗓 since:2026-11-30](pending/korzina-promtov-dyry-i-gotovnost-267.md)
 - [🟡 Корзина промтов: секрет канала и разбор PC76 (промт #306) 🗓 since:2026-11-30](pending/korzina-promtov-kanal-i-pc76-otchet-306.md)
-- [🟡 Список двигателей: этап и шаблоны фильтров — развилки владельца (промт #181) 🗓 since:2026-11-27](pending/spisok-dvigatelej-etap-remonta-i-shablony-filtrov.md)
+- [🟡 Список двигателей: шаблоны и шапка — приёмка и развилки (промты #181, #493) 🗓 since:2026-11-27](pending/spisok-dvigatelej-shablony-i-shapka.md)
 - [🟡 ПП: плашки и полный экран — полевая приёмка глазами оператора (промт #179) 🗓 since:2026-11-28](pending/proizvodstvennye-programmy-plashki.md)
 - [🟡 Сторож моста preload сверяет разделы, но не аргументы — поле теряется молча 🗓 since:2026-11-27](pending/storozh-mosta-preload-sveryaet-tolko-razdely.md)
 - [🟡 Поиск по папкам: шесть развилок владельца (промт #180) 🗓 since:2026-11-27](pending/resheniya-vladeltsa-indeks-papki-poisk-po-fajlam.md)
