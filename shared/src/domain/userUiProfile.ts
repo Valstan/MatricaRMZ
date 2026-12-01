@@ -152,6 +152,12 @@ export type ReportFilterTemplateEntry = {
   disabled: string[];
   /** Какие ступени шаблон включает (список двигателей, промт КАРМАНА #181). */
   enabled?: string[];
+  /**
+   * Режим списка, который шаблон помнит (промт КАРМАНА #493): `all` — весь список,
+   * `atPlant` — срез «Сейчас на заводе». Без этого поля шаблон, сохранённый в режиме,
+   * потерял бы срез по дороге на другой компьютер.
+   */
+  mode?: string;
 };
 
 export type UserUiProfileColumnLayout = {
@@ -450,7 +456,18 @@ function sanitizeReportFilterTemplatesSection(raw: unknown): Record<string, Repo
       const enabled = Array.isArray(r.enabled)
         ? r.enabled.map((x) => String(x ?? '').trim().slice(0, MAX_STR)).filter(Boolean).slice(0, 100)
         : [];
-      templates.push({ id, name, filters, disabled, ...(enabled.length > 0 ? { enabled } : {}) });
+      // Режим списка (промт КАРМАНА #493): шаблон «Сейчас на заводе» без него открыл бы
+      // весь список — и оператор решил бы, что шаблоны не работают.
+      const modeRaw = String(r.mode ?? '').trim();
+      const mode = modeRaw === 'all' || modeRaw === 'atPlant' ? modeRaw : '';
+      templates.push({
+        id,
+        name,
+        filters,
+        disabled,
+        ...(enabled.length > 0 ? { enabled } : {}),
+        ...(mode ? { mode } : {}),
+      });
     }
     if (templates.length === 0) continue;
     out[presetId] = templates;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { GROUP_LABELS, MENU_TAB_LABELS, groupForTab, resolveMenuTab, sectionLabelForTabKey } from './uiSections.js';
+import { DEFAULT_GROUP_TABS, GROUP_LABELS, MENU_TAB_LABELS, groupForTab, resolveMenuTab, sectionLabelForTabKey } from './uiSections.js';
 
 describe('uiSections', () => {
   it('maps menu tab keys to Russian labels', () => {
@@ -35,9 +35,12 @@ describe('uiSections', () => {
     }
   });
 
-  it('«Сейчас на заводе» — кнопка Производства сразу за двигателями (владелец 14.10.2026)', () => {
-    expect(MENU_TAB_LABELS.now_at_plant).toBe('Сейчас на заводе');
-    expect(groupForTab('now_at_plant')).toBe('production');
-    expect(resolveMenuTab('now_at_plant')).toBe('now_at_plant');
+  // Промт КАРМАНА #493 (01.12.2026): срез «Сейчас на заводе» остался в списке двигателей
+  // (режим + шаблоны фильтров), а отдельный пункт меню УБРАН — копий одного и того же
+  // плодить не надо. Сторож держит: пункта в «Производстве» нет и он не вернётся.
+  it('в разделе «Производство» пункта «Сейчас на заводе» нет', () => {
+    expect((MENU_TAB_LABELS as Record<string, string>).now_at_plant).toBeUndefined();
+    expect(resolveMenuTab('now_at_plant')).toBeNull();
+    expect(DEFAULT_GROUP_TABS.production as string[]).not.toContain('now_at_plant');
   });
 });

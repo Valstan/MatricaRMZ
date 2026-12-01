@@ -17,15 +17,19 @@ function src(rel: string): string {
 const PLAN = src('../../../../../../../docs/plans/unified-list-rules-2026-11.md');
 const KIT = src('./reportListKit.ts');
 
-/** Страницы-отчёты, зарегистрированные в рамке «отчёт как список». */
+/**
+ * Страницы-отчёты, зарегистрированные в рамке «отчёт как список».
+ *
+ * Отчёт «Сейчас на заводе» убран из системы 01.12.2026 (промт КАРМАНА #493): срез остался
+ * в списке двигателей, отчётная копия — нет. Отчётных списков теперь два.
+ */
 const LIST_REPORT_PAGE_FILES = [
   './EnginesReportPage.tsx',
-  './EnginesNowAtPlantReportPage.tsx',
   './WorkSheetsReportPage.tsx',
 ];
 
 describe('отчётные списки на ките: объём зафиксирован', () => {
-  it('зарегистрированы ровно три отчётных списка — и каждый на ките', () => {
+  it('зарегистрированы ровно два отчётных списка — и каждый на ките', () => {
     const distinct = new Set(Object.values(LIST_REPORT_PAGES));
     expect(distinct.size, 'число отчётных списков разъехалось с планом').toBe(LIST_REPORT_PAGE_FILES.length);
     for (const file of LIST_REPORT_PAGE_FILES) {

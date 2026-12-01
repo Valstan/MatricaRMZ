@@ -6,9 +6,11 @@ import { resolve } from 'node:path';
 // двигателей, которые сейчас на заводе, и считать ТЕКУЩИЙ заезд — этапы прошлого цикла и
 // сброшенные шагом назад не действуют. Ломается молча: список выглядит обычным, просто в
 // отборах и колонке «Этап» живёт прошлый заезд.
+//
+// Промт КАРМАНА #493 (01.12.2026): отчётная копия среза убрана из системы, но сам срез в
+// списке ОСТАЛСЯ — и стал частью шаблона (шаблон «Сейчас на заводе» возвращает срез целиком).
 
 const PAGE = readFileSync(resolve(__dirname, './EnginesPage.tsx'), 'utf-8');
-const AT_PLANT_REPORT = readFileSync(resolve(__dirname, './reports/EnginesNowAtPlantReportPage.tsx'), 'utf-8');
 const SHEETS_REPORT = readFileSync(resolve(__dirname, './reports/WorkSheetsReportPage.tsx'), 'utf-8');
 
 describe('режим «Сейчас на заводе» в списке двигателей', () => {
@@ -39,12 +41,17 @@ describe('режим «Сейчас на заводе» в списке двиг
     expect(PAGE).not.toContain('data-at-plant-mode-note');
     expect(PAGE).not.toContain('Режим «Сейчас на заводе»: показаны только');
   });
-});
 
-describe('отчёт «Сейчас на заводе» — тот же срез', () => {
-  it('строки отчёта переведены на текущий заезд', () => {
-    expect(AT_PLANT_REPORT).toContain('.map(currentPassRow)');
-    expect(AT_PLANT_REPORT).toContain('.filter(isEngineAtPlant)');
+  // Промт КАРМАНА #493, пункт 4: режим едет в шаблон. Без этого шаблон «Сейчас на заводе»
+  // сохранил бы набор ступеней, а срез не восстановился бы — и владелец решил бы, что
+  // шаблоны не работают.
+  it('режим сохраняется в шаблоне и возвращается при его применении', () => {
+    expect(PAGE, 'шаблон собирается без режима').toContain(
+      'mode: atPlantOnly ? ENGINE_LIST_TEMPLATE_MODE_AT_PLANT : ENGINE_LIST_TEMPLATE_MODE_ALL',
+    );
+    expect(PAGE, 'режим не восстанавливается из шаблона').toContain(
+      'atPlantOnly: applied.mode === ENGINE_LIST_TEMPLATE_MODE_AT_PLANT',
+    );
   });
 });
 

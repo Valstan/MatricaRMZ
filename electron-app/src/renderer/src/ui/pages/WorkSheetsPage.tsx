@@ -317,11 +317,6 @@ export function WorkSheetsPage(props: {
   onOpenEngine?: (id: string) => void;
   /** Справочник цехов нужен и карточке — грузим один раз здесь и отдаём наверх. */
   onWorkshopsLoaded?: (rows: WorkshopOption[]) => void;
-  /**
-   * Открыть отчёт-список «Сейчас на заводе» (P9 19.10.2026): вопрос «где двигатель сейчас»
-   * продолжает список этапов, а не живёт отдельной дверью. Колбэка нет — кнопки нет.
-   */
-  onOpenNowAtPlant?: () => void;
 }) {
   const [types, setTypes] = useState<WorkSheetType[]>([]);
 
@@ -1042,17 +1037,6 @@ export function WorkSheetsPage(props: {
         {(props.canManageTypes || props.canManageStageTemplates) && (
           <Button key="stage-map" variant="ghost" onClick={() => setStageMapOpen(true)} title="Карта этапов: этапы ремонта (названия, порядок) и этапы работ (цеха, колонки)" data-stage-map-open>
             Карта этапов
-          </Button>
-        )}
-        {props.onOpenNowAtPlant && (
-          <Button
-            key="now-at-plant"
-            variant="ghost"
-            onClick={props.onOpenNowAtPlant}
-            title="Отчёт-список «Сейчас на заводе»: где каждый двигатель сейчас"
-            data-now-at-plant-open
-          >
-            Сейчас на заводе
           </Button>
         )}
         <Button key="period" variant="ghost" onClick={() => setAllTime((v) => !v)} title="По умолчанию показаны этапы работ с датой за последний год">

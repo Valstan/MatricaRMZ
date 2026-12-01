@@ -18,6 +18,11 @@ export type ListFilterTemplatePayload = {
   enabled: string[];
   /** Перечень отключённых фильтров (ступени вне шаблона). */
   disabled: string[];
+  /**
+   * Режим списка, который шаблон помнит (промт КАРМАНА #493): `all` — весь список,
+   * `atPlant` — срез «Сейчас на заводе». Без него сохранился бы только набор ступеней.
+   */
+  mode?: string | undefined;
 };
 
 /** Событие, которым страница просит оболочку перечитать блоб шаблонов и обновить профиль. */
@@ -57,6 +62,7 @@ export function useListFilterTemplates(args: { userId?: string; key: FilterTempl
           filters: payload.filters,
           disabled: payload.disabled,
           enabled: payload.enabled,
+          ...(payload.mode ? { mode: payload.mode } : {}),
         },
       });
       if (!r.ok) {

@@ -130,7 +130,11 @@ describe('точный поиск по умолчанию', () => {
 
   it('сброс фильтров на экране со ступенями возвращает строгий режим', () => {
     const withFacets = SEARCH_SCREENS.filter(({ code }) => code.includes('<FacetFilter') || code.includes('<EngineFacetFilter'));
-    expect(withFacets.length).toBeGreaterThanOrEqual(8);
+    // Порог «не меньше восьми» — про широту покрытия. Он уменьшился на один экран не сам
+    // по себе: отчётная копия «Сейчас на заводе» убрана из системы (промт КАРМАНА #493),
+    // а сам срез остался в списке двигателей (там сброс ступеней по-прежнему возвращает
+    // строгий режим).
+    expect(withFacets.length).toBeGreaterThanOrEqual(7);
     for (const { name, code } of withFacets) {
       expect(code, `${name}: сброс ступеней не вернул строгий поиск`).toContain('resetSearchMode()');
     }

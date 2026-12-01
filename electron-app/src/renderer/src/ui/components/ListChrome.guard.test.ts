@@ -33,7 +33,6 @@ const PAGES = [
   'NomenclatureDirectoryPage',
   'WorkSheetsPage',
   'PpeCardsPage',
-  'reports/EnginesNowAtPlantReportPage',
   'reports/EnginesReportPage',
   'reports/WorkSheetsReportPage',
 ].map((name) => [name, src(`../pages/${name}.tsx`)] as const);
