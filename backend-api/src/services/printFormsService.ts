@@ -371,10 +371,23 @@ export async function createPrintDocument(input: {
   }
 }
 
-/** Отправка документа другому оператору: черновик → «пришёл». */
+/**
+ * Отправка документа другому оператору: черновик → «пришёл».
+ *
+ * Отправить может ТОЛЬКО автор: раньше маршрут не передавал актора вовсе, и любой
+ * аутентифицированный аккаунт мог отправить чужой черновик (аудит 2026-11-29, F-A11).
+ * Проверка авторства — здесь, в сервисе: маршрут отдаёт `authorId` актора, а решение
+ * принимается по строке документа (как в `deletePrintDocument`).
+ */
 export async function sendPrintDocument(
   id: string,
-  input: { recipientId?: string | null; recipientUsername: string; note?: string },
+  input: {
+    recipientId?: string | null;
+    recipientUsername: string;
+    note?: string;
+    /** Актор: отправить документ может только его автор. */
+    authorId?: string;
+  },
 ): Promise<Result<{ id: string }>> {
   try {
     const documentId = String(id ?? '').trim();
@@ -382,12 +395,19 @@ export async function sendPrintDocument(
     const recipient = String(input.recipientUsername ?? '').trim();
     if (!recipient) return { ok: false, error: 'Получатель обязателен' };
     const rows = await db
-      .select({ id: printDocuments.id, status: printDocuments.status })
+      .select({
+        id: printDocuments.id,
+        status: printDocuments.status,
+        authorId: printDocuments.authorId,
+      })
       .from(printDocuments)
       .where(eq(printDocuments.id, documentId as never))
       .limit(1);
     const row = rows[0];
     if (!row) return { ok: false, error: 'Документ не найден' };
+    if (String(row.authorId ?? '') !== String(input.authorId ?? '')) {
+      return { ok: false, error: 'Отправить документ может только его автор' };
+    }
     if (row.status !== 'draft') return { ok: false, error: 'Отправить можно только черновик' };
     const now = Date.now();
     await db
