@@ -22,6 +22,7 @@ import {
 } from '../../services/authService.js';
 import { loginMruRecent, loginMruRecord } from '../../services/loginMruService.js';
 import { softDeleteOperation } from '../../services/operationService.js';
+import { addAudit } from '../../services/auditService.js';
 import { SettingsKey, settingsGetNumber, settingsGetString, settingsSetString } from '../../services/settingsStore.js';
 import { parseBlockedRows, serializeBlockedRows } from '../../services/sync/blockedRows.js';
 import { httpAuthed } from '../../services/httpClient.js';
@@ -29,7 +30,8 @@ import { httpFailureText } from '../../services/httpFailureText.js';
 import { countStuckPendingLocalChanges, resetLocalDatabase, resetSyncState } from '../../services/syncService.js';
 import { readPendingExportState } from '../../services/sync/pendingExportState.js';
 import { AUTO_SYNC_MS } from '../../services/syncControl.js';
-import { isViewMode } from '../ipcContext.js';
+import { isViewMode, viewModeWriteError } from '../ipcContext.js';
+import { confirmApiBaseUrlChange, normalizeApiBaseUrl, validateApiBaseUrl } from '../syncServerAddress.js';
 
 export function registerAuthAndSyncIpc(ctx: IpcContext) {
   // Auth
@@ -334,14 +336,45 @@ export function registerAuthAndSyncIpc(ctx: IpcContext) {
       return { ok: false, error: String(e) };
     }
   });
+  // Смена адреса сервера синхронизации — гейт (аудит 2026-11-29, F-D05).
+  //
+  // Раньше канал принимал адрес ОТ RENDERER и без проверки писал его в настройки:
+  // скомпрометированный renderer (XSS или подмена бандла) уводил ВЕСЬ API-трафик
+  // клиента (логин с паролем, refresh-токен, данные парка, файлы) на свой хост, а
+  // ответы чужого сервера подмешивал в локальную реплику. Адрес переживал перезапуск.
+  //
+  // Теперь адрес меняет ОПЕРАТОР, а не renderer: renderer может только предложить
+  // адрес, главный процесс проверяет формат и показывает его в нативном окне —
+  // применяется адрес лишь после подтверждения оператора, с записью в журнал.
   ipcMain.handle('sync:config:set', async (_e, args: { apiBaseUrl: string }) => {
     try {
-      const v = String(args.apiBaseUrl ?? '').trim();
-      if (!v) return { ok: false, error: 'apiBaseUrl is empty' };
-      await settingsSetString(ctx.sysDb, SettingsKey.ApiBaseUrl, v);
-      ctx.mgr.setApiBaseUrl(v);
-      ctx.logToFile(`sync apiBaseUrl set: ${v}`);
-      return { ok: true };
+      // Режим просмотра (открыт снимок) — адрес менять нельзя: клиент в этом режиме
+      // не должен ни с кем говорить, тем более с чужим хостом.
+      if (isViewMode(ctx)) return viewModeWriteError();
+      const checked = validateApiBaseUrl(args?.apiBaseUrl);
+      if (!checked.ok) return { ok: false, error: checked.error };
+      const next = checked.value;
+      const stored = String((await settingsGetString(ctx.sysDb, SettingsKey.ApiBaseUrl)) ?? '').trim();
+      const current = normalizeApiBaseUrl(stored || String(ctx.mgr.getApiBaseUrl() ?? ''));
+      // Тот же адрес — менять нечего, подтверждение не спрашиваем (оператор ничего не менял).
+      if (next === current) return { ok: true, apiBaseUrl: next };
+      // ГЕЙТ: адрес применяет главный процесс и только после подтверждения оператора.
+      const confirmed = await confirmApiBaseUrlChange({ current, next });
+      if (!confirmed) {
+        ctx.logToFile(`sync apiBaseUrl change rejected by operator: ${current} -> ${next}`);
+        return { ok: false, error: 'Смена адреса сервера отменена оператором' };
+      }
+      await settingsSetString(ctx.sysDb, SettingsKey.ApiBaseUrl, next);
+      ctx.mgr.setApiBaseUrl(next);
+      const actor = await ctx.currentActor().catch(() => 'local');
+      // Журнал действий: смена адреса видна администратору (строка уезжает на сервер).
+      await addAudit(ctx.sysDb, {
+        actor,
+        action: 'sync.apiBaseUrl.set',
+        payload: { from: current, to: next },
+      }).catch(() => {});
+      ctx.logToFile(`sync apiBaseUrl set: ${current} -> ${next} (confirmed by ${actor})`);
+      return { ok: true, apiBaseUrl: next };
     } catch (e) {
       return { ok: false, error: String(e) };
     }
