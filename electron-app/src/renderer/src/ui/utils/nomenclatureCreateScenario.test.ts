@@ -4,6 +4,7 @@ import { PARTS_PRESET } from '../pages/nomenclatureDirectoryPresets.js';
 
 import {
   NOMENCLATURE_WRITE_PENDING_MESSAGE,
+  catchUpNomenclatureList,
   runNomenclatureCreateScenario,
   type PulseSource,
 } from './nomenclatureCreateScenario.js';
@@ -139,5 +140,62 @@ describe('сценарий создания позиции номенклату�
     expect(outcome.kind).toBe('error');
     expect(statuses.join(' | ')).toContain('сеть отвалилась');
     expect(busy.at(-1)).toBe(false);
+  });
+});
+
+describe('догоняющее перечитывание списка', () => {
+  it('список перечитывается, пока новая позиция не видна, и останавливается', async () => {
+    let reads = 0;
+    const visibleIds = new Set<string>();
+    const visible = await catchUpNomenclatureList({
+      refresh: () => {
+        reads += 1;
+        // Реплика догнала запись только со второго перечитывания.
+        if (reads >= 2) visibleIds.add('nom-1');
+      },
+      nomenclatureId: 'nom-1',
+      isVisible: (id) => visibleIds.has(id),
+      timeoutMs: 2000,
+      fallbackIntervalMs: 20,
+      maxReads: 10,
+      pulseSource: noPulse,
+    });
+    expect(visible).toBe(true);
+    expect(reads).toBeGreaterThanOrEqual(2);
+  });
+
+  it('фоновое перечитывание ограничено потолком — работа не бесконечна', async () => {
+    let reads = 0;
+    const visible = await catchUpNomenclatureList({
+      refresh: () => {
+        reads += 1;
+      },
+      nomenclatureId: 'nom-1',
+      isVisible: () => false,
+      timeoutMs: 2000,
+      fallbackIntervalMs: 20,
+      maxReads: 3,
+      pulseSource: noPulse,
+    });
+    expect(visible).toBe(false);
+    expect(reads).toBeLessThanOrEqual(3);
+  });
+
+  it('ошибка перечитывания не роняет догоняющий цикл', async () => {
+    let reads = 0;
+    const visible = await catchUpNomenclatureList({
+      refresh: () => {
+        reads += 1;
+        throw new Error('реплика недоступна');
+      },
+      nomenclatureId: 'nom-1',
+      isVisible: () => false,
+      timeoutMs: 2000,
+      fallbackIntervalMs: 20,
+      maxReads: 2,
+      pulseSource: noPulse,
+    });
+    expect(visible).toBe(false);
+    expect(reads).toBeGreaterThan(0);
   });
 });

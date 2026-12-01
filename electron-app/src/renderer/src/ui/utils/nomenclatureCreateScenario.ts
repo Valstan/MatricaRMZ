@@ -42,6 +42,11 @@ export const NOMENCLATURE_WRITE_TIMEOUT_MS = 45_000;
 export const NOMENCLATURE_LIST_CATCHUP_TIMEOUT_MS = 20_000;
 /** Подстраховка догоняющего перечитывания, если импульса синка не было, мс. */
 export const NOMENCLATURE_LIST_CATCHUP_FALLBACK_MS = 5_000;
+/**
+ * Потолок перечитываний в догоняющем цикле: список номенклатуры читается постранично,
+ * и десяток полных перечитываний в фоне — уже работа, заметная оператору.
+ */
+export const NOMENCLATURE_LIST_CATCHUP_MAX_READS = 8;
 
 /** Текст, который оператор видит, когда ответ на запись не дождались. */
 export const NOMENCLATURE_WRITE_PENDING_MESSAGE = 'Позиция записана, список обновится позже.';
@@ -151,16 +156,24 @@ export async function catchUpNomenclatureList(args: {
   isVisible?: (nomenclatureId: string) => boolean;
   timeoutMs?: number;
   fallbackIntervalMs?: number;
+  maxReads?: number;
   pulseSource?: PulseSource;
 }): Promise<boolean> {
   const timeoutMs = args.timeoutMs ?? NOMENCLATURE_LIST_CATCHUP_TIMEOUT_MS;
   const fallbackIntervalMs = args.fallbackIntervalMs ?? NOMENCLATURE_LIST_CATCHUP_FALLBACK_MS;
+  const maxReads = Math.max(1, args.maxReads ?? NOMENCLATURE_LIST_CATCHUP_MAX_READS);
   const deadline = Date.now() + timeoutMs;
   let finished = false;
   let visible = false;
+  let reads = 0;
 
   const attempt = async (): Promise<void> => {
     if (finished) return;
+    if (reads >= maxReads) {
+      finished = true;
+      return;
+    }
+    reads += 1;
     try {
       await args.refresh();
     } catch {
