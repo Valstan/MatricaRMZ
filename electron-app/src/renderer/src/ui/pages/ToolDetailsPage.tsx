@@ -998,11 +998,14 @@ export function ToolDetailsPage(props: {
         value={photos}
         canView={props.canViewFiles}
         canUpload={props.canUploadFiles && props.canEdit}
+        // Путь записи объявлен явно: фото инструмента уходят в базу снимком при
+        // закрытии карточки (saveAllFields), а не сразу — панель говорит об этом прямо.
+        writeMode="onClose"
         scope={{ ownerType: 'tool', ownerId: props.toolId, category: 'photos' }}
         onChange={async (next) => {
           dirtyRef.current = true;
           setPhotos(next);
-          return { ok: true as const };
+          return { ok: true as const, persisted: false };
         }}
       />
     </EntityCardShell>

@@ -149,15 +149,146 @@ const LIST_TOGGLE_STYLE: React.CSSProperties = {
   textAlign: 'left',
 };
 
+/**
+ * Как карточка пишет вложения — панель узнаёт об этом ЯВНО, а не угадывает по месту.
+ *
+ * `immediate` — запись уходит в базу сразу (двигатель, деталь, марка, номенклатура);
+ * `onClose`   — карточка держит список в памяти открытой карточки и пишет его
+ *               снимком при закрытии (сотрудник, контрагент, инструмент).
+ *
+ * Разница видна оператору: у карточки «при закрытии» панель не обещает «сохранено»
+ * до фактического закрытия, а у карточки «сразу» — обещает.
+ */
+export type AttachmentWriteMode = 'immediate' | 'onClose';
+
+/**
+ * Ответ карточки на запись вложений.
+ *
+ * `persisted` — записала ли карточка вложения УЖЕ (в базу):
+ *   `true`  — запись состоялась сейчас;
+ *   `false` — записи ещё нет, она будет при закрытии карточки;
+ *   не задано — карточка не сообщила; тогда решает объявленный `writeMode`.
+ *
+ * Карточка, которая пишет не сразу, ОБЯЗАНА это объявить (пропом `writeMode` или
+ * `persisted: false`) — иначе панель скажет «сохранено», а записи не будет.
+ */
+export type AttachmentChangeResult =
+  | { ok: true; queued?: boolean; persisted?: boolean }
+  | { ok: false; error: string };
+
+/** Что панель говорит оператору по итогу записи. */
+export type AttachmentOutcome = {
+  /** Текст для оператора. */
+  message: string;
+  /** Как показать: 'ok' — зелёным, 'warn' — янтарным, 'error' — красным. */
+  tone: 'ok' | 'warn' | 'error';
+  /** Запись состоялась? `null` — карточка не подтвердила (ни «да», ни «нет»). */
+  persisted: boolean | null;
+};
+
+/** Тексты под исход записи — их видит оператор. */
+export type AttachmentOutcomeTexts = {
+  /** Запись состоялась сейчас. */
+  savedNow: string;
+  /** Запись будет при закрытии карточки. */
+  savedOnClose: string;
+  /** Карточка не подтвердила запись — обещать «сохранено» нельзя. */
+  attached: string;
+  /** Правка ушла на утверждение. */
+  queued: string;
+};
+
+/**
+ * Честный ответ панели по итогу записи вложений.
+ *
+ * Раньше панель говорила «Успешно» с числом прикреплённых файлов во ВСЕХ случаях, и это
+ * было ложью для карточек, которые пишут вложения снимком при закрытии: оператор
+ * закрывал карточку — файл пропадал. Здесь четыре честных состояния:
+ *
+ *   1. запись состоялась сейчас      → «Успешно: сохранено …»;
+ *   2. запись будет при закрытии     → «… сохранятся при закрытии карточки»;
+ *   3. правка ушла на утверждение    → «Успешно: отправлено на утверждение …»;
+ *   4. запись не состоялась          → «Не сохранено: <причина>».
+ *
+ * Порядок решений: ответ карточки (`persisted`) важнее объявленного пути
+ * (`writeMode`), объявленный путь важнее молчания карточки (`void`).
+ */
+export function attachmentWriteOutcome(input: {
+  /** Ответ карточки (`void` — карточка ничего не сказала). */
+  result?: AttachmentChangeResult | void | undefined;
+  /** Объявленный карточкой путь записи. */
+  writeMode?: AttachmentWriteMode | undefined;
+  /** Тексты под исход записи. */
+  texts: AttachmentOutcomeTexts;
+}): AttachmentOutcome {
+  const { result, writeMode, texts } = input;
+  // Отказ: называем причину. Молчать или говорить «Успешно» здесь нельзя.
+  if (result && !result.ok) {
+    return { message: `Не сохранено: ${result.error}`, tone: 'error', persisted: false };
+  }
+  // Правка ушла на согласование: файла на карточке пока нет — это не «сохранено».
+  if (result?.ok && result.queued) {
+    return { message: texts.queued, tone: 'ok', persisted: false };
+  }
+  const persisted = result?.ok ? result.persisted : undefined;
+  // Карточка сказала прямо: записала сейчас / запишет при закрытии.
+  if (persisted === true) return { message: texts.savedNow, tone: 'ok', persisted: true };
+  if (persisted === false) return { message: texts.savedOnClose, tone: 'warn', persisted: false };
+  // Путь записи объявлен пропом — он и решает, что обещать.
+  if (writeMode === 'immediate') return { message: texts.savedNow, tone: 'ok', persisted: true };
+  if (writeMode === 'onClose') return { message: texts.savedOnClose, tone: 'warn', persisted: false };
+  // Карточка подтвердила запись («ok»), но путь не объявила: верим подтверждению.
+  if (result?.ok) return { message: texts.savedNow, tone: 'ok', persisted: true };
+  // Карточка ничего не сказала — обещать «сохранено» нельзя.
+  return { message: texts.attached, tone: 'ok', persisted: null };
+}
+
+/** Тексты для ветки «прикреплено файлов». */
+export function fileOutcomeTexts(count: number): AttachmentOutcomeTexts {
+  return {
+    savedNow: `Успешно: сохранено — файлов: ${count}`,
+    savedOnClose: `Файлы прикреплены: ${count} — сохранятся при закрытии карточки`,
+    attached: `Файлы прикреплены: ${count}`,
+    queued: 'Успешно: отправлено на утверждение (см. «Изменения»)',
+  };
+}
+
+/** Тексты для ветки «взять с Верстака». */
+export function desktopOutcomeTexts(count: number): AttachmentOutcomeTexts {
+  return {
+    savedNow: `Успешно: Приложено файлов: ${count}`,
+    savedOnClose: `Приложено файлов: ${count} — сохранятся при закрытии карточки`,
+    attached: `Приложено файлов: ${count}`,
+    queued: `Успешно: Отправлено на утверждение: ${count} (см. «Изменения»)`,
+  };
+}
+
+/** Тексты для пометки «Устаревшая версия». */
+export function obsoleteOutcomeTexts(nextObsolete: boolean): AttachmentOutcomeTexts {
+  return {
+    savedNow: nextObsolete ? 'Файл помечен как «Устаревшая версия»' : 'Пометка снята',
+    savedOnClose: nextObsolete
+      ? 'Пометка «Устаревшая версия» — сохранится при закрытии карточки'
+      : 'Пометка «Устаревшая версия» — снимется при закрытии карточки',
+    attached: nextObsolete ? 'Файл помечен как «Устаревшая версия»' : 'Пометка снята',
+    queued: 'Отправлено на утверждение (см. «Изменения»)',
+  };
+}
+
 type AttachmentsPanelProps = {
   title?: string;
   value: unknown; // FileRef[] in JSON
   canView: boolean;
   canUpload: boolean;
+  /**
+   * Как карточка пишет вложения: сразу в базу или снимком при закрытии карточки.
+   * Панель обещает «сохранено» только там, где запись действительно состоялась.
+   */
+  writeMode?: AttachmentWriteMode;
   /** Человеческое имя карточки — им подписывается папка файлов объекта и печать. */
   objectLabel?: string;
   scope?: { ownerType: string; ownerId: string; category: string };
-  onChange: (next: FileRef[]) => Promise<{ ok: true; queued?: boolean } | { ok: false; error: string } | void> | void;
+  onChange: (next: FileRef[]) => Promise<AttachmentChangeResult | void> | void;
   /**
    * Управляемая выборка: когда панель живёт внутри `AttachmentsModule`, выбор
    * общий с фотогалереей, а групповые кнопки — один раз в модуле. Без этих
@@ -280,6 +411,18 @@ function AttachmentsPanelInner(props: AttachmentsPanelProps) {
   const selectedFiles = useMemo(() => filteredList.filter((f) => selected.has(f.id)), [filteredList, selected]);
   const objectLabel = props.objectLabel?.trim() || props.title?.trim() || 'Карточка';
 
+  /**
+   * Цвет строки состояния: отказ — красным, «сохранится при закрытии карточки» —
+   * янтарным (записи ещё нет), состоявшаяся запись — зелёным.
+   */
+  const busyColor = busy.startsWith('Ошибка') || busy.startsWith('Неуспешно') || busy.startsWith('Не сохранено')
+    ? '#b91c1c'
+    : busy.includes('сохранятся при закрытии карточки')
+      ? '#b45309'
+      : busy.startsWith('Успешно')
+        ? '#15803d'
+        : '#64748b';
+
   useEffect(() => {
     // Управляемой выборкой владеет модуль — он же её и сбрасывает.
     if (!controlledSelection) setOwnSelected(new Set());
@@ -354,23 +497,16 @@ function AttachmentsPanelInner(props: AttachmentsPanelProps) {
       uploadFlow.setProgress({ active: true, percent: 98, label: 'Сохранение изменений...' });
       const r = await Promise.resolve(props.onChange(merged)).catch((e) => ({ ok: false as const, error: String(e) }));
       uploadFlow.setProgress({ active: false, percent: 0, label: '' });
-      if (!r) {
-        setBusy(`Успешно: прикреплено файлов — ${added.length}`);
-        setTimeout(() => setBusy(''), 700);
-        return;
-      }
-      if (!r.ok) {
-        setBusy(`Неуспешно: ${r.error}`);
-        setTimeout(() => setBusy(''), 4500);
-        return;
-      }
-      if (r.queued) {
-        setBusy('Успешно: отправлено на утверждение (см. «Изменения»)');
-        setTimeout(() => setBusy(''), 1600);
-        return;
-      }
-      setBusy(`Успешно: прикреплено файлов — ${added.length}`);
-      setTimeout(() => setBusy(''), 1200);
+      // Что произошло на самом деле — по ответу карточки и объявленному пути записи.
+      const outcome = attachmentWriteOutcome({
+        result: r,
+        writeMode: props.writeMode,
+        texts: fileOutcomeTexts(added.length),
+      });
+      setBusy(outcome.message);
+      // Отказ не гасим таймером: сообщение «не будет сохранено» должно дожить до
+      // оператора — иначе он успеет закрыть карточку и потерять вложение.
+      if (outcome.tone !== 'error') setTimeout(() => setBusy(''), outcome.tone === 'warn' ? 3200 : 1200);
     } catch (e) {
       uploadFlow.setProgress({ active: false, percent: 0, label: '' });
       const reason = e instanceof Error ? e.message : String(e);
@@ -436,23 +572,15 @@ function AttachmentsPanelInner(props: AttachmentsPanelProps) {
       });
       setBusy(nextObsolete ? 'Сохраняем пометку «Устаревшая версия»...' : 'Снимаем пометку...');
       const upd = await Promise.resolve(props.onChange(next));
-      if (!upd) {
-        setBusy(nextObsolete ? 'Файл помечен как «Устаревшая версия»' : 'Пометка снята');
-        setTimeout(() => setBusy(''), 1400);
-        return;
-      }
-      if (!upd.ok) {
-        setBusy(`Ошибка: ${upd.error}`);
-        setTimeout(() => setBusy(''), 3500);
-        return;
-      }
-      if (upd.queued) {
-        setBusy('Отправлено на утверждение (см. «Изменения»)');
-        setTimeout(() => setBusy(''), 2200);
-        return;
-      }
-      setBusy(nextObsolete ? 'Файл помечен как «Устаревшая версия»' : 'Пометка снята');
-      setTimeout(() => setBusy(''), 1400);
+      // Пометка — та же запись, что и файл: у карточки «при закрытии» она уедет
+      // в базу вместе с закрытием, и панель говорит об этом прямо.
+      const outcome = attachmentWriteOutcome({
+        result: upd,
+        writeMode: props.writeMode,
+        texts: obsoleteOutcomeTexts(nextObsolete),
+      });
+      setBusy(outcome.message);
+      if (outcome.tone !== 'error') setTimeout(() => setBusy(''), outcome.tone === 'warn' ? 3200 : 1400);
     } catch (e) {
       setBusy(`Ошибка: ${String(e)}`);
       setTimeout(() => setBusy(''), 3500);
@@ -485,9 +613,16 @@ function AttachmentsPanelInner(props: AttachmentsPanelProps) {
         if (!r.ok) throw new Error(r.error);
         added.push(r.file);
       }
-      await Promise.resolve(props.onChange([...list, ...added]));
-      setBusy(`Успешно: прикреплено файлов — ${added.length}`);
-      setTimeout(() => setBusy(''), 1400);
+      // Ответ карточки смотрим и тут: раньше планшетный путь говорил «Успешно»
+      // вслепую, даже если запись не состоялась.
+      const r = await Promise.resolve(props.onChange([...list, ...added])).catch((e) => ({ ok: false as const, error: String(e) }));
+      const outcome = attachmentWriteOutcome({
+        result: r,
+        writeMode: props.writeMode,
+        texts: fileOutcomeTexts(added.length),
+      });
+      setBusy(outcome.message);
+      if (outcome.tone !== 'error') setTimeout(() => setBusy(''), outcome.tone === 'warn' ? 3200 : 1400);
     } catch (e) {
       setBusy(`Неуспешно: ${e instanceof Error ? e.message : String(e)}`);
       setTimeout(() => setBusy(''), 4500);
@@ -564,34 +699,35 @@ function AttachmentsPanelInner(props: AttachmentsPanelProps) {
       );
     }
 
-    let queued = false;
+    let outcome: AttachmentOutcome | null = null;
     if (taken.length > 0) {
       const merged = [...list];
       for (const f of taken) if (!merged.find((x) => x.id === f.id)) merged.push(f);
       const r = await Promise.resolve(props.onChange(merged)).catch((e) => ({ ok: false as const, error: String(e) }));
-      if (r && !r.ok) {
-        setBusy(`Неуспешно: ${r.error}`);
-        setTimeout(() => setBusy(''), 4500);
-        return;
-      }
       // Карточка с чужим владельцем строки отправляет правку на утверждение — сказать
       // «Успешно» здесь значило бы соврать: файла на карточке пока нет.
-      queued = !!(r && r.ok && r.queued);
+      outcome = attachmentWriteOutcome({
+        result: r,
+        writeMode: props.writeMode,
+        texts: desktopOutcomeTexts(taken.length),
+      });
+      if (outcome.tone === 'error') {
+        setBusy(outcome.message);
+        return;
+      }
     }
     setDesktopPickerOpen(false);
     setDesktopPicked(new Set());
     // Про удачу и неудачу говорим В ОДНОЙ строке: при частичном успехе оператор иначе
     // видит только список отказов и решает, что не приложилось ничего.
-    const done = queued
-      ? `Отправлено на утверждение: ${taken.length} (см. «Изменения»)`
-      : `Приложено файлов: ${taken.length}`;
+    const done = outcome ? outcome.message : '';
     if (failures.length > 0) {
       setBusy(`${taken.length > 0 ? `${done}. ` : ''}Не приложены: ${failures.join('; ')}`);
       setTimeout(() => setBusy(''), 7000);
       return;
     }
-    setBusy(`Успешно: ${done}`);
-    setTimeout(() => setBusy(''), queued ? 2400 : 1600);
+    setBusy(done);
+    setTimeout(() => setBusy(''), outcome?.tone === 'warn' ? 3200 : 1600);
   }
 
   async function addFromClipboard() {
@@ -1071,10 +1207,17 @@ function AttachmentsPanelInner(props: AttachmentsPanelProps) {
     >
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <strong>{props.title ?? 'Вложения'}</strong>
+        {/* Разница между путями записи видна оператору, а не только в коде: у карточки,
+            которая пишет вложения снимком при закрытии, обещать «сохранено» рано. */}
+        {props.writeMode === 'onClose' && (
+          <span data-attachments-write-mode="onClose" style={{ fontSize: 12, color: '#b45309' }}>
+            Вложения сохранятся при закрытии карточки
+          </span>
+        )}
         {/* Управляющие кнопки влево (владелец 24.11.2026, промт КАРМАНА #141): распорка
             уводила кнопки загрузки к правому краю панели. Ряд переносится. */}
         {busy && (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: busy.startsWith('Ошибка') || busy.startsWith('Неуспешно') ? '#b91c1c' : '#64748b', fontSize: 12 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: busyColor, fontSize: 12 }}>
             {/* Крутилка на время операции с файлом: «...» в конце = процесс ещё идёт. */}
             {busy.endsWith('...') && <span className="mx-spinner" style={{ width: 14, height: 14 }} aria-hidden="true" />}
             {busy}

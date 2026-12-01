@@ -600,11 +600,15 @@ export function CounterpartyDetailsPage(props: {
             value={attachments}
             canView={props.canViewFiles}
             canUpload={props.canUploadFiles && props.canEdit}
+            // Путь записи объявлен явно: список вложений контрагента живёт в памяти
+            // открытой карточки и уходит в базу снимком при закрытии (saveAttr в
+            // saveAllAndClose) — панель не должна обещать «сохранено» раньше времени.
+            writeMode="onClose"
             scope={{ ownerType: 'customer', ownerId: entity.id, category: 'attachments' }}
             onChange={(next) => {
               dirtyRef.current = true;
               setAttachments(next);
-              return Promise.resolve({ ok: true as const });
+              return Promise.resolve({ ok: true as const, persisted: false });
             }}
           />
         ),
