@@ -49,6 +49,17 @@ assertSyncMapCoverage();
 
 /**
  * Record sync changes through the unified write path (ledger -> index -> PG).
+ *
+ * Это дверь СЕРВЕРНЫХ писателей (справочники, карточки, сотрудники, фазы двигателя,
+ * чат, заметки) — не клиентский push. Поэтому базовая линия правила «содержимое не
+ * изменилось» здесь — последняя ПУБЛИКАЦИЯ строки в журнале, а не текущая строка БД:
+ * дверь пишет строку в БД и лишь потом публикует payload из этой же строки, поэтому
+ * сравнение с текущей строкой всегда совпадало бы ⇒ правка выпадала из журнала и не
+ * доезжала до машин парка (промт КАРМАНА #503).
+ *
+ * Клиентский push (`/ledger/tx/submit` → `applyLedgerTxs` → `writeSyncChanges`) сюда не
+ * ходит: его правило остаётся прежним (сравнение с текущей строкой БД) — иначе машина
+ * с зависшим pending раздула бы журнал (инцидент 03.11.2026).
  */
 export async function recordSyncChanges(actor: SyncActor, changes: SyncChange[], opts: SyncWriteOptions = {}) {
   if (!changes.length) return;
@@ -66,7 +77,7 @@ export async function recordSyncChanges(actor: SyncActor, changes: SyncChange[],
     role: actor.role,
   };
 
-  await writeSyncChanges(inputs, writeActor, opts);
+  await writeSyncChanges(inputs, writeActor, { noopBaseline: 'published-row', ...opts });
 }
 
 /**
