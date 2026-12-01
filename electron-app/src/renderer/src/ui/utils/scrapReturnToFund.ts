@@ -132,13 +132,10 @@ export function buildScrapReturnOutcome(args: {
   response: ScrapReturnResponse;
   balancesBefore?: Record<string, number> | null;
   balancesAfter?: Record<string, number> | null;
-  /** Номенклатура, которой нет в справочнике (клиентская проверка «невалидная номенклатура»). */
-  invalidPartIds?: string[];
 }): ScrapReturnOutcome {
   const requested = (args.requested ?? []).filter((p) => p.partId && p.qty > 0);
   const requestedPositions = requested.length;
   const requestedQty = requested.reduce((sum, p) => sum + p.qty, 0);
-  const invalid = new Set(args.invalidPartIds ?? []);
   const before = args.balancesBefore ?? null;
   const after = args.balancesAfter ?? null;
   const canDiff = before != null && after != null;
@@ -229,13 +226,15 @@ export function buildScrapReturnOutcome(args: {
       };
     }
 
+    // Причина — по тому, кто её знает точно. Сервер сказал, сколько позиций пропустил
+    // (номенклатура не найдена) — это ЕГО действие, и клиент этому верит. Наблюдение
+    // клиента «в утиле было 0» в том же случае обманчиво: номенклатуры, которой нет,
+    // нет и в остатках — иначе пришлось бы врать «не хватает остатка».
     let reason: string;
-    if (invalid.has(p.partId)) {
-      reason = 'Номенклатура не найдена — сервер пропустил позицию';
+    if (skippedNoNom > 0) {
+      reason = 'Сервер пропустил позицию (номенклатура не найдена)';
     } else if (beforeQty != null && beforeQty < p.qty) {
       reason = `В утиле было ${beforeQty}, просили ${p.qty} — не хватает остатка`;
-    } else if (skippedNoNom > 0) {
-      reason = 'Сервер пропустил позицию (номенклатура не найдена)';
     } else {
       reason = 'Сервер не переместил позицию — остаток по ней не изменился';
     }

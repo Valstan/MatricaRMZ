@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { WAREHOUSE_LOCATION_SCRAP } from '@matricarmz/shared';
+import { ENGINE_INVENTORY_STAGE, WAREHOUSE_LOCATION_SCRAP } from '@matricarmz/shared';
 
 import { Button } from './Button.js';
 import { Input } from './Input.js';
@@ -77,7 +77,7 @@ export function ScrapReturnToFundDialog(props: {
     setLoadError('');
     try {
       const [act, util] = await Promise.all([
-        window.matrica.checklists.engineGet({ engineId: props.engineId, stage: 'engine_inventory' }),
+        window.matrica.checklists.engineGet({ engineId: props.engineId, stage: ENGINE_INVENTORY_STAGE }),
         readUtilBalances().catch((e) => {
           setLoadError(`Остатки утиля прочитать не удалось: ${String(e)}`);
           return null;
@@ -128,23 +128,23 @@ export function ScrapReturnToFundDialog(props: {
     setBusy(true);
     setSendError('');
     try {
-      // Остатки читаются в момент отправки: «до» должно быть как можно ближе к движению.
-      const beforeRead = before ?? (await readUtilBalances().catch(() => null));
+      // «До» читается в момент отправки: окно может лежать открытым, а остаток утиля —
+      // живая величина. Снимок, снятый при открытии, берётся запасным, если чтение не вышло.
+      const freshBefore = await readUtilBalances().catch(() => null);
+      const beforeRead = freshBefore ?? before;
       const response = await window.matrica.warehouse.scrapReturnToRepairFund({
         engineId: props.engineId,
         items: requested.map((p) => ({ partId: p.partId, partLabel: p.partLabel, qty: p.qty })),
       });
-      const afterRead = await readUtilBalances().catch(() => null);
-      const invalidPartIds = requested
-        .filter((p) => beforeRead && beforeRead.balances[p.partId] === undefined)
-        .map((p) => p.partId);
+      // «После» читается только если движение прошло: при отказе склад не менялся,
+      // и читать остатки незачем.
+      const afterRead = response.ok ? await readUtilBalances().catch(() => null) : null;
       setOutcome(
         buildScrapReturnOutcome({
           requested,
           response,
           balancesBefore: beforeRead?.balances ?? null,
           balancesAfter: afterRead?.balances ?? null,
-          invalidPartIds,
         }),
       );
       setConfirming(false);

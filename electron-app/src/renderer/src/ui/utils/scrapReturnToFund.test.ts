@@ -121,16 +121,17 @@ describe('(в) частичное исполнение: видно, что ле�
     expect(gilza?.reason).toContain('остаток по ней не изменился');
   });
 
-  it('невалидная номенклатура называется своей причиной', () => {
+  it('позиция, которую сервер пропустил из-за номенклатуры, видна своей причиной', () => {
+    // Номенклатуры, которой нет, нет и в остатках утиля — поэтому причина от сервера
+    // («номенклатура не найдена») важнее клиентского наблюдения «в утиле было 0».
     const outcome = buildScrapReturnOutcome({
       requested: [GILZA],
       response: { ok: true, posted: 0, movedQty: 0, nomenclatureCount: 0, unchanged: false, skippedNoNom: 1 },
       balancesBefore: {},
       balancesAfter: {},
-      invalidPartIds: ['nom-1'],
     });
     expect(outcome.rows[0]?.state).toBe('not_moved');
-    expect(outcome.rows[0]?.reason).toContain('Номенклатура не найдена');
+    expect(outcome.rows[0]?.reason).toContain('номенклатура не найдена');
     expect(outcome.skippedNoNom).toBe(1);
   });
 });
