@@ -20,6 +20,7 @@ import { ensureAttributeDefs, orderFieldsByDefs, persistFieldOrder, type Attribu
 import { mapEntityRowsToSearchOptions } from '../utils/selectOptions.js';
 import { parseIdArray } from '../utils/groupBrandIds.js';
 import { createNomenclatureRowForSource } from '../utils/createWarehouseNomenclatureFromDirectory.js';
+import { runNomenclatureCreateScenario } from '../utils/nomenclatureCreateScenario.js';
 import { useDraftWriteGuard } from '../hooks/useDraftWriteGuard.js';
 import type { NomenclatureCreateConfig } from './nomenclatureDirectoryPresets.js';
 
@@ -664,28 +665,50 @@ export function SimpleMasterdataDetailsPage(props: {
       .nomenclatureList({ directoryKind: preset.directoryKind, directoryRefId: resolvedEntityIdRef.current, limit: 1 })
       .catch(() => null);
     if (byRef && byRef.ok && (byRef.rows ?? []).length > 0) return;
-    let lastError = '';
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      const created = await createNomenclatureRowForSource({
-        directoryKind: preset.directoryKind,
-        createConfig: preset.createConfig,
-        displayName: name.trim(),
-        sourceId: resolvedEntityIdRef.current,
-        // Зеркалящий deferred-create на сохранении карточки, а не «оператор заводит
-        // позицию»: спрашивать артикул модалкой посреди сохранения нельзя. Оставляем
-        // пусто по конвенции «нет артикула = пустая строка» — заполняется в карточке
-        // номенклатуры. Синтетику здесь не штампуем ни при каких условиях.
-        article: '',
-      });
-      if (created.ok) return;
-      lastError = created.error;
-      // Сущность материализована локально, но upsert серверный — до прихода sync-push
-      // сервер отвечает «источник не найден». Толкаем sync и ретраим.
-      if (!/не найден или удал/i.test(lastError)) break;
-      await window.matrica.sync.run().catch(() => null);
-      await new Promise((r) => setTimeout(r, 2500));
-    }
-    throw new Error(`Позиция номенклатуры не создана: ${lastError}`);
+    // Единый сценарий создания (промт КАРМАНА #494): та же функция, что и на странице
+    // номенклатуры, только с обработчиком записи этого экрана.
+    const outcome = await runNomenclatureCreateScenario({
+      directoryKind: preset.directoryKind,
+      createConfig: preset.createConfig,
+      displayName: name.trim(),
+      // Зеркалящий deferred-create на сохранении карточки, а не «оператор заводит
+      // позицию»: спрашивать артикул модалкой посреди сохранения нельзя. Оставляем
+      // пусто по конвенции «нет артикула = пустая строка» — заполняется в карточке
+      // номенклатуры. Синтетику здесь не штампуем ни при каких условиях.
+      askArticle: false,
+      article: '',
+      create: async ({ displayName }) => {
+        let lastError = '';
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          const created = await createNomenclatureRowForSource({
+            directoryKind: preset.directoryKind,
+            createConfig: preset.createConfig,
+            displayName,
+            sourceId: resolvedEntityIdRef.current,
+            article: '',
+          });
+          if (created.ok) {
+            return {
+              ok: true as const,
+              nomenclatureId: String(created.nomenclatureId),
+              sourceId: resolvedEntityIdRef.current,
+            };
+          }
+          lastError = created.error;
+          if (!/не найден или удал/i.test(lastError)) break;
+          // Сущность материализована локально, а upsert серверный — до прихода
+          // авто-пуша сервер отвечает «источник не найден». Раньше здесь гоняли
+          // принудительный прогон синка (до четырёх за сохранение) — теперь достаточно
+          // дождаться авто-пуша: сторож своих правок толкает локальные изменения
+          // раз в секунду (промт КАРМАНА #494).
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+        return { ok: false as const, error: `Позиция номенклатуры не создана: ${lastError}` };
+      },
+      onStatus: setStatus,
+    });
+    if (outcome.kind === 'created' || outcome.kind === 'duplicate') return;
+    if (outcome.kind === 'error') throw new Error(outcome.message);
   }
 
   async function saveAllAndClose() {

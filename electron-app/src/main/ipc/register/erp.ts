@@ -6,6 +6,7 @@ import { isViewMode, requirePermOrResult } from '../ipcContext.js';
 import { searchEntityCardContent, searchEnginesByStampedPartNumber } from '../../services/cardContentSearchService.js';
 import { beginSearchProgress } from '../../services/searchProgress.js';
 import { logPerfWarn } from '../../services/logService.js';
+import { afterNomenclatureWritePolicy } from '../../services/nomenclatureCatchUp.js';
 import {
   warehouseEngineInstanceDelete,
   warehouseEngineInstancesList,
@@ -80,11 +81,15 @@ import {
 // deleted whole in #333 which broke the whole warehouse UI (restored same day).
 // Списки номенклатуры читаются из реплики (erpService.warehouseNomenclatureList), а запись
 // идёт REST-ом на сервер: без догоняющего синка страница после «Сохранить» перечитала бы
-// реплику без только что записанной строки. Ждём прогон, а не запускаем в фоне — вызывающий
-// перечитывает список сразу по ответу. Ошибка синка не отменяет удавшуюся запись.
+// реплику без только что записанной строки.
+//
+// Догоняющий синк ждём НЕ ДОЛЖЕ потолка (main/services/nomenclatureCatchUp.ts): полный
+// прогон синка умеет длиться до 30 минут и встаёт в очередь за чужим прогоном — на этом
+// клиенте запись номенклатуры «зависала» (промт КАРМАНА #494). Теперь ответ оператору
+// уходит независимо от прогона: не успевший прогон продолжается в фоне, а список
+// номенклатуры догоняет запись сам. Ошибка синка не отменяет удавшуюся запись.
 async function afterNomenclatureWrite<T extends { ok: boolean }>(ctx: IpcContext, result: T): Promise<T> {
-  if (result.ok) await ctx.mgr.runOnce().catch(() => undefined);
-  return result;
+  return afterNomenclatureWritePolicy(ctx.mgr, result);
 }
 
 export function registerErpIpc(ctx: IpcContext) {

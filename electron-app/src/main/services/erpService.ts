@@ -998,12 +998,16 @@ export async function warehouseDirectoryPartCreate(
   args: { name: string; code?: string | null },
 ) {
   const path = '/warehouse/directory-parts';
+  // Попытка ровно одна (промт КАРМАНА #494): это СОЗДАНИЕ, а слепой ретрай POST по
+  // таймауту — риск дубля детали. Раньше здесь действовало поведение по умолчанию
+  // (3 попытки × 30 с), тогда как запись номенклатуры рядом уже шла с одной попыткой.
+  // Проверка на повтор остаётся на сервере (гейт дублей детали).
   try {
     const r = await warehouseAuthed(db, apiBaseUrl, path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: String(args?.name ?? ''), ...(args?.code !== undefined ? { code: args.code } : {}) }),
-    });
+    }, { attempts: 1 });
     if (!r.ok) return { ok: false as const, error: formatHttpError(r, path) };
     if (!r.json?.ok) return { ok: false as const, error: unreadableResponseError(r) };
     return r.json as { ok: true; part: { id: string } };

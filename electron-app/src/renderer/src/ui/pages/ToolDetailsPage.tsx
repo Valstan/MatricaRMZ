@@ -11,7 +11,7 @@ import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.
 import { AttachmentsPanel } from '../components/AttachmentsPanel.js';
 import { SectionCard } from '../components/SectionCard.js';
 import { SuggestInput } from '../components/SuggestInput.js';
-import { createNomenclatureLineFromPreset } from '../utils/createWarehouseNomenclatureFromDirectory.js';
+import { runNomenclatureCreateScenario } from '../utils/nomenclatureCreateScenario.js';
 import { TOOLS_PRESET } from './nomenclatureDirectoryPresets.js';
 import { fileListHtml, keyValueTable, openPrintPreview } from '../utils/printPreview.js';
 import { formatMoscowDate, fromInputDateValue, toInputDateValue } from '../utils/dateUtils.js';
@@ -589,25 +589,26 @@ export function ToolDetailsPage(props: {
               // становилось очередным зеркалом — именем без позиции, невидимым на складе
               // (план tools-catalog-unify-2026-08-13).
               const clean = label.trim();
-              const r = await createNomenclatureLineFromPreset({
+              // Единый сценарий создания (промт КАРМАНА #494). Артикул здесь не спрашивают:
+              // инструмент заводят по названию, артикул заполняется в карточке позиции.
+              const outcome = await runNomenclatureCreateScenario({
                 directoryKind: TOOLS_PRESET.directoryKind,
                 createConfig: TOOLS_PRESET.createConfig,
                 displayName: clean,
+                askArticle: false,
                 article: '',
+                onStatus: setStatus,
               });
-              if (!r.ok) {
-                setStatus(`Ошибка: ${'error' in r ? r.error : r.message}`);
-                return null;
-              }
-              if (!r.sourceId) {
+              if (outcome.kind !== 'created') return null;
+              if (!outcome.sourceId) {
                 setStatus('Ошибка: позиция создана, но карточка наименования не вернулась — обновите список.');
                 return null;
               }
-              setToolCatalogOptions((prev) => [...prev, { id: r.sourceId as string, label: clean }]);
+              setToolCatalogOptions((prev) => [...prev, { id: outcome.sourceId as string, label: clean }]);
               dirtyRef.current = true;
-              setToolCatalogId(r.sourceId);
+              setToolCatalogId(outcome.sourceId);
               setName(clean);
-              return r.sourceId;
+              return outcome.sourceId;
             }}
           />
         </div>

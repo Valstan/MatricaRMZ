@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 
 import { Button } from './Button.js';
+import { createSingleFlightSlot, type SingleFlightSlot } from './confirmRequestSlot.js';
 
 export type ConfirmOptions = {
   /** Заголовок окна; по умолчанию «Вы уверены?» */
@@ -68,40 +69,53 @@ export function useConfirmOptional(): ConfirmContextValue | null {
 
 export function ConfirmProvider(props: { children: React.ReactNode }) {
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
-  const requestRef = useRef<ConfirmRequest | null>(null);
   const [choiceRequest, setChoiceRequest] = useState<PickChoiceRequest | null>(null);
-  const choiceRequestRef = useRef<PickChoiceRequest | null>(null);
   const [promptRequest, setPromptRequest] = useState<PromptTextRequest | null>(null);
-  const promptRequestRef = useRef<PromptTextRequest | null>(null);
   const [promptValue, setPromptValue] = useState('');
   const [promptError, setPromptError] = useState<string | null>(null);
 
-  const close = useCallback((result: boolean) => {
-    const r = requestRef.current;
-    requestRef.current = null;
-    setRequest(null);
-    r?.resolve(result);
-  }, []);
+  // Один ожидающий запрос на вид диалога: новый запрос завершает прежний ОТМЕНОЙ,
+  // а не оставляет его висеть (промт КАРМАНА #494: два клика подряд — и первый
+  // вызов ждал вечно, без ошибки и без сообщения оператору).
+  const confirmSlotRef = useRef<SingleFlightSlot<ConfirmRequest, boolean> | null>(null);
+  if (!confirmSlotRef.current) confirmSlotRef.current = createSingleFlightSlot<ConfirmRequest, boolean>(false);
+  const confirmSlot = confirmSlotRef.current;
+  const choiceSlotRef = useRef<SingleFlightSlot<PickChoiceRequest, string | null> | null>(null);
+  if (!choiceSlotRef.current) choiceSlotRef.current = createSingleFlightSlot<PickChoiceRequest, string | null>(null);
+  const choiceSlot = choiceSlotRef.current;
+  const promptSlotRef = useRef<SingleFlightSlot<PromptTextRequest, string | null> | null>(null);
+  if (!promptSlotRef.current) promptSlotRef.current = createSingleFlightSlot<PromptTextRequest, string | null>(null);
+  const promptSlot = promptSlotRef.current;
 
-  const closeChoice = useCallback((result: string | null) => {
-    const r = choiceRequestRef.current;
-    choiceRequestRef.current = null;
-    setChoiceRequest(null);
-    r?.resolve(result);
-  }, []);
+  const close = useCallback(
+    (result: boolean) => {
+      confirmSlot.settle(result);
+      setRequest(null);
+    },
+    [confirmSlot],
+  );
 
-  const closePrompt = useCallback((result: string | null) => {
-    const r = promptRequestRef.current;
-    promptRequestRef.current = null;
-    setPromptRequest(null);
-    setPromptValue('');
-    setPromptError(null);
-    r?.resolve(result);
-  }, []);
+  const closeChoice = useCallback(
+    (result: string | null) => {
+      choiceSlot.settle(result);
+      setChoiceRequest(null);
+    },
+    [choiceSlot],
+  );
+
+  const closePrompt = useCallback(
+    (result: string | null) => {
+      promptSlot.settle(result);
+      setPromptRequest(null);
+      setPromptValue('');
+      setPromptError(null);
+    },
+    [promptSlot],
+  );
 
   /** Submit прогоняет validate: сюда приходит и стоп-кран синтетических артикулов. */
   const submitPrompt = useCallback(() => {
-    const r = promptRequestRef.current;
+    const r = promptSlot.current();
     if (!r) return;
     const trimmed = promptValue.trim();
     if (!trimmed) {
@@ -114,53 +128,64 @@ export function ConfirmProvider(props: { children: React.ReactNode }) {
       return;
     }
     closePrompt(trimmed);
-  }, [closePrompt, promptValue]);
+  }, [closePrompt, promptSlot, promptValue]);
 
-  const confirm = useCallback((opts: ConfirmOptions) => {
-    return new Promise<boolean>((resolve) => {
-      const next: ConfirmRequest = {
-        title: opts.title ?? 'Вы уверены?',
-        detail: opts.detail,
-        resolve,
-        ...(opts.confirmLabel !== undefined ? { confirmLabel: opts.confirmLabel } : {}),
-        ...(opts.cancelLabel !== undefined ? { cancelLabel: opts.cancelLabel } : {}),
-        ...(opts.confirmTone !== undefined ? { confirmTone: opts.confirmTone } : {}),
-      };
-      requestRef.current = next;
-      setRequest(next);
-    });
-  }, []);
+  const confirm = useCallback(
+    (opts: ConfirmOptions) => {
+      return new Promise<boolean>((resolve) => {
+        const next: ConfirmRequest = {
+          title: opts.title ?? 'Вы уверены?',
+          detail: opts.detail,
+          resolve,
+          ...(opts.confirmLabel !== undefined ? { confirmLabel: opts.confirmLabel } : {}),
+          ...(opts.cancelLabel !== undefined ? { cancelLabel: opts.cancelLabel } : {}),
+          ...(opts.confirmTone !== undefined ? { confirmTone: opts.confirmTone } : {}),
+        };
+        confirmSlot.begin(next, resolve);
+        setRequest(next);
+      });
+    },
+    [confirmSlot],
+  );
 
-  const pickChoice = useCallback((opts: PickChoiceOptions) => {
-    return new Promise<string | null>((resolve) => {
-      const next: PickChoiceRequest = {
-        title: opts.title,
-        choices: opts.choices,
-        resolve,
-        ...(opts.detail !== undefined ? { detail: opts.detail } : {}),
-      };
-      choiceRequestRef.current = next;
-      setChoiceRequest(next);
-    });
-  }, []);
+  const pickChoice = useCallback(
+    (opts: PickChoiceOptions) => {
+      return new Promise<string | null>((resolve) => {
+        const next: PickChoiceRequest = {
+          title: opts.title,
+          choices: opts.choices,
+          resolve,
+          ...(opts.detail !== undefined ? { detail: opts.detail } : {}),
+        };
+        choiceSlot.begin(next, resolve);
+        setChoiceRequest(next);
+      });
+    },
+    [choiceSlot],
+  );
 
-  const promptText = useCallback((opts: PromptTextOptions) => {
-    return new Promise<string | null>((resolve) => {
-      const next: PromptTextRequest = {
-        title: opts.title,
-        resolve,
-        ...(opts.detail !== undefined ? { detail: opts.detail } : {}),
-        ...(opts.placeholder !== undefined ? { placeholder: opts.placeholder } : {}),
-        ...(opts.confirmLabel !== undefined ? { confirmLabel: opts.confirmLabel } : {}),
-        ...(opts.emptyLabel !== undefined ? { emptyLabel: opts.emptyLabel } : {}),
-        ...(opts.validate !== undefined ? { validate: opts.validate } : {}),
-      };
-      promptRequestRef.current = next;
-      setPromptError(null);
-      setPromptValue('');
-      setPromptRequest(next);
-    });
-  }, []);
+  const promptText = useCallback(
+    (opts: PromptTextOptions) => {
+      return new Promise<string | null>((resolve) => {
+        const next: PromptTextRequest = {
+          title: opts.title,
+          resolve,
+          ...(opts.detail !== undefined ? { detail: opts.detail } : {}),
+          ...(opts.placeholder !== undefined ? { placeholder: opts.placeholder } : {}),
+          ...(opts.confirmLabel !== undefined ? { confirmLabel: opts.confirmLabel } : {}),
+          ...(opts.emptyLabel !== undefined ? { emptyLabel: opts.emptyLabel } : {}),
+          ...(opts.validate !== undefined ? { validate: opts.validate } : {}),
+        };
+        // Прежний запрос (если оператор нажал «Добавить позицию» дважды) завершается
+        // отменой — иначе его промис ждал бы вечно, без ошибки.
+        promptSlot.begin(next, resolve);
+        setPromptError(null);
+        setPromptValue('');
+        setPromptRequest(next);
+      });
+    },
+    [promptSlot],
+  );
 
   const value = useMemo(() => ({ confirm, pickChoice, promptText }), [confirm, pickChoice, promptText]);
 
