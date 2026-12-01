@@ -29,6 +29,7 @@ import { startEngineNumbersReconcile } from './services/engineNumbersService.js'
 import { startAuditStatisticsScheduler } from './services/statisticsAuditService.js';
 import { startForcedUpdateJob } from './services/forcedUpdateService.js';
 import { startCriticalEventsTelegramService } from './services/criticalEventsTelegramService.js';
+import { startUnpublishedRowsGuard } from './services/sync/syncUnpublishedRowsGuard.js';
 import { startCriticalEventsMaxService } from './services/criticalEventsMaxService.js';
 import { startCriticalEventsKarmanService } from './services/criticalEventsKarmanService.js';
 import { ensureMonitoringRoom } from './services/chatMessageService.js';
@@ -135,6 +136,13 @@ async function bootstrap() {
     // до фичи, и те, что приехали, пока инстанс был перезапущен). Дальше номера выдаёт
     // push-батч — отдельного таймера нет, повод всегда один и тот же: изменилась карточка.
     startEngineNumbersReconcile();
+    // Сторож дыры «строка в базе без номера в журнале синхронизации» (промт
+    // КАРМАНА #510): такая строка лежит в базе, но pull её парку не привезёт
+    // никогда — правки в ней молча теряются. Дыру закрыл промт #503, а
+    // сторожа не было: если она появится снова, её заметят только по жалобе
+    // «подсказка не работает». Сторож только читает и заводит событие в
+    // «Критические события» (warn) — в Telegram/МАКС он не идёт.
+    startUnpublishedRowsGuard();
     startCriticalEventsTelegramService();
     // МАКС — второй внешний канал тревог (в чат администратора, Telegram и МАКС).
     // Без токена бота и адресата модуль — честный no-op.
