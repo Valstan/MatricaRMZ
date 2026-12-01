@@ -17,6 +17,7 @@ import {
   buildPrivacyContext,
 } from '../services/sync/syncPrivacy.js';
 import { idempotencyCache } from '../services/sync/idempotencyCache.js';
+import { PushBudgetExceededError, readPushBudgetConfig } from '../services/sync/pushBudgetService.js';
 import { listRowHistory, versionChangedKeys, type RowHistoryVersion } from '../services/rowHistoryService.js';
 import { waitForLedgerSeqAbove } from '../services/sync/ledgerSeqWatch.js';
 import type { AuthenticatedRequest } from '../auth/middleware.js';
@@ -87,9 +88,12 @@ ledgerRouter.get('/schema/snapshot', async (req, res) => {
 ledgerRouter.post('/tx/submit', async (req, res) => {
   const user = (req as AuthenticatedRequest).user;
   if (!user) return res.status(401).json({ ok: false, error: 'требуется авторизация' });
+  // Потолок размера батча — настраиваемый (промт КАРМАНА #429): по умолчанию как
+  // было (5000 строк), но величина меняется переменной окружения, а не правкой кода.
+  const budgetCfg = readPushBudgetConfig();
   const parsed = z
     .object({
-      txs: z.array(txSchema).min(1).max(5000),
+      txs: z.array(txSchema).min(1).max(budgetCfg.maxRowsPerRequest),
       idempotency_key: z.string().uuid().optional(),
       schema_fingerprint: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
       client_id: z.string().min(1).max(200).optional(),
@@ -145,6 +149,11 @@ ledgerRouter.post('/tx/submit', async (req, res) => {
 
     return res.json(response);
   } catch (e) {
+    // Отказ по бюджету строк (промт КАРМАНА #429): ни одна строка запроса не
+    // применена, клиенту видно остаток бюджета и время обновления окна.
+    if (e instanceof PushBudgetExceededError) {
+      return res.status(429).json({ ok: false, error: e.code, ...e.detail });
+    }
     return res.status(400).json({ ok: false, error: String(e) });
   }
 });

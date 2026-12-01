@@ -22,6 +22,7 @@ import type { InventoryOperationRow } from '../engineInventoryLinesService.js';
 import { writeEngineCardEavTrail } from '../engineStrictService.js';
 import { resolveWarehouseLocationIdsByCodes } from '../warehouseLocationsService.js';
 import { applyPushBatch, type AppliedSyncChange, type SyncIdRemaps, type SyncSkippedRow } from './applyPushBatch.js';
+import { reservePushRows, type PushBudgetPlan } from './pushBudgetService.js';
 
 // ────────────────────────────────────────────────────────────
 // Types
@@ -52,6 +53,12 @@ export type SyncWriteOptions = {
    * иначе выдача номера вызывала бы саму себя.
    */
   skipEngineNumberReconcile?: boolean | undefined;
+  /**
+   * Бюджет строк клиентского push (промт КАРМАНА #429). Задан только для внешнего
+   * push: серверные писатели (справочники, сверка номеров, выгрузки) бюджет не
+   * расходуют — они пишут в журнал по своему существу, а не по воле клиента.
+   */
+  pushBudget?: PushBudgetPlan | undefined;
 };
 
 export type SyncWriteResult = {
@@ -464,7 +471,23 @@ export async function writeSyncChanges(
       }),
   );
 
-  const ledgerResult = await signAndAppendDetailed(payloads);
+  // ── Step 0.75: бюджет строк клиентского push (промт КАРМАНА #429) ──
+  // Считаем РЕАЛЬНО записанные строки — ровно те, что сейчас получат свой `seq`.
+  // No-op строки (Step 0.5) в счёт не попадают: в журнал они не идут, и клиент,
+  // который честно шлёт пачки неизменяемых строк, в потолок упираться не должен.
+  // Проверка ДО подписи: отказ = всё или ничего, ни одна строка батча не пишется.
+  const budgetReservation = opts.pushBudget
+    ? await reservePushRows(opts.pushBudget, payloads.length)
+    : null;
+
+  let ledgerResult: Awaited<ReturnType<typeof signAndAppendDetailed>>;
+  try {
+    ledgerResult = await signAndAppendDetailed(payloads);
+  } catch (e) {
+    // Подпись не состоялась — в журнале нет ни одной строки, бюджет за них не списываем.
+    budgetReservation?.refund();
+    throw e;
+  }
 
   // Build seq map: table:rowId -> max seq
   const seqByKey = new Map<string, number>();

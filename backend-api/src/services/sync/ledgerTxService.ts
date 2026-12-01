@@ -13,6 +13,7 @@ import { partitionLedgerInputsByAuthz } from './ledgerAuthzGuard.js';
 import { partitionByReferenceIntegrity } from './entityReferenceGuard.js';
 import { enforceWorkOrderNumberImmutability, reportWorkOrderNumberHeals } from './workOrderNumberGuard.js';
 import { writeSyncChanges, type SyncWriteInput, type SyncWriteActor } from './syncWriteService.js';
+import { buildPushBudgetPlan } from './pushBudgetService.js';
 
 type LedgerTxInput = {
   type: 'upsert' | 'delete' | 'grant' | 'revoke' | 'presence' | 'chat';
@@ -107,7 +108,14 @@ export async function applyLedgerTxs(txs: LedgerTxInput[], actor: SyncActor, cli
     if (referenceDenied.length > 0) recordLedgerReferenceDenial(writeActor, referenceDenied);
   }
 
-  const result = await writeSyncChanges(writable, writeActor);
+  // Бюджет строк клиентского push (промт КАРМАНА #429, находка F-D07): считаем по
+  // машине (`client_id`), а без него — по аккаунту (молча пропускать push без
+  // `client_id` нельзя — это и есть обход гейта). Реплей канонического состояния —
+  // серверная операция, а не клиентский push: потолок к нему не применяется.
+  const pushBudget =
+    actor.username === 'ledger-replay' ? null : buildPushBudgetPlan(clientId, actor);
+
+  const result = await writeSyncChanges(writable, writeActor, pushBudget ? { pushBudget } : {});
 
   return {
     dbApplied: result.dbApplied,
