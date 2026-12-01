@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -6,7 +6,9 @@ import { randomUUID } from 'node:crypto';
 import { db } from '../database/db.js';
 import { noteShares, notes, userPresence } from '../database/schema.js';
 import { requireAuth, type AuthenticatedRequest } from '../auth/middleware.js';
+import { hasPermission, PermissionCode } from '../auth/permissions.js';
 import { listEmployeesAuth, normalizeRole } from '../services/employeeAuthService.js';
+import { recordRestAuthzDenial } from '../services/authzDenialLog.js';
 import { recordSyncChanges } from '../services/sync/syncChangeService.js';
 import {
   SyncTableName,
@@ -19,6 +21,55 @@ import {
 
 export const notesRouter = Router();
 notesRouter.use(requireAuth);
+
+/**
+ * Гейт справочника получателей заметок (промт КАРМАНА #491, находка аудита F-C04).
+ *
+ * Список людей, с которыми можно поделиться заметкой, — это ТОТ ЖЕ адресный
+ * стол, что и соседний `/chat/users`: клиент берёт получателей из обоих списков
+ * (`electron-app/src/renderer/src/ui/pages/NotesPage.tsx:161-176`), и отдаёт он
+ * ровно те же поля. Поэтому право — то же, что у соседнего справочника:
+ * `chat.use` (`chatRouter.get('/users', requirePermission(PermissionCode.ChatUse))`).
+ *
+ * Почему не `employees.view`: это право кадрового справочника (карточка
+ * сотрудника), а не адресного стола общения. Гейтить «с кем можно поделиться
+ * заметкой» кадровым правом — значило бы привязать право общения к границе
+ * кадров; у получателя заметки кадровой карточки может не быть и не надо.
+ *
+ * Почему не `requirePermission` целиком на маршруте: роль `pending`
+ * (саморегистрация, ждёт подтверждения админом) права `chat.use` не имеет, но
+ * получателя выбрать ДОЛЖНА — иначе заметку нечем поделить. Ей остаётся рабочая
+ * замена: список сужается до «сам сотрудник и администраторы» (приём, который в
+ * этом маршруте уже был), а реестр парка ей не отдаётся. Всем остальным без
+ * права — честный отказ 403 с кодом и причиной, а не тихий пустой список:
+ * право могло быть снято администратором, а роль `employee` в программу не
+ * входит вовсе (вход закрыт на `/auth/login`).
+ */
+async function notesDirectoryGate(req: Request, res: Response, next: NextFunction) {
+  const actor = (req as AuthenticatedRequest).user;
+  const actorId = String(actor?.id ?? '');
+  if (!actorId) return res.status(401).json({ ok: false, code: 'token_invalid', error: 'требуется авторизация' });
+
+  // Роль `pending` — рабочая замена: право `chat.use` у неё нет, но выбрать
+  // получателя надо. Реестр парка ей не отдаётся (сужение — в обработчике).
+  if (String(actor?.role ?? '').toLowerCase() === 'pending') return next();
+
+  try {
+    const allowed = await hasPermission(actorId, PermissionCode.ChatUse);
+    if (!allowed) {
+      recordRestAuthzDenial(actor, PermissionCode.ChatUse, `${req.baseUrl}${req.path}`);
+      return res.status(403).json({
+        ok: false,
+        code: 'notes_directory_forbidden',
+        error: 'нет права на справочник получателей заметок',
+      });
+    }
+    return next();
+  } catch (e) {
+    // Сбой проверки права — не вердикт «пустил»: 500, как в `requirePermission`.
+    return res.status(500).json({ ok: false, error: String(e) });
+  }
+}
 
 function nowMs() {
   return Date.now();
@@ -84,7 +135,11 @@ function noteShareResponse(row: any) {
   };
 }
 
-notesRouter.get('/users', async (req, res) => {
+// Справочник получателей — единственный маршрут контура заметок, который читает
+// справочник парка, поэтому и единственный закрыт модульным правом (см. гейт
+// выше). Остальные маршруты заметок работают по владению заметкой и права на
+// чтение справочника не требуют — их не трогаем.
+notesRouter.get('/users', notesDirectoryGate, async (req, res) => {
   try {
     const actor = (req as AuthenticatedRequest).user;
     const actorRole = String(actor?.role ?? '').toLowerCase();
