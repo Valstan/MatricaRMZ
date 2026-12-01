@@ -81,7 +81,9 @@ describe('оператору не врут об исходе', () => {
   it('правка, ушедшая на утверждение, не называется успехом', () => {
     // Карточка с чужим владельцем строки возвращает {ok:true, queued:true}: файла на
     // карточке ещё нет. Все остальные пути записи в этой панели ветку queued имеют.
-    expect(PANEL).toContain('r.queued');
+    // Ветка разобрана в общем честном ответе (attachmentWriteOutcome) — он живёт
+    // в этом же файле, поэтому и проверяется здесь.
+    expect(PANEL).toContain('result.queued');
     expect(PANEL).toContain('Отправлено на утверждение');
   });
 
@@ -456,3 +458,88 @@ describe('имя файла: программа предлагает, опера
     expect(RENAME_DIALOG).toContain('submitLabel');
   });
 });
+
+describe('панель говорит правду о записи вложений (промт КАРМАНА #485)', () => {
+  const EMPLOYEE_PAGE = src('../pages/EmployeeDetailsPage.tsx');
+  const COUNTERPARTY_PAGE = src('../pages/CounterpartyDetailsPage.tsx');
+  const TOOL_PAGE = src('../pages/ToolDetailsPage.tsx');
+
+  it('(а) гейт карточки сотрудника требует и право на файлы, и право редактирования', () => {
+    // Без права редактирования карточка вложения НЕ пишет (saveAllAndClose их
+    // пропускает), а кнопки добавления были видны: оператор получал «Успешно» и
+    // терял файл при закрытии.
+    expect(EMPLOYEE_PAGE).toContain('canUpload={props.canUploadFiles && props.canEdit}');
+    expect(EMPLOYEE_PAGE, 'старая форма гейта вернулась').not.toContain('canUpload={props.canUploadFiles}');
+  });
+
+  it('(а) карточка без права редактирования отказывает и называет причину', () => {
+    expect(EMPLOYEE_PAGE).toContain('if (!props.canEdit) {');
+    expect(EMPLOYEE_PAGE).toContain('нет права редактирования карточки');
+    // Отказ возвращается ДО setAttachments: файл не показывается присоединённым и
+    // не теряется молча при закрытии.
+    const at = EMPLOYEE_PAGE.indexOf('title="Вложения сотрудника"');
+    expect(at, 'панель вложений сотрудника не найдена').toBeGreaterThan(0);
+    const block = EMPLOYEE_PAGE.slice(at, at + 1400);
+    const refuseAt = block.indexOf('if (!props.canEdit) {');
+    const setAt = block.indexOf('setAttachments(next)');
+    expect(refuseAt, 'отказа нет').toBeGreaterThan(0);
+    expect(setAt, 'записи вложений нет').toBeGreaterThan(0);
+    expect(refuseAt, 'отказ обязан быть до записи вложений').toBeLessThan(setAt);
+  });
+
+  it('карточки, которые пишут вложения при закрытии, объявляют путь записи', () => {
+    for (const [name, page] of [
+      ['сотрудник', EMPLOYEE_PAGE],
+      ['контрагент', COUNTERPARTY_PAGE],
+      ['инструмент', TOOL_PAGE],
+    ] as const) {
+      expect(page, `${name}: путь записи не объявлен`).toContain('writeMode="onClose"');
+      expect(page, `${name}: карточка не сказала, что записи ещё нет`).toContain('persisted: false');
+    }
+  });
+
+  it('оператор видит разницу путей записи, а не только инженер', () => {
+    expect(PANEL).toContain('data-attachments-write-mode="onClose"');
+    expect(PANEL).toContain('Вложения сохранятся при закрытии карточки');
+  });
+
+  it('старая ложь «Успешно» с числом файлов из панели ушла', () => {
+    expect(PANEL).not.toContain('Успешно: прикреплено файлов');
+  });
+
+  it('каждая ветка записи идёт через общий честный ответ', () => {
+    // Четыре места, где карточка отвечает на запись: файл с диска/скана, пометка
+    // «устаревшая версия», планшетный путь и «взять с Верстака». Новая ветка без
+    // общего ответа снова станет «всем успешно».
+    const uses = PANEL.match(/attachmentWriteOutcome\(/g) ?? [];
+    expect(uses.length, 'веток записи больше, чем ответов').toBeGreaterThanOrEqual(4);
+  });
+
+  it('формулировка «на утверждение» прежняя', () => {
+    expect(PANEL).toContain('Успешно: отправлено на утверждение (см. «Изменения»)');
+    expect(PANEL).toContain('Отправлено на утверждение (см. «Изменения»)');
+  });
+
+  it('набор операций панели прежний — исчезло только ложное обещание', () => {
+    // Снимок «до/после»: возможности панели не убавились.
+    for (const operation of [
+      'Добавить файл',
+      'С диска',
+      '🖨 Со сканера',
+      '📷 Сделать фото',
+      'Вставить из буфера',
+      '🖥 Взять с Верстака',
+      'Папка файлов',
+      'Сменить папку загрузок…',
+      'Действия…',
+      'Печать…',
+      'Копировать в папку…',
+      'Отправить…',
+      'Снять выбор',
+      'Приложить (',
+    ]) {
+      expect(PANEL, `операция «${operation}» пропала`).toContain(operation);
+    }
+  });
+});
+

@@ -2059,12 +2059,26 @@ export function EmployeeDetailsPage(props: {
           title="Вложения сотрудника"
           value={attachments}
           canView={props.canViewFiles}
-          canUpload={props.canUploadFiles}
+          // Право редактирования — часть гейта: у оператора без него карточка НЕ пишет
+          // вложения при закрытии (saveAllAndClose их пропускает), а кнопки добавления
+          // были видны — оператор получал «Успешно» и терял файл при закрытии.
+          canUpload={props.canUploadFiles && props.canEdit}
+          // Путь записи объявлен явно: вложения уходят в базу снимком при закрытии
+          // карточки, а не сразу, — панель говорит об этом оператору.
+          writeMode="onClose"
           scope={{ ownerType: 'employee', ownerId: props.employeeId, category: 'attachments' }}
           onChange={async (next) => {
+            // Без права редактирования вложение не сохранится — говорим это ДО закрытия
+            // карточки и не присоединяем файл: тишина здесь стоила оператору файла.
+            if (!props.canEdit) {
+              return {
+                ok: false as const,
+                error: 'нет права редактирования карточки — вложение не присоединено и при закрытии не сохранится',
+              };
+            }
             dirtyRef.current = true;
             setAttachments(next);
-            return { ok: true as const };
+            return { ok: true as const, persisted: false };
           }}
         />
       </div>
