@@ -58,12 +58,21 @@ describe('кнопка «где искать»', () => {
     expect(src('../components/PageToolbar.tsx')).toContain('data-toolbar-pin');
   });
 
-  it('кнопка живёт в общей панели, а не отдельным полем рядом', () => {
-    // Поле и кнопка — одна обёртка в ряду кнопок списка.
-    expect(TOOLBAR).toContain('<SearchFieldPicker');
-    expect(TOOLBAR).toContain('fieldOptions');
-    // Своё поле поиска в тулбаре у списков не появляется (гейт ListChrome).
-    expect(TOOLBAR).not.toMatch(/<Input[^>]*placeholder="Поиск/);
+  it('в панели кнопок отдельной кнопки «Искать везде» больше нет (промт КАРМАНА #881)', () => {
+    // «Искать везде» — это режим по умолчанию (пустое поле = искать везде), а кнопка
+    // занимала место в ряду, ничего не добавляя. Выбор поля переехал ВНУТРЬ поля:
+    // переключатель слева и правая кнопка мыши по полю.
+    expect(TOOLBAR, 'в поле вернулась отдельная кнопка «Искать везде»').not.toContain('<SearchFieldPicker');
+    expect(TOOLBAR, 'в поле нет переключателя выбора поля').toContain('<SearchFieldScope');
+    // Правая кнопка мыши по полю открывает то же меню.
+    expect(TOOLBAR).toContain('onContextMenu');
+    expect(TOOLBAR).toContain('scopeRef.current?.click()');
+    // Подпись режима по умолчанию и в глобальном поиске — одна и та же строка.
+    expect(PICKER).toContain("export const SEARCH_FIELD_EVERYWHERE = 'Искать везде';");
+    expect(PICKER).toContain('data-search-field-option="all"');
+    // Метка переключателя в DOM — смоук ищет по ней, а не по типу компонента.
+    expect(PICKER).toContain('data-search-field="scope"');
+    expect(PICKER).toContain('data-search-field-state');
   });
 
   it('по умолчанию — «искать везде», и сброс в него — одним кликом', () => {
@@ -71,8 +80,10 @@ describe('кнопка «где искать»', () => {
     expect(PICKER).toContain('data-search-field-option="all"');
   });
 
-  it('выбранное поле видно на кнопке — иначе «пропавшие» совпадения читаются как поломка', () => {
+  it('выбранное поле видно — иначе «пропавшие» совпадения читаются как поломка', () => {
     expect(PICKER).toContain('По ${chosen.title}');
+    // В панели кнопок подпись выбранного поля переехала в переключатель внутри поля.
+    expect(PICKER).toContain("{chosen ? chosen.title : 'Везде'}");
     expect(PALETTE).toContain('SEARCH_FIELD_NARROWED_NOTE');
   });
 });

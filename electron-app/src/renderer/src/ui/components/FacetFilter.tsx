@@ -526,6 +526,15 @@ export function FacetFilter<Row>(props: {
     onHide: chipLayout.hide,
     onShow: (id, targetId) => chipLayout.show(id, targetId),
     isHidden: (id) => chipLayout.hidden.includes(id),
+    // Перенос начался — меню плашки закрываем (промт КАРМАНА #881). Меню живёт
+    // ВНУТРИ перетаскиваемой плашки: пока оно открыто, оно уезжает вместе с ней
+    // (картинка переноса) и накрывает цель броска — бросок не доходит, а оператор
+    // видит «плашка не тянется». Обычная работа плашки (клик снимает значение,
+    // меню открывается по наведению) от этого не меняется.
+    onDragStart: () => {
+      setPinned(null);
+      setHovered(null);
+    },
   });
   const chipMoveMode = usePanelMoveMode((id, direction) => chipLayout.shift(id, direction));
   const [chipMenu, setChipMenu] = React.useState<{ id: string; x: number; y: number } | null>(null);

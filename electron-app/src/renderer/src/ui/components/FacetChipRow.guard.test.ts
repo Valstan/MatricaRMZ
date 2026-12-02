@@ -57,3 +57,48 @@ describe('плашки выбранных значений стоят в ряд�
     expect(FILTER).toContain("flexWrap: 'wrap'");
   });
 });
+
+// Промт КАРМАНА #881: «плашки фильтров, хотя спойлер у них есть, мышью не перетаскиваются».
+// Механика переноса в коде была и до этого, и на живой машине не срабатывала:
+//
+//  1. порядок менялся «в никуда»: элемент вставлялся на позицию цели в массиве, из
+//     которого источник уже убран, — бросок на ПРАВОГО соседа возвращал исходный
+//     порядок, а тянуть плашку на соседнюю — самое естественное дело
+//     (`shared/src/domain/panelLayout.ts`, `movePanelItem`);
+//  2. меню плашки открывается по наведению и живёт ВНУТРИ перетаскиваемого элемента:
+//     пока оно открыто, оно уезжает вместе с плашкой (картинка переноса) и накрывает
+//     цель броска — бросок не доходит.
+describe('плашки фильтров — перенос мышью (промт КАРМАНА #881)', () => {
+  it('плашка перетаскивается тем же приёмом, что и кнопки тулбара', () => {
+    expect(FILTER).toContain('const dragProps = chipDrag.itemProps(key);');
+    expect(FILTER).toContain('{...dragProps}');
+    expect(FILTER).toContain('data-panel-item={key}');
+    // Ручка перемещения (запасной путь для тач-планшета) — та же, что у кнопок.
+    expect(FILTER).toContain('<PanelMoveHandle id={key}');
+  });
+
+  it('начало переноса закрывает меню плашки — иначе оно накрывает цель броска', () => {
+    // Проверяем ИМЕННО обработчик начала переноса: `setHovered(null)` встречается и в
+    // других местах файла, и проверка «где-то есть» ничего бы не сказала.
+    const at = FILTER.indexOf('onDragStart:');
+    expect(at, 'у ряда плашек нет обработчика начала переноса').toBeGreaterThan(-1);
+    const handler = FILTER.slice(at, at + 240);
+    expect(handler).toContain('setHovered(null)');
+    expect(handler).toContain('setPinned(null)');
+  });
+
+  it('обычная работа плашки не сломалась: клик снимает значение, меню открывается по наведению', () => {
+    expect(FILTER).toContain('onClick={() => toggleChip(facet.id, option.value)}');
+    expect(FILTER).toContain('onMouseEnter={() => openMenu(facet.id, option.value)}');
+    expect(FILTER).toContain('onMouseLeave={closeMenuOnLeave}');
+  });
+
+  it('спойлер плашек и возврат из него — те же, что у кнопок тулбара', () => {
+    expect(FILTER).toContain('<PanelSpoiler');
+    expect(FILTER).toContain('dragProps={chipDrag.spoilerProps()}');
+    expect(FILTER).toContain('itemDragProps={(id) => chipDrag.spoilerItemProps(id)}');
+    expect(FILTER).toContain('onRestore={(id) => chipLayout.show(id)}');
+    // Правая кнопка мыши по плашке — то же контекстное меню, что у кнопок.
+    expect(FILTER).toContain('onContextMenu={(event) => {');
+  });
+});
