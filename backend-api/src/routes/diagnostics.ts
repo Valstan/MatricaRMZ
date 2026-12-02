@@ -47,6 +47,15 @@ diagnosticsRouter.post('/consistency/report', requirePermission(PermissionCode.S
     serverSeq: z.number().int().nonnegative().optional(),
     tables: z.record(z.any()).optional(),
     entityTypes: z.record(z.any()).optional(),
+    // Факты о состоянии синка на машине: версия программы, время последнего
+    // успешного прогона и причина последнего отказа. Без них авто-аларм печатал
+    // ложное «последний успешный синк: не было» (инцидент 02.12.2026, PC51 —
+    // промт КАРМАНА #631): снимок этих полей не нёс, и разбор по такой записи
+    // начать было нельзя. Старые клиенты полей не присылают — тогда в отчёте
+    // будет «неизвестно», а не выдумка.
+    appVersion: z.string().max(40).nullable().optional(),
+    lastSyncAt: z.number().int().nonnegative().nullable().optional(),
+    lastError: z.string().max(2000).nullable().optional(),
   });
   const parsed = schema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
@@ -64,7 +73,14 @@ diagnosticsRouter.post('/consistency/report', requirePermission(PermissionCode.S
     // Очередь машины застряла — поднимаем аларм владельцу. Снимок приходит раз в
     // 10 минут, окно анти-флуда внутри сервиса не даст превратить одну беду в десяток
     // одинаковых сообщений.
-    const stuckReport = stuckPendingReportFromSnapshotTables(parsed.data.tables ?? {}, STUCK_PENDING_MINUTES);
+    //
+    // Факты о синке (время последнего успешного прогона и причина отказа) берём из
+    // того же снимка: без них отчёт печатал ложное «последний успешный синк: не
+    // было» (инцидент 02.12.2026, PC51 — промт КАРМАНА #631).
+    const stuckReport = stuckPendingReportFromSnapshotTables(parsed.data.tables ?? {}, STUCK_PENDING_MINUTES, {
+      ...(parsed.data.lastSyncAt !== undefined ? { lastSyncAt: parsed.data.lastSyncAt } : {}),
+      ...(parsed.data.lastError !== undefined ? { lastError: parsed.data.lastError } : {}),
+    });
     let stuckAlert: { alerted: boolean; reason?: string } | null = null;
     if (stuckReport) {
       const raised = await raiseStuckPendingAlert({
@@ -72,6 +88,7 @@ diagnosticsRouter.post('/consistency/report', requirePermission(PermissionCode.S
         clientId: parsed.data.clientId,
         stuck: stuckReport,
         trigger: 'auto',
+        appVersion: parsed.data.appVersion ?? null,
       }).catch(() => null);
       if (raised) stuckAlert = { alerted: raised.alerted, ...(raised.reason ? { reason: raised.reason } : {}) };
     }
@@ -125,8 +142,10 @@ diagnosticsRouter.post('/stuck-pending/report', async (req, res) => {
           n: row.n,
           oldestPendingAt: row.oldestPendingAt ?? null,
         })),
-        lastError: parsed.data.lastError ?? null,
-        lastSyncAt: parsed.data.lastSyncAt ?? null,
+        // Чего машина не прислала — остаётся «неизвестным»: подменять «не знаю» на
+        // «не было» нельзя (промт КАРМАНА #631).
+        ...(parsed.data.lastError !== undefined ? { lastError: parsed.data.lastError } : {}),
+        ...(parsed.data.lastSyncAt !== undefined ? { lastSyncAt: parsed.data.lastSyncAt } : {}),
       },
       trigger: 'manual',
       appVersion: parsed.data.appVersion ?? null,

@@ -8,7 +8,29 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
-import { buildDiagnosticsSnapshot } from './diagnosticsReporter.js';
+import { buildDiagnosticsSnapshot, sendDiagnosticsSnapshot } from './diagnosticsReporter.js';
+
+// Факты о машине: без них отчёт администратору врёт (инцидент 02.12.2026, PC51 —
+// промт КАРМАНА #631: авто-аларм печатал «последний успешный синк: не было», хотя
+// снимок этого времени не нёс).
+vi.mock('../settingsStore.js', () => ({
+  SettingsKey: {
+    DiagnosticsLastSentAt: 'diagnostics.lastSentAt',
+    LastSuccessfulSyncAt: 'sync.lastSuccessfulSyncAt',
+    LastSyncFailureReason: 'sync.lastFailureReason',
+  },
+  settingsGetNumber: vi.fn(async (_db: unknown, key: string) =>
+    key === 'sync.lastSuccessfulSyncAt' ? 1_700_000_000_000 : 0,
+  ),
+  settingsGetString: vi.fn(async (_db: unknown, key: string) =>
+    key === 'sync.lastFailureReason' ? 'нужна сеть: сервер не отвечает' : null,
+  ),
+  settingsSetNumber: vi.fn(async () => {}),
+}));
+
+vi.mock('../syncHost.js', () => ({
+  getSyncHost: () => ({ appVersion: () => '3.152.0' }),
+}));
 
 const emptyRow = {
   count: 0,
@@ -62,5 +84,27 @@ describe('снимок диагностики клиента', () => {
       pendingCount: expect.any(Number),
       stuckCount: expect.any(Number),
     });
+  });
+
+  // Промт КАРМАНА #631: playbook по коду `client.sync.stuck_pending` начинается со
+  // слов «найти причину по разбору по таблицам и последней ошибке синка» — а в
+  // записи события ни ошибки, ни времени последнего синка не было (пустые поля).
+  it('снимок несёт факты о машине: версию, время последнего успешного синка и причину отказа', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    await sendDiagnosticsSnapshot(
+      makeDb() as never,
+      'http://127.0.0.1:3001',
+      'PC51-ce34b7d0-7421-4091-b5a6-07ba0a9f5315',
+      5,
+      'run-1',
+      async (_db, _url, _url2, init) => {
+        sent.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        return { ok: true } as Response;
+      },
+    );
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.appVersion).toBe('3.152.0');
+    expect(sent[0]?.lastSyncAt).toBe(1_700_000_000_000);
+    expect(sent[0]?.lastError).toBe('нужна сеть: сервер не отвечает');
   });
 });

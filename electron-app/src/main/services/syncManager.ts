@@ -22,7 +22,7 @@ import { computeLocalDirtyAction, computeNextSyncDelayMs, computeWakeIdlePauseMs
 import { SLOW_LOOP_P99_MS, lagMetadata } from './eventLoopLagMetrics.js';
 import type { EventLoopLag } from './eventLoopLagMetrics.js';
 import { logPerfWarn } from './logService.js';
-import { SettingsKey, settingsGetString, settingsSetNumber } from './settingsStore.js';
+import { SettingsKey, settingsGetString, settingsSetNumber, settingsSetString } from './settingsStore.js';
 import type { SyncControl } from './syncControl.js';
 
 type RunSyncOpts = Parameters<typeof runSync>[3];
@@ -74,6 +74,11 @@ export class SyncManager implements SyncControl {
    * объяснения (инцидент 26.11.2026, PC20).
    */
   private lastFailureReason: string | null = null;
+  /**
+   * Причина отказа, уже записанная в базу (`sync.lastFailureReason`). Нужна, чтобы
+   * не писать в базу на каждом прогоне синка, когда причина не менялась.
+   */
+  private persistedFailureReason: string | null = null;
   private lastResult: SyncRunResult | null = null;
   private timer: NodeJS.Timeout | null = null;
   private nextAt: number | null = null;
@@ -507,6 +512,20 @@ export class SyncManager implements SyncControl {
       // Причина отказа остаётся даже для офлайн-класса: в отчёте администратору
       // «Ошибка синка» не должна молчать (инцидент 26.11.2026).
       this.lastFailureReason = r.ok ? null : (r.error ?? 'unknown error');
+      // Причина отказа — В БАЗЕ, а не в памяти: тревогу «очередь застряла» поднимает
+      // сервер по снимку диагностики, а снимок уходит уже после перезапуска
+      // программы, где счётчик в памяти пуст (то же, что с «последним успешным
+      // синком»). Без этого авто-аларм уходит без объяснения (инцидент 02.12.2026,
+      // PC51 — промт КАРМАНА #631: в записи `lastError` был пуст).
+      //
+      // Пишем только при смене значения: прогон синка ходит часто, а причина отказа
+      // между прогонами обычно одна и та же (или пустая). Длина ограничена — снимок
+      // уходит на сервер, где длина причины в контракте ограничена.
+      const reason = (this.lastFailureReason ?? '').slice(0, 500);
+      if (this.persistedFailureReason !== reason) {
+        this.persistedFailureReason = reason;
+        void settingsSetString(this.db, SettingsKey.LastSyncFailureReason, reason).catch(() => {});
+      }
       return r;
     } finally {
       this.inFlight = false;

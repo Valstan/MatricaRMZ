@@ -102,4 +102,48 @@ describe('отчёт администратору о застрявшей оче
     });
     expect(text.indexOf('attribute_values: 617')).toBeLessThan(text.indexOf('entities: 3'));
   });
+
+  // Инцидент 02.12.2026, PC51 (промт КАРМАНА #631): авто-аларм напечатал «последний
+  // успешный синк: не было» — а снимок диагностики этого времени просто не нёс.
+  // Отчёт администратору читают как приговор машине, поэтому «не знаю» и «не было»
+  // — разные строки.
+  it('время последнего успешного синка: дата — если знаем, «не было» — если правда не было', () => {
+    const withDate = formatStuckPendingReport({
+      clientId: 'c-1',
+      stuck: { ...stuck, lastSyncAt: NOW - 90 * 60_000 },
+      detectedAt: NOW,
+    });
+    expect(withDate).toContain('Последний успешный синк:');
+    expect(withDate).not.toContain('Последний успешный синк: неизвестно');
+
+    const never = formatStuckPendingReport({
+      clientId: 'c-1',
+      stuck: { ...stuck, lastSyncAt: 0 },
+      detectedAt: NOW,
+    });
+    expect(never).toContain('Последний успешный синк: не было');
+  });
+
+  it('время последнего успешного синка неизвестно — отчёт говорит «неизвестно», а не «не было»', () => {
+    const { lastSyncAt: _omit, ...withoutTime } = stuck;
+    const text = formatStuckPendingReport({
+      clientId: 'c-1',
+      stuck: withoutTime,
+      detectedAt: NOW,
+    });
+    expect(text).toContain('Последний успешный синк: неизвестно');
+    expect(text).not.toContain('Последний успешный синк: не было');
+  });
+
+  it('причина отказа: названа — печатаем; нет отказа — молчим; неизвестна — говорим «неизвестно»', () => {
+    const withError = formatStuckPendingReport({ clientId: 'c-1', stuck, detectedAt: NOW });
+    expect(withError).toContain('Ошибка синка: sync failed: server rejected row');
+
+    const noError = formatStuckPendingReport({ clientId: 'c-1', stuck: { ...stuck, lastError: null }, detectedAt: NOW });
+    expect(noError).not.toContain('Ошибка синка');
+
+    const { lastError: _omit, ...withoutReason } = stuck;
+    const unknown = formatStuckPendingReport({ clientId: 'c-1', stuck: withoutReason, detectedAt: NOW });
+    expect(unknown).toContain('Ошибка синка: неизвестно');
+  });
 });
