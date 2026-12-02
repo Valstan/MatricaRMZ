@@ -6,6 +6,7 @@ const setClientSyncRequestMock = vi.fn();
 const getConsistencyReportMock = vi.fn();
 const insertValuesMock = vi.fn().mockResolvedValue({});
 const ingestServerCriticalEventMock = vi.fn();
+const readRebuildStateMock = vi.fn();
 
 vi.mock('../database/db.js', () => ({
   db: {
@@ -14,6 +15,12 @@ vi.mock('../database/db.js', () => ({
       values: (...args: any[]) => insertValuesMock(...args),
     })),
   },
+}));
+
+// Признак «машина пересобирает реплику» считается отдельным модулем (свои запросы к
+// снимкам) — здесь он подменён, чтобы очередь выгрузок в тестах осталась прежней.
+vi.mock('../services/clientRebuildState.js', () => ({
+  readRebuildState: (...args: any[]) => readRebuildStateMock(...args),
 }));
 
 vi.mock('../services/clientSettingsService.js', () => ({
@@ -53,6 +60,13 @@ describe('diagnostics autoheal', () => {
     process.env.MATRICA_SYNC_AUTOHEAL_RESET_CONSECUTIVE = '4';
     process.env.MATRICA_SYNC_AUTOHEAL_CRITICAL_CONSECUTIVE = '2';
     process.env.MATRICA_SYNC_AUTOHEAL_FORCE_PULL_CONSECUTIVE = '8';
+    readRebuildStateMock.mockResolvedValue({
+      rebuilding: false,
+      fromSeq: null,
+      toSeq: null,
+      requestedAt: null,
+      requestType: null,
+    });
   });
 
   it('skips when server snapshot is unknown', async () => {
@@ -318,6 +332,59 @@ describe('diagnostics autoheal', () => {
     const r = await evaluateAutohealForClient('c1');
     expect((r as any).reason).toBe('daily_budget_exceeded');
     expect(ingestServerCriticalEventMock).not.toHaveBeenCalled();
+  });
+
+  // Инцидент 02.12.2026, машины PC76 и PC34 (промт КАРМАНА #635): пересборка реплики
+  // роняет курсор pull'а, отставание от головы журнала выглядит как дрейф `critical`,
+  // и автолечение заказывало машине ещё одну пересборку — поверх идущей. Восстановленные
+  // строки получали старый `updated_at`, счётчик «застряло» срабатывал, и владелец
+  // получал тревогу «очередь застряла» про очередь, которая обнулялась сама.
+  it('машину, которая уже пересобирает реплику, лечить нельзя — лечение поверх пересборки = вторая пересборка', async () => {
+    const now = Date.now();
+    // Три подряд критичных сигнала — без правила «пересборка» автолечение заказало бы
+    // машине пересборку (как и случилось 01.12 в 16:54 и 02.12 в 08:18).
+    selectQueue.push(
+      [],
+      [
+        { payloadJson: JSON.stringify({ kind: 'autoheal_signal', at: now - 2_000, level: 'critical' }), createdAt: now - 2_000 },
+        { payloadJson: JSON.stringify({ kind: 'autoheal_signal', at: now - 3_000, level: 'critical' }), createdAt: now - 3_000 },
+      ],
+    );
+    readRebuildStateMock.mockResolvedValue({
+      rebuilding: true,
+      fromSeq: 6_476_315,
+      toSeq: 1_223_643,
+      requestedAt: now - 600_000,
+      requestType: 'reset_sync_state_and_pull',
+    });
+    getConsistencyReportMock.mockResolvedValue({
+      server: { source: 'ledger', serverSeq: 6_495_041 },
+      clients: [
+        {
+          clientId: 'c1',
+          status: 'drift',
+          snapshotAt: now,
+          lastPulledServerSeq: 1_223_643,
+          diffs: [
+            { kind: 'table', name: 'entities', status: 'drift' },
+            { kind: 'table', name: 'attribute_values', status: 'drift' },
+          ],
+        },
+      ],
+    });
+    const r = await evaluateAutohealForClient('c1');
+    expect(r.queued).toBe(false);
+    expect((r as any).reason).toBe('client_rebuilding');
+    expect(setClientSyncRequestMock).not.toHaveBeenCalled();
+
+    // Причина пропуска названа в ленте автолечения — по ней видно, что машина занята.
+    const payloads = insertValuesMock.mock.calls
+      .map((c) => (c[0]?.payloadJson ? JSON.parse(c[0].payloadJson) : null))
+      .filter(Boolean);
+    const skip = payloads.find((p) => p?.kind === 'autoheal' && p?.reason === 'client_rebuilding');
+    expect(skip?.rebuilding).toBe(true);
+    expect(skip?.cursorFrom).toBe(6_476_315);
+    expect(skip?.cursorTo).toBe(1_223_643);
   });
 });
 

@@ -13,7 +13,7 @@
  * собирается ОДИН раз (`formatStuckPendingReport`) и уходит теми же словами во
  * все каналы: расхождение чисел между каналами путает («в чате 617, в телеге 600»).
  */
-import { formatStuckPendingReport, type StuckPendingReport, type StuckPendingTableStat } from '@matricarmz/shared';
+import { formatStuckPendingReport, type StuckPendingRebuild, type StuckPendingReport, type StuckPendingTableStat } from '@matricarmz/shared';
 
 import { ingestClientCriticalEvent } from './criticalEventsService.js';
 import {
@@ -166,6 +166,8 @@ export async function raiseStuckPendingAlert(input: StuckPendingAlertInput): Pro
         lastError: input.stuck.lastError ?? null,
         lastSyncAt: input.stuck.lastSyncAt ?? null,
         appVersion: input.appVersion ?? null,
+        // Пересборка реплики — причина очереди; без неё в записи разбор не начать.
+        rebuilding: input.stuck.rebuilding ?? null,
       },
       // Отпечаток — по машине и счёту строк: новый отчёт той же машины с БОЛЬШИМ
       // счётком — это новая беда, а не повтор, и его пропускать нельзя.
@@ -262,7 +264,7 @@ export function resetStuckPendingAlertCooldown(): void {
 export function stuckPendingReportFromSnapshotTables(
   tables: Record<string, unknown> | null | undefined,
   thresholdMinutes: number,
-  facts?: { lastSyncAt?: number | null; lastError?: string | null },
+  facts?: { lastSyncAt?: number | null; lastError?: string | null; rebuilding?: StuckPendingRebuild | null },
 ): StuckPendingReport | null {
   const byTable: StuckPendingTableStat[] = [];
   let count = 0;
@@ -285,5 +287,7 @@ export function stuckPendingReportFromSnapshotTables(
     // Только то, что снимок реально принёс: отсутствие поля = «неизвестно».
     ...(facts?.lastSyncAt !== undefined ? { lastSyncAt: facts.lastSyncAt } : {}),
     ...(facts?.lastError !== undefined ? { lastError: facts.lastError } : {}),
+    // Машина пересобирает реплику — причину очереди надо назвать (промт КАРМАНА #635).
+    ...(facts?.rebuilding !== undefined ? { rebuilding: facts.rebuilding } : {}),
   };
 }

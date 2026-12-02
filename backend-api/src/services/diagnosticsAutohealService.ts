@@ -7,6 +7,7 @@ import { getConsistencyReport, type ConsistencyClientReport } from './diagnostic
 import { setClientSyncRequest } from './clientSettingsService.js';
 import { ingestServerCriticalEvent } from './criticalEventsService.js';
 import { parseJson } from './diagnosticsAutohealState.js';
+import { readRebuildState } from './clientRebuildState.js';
 import { logError, logInfo } from '../utils/logger.js';
 
 type AutohealAction = 'force_full_pull_v2' | 'reset_sync_state_and_pull' | 'deep_repair';
@@ -28,6 +29,17 @@ type AutohealSignal = {
   warningRatio: number;
   lagAbs: number;
   lagRatio: number;
+  /**
+   * Машина пересобирает реплику прямо сейчас.
+   *
+   * Инцидент 02.12.2026, машины PC76 и PC34 (промт КАРМАНА #635): пересборка
+   * роняет курсор pull'а, отставание от головы журнала выглядит как дрейф
+   * `critical`, и автолечение **заказывает ещё одну пересборку** — поверх идущей.
+   * Восстановленные строки получают старый `updated_at`, счётчик «застряло»
+   * срабатывает, и владелец получает тревогу про очередь, хотя очередь обнулится
+   * сама. Лечить машину, которая уже лечится, — значит лечить её дважды.
+   */
+  rebuilding?: boolean;
 };
 
 type AutohealActionAudit = {
@@ -134,13 +146,23 @@ function compareAtLeast(level: AutohealSignalLevel, minimum: AutohealSignalLevel
 function consecutiveAtLeast(signals: AutohealSignal[], minimum: AutohealSignalLevel) {
   let count = 0;
   for (const signal of signals) {
+    // Сигнал «машина пересобирает реплику» обрывает серию. Пересборка сбрасывает
+    // состояние машины, и считать её «ещё одним плохим сигналом» нельзя: иначе
+    // сразу после окончания пересборки автолечение заказало бы ещё одну — ровно тот
+    // круг, который стоил машине PC76 одиннадцать пересборок за сутки
+    // (промт КАРМАНА #635).
+    if (signal.rebuilding === true) break;
     if (!compareAtLeast(signal.level, minimum)) break;
     count += 1;
   }
   return count;
 }
 
-function chooseSignal(report: ConsistencyClientReport, serverSeq: number | null) {
+function chooseSignal(
+  report: ConsistencyClientReport,
+  serverSeq: number | null,
+  opts?: { rebuilding?: boolean },
+) {
   const driftCount = report.diffs.filter((d) => d.status === 'drift').length;
   const warningCount = report.diffs.filter((d) => d.status === 'warning').length;
   const unknownCount = report.diffs.filter((d) => d.status === 'unknown').length;
@@ -189,6 +211,7 @@ function chooseSignal(report: ConsistencyClientReport, serverSeq: number | null)
     warningRatio,
     lagAbs: lag,
     lagRatio,
+    ...(opts?.rebuilding ? { rebuilding: true } : {}),
   };
 }
 
@@ -313,6 +336,7 @@ async function loadRecentAutoheal(clientId: string) {
         warningRatio: Number((payload as any).warningRatio ?? 0),
         lagAbs: Number((payload as any).lagAbs ?? 0),
         lagRatio: Number((payload as any).lagRatio ?? 0),
+        ...((payload as any).rebuilding === true ? { rebuilding: true } : {}),
       });
       continue;
     }
@@ -348,6 +372,11 @@ function computeStreaks(signal: AutohealSignal, history: AutohealSignal[]) {
 }
 
 function chooseAction(signal: AutohealSignal, history: AutohealSignal[]): AutohealAction | null {
+  // Машина пересобирает реплику прямо сейчас — лечить её нельзя. Отставание от
+  // головы журнала в этот момент создаёт САМА пересборка, и заказ ещё одной
+  // превращает одну пересборку в две (инцидент 02.12.2026, PC76 и PC34 — промт
+  // КАРМАНА #635). Дождаться конца текущей — правильнее, чем лечить поверх.
+  if (signal.rebuilding) return null;
   const { criticalStreak, degradedStreak, observeStreak } = computeStreaks(signal, history);
 
   // Critical drift must heal even when lagAbs is 0 (cursor is up-to-date but data is wrong).
@@ -387,22 +416,43 @@ export async function evaluateAutohealForClient(clientId: string) {
       await auditAutohealEvent(clientId, { action: 'skip', reason: 'server_snapshot_unknown' });
       return { queued: false as const, reason: 'server_snapshot_unknown' };
     }
-    const signal = chooseSignal(report, reportAll.server?.serverSeq ?? null);
+    const serverHead = reportAll.server?.serverSeq ?? null;
+    // Пересобирает ли машина реплику прямо сейчас. Если да — лечение не трогаем:
+    // отставание от головы журнала в этот момент создаёт сама пересборка.
+    const rebuild = await readRebuildState(clientId, serverHead);
+    const signal = chooseSignal(report, serverHead, { rebuilding: rebuild.rebuilding });
     await saveAutohealSignal(clientId, signal);
     const history = await loadRecentAutoheal(clientId);
     const priorSignals = history.signals.filter((s) => s.at < signal.at).slice(0, 50);
     const streaks = computeStreaks(signal, priorSignals);
     const action = chooseAction(signal, priorSignals);
     if (!action) {
+      // Причина пропуска должна быть названа: «машина пересобирает» — это и есть
+      // ответ на вопрос «почему машина отстаёт» (инцидент 02.12.2026 — промт
+      // КАРМАНА #635), а не «below_action_threshold».
+      const reason = rebuild.rebuilding
+        ? 'client_rebuilding'
+        : signal.level === 'normal'
+          ? 'status_ok'
+          : 'below_action_threshold';
       await auditAutohealEvent(clientId, {
         action: 'skip',
-        reason: signal.level === 'normal' ? 'status_ok' : 'below_action_threshold',
+        reason,
         level: signal.level,
         driftRatio: signal.driftRatio,
         lagAbs: signal.lagAbs,
         streaks,
+        ...(rebuild.rebuilding
+          ? {
+              rebuilding: true,
+              cursorFrom: rebuild.fromSeq,
+              cursorTo: rebuild.toSeq,
+              ...(rebuild.requestedAt ? { rebuildRequestedAt: rebuild.requestedAt } : {}),
+              ...(rebuild.requestType ? { rebuildRequestType: rebuild.requestType } : {}),
+            }
+          : {}),
       });
-      return { queued: false as const, reason: signal.level === 'normal' ? 'status_ok' : 'below_action_threshold' };
+      return { queued: false as const, reason };
     }
     // Keep autoheal silent and non-intrusive: ignore one-off warning states.
     if (signal.level === 'observe' && signal.driftRatio < observeThresholdRatio() * 1.5 && signal.lagAbs < 20_000) {
