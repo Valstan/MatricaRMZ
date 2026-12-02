@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -28,7 +28,9 @@ import { readClientOpsArchive } from './clientOpsArchive.js';
  *
  * Настройки украшений живут в `%LOCALAPPDATA%\Валентинки\settings.ini` — их читают сами
  * утилиты и перечитывают раз в секунду. Клиент своего второго места настроек не заводит:
- * пункт в настройках открывает окно менеджера, где галочки каждого украшения.
+ * пункт в настройках открывает окно менеджера, где галочки каждого украшения. Значений у
+ * клиента нет и быть не должно; при переустановке он только стирает этот файл — тогда
+ * программа берёт дефолты из своего кода (02.12.2026, запись владельца).
  */
 
 /** Папка установки программы — та же, что и по умолчанию у установщика «Компик». */
@@ -49,6 +51,8 @@ export const VALENTINKI_SUPPLY_PASSWORD = '111';
 export const VALENTINKI_SETUP_FILE = 'Valentinki-Setup.exe';
 /** Пометка «какую версию мы поставили» — в папке данных клиента. */
 const VALENTINKI_INSTALLED_MARKER = 'installed.json';
+/** Файл настроек самой программы «Валентинки» — там галочки каждого украшения. */
+const VALENTINKI_SETTINGS_FILE = 'settings.ini';
 /** Сколько ждём завершения установщика. */
 const INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
 /** Сколько ждём появления процесса менеджера после запуска. */
@@ -71,6 +75,17 @@ export function valentinkiInstallDir(): string {
 
 export function valentinkiExePath(): string {
   return join(valentinkiInstallDir(), VALENTINKI_EXE_NAME);
+}
+
+/**
+ * Файл настроек самой программы — тот же путь, что и у неё самой
+ * (`%LOCALAPPDATA%\Валентинки\settings.ini`).
+ *
+ * Клиент его НЕ пишет: своего места настроек у него нет (ADR-0004). Он его только
+ * стирает при переустановке — тогда программа берёт дефолты из своего кода.
+ */
+export function valentinkiSettingsPath(): string {
+  return join(valentinkiLocalAppData(), VALENTINKI_FOLDER_NAME, VALENTINKI_SETTINGS_FILE);
 }
 
 /** Манифест поставки: версия и ожидаемый хэш установщика. */
@@ -266,6 +281,72 @@ async function waitForProcess(
 }
 
 /**
+ * Остановка работающего менеджера «Валентинок».
+ *
+ * Зачем: работающий менеджер держит в памяти СТАРЫЕ настройки и СТАРЫЙ exe. Переустановка
+ * без остановки обернулась бы двумя бедами: установщик не смог бы переписать занятый файл,
+ * а менеджер записал бы прежние настройки обратно поверх только что стёртых.
+ *
+ * Имя процесса кириллическое — как и в пробе, передаём его переменной окружения.
+ */
+const PS_PROCESS_STOP = [
+  '$name = $env:VALENTINKI_PROC_NAME',
+  'Get-Process -Name $name -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue',
+].join('; ');
+
+export async function stopValentinki(processName: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (process.platform !== 'win32') return { ok: true };
+  return new Promise((resolve) => {
+    try {
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', PS_PROCESS_STOP],
+        {
+          env: { ...process.env, VALENTINKI_PROC_NAME: processName },
+          windowsHide: true,
+          timeout: 20_000,
+          maxBuffer: 1024 * 1024,
+        },
+        (err) => {
+          // Процесса нет — это не ошибка: останавливать было некого.
+          if (err) {
+            resolve({ ok: false, error: 'не удалось остановить программу «Валентинки»' });
+            return;
+          }
+          resolve({ ok: true });
+        },
+      );
+    } catch {
+      resolve({ ok: false, error: 'не удалось остановить программу «Валентинки»' });
+    }
+  });
+}
+
+/**
+ * Стереть настройки «Валентинок» — чтобы применились дефолты новой сборки.
+ *
+ * Настройки живут в профиле пользователя, а программа переживает обновление: без сброса
+ * старая сборка оставила бы после себя старые значения, и новая программа подхватила бы
+ * их вместо своих дефолтов. Стирание файла возвращает машину к состоянию «как после
+ * установки»: программа читает значения из своего кода.
+ *
+ * Клиент настройки не пишет — только стирает: своих значений у него нет и быть не должно
+ * (ADR-0004, п.4). Поэтому и «дефолты» живут в программе, а не здесь.
+ */
+export async function resetValentinkiSettings(): Promise<
+  { ok: true; removed: boolean } | { ok: false; error: string }
+> {
+  const path = valentinkiSettingsPath();
+  try {
+    if (!existsSync(path)) return { ok: true, removed: false };
+    await unlink(path);
+    return { ok: true, removed: true };
+  } catch (e) {
+    return { ok: false, error: `не удалось сбросить настройки «Валентинок»: ${String(e)}` };
+  }
+}
+
+/**
  * Тихая установка: `Valentinki-Setup.exe --install "<папка>"`, ждём завершения.
  *
  * Окно установщика оператору не показывается — установка идёт тихо, как и заказано.
@@ -355,6 +436,10 @@ export type ValentinkiEnv = {
   >;
   install: (setupPath: string, installDir: string) => Promise<{ ok: true } | { ok: false; error: string }>;
   start: (exePath: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Остановить работающий менеджер — иначе он держит старые файлы и старые настройки. */
+  stop: (processName: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Стереть настройки программы: применится дефолт новой сборки. */
+  resetSettings: () => Promise<{ ok: true; removed: boolean } | { ok: false; error: string }>;
 };
 
 const REAL_ENV: ValentinkiEnv = {
@@ -362,6 +447,8 @@ const REAL_ENV: ValentinkiEnv = {
   prepare: prepareValentinkiSupply,
   install: runSilentInstall,
   start: startValentinki,
+  stop: stopValentinki,
+  resetSettings: resetValentinkiSettings,
 };
 
 export async function getValentinkiState(opts: {
@@ -384,6 +471,61 @@ export async function getValentinkiState(opts: {
     unavailable: false,
     unavailableReason: '',
   };
+}
+
+/**
+ * Переустановка «Валентинок» под новую поставку: остановить → поставить → стереть
+ * настройки → запустить заново.
+ *
+ * Порядок важен, и каждое звено отвечает за своё:
+ *  * **распаковка поставки** — она ничего не трогает на машине, и если поставки в сборке
+ *    нет, до остановки программы дело не доходит (нечего останавливать из-за пустоты);
+ *  * **остановка** — работающий менеджер держит старый exe (его нельзя переписать) и
+ *    старые настройки в памяти (он записал бы их обратно поверх стёртых);
+ *  * **установка** — файлы новой сборки на месте;
+ *  * **стирание настроек** — новая сборка принесла новые дефолты, а старый файл в
+ *    профиле перебил бы их (программа переживает обновление, настройки — в профиле);
+ *  * **запуск** — программа читает дефолты из своего кода.
+ *
+ * Положение виджета (`clock-position.txt`) при этом не трогаем: это не настройка, а
+ * место, куда оператор поставил часы; сбрасывать его — значит ломать удобство.
+ */
+export async function reinstallValentinki(opts: {
+  env: ValentinkiEnv;
+  supply: ValentinkiSupply;
+  state: ValentinkiState;
+  report: (p: ValentinkiProgress) => void;
+}): Promise<{ ok: true } | { ok: false; error: string; phase: ValentinkiPhase }> {
+  const { env, supply, state, report } = opts;
+
+  report({ phase: 'preparing', message: 'Распаковываю поставку «Валентинок»…' });
+  const prepared = await env.prepare(supply);
+  if (!prepared.ok) return { ok: false, error: prepared.error, phase: 'preparing' };
+
+  report({ phase: 'installing', message: 'Переустанавливаю праздничное оформление…' });
+  const stopped = await env.stop(VALENTINKI_PROCESS_NAME);
+  if (!stopped.ok) return { ok: false, error: stopped.error, phase: 'installing' };
+
+  report({ phase: 'installing', message: 'Устанавливаю программу…' });
+  const installed = await env.install(prepared.setupPath, state.installDir);
+  if (!installed.ok) return { ok: false, error: installed.error, phase: 'installing' };
+
+  // Установщик отчитался «готово», а программы на месте нет — так бывает, когда установщик
+  // принял ключ, но ничего не положил. Ловим это здесь, а не словами «запущено».
+  if (!existsSync(state.exePath)) {
+    return { ok: false, error: 'установщик отработал, но программа не появилась', phase: 'installing' };
+  }
+
+  report({ phase: 'installing', message: 'Сбрасываю настройки оформления…' });
+  const reset = await env.resetSettings();
+  if (!reset.ok) return { ok: false, error: reset.error, phase: 'installing' };
+
+  await writeInstalledMarker(supply.workDir, prepared.manifest);
+
+  report({ phase: 'launching', message: 'Запускаю программу…' });
+  const started = await env.start(state.exePath);
+  if (!started.ok) return { ok: false, error: started.error, phase: 'launching' };
+  return { ok: true };
 }
 
 /**
@@ -412,21 +554,9 @@ export async function launchValentinki(opts: {
   const exePath = state.exePath;
 
   if (!state.installed) {
-    report({ phase: 'preparing', message: 'Распаковываю поставку «Валентинок»…' });
-    const prepared = await env.prepare(opts.supply);
-    if (!prepared.ok) return fail(prepared.error, 'preparing');
-
-    report({ phase: 'installing', message: 'Устанавливаю программу…' });
-    const installed = await env.install(prepared.setupPath, state.installDir);
-    if (!installed.ok) return fail(installed.error, 'installing');
+    const reinstalled = await reinstallValentinki({ env, supply: opts.supply, state, report });
+    if (!reinstalled.ok) return fail(reinstalled.error, reinstalled.phase);
     installedNow = true;
-
-    // Установщик отчитался «готово», а программы на месте нет — так бывает, когда установщик
-    // принял ключ, но ничего не положил. Ловим это здесь, а не словами «запущено».
-    if (!existsSync(exePath)) {
-      return fail('установщик отработал, но программа не появилась', 'installing');
-    }
-    await writeInstalledMarker(opts.supply.workDir, prepared.manifest);
   }
 
   report({ phase: 'launching', message: 'Открываю окно «Валентинок»…' });
@@ -457,8 +587,9 @@ export async function launchValentinki(opts: {
  *  * поставки в сборке нет (сборка для разработки) — молча выходим, мимо;
  *  * программа уже стоит и наша — ничего не делаем (и не трогаем чужую установку: поставка
  *    «Валентинок» может быть старше, чем та, что поставил оператор руками);
- *  * версия нашей поставки новее установленной — обновляем (установщик меняет файлы, но
- *    настройки в профиле не трогает).
+ *  * версия нашей поставки новее установленной — переустанавливаем: файлы новые И настройки
+ *    в профиле стираются, чтобы применились дефолты новой сборки (02.12.2026, запись
+ *    владельца: «установка Матрицы переустанавливает Валентинки с новыми настройками»).
  *
  * При неудаче возвращаем текст ошибки: клиент говорит об этом прямо, а не молчит.
  */
@@ -475,20 +606,8 @@ export async function ensureValentinkiInstalled(opts: {
   const state = await getValentinkiState({ env, supply: opts.supply });
 
   if (!state.installed) {
-    report({ phase: 'preparing', message: 'Распаковываю поставку «Валентинок»…' });
-    const prepared = await env.prepare(opts.supply);
-    if (!prepared.ok) return { ok: false, error: prepared.error, action: 'failed' };
-
-    report({ phase: 'installing', message: 'Устанавливаю праздничное оформление…' });
-    const installed = await env.install(prepared.setupPath, state.installDir);
-    if (!installed.ok) return { ok: false, error: installed.error, action: 'failed' };
-    if (!existsSync(state.exePath)) {
-      return { ok: false, error: 'установщик отработал, но программа не появилась', action: 'failed' };
-    }
-    await writeInstalledMarker(opts.supply.workDir, prepared.manifest);
-    report({ phase: 'launching', message: 'Запускаю праздничное оформление…' });
-    const started = await env.start(state.exePath);
-    if (!started.ok) return { ok: false, error: started.error, action: 'failed' };
+    const reinstalled = await reinstallValentinki({ env, supply: opts.supply, state, report });
+    if (!reinstalled.ok) return { ok: false, error: reinstalled.error, action: 'failed' };
     report({ phase: 'done', message: 'Праздничное оформление установлено.' });
     return { ok: true, action: 'installed' };
   }
@@ -496,21 +615,12 @@ export async function ensureValentinkiInstalled(opts: {
   const supplyVersion = state.supplyVersion;
   const installedVersion = state.installedVersion;
   if (!supplyVersion || !installedVersion || supplyVersion === installedVersion) {
+    // Версия та же — настройки оператора не трогаем: программу не переустанавливаем.
     return { ok: true, action: 'already-installed' };
   }
 
-  report({ phase: 'preparing', message: 'Обновляю праздничное оформление…' });
-  const prepared = await env.prepare(opts.supply);
-  if (!prepared.ok) return { ok: false, error: prepared.error, action: 'failed' };
-  const installed = await env.install(prepared.setupPath, state.installDir);
-  if (!installed.ok) return { ok: false, error: installed.error, action: 'failed' };
-  if (!existsSync(state.exePath)) {
-    return { ok: false, error: 'установщик отработал, но программа не появилась', action: 'failed' };
-  }
-  await writeInstalledMarker(opts.supply.workDir, prepared.manifest);
-  report({ phase: 'launching', message: 'Запускаю праздничное оформление…' });
-  const started = await env.start(state.exePath);
-  if (!started.ok) return { ok: false, error: started.error, action: 'failed' };
+  const reinstalled = await reinstallValentinki({ env, supply: opts.supply, state, report });
+  if (!reinstalled.ok) return { ok: false, error: reinstalled.error, action: 'failed' };
   report({ phase: 'done', message: 'Праздничное оформление обновлено.' });
   return { ok: true, action: 'updated' };
 }
