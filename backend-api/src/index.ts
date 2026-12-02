@@ -215,7 +215,13 @@ async function bootstrap() {
       process.exit(0);
     }, DRAIN_TIMEOUT_MS);
     force.unref();
+    // Сокет освобождённого ожидания становится idle уже ПОСЛЕ close() — на Node 18 такой
+    // сокет держал бы остановку до конца окна. Поэтому idle-сокеты закрываем повторно,
+    // пока сервер не закрылся (на Node 19+ `close()` делает это сам).
+    const closeIdle = setInterval(() => server.closeIdleConnections?.(), 500);
+    closeIdle.unref();
     server.close(() => {
+      clearInterval(closeIdle);
       logInfo('graceful shutdown: server closed', { signal }, { critical: true });
       process.exit(0);
     });
