@@ -36,8 +36,8 @@
  *
  * ТАБЛИЦЫ ВНЕ КОНТРАКТА СИНКА (`service_price_history`, `service_price_orders`)
  * в проверку НЕ входят: колонка у них есть, но в `SyncTableName` их нет —
- * это серверные таблицы, sync-колонки у них от шаблона (см.
- * `docs/pending/dve-servernye-tablitsy-s-sync-kolonkami-vne-kontrakta.md`).
+ * это серверные таблицы, sync-колонки у них от шаблона (список
+ * `serverOnlySyncTables.ts` — общий со сторожем схемы синка).
  *
  * ─────────────────────────────────────────────────────────────────────────
  * ДЕДУПЛИКАЦИЯ
@@ -63,6 +63,7 @@ import { pool } from '../../database/db.js';
 import { ingestServerCriticalEvent, listCriticalEvents } from '../criticalEventsService.js';
 import { getInstanceRole, shouldRunBackgroundJobs } from '../instanceRole.js';
 import { logInfo, logWarn } from '../../utils/logger.js';
+import { SERVER_ONLY_SYNC_TABLES } from './serverOnlySyncTables.js';
 
 /** Код события в «Критических событиях». Свой, чтобы отличить от чужих. */
 export const UNPUBLISHED_ROWS_EVENT_CODE = 'server.sync.unpublished_rows';
@@ -197,14 +198,10 @@ export const SKIPPED_SYNC_TABLES: readonly { table: string; why: string }[] = [
     table: 'erp_reg_stock_movements',
     why: 'колонки last_server_seq у таблицы нет вовсе: регистр считает сервер по проведённым документам',
   },
-  {
-    table: 'service_price_history',
-    why: 'вне контракта синка (нет в SyncTableName): серверная таблица, sync-колонки от шаблона (docs/pending/dve-servernye-tablitsy-s-sync-kolonkami-vne-kontrakta.md)',
-  },
-  {
-    table: 'service_price_orders',
-    why: 'вне контракта синка (нет в SyncTableName): серверная таблица, sync-колонки от шаблона',
-  },
+  // Серверные таблицы вне контракта синка — список общий со сторожем схемы
+  // (serverOnlySyncTables.ts): один источник правды на двоих, иначе списки разъедутся
+  // и один из сторожей снова закричит на законное состояние.
+  ...SERVER_ONLY_SYNC_TABLES.map((item) => ({ table: item.table, why: item.why })),
 ];
 
 /** Имя таблицы — только из белого списка: параметром в SQL не подставляется. */
