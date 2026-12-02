@@ -54,3 +54,11 @@ jobs:
       # CURRENT_CLIENT_SCHEMA_VERSION drifted 12 vs 13 on green main.
       - name: Test android-app
         run: pnpm --filter @matricarmz/android-app test
+
+      # Механика авто-релиза (D-273): правило подсчёта критических обновлений,
+      # порог/тормоз в конфигурации, инвариант «функциональность не убывает» и
+      # машинный текст «что нового». Скрипты живут в корне (`scripts/release/`), вне
+      # пакетов, поэтому свой шаг гейта — иначе правка правила уехала бы в main
+      # незамеченной (правило репо: новый гейт = свой шаг в CI).
+      - name: Test release scripts
+        run: node --test scripts/release/release.test.mjs

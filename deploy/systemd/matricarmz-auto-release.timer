@@ -1,0 +1,15 @@
+[Unit]
+Description=Check for a new MatricaRMZ release tag and roll it out
+Requires=matricarmz-auto-release.service
+
+[Timer]
+# Раз в 10 минут: релиз приходит тегом, выкатка не должна ждать часа.
+OnBootSec=5min
+OnUnitActiveSec=10min
+# Если сервер был выключен в момент срабатывания — проверить при следующем старте.
+Persistent=true
+AccuracySec=1min
+Unit=matricarmz-auto-release.service
+
+[Install]
+WantedBy=timers.target

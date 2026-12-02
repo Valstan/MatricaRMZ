@@ -49,47 +49,10 @@ if [ ! -d "$DIR" ]; then
 fi
 
 # Эпоха версии: 0 — допоколенная (1.x/2.x), 1 — CalVer (2026.x), 2 — поколение (3.x+).
-version_epoch() {
-  local major="${1%%.*}"
-  case "$major" in
-    ''|*[!0-9]*) echo -1; return ;;
-  esac
-  if [ "$major" -ge 2000 ]; then echo 1; elif [ "$major" -ge 3 ]; then echo 2; else echo 0; fi
-}
-
-# Сравнение двух версий: -1 / 0 / 1 (a против b). Неразобранная строка → 0.
-version_cmp() {
-  local a="$1" b="$2"
-  local ea eb
-  ea="$(version_epoch "$a")"
-  eb="$(version_epoch "$b")"
-  if [ "$ea" -lt 0 ] || [ "$eb" -lt 0 ]; then echo 0; return; fi
-  if [ "$ea" -ne "$eb" ]; then
-    if [ "$ea" -gt "$eb" ]; then echo 1; else echo -1; fi
-    return
-  fi
-  local -a as bs
-  IFS='.' read -r -a as <<<"$a"
-  IFS='.' read -r -a bs <<<"$b"
-  local n=${#as[@]}
-  [ "${#bs[@]}" -gt "$n" ] && n=${#bs[@]}
-  local i x y
-  for (( i = 0; i < n; i++ )); do
-    x="${as[i]:-0}"; y="${bs[i]:-0}"
-    x="${x//[!0-9]/0}"; y="${y//[!0-9]/0}"
-    if [ "$x" -ne "$y" ]; then
-      if [ "$x" -gt "$y" ]; then echo 1; else echo -1; fi
-      return
-    fi
-  done
-  echo 0
-}
-
-# Версия из имени файла: первая тройка чисел (как extractVersionFromFileName).
-version_of() {
-  local name="$1"
-  [[ "$name" =~ ([0-9]+\.[0-9]+\.[0-9]+) ]] && echo "${BASH_REMATCH[1]}" || echo ""
-}
+# Само правило сравнения — общее (scripts/prod-ops/lib-version.sh), чтобы копия
+# не разъехалась с оригиналом при первом же изменении.
+# shellcheck source=scripts/prod-ops/lib-version.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib-version.sh"
 
 KEEP=""
 KEEP_VER=""

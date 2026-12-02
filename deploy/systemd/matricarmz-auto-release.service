@@ -1,0 +1,21 @@
+# ШАБЛОН — не копировать в /etc/systemd/system как есть.
+# Плейсхолдеры __MATRICA_USER__ / __MATRICA_REPO_DIR__ подставляет
+# deploy/systemd/install-auto-release.sh (сервисный пользователь и клон репо
+# живут на сервере, не в репозитории — AGENTS.md §«Публичный репозиторий —
+# тоже recon-поверхность»).
+#
+# Смысл: бокс сам замечает свежий релизный тег и выкатывает его (D-273).
+# Ручной путь (команда владельца «выпускай») при этом не меняется.
+[Unit]
+Description=MatricaRMZ auto-rollout by release tag
+After=network.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=__MATRICA_REPO_DIR__
+# Тормоз авто-выкатки: поставь 0, чтобы выкатка не шла (действует ДО
+# необратимых шагов — миграций, рестарта сервисов, замены артефактов).
+Environment=MATRICA_AUTO_RELEASE_ENABLED=1
+Environment=MATRICA_REPO_DIR=__MATRICA_REPO_DIR__
+ExecStart=/usr/local/bin/matricarmz-auto-rollout.sh
+User=__MATRICA_USER__
