@@ -305,7 +305,14 @@ describe('сторож: LWW-гейт называет отказ у ВСЕХ т�
     // У зеркал отказ означает «устаревший снимок публикатора» — строка уедет
     // следующим тиком, свежим содержимым. Называть её `lww_rejected` нельзя:
     // клиент снял бы `pending` и правка потерялась бы.
-    const mirrorBlock = src.slice(src.indexOf('if (trustedServerWrite) {\n        for (const tableName of SERVER_MIRROR_TABLES)'));
+    //
+    // Блок режем по СЛЕДУЮЩЕМУ вызову отчёта, а не до конца файла: дальше по
+    // коду идут обычные таблицы, которые отчёт зовут (резать «до конца файла»
+    // нельзя — проверка ловила бы чужие вызовы).
+    const mirrorStart = src.indexOf('for (const tableName of SERVER_MIRROR_TABLES)');
+    expect(mirrorStart, 'блок зеркал не найден').toBeGreaterThan(0);
+    const nextReport = src.indexOf('reportLwwRefusedRows(', mirrorStart);
+    const mirrorBlock = src.slice(mirrorStart, nextReport === -1 ? src.length : nextReport);
     expect(mirrorBlock.length).toBeGreaterThan(0);
     expect(mirrorBlock).not.toContain('reportLwwRefusedRows');
   });
