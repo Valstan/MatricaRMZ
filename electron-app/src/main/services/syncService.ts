@@ -14,6 +14,7 @@ import {
   aiChatRequestRowSchema,
   operationRowSchema,
   parseEngineReservationSkipReason,
+  describeSyncSkipReason,
   userPresenceRowSchema,
   erpEngineInventoryLineRowSchema,
   erpContractPaymentSlotRowSchema,
@@ -6240,8 +6241,37 @@ export async function runSync(
               .map((row: NonNullable<LedgerPushSubmitResponse['skipped']>[number]) => `${row.table}:${row.row_id}:${row.reason}`)
               .join(', ');
             logSync(`push skipped rows count=${json.skipped.length} sample=${sample}`);
+            // Отказ — в `client-*.log` на сервере, а не только в локальный лог машины:
+            // до 02.12.2026 в клиентских логах не было НИ ОДНОЙ строки про
+            // синхронизацию, и провал на машине не видел ни оператор, ни дежурный —
+            // пока тот не зайдёт на серверные инструменты (промт КАРМАНА #883, п.10).
+            // Строка несёт МАШИНУ, ТАБЛИЦУ, СТРОКУ и ПРИЧИНУ словами: по ней видно,
+            // что именно не уехало, без разбора JSON.
+            const refusalDetails: string[] = [];
+            for (const row of json.skipped.slice(0, 10)) {
+              const reason = String(row?.reason ?? '');
+              const described = describeSyncSkipReason(reason) || reason.slice(0, 120);
+              refusalDetails.push(`${row.table}:${row.row_id} — ${described}`);
+            }
+            void logMessage(
+              db,
+              lastKnownApiBaseUrl,
+              'warn',
+              `sync push refused ${json.skipped.length} row(s): ${refusalDetails.join('; ')}`,
+              {
+                component: 'sync',
+                action: 'push_refused',
+                critical: false,
+                clientId,
+                count: json.skipped.length,
+                rows: refusalDetails,
+              },
+            ).catch(() => {});
             const engineGateIds: string[] = [];
             const permanentByTable = new Map<SyncTableName, string[]>();
+            // Причина постоянного отказа по каждой строке (`таблица:строка` → причина):
+            // она идёт в карантин и в доклад оператору — чтобы тот знал, что делать.
+            const permanentReasonByKey = new Map<string, string>();
             // Отказ «серверная копия строки новее присланной»: ретрай не поможет, но
             // и в карантин такую строку нельзя — данные не потеряны, серверная версия
             // приедет pull'ом. Клиент снимает `pending` (план #114, шаг 28; класс
@@ -6271,6 +6301,9 @@ export async function runSync(
                 const arr = permanentByTable.get(table as SyncTableName) ?? [];
                 arr.push(rowId);
                 permanentByTable.set(table as SyncTableName, arr);
+                // Причина отказа — рядом со строкой: без неё баннер карантина говорил
+                // «строка не принята» и молчал, что оператору делать (промт #883, п.6).
+                permanentReasonByKey.set(`${table}:${rowId}`, reason);
               } else {
                 dependencySkippedCount += 1;
               }
@@ -6321,19 +6354,38 @@ export async function runSync(
               for (const [table, ids] of permanentByTable) {
                 if (!validTables.has(table)) continue;
                 await markPendingError(db, table, ids);
-                for (const id of ids) blockedInputs.push({ table, id, dependency: '', missingId: '' });
+                for (const id of ids) {
+                  const rawReason = permanentReasonByKey.get(`${table}:${id}`);
+                  blockedInputs.push({
+                    table,
+                    id,
+                    dependency: '',
+                    missingId: '',
+                    // Причина словами; если её нет в наборе — сырым текстом:
+                    // «неизвестно» обманчиво, лучше показать как есть.
+                    ...(rawReason ? { reason: describeSyncSkipReason(rawReason) || rawReason.slice(0, 120) } : {}),
+                  });
+                }
               }
               if (blockedInputs.length > 0) {
                 const { added, total } = await quarantineRows(db, blockedInputs);
                 logSync(`push permanent rejections quarantined added=${added.length} total=${total}`);
                 if (added.length > 0 && lastKnownApiBaseUrl) {
-                  void logMessage(db, lastKnownApiBaseUrl, 'error', `sync permanent rejections: ${added.length} row(s) will never be accepted, operator action needed`, {
+                  // Причина — словами: оператор должен знать, ЧТО делать со строкой.
+                  // «Занят номер» — поправить номер; «запрет по правам» — нельзя;
+                  // «удалено» — ссылка на удалённое, поправить или удалить строку.
+                  const described = added.slice(0, 10).map((r) => {
+                    const reason = String(r.reason ?? '');
+                    return `${r.table}:${r.id} — ${describeSyncSkipReason(reason) || reason.slice(0, 120)}`;
+                  });
+                  void logMessage(db, lastKnownApiBaseUrl, 'error', `sync permanent rejections: ${added.length} row(s) will never be accepted, operator action needed: ${described.join('; ')}`, {
                     component: 'sync',
                     action: 'blocked_rows',
                     critical: true,
+                    clientId,
                     added: added.length,
                     total,
-                    sample: added.slice(0, 5).map((r) => `${r.table}:${r.id}`),
+                    rows: described,
                   }).catch(() => {});
                 }
               }

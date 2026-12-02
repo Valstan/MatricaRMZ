@@ -1,0 +1,1847 @@
+{
+  "ok": true,
+  "schema": {
+    "generatedAt": 1796250718668,
+    "tables": {
+      "entity_types": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "code",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "name",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [],
+        "uniqueConstraints": []
+      },
+      "entities": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "type_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "type_id",
+            "refTable": "entity_types",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      },
+      "attribute_defs": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "entity_type_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "code",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "name",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "data_type",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "is_required",
+            "dataType": "boolean",
+            "notNull": true,
+            "default": "false"
+          },
+          {
+            "name": "sort_order",
+            "dataType": "integer",
+            "notNull": true,
+            "default": "0"
+          },
+          {
+            "name": "meta_json",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "entity_type_id",
+            "refTable": "entity_types",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      },
+      "attribute_values": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "entity_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "attribute_def_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "value_json",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "entity_id",
+            "refTable": "entities",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "attribute_def_id",
+            "refTable": "attribute_defs",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      },
+      "operations": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "engine_entity_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "operation_type",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "status",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "note",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "performed_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "performed_by",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "meta_json",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "engine_entity_id",
+            "refTable": "entities",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      },
+      "audit_log": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "actor",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "action",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "entity_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "table_name",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "payload_json",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [],
+        "uniqueConstraints": []
+      },
+      "chat_messages": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "sender_user_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "sender_username",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "recipient_user_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "message_type",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "body_text",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "payload_json",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "room_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "sender_user_id",
+            "refTable": "entities",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "recipient_user_id",
+            "refTable": "entities",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "room_id",
+            "refTable": "chat_rooms",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      },
+      "chat_reads": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "message_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "user_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "read_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "message_id",
+            "refTable": "chat_messages",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "user_id",
+            "refTable": "entities",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      },
+      "user_presence": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "user_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "last_activity_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "id",
+            "refTable": "entities",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "user_id",
+            "refTable": "entities",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      },
+      "notes": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "owner_user_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "title",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "body_json",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "importance",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'normal'::text"
+          },
+          {
+            "name": "due_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sort_order",
+            "dataType": "integer",
+            "notNull": true,
+            "default": "0"
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "reminders_json",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "owner_user_id",
+            "refTable": "entities",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      },
+      "note_shares": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "note_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "recipient_user_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "hidden",
+            "dataType": "boolean",
+            "notNull": true,
+            "default": "false"
+          },
+          {
+            "name": "sort_order",
+            "dataType": "integer",
+            "notNull": true,
+            "default": "0"
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "note_id",
+            "refTable": "notes",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "recipient_user_id",
+            "refTable": "entities",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      },
+      "card_drafts": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "owner_user_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "card_type",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "card_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "kind",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'recovery'::text"
+          },
+          {
+            "name": "title",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "payload_json",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "base_updated_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "owner_user_id",
+            "refTable": "entities",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      },
+      "ai_chat_requests": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "user_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "username",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "question_text",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "question_file_json",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'pending'::text"
+          },
+          {
+            "name": "answer_text",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "answer_files_json",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "answered_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "escalation_note",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "verdict_text",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "answer_source",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "user_id",
+            "refTable": "entities",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      },
+      "erp_nomenclature": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "code",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "name",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "item_type",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'material'::text"
+          },
+          {
+            "name": "group_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "unit_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "barcode",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "min_stock",
+            "dataType": "integer",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "max_stock",
+            "dataType": "integer",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "default_warehouse_id",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "spec_json",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "is_active",
+            "dataType": "boolean",
+            "notNull": true,
+            "default": "true"
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sku",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "category",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "default_brand_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "is_serial_tracked",
+            "dataType": "boolean",
+            "notNull": true,
+            "default": "false"
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "directory_kind",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "directory_ref_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "component_type_id",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "certificate",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "group_id",
+            "refTable": "entities",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "unit_id",
+            "refTable": "entities",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "default_brand_id",
+            "refTable": "directory_engine_brands",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      },
+      "erp_engine_assembly_bom": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "name",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "engine_nomenclature_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "version",
+            "dataType": "integer",
+            "notNull": true,
+            "default": "1"
+          },
+          {
+            "name": "status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'draft'::text"
+          },
+          {
+            "name": "is_default",
+            "dataType": "boolean",
+            "notNull": true,
+            "default": "false"
+          },
+          {
+            "name": "notes",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "default_variant_key",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "execution_profile_json",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [],
+        "uniqueConstraints": []
+      },
+      "erp_engine_assembly_bom_lines": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "bom_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "component_nomenclature_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "component_type",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'other'::text"
+          },
+          {
+            "name": "qty_per_unit",
+            "dataType": "integer",
+            "notNull": true,
+            "default": "1"
+          },
+          {
+            "name": "variant_group",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "is_required",
+            "dataType": "boolean",
+            "notNull": true,
+            "default": "true"
+          },
+          {
+            "name": "priority",
+            "dataType": "integer",
+            "notNull": true,
+            "default": "100"
+          },
+          {
+            "name": "notes",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "position_key",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "position_label",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "is_default_option",
+            "dataType": "boolean",
+            "notNull": true,
+            "default": "true"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "bom_id",
+            "refTable": "erp_engine_assembly_bom",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "component_nomenclature_id",
+            "refTable": "erp_nomenclature",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      },
+      "erp_engine_assembly_bom_brand_links": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "bom_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "engine_brand_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "is_primary",
+            "dataType": "boolean",
+            "notNull": true,
+            "default": "false"
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "is_default_for_brand",
+            "dataType": "boolean",
+            "notNull": true,
+            "default": "false"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "bom_id",
+            "refTable": "erp_engine_assembly_bom",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "engine_brand_id",
+            "refTable": "directory_engine_brands",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      },
+      "erp_engine_instances": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "nomenclature_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "serial_number",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "contract_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "current_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'in_stock'::text"
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "deleted_at",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "sync_status",
+            "dataType": "text",
+            "notNull": true,
+            "default": "'synced'::text"
+          },
+          {
+            "name": "last_server_seq",
+            "dataType": "bigint",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "contract_section_number",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "warehouse_location_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "nomenclature_id",
+            "refTable": "erp_nomenclature",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "warehouse_location_id",
+            "refTable": "warehouse_locations",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "contract_id",
+            "refTable": "erp_contracts",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      },
+      "erp_reg_stock_balance": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "part_card_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "qty",
+            "dataType": "integer",
+            "notNull": true,
+            "default": "0"
+          },
+          {
+            "name": "updated_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "nomenclature_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "reserved_qty",
+            "dataType": "integer",
+            "notNull": true,
+            "default": "0"
+          },
+          {
+            "name": "warehouse_location_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "nomenclature_id",
+            "refTable": "erp_nomenclature",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "warehouse_location_id",
+            "refTable": "warehouse_locations",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      },
+      "erp_reg_stock_movements": {
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "nomenclature_id",
+            "dataType": "uuid",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "document_header_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "movement_type",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "qty",
+            "dataType": "integer",
+            "notNull": true,
+            "default": "0"
+          },
+          {
+            "name": "direction",
+            "dataType": "text",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "counterparty_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "reason",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "performed_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "performed_by",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "created_at",
+            "dataType": "bigint",
+            "notNull": true,
+            "default": null
+          },
+          {
+            "name": "engine_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "prev_hash",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "self_hash",
+            "dataType": "text",
+            "notNull": false,
+            "default": null
+          },
+          {
+            "name": "warehouse_location_id",
+            "dataType": "uuid",
+            "notNull": false,
+            "default": null
+          }
+        ],
+        "foreignKeys": [
+          {
+            "column": "nomenclature_id",
+            "refTable": "erp_nomenclature",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "document_header_id",
+            "refTable": "erp_document_headers",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "engine_id",
+            "refTable": "entities",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "warehouse_location_id",
+            "refTable": "warehouse_locations",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          },
+          {
+            "column": "counterparty_id",
+            "refTable": "erp_counterparties",
+            "refColumn": "id",
+            "onUpdate": "no_action",
+            "onDelete": "no_action"
+          }
+        ],
+        "uniqueConstraints": []
+      }
+    }
+  }
+}

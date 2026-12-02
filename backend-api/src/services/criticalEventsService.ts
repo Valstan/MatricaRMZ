@@ -171,6 +171,21 @@ const SERVER_PATTERNS: Array<{ re: RegExp; info: MatchInfo }> = [
     },
   },
   {
+    // Сверка номеров РМЗ — отдельное событие, а не «Критичная ошибка сервера».
+    //
+    // Промт КАРМАНА #883, п.4: падение сверки должно быть видно как СВОЁ
+    // событие, а не тонуть в общей ленте ошибок сервера. По этой же причине
+    // ошибка приходит с `component: 'sync'` — иначе категория считалась бы
+    // «backend», и сводка по провалам синхронизации не собрала бы её.
+    re: /engine rmz numbers reconcile failed/i,
+    info: {
+      code: 'server.sync.engine_numbers_reconcile_failed',
+      title: 'Сверка номеров двигателей РМЗ не прошла',
+      category: 'sync',
+      severity: 'error',
+    },
+  },
+  {
     re: /sync pipeline bot poll(?:ing)? failed/i,
     info: {
       code: 'server.sync.pipeline_poll_failed',
@@ -413,9 +428,32 @@ function maybePrune(now: number) {
 function appendEvent(event: CriticalEventRecord) {
   const now = Date.now();
   if (shouldSkipDedup(event.fingerprint, now)) return;
+  if (isTestRunWithoutExplicitLogsDir()) return;
   ensureLogsDir();
   appendFileSync(eventsPath(), `${JSON.stringify(event)}\n`, 'utf-8');
   maybePrune(now);
+}
+
+/**
+ * Тесты не пишут в БОЕВОЙ журнал.
+ *
+ * Промт КАРМАНА #883: владелец смотрел журнал на машине разработчика и увидел
+ * 247 записей о провалах синхронизации — из них значительная часть была шумом
+ * тестов: тест гоняет сверку номеров на моке без `leftJoin`, падение ловится,
+ * пишется в `logs/critical-events.ndjson` — и разработчик (и владелец) читал
+ * тестовые ошибки как провалы боевого парка. Число 247 было неправдой.
+ *
+ * Поэтому журнал пишется ТОЛЬКО когда путь к логам задан явно
+ * (`MATRICA_LOGS_DIR`) — так делают тесты, которым журнал нужен как предмет
+ * проверки (`criticalEventsService.test.ts` и др.). Без явного пути (боевой
+ * запуск, локальный сервер разработчика) пишем как раньше.
+ *
+ * Отличать надо по env, а не по `process.argv`: тестовый раннер запускает
+ * тесты через vite-node, и argv не содержит признака «это тест».
+ */
+function isTestRunWithoutExplicitLogsDir(): boolean {
+  if (process.env.MATRICA_LOGS_DIR?.trim()) return false;
+  return Boolean(process.env.VITEST || process.env.NODE_ENV === 'test');
 }
 
 /**

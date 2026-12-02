@@ -11,8 +11,25 @@ describe('syncRejected — подписи rejected-строк для банне�
   it('причины переводятся в человеческие', () => {
     expect(syncRejectReasonLabel('forbidden:repair_stage_row')).toBe('нет прав на запись');
     expect(syncRejectReasonLabel('missing_dependency')).toContain('ждёт данные');
-    expect(syncRejectReasonLabel('invalid_reference: [{"reason":"deleted"}]')).toBe('ссылка на удалённое');
     expect(syncRejectReasonLabel('reserved:x:1')).toContain('уйдёт само');
+  });
+
+  it('битая ссылка различается по виду и говорит, что делать (промт КАРМАНА #883)', () => {
+    // Три вида лечатся по-разному, и оператор должен видеть, какой перед ним:
+    // удалённое не дозреет никогда, отсутствующее дождётся прихода, «не того
+    // типа» правит он сам. Раньше все три читались одним «битая ссылка».
+    const deleted = syncRejectReasonLabel('invalid_reference: удалено [{"reason":"deleted"}]');
+    const notFound = syncRejectReasonLabel('invalid_reference: не найдено [{"reason":"not_found"}]');
+    const wrongType = syncRejectReasonLabel('invalid_reference: не того типа [{"reason":"wrong_type"}]');
+    expect(deleted).toContain('удалённое');
+    expect(deleted).toContain('поправьте');
+    expect(notFound).toContain('дождётся прихода');
+    expect(wrongType).toContain('другого типа');
+    expect(new Set([deleted, notFound, wrongType]).size).toBe(3);
+  });
+
+  it('старый формат причины (json от старого сервера) тоже читается', () => {
+    expect(syncRejectReasonLabel('invalid_reference: [{"reason":"deleted"}]')).toContain('удалённое');
   });
 
   it('гейт дубля карточки говорит что делать (b34e8518, 10.10.2026)', () => {

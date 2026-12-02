@@ -25,6 +25,13 @@ export type BlockedRow = {
   dependency: string;
   missingId: string;
   since: number;
+  /**
+   * Причина отказа — словами («номер двигателя занят», «запрет по правам»,
+   * «удалено»). Без неё баннер карантина говорил оператору «строка не принята» и
+   * молчал, ЧТО делать (промт КАРМАНА #883, п.6). Поле необязательное: записи,
+   * сохранённые до 02.12.2026, причины не имеют.
+   */
+  reason?: string;
 };
 
 export type BlockedRowInput = {
@@ -32,6 +39,7 @@ export type BlockedRowInput = {
   id: string;
   dependency: string;
   missingId: string;
+  reason?: string;
 };
 
 // Потолок списка. Он живёт одной строкой в `sync_state` — распухший JSON здесь
@@ -78,6 +86,7 @@ export function parseBlockedRows(raw: string | null | undefined): BlockedRow[] {
       dependency: item.dependency,
       missingId: item.missingId,
       since: item.since,
+      ...(typeof item.reason === 'string' && item.reason ? { reason: item.reason } : {}),
     });
   }
   return out;
@@ -131,6 +140,7 @@ export function mergeBlockedRows(
       dependency: item.dependency,
       missingId: item.missingId,
       since: now,
+      ...(typeof item.reason === 'string' && item.reason ? { reason: item.reason } : {}),
     };
     index.add(key);
     rows.push(row);

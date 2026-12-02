@@ -1,7 +1,14 @@
 /**
  * Подписи rejected-строк синка для баннера (09.10.2026): что за строка и почему
  * сервер её не примет. Сырые `table:reason` оператору ничего не говорят.
+ *
+ * Причины битой ссылки разбирает ОБЩИЙ разборчик (`@matricarmz/shared`), а не
+ * этот файл: раньше каждая сторона искала `"reason":"deleted"` в JSON своими
+ * руками, и различать «удалено» / «не найдено» / «не того типа» умела только
+ * одна — а лечатся они по-разному (промт КАРМАНА #883, п.7).
  */
+
+import { invalidReferenceReasonKind } from '@matricarmz/shared';
 
 const TABLE_LABELS: Record<string, string> = {
   operations: 'Операция',
@@ -21,7 +28,12 @@ export function syncRejectReasonLabel(reason: string): string {
   if (!text) return 'причина неизвестна';
   if (text.startsWith('reserved:')) return 'двигатель занят другим — уйдёт само';
   if (text.startsWith('forbidden:')) return 'нет прав на запись';
-  if (text.includes('"reason":"deleted"')) return 'ссылка на удалённое';
+  // Битая ссылка: что именно не так и что делать оператору.
+  const referenceKind = invalidReferenceReasonKind(text);
+  if (referenceKind === 'deleted') return 'ссылка на удалённое — поправьте ссылку или удалите строку';
+  if (referenceKind === 'not_found') return 'ссылка на ещё не созданную запись — дождётся прихода';
+  if (referenceKind === 'wrong_type') return 'ссылка ведёт на запись другого типа — поправьте ссылку';
+  if (referenceKind) return 'битая ссылка — проверьте данные';
   if (text.startsWith('invalid_reference')) return 'битая ссылка — проверьте данные';
   if (text.startsWith('missing_dependency')) return 'ждёт данные (возможно, двигатель)';
   // Дубль номера/пары клейма (b34e8518, 10.10.2026): строка в карантине, повтор не
