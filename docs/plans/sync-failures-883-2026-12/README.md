@@ -1,7 +1,7 @@
 # Промт КАРМАНА #883 — провалы синхронизации: разбор по журналу боевого парка, прозрачность отказов, полнота потоков
 
-**Дата:** 02–03.12.2026 · **Полоса:** 1 (корень репо `D:\valstan\REPO\MatricaRMZ`, worktree `.claude/worktrees/strip-883`)
-**Ветка:** `fix/sync-failure-visibility-883`
+**Дата:** 02–03.12.2026 · **Полоса:** 1 (корень репо `D:\valstan\REPO\MatricaRMZ`, worktree `.claude/worktrees/strip-883` — снят после мержа)
+**Ветка:** `fix/sync-failure-visibility-883` (удалена после мержа) · **PR:** #2292, squash `ae4cc28c` (в `main`), промт КАРМАНА #883 в архиве
 
 ---
 
