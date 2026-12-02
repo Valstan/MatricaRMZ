@@ -96,7 +96,7 @@ import { buildOrphanCleanupSql } from './sync/repairSql.js';
 import { runPullLoopWithTimelineGuard } from './sync/pullTimelineGuard.js';
 import { buildStateSnapshotQueryParams } from './sync/stateSnapshotQuery.js';
 import { DEPENDENCY_TABLE, planDependencyRequeue, type SkippedRowLike } from './sync/dependencyRequeue.js';
-import { lwwRejectedByTable, skippedRowAction } from './sync/skipReasonPolicy.js';
+import { skippedRowAction, supersededRowsByTable } from './sync/skipReasonPolicy.js';
 import { confirmedRows } from './sync/confirmedRows.js';
 import { budgetForTable, operationsReserve as reserveOperations } from './sync/pushBudget.js';
 import {
@@ -1946,7 +1946,11 @@ async function pushClientAnswerOperation(
 // Пропущенные сервером строки «нет зависимости»: зависимость, которая есть локально,
 // возвращается в очередь (следующий push повезёт её первой); строка без зависимости и
 // здесь уходит в error, а не крутится в каждом push вечно. Правила — sync/dependencyRequeue.ts.
-async function healSkippedDependencies(db: BetterSQLite3Database, skipped: SkippedRowLike[]) {
+async function healSkippedDependencies(
+  db: BetterSQLite3Database,
+  skipped: SkippedRowLike[],
+  refusedDependencies?: ReadonlySet<string>,
+) {
   const sqlite = getSqlExecutor();
   if (!sqlite) return;
   const skippedDetails = new Map<string, { dependency: string; missingId: string }>();
@@ -1959,10 +1963,14 @@ async function healSkippedDependencies(db: BetterSQLite3Database, skipped: Skipp
       missingId: String(row?.missing_id ?? ''),
     });
   }
-  const plan = await planDependencyRequeue(skipped, async (table, id) => {
-    const rows = (await sqlite.all(`SELECT 1 AS one FROM ${quoteIdent(table)} WHERE id = ? LIMIT 1`, [id])) as unknown[];
-    return rows.length > 0;
-  });
+  const plan = await planDependencyRequeue(
+    skipped,
+    async (table, id) => {
+      const rows = (await sqlite.all(`SELECT 1 AS one FROM ${quoteIdent(table)} WHERE id = ? LIMIT 1`, [id])) as unknown[];
+      return rows.length > 0;
+    },
+    refusedDependencies,
+  );
   for (const [table, ids] of plan.requeue) {
     let requeued = 0;
     for (const id of ids) {
@@ -6196,12 +6204,18 @@ export async function runSync(
             logSync(`push skipped rows count=${json.skipped.length} sample=${sample}`);
             const engineGateIds: string[] = [];
             const permanentByTable = new Map<SyncTableName, string[]>();
-            // Отказ по устареванию (серверная копия строки новее присланной): ретрай
-            // не поможет, но и в карантин такую строку нельзя — данные не потеряны,
-            // серверная версия приедет pull'ом. Клиент снимает `pending` (план #114,
-            // шаг 28; класс «строка создана локально, а на сервер не уехала»).
-            const lwwRejected = lwwRejectedByTable(json.skipped as SkippedRowLike[]);
-            let lwwRejectedCount = 0;
+            // Отказ «серверная копия строки новее присланной»: ретрай не поможет, но
+            // и в карантин такую строку нельзя — данные не потеряны, серверная версия
+            // приедет pull'ом. Клиент снимает `pending` (план #114, шаг 28; класс
+            // «строка создана локально, а на сервер не уехала»).
+            //
+            // Сюда же — безымянный отказ сервера `conflict` (сервер 3.152.0 и раньше):
+            // по смыслу это тот же «серверная копия новее», а клиент, который его не
+            // понимает, держит строку в очереди ВЕЧНО (инцидент 02.12.2026, PC76 и
+            // PC78: 46 `entity_types` + 317 `attribute_defs` на каждой машине висели
+            // сутки, а работа оператора лежала в очереди, хотя сервер её принял).
+            const superseded = supersededRowsByTable(json.skipped as SkippedRowLike[]);
+            let supersededCount = 0;
             for (const row of json.skipped) {
               const table = String(row?.table ?? '');
               const rowId = String(row?.row_id ?? '');
@@ -6211,8 +6225,8 @@ export async function runSync(
               if (action === 'reserved' && reserved) {
                 reservedSkippedCount += 1;
                 if (reserved.holderLogin) reservedSkippedHolders.add(reserved.holderLogin);
-              } else if (action === 'lww_rejected') {
-                lwwRejectedCount += 1;
+              } else if (action === 'superseded') {
+                supersededCount += 1;
               } else if (action === 'permanent' && table && rowId) {
                 // Постоянный отказ (09.10.2026): ретрай не поможет — в error и карантин,
                 // оператор решает (баннер): чинить данные или отбросить строку.
@@ -6222,7 +6236,11 @@ export async function runSync(
               } else {
                 dependencySkippedCount += 1;
               }
-              if (table && rowId && rejectedRows.length < 10) {
+              // В баннер оператору — только то, что требует ЕГО действия. Отказ
+              // «серверная копия новее» решается сам (pull привезёт серверную
+              // версию), и в список «не принято, исправьте данные» он не годится:
+              // баннер звал бы впустую.
+              if (action === 'permanent' && table && rowId && rejectedRows.length < 10) {
                 rejectedRows.push({ table, rowId, reason: reason.slice(0, 300) });
               }
               // Гейты карточек двигателей (engine_number_dup / engine_pair_dup):
@@ -6240,16 +6258,24 @@ export async function runSync(
               await markPendingError(db, SyncTableName.ErpEngineCards, engineGateIds);
               logSync(`push engine card gate rejections marked error count=${engineGateIds.length}`);
             }
-            if (lwwRejected.size > 0) {
+            if (superseded.size > 0) {
               const validTables = new Set<string>(Object.values(SyncTableName));
-              for (const [table, ids] of lwwRejected) {
+              for (const [table, ids] of superseded) {
                 if (!validTables.has(table) || ids.length === 0) continue;
                 // Снимаем `pending`: серверная копия новее, её привезёт pull. Строка
                 // больше не уходит в push — иначе она уходила бы снова и снова с
                 // неизменным payload (письмо проекта в Мозг 24.11.2026, п.2).
                 await markAllSynced(db, table as SyncTableName, ids);
               }
-              logSync(`push lww-rejected rows cleared from pending count=${lwwRejectedCount}`);
+              logSync(`push superseded rows cleared from pending count=${supersededCount}`);
+            }
+            // Зависимости, которые сервер ТОЛЬКО ЧТО отверг как устаревшие: их нельзя
+            // возвращать в очередь — серверная копия приедет pull'ом, а повторный push
+            // её только снова отвергнет (круг). Строка, ждущая такую зависимость,
+            // просто ждёт pull — данные не теряются.
+            const refusedDependencies = new Set<string>();
+            for (const [table, ids] of superseded) {
+              for (const id of ids) refusedDependencies.add(`${table}:${id}`);
             }
             if (permanentByTable.size > 0) {
               const validTables = new Set<string>(Object.values(SyncTableName));
@@ -6274,7 +6300,7 @@ export async function runSync(
                 }
               }
             }
-            await healSkippedDependencies(db, json.skipped as SkippedRowLike[]).catch((e) => {
+            await healSkippedDependencies(db, json.skipped as SkippedRowLike[], refusedDependencies).catch((e) => {
               logSync(`push dependency heal failed err=${formatError(e)}`);
             });
           }

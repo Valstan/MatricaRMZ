@@ -53,4 +53,19 @@ describe('planDependencyRequeue', () => {
     });
     expect([...plan.markError.entries()]).toEqual([[SyncTableName.Operations, ['op-1']]]);
   });
+
+  it('зависимость, которую сервер только что отверг как устаревшую, в очередь НЕ возвращается', async () => {
+    // Серверная копия зависимости новее — её привезёт pull. Возврат в очередь означал
+    // бы повторный push той же строки, который сервер снова отвергнет: круг вместо
+    // продвижения. Строка, ждущая такую зависимость, просто ждёт pull.
+    const exists = vi.fn(async () => true);
+    const plan = await planDependencyRequeue(
+      [skippedOp('op-1', 'eng-1')],
+      exists,
+      new Set([`${SyncTableName.Entities}:eng-1`]),
+    );
+    expect(plan.requeue.size).toBe(0);
+    expect(plan.markError.size).toBe(0);
+    expect(exists).not.toHaveBeenCalled();
+  });
 });
