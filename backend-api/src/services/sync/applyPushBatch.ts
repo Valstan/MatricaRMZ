@@ -276,6 +276,39 @@ export async function applyPushBatch(
     skippedRows.push(entry);
   }
 
+  /**
+   * Строки, отброшенные LWW-гейтом внутри upsert'а (`setWhere`).
+   *
+   * `ON CONFLICT DO UPDATE ... WHERE` выбрасывает строку МОЛЧА: она не пишется и
+   * не возвращается в `RETURNING` ⇒ о ней не узнаёт ни клиент, ни счётчик
+   * «применено». Клиент о таком отказе не знает ⇒ строка остаётся `pending` и
+   * уходит в следующий push снова и снова — ровно тот класс «очередь отправки
+   * застряла» (инцидент 02.12.2026, машина PC54: строки `erp_engine_inventory_lines`
+   * отправлялись, а счётчик очереди на клиенте не падал).
+   *
+   * Отсев по LWW значит одно: серверная копия строки новее присланной ⇒ клиент
+   * по причине `lww_rejected` снимает `pending` (политика `skipReasonPolicy`).
+   *
+   * Зеркала серверных дверей (см. `SERVER_MIRROR_TABLES`) сюда НЕ входят: там
+   * отказ означает «устаревший снимок публикатора» — строка обязана остаться в
+   * очереди и уехать следующим тиком, уже свежим содержимым.
+   */
+  function reportLwwRefusedRows(tableName: SyncTableName, rows: any[], writtenIds: Set<string>): number {
+    const refused = rows.filter((r) => !writtenIds.has(String(r?.id ?? '')));
+    if (refused.length === 0) return 0;
+    addSkipMetric('conflict', tableName, refused.length);
+    for (const r of refused) {
+      addSkippedRow({ table: tableName, row_id: String(r?.id ?? ''), reason: LWW_REJECTED_REASON });
+    }
+    logSkip('sync rows rejected by LWW guard in upsert', {
+      table: tableName,
+      count: refused.length,
+      client_id: req.client_id,
+      user: actor.username,
+    });
+    return refused.length;
+  }
+
   // Первые несколько недостающих id — в журнал: без них диагноз «какой двигатель не доехал»
   // требовал доступа к машине оператора (04.09.2026: PC19 неделю пушил 8 нарядов на
   // двигатель, которого нет на сервере, а сервер писал только «missing: 8»).
@@ -551,9 +584,19 @@ export async function applyPushBatch(
      * уехала», письмо проекта в Мозг 24.11.2026). Теперь отказ назван, и клиент
      * по нему снимает `pending`: серверная копия новее, её привезёт pull.
      *
-     * `staleReason` — как называть такой отказ для этой таблицы. Для `operations`
-     * это `lww_rejected` (по нему клиент снимает pending); для зеркал остаётся
-     * `conflict` — их поведение не меняем.
+     * `staleReason` — как называть такой отказ для этой таблицы. Умолчание —
+     * `lww_rejected`: отсев по seq означает ровно одно — серверная копия строки
+     * новее присланной, клиенту её привезёт pull, и клиент ДОЛЖЕН снять `pending`
+     * (политика `skipReasonPolicy`). Прежнее умолчание `conflict` читалось
+     * клиентом как «ждёт зависимости» ⇒ строка оставалась `pending` навсегда и
+     * уходила в каждый push снова и снова (инцидент 02.12.2026, PC54: 46
+     * `entity_types` + 317 `attribute_defs` сервер отвергал с причиной `conflict`
+     * без малого сутки подряд — счётчик очереди не падал, а бюджет push'а эти
+     * строки съедали каждый тик, и таблицы за ними в очереди (`erp_engine_inventory_lines`)
+     * не уезжали вовсе: 1667 строк в очереди при 129 отправленных).
+     *
+     * Таблица, которой имя отказа нужно оставить своим, передаёт `staleReason`
+     * явно (зеркала серверных дверей — их поведение не меняем).
      */
     async function filterStaleBySeqOrUpdatedAt(
       table: any,
@@ -661,7 +704,23 @@ export async function applyPushBatch(
       }
       if (conflicts > 0) {
         addSkipMetric('conflict', tableName, conflicts);
-        if (opts?.allowSyncConflicts || applyOpts.allowSyncConflicts) {
+        // Правило M49: одна устаревшая строка не имеет права блокировать push ВСЕЙ
+        // машины. Отказ по устареванию — всегда per-row с ИМЕНЕМ (`lww_rejected`):
+        // серверная копия строки новее, клиент по этой причине снимает `pending`
+        // (политика `skipReasonPolicy`) и едет дальше.
+        //
+        // Раньше отсев без `allowSyncConflicts` ронял ВЕСЬ батч (`sync_conflict`):
+        // клиент получал ошибку, терял всю пачку и держал её в `pending` — очередь
+        // не уменьшалась никогда. Для `operations` и `erp_engine_inventory_lines` это
+        // починили ещё в плане #114 (шаг 29), а остальные таблицы остались на старом
+        // правиле: инцидент 02.12.2026, машина PC54 — 46 `entity_types` + 317
+        // `attribute_defs` отвергались безымянно сутки подряд, а таблицы за ними в
+        // очереди (`erp_engine_inventory_lines`) не уезжали вовсе.
+        //
+        // Явный запрет (`allowSyncConflicts: false`) остаётся для импортных скриптов,
+        // которые сами ловят `sync_conflict`.
+        const perRowRefusal = opts?.allowSyncConflicts ?? applyOpts.allowSyncConflicts ?? true;
+        if (perRowRefusal) {
           logSkip('sync conflict rows skipped', {
             table: tableName,
             conflicts,
@@ -672,7 +731,7 @@ export async function applyPushBatch(
             addSkippedRow({
               table: tableName,
               row_id: rowId,
-              reason: opts?.staleReason ?? 'conflict',
+              reason: opts?.staleReason ?? LWW_REJECTED_REASON,
             });
           }
         } else if (!opts?.allowConflicts) {
@@ -1569,6 +1628,7 @@ export async function applyPushBatch(
           .returning({ id: erpEngineInventoryLines.id });
         const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
         const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+        reportLwwRefusedRows(SyncTableName.ErpEngineInventoryLines, rows, writtenIds);
         await updateSeqAndCollect(erpEngineInventoryLines, SyncTableName.ErpEngineInventoryLines, stamped);
         applied += stamped.length;
       }
@@ -1647,6 +1707,7 @@ export async function applyPushBatch(
           .returning({ id: erpContractPaymentSlots.id });
         const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
         const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+        reportLwwRefusedRows(SyncTableName.ErpContractPaymentSlots, rows, writtenIds);
         await updateSeqAndCollect(erpContractPaymentSlots, SyncTableName.ErpContractPaymentSlots, stamped);
         applied += stamped.length;
       }
@@ -1725,6 +1786,7 @@ export async function applyPushBatch(
           .returning({ id: erpContractPayments.id });
         const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
         const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+        reportLwwRefusedRows(SyncTableName.ErpContractPaymentPayments, rows, writtenIds);
         await updateSeqAndCollect(erpContractPayments, SyncTableName.ErpContractPaymentPayments, stamped);
         applied += stamped.length;
       }
@@ -1907,6 +1969,7 @@ export async function applyPushBatch(
           .returning({ id: erpEngineCards.id });
         const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
         const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+        reportLwwRefusedRows(SyncTableName.ErpEngineCards, rows, writtenIds);
         await updateSeqAndCollect(erpEngineCards, SyncTableName.ErpEngineCards, stamped);
         applied += stamped.length;
         if (stamped.length < rows.length) {
@@ -1987,6 +2050,7 @@ export async function applyPushBatch(
           .returning({ id: erpEngineNumbers.id });
         const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
         const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+        reportLwwRefusedRows(SyncTableName.ErpEngineNumbers, rows, writtenIds);
         await updateSeqAndCollect(erpEngineNumbers, SyncTableName.ErpEngineNumbers, stamped);
         applied += stamped.length;
         if (stamped.length < rows.length) {
@@ -2834,6 +2898,7 @@ export async function applyPushBatch(
               // содержимое, и ledger разошёлся бы с PG по составу.
               const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
               const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+              reportLwwRefusedRows(SyncTableName.Users, rows, writtenIds);
               await updateSeqAndCollect(users, SyncTableName.Users, stamped);
               applied += stamped.length;
             }
@@ -2883,6 +2948,7 @@ export async function applyPushBatch(
                 .returning({ id: userSectionAccess.id });
               const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
               const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+              reportLwwRefusedRows(SyncTableName.UserSectionAccess, rows, writtenIds);
               await updateSeqAndCollect(userSectionAccess, SyncTableName.UserSectionAccess, stamped);
               applied += stamped.length;
             }
@@ -2936,6 +3002,7 @@ export async function applyPushBatch(
                 .returning({ id: warehouseLocations.id });
               const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
               const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+              reportLwwRefusedRows(SyncTableName.WarehouseLocations, rows, writtenIds);
               await updateSeqAndCollect(warehouseLocations, SyncTableName.WarehouseLocations, stamped);
               applied += stamped.length;
             }
@@ -2995,6 +3062,7 @@ export async function applyPushBatch(
                 .returning({ id: erpCounterparties.id });
               const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
               const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+              reportLwwRefusedRows(SyncTableName.ErpCounterparties, rows, writtenIds);
               await updateSeqAndCollect(erpCounterparties, SyncTableName.ErpCounterparties, stamped);
               applied += stamped.length;
             }
@@ -3059,6 +3127,7 @@ export async function applyPushBatch(
                 .returning({ id: erpContracts.id });
               const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
               const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+              reportLwwRefusedRows(SyncTableName.ErpContracts, rows, writtenIds);
               await updateSeqAndCollect(erpContracts, SyncTableName.ErpContracts, stamped);
               applied += stamped.length;
             }
@@ -3103,6 +3172,7 @@ export async function applyPushBatch(
                 .returning({ id: directoryEngineBrands.id });
               const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
               const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+              reportLwwRefusedRows(SyncTableName.DirectoryEngineBrands, rows, writtenIds);
               await updateSeqAndCollect(directoryEngineBrands, SyncTableName.DirectoryEngineBrands, stamped);
               applied += stamped.length;
             }
