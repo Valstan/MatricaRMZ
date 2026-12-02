@@ -133,7 +133,7 @@ import {
 } from './sync/clientAnswer.js';
 import { isOfflineSyncError } from './sync/syncErrorClassifier.js';
 import { DEFERRED_AUDIT_ACTION_PREFIX, countPendingLocalRows, countPendingLocalRowsByTable, countStuckPendingLocalRows } from './sync/localPending.js';
-import { readRebuildStartedAtExec } from './sync/rebuildState.js';
+import { readRebuildStartedAtExec, markRebuildFinished, markRebuildStarted } from './sync/rebuildState.js';
 import { PENDING_EXPORT_PREFIX, PENDING_EXPORT_SUFFIX, markExportFileKept, readKeptExportFiles, unmarkExportFileKept } from './sync/pendingExportState.js';
 import type { StuckPendingProbe } from './sync/localPending.js';
 import { nowMs, yieldToEventLoop } from './sync/progressEmitter.js';
@@ -5468,9 +5468,11 @@ export async function countPendingLocalChangesByTable(): Promise<Array<{ table: 
 export async function countStuckPendingLocalChanges(): Promise<StuckPendingProbe | null> {
   const exec = getSqlExecutor();
   if (!exec) return null;
-  // Пока идёт пересборка реплики, push не идёт: строки, которые появились после её
-  // начала, ждут конца пересборки, а не застряли (инцидент 02.12.2026, PC78 —
-  // промт КАРМАНА #675). Висевшие ДО пересборки остаются застрявшими.
+  // Пока идёт пересборка реплики, push не идёт: строки, которые к её началу ещё были
+  // «в пути» (не дожили до порога), ждут конца пересборки, а не застряли (инцидент
+  // 02.12.2026, PC78 — промт КАРМАНА #675; PC79 — промт #687: правило «висела до
+  // пересборки» было слишком грубым). Просроченные к началу пересборки остаются
+  // застрявшими.
   const rebuildStartedAt = await readRebuildStartedAtExec(exec);
   return await countStuckPendingLocalRows(exec, { rebuildStartedAt });
 }
@@ -5776,7 +5778,7 @@ export async function runSync(
           server_last_seq: number;
         };
       };
-      const pullFullState = async () => {
+      const pullFullStateImpl = async () => {
         let totalPulled = 0;
         let serverSeq = 0;
         const changedTables = new Map<string, number>();
@@ -5851,6 +5853,23 @@ export async function runSync(
             changes: [],
           },
         };
+      };
+      /**
+       * Полный снимок состояния = пересборка реплики: пока он идёт, push не идёт, и
+       * строки оператора копятся в очереди. Метка «идёт пересборка» обязана стоять на
+       * это время — иначе счётчик «застряло» считает их застрявшими и поднимает ложную
+       * тревогу (промт КАРМАНА #687, PC79).
+       *
+       * Здесь помечается любой полный снимок: холодный старт, команда сервера и
+       * пересборка реплики с чужой линии (`pullTimelineGuard`).
+       */
+      const pullFullState = async () => {
+        await markRebuildStarted(db).catch(() => {});
+        try {
+          return await pullFullStateImpl();
+        } finally {
+          await markRebuildFinished(db).catch(() => {});
+        }
       };
       const incrementalChangedTables = new Map<string, number>();
       const pullOnce = async (sinceValue: number) => {
@@ -6164,10 +6183,22 @@ export async function runSync(
             if (!attemptedConflictRecovery && isConflictError(body)) {
               attemptedConflictRecovery = true;
               logRecovery('push_conflict_force_full_pull');
-              await resetSyncState(db);
-              await pullAll(0);
-              await markAllEntityTypesPending(db);
-              await markAllAttributeDefsPending(db);
+              // Собственный авто-ремонт машины — это ТОЖЕ пересборка реплики: курсор
+              // в ноль и полный pull журнала. Пока он идёт, push не идёт ⇒ строки
+              // оператора копятся в очереди и ждут конца пересборки, а не застревают
+              // (промт КАРМАНА #687, PC79: тревога «строки не уходят — их не видит
+              // никто» была ложной — очередь обнулилась сама в 10:52).
+              // Без метки счётчик «застряло» считал их застрявшими и уводил владельца
+              // чинить очередь, которая едет сама.
+              await markRebuildStarted(db).catch(() => {});
+              try {
+                await resetSyncState(db);
+                await pullAll(0);
+                await markAllEntityTypesPending(db);
+                await markAllAttributeDefsPending(db);
+              } finally {
+                await markRebuildFinished(db).catch(() => {});
+              }
               pushedPacks = await collectPending(db);
               if (pushedPacks.length === 0) {
                 pushed = 0;
@@ -6178,10 +6209,17 @@ export async function runSync(
             if (!attemptedDependencyRecovery && isDependencyMissingError(body)) {
               attemptedDependencyRecovery = true;
               logRecovery('dependency_missing_force_full_pull');
-              await resetSyncState(db);
-              await pullAll(0);
-              await markAllEntityTypesPending(db);
-              await markAllAttributeDefsPending(db);
+              // Тот же случай, что и выше: полный pull = пересборка реплики, метка
+              // обязана стоять (промт КАРМАНА #687).
+              await markRebuildStarted(db).catch(() => {});
+              try {
+                await resetSyncState(db);
+                await pullAll(0);
+                await markAllEntityTypesPending(db);
+                await markAllAttributeDefsPending(db);
+              } finally {
+                await markRebuildFinished(db).catch(() => {});
+              }
               pushedPacks = await collectPending(db);
               if (pushedPacks.length === 0) {
                 pushed = 0;

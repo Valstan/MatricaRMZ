@@ -124,7 +124,11 @@ export async function raiseStuckPendingAlert(input: StuckPendingAlertInput): Pro
   const rebuildStartedAt = Number(input.stuck.rebuilding?.startedAt ?? 0);
   const waitsForRebuild =
     input.stuck.waitsForRebuild === true ||
-    queueWaitsForRebuild({ oldestPendingAt: input.stuck.oldestPendingAt, rebuildStartedAt });
+    queueWaitsForRebuild({
+      oldestPendingAt: input.stuck.oldestPendingAt,
+      rebuildStartedAt,
+      thresholdMinutes: input.stuck.thresholdMinutes,
+    });
   const stuck: StuckPendingReport = waitsForRebuild ? { ...input.stuck, waitsForRebuild: true } : input.stuck;
   const text = formatStuckPendingReport({
     clientId,

@@ -13,15 +13,25 @@ import { buildDiagnosticsSnapshot, sendDiagnosticsSnapshot } from './diagnostics
 // Факты о машине: без них отчёт администратору врёт (инцидент 02.12.2026, PC51 —
 // промт КАРМАНА #631: авто-аларм печатал «последний успешный синк: не было», хотя
 // снимок этого времени не нёс).
+//
+// Время начала пересборки — тоже факт о машине: машина знает его точно, а сервер
+// вынужден угадывать по откату курсора pull'а и узнаёт с опозданием до 10 минут. На
+// этом опоздании класс «ложная тревога о застрявшей очереди» и жил (промт КАРМАНА
+// #687, PC79).
+const facts = vi.hoisted(() => ({ rebuildStartedAt: Date.now() - 60_000 }));
+
 vi.mock('../settingsStore.js', () => ({
   SettingsKey: {
     DiagnosticsLastSentAt: 'diagnostics.lastSentAt',
     LastSuccessfulSyncAt: 'sync.lastSuccessfulSyncAt',
     LastSyncFailureReason: 'sync.lastFailureReason',
+    RebuildStartedAt: 'sync.rebuild.startedAt',
   },
-  settingsGetNumber: vi.fn(async (_db: unknown, key: string) =>
-    key === 'sync.lastSuccessfulSyncAt' ? 1_700_000_000_000 : 0,
-  ),
+  settingsGetNumber: vi.fn(async (_db: unknown, key: string) => {
+    if (key === 'sync.lastSuccessfulSyncAt') return 1_700_000_000_000;
+    if (key === 'sync.rebuild.startedAt') return facts.rebuildStartedAt;
+    return 0;
+  }),
   settingsGetString: vi.fn(async (_db: unknown, key: string) =>
     key === 'sync.lastFailureReason' ? 'нужна сеть: сервер не отвечает' : null,
   ),
@@ -106,5 +116,26 @@ describe('снимок диагностики клиента', () => {
     expect(sent[0]?.appVersion).toBe('3.152.0');
     expect(sent[0]?.lastSyncAt).toBe(1_700_000_000_000);
     expect(sent[0]?.lastError).toBe('нужна сеть: сервер не отвечает');
+  });
+
+  // Промт КАРМАНА #687 (PC79): сервер узнаёт о пересборке по откату курсора pull'а и
+  // узнаёт с опозданием до 10 минут (снимок ходит раз в 10 минут). На этом опоздании
+  // очередь PC79 выглядела «застрявшей ДО пересборки» — тревога была ложной. Машина
+  // знает время начала точно ⇒ обязана сказать его серверу.
+  it('снимок несёт время начала пересборки — сервер узнаёт о пересборке без опоздания', async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    await sendDiagnosticsSnapshot(
+      makeDb() as never,
+      'http://127.0.0.1:3001',
+      'PC79-3c27dbde-9cec-44cf-8f54-64129e647d35',
+      5,
+      'run-1',
+      async (_db, _url, _url2, init) => {
+        sent.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        return { ok: true } as Response;
+      },
+    );
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.rebuildStartedAt).toBe(facts.rebuildStartedAt);
   });
 });

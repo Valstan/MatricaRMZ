@@ -188,20 +188,51 @@ describe('разбор состояния пересборки по данным
     expect(state.requestedAt).toBe(requestedAt);
   });
 
-  it('пересборка без нашего заказа (машина пересобрала сама) — начало по моменту, когда сервер увидел откат', async () => {
+  // Промт КАРМАНА #687 (PC79, 02.12.2026): машина пересобрала реплику САМА (свой
+  // авто-ремонт на `sync_conflict`), заказа пересборки у нас не было. Откат курсора
+  // сервер видит только в следующем снимке — то есть с опозданием до 10 минут. Если
+  // за начало пересборки брать этот момент, строки PC79 (появились в 10:26:56, откат
+  // заметили в 10:42) выглядят «застрявшими ДО пересборки» ⇒ ложная тревога 🚨.
+  //
+  // Правильная нижняя граница — время ПРЕДЫДУЩЕГО снимка: в нём курсор ещё стоял у
+  // головы журнала, то есть машина ещё не пересобирала.
+  it('пересборка без нашего заказа (машина пересобрала сама) — начало по нижней границе окна отката', async () => {
     const now = Date.now();
     const seenAt = now - 5 * 60_000;
+    const beforeRebuild = now - 15 * 60_000;
     selectQueue.push(
       [
         { payloadJson: JSON.stringify({ serverSeq: 1_584_208 }), createdAt: seenAt },
-        { payloadJson: JSON.stringify({ serverSeq: 6_490_757 }), createdAt: now - 15 * 60_000 },
+        { payloadJson: JSON.stringify({ serverSeq: 6_490_757 }), createdAt: beforeRebuild },
       ],
       [],
     );
     const state = await readRebuildState('PC78-2', HEAD, now);
     expect(state.rebuilding).toBe(true);
     expect(state.requestedAt).toBeNull();
-    expect(state.startedAt).toBe(seenAt);
+    expect(state.startedAt).toBe(beforeRebuild);
+  });
+
+  // Промт КАРМАНА #687: машина знает время начала пересборки точно — и говорит его
+  // серверу в снимке. Это точнее любой нашей эвристики (откат курсора виден с
+  // опозданием, заказ — нижняя граница).
+  it('время начала пересборки от машины — точнее наших эвристик', async () => {
+    const now = Date.now();
+    const reported = now - 12 * 60_000;
+    selectQueue.push(
+      [
+        {
+          payloadJson: JSON.stringify({ serverSeq: 1_951_679, rebuildStartedAt: reported }),
+          createdAt: now - 2 * 60_000,
+        },
+        { payloadJson: JSON.stringify({ serverSeq: 6_496_065 }), createdAt: now - 12 * 60_000 },
+      ],
+      [],
+    );
+    const state = await readRebuildState('PC79-3c27dbde', HEAD, now);
+    expect(state.rebuilding).toBe(true);
+    expect(state.startedAt).toBe(reported);
+    expect(state.requestedAt).toBeNull();
   });
 
   it('здоровая машина: пересборки нет — и времени начала тоже нет', async () => {

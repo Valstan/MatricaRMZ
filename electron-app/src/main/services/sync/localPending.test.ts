@@ -179,13 +179,17 @@ describe('проба застрявших строк', () => {
   // команде сервера, push не шёл, строки копились — и через 15 минут счётчик
   // поднял тревогу «очередь застряла», хотя очередь ждала конца пересборки и
   // обнулилась сама. Отсрочка — на время пересборки.
-  it('пересборка опускает отсечку к своему началу: строки, пришедшие во время неё, — не застрявшие', async () => {
+  //
+  // Промт КАРМАНА #687 (PC79): отсрочка — не на всё время пересборки, а только на то,
+  // что было «в пути». Застрявшей считается строка, которая к началу пересборки УЖЕ была
+  // старше порога; отсюда отсечка опускается к «началу пересборки минус порог».
+  it('пересборка опускает отсечку к «своему началу минус порог»: строки, пришедшие во время неё, — не застрявшие', async () => {
     const exec = fakeStuckExec({ tables: ['entities'] });
     // PC78: пересборка шла 42 минуты, тревога поднялась на 15-й минуте очереди.
     const rebuildStartedAt = NOW - 42 * 60_000;
     await countStuckPendingLocalRows(exec, { now: NOW, rebuildStartedAt });
     const cutoff = exec.queryParams.find((p) => typeof p[0] === 'number')?.[0];
-    expect(cutoff).toBe(rebuildStartedAt);
+    expect(cutoff).toBe(rebuildStartedAt - 15 * 60_000);
   });
 
   it('без пересборки отсечка прежняя — порог в 15 минут', async () => {
@@ -195,10 +199,10 @@ describe('проба застрявших строк', () => {
     expect(cutoff).toBe(NOW - 15 * 60_000);
   });
 
-  it('пересборка, начавшаяся недавно, обычную отсечку не трогает', async () => {
+  it('пересборка, начавшаяся недавно, отсечку тоже опускает — на её начало минус порог', async () => {
     const exec = fakeStuckExec({ tables: ['entities'] });
     await countStuckPendingLocalRows(exec, { now: NOW, rebuildStartedAt: NOW - 5 * 60_000 });
     const cutoff = exec.queryParams.find((p) => typeof p[0] === 'number')?.[0];
-    expect(cutoff).toBe(NOW - 15 * 60_000);
+    expect(cutoff).toBe(NOW - 20 * 60_000);
   });
 });

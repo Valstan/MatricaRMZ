@@ -63,14 +63,33 @@ describe('отсрочка «застряло» на время пересбор
     expect(stuckPendingCutoffSince(NOW, 15, 0)).toBe(stuckPendingCutoff(NOW));
   });
 
-  it('пересборка опускает отсечку к своему началу: строки, пришедшие во время неё, застрявшими не считаются', () => {
+  it('пересборка опускает отсечку к «началу минус порог»: строки, пришедшие во время неё, застрявшими не считаются', () => {
     // PC78: пересборка шла 42 минуты, тревога поднялась на 15-й минуте очереди.
-    expect(stuckPendingCutoffSince(NOW, 15, REBUILD_START)).toBe(REBUILD_START);
+    // Застрявшей считается строка, которая к началу пересборки УЖЕ была старше порога.
+    expect(stuckPendingCutoffSince(NOW, 15, REBUILD_START)).toBe(REBUILD_START - 15 * 60_000);
   });
 
-  it('пересборка, начавшаяся недавно, обычную отсечку не трогает: её строки и так моложе порога', () => {
+  it('пересборка опускает отсечку и когда началась недавно: её строки и так моложе порога', () => {
     const recent = NOW - 5 * 60_000;
-    expect(stuckPendingCutoffSince(NOW, 15, recent)).toBe(stuckPendingCutoff(NOW));
+    expect(stuckPendingCutoffSince(NOW, 15, recent)).toBe(recent - 15 * 60_000);
+  });
+
+  // Инцидент 02.12.2026, PC79 (промт КАРМАНА #687): строка, провисевшая до пересборки
+  // МИНУТУ, была «в пути», а не в застое: машина сама ушла в пересборку и увезла её
+  // после. Старое правило («висела до пересборки — значит застряла») поднимало по
+  // такой строке ложную тревогу.
+  it('строка, бывшая в пути к началу пересборки, застрявшей не считается (PC79)', () => {
+    const rebuildStart = Date.parse('2026-12-02T10:33:00Z');
+    const rowAt = Date.parse('2026-12-02T10:26:56Z');
+    const cutoff = stuckPendingCutoffSince(rebuildStart + 16 * 60_000, 15, rebuildStart);
+    expect(rowAt < cutoff).toBe(false);
+  });
+
+  it('строка, просроченная к началу пересборки, остаётся застрявшей (PC79)', () => {
+    const rebuildStart = Date.parse('2026-12-02T10:33:00Z');
+    const rowAt = rebuildStart - 30 * 60_000;
+    const cutoff = stuckPendingCutoffSince(rebuildStart + 16 * 60_000, 15, rebuildStart);
+    expect(rowAt < cutoff).toBe(true);
   });
 
   it('строка, появившаяся после начала пересборки, ждёт её конца', () => {
@@ -78,8 +97,28 @@ describe('отсрочка «застряло» на время пересбор
     expect(queueWaitsForRebuild({ oldestPendingAt: REBUILD_START, rebuildStartedAt: REBUILD_START })).toBe(true);
   });
 
-  it('строка, висевшая ДО пересборки, застряла по-настоящему', () => {
-    expect(queueWaitsForRebuild({ oldestPendingAt: REBUILD_START - 60_000, rebuildStartedAt: REBUILD_START })).toBe(false);
+  it('строка, просроченная к началу пересборки, застряла по-настоящему', () => {
+    expect(queueWaitsForRebuild({ oldestPendingAt: REBUILD_START - 30 * 60_000, rebuildStartedAt: REBUILD_START })).toBe(false);
+  });
+
+  it('PC79: строки, бывшие в пути к началу пересборки, ждут её конца (промт КАРМАНА #687)', () => {
+    const rebuildStart = Date.parse('2026-12-02T10:33:00Z');
+    expect(
+      queueWaitsForRebuild({
+        oldestPendingAt: Date.parse('2026-12-02T10:26:56Z'),
+        rebuildStartedAt: rebuildStart,
+      }),
+    ).toBe(true);
+  });
+
+  it('PC79: строка, просроченная ДО начала пересборки, тревогу сохраняет', () => {
+    const rebuildStart = Date.parse('2026-12-02T10:33:00Z');
+    expect(
+      queueWaitsForRebuild({
+        oldestPendingAt: Date.parse('2026-12-02T09:30:00Z'),
+        rebuildStartedAt: rebuildStart,
+      }),
+    ).toBe(false);
   });
 
   it('без данных о пересборке ждать нечего — очередь считается застрявшей', () => {

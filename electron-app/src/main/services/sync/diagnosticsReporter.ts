@@ -291,7 +291,11 @@ export async function buildDiagnosticsSnapshot(db: BetterSQLite3Database) {
  *  - `appVersion` — версию программы (для разбора «старая ли сборка»);
  *  - `lastSyncAt` — время последнего УСПЕШНОГО прогона из базы (`0` — не было ни
  *    разу: машина знает это точно, в отличие от «неизвестно»);
- *  - `lastError` — причину последнего отказа из базы (`null` — отказа не было).
+ *  - `lastError` — причину последнего отказа из базы (`null` — отказа не было);
+ *  - `rebuildStartedAt` — когда машина начала пересобирать реплику (`null` — не
+ *    пересобирает). Машина знает это точно, сервер вынужден угадывать по откату курсора
+ *    pull'а и узнаёт с опозданием до 10 минут — на этом опоздании класс «ложная тревога
+ *    о застрявшей очереди» и жил (промт КАРМАНА #687, PC79).
  *
  * Всё это — из БАЗЫ, а не из памяти: снимок уходит уже после перезапуска
  * программы, где счётчики в памяти пусты (инцидент 26.11.2026, PC20).
@@ -300,6 +304,7 @@ async function readClientSyncFacts(db: BetterSQLite3Database): Promise<{
   appVersion: string;
   lastSyncAt: number;
   lastError: string | null;
+  rebuildStartedAt: number | null;
 }> {
   const lastSyncAt = await settingsGetNumber(db, SettingsKey.LastSuccessfulSyncAt, 0);
   const rawError = String((await settingsGetString(db, SettingsKey.LastSyncFailureReason)) ?? '').trim();
@@ -308,6 +313,11 @@ async function readClientSyncFacts(db: BetterSQLite3Database): Promise<{
     appVersion: String(getSyncHost().appVersion() ?? '').trim(),
     lastSyncAt: lastSyncAt > 0 ? lastSyncAt : 0,
     lastError: rawError ? rawError : null,
+    // Когда машина начала пересобирать реплику — машина знает это точно, а сервер
+    // вынужден угадывать по откату курсора pull'а и узнаёт с опозданием до 10 минут
+    // (снимок ходит раз в 10 минут). С опозданием машина PC79 (промт КАРМАНА #687)
+    // выглядела «застрявшей до пересборки» — тревога была ложной.
+    rebuildStartedAt: await readRebuildStartedAt(db),
   };
 }
 
@@ -341,6 +351,9 @@ export async function sendDiagnosticsSnapshot(
         appVersion: facts.appVersion,
         lastSyncAt: facts.lastSyncAt,
         lastError: facts.lastError,
+        // Время начала пересборки реплики (если идёт). Старые клиенты поле не
+        // присылают — тогда сервер ведёт себя как раньше (промт КАРМАНА #687).
+        rebuildStartedAt: facts.rebuildStartedAt,
       }),
     },
     { attempts: 3, timeoutMs: 60_000, label: 'push' },
