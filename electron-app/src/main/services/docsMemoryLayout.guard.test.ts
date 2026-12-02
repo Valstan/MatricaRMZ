@@ -12,7 +12,18 @@ import { describe, expect, it } from 'vitest';
 const DOCS = resolve(__dirname, '../../../..', 'docs');
 const INDEX_PATH = resolve(DOCS, 'GOTCHAS.md');
 const CHUNKS_DIR = resolve(DOCS, 'gotchas');
-const INDEX_LIMIT_BYTES = 50 * 1024;
+/**
+ * Потолки служебных файлов памяти подняты 02.12.2026 по мандату brain от 30.11 (D-265):
+ * решение владельца — «у нас в принципе пока безлимит по токенам» ⇒ ×2 к прежним 50 КБ.
+ * Потолок по-прежнему держит форму, а не память агента: упёрлись — сокращай формулировки.
+ */
+const GOTCHAS_INDEX_LIMIT_BYTES = 100 * 1024;
+const PENDING_INDEX_LIMIT_BYTES = 100 * 1024;
+/**
+ * Потолок тела записи (файла пункта) — оставлен прежним (50 КБ): мандат называл индексы.
+ * Тело читают по найденной ссылке, в контекст оно целиком не попадает.
+ */
+const PENDING_CHUNK_LIMIT_BYTES = 50 * 1024;
 
 /**
  * Размер индекса меряем по содержимому, а не по байтам на диске: переводы строк —
@@ -48,12 +59,25 @@ const COMPLETED_PATH = resolve(DOCS, 'COMPLETED.md');
 const COMPLETED_ARCHIVE_PATH = resolve(DOCS, '_archive', 'COMPLETED-2026H1.md');
 // Потолок снижен 08.11.2026 после переработки формы: раньше индекс упирался в 300 КБ
 // (307 186 байт при потолке 307 200) — строки выросли в абзацы (медиана 1 259 байт).
-// Теперь форма короткая (итог до 240 знаков) + ротация по возрасту в архив 3.x,
-// поэтому 150 КБ — это запас на несколько месяцев роста, а не «нулевой» запас.
-const COMPLETED_LIMIT_BYTES = 150 * 1024;
+// Теперь форма короткая (итог до 240 знаков) + ротация по возрасту в архив 3.x.
+// 02.12.2026 потолок поднят обратно до 300 КБ по мандату brain от 30.11 (D-265) — ×2 к 150 КБ.
+const COMPLETED_LIMIT_BYTES = 300 * 1024;
 // Форма строки: тезис + релиз/PR + короткий итог. Сторож ловит возврат абзацев.
 const COMPLETED_ROW_MAX_BYTES = 900;
 const GENERATION_3X_FROM = '2026-08-15';
+
+/**
+ * Handoff — стикер о нитке, а не журнал (мандат brain от 30.11, D-265).
+ *
+ * Потолка у handoff не было: файл рос как хотел (297 КБ к 02.12.2026) и читался
+ * на старте каждой сессии. Теперь два числа: жёсткий потолок 64 КБ — сетка от
+ * «файл стал журналом», а не бюджет; рабочий размер стикера ≤16 КБ. Всё, что не
+ * влезает, живёт в своём доме (PENDING_FOLLOWUPS, GOTCHAS, письмо, git log),
+ * а в handoff остаётся ссылка.
+ */
+const HANDOFF_PATH = resolve(DOCS, 'SESSION_HANDOFF.md');
+const HANDOFF_LIMIT_BYTES = 64 * 1024;
+const HANDOFF_STICKER_LIMIT_BYTES = 16 * 1024;
 
 const index = readFileSync(INDEX_PATH, 'utf8');
 const rows = index
@@ -76,7 +100,7 @@ const chunkContents = new Map(chunkFiles.map((f) => [f, readCached(resolve(CHUNK
 
 describe('раскладка docs: индекс грабель + файл на запись', () => {
   it('индекс не толще потолка', () => {
-    expect(contentBytes(INDEX_PATH)).toBeLessThanOrEqual(INDEX_LIMIT_BYTES);
+    expect(contentBytes(INDEX_PATH)).toBeLessThanOrEqual(GOTCHAS_INDEX_LIMIT_BYTES);
   });
 
   it('в каждой строке индекса номер совпадает со ссылкой', () => {
@@ -124,7 +148,7 @@ const pendingH1 = (file: string) => (pendingContents.get(file) ?? '').split(/\r?
 
 describe('раскладка docs: индекс открытых задач + файл на пункт', () => {
   it('индекс не толще потолка', () => {
-    expect(contentBytes(PENDING_INDEX_PATH)).toBeLessThanOrEqual(INDEX_LIMIT_BYTES);
+    expect(contentBytes(PENDING_INDEX_PATH)).toBeLessThanOrEqual(PENDING_INDEX_LIMIT_BYTES);
   });
 
   it('за каждой ссылкой индекса стоит файл пункта', () => {
@@ -145,8 +169,10 @@ describe('раскладка docs: индекс открытых задач + ф
     expect(wrong).toEqual([]);
   });
 
-  it('файл пункта не толще потолка индекса', () => {
-    const fat = pendingFiles.filter((f) => statSync(resolve(PENDING_CHUNKS_DIR, f)).size > INDEX_LIMIT_BYTES);
+  it('файл пункта не толще потолка тела записи', () => {
+    const fat = pendingFiles.filter(
+      (f) => statSync(resolve(PENDING_CHUNKS_DIR, f)).size > PENDING_CHUNK_LIMIT_BYTES,
+    );
     expect(fat).toEqual([]);
   });
 
@@ -234,6 +260,17 @@ describe('раскладка docs: done-индекс и архив прошлы�
       (row) => /^\d{4}-\d{2}-\d{2}$/.test(row.first) && row.first < boundary,
     );
     expect(stale.map((row) => `${row.first} ${row.name.slice(0, 40)}`), 'живой индекс держит то, что уже в архиве').toEqual([]);
+  });
+});
+
+describe('раскладка docs: handoff — стикер о нитке, а не журнал', () => {
+  it('handoff не толще жёсткого потолка 64 КБ', () => {
+    expect(existsSync(HANDOFF_PATH)).toBe(true);
+    expect(contentBytes(HANDOFF_PATH)).toBeLessThanOrEqual(HANDOFF_LIMIT_BYTES);
+  });
+
+  it('handoff — стикер: не толще 16 КБ (всё остальное живёт в своём доме)', () => {
+    expect(contentBytes(HANDOFF_PATH)).toBeLessThanOrEqual(HANDOFF_STICKER_LIMIT_BYTES);
   });
 });
 
