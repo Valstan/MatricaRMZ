@@ -22,6 +22,31 @@ import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import type { SqlExecutor } from '../../database/sqlExecutor.js';
 import { SettingsKey, settingsGetNumber, settingsSetNumber } from '../settingsStore.js';
 
+/**
+ * Сколько метка «идёт пересборка» живёт, если пересборка не закончилась.
+ *
+ * Зачем: программа может упасть посреди пересборки — тогда `markRebuildFinished` не
+ * выполнится, и метка останется в базе навсегда. А метка означает «очередь ждёт конца
+ * пересборки» ⇒ счётчик «застряло» на этой машине замолчал бы навсегда, и настоящая
+ * беда (строку сервер не принимает) стала бы невидимой. Срок — страховка от этого.
+ *
+ * Сколько: пересборка журнала на 6,5 млн записей идёт около часа (замер по парку), окно
+ * в 6 часов переживает и медленную машину, и паузу. Дальше метка считается протухшей.
+ */
+export const REBUILD_MARK_TTL_MS = 6 * 60 * 60_000;
+
+/**
+ * Метка живая (пересборка идёт) или протухла (пересборки давно нет).
+ *
+ * `startedAt` — 0 или мусор ⇒ метки нет. Метка старше TTL ⇒ её забыли снять (сбой
+ * посреди пересборки) ⇒ пересборки нет.
+ */
+export function isRebuildMarkFresh(startedAt: number | null | undefined, now: number = Date.now()): boolean {
+  const at = Number(startedAt ?? 0);
+  if (!Number.isFinite(at) || at <= 0) return false;
+  return now - at <= REBUILD_MARK_TTL_MS;
+}
+
 /** Пометить: пересборка началась. Возвращает время начала (unix-мс). */
 export async function markRebuildStarted(db: BetterSQLite3Database): Promise<number> {
   const at = Date.now();
@@ -34,10 +59,15 @@ export async function markRebuildFinished(db: BetterSQLite3Database): Promise<vo
   await settingsSetNumber(db, SettingsKey.RebuildStartedAt, 0);
 }
 
-/** Когда началась пересборка (unix-мс); `null` — пересборки нет. */
+/**
+ * Когда началась пересборка (unix-мс); `null` — пересборки нет.
+ *
+ * Протухшая метка пересборкой не считается — иначе сбой посреди пересборки заглушил бы
+ * счётчик «застряло» на машине навсегда (см. `REBUILD_MARK_TTL_MS`).
+ */
 export async function readRebuildStartedAt(db: BetterSQLite3Database): Promise<number | null> {
   const at = Number(await settingsGetNumber(db, SettingsKey.RebuildStartedAt, 0));
-  return Number.isFinite(at) && at > 0 ? at : null;
+  return isRebuildMarkFresh(at) ? at : null;
 }
 
 /**
@@ -51,7 +81,7 @@ export async function readRebuildStartedAtExec(exec: SqlExecutor): Promise<numbe
       SettingsKey.RebuildStartedAt,
     ]);
     const at = Number(row?.value ?? 0);
-    return Number.isFinite(at) && at > 0 ? at : null;
+    return isRebuildMarkFresh(at) ? at : null;
   } catch {
     return null;
   }

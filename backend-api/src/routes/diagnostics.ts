@@ -58,6 +58,11 @@ diagnosticsRouter.post('/consistency/report', requirePermission(PermissionCode.S
     appVersion: z.string().max(40).nullable().optional(),
     lastSyncAt: z.number().int().nonnegative().nullable().optional(),
     lastError: z.string().max(2000).nullable().optional(),
+    // Когда машина начала пересобирать реплику — машина знает это точно, а сервер
+    // вынужден угадывать по откату курсора pull'а и узнаёт с опозданием до 10 минут.
+    // На этом опоздании класс «ложная тревога о застрявшей очереди» и жил (PC79,
+    // 02.12.2026 — промт КАРМАНА #687). Старые клиенты поле не присылают.
+    rebuildStartedAt: z.number().int().nonnegative().nullable().optional(),
   });
   const parsed = schema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
@@ -70,6 +75,7 @@ diagnosticsRouter.post('/consistency/report', requirePermission(PermissionCode.S
       serverSeq: parsed.data.serverSeq ?? null,
       tables: parsed.data.tables ?? {},
       entityTypes: parsed.data.entityTypes ?? {},
+      rebuildStartedAt: parsed.data.rebuildStartedAt ?? null,
     });
     const autoheal = await evaluateAutohealForClient(parsed.data.clientId);
     // Очередь машины застряла — поднимаем аларм владельцу. Снимок приходит раз в

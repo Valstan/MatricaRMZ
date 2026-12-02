@@ -42,6 +42,15 @@ export type ConsistencySnapshot = {
   degradedReason?: string | null;
   tables: Record<string, SnapshotSection>;
   entityTypes: Record<string, SnapshotSection>;
+  /**
+   * Когда машина начала пересобирать реплику (unix-мс) — присылает клиент.
+   *
+   * Зачем: машина знает время начала пересборки точно, а сервер вынужден угадывать по
+   * откату курсора pull'а и узнаёт с опозданием до 10 минут (снимок ходит раз в 10
+   * минут). На этом опоздании класс «ложная тревога о застрявшей очереди» и жил —
+   * PC79, 02.12.2026 (промт КАРМАНА #687).
+   */
+  rebuildStartedAt?: number | null;
 };
 
 export type ConsistencyDiff = {
@@ -524,6 +533,8 @@ export async function storeClientSnapshot(clientId: string, payload: Partial<Con
     serverSeq: payload.serverSeq ?? null,
     tables: payload.tables ?? {},
     entityTypes: payload.entityTypes ?? {},
+    // Время начала пересборки реплики — машина присылает его сама (промт КАРМАНА #687).
+    rebuildStartedAt: payload.rebuildStartedAt ?? null,
   };
   await saveSnapshot(snapshot);
   return snapshot;

@@ -64,6 +64,15 @@ export type PullCursorHistory = {
   currentAt?: number | null;
   /** Время предыдущего снимка (unix-мс). */
   previousAt?: number | null;
+  /**
+   * Время начала пересборки по сообщению МАШИНЫ (из её снимка) — если машина его
+   * прислала.
+   *
+   * Машина знает это точно; сервер вынужден угадывать по откату курсора и узнаёт с
+   * опозданием до 10 минут (снимок ходит раз в 10 минут). На этом опоздании класс
+   * «ложная тревога о застрявшей очереди» и жил — PC79, 02.12.2026 (промт КАРМАНА #687).
+   */
+  reportedRebuildStartedAt?: number | null;
 };
 
 /** Что сервер знает о пересборке конкретной машины. */
@@ -82,12 +91,19 @@ export type RebuildState = {
    *
    * Зачем (инцидент 02.12.2026, PC78 — промт КАРМАНА #675): во время пересборки
    * push не идёт, и строки оператора копятся в очереди. Отличать «очередь ждёт
-   * конца пересборки» от «очередь застряла» можно только по времени: строка,
-   * появившаяся ПОСЛЕ начала пересборки, ждёт её конца; висевшая ДО — застряла.
+   * конца пересборки» от «очередь застряла» можно только по времени: строка, которая к
+   * началу пересборки ещё не дожила до порога, ждёт её конца; просроченная к началу
+   * пересборки — застряла.
    *
-   * Берём самый ранний правдоподобный момент (заказ сервера, если он был), а не
-   * момент, когда сервер увидел откат курсора: откат виден только в следующем
-   * снимке (до 10 минут спустя), и ждать его — значит промолчать о настоящей беде.
+   * Источники — по убыванию точности:
+   *  1. **сообщение машины** (`rebuildStartedAt` в её снимке) — машина знает время
+   *     начала точно (промт КАРМАНА #687, PC79);
+   *  2. **наш собственный заказ** — машина начала не позже, чем получила команду;
+   *  3. **откат курсора** — откат виден только в следующем снимке (до 10 минут спустя),
+   *     поэтому за начало берём время ПРЕДЫДУЩЕГО снимка: в нём курсор ещё стоял у
+   *     головы журнала, то есть машина ещё НЕ пересобирала. Это нижняя граница окна
+   *     «началась где-то между двумя снимками» — ждать её нельзя, промолчать о
+   *     настоящей беде тоже нельзя.
    */
   startedAt: number | null;
 };
@@ -115,14 +131,23 @@ export async function readPullCursorHistory(clientId: string): Promise<PullCurso
   for (const row of rows as any[]) {
     const payload = parseJson(row?.payloadJson);
     const seq = numOrNull(payload?.serverSeq);
-    times.push(numOrNull(row?.createdAt) ?? 0);
-    if (seq != null) seqs.push(seq);
+    // Время снимка — вместе с его курсором: иначе «предыдущий снимок» мог бы
+    // оказаться не тем, в котором курсор был у головы журнала.
+    if (seq != null) {
+      seqs.push(seq);
+      times.push(numOrNull(row?.createdAt) ?? 0);
+    }
   }
+  // Время начала пересборки берём ТОЛЬКО из самого свежего снимка: машина присылает
+  // его, пока пересборка идёт, и перестаёт, когда она кончилась. Ответ более старого
+  // снимка — это уже прошлая пересборка, и выдавать её за текущую нельзя.
+  const reportedRebuildStartedAt = rows.length > 0 ? numOrNull(parseJson((rows[0] as any)?.payloadJson)?.rebuildStartedAt) : null;
   return {
     current: seqs[0] ?? null,
     previous: seqs[1] ?? null,
     currentAt: times[0] ?? null,
     previousAt: times[1] ?? null,
+    reportedRebuildStartedAt,
   };
 }
 
@@ -208,13 +233,16 @@ export async function readRebuildState(
   const lastRequest = await readLastRebuildRequest(clientId, now);
   const rebuilding = isRebuildInProgress({ history, serverHead, lastRequest, now });
   // Откат курсора виден в том снимке, где он уже откатился, — это верхняя граница
-  // времени начала пересборки. Нижняя граница — наш собственный заказ (машина начала
-  // не позже, чем получила команду). Берём нижнюю: она честнее для отчёта.
-  const rollbackAt =
-    history.current != null && history.previous != null && history.current < history.previous
-      ? numOrNull(history.currentAt)
-      : null;
-  const startedAt = lastRequest?.at ?? rollbackAt ?? null;
+  // времени начала пересборки. Нижняя граница — время ПРЕДЫДУЩЕГО снимка: в нём курсор
+  // ещё стоял у головы журнала, значит машина ещё не пересобирала (пересборка сбрасывает
+  // курсор в ноль сразу). Берём нижнюю: она честнее для отчёта и не даёт опоздать с
+  // началом на целый интервал снимков (10 минут) — на этом опоздании класс «ложная
+  // тревога о застрявшей очереди» и жил (промт КАРМАНА #687, PC79).
+  const rolledBack =
+    history.current != null && history.previous != null && history.current < history.previous;
+  const rollbackLowerBound = rolledBack ? numOrNull(history.previousAt) : null;
+  // Что машина сказала сама — точнее любой нашей эвристики.
+  const startedAt = history.reportedRebuildStartedAt ?? lastRequest?.at ?? rollbackLowerBound ?? null;
   return {
     rebuilding,
     fromSeq: history.previous,

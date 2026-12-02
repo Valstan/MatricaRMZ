@@ -288,6 +288,44 @@ describe('аларм застрявшей очереди', () => {
     expect(String(events[0]?.humanMessage)).toContain('🚨');
   });
 
+  // Промт КАРМАНА #687 (PC79, 02.12.2026): третья машина того же класса, но с
+  // пересборкой, которую заказала САМА машина (свой авто-ремонт на `sync_conflict`).
+  // Сервер узнаёт о ней по откату курсора — с опозданием; за начало пересборки берётся
+  // нижняя граница окна отката (предыдущий снимок). Строки PC79 (10:26:56) к этому
+  // моменту висели несколько минут — они были В ПУТИ, а не в застое: машина после
+  // пересборки увезла их сама (очередь обнулилась в 10:52, потерь не было).
+  //
+  // Значит тревога обязана быть `warn` и без сообщения в комнату мониторинга.
+  it('PC79: строки, бывшие в пути к началу пересборки, ждут её конца — тревога не ложная', async () => {
+    // 10:32 — предыдущий снимок (курсор 6 496 065, машина ещё не пересобирала);
+    // 10:26:56 — строки оператора; 10:42 — тревога.
+    const rebuildStart = Date.parse('2026-12-02T10:32:00Z');
+    const oldestPendingAt = Date.parse('2026-12-02T10:26:56Z');
+    const detectedAt = Date.parse('2026-12-02T10:42:26Z');
+    const res = await raiseStuckPendingAlert({
+      actor: actor(),
+      clientId: 'PC79-3c27dbde-9cec-44cf-8f54-64129e647d35',
+      stuck: {
+        count: 130,
+        oldestPendingAt,
+        thresholdMinutes: 15,
+        byTable: [
+          { table: 'erp_engine_inventory_lines', n: 129, oldestPendingAt },
+          { table: 'operations', n: 1, oldestPendingAt },
+        ],
+        rebuilding: { fromSeq: 6_496_065, toSeq: 1_951_679, startedAt: rebuildStart },
+      },
+      trigger: 'auto',
+      detectedAt,
+    });
+
+    expect(res.waitsForRebuild).toBe(true);
+    expect(res.text).toContain('ждёт конца пересборки');
+    expect(res.chatSent).toBe(false);
+    expect(roomSent).toHaveLength(0);
+    expect(events[0]?.severity).toBe('warn');
+  });
+
   it('без данных о пересборке тревога остаётся настоящей', async () => {
     const res = await raiseStuckPendingAlert({
       actor: actor(),
