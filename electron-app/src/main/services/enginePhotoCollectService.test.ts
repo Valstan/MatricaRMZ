@@ -14,9 +14,11 @@
 
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { enginePhotoNumberTokens } from '@matricarmz/shared';
 
 import type {
   EnginePhotoAiRequest,
@@ -30,13 +32,23 @@ import { buildFolderIndex } from './folderIndexBuilder.js';
 import { collectEnginePhotos, type EnginePhotoCollectPorts } from './enginePhotoCollectService.js';
 
 let dir = '';
+let tmpRoot = '';
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'matrica-photo-collect-'));
+  // Корень источника — папка БЕЗ цифр в имени, и это не украшение: имя с цифровой
+  // серией из четырёх цифр делает корень «папкой двигателя» (`enginePhotoNumberTokens`
+  // считает серию от 4 цифр), и первая же причина пропуска становится
+  // «multiple_engines» вместо «not_engine_photo». Случайный суффикс `mkdtemp`
+  // (6 символов) даёт четыре цифры подряд примерно в одном прогоне из пятисот —
+  // тест краснел в CI случайно и без всякой связи с правкой (инцидент 02.12.2026,
+  // PR #2280). Имя корня задаём сами, поэтому оно одинаково всегда.
+  tmpRoot = mkdtempSync(join(tmpdir(), 'matrica-photo-collect-'));
+  dir = join(tmpRoot, 'photos');
+  mkdirSync(dir);
 });
 
 afterEach(() => {
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(tmpRoot, { recursive: true, force: true });
 });
 
 /** Папка двигателя с фотографиями — как у клиента в сетевой папке. */
@@ -108,6 +120,10 @@ function source(): FileSearchFolderSource {
 }
 
 describe('автосбор фотографий двигателей', () => {
+  it('имя корня источника без цифровой серии — иначе корень сам станет «папкой двигателя»', () => {
+    expect(enginePhotoNumberTokens(basename(dir))).toEqual([]);
+  });
+
   it('фотографии из папки двигателя сами попадают в карточку', async () => {
     makeEngineFolder('Э06АТ0889');
     const index = await buildIndex('src-1');
