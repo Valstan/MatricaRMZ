@@ -31,7 +31,26 @@ LIB_DST="$LIB_DIR/version.sh"
 SERVICE_DST="/etc/systemd/system/matricarmz-auto-release.service"
 TIMER_DST="/etc/systemd/system/matricarmz-auto-release.timer"
 
-MATRICA_USER="${MATRICA_USER:-matricarmz}"
+# Сервисный пользователь — **тот же, под кем работает бэкенд**: юнит с
+# несуществующим пользователем падает с 217/USER, и таймер молча ничего не
+# выкатывает (каждый прогон — ошибка в журнале, релиз не выходит никогда).
+#
+# ⚠️ Живой случай 02.12.2026: умолчание было `matricarmz`, а на боевом боксе
+# сервисы ходят под `valstan` ⇒ таймер был включён, но каждый его прогон падал.
+# Поэтому пользователь берётся из существующего юнита бэкенда, а если его нет —
+# из текущего пользователя (он же владелец клона репозитория).
+detect_service_user() {
+  local u
+  u="$(systemctl show -p User --value matricarmz-backend-primary.service 2>/dev/null \
+        | head -n1 | tr -d '[:space:]')"
+  if [ -n "$u" ]; then
+    printf '%s' "$u"
+    return 0
+  fi
+  printf '%s' "$(id -un)"
+}
+
+MATRICA_USER="${MATRICA_USER:-$(detect_service_user)}"
 MATRICA_REPO_DIR="${MATRICA_REPO_DIR:-$HOME/MatricaRMZ}"
 
 for f in "$ROLLOUT_SRC" "$VERSION_LIB_SRC" "$SERVICE_SRC" "$TIMER_SRC"; do
@@ -44,6 +63,15 @@ done
 if [[ ! -d "$MATRICA_REPO_DIR/.git" ]]; then
   echo "ERROR: каталог репозитория не найден: $MATRICA_REPO_DIR" >&2
   echo "       задай MATRICA_REPO_DIR=/путь/к/клону и повтори." >&2
+  exit 1
+fi
+
+# Юнит с несуществующим пользователем падает с 217/USER — и это видно только
+# в журнале, через десять минут после установки. Поэтому проверяем здесь.
+if ! id -u "$MATRICA_USER" >/dev/null 2>&1; then
+  echo "ERROR: пользователя $MATRICA_USER на этом боксе нет." >&2
+  echo "       юнит будет падать с 217/USER, а таймер — молча ничего не выкатывать." >&2
+  echo "       задай MATRICA_USER=<существующий пользователь> и повтори." >&2
   exit 1
 fi
 
@@ -62,6 +90,13 @@ sudo systemctl daemon-reload
 
 echo "==> Включаю таймер (раз в 10 минут)"
 sudo systemctl enable --now matricarmz-auto-release.timer
+
+echo "==> Пробный запуск юнита (проверяем, что он стартует — иначе ошибка видна только в журнале)"
+if sudo systemctl start matricarmz-auto-release.service >/dev/null 2>&1; then
+  echo "   юнит отработал: таймер будет выкатывать свежий тег."
+else
+  echo "   ⚠ юнит не отработал — смотри журнал: sudo journalctl -u matricarmz-auto-release.service -n 20" >&2
+fi
 
 echo "==> Пробный прогон (ничего не выкатывает)"
 MATRICA_REPO_DIR="$MATRICA_REPO_DIR" MATRICA_DRY_RUN=1 "$BIN_DST" --dry-run || true
