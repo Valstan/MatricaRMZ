@@ -301,9 +301,22 @@ function classifySyncPipelinePollError(metadata?: Record<string, unknown>): 'con
   return 'other';
 }
 
+/**
+ * Ожидаемые отказы, по которым событие НЕ заводится на каждый запрос.
+ *
+ * Отказ воркера MiniMax — это деградация с работающей заменой (fail-open на
+ * платного страхователя, D-243), а не поломка сервера: вопрос оператора обслужен.
+ * Событие по нему заводит сводный сторож `llmFailoverGuard` — одно на окно, с
+ * числом отказов (промт КАРМАНА #675: 89 одинаковых «критичных ошибок сервера»
+ * за сутки 02.12.2026). Заводить событие на каждый запрос нельзя: владелец
+ * перестаёт читать ленту тревог, а это хуже, чем молчание.
+ */
+const EXPECTED_FAILOVER_MESSAGE_RE = /llm: воркер MiniMax не ответил/i;
+
 function shouldKeepServerEvent(level: ServerLogLevel, message: string, meta?: Record<string, unknown>, critical?: boolean): boolean {
   if (critical) return true;
   if (level === 'error') return true;
+  if (EXPECTED_FAILOVER_MESSAGE_RE.test(message)) return false;
   const component = String(meta?.component ?? '').toLowerCase();
   if (component === 'sync') return true;
   return /sync|database|gateway|timeout|connection reset|502|503|504/i.test(message);

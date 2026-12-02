@@ -95,6 +95,9 @@ diagnosticsRouter.post('/consistency/report', requirePermission(PermissionCode.S
               fromSeq: rebuild.fromSeq,
               toSeq: rebuild.toSeq,
               ...(rebuild.requestedAt ? { requestedAt: rebuild.requestedAt } : {}),
+              // Когда пересборка началась: по этому времени отличают «очередь ждёт
+              // конца пересборки» от «очередь застряла» (промт КАРМАНА #675, PC78).
+              ...(rebuild.startedAt ? { startedAt: rebuild.startedAt } : {}),
             },
           }
         : {}),
@@ -174,6 +177,9 @@ diagnosticsRouter.post('/stuck-pending/report', async (req, res) => {
                 fromSeq: rebuild.fromSeq,
                 toSeq: rebuild.toSeq,
                 ...(rebuild.requestedAt ? { requestedAt: rebuild.requestedAt } : {}),
+                // Когда пересборка началась: по этому времени отличают «очередь ждёт
+                // конца пересборки» от «очередь застряла» (промт КАРМАНА #675, PC78).
+                ...(rebuild.startedAt ? { startedAt: rebuild.startedAt } : {}),
               },
             }
           : {}),

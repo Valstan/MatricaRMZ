@@ -158,4 +158,63 @@ describe('разбор состояния пересборки по данным
     expect(state.rebuilding).toBe(false);
     expect(state.requestedAt).toBeNull();
   });
+
+  // Промт КАРМАНА #675 (PC78, 02.12.2026): по времени начала пересборки сервер
+  // отличает «очередь ждёт конца пересборки» от «очередь застряла». Начало берём
+  // по нашему собственному заказу — он и есть команда машине.
+  it('время начала пересборки — по нашему заказу: очередь ждёт её конца', async () => {
+    const now = Date.now();
+    const requestedAt = now - 40 * 60_000;
+    selectQueue.push(
+      [
+        { payloadJson: JSON.stringify({ serverSeq: 6_046_361 }), createdAt: now - 5 * 60_000 },
+        { payloadJson: JSON.stringify({ serverSeq: 6_490_757 }), createdAt: now - 15 * 60_000 },
+      ],
+      [
+        {
+          payloadJson: JSON.stringify({
+            kind: 'autoheal',
+            action: 'enqueue',
+            requestType: 'reset_sync_state_and_pull',
+            at: requestedAt,
+          }),
+          createdAt: requestedAt,
+        },
+      ],
+    );
+    const state = await readRebuildState('PC78-1', HEAD, now);
+    expect(state.rebuilding).toBe(true);
+    expect(state.startedAt).toBe(requestedAt);
+    expect(state.requestedAt).toBe(requestedAt);
+  });
+
+  it('пересборка без нашего заказа (машина пересобрала сама) — начало по моменту, когда сервер увидел откат', async () => {
+    const now = Date.now();
+    const seenAt = now - 5 * 60_000;
+    selectQueue.push(
+      [
+        { payloadJson: JSON.stringify({ serverSeq: 1_584_208 }), createdAt: seenAt },
+        { payloadJson: JSON.stringify({ serverSeq: 6_490_757 }), createdAt: now - 15 * 60_000 },
+      ],
+      [],
+    );
+    const state = await readRebuildState('PC78-2', HEAD, now);
+    expect(state.rebuilding).toBe(true);
+    expect(state.requestedAt).toBeNull();
+    expect(state.startedAt).toBe(seenAt);
+  });
+
+  it('здоровая машина: пересборки нет — и времени начала тоже нет', async () => {
+    const now = Date.now();
+    selectQueue.push(
+      [
+        { payloadJson: JSON.stringify({ serverSeq: HEAD }), createdAt: now },
+        { payloadJson: JSON.stringify({ serverSeq: HEAD - 700 }), createdAt: now - 600_000 },
+      ],
+      [],
+    );
+    const state = await readRebuildState('PC79-2', HEAD, now);
+    expect(state.rebuilding).toBe(false);
+    expect(state.startedAt).toBeNull();
+  });
 });

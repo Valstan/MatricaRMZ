@@ -228,4 +228,111 @@ describe('аларм застрявшей очереди', () => {
     });
     expect(roomSenders[0]).toBe('u-super');
   });
+
+  // Промт КАРМАНА #675 (PC78, 02.12.2026): тревога «очередь застряла» была ложной —
+  // машина пересобирала реплику по команде сервера, push не шёл, строки копились,
+  // а очередь обнулилась сама. Ждать тут нечего: событие должно быть «warn»,
+  // в чат мониторинга не идти и в корзину промтов/во внешние каналы не попасть.
+  it('очередь, ждущая конца пересборки, — это не критичная тревога: warn, без чата', async () => {
+    const rebuildStart = NOW - 40 * 60_000;
+    const res = await raiseStuckPendingAlert({
+      actor: actor(),
+      clientId: 'PC78-uuid',
+      stuck: {
+        count: 30,
+        oldestPendingAt: NOW - 16 * 60_000,
+        thresholdMinutes: 15,
+        byTable: [{ table: 'erp_engine_inventory_lines', n: 28, oldestPendingAt: NOW - 16 * 60_000 }],
+        rebuilding: { fromSeq: 6_490_757, toSeq: 6_046_361, requestedAt: rebuildStart, startedAt: rebuildStart },
+      },
+      trigger: 'auto',
+      detectedAt: NOW,
+    });
+
+    expect(res.waitsForRebuild).toBe(true);
+    expect(res.text).toContain('ждёт конца пересборки');
+    // В комнату мониторинга такая тревога не идёт: ждать нечего, а сообщение
+    // каждые полчаса — шум, которому перестают читать.
+    expect(res.chatSent).toBe(false);
+    expect(roomSent).toHaveLength(0);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.severity).toBe('warn');
+    expect(events[0]?.title).toContain('ждёт конца пересборки');
+    // Разбор по записи должен видеть причину: без неё событие бесполезно.
+    const details = JSON.stringify(events[0]?.aiDetails ?? {});
+    expect(details).toContain('waitsForRebuild');
+    expect(details).toContain(String(rebuildStart));
+  });
+
+  it('строка, висевшая ДО пересборки, — тревога настоящая: error и сообщение в чат', async () => {
+    const rebuildStart = NOW - 40 * 60_000;
+    const res = await raiseStuckPendingAlert({
+      actor: actor(),
+      clientId: 'PC79-uuid',
+      stuck: {
+        count: 30,
+        // Висела ещё до начала пересборки — отсрочка ей не полагается.
+        oldestPendingAt: rebuildStart - 30 * 60_000,
+        thresholdMinutes: 15,
+        byTable: [{ table: 'entities', n: 1, oldestPendingAt: rebuildStart - 30 * 60_000 }],
+        rebuilding: { fromSeq: 6_490_757, toSeq: 6_046_361, requestedAt: rebuildStart, startedAt: rebuildStart },
+      },
+      trigger: 'auto',
+      detectedAt: NOW,
+    });
+
+    expect(res.waitsForRebuild).toBeUndefined();
+    expect(res.chatSent).toBe(true);
+    expect(roomSent).toHaveLength(1);
+    expect(events[0]?.severity).toBe('error');
+    expect(String(events[0]?.humanMessage)).toContain('🚨');
+  });
+
+  it('без данных о пересборке тревога остаётся настоящей', async () => {
+    const res = await raiseStuckPendingAlert({
+      actor: actor(),
+      clientId: 'PC80-uuid',
+      stuck,
+      trigger: 'auto',
+      detectedAt: NOW,
+    });
+    expect(res.waitsForRebuild).toBeUndefined();
+    expect(res.chatSent).toBe(true);
+    expect(events[0]?.severity).toBe('error');
+  });
+
+  it('ожидание пересборки не занимает окно анти-флуда: настоящая беда сразу после него пройдёт', async () => {
+    const rebuildStart = NOW - 40 * 60_000;
+    await raiseStuckPendingAlert({
+      actor: actor(),
+      clientId: 'PC81-uuid',
+      stuck: {
+        count: 30,
+        oldestPendingAt: NOW - 16 * 60_000,
+        thresholdMinutes: 15,
+        byTable: [{ table: 'entities', n: 1, oldestPendingAt: NOW - 16 * 60_000 }],
+        rebuilding: { fromSeq: 6_490_757, toSeq: 6_046_361, requestedAt: rebuildStart, startedAt: rebuildStart },
+      },
+      trigger: 'auto',
+      detectedAt: NOW,
+    });
+    // Настоящая беда: строка висела до пересборки.
+    const real = await raiseStuckPendingAlert({
+      actor: actor(),
+      clientId: 'PC81-uuid',
+      stuck: {
+        count: 30,
+        oldestPendingAt: rebuildStart - 30 * 60_000,
+        thresholdMinutes: 15,
+        byTable: [{ table: 'entities', n: 1, oldestPendingAt: rebuildStart - 30 * 60_000 }],
+        rebuilding: { fromSeq: 6_490_757, toSeq: 6_046_361, requestedAt: rebuildStart, startedAt: rebuildStart },
+      },
+      trigger: 'auto',
+      detectedAt: NOW + 60_000,
+    });
+    expect(real.alerted).toBe(true);
+    expect(real.waitsForRebuild).toBeUndefined();
+    expect(real.chatSent).toBe(true);
+    expect(roomSent).toHaveLength(1);
+  });
 });

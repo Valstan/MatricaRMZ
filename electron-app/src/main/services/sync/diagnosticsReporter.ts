@@ -17,10 +17,11 @@ import {
 } from '../../database/schema.js';
 import { SettingsKey, settingsGetNumber, settingsGetString, settingsSetNumber } from '../settingsStore.js';
 import { getSyncHost } from '../syncHost.js';
-import { STUCK_PENDING_MINUTES, isStuckPending, stuckPendingCutoff } from '@matricarmz/shared';
+import { STUCK_PENDING_MINUTES, isStuckPending, stuckPendingCutoffSince } from '@matricarmz/shared';
 import type { SnapshotSection } from './types.js';
 import { nowMs } from './progressEmitter.js';
 import { logMessage } from '../logService.js';
+import { readRebuildStartedAt } from './rebuildState.js';
 import { DEFERRED_AUDIT_ACTION_PREFIX } from './localPending.js';
 
 const DIAGNOSTICS_SEND_INTERVAL_MS = 10 * 60_000;
@@ -46,12 +47,18 @@ function hashSnapshot(count: number, maxUpdatedAt: number | null, sumUpdatedAt: 
  * Считаем по всем `pending`-строкам, включая надгробия (удалённые локально, но ещё не
  * ушедшие на сервер): такие строки тоже висят, и по ним счётчик должен совпадать с тем,
  * что видит оператор у себя в баннере.
+ *
+ * `rebuildStartedAt` — когда началась пересборка реплики. Пока она идёт, push не
+ * идёт, и строки, появившиеся после её начала, ждут конца пересборки, а не застряли
+ * (инцидент 02.12.2026, PC78 — промт КАРМАНА #675: тревога «очередь застряла»
+ * поднялась через 15 минут после начала пересборки, а очередь обнулилась сама).
  */
 async function stuckPendingStats(
   db: BetterSQLite3Database,
   table: SnapshotTable,
+  rebuildStartedAt: number | null,
 ): Promise<{ stuckCount: number; oldestPendingAt: number | null }> {
-  const cutoff = stuckPendingCutoff(nowMs(), STUCK_PENDING_MINUTES);
+  const cutoff = stuckPendingCutoffSince(nowMs(), STUCK_PENDING_MINUTES, rebuildStartedAt);
   // Телеметрия интерфейса (`ui.*`) в застрявшие не считается — то же правило, что
   // у пробы очереди на машине (sync/localPending.ts). Иначе снимок показал бы
   // «застрявшую телеметрию», и сервер поднял бы тревогу (инцидент 26.11.2026).
@@ -74,6 +81,7 @@ async function stuckPendingStats(
 async function snapshotTable(
   db: BetterSQLite3Database,
   table: SnapshotTable,
+  rebuildStartedAt: number | null,
 ): Promise<SnapshotSection> {
   const row = await db
     .select({
@@ -99,7 +107,7 @@ async function snapshotTable(
   const s = statusRow[0];
   const pendingCount = Number(s?.pendingCount ?? 0);
   const errorCount = Number(s?.errorCount ?? 0);
-  const stuck = await stuckPendingStats(db, table);
+  const stuck = await stuckPendingStats(db, table, rebuildStartedAt);
   return {
     table: '',
     count,
@@ -114,7 +122,7 @@ async function snapshotTable(
   } as any;
 }
 
-async function snapshotEntityType(db: BetterSQLite3Database, typeId: string) {
+async function snapshotEntityType(db: BetterSQLite3Database, typeId: string, rebuildStartedAt: number | null) {
   const row = await db
     .select({
       count: sql<number>`count(*)`,
@@ -137,7 +145,7 @@ async function snapshotEntityType(db: BetterSQLite3Database, typeId: string) {
   const maxUpdatedAt = r?.maxUpdatedAt == null ? null : Number(r.maxUpdatedAt);
   const sumUpdatedAt = r?.sumUpdatedAt == null ? null : Number(r.sumUpdatedAt);
   const s = statusRow[0];
-  const cutoff = stuckPendingCutoff(nowMs(), STUCK_PENDING_MINUTES);
+  const cutoff = stuckPendingCutoffSince(nowMs(), STUCK_PENDING_MINUTES, rebuildStartedAt);
   const stuckRow = await db
     .select({
       stuckCount: sql<number>`coalesce(sum(case when ${entities.syncStatus} = 'pending' and ${entities.updatedAt} < ${cutoff} then 1 else 0 end), 0)`,
@@ -221,20 +229,24 @@ async function listPendingEntities(db: BetterSQLite3Database, typeId: string, li
 }
 
 export async function buildDiagnosticsSnapshot(db: BetterSQLite3Database) {
+  // Пока идёт пересборка реплики, push не идёт: строки, появившиеся после её
+  // начала, ждут конца пересборки, а не застряли (инцидент 02.12.2026, PC78 —
+  // промт КАРМАНА #675). Читаем метку один раз на весь снимок.
+  const rebuildStartedAt = await readRebuildStartedAt(db);
   const tables: Record<string, any> = {
-    entity_types: await snapshotTable(db, entityTypes),
-    entities: await snapshotTable(db, entities),
-    attribute_defs: await snapshotTable(db, attributeDefs),
-    attribute_values: await snapshotTable(db, attributeValues),
-    operations: await snapshotTable(db, operations),
+    entity_types: await snapshotTable(db, entityTypes, rebuildStartedAt),
+    entities: await snapshotTable(db, entities, rebuildStartedAt),
+    attribute_defs: await snapshotTable(db, attributeDefs, rebuildStartedAt),
+    attribute_values: await snapshotTable(db, attributeValues, rebuildStartedAt),
+    operations: await snapshotTable(db, operations, rebuildStartedAt),
     // Строки списка деталей двигателя (E3) — своя таблица реплики. Без неё в
     // снимке не было видно застрявшую очередь именно по ней: сервер (и автолечение)
     // считал парк здоровым (инцидент 25.11.2026 — 622 строки на Android-машине).
-    erp_engine_inventory_lines: await snapshotTable(db, erpEngineInventoryLines),
+    erp_engine_inventory_lines: await snapshotTable(db, erpEngineInventoryLines, rebuildStartedAt),
     // Журнал действий (`audit_log`). Таблицы не было в снимке — и потому её очередь
     // не видел НИ сервер, НИ автолечение: тревога доходила только потому, что
     // оператор жал кнопку (инцидент 26.11.2026 — 3 строки на PC20 висели двое суток).
-    audit_log: await snapshotTable(db, auditLog),
+    audit_log: await snapshotTable(db, auditLog, rebuildStartedAt),
   };
   const types = await db
     .select({ id: entityTypes.id, code: entityTypes.code })
@@ -255,7 +267,7 @@ export async function buildDiagnosticsSnapshot(db: BetterSQLite3Database) {
       entityTypesSnapshot[code] = { count: 0, maxUpdatedAt: null, checksum: null };
       continue;
     }
-    const snapshot = await snapshotEntityType(db, typeId);
+    const snapshot = await snapshotEntityType(db, typeId, rebuildStartedAt);
     const pendingItems = (await listPendingEntities(db, typeId, 5)).map((item) => ({
       ...item,
       status: (item.status === 'error' ? 'error' : 'pending') as 'error' | 'pending',

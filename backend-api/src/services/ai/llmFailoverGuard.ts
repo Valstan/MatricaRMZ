@@ -1,0 +1,191 @@
+/**
+ * Сторож отказов ИИ-звена: пул Кармана пуст — запросы уходят на платного страхователя.
+ *
+ * Что случилось (промт КАРМАНА #675, инцидент 02.12.2026): отказ воркера MiniMax
+ * логировался как `logError` — «llm: воркер MiniMax не ответил — ухожу на платного
+ * страхователя». Из `logError` растёт событие `server.general.error` с серьёзностью
+ * `error`, а правило «всё с префиксом `server.` и уровнем error уходит в корзину
+ * промтов» (см. `CRITICAL_EVENTS_TO_BASKET`) отправляло каждое такое в корзину и во
+ * внешние каналы. За сутки накопилось 89 одинаковых «критичных ошибок сервера»
+ * (из 118 `server.general.error` за 02.12.2026) — при том, что отказ был ожидаемым:
+ * пул аккаунтов Кармана пуст (это известное состояние, `docs/pending/minimax-worker-ekspluataciya-na-prode.md`),
+ * и fail-open на платного страхователя — это ровно то, что задумано (D-243).
+ *
+ * Что здесь:
+ *  - отказ ВОРКЕРА (503 от пула) и отказ СТРАХОВАТЕЛЯ — разные вещи. Отказ
+ *    страхователя (платного звена) означает, что вопрос оператора остался без
+ *    ответа: это настоящая беда и она продолжает быть `error`;
+ *  - отказ воркера — деградация с работающей заменой: её надо видеть, но не как
+ *    «критичную ошибку сервера». Поэтому событие одно на окно, с числом отказов и
+ *    причинами, а не по записи на каждый запрос;
+ *  - событие с серьёзностью `warn`: живёт в разделе «Критические события», но не
+ *    уходит в Telegram/МАКС и не сыпет корзину промтов (та же мера, что у сторожа
+ *    неопубликованных строк, `syncUnpublishedRowsGuard`).
+ *
+ * Счётчики живут в памяти процесса: это счётчик отказов за окно, а не журнал
+ * событий — перезапуск бэкенда сбрасывает его, и это честно (окно короткое, а
+ * сам факт «пул пуст» виден и в логе, и в открытом пункте PENDING).
+ */
+import { ingestServerCriticalEvent } from '../criticalEventsService.js';
+import { shouldRunBackgroundJobs } from '../instanceRole.js';
+import { logInfo } from '../../utils/logger.js';
+
+/** Код события в «Критических событиях». Свой — чтобы отличить от чужих. */
+export const LLM_FAILOVER_EVENT_CODE = 'server.ai.karman_failover';
+
+/** Интервал прохода по умолчанию: 15 минут. */
+export const DEFAULT_FAILOVER_GUARD_INTERVAL_MS = 15 * 60_000;
+
+/** Причина отказа — короткая метка из ответа воркера (`pool_empty`, `pool_no_tokens`, …). */
+export type LlmFailoverReason = {
+  /** Что звали (scope): `engine_photo_advice`, `ai_chat`, … */
+  scope: string;
+  /** Почему воркер не ответил — коротко, из его ответа. */
+  reason: string;
+  /** Сколько раз. */
+  count: number;
+  /** Когда первый раз в этом окне (unix-мс). */
+  firstAt: number;
+  /** Когда последний раз (unix-мс). */
+  lastAt: number;
+};
+
+type PendingFailovers = Map<string, LlmFailoverReason>;
+
+const pending: PendingFailovers = new Map();
+
+/** Таймер фонового прохода (для остановки в тестах). */
+let timer: ReturnType<typeof setInterval> | null = null;
+
+function keyOf(scope: string, reason: string) {
+  return `${scope}|${reason}`;
+}
+
+/**
+ * Причина отказа из тела ошибки: воркер отвечает JSON-строкой вида
+ * `Error: 503 {"error":"no_free_accounts","reason":"pool_empty"}`.
+ *
+ * Берём поле `reason` — оно и есть машинное имя причины; если его нет, оставляем
+ * текст отказа как есть (усечённый), чтобы в сводке было видно, что произошло.
+ */
+export function failoverReasonOf(error: unknown): string {
+  const text = String((error as { message?: unknown } | null | undefined)?.message ?? error ?? '');
+  const match = /"reason"\s*:\s*"([^"]+)"/.exec(text);
+  if (match?.[1]) return match[1];
+  const status = (error as { status?: unknown } | null | undefined)?.status;
+  if (typeof status === 'number') return `http_${status}`;
+  const short = text.replace(/\s+/g, ' ').trim();
+  return short ? short.slice(0, 120) : 'unknown';
+}
+
+/** Записать отказ воркера: он попадёт в сводное событие, а не в ленту ошибок. */
+export function noteLlmFailover(args: { scope: string; reason: string; at?: number }): void {
+  const at = Number(args.at ?? Date.now());
+  const scope = String(args.scope ?? '').trim() || 'unknown';
+  const reason = String(args.reason ?? '').trim() || 'unknown';
+  const key = keyOf(scope, reason);
+  const existing = pending.get(key);
+  if (existing) {
+    existing.count += 1;
+    existing.lastAt = at;
+    return;
+  }
+  pending.set(key, { scope, reason, count: 1, firstAt: at, lastAt: at });
+}
+
+/** Отказы, накопленные с прошлого прохода (для тестов и отчётности). */
+export function listPendingFailovers(): LlmFailoverReason[] {
+  return [...pending.values()].sort((a, b) => b.count - a.count);
+}
+
+/** Сбросить накопленное (тесты). */
+export function resetLlmFailoverCounters(): void {
+  pending.clear();
+}
+
+function formatSummary(reasons: LlmFailoverReason[]): string {
+  const total = reasons.reduce((sum, r) => sum + r.count, 0);
+  const byReason = new Map<string, number>();
+  for (const r of reasons) byReason.set(r.reason, (byReason.get(r.reason) ?? 0) + r.count);
+  const reasonsText = [...byReason.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([reason, n]) => `${reason} — ${n}`)
+    .join(', ');
+  const scopes = [...new Set(reasons.map((r) => r.scope))].sort();
+  return `Отказов воркера MiniMax за окно: ${total}. Причины: ${reasonsText}. Сферы: ${scopes.join(', ')}.`;
+}
+
+/**
+ * Один проход сторожа: заводит ОДНО событие на все отказы, накопленные с прошлого
+ * прохода, и обнуляет счётчики.
+ *
+ * Отказов не было — события нет (пустой отчёт хуже отсутствия отчёта).
+ */
+export async function runLlmFailoverGuardOnce(): Promise<{ raised: number; total: number }> {
+  const reasons = listPendingFailovers();
+  pending.clear();
+  if (reasons.length === 0) return { raised: 0, total: 0 };
+  const total = reasons.reduce((sum, r) => sum + r.count, 0);
+  ingestServerCriticalEvent({
+    eventCode: LLM_FAILOVER_EVENT_CODE,
+    title: 'Пул Кармана пуст — запросы ИИ уходят на платного страхователя',
+    humanMessage:
+      `${formatSummary(reasons)} Запросы оператора обслуживает платный страхователь (DeepSeek) — ` +
+      `это штатный fail-open, но пул бесплатных аккаунтов нужно наполнить.`,
+    category: 'backend',
+    severity: 'warn',
+    dedupMessage: `karman_failover:${reasons.map((r) => `${r.scope}:${r.reason}`).sort().join(',')}`,
+    aiDetails: {
+      total,
+      reasons: reasons.map((r) => ({ scope: r.scope, reason: r.reason, count: r.count, firstAt: r.firstAt, lastAt: r.lastAt })),
+    },
+  });
+  return { raised: 1, total };
+}
+
+function guardEnabled() {
+  return String(process.env.MATRICA_AI_FAILOVER_GUARD_ENABLED ?? '1').trim() !== '0';
+}
+
+function guardIntervalMs() {
+  const raw = Number(process.env.MATRICA_AI_FAILOVER_GUARD_INTERVAL_MS ?? DEFAULT_FAILOVER_GUARD_INTERVAL_MS);
+  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_FAILOVER_GUARD_INTERVAL_MS;
+}
+
+/**
+ * Фоновый режим сторожа.
+ *
+ * На не-primary инстансе не поднимается (там второй экземпляр того же бэкенда —
+ * его отказы считались бы дважды), и снимается выключателем
+ * `MATRICA_AI_FAILOVER_GUARD_ENABLED=0`.
+ */
+export function startLlmFailoverGuard(): void {
+  if (!guardEnabled()) return;
+  if (!shouldRunBackgroundJobs()) return;
+  const intervalMs = guardIntervalMs();
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const res = await runLlmFailoverGuardOnce();
+      if (res.raised > 0) logInfo('llm failover guard: событие заведено', { total: res.total });
+    } catch (e) {
+      // Сторож не сработал — это не «ошибка сервера» (вопрос оператора при этом
+      // обслужил страхователь), поэтому пишем в лог, а не поднимаем тревогу.
+      logInfo('llm failover guard: проход не удался', { error: String(e) });
+    } finally {
+      running = false;
+    }
+  };
+  void tick();
+  timer = setInterval(() => void tick(), intervalMs);
+  timer.unref?.();
+  logInfo('llm failover guard запущен', { intervalMs });
+}
+
+export function stopLlmFailoverGuard(): void {
+  if (!timer) return;
+  clearInterval(timer);
+  timer = null;
+}

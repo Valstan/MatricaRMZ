@@ -30,6 +30,17 @@ export const SettingsKey = {
   DiagnosticsSchemaJson: 'diagnostics.schemaJson',
   SyncRequestLastId: 'sync.request.lastId',
   LastFullPullDurationMs: 'sync.fullPull.durationMs',
+  /**
+   * Когда началась пересборка локальной реплики (unix-мс). `0` — пересборки нет.
+   *
+   * Зачем (инцидент 02.12.2026, PC78 — промт КАРМАНА #675): во время пересборки
+   * push не идёт, и строки оператора копятся в очереди. Через 15 минут счётчик
+   * «застряло» поднимал тревогу «очередь застряла» — хотя очередь ждала конца
+   * пересборки и обнулялась сама (PC78: тревога 10:24:58, очередь обнулилась
+   * 10:34:59, данные целы). Пока пересборка идёт, строки, которые появились после
+   * её начала, «застреванием» не считаются.
+   */
+  RebuildStartedAt: 'sync.rebuild.startedAt',
   SyncRepairLastRunAt: 'sync.repair.lastRunAt',
   SyncSchemaFingerprint: 'sync.schemaFingerprint',
   // Карантин строк, у которых нет зависимости ни на сервере, ни здесь

@@ -13,7 +13,7 @@
  * собирается ОДИН раз (`formatStuckPendingReport`) и уходит теми же словами во
  * все каналы: расхождение чисел между каналами путает («в чате 617, в телеге 600»).
  */
-import { formatStuckPendingReport, type StuckPendingRebuild, type StuckPendingReport, type StuckPendingTableStat } from '@matricarmz/shared';
+import { formatStuckPendingReport, queueWaitsForRebuild, type StuckPendingRebuild, type StuckPendingReport, type StuckPendingTableStat } from '@matricarmz/shared';
 
 import { ingestClientCriticalEvent } from './criticalEventsService.js';
 import {
@@ -85,6 +85,14 @@ export type StuckPendingAlertResult = {
   text: string;
   /** Ушло ли сообщение в чат программы. */
   chatSent: boolean;
+  /**
+   * Очередь ждёт конца пересборки, а не застряла (промт КАРМАНА #675, PC78).
+   *
+   * В этом случае событие заводится с серьёзностью `warn`: оно видно в разделе
+   * «Критические события», но не уходит в Telegram/МАКС и не сыпет корзину
+   * промтов — ждать тут нечего, очередь обнулится сама.
+   */
+  waitsForRebuild?: boolean;
 };
 
 /**
@@ -107,6 +115,17 @@ export async function raiseStuckPendingAlert(input: StuckPendingAlertInput): Pro
   }
 
   const clientName = String(input.clientName ?? '').trim() || clientNameFromClientId(clientId);
+  // Очередь, которая ЖДЁТ конца пересборки, — не застой. Инцидент 02.12.2026, PC78
+  // (промт КАРМАНА #675): машина пересобирала реплику по команде сервера, push не
+  // шёл, строки оператора копились, и через 15 минут поднялась тревога «очередь
+  // застряла» — хотя очередь обнулилась сама (10:34:59), а данные не терялись.
+  // Различаем по времени: строка, появившаяся ПОСЛЕ начала пересборки, ждёт её
+  // конца; висевшая ДО — застряла по-настоящему.
+  const rebuildStartedAt = Number(input.stuck.rebuilding?.startedAt ?? 0);
+  const waitsForRebuild =
+    input.stuck.waitsForRebuild === true ||
+    queueWaitsForRebuild({ oldestPendingAt: input.stuck.oldestPendingAt, rebuildStartedAt });
+  const stuck: StuckPendingReport = waitsForRebuild ? { ...input.stuck, waitsForRebuild: true } : input.stuck;
   const text = formatStuckPendingReport({
     clientId,
     clientName,
@@ -115,7 +134,7 @@ export async function raiseStuckPendingAlert(input: StuckPendingAlertInput): Pro
       fullName: fullName || null,
       position: position || null,
     },
-    stuck: input.stuck,
+    stuck,
     detectedAt: now,
     trigger: input.trigger,
     appVersion: input.appVersion ?? null,
@@ -149,13 +168,15 @@ export async function raiseStuckPendingAlert(input: StuckPendingAlertInput): Pro
 
   // 1. Журнал критических событий: отсюда событие забирают внешние каналы
   //    (Telegram, МАКС) и оно же видно в разделе «Критические события».
+  //    Очередь, ждущая конца пересборки, идёт с серьёзностью `warn`: её видно, но
+  //    она не уходит в Telegram/МАКС и не сыпет корзину промтов (промт КАРМАНА #675).
   try {
     ingestClientCriticalEvent({
       eventCode: STUCK_PENDING_EVENT_CODE,
-      title: 'Очередь отправки на сервер застряла',
+      title: waitsForRebuild ? 'Очередь отправки ждёт конца пересборки реплики' : 'Очередь отправки на сервер застряла',
       humanMessage: text,
       category: 'sync',
-      severity: 'error',
+      severity: waitsForRebuild ? 'warn' : 'error',
       clientId,
       username: input.actor?.username ?? null,
       aiDetails: {
@@ -168,6 +189,7 @@ export async function raiseStuckPendingAlert(input: StuckPendingAlertInput): Pro
         appVersion: input.appVersion ?? null,
         // Пересборка реплики — причина очереди; без неё в записи разбор не начать.
         rebuilding: input.stuck.rebuilding ?? null,
+        ...(waitsForRebuild ? { waitsForRebuild: true, rebuildStartedAt: rebuildStartedAt || null } : {}),
       },
       // Отпечаток — по машине и счёту строк: новый отчёт той же машины с БОЛЬШИМ
       // счётком — это новая беда, а не повтор, и его пропускать нельзя.
@@ -181,64 +203,77 @@ export async function raiseStuckPendingAlert(input: StuckPendingAlertInput): Pro
   //    теряется в ленте личных писем, а в комнату можно позвать заместителя
   //    администратора. Если комнату завести не вышло (нет супер-админа) — пишем
   //    лично супер-админу: лучше личное письмо, чем молчание.
+  //    Очередь, ждущая конца пересборки, в чат НЕ идёт: ждать нечего, а сообщение
+  //    каждые полчаса — это шум, которому перестают читать (промт КАРМАНА #675).
   let chatSent = false;
   let chatRoomId: string | null = null;
-  try {
-    chatRoomId = await ensureMonitoringRoom();
-    if (chatRoomId) {
-      // Тревога — событие СИСТЕМЫ, а не письмо оператора: отправляем её от владельца
-      // комнаты (супер-админа). Раньше отправляли от имени оператора, а он не состоит
-      // в комнате тревог ⇒ запись отбивалась гейтом (`sync_policy_denied:
-      // chat_room_member`) ⇒ ни кнопка «сообщить администратору», ни авто-аларм до
-      // администратора не доходили (инцидент PC63, 25.11.2026: 14 тревог за день —
-      // все мимо комнаты). В тексте отчёта оператор назван отдельно.
-      const superadminId = await getSuperadminUserId();
-      const roomOwner =
-        superadminId && superadminId !== String(input.actor?.id ?? '')
-          ? { id: superadminId, username: 'мониторинг', role: 'superadmin' }
-          : {
-              id: String(input.actor?.id ?? ''),
-              username: String(input.actor?.username ?? ''),
-              role: input.actor?.role ?? 'user',
-            };
-      const sent = await postChatMessageToRoom({
-        roomId: chatRoomId,
-        senderUserId: roomOwner.id,
-        senderUsername: roomOwner.username,
-        text,
-        actor: {
-          id: roomOwner.id,
-          username: roomOwner.username,
-          role: roomOwner.role,
-        },
-      });
-      chatSent = sent.ok;
-      if (!sent.ok) logWarn('stuck pending alert: сообщение в комнату не отправлено', { clientId, error: sent.error });
-    } else {
-      const sent = await postChatMessageToSuperadmin({
-        senderUserId: String(input.actor?.id ?? ''),
-        senderUsername: String(input.actor?.username ?? ''),
-        text,
-        actor: {
-          id: String(input.actor?.id ?? ''),
-          username: String(input.actor?.username ?? ''),
-          role: input.actor?.role ?? 'user',
-        },
-      });
-      chatSent = sent.ok;
-      if (!sent.ok) logWarn('stuck pending alert: сообщение в чат не отправлено', { clientId, error: sent.error });
+  if (waitsForRebuild) {
+    logInfo('stuck pending: очередь ждёт конца пересборки — в чат не отправляем', {
+      clientId,
+      count: input.stuck.count,
+      rebuildStartedAt: rebuildStartedAt || null,
+    });
+  } else {
+    try {
+      chatRoomId = await ensureMonitoringRoom();
+      if (chatRoomId) {
+        // Тревога — событие СИСТЕМЫ, а не письмо оператора: отправляем её от владельца
+        // комнаты (супер-админа). Раньше отправляли от имени оператора, а он не состоит
+        // в комнате тревог ⇒ запись отбивалась гейтом (`sync_policy_denied:
+        // chat_room_member`) ⇒ ни кнопка «сообщить администратору», ни авто-аларм до
+        // администратора не доходили (инцидент PC63, 25.11.2026: 14 тревог за день —
+        // все мимо комнаты). В тексте отчёта оператор назван отдельно.
+        const superadminId = await getSuperadminUserId();
+        const roomOwner =
+          superadminId && superadminId !== String(input.actor?.id ?? '')
+            ? { id: superadminId, username: 'мониторинг', role: 'superadmin' }
+            : {
+                id: String(input.actor?.id ?? ''),
+                username: String(input.actor?.username ?? ''),
+                role: input.actor?.role ?? 'user',
+              };
+        const sent = await postChatMessageToRoom({
+          roomId: chatRoomId,
+          senderUserId: roomOwner.id,
+          senderUsername: roomOwner.username,
+          text,
+          actor: {
+            id: roomOwner.id,
+            username: roomOwner.username,
+            role: roomOwner.role,
+          },
+        });
+        chatSent = sent.ok;
+        if (!sent.ok) logWarn('stuck pending alert: сообщение в комнату не отправлено', { clientId, error: sent.error });
+      } else {
+        const sent = await postChatMessageToSuperadmin({
+          senderUserId: String(input.actor?.id ?? ''),
+          senderUsername: String(input.actor?.username ?? ''),
+          text,
+          actor: {
+            id: String(input.actor?.id ?? ''),
+            username: String(input.actor?.username ?? ''),
+            role: input.actor?.role ?? 'user',
+          },
+        });
+        chatSent = sent.ok;
+        if (!sent.ok) logWarn('stuck pending alert: сообщение в чат не отправлено', { clientId, error: sent.error });
+      }
+    } catch (e) {
+      logWarn('stuck pending alert: сообщение в чат упало', { clientId, error: String(e) });
     }
-  } catch (e) {
-    logWarn('stuck pending alert: сообщение в чат упало', { clientId, error: String(e) });
   }
 
   const prev = lastAlertAtByClient.get(clientId) ?? { auto: 0, manual: 0 };
   lastAlertAtByClient.set(clientId, {
-    auto: input.trigger === 'auto' ? now : prev.auto,
+    // Ожидание конца пересборки окно анти-флуда НЕ занимает: это не тревога, иначе
+    // настоящая беда, случившаяся сразу после пересборки, молча ушла бы в тот же
+    // получасовой интервал.
+    auto: input.trigger === 'auto' && !waitsForRebuild ? now : prev.auto,
     manual: input.trigger === 'manual' ? now : prev.manual,
   });
   logInfo('stuck pending alert', { clientId, count: input.stuck.count, trigger: input.trigger, chatSent }, { critical: true });
-  return { ok: true, alerted: true, text, chatSent };
+  return { ok: true, alerted: true, text, chatSent, ...(waitsForRebuild ? { waitsForRebuild: true } : {}) };
 }
 
 /** Сброс окна анти-флуда (тесты, смена машины на том же clientId). */

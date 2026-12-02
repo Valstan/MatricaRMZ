@@ -60,6 +60,10 @@ export type PullCursorHistory = {
   current: number | null;
   /** Курсор в предыдущем снимке. */
   previous: number | null;
+  /** Время последнего снимка (unix-мс) — когда курсор уже откатился. */
+  currentAt?: number | null;
+  /** Время предыдущего снимка (unix-мс). */
+  previousAt?: number | null;
 };
 
 /** Что сервер знает о пересборке конкретной машины. */
@@ -73,6 +77,19 @@ export type RebuildState = {
   requestedAt: number | null;
   /** Что именно было заказано. */
   requestType: string | null;
+  /**
+   * Когда пересборка началась (unix-мс) — самый ранний правдоподобный момент.
+   *
+   * Зачем (инцидент 02.12.2026, PC78 — промт КАРМАНА #675): во время пересборки
+   * push не идёт, и строки оператора копятся в очереди. Отличать «очередь ждёт
+   * конца пересборки» от «очередь застряла» можно только по времени: строка,
+   * появившаяся ПОСЛЕ начала пересборки, ждёт её конца; висевшая ДО — застряла.
+   *
+   * Берём самый ранний правдоподобный момент (заказ сервера, если он был), а не
+   * момент, когда сервер увидел откат курсора: откат виден только в следующем
+   * снимке (до 10 минут спустя), и ждать его — значит промолчать о настоящей беде.
+   */
+  startedAt: number | null;
 };
 
 function numOrNull(value: unknown): number | null {
@@ -88,20 +105,24 @@ function numOrNull(value: unknown): number | null {
  */
 export async function readPullCursorHistory(clientId: string): Promise<PullCursorHistory> {
   const rows = await db
-    .select({ payloadJson: diagnosticsSnapshots.payloadJson })
+    .select({ payloadJson: diagnosticsSnapshots.payloadJson, createdAt: diagnosticsSnapshots.createdAt })
     .from(diagnosticsSnapshots)
     .where(and(eq(diagnosticsSnapshots.scope, 'client'), eq(diagnosticsSnapshots.clientId, clientId)))
     .orderBy(desc(diagnosticsSnapshots.createdAt))
     .limit(2);
   const seqs: number[] = [];
+  const times: number[] = [];
   for (const row of rows as any[]) {
     const payload = parseJson(row?.payloadJson);
     const seq = numOrNull(payload?.serverSeq);
+    times.push(numOrNull(row?.createdAt) ?? 0);
     if (seq != null) seqs.push(seq);
   }
   return {
     current: seqs[0] ?? null,
     previous: seqs[1] ?? null,
+    currentAt: times[0] ?? null,
+    previousAt: times[1] ?? null,
   };
 }
 
@@ -186,11 +207,20 @@ export async function readRebuildState(
   const history = await readPullCursorHistory(clientId);
   const lastRequest = await readLastRebuildRequest(clientId, now);
   const rebuilding = isRebuildInProgress({ history, serverHead, lastRequest, now });
+  // Откат курсора виден в том снимке, где он уже откатился, — это верхняя граница
+  // времени начала пересборки. Нижняя граница — наш собственный заказ (машина начала
+  // не позже, чем получила команду). Берём нижнюю: она честнее для отчёта.
+  const rollbackAt =
+    history.current != null && history.previous != null && history.current < history.previous
+      ? numOrNull(history.currentAt)
+      : null;
+  const startedAt = lastRequest?.at ?? rollbackAt ?? null;
   return {
     rebuilding,
     fromSeq: history.previous,
     toSeq: history.current,
     requestedAt: lastRequest?.at ?? null,
     requestType: lastRequest?.requestType ?? null,
+    startedAt,
   };
 }

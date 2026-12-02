@@ -133,6 +133,7 @@ import {
 } from './sync/clientAnswer.js';
 import { isOfflineSyncError } from './sync/syncErrorClassifier.js';
 import { DEFERRED_AUDIT_ACTION_PREFIX, countPendingLocalRows, countPendingLocalRowsByTable, countStuckPendingLocalRows } from './sync/localPending.js';
+import { readRebuildStartedAtExec } from './sync/rebuildState.js';
 import { PENDING_EXPORT_PREFIX, PENDING_EXPORT_SUFFIX, markExportFileKept, readKeptExportFiles, unmarkExportFileKept } from './sync/pendingExportState.js';
 import type { StuckPendingProbe } from './sync/localPending.js';
 import { nowMs, yieldToEventLoop } from './sync/progressEmitter.js';
@@ -5459,7 +5460,11 @@ export async function countPendingLocalChangesByTable(): Promise<Array<{ table: 
 export async function countStuckPendingLocalChanges(): Promise<StuckPendingProbe | null> {
   const exec = getSqlExecutor();
   if (!exec) return null;
-  return await countStuckPendingLocalRows(exec);
+  // Пока идёт пересборка реплики, push не идёт: строки, которые появились после её
+  // начала, ждут конца пересборки, а не застряли (инцидент 02.12.2026, PC78 —
+  // промт КАРМАНА #675). Висевшие ДО пересборки остаются застрявшими.
+  const rebuildStartedAt = await readRebuildStartedAtExec(exec);
+  return await countStuckPendingLocalRows(exec, { rebuildStartedAt });
 }
 
 export type RunSyncOptions = {
