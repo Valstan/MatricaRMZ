@@ -9,6 +9,8 @@ import { getLatestEntityDiff, storeEntityDiff } from '../services/diagnosticsEnt
 import { LEGACY_HIDDEN_COLUMNS, LEGACY_SCHEMA_SNAPSHOT_TABLES, SCHEMA_UNIQUE_SAFE_CLIENT_VERSION, getSyncSchemaSnapshot, hideSnapshotColumns } from '../services/diagnosticsSchemaService.js';
 import { getSyncPipelineHealth } from '../services/diagnosticsSyncPipelineService.js';
 import { evaluateAutohealForClient } from '../services/diagnosticsAutohealService.js';
+import { readRebuildState } from '../services/clientRebuildState.js';
+import { getLedgerLastSeq } from '../ledger/ledgerService.js';
 import { deleteAllCriticalEvents, deleteCriticalEventById, listCriticalEvents } from '../services/criticalEventsService.js';
 import { resolveLoginsToFullNames } from '../services/employeeAuthService.js';
 import {
@@ -77,9 +79,25 @@ diagnosticsRouter.post('/consistency/report', requirePermission(PermissionCode.S
     // Факты о синке (время последнего успешного прогона и причина отказа) берём из
     // того же снимка: без них отчёт печатал ложное «последний успешный синк: не
     // было» (инцидент 02.12.2026, PC51 — промт КАРМАНА #631).
+    //
+    // И третий факт — пересобирает ли машина реплику (промт КАРМАНА #635, PC76 и
+    // PC34): очередь при этом не застревает, а ждёт конца пересборки. Без этой
+    // строки отчёт читается как «строки застряли» и уводит в сторону.
+    // Голова журнала — с сервера: курсор машины сравнивается именно с ним.
+    const serverHead = await getLedgerLastSeq().catch(() => null);
+    const rebuild = await readRebuildState(parsed.data.clientId, serverHead);
     const stuckReport = stuckPendingReportFromSnapshotTables(parsed.data.tables ?? {}, STUCK_PENDING_MINUTES, {
       ...(parsed.data.lastSyncAt !== undefined ? { lastSyncAt: parsed.data.lastSyncAt } : {}),
       ...(parsed.data.lastError !== undefined ? { lastError: parsed.data.lastError } : {}),
+      ...(rebuild.rebuilding
+        ? {
+            rebuilding: {
+              fromSeq: rebuild.fromSeq,
+              toSeq: rebuild.toSeq,
+              ...(rebuild.requestedAt ? { requestedAt: rebuild.requestedAt } : {}),
+            },
+          }
+        : {}),
     });
     let stuckAlert: { alerted: boolean; reason?: string } | null = null;
     if (stuckReport) {
@@ -129,6 +147,10 @@ diagnosticsRouter.post('/stuck-pending/report', async (req, res) => {
   const actor = (req as unknown as AuthenticatedRequest).user;
   if (!actor?.id) return res.status(403).json({ ok: false, error: 'требуется авторизация' });
   try {
+    // Машина пересобирает реплику? Тогда очередь ждёт конца пересборки, а не
+    // «застряла» — причину надо назвать и в ручном отчёте (промт КАРМАНА #635).
+    const serverHead = await getLedgerLastSeq().catch(() => null);
+    const rebuild = await readRebuildState(parsed.data.clientId, serverHead);
     const raised = await raiseStuckPendingAlert({
       actor: { id: String(actor.id), username: String(actor.username ?? ''), role: actor.role ?? 'user' },
       clientId: parsed.data.clientId,
@@ -146,6 +168,15 @@ diagnosticsRouter.post('/stuck-pending/report', async (req, res) => {
         // «не было» нельзя (промт КАРМАНА #631).
         ...(parsed.data.lastError !== undefined ? { lastError: parsed.data.lastError } : {}),
         ...(parsed.data.lastSyncAt !== undefined ? { lastSyncAt: parsed.data.lastSyncAt } : {}),
+        ...(rebuild.rebuilding
+          ? {
+              rebuilding: {
+                fromSeq: rebuild.fromSeq,
+                toSeq: rebuild.toSeq,
+                ...(rebuild.requestedAt ? { requestedAt: rebuild.requestedAt } : {}),
+              },
+            }
+          : {}),
       },
       trigger: 'manual',
       appVersion: parsed.data.appVersion ?? null,

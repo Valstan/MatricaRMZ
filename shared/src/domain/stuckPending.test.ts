@@ -146,4 +146,35 @@ describe('отчёт администратору о застрявшей оче
     const unknown = formatStuckPendingReport({ clientId: 'c-1', stuck: withoutReason, detectedAt: NOW });
     expect(unknown).toContain('Ошибка синка: неизвестно');
   });
+
+  // Инцидент 02.12.2026, PC76 и PC34 (промт КАРМАНА #635): очередь не застревала —
+  // машина пересобирала реплику, а отчёт говорил «строки не уходят на сервер». Владелец
+  // читал это как риск потери данных и уходил чинить очередь, хотя очередь обнулялась
+  // сама. Причина обязана быть названа в отчёте.
+  it('пересборка реплики названа причиной: курсор отката и команда сервера', () => {
+    const text = formatStuckPendingReport({
+      clientId: 'PC76-1',
+      stuck: {
+        ...stuck,
+        rebuilding: {
+          fromSeq: 6_476_315,
+          toSeq: 1_223_643,
+          requestedAt: Date.parse('2026-12-02T05:18:07Z'),
+        },
+      },
+      detectedAt: NOW,
+    });
+    expect(text).toContain('пересобирает локальную реплику');
+    expect(text).toContain('6476315');
+    expect(text).toContain('1223643');
+    expect(text).toContain('команду отдал сервер');
+    expect(text).toContain('обнулится сама');
+  });
+
+  it('без пересборки отчёт про неё молчит — «причина» остаётся прежней', () => {
+    const { rebuilding: _omit, ...withoutRebuild } = stuck;
+    const text = formatStuckPendingReport({ clientId: 'c-1', stuck: withoutRebuild, detectedAt: NOW });
+    expect(text).not.toContain('пересобирает');
+    expect(text).toContain('строки не уходят на сервер');
+  });
 });

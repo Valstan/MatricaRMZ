@@ -2,7 +2,7 @@
  * Error classification and recovery strategies for sync push errors.
  */
 import { SyncTableName } from '@matricarmz/shared';
-import { eq, inArray, and } from 'drizzle-orm';
+import { eq, inArray, and, isNull } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 
 import {
@@ -177,15 +177,37 @@ export async function dropPendingChatReads(db: BetterSQLite3Database, messageIds
 }
 
 /**
- * Mark all entity types as pending (force re-push).
+ * Вернуть в очередь мастер-данные, которых сервер НЕ подтвердил.
+ *
+ * Что было (инцидент 02.12.2026, машины PC76 и PC34 — промт КАРМАНА #635):
+ * после пересборки реплики клиент отправлял заново **все** строки `entity_types` и
+ * `attribute_defs` — включая те, что сервер только что прислал и подтвердил
+ * (`last_server_seq` стоит). Сервер отвергал их как устаревшие (безымянный отказ
+ * `conflict`), клиент держал их в `pending` вечно, они съедали бюджет push'а каждый
+ * тик — и таблицы за ними (`erp_engine_inventory_lines`, `audit_log`) не уезжали
+ * вовсе. Из-за этого дрейф с машины уходил в `critical`, сервер заказывал ей ещё
+ * одну пересборку — и так по кругу (у PC76 за сутки вышло одиннадцать пересборок
+ * и одиннадцать тревог «очередь застряла»).
+ *
+ * Что здесь: в очередь возвращаются только строки, которых сервер не знает
+ * (`last_server_seq` пуст) — их правда надо отправить. Подтверждённые сервером
+ * остаются `synced`: слать их снова бессмысленно, сервер их не примет.
  */
 export async function markAllEntityTypesPending(db: BetterSQLite3Database) {
-  await db.update(entityTypes).set({ syncStatus: 'pending' }).where(eq(entityTypes.syncStatus, 'synced'));
+  await db
+    .update(entityTypes)
+    .set({ syncStatus: 'pending' })
+    .where(and(eq(entityTypes.syncStatus, 'synced'), isNull(entityTypes.lastServerSeq)));
 }
 
 /**
- * Mark all attribute defs as pending (force re-push).
+ * Вернуть в очередь справочники атрибутов, которых сервер НЕ подтвердил.
+ * См. `markAllEntityTypesPending` — почему подтверждённые сервером строки в очередь
+ * не возвращаются.
  */
 export async function markAllAttributeDefsPending(db: BetterSQLite3Database) {
-  await db.update(attributeDefs).set({ syncStatus: 'pending' }).where(eq(attributeDefs.syncStatus, 'synced'));
+  await db
+    .update(attributeDefs)
+    .set({ syncStatus: 'pending' })
+    .where(and(eq(attributeDefs.syncStatus, 'synced'), isNull(attributeDefs.lastServerSeq)));
 }
