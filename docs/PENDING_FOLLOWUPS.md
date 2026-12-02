@@ -75,7 +75,7 @@
 
 - [🟡 Класс «застрявшая очередь»: правки выходят в 3.149.0, ждём полевой приёмки 🗓 since:2026-11-26](pending/trevoga-ochered-zastryla-otchet-po-ustarevshey-probe.md)
 - [🟡 PC54: очередь застряла — ждёт выката и владельца 🗓 since:2026-12-02](pending/ochered-zastryla-pc54-633.md)
-- [🟡 PC76/PC34: очередь застряла = пересборка реплики 🗓 since:2026-12-02](pending/ochered-zastryla-pc76-pc34-635.md)
+- [🟡 PC76/PC34/PC78: очередь застряла = пересборка реплики 🗓 since:2026-12-02](pending/ochered-zastryla-pc76-pc34-635.md)
 - [🟡 Шум журнала: телеметрия интерфейса и повторные пуши — решения владельца 🗓 since:2026-11-26](pending/shum-zhurnala-telemetriya-i-povtory.md)
 - [🟡 Сканер: решения владельца закрыты 28.11 — остались полевые приёмки 🗓 since:2026-11-26](pending/skaner-otkrytye-resheniya.md)
 - [🟡 «В МАКС на телефон» из вложений: канал не подключён 🗓 since:2026-11-26](pending/vygruzka-v-maks-na-telefon.md)
