@@ -16,6 +16,14 @@ export const SettingsKey = {
    * как «последний успешный синк: не было» (инцидент 26.11.2026 — тревога на PC20).
    */
   LastSuccessfulSyncAt: 'sync.lastSuccessfulSyncAt',
+  /**
+   * Причина последнего НЕУСПЕШНОГО прогона синка. Живёт в базе, а не в памяти:
+   * тревога «очередь застряла» поднимается по снимку диагностики уже после
+   * перезапуска программы, и причина в памяти к тому моменту пуста — отчёт уходил
+   * без объяснения (инцидент 26.11.2026, PC20: решение владельца — «ошибку
+   * офлайн-класса не обнулять молча»). Пустая строка — отказа не было.
+   */
+  LastSyncFailureReason: 'sync.lastFailureReason',
   LastAppliedAt: 'lastAppliedAt',
   DiagnosticsLastSentAt: 'diagnostics.lastSentAt',
   DiagnosticsSchemaLastFetchedAt: 'diagnostics.schemaLastFetchedAt',

@@ -88,6 +88,58 @@ describe('аларм застрявшей очереди', () => {
     expect(stuckPendingReportFromSnapshotTables(null, 15)).toBeNull();
   });
 
+  // Промт КАРМАНА #631 (инцидент 02.12.2026, PC51): playbook по коду
+  // `client.sync.stuck_pending` начинается со слов «найти причину по разбору по
+  // таблицам и последней ошибке синка» — а в записи события ни ошибки, ни времени
+  // последнего синка не было: снимок диагностики этих полей не нёс, и отчёт
+  // печатал ложное «последний успешный синк: не было».
+  it('факты снимка попадают в отчёт: причина отказа, время последнего синка и версия', async () => {
+    const report = stuckPendingReportFromSnapshotTables(
+      { erp_engine_inventory_lines: { stuckCount: 129, oldestPendingAt: NOW - 36 * 60_000 } },
+      15,
+      { lastSyncAt: NOW - 5 * 60_000, lastError: 'нужна сеть: сервер не отвечает' },
+    );
+    expect(report?.count).toBe(129);
+    expect(report?.lastSyncAt).toBe(NOW - 5 * 60_000);
+    expect(report?.lastError).toBe('нужна сеть: сервер не отвечает');
+
+    const res = await raiseStuckPendingAlert({
+      actor: actor(),
+      clientId: 'PC51-uuid',
+      stuck: report!,
+      trigger: 'auto',
+      detectedAt: NOW,
+      appVersion: '3.152.0',
+    });
+    expect(res.text).toContain('Ошибка синка: нужна сеть: сервер не отвечает');
+    expect(res.text).not.toContain('неизвестно');
+    expect(res.text).toContain('3.152.0');
+    // Факты доезжают и в подробности события — их читает разбор по записи.
+    const details = JSON.stringify(events[0]?.aiDetails ?? {});
+    expect(details).toContain('нужна сеть');
+    expect(details).toContain('3.152.0');
+  });
+
+  it('снимок без фактов — отчёт говорит «неизвестно», а не выдумывает «не было»', async () => {
+    const report = stuckPendingReportFromSnapshotTables(
+      { erp_engine_inventory_lines: { stuckCount: 129, oldestPendingAt: NOW - 36 * 60_000 } },
+      15,
+    );
+    expect(report?.lastSyncAt).toBeUndefined();
+    expect(report?.lastError).toBeUndefined();
+
+    const res = await raiseStuckPendingAlert({
+      actor: actor(),
+      clientId: 'PC52-uuid',
+      stuck: report!,
+      trigger: 'auto',
+      detectedAt: NOW,
+    });
+    expect(res.text).toContain('Последний успешный синк: неизвестно');
+    expect(res.text).not.toContain('Последний успешный синк: не было');
+    expect(res.text).toContain('Ошибка синка: неизвестно');
+  });
+
   it('аларм уходит в комнату мониторинга и в журнал событий — один и тот же текст', async () => {
     const res = await raiseStuckPendingAlert({
       actor: actor(),

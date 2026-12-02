@@ -21,9 +21,14 @@ vi.mock('./syncService.js', () => ({
 
 vi.mock('./engineReservationClient.js', () => ({ flushPendingEngineReservationReleases: vi.fn(async () => 0) }));
 vi.mock('./settingsStore.js', () => ({
-  SettingsKey: { ApiBaseUrl: 'api', LastSuccessfulSyncAt: 'sync.lastSuccessfulSyncAt' },
+  SettingsKey: {
+    ApiBaseUrl: 'api',
+    LastSuccessfulSyncAt: 'sync.lastSuccessfulSyncAt',
+    LastSyncFailureReason: 'sync.lastFailureReason',
+  },
   settingsGetString: vi.fn(async () => ''),
   settingsSetNumber: vi.fn(async () => {}),
+  settingsSetString: vi.fn(async () => {}),
 }));
 vi.mock('./logService.js', () => ({ logPerfWarn: vi.fn() }));
 

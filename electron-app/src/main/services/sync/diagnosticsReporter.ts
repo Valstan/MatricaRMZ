@@ -15,7 +15,8 @@ import {
   erpEngineInventoryLines,
   operations,
 } from '../../database/schema.js';
-import { SettingsKey, settingsGetNumber, settingsSetNumber } from '../settingsStore.js';
+import { SettingsKey, settingsGetNumber, settingsGetString, settingsSetNumber } from '../settingsStore.js';
+import { getSyncHost } from '../syncHost.js';
 import { STUCK_PENDING_MINUTES, isStuckPending, stuckPendingCutoff } from '@matricarmz/shared';
 import type { SnapshotSection } from './types.js';
 import { nowMs } from './progressEmitter.js';
@@ -264,6 +265,40 @@ export async function buildDiagnosticsSnapshot(db: BetterSQLite3Database) {
   return { tables, entityTypes: entityTypesSnapshot };
 }
 
+/**
+ * Факты о машине, без которых отчёт администратору врёт.
+ *
+ * Инцидент 02.12.2026, машина PC51 (промт КАРМАНА #631): авто-аларм «очередь
+ * застряла» напечатал «последний успешный синк: не было» — а снимок диагностики
+ * этого времени НЕ НЁС: сервер собирает отчёт из снимка, и строка печаталась
+ * безусловно (то же на живых данных 30.11, PC76 — нитка #306). Разбор по такой
+ * записи начать нельзя: playbook требует «найти причину по разбору по таблицам и
+ * последней ошибке синка», а причины в записи не было.
+ *
+ * Поэтому снимок несёт:
+ *  - `appVersion` — версию программы (для разбора «старая ли сборка»);
+ *  - `lastSyncAt` — время последнего УСПЕШНОГО прогона из базы (`0` — не было ни
+ *    разу: машина знает это точно, в отличие от «неизвестно»);
+ *  - `lastError` — причину последнего отказа из базы (`null` — отказа не было).
+ *
+ * Всё это — из БАЗЫ, а не из памяти: снимок уходит уже после перезапуска
+ * программы, где счётчики в памяти пусты (инцидент 26.11.2026, PC20).
+ */
+async function readClientSyncFacts(db: BetterSQLite3Database): Promise<{
+  appVersion: string;
+  lastSyncAt: number;
+  lastError: string | null;
+}> {
+  const lastSyncAt = await settingsGetNumber(db, SettingsKey.LastSuccessfulSyncAt, 0);
+  const rawError = String((await settingsGetString(db, SettingsKey.LastSyncFailureReason)) ?? '').trim();
+  return {
+    // Версию берём у платформенного хоста: десктоп, воркер и планшет — один путь.
+    appVersion: String(getSyncHost().appVersion() ?? '').trim(),
+    lastSyncAt: lastSyncAt > 0 ? lastSyncAt : 0,
+    lastError: rawError ? rawError : null,
+  };
+}
+
 export async function sendDiagnosticsSnapshot(
   db: BetterSQLite3Database,
   apiBaseUrl: string,
@@ -276,6 +311,7 @@ export async function sendDiagnosticsSnapshot(
   const now = nowMs();
   if (now - lastSentAt < DIAGNOSTICS_SEND_INTERVAL_MS) return;
   const snapshot = await buildDiagnosticsSnapshot(db);
+  const facts = await readClientSyncFacts(db);
   const url = `${apiBaseUrl}/diagnostics/consistency/report`;
   const r = await fetchAuthed(
     db,
@@ -284,7 +320,16 @@ export async function sendDiagnosticsSnapshot(
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ clientId, syncRunId, serverSeq, tables: snapshot.tables, entityTypes: snapshot.entityTypes }),
+      body: JSON.stringify({
+        clientId,
+        syncRunId,
+        serverSeq,
+        tables: snapshot.tables,
+        entityTypes: snapshot.entityTypes,
+        appVersion: facts.appVersion,
+        lastSyncAt: facts.lastSyncAt,
+        lastError: facts.lastError,
+      }),
     },
     { attempts: 3, timeoutMs: 60_000, label: 'push' },
   );

@@ -168,8 +168,11 @@ export function registerAuthAndSyncIpc(ctx: IpcContext) {
     if (!clientId) return { ok: false as const, error: 'не известен id машины' };
     // «Последний успешный синк» — из БАЗЫ: счётчик в памяти пуст сразу после
     // перезапуска программы, и строка читалась как «не было» (инцидент 26.11.2026).
+    // `0` — успешного синка не было НИ РАЗУ (машина знает это точно); «неизвестно»
+    // (значение не принесено) — это другой случай, и подменять им «не было» нельзя
+    // (промт КАРМАНА #631: авто-аларм печатал ложное «не было»).
     const persistedLastSyncAt = await settingsGetNumber(ctx.dataDb(), SettingsKey.LastSuccessfulSyncAt, 0);
-    const lastSyncAt = persistedLastSyncAt > 0 ? persistedLastSyncAt : (status.lastSyncAt ?? null);
+    const lastSyncAt = persistedLastSyncAt > 0 ? persistedLastSyncAt : (status.lastSyncAt ?? 0);
     // Причина отказа — даже офлайн-класса: иначе тревога уходит без объяснения.
     const failureReason = status.lastFailureReason ?? status.lastError ?? null;
     // Текст отчёта собираем на клиенте ДО отправки: если канал перехватил антивирус
