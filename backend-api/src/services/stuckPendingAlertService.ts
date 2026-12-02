@@ -251,11 +251,18 @@ export function resetStuckPendingAlertCooldown(): void {
  * `oldestPendingAt`) — значит автоматическому аларму не нужен отдельный опрос
  * клиента: он поднимается на том же снимке, что и сверка данных.
  *
+ * `facts` — что снимок знает о состоянии синка на машине (`lastSyncAt`,
+ * `lastError`). Без них отчёт печатал «последний успешный синк: не было»
+ * безусловно — а это ложь: снимок времени последнего синка не нёс (инцидент
+ * 02.12.2026, PC51 — промт КАРМАНА #631; то же на живых данных 30.11, PC76 —
+ * нитка #306). Поле НЕ принесено ⇒ «неизвестно», а не «не было».
+ *
  * `null` — застрявших строк нет (аларма не будет).
  */
 export function stuckPendingReportFromSnapshotTables(
   tables: Record<string, unknown> | null | undefined,
   thresholdMinutes: number,
+  facts?: { lastSyncAt?: number | null; lastError?: string | null },
 ): StuckPendingReport | null {
   const byTable: StuckPendingTableStat[] = [];
   let count = 0;
@@ -270,5 +277,13 @@ export function stuckPendingReportFromSnapshotTables(
     if (oldest != null && (oldestPendingAt == null || oldest < oldestPendingAt)) oldestPendingAt = oldest;
   }
   if (count <= 0) return null;
-  return { count, oldestPendingAt, thresholdMinutes, byTable };
+  return {
+    count,
+    oldestPendingAt,
+    thresholdMinutes,
+    byTable,
+    // Только то, что снимок реально принёс: отсутствие поля = «неизвестно».
+    ...(facts?.lastSyncAt !== undefined ? { lastSyncAt: facts.lastSyncAt } : {}),
+    ...(facts?.lastError !== undefined ? { lastError: facts.lastError } : {}),
+  };
 }

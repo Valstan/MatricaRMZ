@@ -15,6 +15,7 @@ import { describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   result: { ok: true, pushed: 0, pulled: 0, serverCursor: 0 } as any,
   setNumber: [] as Array<[string, number]>,
+  setString: [] as Array<[string, string]>,
 }));
 
 vi.mock('./syncService.js', () => ({
@@ -30,10 +31,17 @@ vi.mock('./syncService.js', () => ({
 
 vi.mock('./engineReservationClient.js', () => ({ flushPendingEngineReservationReleases: vi.fn(async () => 0) }));
 vi.mock('./settingsStore.js', () => ({
-  SettingsKey: { ApiBaseUrl: 'api', LastSuccessfulSyncAt: 'sync.lastSuccessfulSyncAt' },
+  SettingsKey: {
+    ApiBaseUrl: 'api',
+    LastSuccessfulSyncAt: 'sync.lastSuccessfulSyncAt',
+    LastSyncFailureReason: 'sync.lastFailureReason',
+  },
   settingsGetString: vi.fn(async () => ''),
   settingsSetNumber: vi.fn(async (_db: unknown, key: string, value: number) => {
     state.setNumber.push([key, value]);
+  }),
+  settingsSetString: vi.fn(async (_db: unknown, key: string, value: string) => {
+    state.setString.push([key, value]);
   }),
 }));
 vi.mock('./logService.js', () => ({ logPerfWarn: vi.fn() }));
@@ -42,6 +50,7 @@ const { SyncManager } = await import('./syncManager.js');
 
 function make() {
   state.setNumber = [];
+  state.setString = [];
   return new SyncManager({} as never, 'client-1', 'http://127.0.0.1:1');
 }
 
@@ -98,5 +107,31 @@ describe('причина отказа в отчёте администратор
     state.result = { ok: true, pushed: 0, pulled: 0, serverCursor: 0 };
     await mgr.runOnce();
     expect(mgr.getStatus().lastFailureReason).toBeNull();
+  });
+
+  // Причина отказа уходит в снимок диагностики — в отчёте администратору. Снимок
+  // приходит уже после перезапуска программы, где счётчик в памяти пуст ⇒ причина
+  // обязана лежать в базе (инцидент 02.12.2026, PC51 — промт КАРМАНА #631: в записи
+  // события `lastError` был пуст, и разбор по записи был невозможен).
+  it('причина отказа сохраняется в базе — переживает перезапуск', async () => {
+    state.result = { ok: false, pushed: 0, pulled: 0, serverCursor: 0, error: 'нужна сеть: молчит' };
+    const mgr = make();
+    await mgr.runOnce();
+    await flush();
+    expect(
+      state.setString.some(([key, value]) => key === 'sync.lastFailureReason' && value.includes('нужна сеть')),
+      'причина отказа не записана в базу',
+    ).toBe(true);
+  });
+
+  it('после успешного прогона причина отказа в базе сбрасывается — отказ был, но его уже нет', async () => {
+    state.result = { ok: false, pushed: 0, pulled: 0, serverCursor: 0, error: 'нужна сеть: молчит' };
+    const mgr = make();
+    await mgr.runOnce();
+    await flush();
+    state.result = { ok: true, pushed: 1, pulled: 1, serverCursor: 3 };
+    await mgr.runOnce();
+    await flush();
+    expect(state.setString.some(([key, value]) => key === 'sync.lastFailureReason' && value === '')).toBe(true);
   });
 });
