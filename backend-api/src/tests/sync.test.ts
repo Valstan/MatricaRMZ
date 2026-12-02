@@ -310,24 +310,27 @@ describe('sync privacy and errors', () => {
 
   it.each([
     {
-      name: 'rejects when incoming last_server_seq is older',
+      name: 'skips the row when incoming last_server_seq is older',
       existing: { updatedAt: 1000, deletedAt: null, lastServerSeq: 20 },
       incoming: { updated_at: 2000, deleted_at: null, last_server_seq: 10 },
-      shouldReject: true,
+      expectApplied: 0,
+      expectSkipReason: 'lww_rejected',
     },
     {
       name: 'accepts when incoming last_server_seq is equal',
       existing: { updatedAt: 1000, deletedAt: null, lastServerSeq: 20 },
       incoming: { updated_at: 900, deleted_at: null, last_server_seq: 20 },
-      shouldReject: false,
+      expectApplied: 1,
+      expectSkipReason: null,
     },
     {
       name: 'accepts seq-less delete over non-deleted row',
       existing: { updatedAt: 1000, deletedAt: null, lastServerSeq: 20 },
       incoming: { updated_at: 900, deleted_at: 1200 },
-      shouldReject: false,
+      expectApplied: 1,
+      expectSkipReason: null,
     },
-  ])('applyPushBatch conflict matrix: $name', async ({ existing, incoming, shouldReject }) => {
+  ])('applyPushBatch conflict matrix: $name', async ({ existing, incoming, expectApplied, expectSkipReason }) => {
     txRowsByTable.set(entityTypes, [{ id: '11111111-1111-1111-1111-111111111111' }]);
     txRowsByTable.set(entities, [
       {
@@ -355,12 +358,19 @@ describe('sync privacy and errors', () => {
       ],
     };
 
-    if (shouldReject) {
-      await expect(applyPushBatch(req, { id: 'u1', username: 'user', role: 'user' })).rejects.toThrow('sync_conflict');
-      return;
-    }
+    // Отказ по устареванию — per-row с ИМЕНЕМ, а не падением всего батча
+    // (правило M49): клиент по `lww_rejected` снимает `pending` и едет дальше.
     const result = await applyPushBatch(req, { id: 'u1', username: 'user', role: 'user' });
-    expect(result.applied).toBeGreaterThan(0);
+    expect(result.applied).toBe(expectApplied);
+    if (expectSkipReason) {
+      const skipped = result.skipped.filter((r: any) => r.table === SyncTableName.Entities);
+      expect(skipped.map((r: any) => r.row_id)).toContain('22222222-2222-2222-2222-222222222222');
+      expect(skipped.find((r: any) => r.row_id === '22222222-2222-2222-2222-222222222222')?.reason).toBe(
+        expectSkipReason,
+      );
+    } else {
+      expect(result.skipped.filter((r: any) => r.table === SyncTableName.Entities)).toHaveLength(0);
+    }
   });
 
   // LWW-guard пары (A3, 2026-07-10): строка клиента с ДРУГИМ id маппится на существующую
