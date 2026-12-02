@@ -3,7 +3,7 @@
  *
  * Delegates to SyncWriteService for the unified write path.
  */
-import { SyncTableName } from '@matricarmz/shared';
+import { SyncTableName, isPermanentSkipReason as isPermanentSkipReasonShared } from '@matricarmz/shared';
 import type { LedgerTableName } from '@matricarmz/ledger';
 
 import { recordLedgerAuthzDenial, recordLedgerReferenceDenial } from '../authzDenialLog.js';
@@ -38,16 +38,16 @@ type SyncActor = { id: string; username: string; role?: string };
  * не потеряны — серверная версия приедет pull'ом. Клиент по этому ответу снимает
  * `pending` (письмо проекта в Мозг 24.11.2026, п.2; класс «строка создана локально,
  * а на сервер не уехала»).
+ *
+ * Правило живёт в `shared/src/domain/syncSkipReasons.ts`: набор причин отказа
+ * ЗАКРЫТ и общий для сервера и клиента (промт КАРМАНА #637). Сервер ставит флаг
+ * `permanent` по этому правилу, клиент по тому же правилу кладёт строку в карантин
+ * и показывает оператору баннер — иначе неизвестная клиенту причина читалась бы
+ * как «ждёт зависимости», и строка висела бы в очереди вечно (инцидент 02.12.2026,
+ * машины PC76 и PC78).
  */
 export function isPermanentSkipReason(reason: string): boolean {
-  const text = String(reason ?? '');
-  if (text.startsWith('reserved:')) return false;
-  if (text.startsWith('forbidden:')) return true;
-  if (text === 'engine_number_dup' || text === 'engine_pair_dup') return true;
-  // Причина удаления не появится сама: клиент должен спросить её у оператора, и только
-  // тогда строка уйдёт повторно. Значит повтор без правки бессмысленен — в карантин.
-  if (text === 'engine_delete_reason_required') return true;
-  return text.includes('"reason":"deleted"');
+  return isPermanentSkipReasonShared(reason);
 }
 
 function ensureSyncTable(table: LedgerTableName): SyncTableName | null {

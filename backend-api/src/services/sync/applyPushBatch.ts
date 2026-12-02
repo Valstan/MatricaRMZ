@@ -351,10 +351,13 @@ export async function applyPushBatch(
       const id = (row as any)?.id;
       if (sampleIds.length < 5 && id) sampleIds.push(String(id));
       if (id) {
+        // Отказ НАЗВАН и ПОСТОЯНЕН: строка не проходит схему сервера, повтор её не
+        // починит — клиент кладёт её в `error` + карантин и показывает оператору.
         addSkippedRow({
           table,
           row_id: String(id),
           reason: 'invalid_row',
+          permanent: true,
         });
       }
     }
@@ -699,7 +702,14 @@ export async function applyPushBatch(
           user: actor.username,
         });
         for (const rowId of undeleteSkippedIds) {
-          addSkippedRow({ table: tableName, row_id: rowId, reason: 'conflict' });
+          // Отказ НАЗВАН: серверная копия (тумстоун — строка удалена) новее присланного
+          // воскрешения ⇒ клиент снимает `pending` и берёт серверную копию pull'ом.
+          //
+          // Раньше причина была безымянной (`conflict`), а клиент читал её как «ждёт
+          // зависимости» ⇒ строка висела в `pending` вечно, уходила в каждый push
+          // снова и снова и поднимала тревогу «очередь застряла» (набор причин
+          // закрыт — `shared/src/domain/syncSkipReasons.ts`).
+          addSkippedRow({ table: tableName, row_id: rowId, reason: LWW_REJECTED_REASON });
         }
       }
       if (conflicts > 0) {
@@ -2805,7 +2815,16 @@ export async function applyPushBatch(
           user: actor.username,
         });
         for (const r of raw as Array<Record<string, unknown>>) {
-          addSkippedRow({ table: tableName, row_id: String(r?.['id'] ?? ''), reason: 'forbidden' });
+          // Отказ НАЗВАН и ПОСТОЯНЕН: клиент не пишет серверные таблицы, ретрай не
+          // поможет. Постоянный отказ клиент кладёт в `error` + карантин и показывает
+          // оператору баннер (а не держит строку в очереди вечно — инцидент
+          // 02.12.2026, PC76 и PC78).
+          addSkippedRow({
+            table: tableName,
+            row_id: String(r?.['id'] ?? ''),
+            reason: 'forbidden:server_managed_table',
+            permanent: true,
+          });
         }
       }
 

@@ -56,9 +56,19 @@ function push(map: Map<SyncTableName, string[]>, table: SyncTableName, id: strin
   map.set(table, arr);
 }
 
+/**
+ * План самолечения по ответу сервера.
+ *
+ * `refusedDependencies` — строки-зависимости, которые сервер ТОЛЬКО ЧТО отверг
+ * как устаревшие («серверная копия новее», включая безымянный `conflict` старого
+ * сервера). Такую зависимость возвращать в очередь нельзя: её серверная копия
+ * приедет pull'ом, а повторный push её только снова отвергнет — и так по кругу.
+ * Строка, ждущая такую зависимость, просто ждёт pull (данные не теряются).
+ */
 export async function planDependencyRequeue(
   skipped: readonly SkippedRowLike[],
   existsLocally: (table: SyncTableName, id: string) => Promise<boolean>,
+  refusedDependencies?: ReadonlySet<string>,
 ): Promise<DependencyRequeuePlan> {
   const plan: DependencyRequeuePlan = { requeue: new Map(), markError: new Map() };
   const checked = new Map<string, boolean>();
@@ -74,6 +84,9 @@ export async function planDependencyRequeue(
       continue;
     }
     const key = `${depTable}:${missingId}`;
+    // Зависимость отвергнута как устаревшая — её серверная копия приедет pull'ом.
+    // Возвращать её в очередь нельзя: повторный push её только снова отвергнет.
+    if (refusedDependencies?.has(key)) continue;
     let exists = checked.get(key);
     if (exists === undefined) {
       exists = await existsLocally(depTable, missingId).catch(() => false);
