@@ -30,6 +30,7 @@ import { startAuditStatisticsScheduler } from './services/statisticsAuditService
 import { startForcedUpdateJob } from './services/forcedUpdateService.js';
 import { startCriticalEventsTelegramService } from './services/criticalEventsTelegramService.js';
 import { startUnpublishedRowsGuard } from './services/sync/syncUnpublishedRowsGuard.js';
+import { startLlmFailoverGuard } from './services/ai/llmFailoverGuard.js';
 import { startCriticalEventsMaxService } from './services/criticalEventsMaxService.js';
 import { startCriticalEventsKarmanService } from './services/criticalEventsKarmanService.js';
 import { ensureMonitoringRoom } from './services/chatMessageService.js';
@@ -143,6 +144,11 @@ async function bootstrap() {
     // «подсказка не работает». Сторож только читает и заводит событие в
     // «Критические события» (warn) — в Telegram/МАКС он не идёт.
     startUnpublishedRowsGuard();
+    // Сторож отказов ИИ-звена (промт КАРМАНА #675): пул бесплатных аккаунтов
+    // Кармана пуст — запросы уходят на платного страхователя. Это штатный
+    // fail-open, но видеть надо: событие одно на окно, с числом отказов, и с
+    // серьёзностью warn (в Telegram/МАКС и корзину промтов оно не идёт).
+    startLlmFailoverGuard();
     startCriticalEventsTelegramService();
     // МАКС — второй внешний канал тревог (в чат администратора, Telegram и МАКС).
     // Без токена бота и адресата модуль — честный no-op.

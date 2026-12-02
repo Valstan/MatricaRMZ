@@ -38,6 +38,53 @@ export function stuckPendingCutoff(now: number, minutes: number = STUCK_PENDING_
 }
 
 /**
+ * Отсечка «застряла» с учётом пересборки реплики.
+ *
+ * Инцидент 02.12.2026, PC78 (промт КАРМАНА #675): машина пересобирала реплику по
+ * команде сервера, и всё это время push не шёл — строки оператора копились в
+ * очереди и через 15 минут счётчик поднимал тревогу. Очередь ждала не застоя, а
+ * конца пересборки: как только пересборка догнала журнал, всё ушло само
+ * (PC78 — 10:34:59, тревога была в 10:24:58).
+ *
+ * Правило: пока идёт пересборка, застрявшими считаются ТОЛЬКО строки, которые висели
+ * ДО её начала. Строка, появившаяся во время пересборки, ждёт её конца — и по
+ * возрасту «застрявшей» не считается. Поэтому отсечка опускается к началу
+ * пересборки (берётся более раннее из двух времён), а не поднимается.
+ *
+ * Висевшая до пересборки строка отсрочки не получает: пересборка её не спасёт, и
+ * про неё тревога обязана прозвучать.
+ */
+export function stuckPendingCutoffSince(
+  now: number,
+  minutes: number = STUCK_PENDING_MINUTES,
+  rebuildStartedAt?: number | null,
+): number {
+  const base = stuckPendingCutoff(now, minutes);
+  const started = Number(rebuildStartedAt ?? 0);
+  if (!Number.isFinite(started) || started <= 0) return base;
+  return Math.min(base, started);
+}
+
+/**
+ * Ждёт ли очередь конца пересборки (а не застряла по-настоящему).
+ *
+ * Различие одно — по времени: строка, появившаяся ПОСЛЕ начала пересборки, ждёт
+ * конца пересборки; строка, висевшая ДО неё, — застряла.
+ */
+export function queueWaitsForRebuild(args: {
+  /** Время самой старой зависшей строки (unix-мс). */
+  oldestPendingAt?: number | null;
+  /** Когда началась пересборка (unix-мс). */
+  rebuildStartedAt?: number | null;
+}): boolean {
+  const oldest = Number(args.oldestPendingAt ?? 0);
+  const started = Number(args.rebuildStartedAt ?? 0);
+  if (!Number.isFinite(oldest) || oldest <= 0) return false;
+  if (!Number.isFinite(started) || started <= 0) return false;
+  return oldest >= started;
+}
+
+/**
  * Застряла ли строка. `updated_at` — время последней правки строки: пока строка висит
  * и не уезжает, её никто не трогает, поэтому оно и есть «с какого момента зависла».
  */
@@ -94,6 +141,17 @@ export type StuckPendingRebuild = {
   toSeq: number | null;
   /** Когда сервер заказал пересборку (unix-мс) — если заказывал. */
   requestedAt?: number | null;
+  /**
+   * Когда пересборка началась (unix-мс) — самый ранний правдоподобный момент.
+   *
+   * Зачем: инцидент 02.12.2026, PC78 (промт КАРМАНА #675). Машина пересобирала
+   * реплику по команде сервера, и всё это время push не шёл — строки оператора
+   * копились в очереди и через 15 минут счётчик «застряло» поднимал тревогу.
+   * Очередь ждала не застоя, а конца пересборки. Отличать эти два состояния можно
+   * по времени: строка, появившаяся ПОСЛЕ начала пересборки, ждёт конца
+   * пересборки; строка, висевшая ДО неё, — застряла по-настоящему.
+   */
+  startedAt?: number | null;
 };
 
 /**
@@ -117,6 +175,20 @@ export type StuckPendingReport = {
    * занята). Различать надо: «неизвестно» и «пересборка идёт» — разные причины.
    */
   rebuilding?: StuckPendingRebuild | null;
+  /**
+   * Очередь ЖДЁТ конца пересборки, а не застряла.
+   *
+   * Инцидент 02.12.2026, PC78 (промт КАРМАНА #675): пересборка реплики занимает
+   * машину на десятки минут, и всё это время push не идёт — строки оператора копятся
+   * в очереди, счётчик «застряло» срабатывает, а очередь обнуляется сама, когда
+   * пересборка догоняет журнал. Тревога в такой момент — ложная: данные не теряются,
+   * и лечить нечего.
+   *
+   * Различать надо честно: `true` — все зависшие строки появились ПОСЛЕ начала
+   * пересборки (значит, они ждут её конца); `false`/нет поля — очередь застряла
+   * по-настоящему (в том числе если строки висели ДО пересборки).
+   */
+  waitsForRebuild?: boolean;
   /**
    * Последняя ошибка синка на машине — причина, по которой строки не ушли.
    *
@@ -181,9 +253,17 @@ export function formatStuckPendingReport(args: {
   const ageMin = stuckAgeMinutes(stuck.oldestPendingAt, now);
   const clientId = String(args.clientId ?? '').trim() || 'клиент неизвестен';
   const clientName = String(args.clientName ?? '').trim();
+  const waitsForRebuild = stuck.waitsForRebuild === true;
   const lines: string[] = [];
 
-  lines.push('🚨 Матрица РМЗ: очередь отправки на сервер застряла');
+  // Заголовок разный: «застряла» — это беда, «ждёт конца пересборки» — работа
+  // машины. Один и тот же 🚨 на оба случая научил бы владельца бояться пустого
+  // сигнала (инцидент 02.12.2026, PC78 — промт КАРМАНА #675).
+  lines.push(
+    waitsForRebuild
+      ? '🔄 Матрица РМЗ: очередь отправки ждёт конца пересборки реплики'
+      : '🚨 Матрица РМЗ: очередь отправки на сервер застряла',
+  );
   lines.push(`Машина: ${clientName ? `${clientName} (${clientId})` : clientId}`);
   lines.push(
     `Когда: ${moscowReportDateTime(now)} · самая старая ждёт ${ageMin} мин (порог — ${stuck.thresholdMinutes} мин)`,
@@ -194,7 +274,11 @@ export function formatStuckPendingReport(args: {
   lines.push(
     args.trigger === 'manual' ? `Оператор: ${reportOperator(args.operator)}` : `На машине сейчас: ${reportOperator(args.operator)}`,
   );
-  lines.push(`Причина: строки не уходят на сервер — ${stuck.count} шт.`);
+  lines.push(
+    waitsForRebuild
+      ? `Очередь: ${stuck.count} шт. ждут конца пересборки — они уйдут на сервер, когда машина догонит журнал.`
+      : `Причина: строки не уходят на сервер — ${stuck.count} шт.`,
+  );
   for (const row of [...(stuck.byTable ?? [])].sort((a, b) => b.n - a.n)) {
     const oldest = row.oldestPendingAt == null ? '' : `, самая старая ${moscowReportDateTime(row.oldestPendingAt)}`;
     lines.push(`  • ${row.table}: ${row.n}${oldest}`);
@@ -209,8 +293,12 @@ export function formatStuckPendingReport(args: {
     const cursor = from > 0 && to > 0 ? ` (курсор pull'а откатился с ${from} на ${to})` : '';
     const ordered = Number(stuck.rebuilding.requestedAt ?? 0);
     const byServer = ordered > 0 ? `, команду отдал сервер ${moscowReportDateTime(ordered)}` : '';
+    const started = Number(stuck.rebuilding.startedAt ?? 0);
+    const since = started > 0 ? `, идёт с ${moscowReportDateTime(started)}` : '';
     lines.push(
-      `Причина: машина пересобирает локальную реплику${cursor}${byServer} — очередь обнулится сама, когда пересборка догонит журнал.`,
+      waitsForRebuild
+        ? `Пересборка: машина пересобирает локальную реплику${cursor}${byServer}${since} — очередь уйдёт сама, когда пересборка догонит журнал.`
+        : `Причина: машина пересобирает локальную реплику${cursor}${byServer} — очередь обнулится сама, когда пересборка догонит журнал.`,
     );
   }
   // Причина отказа: `null` — ошибки НЕТ (известно), поля нет — машина не прислала
@@ -239,7 +327,11 @@ export function formatStuckPendingReport(args: {
       ? 'Источник: оператор нажал «сообщить администратору»'
       : 'Источник: сработало автоматически (оператор не нажимал)',
   );
-  lines.push('Пока строки в очереди этой машины, их не видит никто.');
+  lines.push(
+    waitsForRebuild
+      ? 'Данные не теряются: строки уйдут на сервер, когда пересборка догонит журнал.'
+      : 'Пока строки в очереди этой машины, их не видит никто.',
+  );
   return lines.join('\n');
 }
 

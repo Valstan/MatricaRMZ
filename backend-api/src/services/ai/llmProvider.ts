@@ -5,7 +5,8 @@
 // на эдже — memory anthropic-geo-block, поэтому дефолт именно deepseek).
 import Anthropic from '@anthropic-ai/sdk';
 
-import { logError, logInfo } from '../../utils/logger.js';
+import { logInfo, logWarn } from '../../utils/logger.js';
+import { failoverReasonOf, noteLlmFailover } from './llmFailoverGuard.js';
 
 const DEEPSEEK_ANTHROPIC_BASE_URL = 'https://api.deepseek.com/anthropic';
 /**
@@ -213,6 +214,29 @@ function isFailoverWorthy(error: unknown): boolean {
 }
 
 /**
+ * Отказ воркера MiniMax — учёт для СВОДНОГО события, а не «критичная ошибка сервера».
+ *
+ * Что было (промт КАРМАНА #675, 02.12.2026): отказ логировался через `logError`,
+ * из него росло событие `server.general.error` с серьёзностью `error`, а правило
+ * «всё с префиксом `server.` и уровнем error уходит в корзину промтов» отправляло
+ * каждое такое в корзину и во внешние каналы: 89 одинаковых «критичных ошибок
+ * сервера» за сутки. При этом отказ был ожидаемым — пул бесплатных аккаунтов
+ * Кармана пуст, а fail-open на платного страхователя задуман (D-243).
+ *
+ * Теперь: строка в логе остаётся (уровень warn — она видна в логе сервера), а
+ * событие заводит сторож `llmFailoverGuard` — одно на окно, с числом отказов.
+ */
+function noteWorkerFailover(scope: string, error: unknown): void {
+  const reason = failoverReasonOf(error);
+  noteLlmFailover({ scope, reason });
+  logWarn('llm: воркер MiniMax не ответил — ухожу на платного страхователя', {
+    scope,
+    reason,
+    error: String(error),
+  });
+}
+
+/**
  * Имя модели на проводе: у воркера — своё, у страхователя — своё.
  *
  * ⚠️ Имя едет ВМЕСТЕ с клиентом, а не берётся из env: при отказе воркера fail-open
@@ -245,10 +269,7 @@ async function callWithFailover<T>(
     return { result: await fn(getClient(), 'minimax'), source: 'engine' };
   } catch (e) {
     if (!isFailoverWorthy(e)) throw e;
-    logError('llm: воркер MiniMax не ответил — ухожу на платного страхователя', {
-      scope,
-      error: String(e),
-    });
+    noteWorkerFailover(scope, e);
     return { result: await fn(getDeepseekClient(), 'deepseek'), source: 'deepseek' };
   }
 }
@@ -516,10 +537,7 @@ export async function callLlmWithTools(args: {
       if (failedOver || getLlmProvider() !== 'minimax' || !isFailoverWorthy(e)) throw e;
       failedOver = true;
       answerSource = 'deepseek';
-      logError('llm: воркер MiniMax не ответил — ухожу на платного страхователя', {
-        scope,
-        error: String(e),
-      });
+      noteWorkerFailover(scope, e);
       activeClient = getDeepseekClient();
       // Звено сменилось — значит, и имя модели на проводе должно быть от страхователя,
       // а не от воркера (см. `wireModel`).
@@ -692,10 +710,7 @@ export async function streamLlmWithTools(args: {
       if (failedOver || getLlmProvider() !== 'minimax' || !isFailoverWorthy(e)) throw e;
       failedOver = true;
       answerSource = 'deepseek';
-      logError('llm: воркер MiniMax не ответил — ухожу на платного страхователя', {
-        scope,
-        error: String(e),
-      });
+      noteWorkerFailover(scope, e);
       activeClient = getDeepseekClient();
       activeProvider = 'deepseek';
       return fn(activeClient, activeProvider);

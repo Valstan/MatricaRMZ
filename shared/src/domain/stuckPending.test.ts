@@ -5,8 +5,10 @@ import {
   emptyStuckPendingSummary,
   formatStuckPendingReport,
   isStuckPending,
+  queueWaitsForRebuild,
   stuckAgeMinutes,
   stuckPendingCutoff,
+  stuckPendingCutoffSince,
 } from './stuckPending.js';
 
 describe('порог «застряло»', () => {
@@ -44,6 +46,46 @@ describe('порог «застряло»', () => {
     expect(stuckAgeMinutes(now - 30_000, now)).toBe(1);
     expect(stuckAgeMinutes(now - 5 * 60_000, now)).toBe(5);
     expect(stuckAgeMinutes(null, now)).toBe(0);
+  });
+});
+
+// Инцидент 02.12.2026, PC78 (промт КАРМАНА #675): машина пересобирала реплику по
+// команде сервера, push не шёл, строки оператора копились — и через 15 минут
+// счётчик поднял тревогу «очередь застряла». Очередь ждала не застоя, а конца
+// пересборки: обнулилась сама (10:34:59), данные целы.
+describe('отсрочка «застряло» на время пересборки', () => {
+  const NOW = Date.parse('2026-12-02T10:24:58Z');
+  const REBUILD_START = Date.parse('2026-12-02T09:42:58Z');
+
+  it('без пересборки отсрочки нет — отсечка обычная', () => {
+    expect(stuckPendingCutoffSince(NOW)).toBe(stuckPendingCutoff(NOW));
+    expect(stuckPendingCutoffSince(NOW, 15, null)).toBe(stuckPendingCutoff(NOW));
+    expect(stuckPendingCutoffSince(NOW, 15, 0)).toBe(stuckPendingCutoff(NOW));
+  });
+
+  it('пересборка опускает отсечку к своему началу: строки, пришедшие во время неё, застрявшими не считаются', () => {
+    // PC78: пересборка шла 42 минуты, тревога поднялась на 15-й минуте очереди.
+    expect(stuckPendingCutoffSince(NOW, 15, REBUILD_START)).toBe(REBUILD_START);
+  });
+
+  it('пересборка, начавшаяся недавно, обычную отсечку не трогает: её строки и так моложе порога', () => {
+    const recent = NOW - 5 * 60_000;
+    expect(stuckPendingCutoffSince(NOW, 15, recent)).toBe(stuckPendingCutoff(NOW));
+  });
+
+  it('строка, появившаяся после начала пересборки, ждёт её конца', () => {
+    expect(queueWaitsForRebuild({ oldestPendingAt: NOW - 15 * 60_000, rebuildStartedAt: REBUILD_START })).toBe(true);
+    expect(queueWaitsForRebuild({ oldestPendingAt: REBUILD_START, rebuildStartedAt: REBUILD_START })).toBe(true);
+  });
+
+  it('строка, висевшая ДО пересборки, застряла по-настоящему', () => {
+    expect(queueWaitsForRebuild({ oldestPendingAt: REBUILD_START - 60_000, rebuildStartedAt: REBUILD_START })).toBe(false);
+  });
+
+  it('без данных о пересборке ждать нечего — очередь считается застрявшей', () => {
+    expect(queueWaitsForRebuild({ oldestPendingAt: NOW - 60 * 60_000, rebuildStartedAt: null })).toBe(false);
+    expect(queueWaitsForRebuild({ oldestPendingAt: NOW - 60 * 60_000 })).toBe(false);
+    expect(queueWaitsForRebuild({ oldestPendingAt: null, rebuildStartedAt: REBUILD_START })).toBe(false);
   });
 });
 
@@ -175,6 +217,50 @@ describe('отчёт администратору о застрявшей оче
     const { rebuilding: _omit, ...withoutRebuild } = stuck;
     const text = formatStuckPendingReport({ clientId: 'c-1', stuck: withoutRebuild, detectedAt: NOW });
     expect(text).not.toContain('пересобирает');
+    expect(text).toContain('строки не уходят на сервер');
+  });
+
+  // Промт КАРМАНА #675 (PC78, 02.12.2026): тревога «очередь застряла» была ложной —
+  // машина пересобирала реплику, и очередь ждала её конца. Отчёт обязан называть
+  // это ожиданием, а не застоем, и не пугать «🚨».
+  it('очередь, ждущая конца пересборки, названа ожиданием — не застоем', () => {
+    const text = formatStuckPendingReport({
+      clientId: 'PC78-uuid',
+      stuck: {
+        ...stuck,
+        waitsForRebuild: true,
+        rebuilding: {
+          fromSeq: 6_490_757,
+          toSeq: 6_046_361,
+          requestedAt: Date.parse('2026-12-02T09:42:58Z'),
+          startedAt: Date.parse('2026-12-02T09:42:58Z'),
+        },
+      },
+      detectedAt: NOW,
+    });
+    expect(text).toContain('ждёт конца пересборки');
+    expect(text).not.toContain('🚨');
+    expect(text).not.toContain('строки не уходят на сервер');
+    expect(text).toContain('Данные не теряются');
+    expect(text).toContain('6490757');
+    expect(text).toContain('команду отдал сервер');
+  });
+
+  it('очередь, застрявшая по-настоящему, остаётся тревогой', () => {
+    const text = formatStuckPendingReport({
+      clientId: 'PC78-uuid',
+      stuck: {
+        ...stuck,
+        rebuilding: {
+          fromSeq: 6_490_757,
+          toSeq: 6_046_361,
+          requestedAt: Date.parse('2026-12-02T09:42:58Z'),
+          startedAt: Date.parse('2026-12-02T09:42:58Z'),
+        },
+      },
+      detectedAt: NOW,
+    });
+    expect(text).toContain('🚨');
     expect(text).toContain('строки не уходят на сервер');
   });
 });

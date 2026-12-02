@@ -99,16 +99,19 @@ function fakeStuckExec(opts: {
   tables: string[];
   rows?: Record<string, { n: number; oldest: number | null }>;
   failGet?: boolean;
-}): SqlExecutor & { queries: string[] } {
+}): SqlExecutor & { queries: string[]; queryParams: unknown[][] } {
   const queries: string[] = [];
+  const queryParams: unknown[][] = [];
   return {
     queries,
+    queryParams,
     async all(sql: string) {
       queries.push(sql);
       return (opts.tables ?? []).map((name) => ({ name })) as never;
     },
-    async get(sql: string) {
+    async get(sql: string, params?: unknown[]) {
       queries.push(sql);
+      queryParams.push(params ?? []);
       if (opts.failGet) throw new Error('no such table');
       const match = /FROM "([^"]+)"/.exec(sql);
       const table = match?.[1];
@@ -170,5 +173,32 @@ describe('проба застрявших строк', () => {
     const probe = await countStuckPendingLocalRows(exec, { now: NOW });
     expect(probe.count).toBe(0);
     expect(probe.oldestPendingAt).toBeNull();
+  });
+
+  // Инцидент 02.12.2026, PC78 (промт КАРМАНА #675): машина пересобирала реплику по
+  // команде сервера, push не шёл, строки копились — и через 15 минут счётчик
+  // поднял тревогу «очередь застряла», хотя очередь ждала конца пересборки и
+  // обнулилась сама. Отсрочка — на время пересборки.
+  it('пересборка опускает отсечку к своему началу: строки, пришедшие во время неё, — не застрявшие', async () => {
+    const exec = fakeStuckExec({ tables: ['entities'] });
+    // PC78: пересборка шла 42 минуты, тревога поднялась на 15-й минуте очереди.
+    const rebuildStartedAt = NOW - 42 * 60_000;
+    await countStuckPendingLocalRows(exec, { now: NOW, rebuildStartedAt });
+    const cutoff = exec.queryParams.find((p) => typeof p[0] === 'number')?.[0];
+    expect(cutoff).toBe(rebuildStartedAt);
+  });
+
+  it('без пересборки отсечка прежняя — порог в 15 минут', async () => {
+    const exec = fakeStuckExec({ tables: ['entities'] });
+    await countStuckPendingLocalRows(exec, { now: NOW });
+    const cutoff = exec.queryParams.find((p) => typeof p[0] === 'number')?.[0];
+    expect(cutoff).toBe(NOW - 15 * 60_000);
+  });
+
+  it('пересборка, начавшаяся недавно, обычную отсечку не трогает', async () => {
+    const exec = fakeStuckExec({ tables: ['entities'] });
+    await countStuckPendingLocalRows(exec, { now: NOW, rebuildStartedAt: NOW - 5 * 60_000 });
+    const cutoff = exec.queryParams.find((p) => typeof p[0] === 'number')?.[0];
+    expect(cutoff).toBe(NOW - 15 * 60_000);
   });
 });

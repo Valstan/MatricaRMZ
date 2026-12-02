@@ -17,7 +17,7 @@
  * работу оператора от строки, которая вечно не уезжает (сервер её отвергает) — иначе
  * одна такая строка держала бы синк в петле.
  */
-import { STUCK_PENDING_MINUTES, stuckPendingCutoff } from '@matricarmz/shared';
+import { STUCK_PENDING_MINUTES, stuckPendingCutoffSince } from '@matricarmz/shared';
 
 import type { SqlExecutor } from '../../database/sqlExecutor.js';
 
@@ -151,14 +151,21 @@ async function listStuckProbeTables(exec: SqlExecutor): Promise<string[]> {
  *
  * `updated_at` — время последней правки строки: пока строка висит и не уезжает, её
  * никто не трогает, поэтому оно и есть «с какого момента зависла».
+ *
+ * `rebuildStartedAt` — когда началась пересборка реплики (если идёт). Во время
+ * пересборки push не идёт, и строки, появившиеся после её начала, ждут конца
+ * пересборки, а не застряли (инцидент 02.12.2026, PC78 — промт КАРМАНА #675:
+ * тревога «очередь застряла» поднялась через 15 минут после начала пересборки, а
+ * очередь обнулилась сама, когда пересборка догнала журнал). Отсрочка даётся
+ * только на время пересборки: висевшая ДО неё строка считается застрявшей.
  */
 export async function countStuckPendingLocalRows(
   exec: SqlExecutor,
-  opts?: { now?: number; minutes?: number },
+  opts?: { now?: number; minutes?: number; rebuildStartedAt?: number | null },
 ): Promise<StuckPendingProbe> {
   const now = opts?.now ?? Date.now();
   const minutes = opts?.minutes ?? STUCK_PENDING_MINUTES;
-  const cutoff = stuckPendingCutoff(now, minutes);
+  const cutoff = stuckPendingCutoffSince(now, minutes, opts?.rebuildStartedAt ?? null);
   const tables = await listStuckProbeTables(exec);
   const byTable: StuckPendingProbe['byTable'] = [];
   let count = 0;

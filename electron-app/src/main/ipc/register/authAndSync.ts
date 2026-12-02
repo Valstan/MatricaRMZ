@@ -29,6 +29,7 @@ import { httpAuthed } from '../../services/httpClient.js';
 import { httpFailureText } from '../../services/httpFailureText.js';
 import { countStuckPendingLocalChanges, resetLocalDatabase, resetSyncState } from '../../services/syncService.js';
 import { readPendingExportState } from '../../services/sync/pendingExportState.js';
+import { markRebuildFinished, markRebuildStarted, readRebuildStartedAt } from '../../services/sync/rebuildState.js';
 import { AUTO_SYNC_MS } from '../../services/syncControl.js';
 import { isViewMode, viewModeWriteError } from '../ipcContext.js';
 import { confirmApiBaseUrlChange, normalizeApiBaseUrl, validateApiBaseUrl } from '../syncServerAddress.js';
@@ -154,10 +155,16 @@ export function registerAuthAndSyncIpc(ctx: IpcContext) {
     if (!(fresh.count > 0)) {
       // Очередь пуста — тревога не нужна: поднимать её значит пугать администратора
       // тем, что уже починено. Отчёт на сервер не уходит.
+      //
+      // Отдельно — идёт пересборка реплики: тогда очередь не «уехала», а ЖДЁТ конца
+      // пересборки (push во время неё не идёт), и сказать «уехала» — враньё.
+      const rebuildStartedAt = await readRebuildStartedAt(ctx.dataDb());
       return {
         ok: true as const,
         alerted: false,
-        reason: 'Очередь уже уехала на сервер — тревога не нужна.',
+        reason: rebuildStartedAt
+          ? 'Идёт пересборка реплики — очередь уйдёт, когда машина догонит журнал.'
+          : 'Очередь уже уехала на сервер — тревога не нужна.',
         text: '',
         chatSent: false,
       };
@@ -302,9 +309,16 @@ export function registerAuthAndSyncIpc(ctx: IpcContext) {
         detail: 'подготовка синхронизации',
       });
       await resetSyncState(ctx.sysDb);
-      return await ctx.mgr.runOnce({
-        fullPull: { reason: 'force_full_pull', startedAt, estimateMs, onProgress: emitSyncProgress },
-      });
+      // Пока идёт полный pull, push не идёт: строки, появившиеся после его начала,
+      // ждут конца пересборки, а не застряли (промт КАРМАНА #675, PC78).
+      await markRebuildStarted(ctx.sysDb).catch(() => {});
+      try {
+        return await ctx.mgr.runOnce({
+          fullPull: { reason: 'force_full_pull', startedAt, estimateMs, onProgress: emitSyncProgress },
+        });
+      } finally {
+        await markRebuildFinished(ctx.sysDb).catch(() => {});
+      }
     } catch (e) {
       return { ok: false as const, pushed: 0, pulled: 0, serverCursor: 0, error: String(e) };
     }

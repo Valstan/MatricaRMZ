@@ -16,6 +16,7 @@ import {
   settingsSetString,
 } from './settingsStore.js';
 import { resetSyncState, runSync } from './syncService.js';
+import { markRebuildFinished, markRebuildStarted } from './sync/rebuildState.js';
 import { httpAuthed } from './httpClient.js';
 import { getEntityDetails } from './entityService.js';
 import { reportWatchdogAutostartIfBroken, writeWatchdogHandshake } from './watchdogHandshakeService.js';
@@ -134,6 +135,23 @@ const KNOWN_SYNC_REQUEST_TYPES = new Set([
   'remove_client',
 ]);
 
+/**
+ * Команды, которые ПЕРЕСОБИРАЮТ локальную реплику.
+ *
+ * Пока такая пересборка идёт, push не идёт: машина занята полным pull'ом журнала
+ * (на 6,5 млн записей это десятки минут), а строки, которые оператор заводит в это
+ * время, копятся в очереди. Считать их «застрявшими» нельзя — они ждут конца
+ * пересборки, а не застряли (инцидент 02.12.2026, PC78 — промт КАРМАНА #675:
+ * тревога «очередь застряла» поднялась через 15 минут после начала пересборки, а
+ * очередь обнулилась сама, когда пересборка догнала журнал).
+ */
+const REBUILD_REQUEST_TYPES = new Set([
+  'force_full_pull',
+  'force_full_pull_v2',
+  'reset_sync_state_and_pull',
+  'deep_repair',
+]);
+
 export async function getCachedClientSettings(db: BetterSQLite3Database): Promise<RemoteClientSettings> {
   const updatesEnabled = await settingsGetBoolean(db, SettingsKey.UpdatesEnabled, true);
   // Умолчание «выключено»: раздача открывает слушающий порт, поэтому её нельзя включать по
@@ -239,6 +257,10 @@ export async function applyRemoteClientSettings(args: {
         let requestError: string | null = null;
         let skipDefaultSync = false;
         let cleanupReport: ClientLocalCleanupReport | null = null;
+        // Метка «идёт пересборка» — на время команды: пока она стоит, очередь ждёт
+        // конца пересборки, а не застряла (промт КАРМАНА #675, PC78).
+        const isRebuildRequest = REBUILD_REQUEST_TYPES.has(String(syncReqType));
+        if (isRebuildRequest) await markRebuildStarted(db).catch(() => {});
         try {
           if (syncReqType === 'force_full_pull' || syncReqType === 'force_full_pull_v2') {
             args.log?.(`sync request: ${syncReqType} id=${syncReqId}`);
@@ -367,6 +389,9 @@ export async function applyRemoteClientSettings(args: {
         } catch (e) {
           requestStatus = 'error';
           requestError = String(e);
+        } finally {
+          // Пересборка кончилась (или не началась) — отсрочка кончилась вместе с ней.
+          if (isRebuildRequest) await markRebuildFinished(db).catch(() => {});
         }
         await ackSyncRequest({
           apiBaseUrl,
