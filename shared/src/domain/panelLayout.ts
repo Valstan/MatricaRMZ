@@ -121,17 +121,22 @@ export function applyPanelLayout(entry: PanelLayoutEntry | null, allIds: readonl
   return { order, hidden };
 }
 
-/** Поставить элемент ПЕРЕД указанным (перетаскивание мышью). */
+/**
+ * Поставить элемент НА МЕСТО указанного (перетаскивание мышью).
+ *
+ * ⚠️ Промт КАРМАНА #881: элемент встаёт на ИСХОДНУЮ позицию цели, а остальные
+ * сдвигаются. Прежде было «вставить перед целью в массиве, из которого источник уже
+ * убран», и бросок на ПРАВОГО соседа давал исходный порядок: источник удалялся, цель
+ * сдвигалась на один влево, а вставка по старому индексу ставила источник обратно.
+ * Выглядело это как «плашка мышью не перетаскивается» — а тянуть плашку на соседнюю
+ * самое естественное дело.
+ */
 export function movePanelItem(order: readonly string[], id: string, targetId: string): string[] {
   const from = order.indexOf(id);
-  if (from < 0) return [...order];
+  const target = order.indexOf(targetId);
+  if (from < 0 || target < 0) return [...order];
   const next = [...order];
   next.splice(from, 1);
-  const target = next.indexOf(targetId);
-  if (target < 0) {
-    next.splice(from, 0, id);
-    return next;
-  }
   next.splice(target, 0, id);
   return next;
 }

@@ -44,6 +44,15 @@ export type PanelItemActions = {
   onShow: (id: string, targetId?: string) => void;
   /** Элемент сейчас под спойлером? (тогда бросок в ряд ВОЗВРАЩАЕТ его, а не двигает). */
   isHidden?: (id: string) => boolean;
+  /**
+   * Началось перетаскивание — хост закрывает то, что мешает.
+   *
+   * Промт КАРМАНА #881: у плашки фильтра по наведению открывается её меню, а меню
+   * живёт ВНУТРИ перетаскиваемого элемента. Пока меню открыто, оно уезжает вместе с
+   * плашкой (картинка переноса) и накрывает цель броска — бросок не доходит. Поэтому
+   * начало переноса закрывает меню.
+   */
+  onDragStart?: () => void;
 };
 
 /** Свойства перетаскивания элемента ряда (HTML5-DnD). */
@@ -102,6 +111,8 @@ export function usePanelItemDrag(actions: PanelItemActions) {
         setDragId(id);
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', id);
+        // Хост закрывает то, что мешает переносу (меню плашки — см. PanelItemActions).
+        actionsRef.current.onDragStart?.();
       },
       onDragOver: (event: React.DragEvent<HTMLElement>) => {
         const dragged = dragIdRef.current;
@@ -164,6 +175,7 @@ export function usePanelItemDrag(actions: PanelItemActions) {
         setDragId(id);
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', id);
+        actionsRef.current.onDragStart?.();
       },
       onDragEnd: () => clear(),
     }),
