@@ -33,6 +33,9 @@ import {
   warehouseRepairNormList,
   warehouseRepairNormUpsert,
   warehouseContractSectionsGet,
+  warehouseContractReceiptCreate,
+  warehouseContractDocumentsList,
+  warehouseContractPositionResolve,
   warehouseDocumentPost,
   warehouseRepairFundIntake,
   warehouseRepairFundIntakePreview,
@@ -408,6 +411,47 @@ export function registerErpIpc(ctx: IpcContext) {
     if (!gate.ok) return gate as any;
     return warehouseContractSectionsGet(ctx.mgr.getApiBaseUrl(), String(contractId || ''));
   });
+
+  // Промт КАРМАНА #877: приход на склад по контракту из карточки контракта.
+  // Права сходятся два: write-гейт раздела «Договоры» (префикс warehouse:contracts:)
+  // и серверное право заводить приход — документ пишется на склад.
+  ipcMain.handle(
+    'warehouse:contracts:receipt:create',
+    async (_e, args: { contractId: string; nomenclatureId: string; qty: number; docDate?: number; warehouseId?: string }) => {
+      if (isViewMode(ctx)) return { ok: false as const, error: 'view mode: warehouse contracts are not available' };
+      const gate = await requirePermOrResult(ctx, 'erp.documents.edit');
+      if (!gate.ok) return gate as any;
+      const contractId = String(args?.contractId || '').trim();
+      if (!contractId) return { ok: false as const, error: 'Не указан договор' };
+      return warehouseContractReceiptCreate(ctx.dataDb(), ctx.mgr.getApiBaseUrl(), {
+        contractId,
+        nomenclatureId: String(args?.nomenclatureId || '').trim(),
+        qty: Number(args?.qty ?? 0),
+        ...(args?.docDate !== undefined ? { docDate: Number(args.docDate) } : {}),
+        ...(args?.warehouseId !== undefined ? { warehouseId: String(args.warehouseId) } : {}),
+      });
+    },
+  );
+
+  ipcMain.handle('warehouse:contracts:documents:list', async (_e, contractId: string) => {
+    if (isViewMode(ctx)) return { ok: false as const, error: 'view mode: warehouse contracts are not available' };
+    const gate = await requirePermOrResult(ctx, 'erp.documents.view');
+    if (!gate.ok) return gate as any;
+    return warehouseContractDocumentsList(ctx.dataDb(), ctx.mgr.getApiBaseUrl(), String(contractId || ''));
+  });
+
+  ipcMain.handle(
+    'warehouse:contracts:position:resolve',
+    async (_e, args: { nomenclatureId?: string; partId?: string }) => {
+      if (isViewMode(ctx)) return { ok: false as const, error: 'view mode: warehouse contracts are not available' };
+      const gate = await requirePermOrResult(ctx, 'erp.dictionary.view');
+      if (!gate.ok) return gate as any;
+      return warehouseContractPositionResolve(ctx.dataDb(), ctx.mgr.getApiBaseUrl(), {
+        ...(args?.nomenclatureId ? { nomenclatureId: String(args.nomenclatureId) } : {}),
+        ...(args?.partId ? { partId: String(args.partId) } : {}),
+      });
+    },
+  );
 
   ipcMain.handle('warehouse:documents:get', async (_e, id: string) => {
     if (isViewMode(ctx)) return { ok: false as const, error: 'view mode: warehouse documents are not available' };

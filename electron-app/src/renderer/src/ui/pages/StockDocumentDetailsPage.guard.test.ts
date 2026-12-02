@@ -44,3 +44,42 @@ describe('StockDocumentDetailsPage: выгрузка накладной в Word 
     expect(FORM, 'заголовок накладной перестал брать номер документа').toContain('${escapeHtml(title)}');
   });
 });
+
+/**
+ * Промт КАРМАНА #877: договор в складском документе — ссылка из справочника, а не
+ * свободный текст; у списания по договору своя причина.
+ */
+describe('StockDocumentDetailsPage: договор выбирается из справочника', () => {
+  it('договор берётся из справочника, а не вписывается строкой', () => {
+    expect(PAGE, 'опции договоров обязаны браться из справочника склада').toContain(
+      'lookupToSelectOptions(lookups.contracts)',
+    );
+    expect(PAGE, 'свободный текст в поле договора больше не принимается').not.toContain(
+      'placeholder="ID/номер договора"',
+    );
+  });
+
+  it('поле «Договор» есть и у прихода, и у акта списания', () => {
+    const contractField = PAGE.split('<div>Договор</div>').length - 1;
+    expect(contractField, 'договор должен быть и в приходе, и в акте списания').toBe(2);
+    expect(PAGE, 'списание по договору обязано уметь нести договор').toContain(
+      '(isIncoming || isWriteoff) && contractId.trim()',
+    );
+  });
+
+  it('списание по договору выбирает свою причину и не даёт выбрать чужую', () => {
+    expect(PAGE, 'причина списания по договору обязана быть своей в справочнике').toContain(
+      'WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE',
+    );
+    expect(PAGE, 'при выбранном договоре список причин сужается до своей').toContain(
+      'writeoffReasonOptionsForForm',
+    );
+  });
+
+  it('режим прихода «оприходование по контракту» в словаре режимов', () => {
+    expect(PAGE, 'режимы прихода берутся из общего словаря').toContain('WAREHOUSE_INCOMING_SOURCE_LABELS');
+    expect(PAGE, 'режим прихода документа виден и у документов вне списка приходов').toContain(
+      'warehouseIncomingSourceLabel(document.header.sourceType)',
+    );
+  });
+});

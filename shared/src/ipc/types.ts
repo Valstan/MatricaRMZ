@@ -1246,6 +1246,7 @@ import type {
   WarehouseMovementListItem,
   WarehouseNomenclatureListItem,
   WarehouseStockListItem,
+  WarehouseContractDocumentRow,
 } from '../domain/warehouse.js';
 
 /** Operator-built screen (UI builder): EAV `ui_screen`, factory-wide synced. */
@@ -4490,6 +4491,22 @@ export type MatricaApi = {
     }) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
     engineInstanceDelete: (id: string) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
     contractSectionsGet: (contractId: string) => Promise<{ ok: true; sections: string[] } | { ok: false; error: string }>;
+    // Промт КАРМАНА #877: приход по контракту из карточки контракта, обратный след по
+    // договору и позиция складской номенклатуры для добавления в контракт.
+    contractReceiptCreate: (args: {
+      contractId: string;
+      nomenclatureId: string;
+      qty: number;
+      docDate?: number;
+      warehouseId?: string;
+    }) => Promise<{ ok: true; id: string; docNo: string } | { ok: false; error: string }>;
+    contractDocumentsList: (contractId: string) => Promise<
+      { ok: true; rows: WarehouseContractDocumentRow[] } | { ok: false; error: string }
+    >;
+    contractPositionResolve: (args: { nomenclatureId?: string; partId?: string }) => Promise<
+      | { ok: true; nomenclatureId: string; name: string; code: string | null; itemType: string | null }
+      | { ok: false; error: string }
+    >;
   };
 
   files: {

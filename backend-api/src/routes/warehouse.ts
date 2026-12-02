@@ -17,10 +17,12 @@ import {
 import { captureStampedInstancesFromEngine, setStampedInstanceRepaired } from '../services/repairFundInstanceService.js';
 import {
   cancelWarehouseDocument,
+  createContractReceiptDocument,
   createWarehouseDocument,
   deleteWarehouseEngineInstance,
   deleteWarehouseNomenclature,
   getWarehouseDocument,
+  listWarehouseDocumentsByContract,
   listWarehouseForecastIncoming,
   listWarehouseLookups,
   listWarehouseNomenclatureItemTypes,
@@ -45,6 +47,7 @@ import {
   getContractSections,
   postWarehouseDocument,
   planWarehouseDocument,
+  resolveContractPositionNomenclature,
   reverseWarehouseDocument,
   upsertWarehouseEngineInstance,
   upsertWarehouseNomenclature,
@@ -959,7 +962,9 @@ warehouseRouter.post('/documents', requirePermission(PermissionCode.ErpDocuments
         expectedDate: z.coerce.number().int().nullable().optional(),
         sourceType: z.string().nullable().optional(),
         sourceRef: z.string().nullable().optional(),
-        contractId: z.string().nullable().optional(),
+        // Договор — настоящая ссылка (промт КАРМАНА #877, п.9): только uuid, и сервер
+        // проверяет, что такой договор есть. Раньше сюда принималась любая строка.
+        contractId: z.string().uuid().nullable().optional(),
         reason: z.string().nullable().optional(),
         counterpartyId: z.string().uuid().nullable().optional(),
         engineId: z.string().uuid().nullable().optional(),
@@ -1551,6 +1556,74 @@ warehouseRouter.get('/contracts/:contractId/sections', requirePermission(Permiss
   const contractId = String(req.params.contractId || '').trim();
   if (!contractId) return res.status(400).json({ ok: false, error: 'contractId обязателен' });
   const result = await getContractSections(contractId);
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+/**
+ * Приход на склад по контракту — из карточки контракта (промт КАРМАНА #877, п.5–7).
+ *
+ * Документ заполняется по контракту: контрагент — контрагент договора, дата — задаваемая
+ * (по умолчанию сегодняшняя), склад — по умолчанию для цеха, режим прихода —
+ * «оприходование по контракту», основание — этот контракт.
+ */
+warehouseRouter.post('/contracts/:contractId/receipt', requirePermission(PermissionCode.ErpDocumentsEdit), async (req, res) => {
+  const contractId = String(req.params.contractId || '').trim();
+  if (!contractId) return res.status(400).json({ ok: false, error: 'contractId обязателен' });
+  const schema = z.object({
+    nomenclatureId: z.string().uuid(),
+    qty: z.coerce.number().int().positive(),
+    docDate: z.coerce.number().int().optional(),
+    warehouseId: z.string().optional(),
+  });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
+  const user = (req as any).user as { id?: string; username?: string; role?: string } | undefined;
+  const result = await createContractReceiptDocument({
+    contractId,
+    nomenclatureId: parsed.data.nomenclatureId,
+    qty: parsed.data.qty,
+    ...(parsed.data.docDate !== undefined ? { docDate: parsed.data.docDate } : {}),
+    ...(parsed.data.warehouseId !== undefined ? { warehouseId: parsed.data.warehouseId } : {}),
+    actor: {
+      id: String(user?.id ?? ''),
+      username: String(user?.username ?? 'unknown'),
+      role: String(user?.role ?? 'user'),
+    },
+  });
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+/**
+ * Складские документы по договору — обратный след в карточке контракта
+ * (промт КАРМАНА #877, п.10): дата, тип, режим прихода, позиции, количество, статус.
+ */
+warehouseRouter.get('/contracts/:contractId/documents', requirePermission(PermissionCode.ErpDocumentsView), async (req, res) => {
+  const contractId = String(req.params.contractId || '').trim();
+  if (!contractId) return res.status(400).json({ ok: false, error: 'contractId обязателен' });
+  const result = await listWarehouseDocumentsByContract(contractId);
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+/**
+ * Позиция складской номенклатуры для добавления в контракт (промт КАРМАНА #877, п.6).
+ *
+ * Приходовать можно только то, что есть в складской номенклатуре: если детали из справочника
+ * деталей в номенклатуре нет, складская карточка заводится здесь же.
+ */
+warehouseRouter.post('/contracts/positions/resolve', requirePermission(PermissionCode.ErpDictionaryView), async (req, res) => {
+  const schema = z.object({
+    nomenclatureId: z.string().uuid().optional(),
+    partId: z.string().uuid().optional(),
+  });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
+  const result = await resolveContractPositionNomenclature({
+    ...(parsed.data.nomenclatureId !== undefined ? { nomenclatureId: parsed.data.nomenclatureId } : {}),
+    ...(parsed.data.partId !== undefined ? { partId: parsed.data.partId } : {}),
+  });
   if (!result.ok) return res.status(400).json(result);
   return res.json(result);
 });

@@ -1957,6 +1957,15 @@ export const erpRegStockMovements = pgTable(
     direction: text('direction').notNull(),
     engineId: uuid('engine_id').references(() => entities.id),
     counterpartyId: uuid('counterparty_id').references(() => erpCounterparties.id),
+    /**
+     * Договор, по которому позиция пришла на склад (промт КАРМАНА #877, п.11).
+     *
+     * null — движение вне договора (приход от поставщика, выпуск, разборка).
+     * Не null — движение прихода по договору или списания позиции, пришедшей по договору.
+     * Ссылка намеренно без FK: договор — зеркало EAV, и мягкое удаление строки не должно
+     * ломать историю движений.
+     */
+    contractId: uuid('contract_id'),
     reason: text('reason'),
     performedAt: bigint('performed_at', { mode: 'number' }).notNull(),
     performedBy: text('performed_by'),
@@ -1970,6 +1979,7 @@ export const erpRegStockMovements = pgTable(
     performedAtIdx: index('erp_reg_stock_movements_performed_at_idx').on(t.performedAt),
     engineIdx: index('erp_reg_stock_movements_engine_idx').on(t.engineId).where(sql`${t.engineId} is not null`),
     warehouseLocationIdx: index('erp_reg_stock_movements_warehouse_location_idx').on(t.warehouseLocationId),
+    contractIdx: index('erp_reg_stock_movements_contract_idx').on(t.contractId).where(sql`${t.contractId} is not null`),
   }),
 );
 

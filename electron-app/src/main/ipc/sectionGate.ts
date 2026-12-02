@@ -203,6 +203,10 @@ const WRITE_CHANNELS = new Set([
   'warehouse:documents:create',
   'warehouse:documents:cancel',
   'warehouse:documents:post',
+  // Промт КАРМАНА #877: добавление позиции в контракт пишет складской документ —
+  // значит, это запись, и она идёт через write-гейт (префикс warehouse:contracts: →
+  // раздел «Договоры», вторую границу держит серверное право заводить приход).
+  'warehouse:contracts:receipt:create',
   'warehouse:nomenclature:upsert',
   'warehouse:nomenclature:delete',
   'warehouse:nomenclature:itemTypes:upsert',

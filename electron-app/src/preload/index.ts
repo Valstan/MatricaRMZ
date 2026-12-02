@@ -1384,6 +1384,12 @@ const matricaApi = {
       ipcRenderer.invoke('warehouse:engineInstances:upsert', args),
     engineInstanceDelete: async (id: string) => ipcRenderer.invoke('warehouse:engineInstances:delete', id),
     contractSectionsGet: async (contractId: string) => ipcRenderer.invoke('warehouse:contracts:sections:get', contractId),
+    // Промт КАРМАНА #877: приход по контракту, обратный след по договору и позиция номенклатуры.
+    contractReceiptCreate: async (args: { contractId: string; nomenclatureId: string; qty: number; docDate?: number; warehouseId?: string }) =>
+      ipcRenderer.invoke('warehouse:contracts:receipt:create', args),
+    contractDocumentsList: async (contractId: string) => ipcRenderer.invoke('warehouse:contracts:documents:list', contractId),
+    contractPositionResolve: async (args: { nomenclatureId?: string; partId?: string }) =>
+      ipcRenderer.invoke('warehouse:contracts:position:resolve', args),
     movementsList: async (args?: { nomenclatureId?: string; warehouseId?: string; documentHeaderId?: string; fromDate?: number; toDate?: number; limit?: number }) =>
       ipcRenderer.invoke('warehouse:movements:list', args),
     forecastIncomingGet: async (args: { from: number; to: number; warehouseId?: string }) => ipcRenderer.invoke('warehouse:forecast:incoming:get', args),

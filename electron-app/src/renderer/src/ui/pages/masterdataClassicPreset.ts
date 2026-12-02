@@ -202,6 +202,9 @@ const CLASSIC_PRESET: TypeSeed[] = [
       { name: 'Повреждение при хранении', attrs: { code: 'STORAGE_DAMAGE', reason_class: 'incident' } },
       { name: 'Истекший срок годности', attrs: { code: 'EXPIRED', reason_class: 'expiry' } },
       { name: 'Недостача по инвентаризации', attrs: { code: 'INVENTORY_SHORTAGE', reason_class: 'inventory' } },
+      // Промт КАРМАНА #877, п.14: своя причина для списания по договору — по ней видно,
+      // что это списание позиции, пришедшей по контракту, а не по факту нехватки.
+      { name: 'Списание по договору', attrs: { code: 'CONTRACT_WRITEOFF', reason_class: 'contract' } },
     ],
   },
   {
