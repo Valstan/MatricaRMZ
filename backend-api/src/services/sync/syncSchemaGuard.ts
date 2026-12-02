@@ -2,6 +2,7 @@ import { LedgerTableName } from '@matricarmz/ledger';
 import { SyncTableName } from '@matricarmz/shared';
 import { pool } from '../../database/db.js';
 import { logError, logInfo } from '../../utils/logger.js';
+import { SERVER_ONLY_SYNC_TABLES } from './serverOnlySyncTables.js';
 
 const DEFAULT_SCHEMA = 'public';
 
@@ -19,6 +20,9 @@ const DEFAULT_SCHEMA = 'public';
  *
  * Список обязан оставаться узким и временным: как только таблица войдёт в
  * SyncTableName, запись отсюда надо убрать — за этим следит проверка ниже.
+ *
+ * Отдельный список — серверные таблицы, которые в контракт не войдут никогда
+ * (`serverOnlySyncTables.ts`): там замысел другой, и лежит он в своём файле.
  */
 // Пусто с B4/E3: erp_engine_cards вошла в контракт, запись снята тем же PR.
 // Ожидающих таблиц сейчас нет.
@@ -39,19 +43,55 @@ function handleMismatch(message: string, tables: string[]) {
   }
 }
 
+/**
+ * Решение сторожа — чистая функция: на входе контракт и то, что нашлось в БД.
+ *
+ * Вынесено отдельно от запроса к БД, чтобы решение проверялось тестом без базы:
+ * сторож, который на серверных таблицах кричит «ошибка», обесценивает себя —
+ * а проверить это без БД нечем.
+ */
+export type SyncSchemaVerdict = {
+  /** Таблицы контракта синка, которых нет в журнале (LedgerTableName). */
+  missingInLedger: string[];
+  /** Записи списка ожидания контракта, уже попавшие в контракт (список протух). */
+  stalePendingContract: string[];
+  /** Серверные таблицы вне контракта, попавшие в контракт (список протух). */
+  staleServerOnly: string[];
+  /** Таблицы с sync-колонками, которых нет ни в контракте, ни в известных списках. */
+  missingInSyncList: string[];
+  /** Таблицы списка ожидания контракта, найденные в БД. */
+  pendingContract: string[];
+  /** Серверные таблицы вне контракта, найденные в БД. */
+  serverOnly: string[];
+};
+
+export function evaluateSyncSchema(args: {
+  syncTables: Iterable<string>;
+  ledgerTables: Iterable<string>;
+  dbTables: Iterable<string>;
+}): SyncSchemaVerdict {
+  const syncTables = new Set(args.syncTables);
+  const ledgerTables = new Set(args.ledgerTables);
+  const dbTables = new Set(args.dbTables);
+  const serverOnly = new Set(SERVER_ONLY_SYNC_TABLES.map((t) => t.table));
+
+  return {
+    missingInLedger: Array.from(syncTables).filter((t) => !ledgerTables.has(t)),
+    stalePendingContract: Object.keys(SYNC_COLUMNS_PENDING_CONTRACT).filter((t) => syncTables.has(t)),
+    staleServerOnly: Array.from(serverOnly).filter((t) => syncTables.has(t)),
+    missingInSyncList: Array.from(dbTables).filter(
+      (t) => !syncTables.has(t) && !(t in SYNC_COLUMNS_PENDING_CONTRACT) && !serverOnly.has(t),
+    ),
+    pendingContract: Array.from(dbTables).filter((t) => t in SYNC_COLUMNS_PENDING_CONTRACT),
+    serverOnly: Array.from(dbTables).filter((t) => serverOnly.has(t)),
+  };
+}
+
 export async function ensureSyncSchemaGuard() {
   const mode = guardMode();
   if (mode === 'off') {
     logInfo('sync schema guard disabled via MATRICA_SYNC_GUARD', {}, { critical: true });
     return;
-  }
-
-  const syncTables = new Set<string>(Object.values(SyncTableName) as string[]);
-  const ledgerTables = new Set<string>(Object.values(LedgerTableName) as string[]);
-
-  const notInLedger = Array.from(syncTables).filter((t) => !ledgerTables.has(t));
-  if (notInLedger.length > 0) {
-    handleMismatch(`sync tables missing in LedgerTableName: ${notInLedger.join(', ')}`, notInLedger);
   }
 
   const res = await pool.query(
@@ -62,22 +102,41 @@ export async function ensureSyncSchemaGuard() {
   );
   const dbTables = new Set(res.rows.map((r) => String(r.table_name)));
 
+  const verdict = evaluateSyncSchema({
+    syncTables: Object.values(SyncTableName) as string[],
+    ledgerTables: Object.values(LedgerTableName) as string[],
+    dbTables,
+  });
+
+  if (verdict.missingInLedger.length > 0) {
+    handleMismatch(`sync tables missing in LedgerTableName: ${verdict.missingInLedger.join(', ')}`, verdict.missingInLedger);
+  }
+
   // Протухшая запись списка ожидания: таблица уже в контракте, а её всё ещё
   // числят «войдёт позже». Молчаливое исключение из сторожа — худший вид дыры.
-  const staleWaivers = Object.keys(SYNC_COLUMNS_PENDING_CONTRACT).filter((t) => syncTables.has(t));
-  if (staleWaivers.length > 0) {
+  if (verdict.stalePendingContract.length > 0) {
     handleMismatch(
-      `таблицы уже в SyncTableName, но числятся ожидающими контракта — убрать из SYNC_COLUMNS_PENDING_CONTRACT: ${staleWaivers.join(', ')}`,
-      staleWaivers,
+      `таблицы уже в SyncTableName, но числятся ожидающими контракта — убрать из SYNC_COLUMNS_PENDING_CONTRACT: ${verdict.stalePendingContract.join(', ')}`,
+      verdict.stalePendingContract,
     );
   }
 
-  const pending = Array.from(dbTables).filter((t) => t in SYNC_COLUMNS_PENDING_CONTRACT);
-  const missingInSyncList = Array.from(dbTables).filter((t) => !syncTables.has(t) && !(t in SYNC_COLUMNS_PENDING_CONTRACT));
-  if (missingInSyncList.length > 0) {
-    handleMismatch(`db tables with sync columns are not in SyncTableName: ${missingInSyncList.join(', ')}`, missingInSyncList);
+  // То же для списка серверных таблиц: если такая таблица вошла в контракт,
+  // список потерял смысл — пора перенести её в контракт и снять оттуда.
+  if (verdict.staleServerOnly.length > 0) {
+    handleMismatch(
+      `серверные таблицы вошли в SyncTableName — перенести их в контракт и убрать из serverOnlySyncTables: ${verdict.staleServerOnly.join(', ')}`,
+      verdict.staleServerOnly,
+    );
   }
-  if (pending.length > 0) {
+
+  if (verdict.missingInSyncList.length > 0) {
+    handleMismatch(
+      `db tables with sync columns are not in SyncTableName: ${verdict.missingInSyncList.join(', ')}`,
+      verdict.missingInSyncList,
+    );
+  }
+  if (verdict.pendingContract.length > 0) {
     // Info, а не error: состояние запланировано и описано. Но видимым остаётся —
     // иначе список ожидания превратится в свалку, о которой все забыли.
     // critical: true — иначе на проде строка не видна вовсе: обычный info там
@@ -86,10 +145,25 @@ export async function ensureSyncSchemaGuard() {
     // Невидимый список ожидания и есть та свалка, ради которой он заводился.
     logInfo(
       'sync-колонки заведены заранее, контракт по плану позже',
-      { tables: pending.map((t) => `${t}: ${SYNC_COLUMNS_PENDING_CONTRACT[t]}`) },
+      { tables: verdict.pendingContract.map((t) => `${t}: ${SYNC_COLUMNS_PENDING_CONTRACT[t]}`) },
+      { critical: true },
+    );
+  }
+  if (verdict.serverOnly.length > 0) {
+    // Серверные таблицы вне контракта — законное состояние, а не ошибка:
+    // колонки у них от шаблона, контракта не будет, клиент ходит по REST.
+    // Раньше это уходило в лог как ERROR и в ленту «Критических событий» владельца
+    // на каждом старте (промт КАРМАНА #677). Видимым остаётся — но не аварией.
+    logInfo(
+      'таблицы вне контракта синка: серверные по замыслу, sync-колонки от шаблона',
+      {
+        tables: verdict.serverOnly.map(
+          (t) => `${t}: ${SERVER_ONLY_SYNC_TABLES.find((s) => s.table === t)?.why ?? 'серверная таблица'}`,
+        ),
+      },
       { critical: true },
     );
   }
 
-  logInfo('sync schema guard ok', { tables: Array.from(syncTables).length, mode }, { critical: true });
+  logInfo('sync schema guard ok', { tables: (Object.values(SyncTableName) as string[]).length, mode }, { critical: true });
 }

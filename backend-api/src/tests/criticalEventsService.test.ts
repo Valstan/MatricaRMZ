@@ -275,5 +275,40 @@ describe('criticalEventsService alert hygiene', () => {
     const events = listCriticalEvents({ days: 1, limit: 20 });
     expect(events).toHaveLength(0);
   });
+
+  // Промт КАРМАНА #677: плановый рестарт бэкенда приходил в ленту владельца
+  // как «критичная ошибка сервера» (SIGTERM → drain не успел → ошибка в лог).
+  it('does not turn a planned server shutdown into an incident', () => {
+    ingestServerLogForCriticalEvent({
+      level: 'error',
+      message: 'graceful shutdown: drain timed out, exiting',
+      metadata: { signal: 'SIGTERM' },
+    });
+
+    expect(listCriticalEvents({ days: 1, limit: 20 })).toHaveLength(0);
+  });
+
+  it('does not turn a planned server shutdown into an incident on warn either', () => {
+    ingestServerLogForCriticalEvent({
+      level: 'warn',
+      message: 'graceful shutdown: drain timed out, exiting',
+      metadata: { signal: 'SIGTERM', drainTimeoutMs: 15_000 },
+    });
+
+    expect(listCriticalEvents({ days: 1, limit: 20 })).toHaveLength(0);
+  });
+
+  it('keeps a real server failure an incident (the guard must not go blind)', () => {
+    ingestServerLogForCriticalEvent({
+      level: 'error',
+      message: 'db query failed: connection terminated unexpectedly',
+      metadata: { error: 'connection terminated unexpectedly' },
+    });
+
+    const events = listCriticalEvents({ days: 1, limit: 20 });
+    expect(events).toHaveLength(1);
+    expect(events[0]?.eventCode).toBe('server.general.error');
+    expect(events[0]?.severity).toBe('error');
+  });
 });
 

@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { db } from './database/db.js';
 import { PermissionCode } from './auth/permissions.js';
 import { permissions } from './database/schema.js';
-import { describeError, logError, logInfo } from './utils/logger.js';
+import { describeError, logError, logInfo, logWarn } from './utils/logger.js';
 import { startUpdateTorrentService } from './services/updateTorrentService.js';
 import { startConsistencyDiagnostics } from './services/diagnosticsConsistencyService.js';
 import { startAiAgentReportsScheduler } from './services/aiAgentReportsService.js';
@@ -36,6 +36,7 @@ import { startCriticalEventsKarmanService } from './services/criticalEventsKarma
 import { ensureMonitoringRoom } from './services/chatMessageService.js';
 import { ensureBaseMasterdata } from './services/baseMasterdataService.js';
 import { ensureSyncSchemaGuard } from './services/sync/syncSchemaGuard.js';
+import { releaseAllLedgerSeqWaiters } from './services/sync/ledgerSeqWatch.js';
 import { getInstanceRole, isPrimaryInstance, shouldRunBackgroundJobs } from './services/instanceRole.js';
 import { createApp } from './app.js';
 
@@ -189,6 +190,9 @@ async function bootstrap() {
 
   // systemd restart шлёт SIGTERM; без обработчика процесс умирает мгновенно и все
   // in-flight запросы обрываются 502-ми у клиентов. Дорабатываем начатое и выходим.
+  // Окно остановки — 15 с: ждущий запрос синка держит сокет до конца своего окна (25 с),
+  // поэтому ожидания отпускаются заранее (см. shutdown ниже).
+  const DRAIN_TIMEOUT_MS = 15_000;
   let shuttingDown = false;
   const shutdown = (signal: string) => {
     if (shuttingDown) return;
@@ -197,12 +201,27 @@ async function bootstrap() {
     // Опрос Telegram — наружу, `server.close` его не видит: уходящий `getUpdates`
     // пересёкся бы с опросом поднявшегося (рестартовый 409). Обрываем первым делом.
     stopSyncPipelineSupervisorService();
+    // Ждущие синка держат сокет до конца окна ожидания (25 с) — дольше окна остановки.
+    // Без отпускания `server.close()` не завершается, и остановка заканчивается
+    // принудительным выходом с ошибкой в логе (ложная тревога на каждой выкатке).
+    const released = releaseAllLedgerSeqWaiters();
+    if (released > 0) {
+      logInfo('graceful shutdown: released sync waiters', { signal, released }, { critical: true });
+    }
     const force = setTimeout(() => {
-      logError('graceful shutdown: drain timed out, exiting', { signal });
+      // Не ошибка: остановка запланированная (SIGTERM при выкатке), данные не теряются.
+      // В ленту «Критических событий» такое идти не должно — см. criticalEventsService.
+      logWarn('graceful shutdown: drain timed out, exiting', { signal, drainTimeoutMs: DRAIN_TIMEOUT_MS });
       process.exit(0);
-    }, 15_000);
+    }, DRAIN_TIMEOUT_MS);
     force.unref();
+    // Сокет освобождённого ожидания становится idle уже ПОСЛЕ close() — на Node 18 такой
+    // сокет держал бы остановку до конца окна. Поэтому idle-сокеты закрываем повторно,
+    // пока сервер не закрылся (на Node 19+ `close()` делает это сам).
+    const closeIdle = setInterval(() => server.closeIdleConnections?.(), 500);
+    closeIdle.unref();
     server.close(() => {
+      clearInterval(closeIdle);
       logInfo('graceful shutdown: server closed', { signal }, { critical: true });
       process.exit(0);
     });

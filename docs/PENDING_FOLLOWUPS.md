@@ -199,7 +199,7 @@
 
 ---
 
-## [🟡 Две серверные таблицы с sync-колонками вне контракта синка 🗓 since:2026-09-22](pending/dve-servernye-tablitsy-s-sync-kolonkami-vne-kontrakta.md)
+## [🟡 Серверные таблицы вне контракта синка: шум снят (#677) 🗓 since:2026-09-22](pending/dve-servernye-tablitsy-s-sync-kolonkami-vne-kontrakta.md)
 
 ---
 
