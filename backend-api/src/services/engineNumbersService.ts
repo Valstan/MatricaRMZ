@@ -290,7 +290,10 @@ export async function kickEngineNumberReconcile(): Promise<void> {
   try {
     await reconcileEngineNumbers();
   } catch (e) {
-    logError('engine rmz numbers reconcile failed', { error: String(e) });
+    // `component: 'sync'` — событие должно попасть в раздел синхронизации, а не в
+    // общую ленту ошибок сервера: по этой сводке владелец судит о провалах синка
+    // (промт КАРМАНА #883, п.4).
+    logError('engine rmz numbers reconcile failed', { error: String(e), component: 'sync' });
   }
 }
 

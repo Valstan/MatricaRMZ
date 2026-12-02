@@ -1,9 +1,12 @@
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 
 import {
+  INVALID_REFERENCE_REASON_TEXT,
   SyncTableName,
   collectWorkOrderEntityReferences,
   collectWorkOrderUnresolvedTextIssues,
+  formatInvalidReferenceReason,
+  invalidReferenceReasonKind,
   type EntityReferenceTarget,
   type InvalidReferenceIssue,
 } from '@matricarmz/shared';
@@ -196,7 +199,12 @@ async function buildReferenceResolver(ids: string[]): Promise<ReferenceResolver>
 }
 
 function issueReason(issue: InvalidReferenceIssue): string {
-  return `invalid_reference: ${JSON.stringify([issue])}`;
+  return formatInvalidReferenceReason({
+    path: issue.path,
+    expectedType: issue.expectedType,
+    referenceId: issue.referenceId,
+    reason: issue.reason,
+  });
 }
 
 /**
@@ -428,8 +436,26 @@ export async function partitionByReferenceIntegrity(
   if (denied.length > 0) {
     logWarn('sync reference rows skipped', {
       count: denied.length,
-      sample: denied.slice(0, 3).map((d) => `${d.table}:${d.row_id}:${d.reason.slice(0, 120)}`),
+      // Причина — словами («удалено» / «не найдено» / «не того типа»), чтобы по
+      // журналу было видно, что с такой строкой делать, без разбора JSON.
+      sample: denied
+        .slice(0, 3)
+        .map((d) => `${d.table}:${d.row_id}:${describeInvalidReferenceReason(d.reason)}`),
     });
   }
   return { allowed, denied };
+}
+
+/**
+ * Причина отказа по ссылке — человеческими словами для журнала.
+ *
+ * Журнал читает оператор и дежурный: «удалено» значит «ссылка не дозреет никогда,
+ * поправь или удали строку», «не найдено» — «цели ещё нет, она может приехать»,
+ * «не того типа» — «правит оператор». Машинный JSON в хвосте остаётся для
+ * сторожа, но читать его не обязаны.
+ */
+function describeInvalidReferenceReason(reason: string): string {
+  const kind = invalidReferenceReasonKind(reason);
+  if (!kind) return reason.slice(0, 120);
+  return INVALID_REFERENCE_REASON_TEXT[kind];
 }

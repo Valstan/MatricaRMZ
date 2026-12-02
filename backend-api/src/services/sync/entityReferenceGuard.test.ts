@@ -94,6 +94,7 @@ describe('partitionByReferenceIntegrity', () => {
     expect(denied).toHaveLength(1);
     expect(denied[0]!.row_id).toBe('11111111-2222-4333-8444-555555555555');
     expect(denied[0]!.reason).toContain('not_found');
+    expect(denied[0]!.reason).toContain('не найдено');
     expect(allowed).toEqual([good, bystander]);
   });
 
@@ -119,6 +120,9 @@ describe('partitionByReferenceIntegrity', () => {
     state.selectByTable.set(entities, [[], [{ id: DEAD }]]);
     const { denied } = await partitionByReferenceIntegrity([linkAttrInput(AV_ID, DEAD)]);
     expect(denied).toHaveLength(1);
+    // Причина названа СЛОВАМИ: оператор читает журнал, json не разбирает
+    // (промт КАРМАНА #883, п.7). Машинный хвост в json остаётся.
+    expect(denied[0]!.reason).toContain('удалено');
     expect(denied[0]!.reason).toContain('"reason":"deleted"');
   });
 });

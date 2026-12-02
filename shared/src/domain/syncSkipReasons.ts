@@ -71,6 +71,79 @@ export const ENGINE_DELETE_REASON_REQUIRED_REASON = 'engine_delete_reason_requir
 export const INVALID_REFERENCE_REASON = 'invalid_reference';
 
 /**
+ * Почему ссылка битая — словами, а не JSON.
+ *
+ * Промт КАРМАНА #883, п.7: отказ по ссылке приходил одним текстом
+ * `invalid_reference: [{"path":…,"reason":"deleted"}]` — чтобы понять, что делать,
+ * приходилось РАЗБИРАТЬ JSON. Различать надо три вещи, и они лечатся по-разному:
+ *
+ *  - `удалено` — цель стёрта: ссылка не дозреет НИКОГДА, ретрай бесполезен;
+ *  - `не найдено` — цели ещё нет на сервере: она может приехать приходом, строка
+ *    дождётся её сама (это временный отказ, не permanent);
+ *  - `не того типа` — цель живая, но это другая сущность: ссылку должен поправить
+ *    оператор, приходом это не вылечится.
+ *
+ * Слова — потому что причину читает оператор в журнале и в баннере карантина, а
+ * не инженер, который готов разбирать JSON. Машинный кусок (путь, тип, id) остаётся
+ * в JSON-хвосте причины: он нужен сторожу и разбору, но читать его не обязаны.
+ */
+export const INVALID_REFERENCE_REASON_TEXT = {
+  deleted: 'удалено',
+  not_found: 'не найдено',
+  wrong_type: 'не того типа',
+  not_allowed: 'не разрешено',
+  missing_id: 'не указан',
+  unresolved_text: 'не разрешённый текст',
+} as const;
+
+export type InvalidReferenceReasonKind = keyof typeof INVALID_REFERENCE_REASON_TEXT;
+
+/**
+ * Причина отказа по ссылке — словами: `invalid_reference: удалено (путь, тип, id)`.
+ *
+ * Разбор JSON остаётся в хвосте — ради машины, но человек видит первое слово.
+ * Старый формат (`invalid_reference: [{…}]`) тоже понимается: сервер и клиент
+ * могут быть разных версий (парк обновляется не одновременно), и причина,
+ * пришедшая от старого сервера, обязана читаться так же.
+ */
+export function formatInvalidReferenceReason(issue: {
+  path: string;
+  expectedType?: string;
+  referenceId?: string | null;
+  reason: string;
+}): string {
+  const kind = (issue.reason in INVALID_REFERENCE_REASON_TEXT ? issue.reason : 'not_found') as InvalidReferenceReasonKind;
+  const text = INVALID_REFERENCE_REASON_TEXT[kind];
+  const detail = JSON.stringify([issue]);
+  return `${INVALID_REFERENCE_REASON}: ${text} ${detail}`;
+}
+
+/**
+ * Причина битой ссылки из текста отказа — для классификатора (permanent или нет).
+ *
+ * Разбирать JSON не нужно: слово «удалено» стоит сразу после двоеточия. Старый
+ * формат (`invalid_reference: [{…,"reason":"deleted"}]`) разбирается как раньше —
+ * по `'reason':'deleted'` внутри JSON.
+ */
+export function invalidReferenceReasonKind(reason: unknown): InvalidReferenceReasonKind | null {
+  const text = String(reason ?? '');
+  if (!text.startsWith(INVALID_REFERENCE_REASON)) return null;
+  const afterColon = text.slice(INVALID_REFERENCE_REASON.length + 1).trim();
+  const word = afterColon.split(/[\s(]/, 1)[0] ?? '';
+  for (const kind of Object.keys(INVALID_REFERENCE_REASON_TEXT) as InvalidReferenceReasonKind[]) {
+    if (INVALID_REFERENCE_REASON_TEXT[kind] === word) return kind;
+  }
+  // Старый формат: причина спрятана в JSON.
+  if (text.includes('"reason":"deleted"')) return 'deleted';
+  if (text.includes('"reason":"not_found"')) return 'not_found';
+  if (text.includes('"reason":"wrong_type"')) return 'wrong_type';
+  if (text.includes('"reason":"not_allowed"')) return 'not_allowed';
+  if (text.includes('"reason":"unresolved_text"')) return 'unresolved_text';
+  if (text.includes('"reason":"missing_id"')) return 'missing_id';
+  return null;
+}
+
+/**
  * Что клиент делает с отказом сервера по конкретной строке.
  *
  *  - `superseded` — серверная копия новее: клиент СНИМАЕТ `pending` (не error,
@@ -103,6 +176,11 @@ export function isPermanentSkipReason(reason: unknown): boolean {
   if (text === ENGINE_NUMBER_DUP_REASON || text === ENGINE_PAIR_DUP_REASON) return true;
   if (text === ENGINE_DELETE_REASON_REQUIRED_REASON) return true;
   if (text === INVALID_ROW_REASON) return true;
+  // Битая ссылка: постоянна ТОЛЬКО удалённая цель. «Не найдено» и «не того типа»
+  // лечатся иначе: первая может дозреть приходом, вторую правит оператор.
+  // Причина приходит словами (`invalid_reference: удалено …`) либо, от старого
+  // сервера, старым JSON — разбираются оба.
+  if (invalidReferenceReasonKind(text) === 'deleted') return true;
   return text.includes('"reason":"deleted"');
 }
 
@@ -153,7 +231,7 @@ export function isKnownSyncSkipReason(reason: unknown): boolean {
  *     сервера) — снять `pending`;
  *  4. не хватает зависимости — ждать pull;
  *  5. постоянные отказы (права, гейты дублей, битая строка) — `error`+карантин;
- *  6. причина, которую клиент не знает, — ТОЖЕpermanent, а не «вечное ожидание».
+ *  6. причина, которую клиент не знает, — ТОЖЕ permanent, а не «вечное ожидание».
  *
  * Пункт 6 — тот самый класс инцидента 02.12.2026 (PC76, PC78): безымянный отказ
  * сервера клиент читал как «ждёт зависимости», и строка висела в `pending` сутки,
@@ -172,4 +250,33 @@ export function classifySyncSkipReason(
   if (text === MISSING_DEPENDENCY_REASON) return 'dependency';
   if (isPermanentSkipReason(text)) return 'permanent';
   return 'permanent';
+}
+
+/**
+ * Причина отказа — словами, для журнала и для оператора.
+ *
+ * Промт КАРМАНА #883, п.6–7: по отказу надо сказать, что с ним делать, и сказать
+ * это ТЕКСТОМ, а не машинным кодом, который читает только инженер. Здесь одно
+ * место правды для серверного журнала и клиентского `client-*.log` — раньше
+ * каждый писал свой текст, и оператор получал три разных формулировки одного
+ * и того же отказа.
+ *
+ * Возвращает пустую строку для причины, которой нет в наборе: незнакомую причину
+ * показывать словом «неизвестно» нельзя — её разбирают по месту.
+ */
+export function describeSyncSkipReason(reason: unknown): string {
+  const text = String(reason ?? '').trim();
+  if (!text) return '';
+  if (text.startsWith(RESERVED_REASON_PREFIX)) return 'двигатель занят другой работой';
+  if (text === LWW_REJECTED_REASON) return 'серверная копия строки новее';
+  if (text === LEGACY_CONFLICT_REASON) return 'серверная копия строки новее';
+  if (text === MISSING_DEPENDENCY_REASON) return 'не хватает зависимости';
+  if (text === INVALID_ROW_REASON) return 'строка не проходит проверку сервера';
+  if (text === ENGINE_NUMBER_DUP_REASON) return 'номер двигателя занят другим двигателем';
+  if (text === ENGINE_PAIR_DUP_REASON) return 'пара клейма занята другим двигателем';
+  if (text === ENGINE_DELETE_REASON_REQUIRED_REASON) return 'удаление двигателя без причины';
+  if (text === FORBIDDEN_REASON || text.startsWith(`${FORBIDDEN_REASON}:`)) return 'запрет по правам';
+  const referenceKind = invalidReferenceReasonKind(text);
+  if (referenceKind) return INVALID_REFERENCE_REASON_TEXT[referenceKind];
+  return '';
 }

@@ -65,11 +65,14 @@ vi.mock('../database/db.js', () => ({
   db: {
     select: vi.fn(() => ({
       from: vi.fn(() => ({
-        where: vi.fn(() => ({
-          limit: vi.fn(async () => []),
-          orderBy: vi.fn(() => ({ limit: vi.fn(async () => []) })),
-        })),
-        orderBy: vi.fn(() => ({ limit: vi.fn(async () => []) })),
+        // JOIN-ы нужны сверке номеров двигателей (`kickEngineNumberReconcile` после
+        // push'а по `entities`): без них падение приходило в БОЕВОЙ журнал
+        // `critical-events.ndjson` как «engine rmz numbers reconcile failed» —
+        // и разработчик читал тестовый шум как провал парка (промт КАРМАНА #883).
+        innerJoin: vi.fn(() => joinChain()),
+        leftJoin: vi.fn(() => joinChain()),
+        where: vi.fn(() => joinChain()),
+        orderBy: vi.fn(() => joinChain()),
         limit: vi.fn(async () => []),
       })),
     })),
@@ -78,6 +81,18 @@ vi.mock('../database/db.js', () => ({
 }));
 
 const { writeSyncChanges } = await import('../services/sync/syncWriteService.js');
+
+/** Цепочка запроса мока: JOIN-ы и where возвращают её же, limit — пустой результат. */
+function joinChain(): Record<string, unknown> {
+  const chain: Record<string, unknown> = {
+    innerJoin: vi.fn(() => chain),
+    leftJoin: vi.fn(() => chain),
+    where: vi.fn(() => chain),
+    orderBy: vi.fn(() => chain),
+    limit: vi.fn(async () => []),
+  };
+  return chain;
+}
 
 function opRow(lastServerSeq: number | null, updatedAt: number) {
   return {

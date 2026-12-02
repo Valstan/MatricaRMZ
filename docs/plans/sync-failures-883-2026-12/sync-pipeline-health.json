@@ -1,0 +1,65 @@
+{
+  "ok": true,
+  "generatedAt": 1796250718552,
+  "status": "ok",
+  "seq": {
+    "ledgerLastSeq": 498,
+    "indexMaxSeq": 498,
+    "projectionMaxSeq": 498,
+    "ledgerToIndexLag": 0,
+    "indexToProjectionLag": 0
+  },
+  "tables": {
+    "entity_types": {
+      "ledgerCount": 8,
+      "projectionCount": 8,
+      "diffAbs": 0,
+      "diffRatio": 0
+    },
+    "entities": {
+      "ledgerCount": 1,
+      "projectionCount": 1,
+      "diffAbs": 0,
+      "diffRatio": 0
+    },
+    "attribute_defs": {
+      "ledgerCount": 30,
+      "projectionCount": 30,
+      "diffAbs": 0,
+      "diffRatio": 0
+    },
+    "attribute_values": {
+      "ledgerCount": 0,
+      "projectionCount": 0,
+      "diffAbs": 0,
+      "diffRatio": 0
+    },
+    "operations": {
+      "ledgerCount": 0,
+      "projectionCount": 0,
+      "diffAbs": 0,
+      "diffRatio": 0
+    }
+  },
+  "botPoll": {
+    "startedAt": 1796250550128,
+    "totalAttempts": 0,
+    "totalFailures": 0,
+    "transientFailures": 0,
+    "conflictFailures": 0,
+    "misconfiguredFailures": 0,
+    "otherFailures": 0,
+    "currentFailureStreak": 0,
+    "maxFailureStreak": 0,
+    "lastSuccessAt": null,
+    "lastErrorAt": null,
+    "lastError": ""
+  },
+  "skippedRows24h": {
+    "dependency": 0,
+    "dependencyAttempts": 0,
+    "conflict": 0,
+    "byTable": {}
+  },
+  "reasons": []
+}
