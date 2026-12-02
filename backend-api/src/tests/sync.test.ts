@@ -266,10 +266,17 @@ describe('sync privacy and errors', () => {
     };
 
     // Per-row отказ, НЕ throw (правило M49: гейт над оффлайн-очередью не блокирует весь push):
-    // строка уходит в skipped/conflict, тумбстоун не воскресает, остальной батч применяется.
+    // строка уходит в skipped, тумбстоун не воскресает, остальной батч применяется.
+    //
+    // Причина НАЗВАНА (набор причин закрыт — `shared/src/domain/syncSkipReasons.ts`,
+    // промт КАРМАНА #637): серверная копия новее присланного воскрешения ⇒
+    // `lww_rejected`. Раньше отказ был безымянным (`conflict`), и клиент 3.152.0
+    // читал его как «ждёт зависимости» ⇒ строка висела в `pending` вечно
+    // (инцидент 02.12.2026, PC76 и PC78). Новый клиент понимает и `lww_rejected`,
+    // и безымянный `conflict` старого сервера (`LEGACY_CONFLICT_REASON`).
     const result = await applyPushBatch(req, { id: 'u1', username: 'user', role: 'user' });
     expect(result.applied).toBe(0);
-    expect(result.skipped.some((r) => r.row_id === '22222222-2222-2222-2222-222222222222' && r.reason === 'conflict')).toBe(true);
+    expect(result.skipped.some((r) => r.row_id === '22222222-2222-2222-2222-222222222222' && r.reason === 'lww_rejected')).toBe(true);
   });
 
   it('applyPushBatch accepts update with newer last_server_seq', async () => {
