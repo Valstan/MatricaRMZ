@@ -61,10 +61,20 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
+      # Node нужен только для запуска скриптов `scripts/release/` (чистый Node,
+      # без зависимостей) ⇒ кэш пакетов не нужен. И **нельзя** оставлять его
+      # включённым по умолчанию: setup-node@v5 сам включает кэш, если в
+      # package.json есть поле `packageManager` (здесь `pnpm@10.26.1`), и ищет
+      # этот pnpm на раннере — а его там нет ⇒ «Unable to locate executable
+      # file: pnpm» и прогон падает (живой случай 02.12.2026: каждый пуш в
+      # main ронял этот воркфлоу, а вместе с ним — страховку «CI на main
+      # зелёный», то есть авто-релиз не мог бы пойти). Остальные воркфлоу
+      # обходят это через `pnpm/action-setup@v6` перед `setup-node`.
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
           node-version: '22'
+          package-manager-cache: false
 
       # Токен: PAT — если заведён, иначе GITHUB_TOKEN (с честным ограничением
       # ниже). Режим объявляется в MATRICA_RELEASE_TOKEN_MODE — по нему
