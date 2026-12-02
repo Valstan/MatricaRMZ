@@ -313,7 +313,20 @@ function classifySyncPipelinePollError(metadata?: Record<string, unknown>): 'con
  */
 const EXPECTED_FAILOVER_MESSAGE_RE = /llm: воркер MiniMax не ответил/i;
 
+/**
+ * Плановые события жизненного цикла сервера — не инциденты.
+ *
+ * Остановка по SIGTERM (выкатка, рестарт) — плановое действие. «drain timed out» означает,
+ * что не все запросы успели завершиться за окно остановки, а не поломку: данные не теряются,
+ * клиент спросит снова. В ленте владельца такая строка занимает место аварии и обесценивает
+ * ленту (промт КАРМАНА #677: она приходила как «критичная ошибка сервера» на каждой выкатке).
+ *
+ * Проверка стоит ДО флага `critical`: смена формулировки не должна вернуть шум в ленту.
+ */
+const PLANNED_LIFECYCLE_MESSAGE_RE = /graceful shutdown/i;
+
 function shouldKeepServerEvent(level: ServerLogLevel, message: string, meta?: Record<string, unknown>, critical?: boolean): boolean {
+  if (PLANNED_LIFECYCLE_MESSAGE_RE.test(message)) return false;
   if (critical) return true;
   if (level === 'error') return true;
   if (EXPECTED_FAILOVER_MESSAGE_RE.test(message)) return false;

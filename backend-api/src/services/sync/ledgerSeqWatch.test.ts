@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ledgerSeqWaitersCount, setLedgerSeqReader, waitForLedgerSeqAbove } from './ledgerSeqWatch.js';
+import {
+  ledgerSeqWaitersCount,
+  releaseAllLedgerSeqWaiters,
+  setLedgerSeqReader,
+  waitForLedgerSeqAbove,
+} from './ledgerSeqWatch.js';
 
 afterEach(() => {
   setLedgerSeqReader();
@@ -66,5 +71,26 @@ describe('ожидание новостей журнала', () => {
       { changed: true, seq: 501 },
       { changed: true, seq: 501 },
     ]);
+  });
+
+  it('остановка сервера отпускает ожидающих штатным пустым ответом', async () => {
+    // Окно ожидания (25 с) длиннее окна остановки (15 с): ждущий клиент держал бы
+    // сокет открытым, и рестарт заканчивался бы принудительным выходом с ошибкой
+    // в логе (промт КАРМАНА #677).
+    setLedgerSeqReader(async () => 100);
+    const waiting = waitForLedgerSeqAbove(100, 25_000);
+    await vi.waitFor(() => expect(ledgerSeqWaitersCount()).toBe(1));
+    expect(releaseAllLedgerSeqWaiters()).toBe(1);
+    await expect(waiting).resolves.toEqual({ changed: false, seq: 100 });
+    expect(ledgerSeqWaitersCount()).toBe(0);
+  });
+
+  it('повторный выпуск ожидающих — пусто, лишних ответов не шлёт', async () => {
+    setLedgerSeqReader(async () => 100);
+    const waiting = waitForLedgerSeqAbove(100, 25_000);
+    await vi.waitFor(() => expect(ledgerSeqWaitersCount()).toBe(1));
+    expect(releaseAllLedgerSeqWaiters()).toBe(1);
+    expect(releaseAllLedgerSeqWaiters()).toBe(0);
+    await expect(waiting).resolves.toEqual({ changed: false, seq: 100 });
   });
 });

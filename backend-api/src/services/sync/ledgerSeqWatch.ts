@@ -36,6 +36,28 @@ export function ledgerSeqWaitersCount(): number {
   return waiters.size;
 }
 
+/**
+ * Отпустить всех ожидающих разом — зовётся при остановке сервера.
+ *
+ * Окно ожидания (25 с по умолчанию) длиннее окна остановки сервера (15 с), поэтому
+ * ждущий клиент держит сокет открытым дольше, чем сервер готов ждать: `server.close()`
+ * не завершается, остановка заканчивается принудительным выходом и ошибкой в лог.
+ * Здесь ожидание закрывается штатным пустым ответом (`changed: false`) — клиент спросит
+ * снова, а сокет освободится сразу.
+ *
+ * Возвращает число отпущенных ожидающих — их видно в логе остановки.
+ */
+export function releaseAllLedgerSeqWaiters(): number {
+  const released = waiters.size;
+  for (const w of Array.from(waiters)) {
+    waiters.delete(w);
+    clearTimeout(w.timer);
+    w.settle({ changed: false, seq: lastSeenSeq });
+  }
+  stopPollingIfIdle();
+  return released;
+}
+
 function stopPollingIfIdle() {
   if (waiters.size > 0 || !pollTimer) return;
   clearInterval(pollTimer);
