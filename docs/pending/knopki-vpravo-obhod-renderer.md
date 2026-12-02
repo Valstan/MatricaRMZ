@@ -200,8 +200,9 @@ HTML из модели (`openPrintPreview` + `buildEngineReclamationPrintModel`)
 - **Метки `data-*` не терять.** Смоуки находят кнопки по атрибутам
   (`data-repair-stage-form-open`, `data-repair-history-add`, `data-transfer-open`,
   `data-manual-edit`, `data-manual-remove`, `data-repair-stage-remove`).
-- **Индекс `PENDING_FOLLOWUPS.md` у потолка** (50 КБ, запас ~200 байт) — новый пункт в индекс
-  пишется короткой строкой, тест — файлом.
+- **Индекс `PENDING_FOLLOWUPS.md` у потолка** (на 30.11.2026 — 50 КБ, запас ~200 байт; потолок
+  поднят до **100 КБ** 02.12.2026 по мандату brain) — новый пункт в индекс пишется короткой
+  строкой, тест — файлом.
 - **Живая приёмка кнопок строки ограничена:** заведённая ручная запись **не доезжает до ленты**
   (в `operations.list` строка есть, в панели «История ремонта» — нет). Воспроизводится и на
   **неизменённом** коде (A/B через `git stash`: штатный `cdp-manual-entry-undo.mjs` падает теми же
