@@ -111,7 +111,35 @@ describe('сторож строк синхронизации без номера
     expect(res.raised).toBe(1);
     const found = guardEvents();
     expect(found).toHaveLength(2);
-    expect(found[0]?.humanMessage).toContain('9');
+    // Порядок НЕ проверяем: список критических событий сортируется по времени
+    // создания, а два прохода подряд могут лечь в одну миллисекунду — при равном
+    // времени порядок не определён (тест падал на быстрой машине: CI 02.12.2026,
+    // PR #2268). Проверяем СОДЕРЖАНИЕ: события два — со старым числом и с новым.
+    const texts = found.map((e) => String(e.humanMessage));
+    expect(texts.some((t) => t.includes('7'))).toBe(true);
+    expect(texts.some((t) => t.includes('9'))).toBe(true);
+  });
+
+  // Тот же случай, но С ДЕТЕРМИНИРОВАННЫМ столкновением времени: часы заморожены,
+  // оба события получают одно и то же время создания ⇒ порядок списка заведомо
+  // не определён. Пока этот тест стоит, флак не вернётся молча.
+  it('два события с одинаковым временем: порядок не важен — важно, что оба на месте', async () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+    try {
+      fakeDb({ attribute_values: { seen: 7, live: 5 } });
+      await guard.runUnpublishedRowsGuardOnce({ ageGuardMs: 0, maxRows: 1000 });
+
+      fakeDb({ attribute_values: { seen: 9, live: 6 } });
+      const res = await guard.runUnpublishedRowsGuardOnce({ ageGuardMs: 0, maxRows: 1000 });
+
+      expect(res.raised).toBe(1);
+      const texts = guardEvents().map((e) => String(e.humanMessage));
+      expect(texts).toHaveLength(2);
+      expect(texts.some((t) => t.includes('7'))).toBe(true);
+      expect(texts.some((t) => t.includes('9'))).toBe(true);
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 
   it('разные таблицы — разные события', async () => {
