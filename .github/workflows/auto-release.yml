@@ -79,6 +79,11 @@ jobs:
       # Токен: PAT — если заведён, иначе GITHUB_TOKEN (с честным ограничением
       # ниже). Режим объявляется в MATRICA_RELEASE_TOKEN_MODE — по нему
       # publish() решает, запускать ли сборку артефактов явно.
+      #
+      # ⚠️ Токен надо **экспортировать** в этом же шаге (`export`), а не только
+      # записать в `$GITHUB_ENV`: `$GITHUB_ENV` достаётся **следующим** шагам, и
+      # `gh auth setup-git` в этом же шаге токена ещё не видел ⇒ «You are not
+      # logged into any GitHub hosts» (живой случай 02.12.2026).
       - name: Настроить gh и git
         env:
           PAT: ${{ secrets.AUTO_RELEASE_TOKEN }}
@@ -88,11 +93,15 @@ jobs:
             echo "MATRICA_RELEASE_TOKEN_MODE=pat" >> "$GITHUB_ENV"
             echo "GH_TOKEN=$PAT" >> "$GITHUB_ENV"
             echo "TOKEN=$PAT" >> "$GITHUB_ENV"
+            export GH_TOKEN="$PAT"
+            export TOKEN="$PAT"
             echo "Режим: PAT (AUTO_RELEASE_TOKEN) — CI на созданном PR и сборка по тегу запускаются сами."
           else
             echo "MATRICA_RELEASE_TOKEN_MODE=github-token" >> "$GITHUB_ENV"
             echo "GH_TOKEN=${GITHUB_TOKEN}" >> "$GITHUB_ENV"
             echo "TOKEN=${GITHUB_TOKEN}" >> "$GITHUB_ENV"
+            export GH_TOKEN="${GITHUB_TOKEN}"
+            export TOKEN="${GITHUB_TOKEN}"
             echo "::warning::AUTO_RELEASE_TOKEN не задан — работаем на GITHUB_TOKEN. Сборка по тегу будет запущена явно, но CI на созданном PR потребует подтверждения (Approve workflows to run): авто-мерж не сработает, релизный PR придётся смержить вручную. Однократный шаг владельца — завести PAT (см. docs/pending/avto-reliz-po-porogu-odnakratnaya-ustanovka.md)."
           fi
           gh auth setup-git
