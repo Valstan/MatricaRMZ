@@ -1,0 +1,171 @@
+name: Auto release (by threshold)
+
+# Релиз «Матрицы РМЗ» выходит сам, когда накопился порог критических обновлений
+# (решение владельца D-273, промт КАРМАНА #512).
+#
+# Что делает этот воркфлоу:
+#   - по расписанию (раз в час) считает накопленные критические обновления и
+#     сверяет с порогом из scripts/release/release-policy.json;
+#   - если порог достигнут и все страховки зелёные — готовит РЕЛИЗНЫЙ PR
+#     (версия → текст «что нового» → снимок возможностей → строка в
+#     done-индексе) — теми же шагами, что делает команда `/reliz`;
+#   - когда релизный PR слит (событие push в main) — ставит теги `vX.Y.Z` и
+#     `android-vX.Y.Z`, запускает сборку артефактов и ждёт её, затем публикует
+#     отчёт о релизе.
+#
+# Тормоз (главный): `autoRelease.enabled` в scripts/release/release-policy.json.
+# Он действует ДО необратимого шага (тег), поэтому выключается в любой момент.
+# Переопределение на один прогон: MATRICA_RELEASE_AUTO_ENABLED=0.
+#
+# Ручной выпуск по команде владельца («выпускай») не меняется — он идёт через
+# `/reliz` и те же скрипты.
+#
+# ── ТОКЕН: почему нужен PAT, а не только GITHUB_TOKEN ───────────────────────
+# По правилу GitHub события, созданные `GITHUB_TOKEN`, новых прогонов воркфлоу
+# не порождают (исключения — workflow_dispatch и repository_dispatch). Отсюда
+# две поломки в режиме «только GITHUB_TOKEN»:
+#   1) PR, созданный этим токеном, НЕ запускает CI — прогоны висят в состоянии
+#      «требует подтверждения» (Approve workflows to run), то есть авто-мерж по
+#      зелёному CI не срабатывает никогда;
+#   2) тег, push'нутый этим токеном, НЕ запускает сборку артефактов.
+# Поэтому воркфлоу работает с PAT (`AUTO_RELEASE_TOKEN`), а без него честно
+# останавливается с объяснением, что писать вручную. Однократный шаг владельца
+# (создать PAT и положить его в секреты репозитория) — в
+# docs/pending/avto-reliz-po-porogu-odnakratnaya-ustanovka.md.
+on:
+  schedule:
+    # Раз в час, со сдвигом от ровного часа: воркфлоу не должен стартовать
+    # всеми концами одновременно.
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# Один прогон за раз: два параллельных авто-релиза — два релиза.
+concurrency:
+  group: matricarmz-auto-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (полная история и теги)
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      # Токен: PAT — если заведён, иначе GITHUB_TOKEN (с честным ограничением
+      # ниже). Режим объявляется в MATRICA_RELEASE_TOKEN_MODE — по нему
+      # publish() решает, запускать ли сборку артефактов явно.
+      - name: Настроить gh и git
+        env:
+          PAT: ${{ secrets.AUTO_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -n "${PAT:-}" ]; then
+            echo "MATRICA_RELEASE_TOKEN_MODE=pat" >> "$GITHUB_ENV"
+            echo "GH_TOKEN=$PAT" >> "$GITHUB_ENV"
+            echo "TOKEN=$PAT" >> "$GITHUB_ENV"
+            echo "Режим: PAT (AUTO_RELEASE_TOKEN) — CI на созданном PR и сборка по тегу запускаются сами."
+          else
+            echo "MATRICA_RELEASE_TOKEN_MODE=github-token" >> "$GITHUB_ENV"
+            echo "GH_TOKEN=${GITHUB_TOKEN}" >> "$GITHUB_ENV"
+            echo "TOKEN=${GITHUB_TOKEN}" >> "$GITHUB_ENV"
+            echo "::warning::AUTO_RELEASE_TOKEN не задан — работаем на GITHUB_TOKEN. Сборка по тегу будет запущена явно, но CI на созданном PR потребует подтверждения (Approve workflows to run): авто-мерж не сработает, релизный PR придётся смержить вручную. Однократный шаг владельца — завести PAT (см. docs/pending/avto-reliz-po-porogu-odnakratnaya-ustanovka.md)."
+          fi
+          gh auth setup-git
+          git config user.name "matricarmz-auto-release"
+          git config user.email "auto-release@users.noreply.github.com"
+
+      # ── Ветка «push в main»: приехавший мержа релизного PR → публикация ──
+      - name: Проверить, что это мержа релизного PR
+        id: is_release_merge
+        if: github.event_name == 'push'
+        run: |
+          if git diff --name-only HEAD^ HEAD | grep -qx 'VERSION'; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Мержа релизного PR: версия $(cat VERSION)"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Это не мержа релизного PR — публикация не требуется."
+          fi
+
+      - name: Публикация релиза (теги, артефакты, отчёт)
+        if: steps.is_release_merge.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ env.GH_TOKEN }}
+        run: node scripts/release/auto-release.mjs publish
+
+      # ── Ветка «по расписанию»: оценка накопленного и подготовка релиза ──
+      - name: Страховки и счёт накопленного
+        id: gate
+        if: github.event_name != 'push'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ env.GH_TOKEN }}
+        run: |
+          set +e
+          node scripts/release/release-gate.mjs --json | tee gate.json
+          code=$?
+          set -e
+          node -e "
+            const fs=require('fs');
+            const v=JSON.parse(fs.readFileSync('gate.json','utf8'));
+            console.log('Вердикт: '+v.verdict+'; критических обновлений: '+v.criticalUpdates+' из порога '+v.threshold);
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '## Авто-релиз: страховки\n\n'+JSON.stringify(v.checks,null,2)+'\n');
+          "
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Подготовить релизный PR
+        id: prepare
+        if: github.event_name != 'push' && steps.gate.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ env.GH_TOKEN }}
+        run: |
+          set +e
+          node scripts/release/auto-release.mjs prepare | tee prepare.json
+          code=$?
+          set -e
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" -ne 0 ]; then
+            echo "Релизный PR не создан — причина в prepare.json и в сводке прогона."
+          fi
+
+      - name: Поставить PR на авто-мерж (когда подтверждение человека не нужно)
+        if: github.event_name != 'push' && steps.prepare.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ env.GH_TOKEN }}
+        run: |
+          set +e
+          node -e "
+            const fs=require('fs');
+            const res=JSON.parse(fs.readFileSync('prepare.json','utf8'));
+            const prUrl=(res.prUrl||'').trim();
+            const needsHuman=res.verdict && res.verdict.needsHuman;
+            fs.writeFileSync('/tmp/pr-url.txt', prUrl);
+            fs.writeFileSync('/tmp/needs-human.txt', needsHuman ? 'yes' : 'no');
+          "
+          pr="$(cat /tmp/pr-url.txt)"
+          needs_human="$(cat /tmp/needs-human.txt)"
+          if [ -z "$pr" ]; then
+            echo "PR не создан — авто-мерж нечего ставить."
+          elif [ "$needs_human" = "yes" ]; then
+            echo "Первый авто-релиз — с подтверждением человека: PR оставлен черновиком, ждёт владельца."
+          else
+            number="$(printf '%s' "$pr" | sed -n 's#.*/pull/\([0-9]*\).*#\1#p')"
+            gh pr merge "$number" --squash --auto --repo "${{ github.repository }}"
+            echo "PR #$number поставлен на авто-мерж (зелёный CI — мерж сам, как у ночного PR)."
+          fi
+          exit 0
