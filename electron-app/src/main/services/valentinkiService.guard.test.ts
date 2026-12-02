@@ -83,9 +83,26 @@ describe('поставка «Валентинок» едет вместе с к�
 
   it('клиент не заводит второго места настроек украшений', () => {
     // Настройки живут в `%LOCALAPPDATA%\Валентинки\settings.ini` и читают их утилиты.
-    // Своя копия в клиенте разошлась бы с тем, что читает сама программа.
-    expect(SERVICE).not.toMatch(/['"`]settings\.ini/);
+    // Своя копия в клиенте разошлась бы с тем, что читает сама программа: клиент может
+    // стереть этот файл (сброс к дефолтам новой сборки), но записывать в него значения —
+    // не должен. Дефолты живут в программе, а не в клиенте.
     expect(SETTINGS).not.toMatch(/['"`]settings\.ini/);
+    expect(SERVICE).not.toMatch(/writeFile[^)]*settings\.ini/);
+    expect(SERVICE).not.toMatch(/writeFileSync[^)]*settings\.ini/);
+  });
+
+  it('переустановка идёт по порядку: стоп → установка → сброс настроек → запуск', () => {
+    // Запись владельца 02.12.2026: «установка Матрицы переустановит Валентинки с новыми
+    // настройками». Порядок важен: работающий менеджер держит старый exe и старые настройки
+    // в памяти — без остановки он записал бы прежние значения обратно поверх стёртых.
+    expect(SERVICE).toContain('resetValentinkiSettings');
+    expect(SERVICE).toContain('stopValentinki');
+    const body = functionBody(SERVICE, 'reinstallValentinki');
+    expect(body, 'reinstallValentinki не найдена').not.toBe('');
+    expect(body.indexOf('env.stop')).toBeGreaterThan(-1);
+    expect(body.indexOf('env.stop')).toBeLessThan(body.indexOf('env.install'));
+    expect(body.indexOf('env.install')).toBeLessThan(body.indexOf('env.resetSettings'));
+    expect(body.indexOf('env.resetSettings')).toBeLessThan(body.indexOf('env.start'));
   });
 
   it('менеджер запускается так, чтобы его окно БЫЛО видно (грабля M214)', () => {

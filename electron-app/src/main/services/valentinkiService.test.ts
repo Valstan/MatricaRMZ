@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +10,8 @@ import {
   ensureValentinkiInstalled,
   getValentinkiState,
   launchValentinki,
+  resetValentinkiSettings,
+  valentinkiSettingsPath,
   valentinkiSupply,
   type ValentinkiEnv,
   type ValentinkiProgress,
@@ -54,6 +56,20 @@ function fakeEnv(opts: { running?: boolean } = {}): FakeEnv {
       calls.push('start');
       env.running = true;
       return { ok: true };
+    },
+    // Остановка работающего менеджера: он держит старые файлы и старые настройки.
+    stop: async () => {
+      calls.push('stop');
+      env.running = false;
+      return { ok: true };
+    },
+    // Сброс настроек: файл стирается, программа возьмёт дефолты из своего кода.
+    resetSettings: async () => {
+      calls.push('reset');
+      const path = valentinkiSettingsPath();
+      if (!existsSync(path)) return { ok: true, removed: false };
+      rmSync(path, { force: true });
+      return { ok: true, removed: true };
     },
   };
   return env;
@@ -103,6 +119,15 @@ function installProgram(): string {
 function markInstalled(version: string): void {
   mkdirSync(supply.workDir, { recursive: true });
   writeFileSync(join(supply.workDir, 'installed.json'), JSON.stringify({ version }), 'utf8');
+}
+
+/** Настройки на машине: файл в профиле, как его пишет сама программа. */
+function writeSettings(content = '[festive]\nneon=1\n'): string {
+  const dir = join(fakeLocalAppData, 'Валентинки');
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, 'settings.ini');
+  writeFileSync(path, content, 'utf8');
+  return path;
 }
 
 describe('«Валентинки»: состояние на машине', () => {
@@ -165,7 +190,9 @@ describe('«Валентинки»: нажатие в окне обслужив�
       expect(res.state.installed).toBe(true);
       expect(res.state.running).toBe(true);
     }
-    expect(env.calls).toEqual(['prepare', 'install', 'start']);
+    // Распаковка → остановка прежней программы → установка → сброс настроек → запуск,
+    // и ещё запуск: второй экземпляр менеджера только ПОКАЗЫВАЕТ окно уже запущенного.
+    expect(env.calls).toEqual(['prepare', 'stop', 'install', 'reset', 'start', 'start']);
     // Оператор видит ход дела: проверка → распаковка поставки → установка → запуск → готово.
     expect(phases).toContain('checking');
     expect(phases).toContain('preparing');
@@ -220,7 +247,7 @@ describe('«Валентинки»: постановка при старте к�
     const res = await ensureValentinkiInstalled({ env, supply });
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.action).toBe('installed');
-    expect(env.calls).toEqual(['prepare', 'install', 'start']);
+    expect(env.calls).toEqual(['prepare', 'stop', 'install', 'reset', 'start']);
   });
 
   it('оформление уже стоит — ничего не трогаем', async () => {
@@ -249,7 +276,7 @@ describe('«Валентинки»: постановка при старте к�
     const res = await ensureValentinkiInstalled({ env, supply });
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.action).toBe('updated');
-    expect(env.calls).toEqual(['prepare', 'install', 'start']);
+    expect(env.calls).toEqual(['prepare', 'stop', 'install', 'reset', 'start']);
   });
 
   it('установка не удалась — клиент говорит об этом прямо', async () => {
@@ -261,6 +288,62 @@ describe('«Валентинки»: постановка при старте к�
       expect(res.error).toContain('кодом 1');
       expect(res.action).toBe('failed');
     }
+  });
+});
+
+/**
+ * Переустановка «Валентинок» со стиранием настроек.
+ *
+ * Запись владельца 02.12.2026: «установка Матрицы переустановит Валентинки с новыми
+ * настройками — то есть удалит их и поставит по новой, с новыми настройками и дефолтами».
+ * Настройки лежат в профиле, а программа обновление переживает, поэтому без сброса старая
+ * сборка оставила бы старые значения и новые дефолты не применились бы.
+ */
+describe('«Валентинки»: переустановка стирает настройки, чтобы применились дефолты', () => {
+  it('при обновлении настройки стираются — дефолты новой сборки применяются', async () => {
+    installProgram();
+    markInstalled('1.6.0');
+    const settings = writeSettings('[festive]\nneon=0\ntree=1\n');
+    const env = fakeEnv();
+    const res = await ensureValentinkiInstalled({ env, supply });
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.action).toBe('updated');
+    expect(existsSync(settings)).toBe(false);
+  });
+
+  it('если программу не переустанавливаем — настройки оператора остаются', async () => {
+    installProgram();
+    markInstalled('1.7.1');
+    const settings = writeSettings('[festive]\nneon=0\n');
+    const env = fakeEnv();
+    const res = await ensureValentinkiInstalled({ env, supply });
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.action).toBe('already-installed');
+    expect(existsSync(settings)).toBe(true);
+  });
+
+  it('работающего менеджера останавливают до установки — иначе он вернёт старые настройки', async () => {
+    installProgram();
+    markInstalled('1.6.0');
+    const env = fakeEnv({ running: true });
+    await ensureValentinkiInstalled({ env, supply });
+    expect(env.calls.indexOf('stop')).toBeLessThan(env.calls.indexOf('install'));
+    expect(env.calls.indexOf('reset')).toBeLessThan(env.calls.indexOf('start'));
+  });
+
+  it('сброс настроек: файл стирается, второй раз — уже нечего стирать', async () => {
+    const settings = writeSettings();
+    const first = await resetValentinkiSettings();
+    expect(first.ok).toBe(true);
+    if (first.ok) expect(first.removed).toBe(true);
+    expect(existsSync(settings)).toBe(false);
+    const second = await resetValentinkiSettings();
+    expect(second.ok).toBe(true);
+    if (second.ok) expect(second.removed).toBe(false);
+  });
+
+  it('путь настроек — тот же, что у самой программы', () => {
+    expect(valentinkiSettingsPath()).toBe(join(fakeLocalAppData, 'Валентинки', 'settings.ini'));
   });
 });
 
