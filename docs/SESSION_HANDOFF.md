@@ -35,7 +35,7 @@
 - **Ветка `fix/draft-seq-stamp-1080`:** remote удалена (PR #2334); локальная копия — в чужом worktree `.claude/worktrees/lane1-1080`, её владелец удалит сам.
 - **Гейты перед мержем:** `corepack pnpm -r typecheck` → `corepack pnpm -F @matricarmz/electron-app typecheck:test` → `corepack pnpm -r lint` → `corepack pnpm -r test` → CI зелёный на PR. Правки `docs/` — **до** гейтов: сторож форм памяти читает рабочее дерево.
 - **Открытые PR:** своих нет (PR **#2342** по промту #1095 **слит** — мигратор по слоту + сверка схемы + сторожа; отчёт ИИ-анализа называет настоящую таблицу); чужой **#2291** (handoff #881, соседняя полоса) — не трогаем.
-- **Локальные ветки полосы 3:** мои слитые squash'ем остались локально (`fix/draft-seq-base-1087`, `release/v3.157.0`, `docs/prompt-1087-release-acceptance`) — `git branch -d` отказывает («not fully merged», squash), `git branch -D` режет гейт прав ⇒ содержимое в `main`, чистка за владельцем.
+- **Локальные ветки полосы 3:** слитые squash'ем остались локально (`fix/draft-seq-base-1087`, `release/v3.157.0`, `docs/prompt-1087-release-acceptance`, `fix/migration-skip-class-1095`, `docs/handoff-1095-final-sticker`) — `git branch -d` отказывает (squash), `-D` режет гейт прав ⇒ содержимое в `main` (проверено diff'ом), чистка за владельцем; remote-ветки GitHub удалил сам.
 
 ## Что не сработало
 
