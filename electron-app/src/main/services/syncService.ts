@@ -100,6 +100,14 @@ import { DEPENDENCY_TABLE, planDependencyRequeue, type SkippedRowLike } from './
 import { skippedRowAction, supersededRowsByTable } from './sync/skipReasonPolicy.js';
 import { partitionDraftsForPush, shouldApplyIncomingDraft } from './sync/legacySharedDraftPolicy.js';
 import { confirmedRows } from './sync/confirmedRows.js';
+import {
+  mergeSettledRows,
+  parseSettledRows,
+  pickRowsToRequeue,
+  removeSettledRows,
+  serializeSettledRows,
+  settledIdsForTable,
+} from './sync/settledRows.js';
 import { budgetForTable, operationsReserve as reserveOperations } from './sync/pushBudget.js';
 import {
   blockedIdsForTable,
@@ -1256,6 +1264,15 @@ async function collectPending(db: BetterSQLite3Database) {
    * LWW-гарды сервера защищают от отката чужих правок, tombstone-гард — от воскрешения).
    * Грейс 30 минут — свежепушенным строкам seq штатно приходит следующим pull'ом;
    * окно 45 дней — не гоняем весь исторический хвост старых реплик.
+   *
+   * КРУГ, который тут был (промт КАРМАНА #1033, машина PC76, 03.12.2026): сервер
+   * отвергал строку как устаревшую (`lww_rejected` — серверная копия новее), клиент
+   * снимал с неё `pending` — и это самолечение через 30 минут возвращало её обратно
+   * (номера журнала у строки нет: серверная копия ещё не приехала pull'ом, а курсор
+   * машины отставал от журнала на миллионы записей). Строка ходила по кругу, очередь
+   * не уменьшалась никогда, а тревога «очередь застряла» поднималась снова и снова.
+   * Лечение: строку, которую сервер УЖЕ разобрал, в очередь не возвращать — она
+   * ждёт pull'а (серверная копия новее и приедет).
    */
   async function requeueUnconfirmedRows(table: any, tableName: SyncTableName, limit = 500) {
     const now = nowMs();
@@ -1277,9 +1294,14 @@ async function collectPending(db: BetterSQLite3Database) {
     // Строку, которую сервер УЖЕ подтвердил, возвращать в очередь нельзя: она на
     // сервере есть. Без этой оговорки самолечение крутило no-op строку по кругу —
     // инцидент PC63 17–25.11.2026 (4 строки `attribute_values` в pending неделю).
-    const ids = (rows as any[])
+    const confirmed = (rows as any[])
       .map((r) => String(r.id))
       .filter((id) => !confirmedRows.isConfirmed(tableName, id, now));
+    // …и строку, которую сервер РАЗОБРАЛ и отверг как устаревшую: её серверная
+    // копия новее, её привезёт pull. Возвращать её в очередь — значит снова и
+    // снова переотправлять то, что сервер уже отверг (промт КАРМАНА #1033).
+    const settled = settledIdsForTable(settledRows, tableName);
+    const ids = pickRowsToRequeue(confirmed, settled);
     if (!ids.length) return;
     await db.update(table).set({ syncStatus: pending as any }).where(inArray(table.id, ids as any));
     logSync(`push requeue unconfirmed rows table=${tableName} count=${ids.length}`);
@@ -1291,6 +1313,11 @@ async function collectPending(db: BetterSQLite3Database) {
     logSync(`push blocked rows release failed err=${formatError(e)}`);
   });
   const blockedRows = parseBlockedRows(await settingsGetString(db, SettingsKey.SyncBlockedRows).catch(() => null));
+
+  // Строки, которые сервер УЖЕ разобрал и отверг (sync/settledRows.ts): их не
+  // возвращает самолечение — иначе строка ходит по кругу «pending → отвергнута →
+  // pending» (промт КАРМАНА #1033, PC76). Читается один раз за сбор, как карантин.
+  const settledRows = parseSettledRows(await settingsGetString(db, SettingsKey.SyncSettledRows).catch(() => null));
 
   await requeueUnconfirmedRows(entities, SyncTableName.Entities);
   await requeueUnconfirmedRows(attributeDefs, SyncTableName.AttributeDefs);
@@ -2039,6 +2066,57 @@ async function healSkippedDependencies(
     total,
     sample: added.slice(0, 5).map((r) => `${r.table}:${r.id}->${r.dependency}:${r.missingId}`),
   }).catch(() => {});
+}
+
+/**
+ * Помнить строки, которые сервер разобрал и отверг как устаревшие.
+ *
+ * Смысл: серверная копия строки новее присланной, её привезёт pull. Возвращать
+ * такую строку в очередь бессмысленно — она уйдёт в push снова и будет отвергнута
+ * снова (промт КАРМАНА #1033, PC76: строка ходила по кругу, очередь не уменьшалась
+ * никогда, а тревога «очередь застряла» поднималась снова и снова).
+ *
+ * Память живёт в базе (`sync.settledRows`) — в памяти процесса она забылась бы при
+ * перезапуске программы, и круг начался бы заново.
+ */
+async function rememberSettledRows(db: BetterSQLite3Database, table: SyncTableName, ids: string[]) {
+  if (!ids.length) return;
+  const raw = await settingsGetString(db, SettingsKey.SyncSettledRows).catch(() => null);
+  const existing = parseSettledRows(raw);
+  const { rows, added, overflow } = mergeSettledRows(
+    existing,
+    ids.map((id) => ({ table, id })),
+    nowMs(),
+  );
+  // Пишем, если список изменился: добавились строки ИЛИ протухли старые (их
+  // вычистил сбор — иначе они копились бы в базе вечно).
+  if (added.length === 0 && overflow === 0 && rows.length === existing.length) return;
+  if (overflow > 0) {
+    logSync(`push settled rows cap reached total=${rows.length} not_settled=${overflow}`);
+  }
+  await settingsSetString(db, SettingsKey.SyncSettledRows, serializeSettledRows(rows)).catch((e) => {
+    logSync(`push settled rows save failed err=${formatError(e)}`);
+  });
+  logSync(`push settled rows remembered table=${table} count=${added.length} total=${rows.length}`);
+}
+
+/**
+ * Забыть строки, которые сервер ПРИНЯЛ: они на сервере, ждать нечего, и в
+ * «разобранных» им не место — вдруг та же строка потом попадёт под no-op
+ * (номера журнала не будет), и её должно будет вытащить самолечение.
+ */
+async function forgetSettledRows(db: BetterSQLite3Database, applied: ReadonlyMap<SyncTableName, string[]>) {
+  const flat: Array<{ table: SyncTableName; id: string }> = [];
+  for (const [table, ids] of applied.entries()) {
+    for (const id of ids ?? []) flat.push({ table, id: String(id) });
+  }
+  if (flat.length === 0) return;
+  const raw = await settingsGetString(db, SettingsKey.SyncSettledRows).catch(() => null);
+  const existing = parseSettledRows(raw);
+  const { rows, removed } = removeSettledRows(existing, flat);
+  if (removed === 0) return;
+  await settingsSetString(db, SettingsKey.SyncSettledRows, serializeSettledRows(rows)).catch(() => {});
+  logSync(`push settled rows forgotten count=${removed}`);
 }
 
 /**
@@ -6368,6 +6446,10 @@ export async function runSync(
                 // больше не уходит в push — иначе она уходила бы снова и снова с
                 // неизменным payload (письмо проекта в Мозг 24.11.2026, п.2).
                 await markAllSynced(db, table as SyncTableName, ids);
+                // И запоминаем, что сервер строку РАЗОБРАЛ: без этого самолечение
+                // вернёт её в очередь через 30 минут, и строка пойдёт по кругу
+                // (промт КАРМАНА #1033, машина PC76).
+                await rememberSettledRows(db, table as SyncTableName, ids);
               }
               logSync(`push superseded rows cleared from pending count=${supersededCount}`);
             }
@@ -6444,6 +6526,8 @@ export async function runSync(
               // no-op строки сервер не меняет номер, и pull её не привезёт.
               confirmedRows.remember(table, ids);
             }
+            // Строка, которую сервер принял, «разобранной» больше не считается.
+            await forgetSettledRows(db, byTable);
           } else {
             // После успешного push помечаем отправленные строки как synced.
             for (const pack of pushedPacks) {

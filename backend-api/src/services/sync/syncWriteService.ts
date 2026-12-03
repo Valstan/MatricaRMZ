@@ -8,6 +8,7 @@ import { type LedgerTableName, type LedgerTxPayload } from '@matricarmz/ledger';
 import { and, inArray, sql } from 'drizzle-orm';
 import {
   ENGINE_INVENTORY_STAGE,
+  INVALID_ROW_REASON,
   SyncTableName,
   SyncTableRegistry,
   clampClientTimestamp,
@@ -18,6 +19,7 @@ import {
 import { db } from '../../database/db.js';
 import { attributeValues, erpEngineInventoryLines, ledgerTxIndex } from '../../database/schema.js';
 import { signAndAppendDetailed } from '../../ledger/ledgerService.js';
+import { logWarn } from '../../utils/logger.js';
 import type { InventoryOperationRow } from '../engineInventoryLinesService.js';
 import { writeEngineCardEavTrail } from '../engineStrictService.js';
 import { resolveWarehouseLocationIdsByCodes } from '../warehouseLocationsService.js';
@@ -549,17 +551,49 @@ export async function writeSyncChanges(
 
   // ── Step 0: Validate and normalize ───────────────────────
   const grouped = new Map<SyncTableName, Record<string, unknown>[]>();
+  // Отказ по строке — ПОИМЁННО, а не падением всего батча (промт КАРМАНА #1033).
+  //
+  // Что было: одна строка, не прошедшая схему сервера, роняла ВЕСЬ push — клиент
+  // получал 500, терял всю пачку и держал её в `pending` вечно; следующий push
+  // приносил ту же самую плохую строку и снова ронял батч. Одна проблемная строка
+  // блокировала все остальные строки машины (промт КАРМАНА #1033, п.3: «строки
+  // должны уходить независимо друг от друга»).
+  //
+  // Теперь такая строка отклоняется поимённо и с причиной из ЗАКРЫТОГО набора
+  // (`shared/src/domain/syncSkipReasons.ts`): клиент её понимает, кладёт в карантин
+  // и показывает оператору баннер с причиной, а остальные строки батча уезжают.
+  const invalidRows: SyncSkippedRow[] = [];
   for (const input of ledgerInputs) {
     if (!SyncTableRegistry.isSyncTable(input.table)) {
-      throw new Error(`sync_invalid_table: ${String(input.table)}`);
+      // Таблица незнакома серверу: её строку нечем назвать в закрытом наборе причин
+      // (набор закрыт — `shared/src/domain/syncSkipReasons.ts`), и клиент её всё
+      // равно не сможет снять с очереди поимённо. Но ронять ради неё весь батч
+      // нельзя: остальные строки машины от неё не зависят.
+      logWarn('sync push: unknown table in batch, row dropped', {
+        table: String(input.table),
+        actor: actor.username,
+      });
+      continue;
     }
     if (!input.row || typeof input.row !== 'object') {
-      throw new Error(`sync_invalid_tx_row: ${String(input.table)}`);
+      invalidRows.push({
+        table: input.table,
+        row_id: String(input.row_id ?? ''),
+        reason: INVALID_ROW_REASON,
+        permanent: true,
+      });
+      continue;
     }
     const normalized = normalizeRowTimestamps(input.row, ts, input.type);
     const validator = syncRowValidators[input.table];
     if (!validator || !validator(normalized)) {
-      throw new Error(`sync_invalid_row: ${input.table}`);
+      invalidRows.push({
+        table: input.table,
+        row_id: String(input.row_id ?? (input.row as Record<string, unknown>).id ?? ''),
+        reason: INVALID_ROW_REASON,
+        permanent: true,
+      });
+      continue;
     }
     const arr = grouped.get(input.table) ?? [];
     arr.push(normalized);
@@ -724,6 +758,7 @@ export async function writeSyncChanges(
     blockHeight: ledgerResult.blockHeight,
     appliedRows: collected,
     idRemaps: dbResult.idRemaps,
-    skipped: dbResult.skipped,
+    // Отказы по строкам (одна плохая строка не должна ронять весь батч).
+    skipped: [...invalidRows, ...dbResult.skipped],
   };
 }

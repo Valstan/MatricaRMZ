@@ -227,6 +227,40 @@ export type StuckPendingReport = {
    * как «не было»: разбор начинают по фактам, а не по догадке.
    */
   lastSyncAt?: number | null;
+  /**
+   * Факты САМОГО сервера о машине — то, что клиент о себе не знает или знает
+   * устаревше.
+   *
+   * Зачем: инцидент 03.12.2026, машина PC76 (промт КАРМАНА #1033). Отчёт писал
+   * «Ошибка синка: offline» — и вёл владельца чинить связь и переустанавливать
+   * клиент. На деле сервер через СЕКУНДУ после тревоги записал push этой машины
+   * (11:19:00) ⇒ машина была на связи, а «offline» было прошлым неудачным прогоном.
+   * Настоящей причиной было другое: сервер отвергал те же строки как устаревшие,
+   * и они ходили по кругу.
+   *
+   * Сервер знает обе вещи точно: когда машина последний раз пушила (`sync_state`)
+   * и что он ей отверг (снимок `sync_skipped_rows`). Эти факты и есть разбор.
+   */
+  serverFacts?: StuckPendingServerFacts | null;
+};
+
+/**
+ * Что сервер знает о машине — своими глазами.
+ */
+export type StuckPendingServerFacts = {
+  /** Когда машина последний раз ПУШИЛА на сервер (unix-мс). */
+  lastPushAt?: number | null;
+  /** Отказ сервера по строке этой машины: что отверг, где, сколько и когда. */
+  refusal?: {
+    /** Причина отказа — словами (из закрытого набора причин). */
+    reason: string;
+    /** Таблица, в которой отказ. */
+    table: string;
+    /** Сколько строк отвергнуто с этой причиной. */
+    count: number;
+    /** Когда (unix-мс). */
+    at: number;
+  } | null;
 };
 
 /** Кто сообщил: логин оператора и его ФИО (ФИО подставляет сервер — на клиенте его нет). */
@@ -338,6 +372,26 @@ export function formatStuckPendingReport(args: {
   } else {
     const lastSyncAt = Number(stuck.lastSyncAt);
     lines.push(`Последний успешный синк: ${lastSyncAt > 0 ? moscowReportDateTime(lastSyncAt) : 'не было'}`);
+  }
+  // Факты САМОГО сервера о машине. Без них отчёт врёт: «offline» может быть
+  // прошлым неудачным прогоном, а машина при этом стоит на сервере (инцидент
+  // 03.12.2026, PC76 — промт КАРМАНА #1033).
+  const facts = stuck.serverFacts ?? null;
+  const lastPushAt = Number(facts?.lastPushAt ?? 0);
+  const clientLastSyncAt = Number(stuck.lastSyncAt ?? 0);
+  if (lastPushAt > 0) {
+    const online = lastPushAt > clientLastSyncAt;
+    lines.push(
+      online
+        ? `Машина на связи: последний push на сервер — ${moscowReportDateTime(lastPushAt)} (после последнего успешного синка машины ⇒ «offline» — устаревшая причина)`
+        : `Последний push на сервер: ${moscowReportDateTime(lastPushAt)}`,
+    );
+  }
+  const refusal = facts?.refusal ?? null;
+  if (refusal && refusal.count > 0) {
+    lines.push(
+      `Сервер отверг строки: ${refusal.reason} (${refusal.table}, ${refusal.count} шт., ${moscowReportDateTime(refusal.at)})`,
+    );
   }
   const version = String(args.appVersion ?? '').trim();
   if (version) lines.push(`Версия программы: ${version}`);
