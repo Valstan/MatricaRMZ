@@ -17,7 +17,7 @@ import { ne } from 'drizzle-orm';
 
 import { db } from '../../database/db.js';
 import { erpProductionProgramRows, erpProductionPrograms } from '../../database/schema.js';
-import { logError, logInfo } from '../../utils/logger.js';
+import { logError, logInfo, describeError } from '../../utils/logger.js';
 import { writeSyncChanges, type SyncWriteInput } from './syncWriteService.js';
 
 /**
@@ -127,7 +127,13 @@ async function tick(): Promise<void> {
     const total = await publishPendingProductionPrograms();
     if (total > 0) logInfo('production-program mirror published', { rows: total });
   } catch (e) {
-    logError('production-program mirror publish failed', { error: String(e) });
+    // Причина — через `describeError`, а не через `String(e)`: у запроса к базе
+    // верхний текст всегда «Failed query: …», а настоящая причина (нет такой
+    // колонки / нет такого индекса / обрыв связи) лежит в `cause` и в коде
+    // SQLSTATE. Без неё событие в ленте владельца читалось как «зеркало ПП не
+    // публикуется» — и разбирать его пришлось бы по журналу сервера.
+    // Тот же урок уже применён к остальным публикаторам (промт КАРМАНА #915).
+    logError('production-program mirror publish failed', describeError(e));
   } finally {
     running = false;
   }

@@ -1,10 +1,13 @@
 import { SyncTableName, SyncTableRegistry, syncRowSchemaByTable } from '@matricarmz/shared';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import {
   toProductionProgramInput,
   toProductionProgramLineInput,
 } from '../services/sync/productionProgramSyncPublisherService.js';
+import { describeError } from '../utils/logger.js';
 
 // План ПП ведёт серверная дверь обычными insert/update, мимо пути записи
 // синхронизации. Строка без номера журнала не доедет инкрементальным pull'ом
@@ -114,5 +117,37 @@ describe('публикация зеркала производственной �
       const expected = Object.keys(fromRegistry).filter((key) => !ledgerOwned.has(key));
       expect(Object.keys(input.row).sort()).toEqual(expected.sort());
     }
+  });
+});
+
+/**
+ * Причина отказа публикатора должна доходить до ленты владельца.
+ *
+ * Инцидент 03.12.2026 (промт КАРМАНА #1090): публикатор писал
+ * `{ error: String(e) }` — у ошибки запроса к базе верхний текст всегда
+ * «Failed query: select …», а настоящая причина (`column "nomenclature_id"
+ * does not exist`, SQLSTATE 42703) лежит в `cause`. В ленте владельца событие
+ * приходило без причины — разбирать пришлось по журналу сервера.
+ *
+ * Тот же урок уже применён к остальным публикаторам (промт КАРМАНА #915):
+ * причина кладётся через `describeError`.
+ */
+describe('публикатор зеркала ПП — причина отказа не теряется', () => {
+  const source = readFileSync(
+    fileURLToPath(new URL('../services/sync/productionProgramSyncPublisherService.ts', import.meta.url)),
+    'utf8',
+  ).replace(/\r\n/g, '\n');
+
+  it('отказ пишется через describeError, а не через String(e)', () => {
+    const catchBlock = source.slice(source.indexOf('catch (e)'));
+    expect(catchBlock).toContain('describeError(e)');
+    expect(catchBlock).not.toContain('{ error: String(e) }');
+  });
+
+  it('описатель причины действительно сохраняет cause и код SQLSTATE', () => {
+    const cause = Object.assign(new Error('column "nomenclature_id" does not exist'), { code: '42703' });
+    const described = describeError(new Error('Failed query: select 1', { cause }));
+    expect(described.cause).toContain('nomenclature_id');
+    expect(described.code).toBe('42703');
   });
 });
