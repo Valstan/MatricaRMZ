@@ -5,6 +5,7 @@
 **Status:** ACTIVE
 **Updated:** 2026-12-03 (MiniMax Code M3.1 Flash, PC79) — **нитка: «Веб-админ как полноценный клиент»**. **Решения владельца приняты** (полный паритет 84 страниц, офлайн обязателен, печать — диалог печати браузера, серверная read-модель списка двигателей не строится); план переписан под них, этапы 0–1 слиты (#2306 гейт, #2310 спайк). Развилка закрыта.
 **Вторая нитка (моя полоса):** промт КАРМАНА **#1033** — «очередь отправки застряла» (PC76, 03.12): машина была **на связи**, «offline» — устаревшая причина, круг «pending → отвергнута → pending» закрыт кодом. **Закрыт и слит** (PR #2323), промт **в архиве КАРМАН**, план — [`plans/karman-1033-stuck-pending-pc76-2026-12.md`](plans/karman-1033-stuck-pending-pc76-2026-12.md). Нитка #915 закрыта (PR #2318); worktree `.claude/worktrees/915-dbconn` остался — удаление требует подтверждения хоста.
+**Третья нитка (моя полоса):** промт КАРМАНА **#1080** — черновики висят (съём не доезжал до сервера, черновик висел после сохранения карточки). Код готов: общие правила примитива П1–П3 + порядок снятия черновика в карточке. Ждёт выкатки и приёмки — [план](plans/karman-1080-drafts-tombstone-2026-12.md).
 **Branch:** веб-паритет — `feat/web-admin-stage2-adapter` (замер драйвера слит: PR #2320), worktree `.claude/worktrees/web-admin-parity` (база — свежий `origin/main`). Корень репо занят чужой ниткой (#876/#877) — **не трогать**.
 **Last released version:** **v3.156.0 — выпущен 03.12.2026** (релизный PR `release/v3.156.0`; черновики не висят, приход по договору сохраняется); прод отдаёт 3.156.0.
 
@@ -42,13 +43,9 @@
 
 ## Что не сработало
 
-- Политика хоста режет удаление (нужен `rm --`, доверенный launcher), запись вне рабочего дерева, `git checkout HEAD -- .`, `Stop-Process -Force`; заблокированная команда отменяет **всю цепочку** `;` — [`parts/PC79/gates.md`](machines/parts/PC79/gates.md).
-- Git: ветка от старого `main` откатывает работу соседних полос; ребейз после чужих PR даёт конфликт в handoff; PR без проверок — из-за конфликта с `main` ([M234](gotchas/M234.md)); GitHub сам удаляет remote-ветку ([M237](gotchas/M237.md)) — [`parts/PC79/git.md`](machines/parts/PC79/git.md).
-- КАРМАН: «живая очередь пуста» — проверять в последний момент — [`parts/PC79/karman.md`](machines/parts/PC79/karman.md).
-- Замеры, моки, индексы памяти — индекс [GOTCHAS.md](GOTCHAS.md).
-- Уборка нитки: `git worktree remove` оставляет оболочки `node_modules`-junction'ов; `git branch -d` отказывает на squash-слитых ветках ([M232](gotchas/M232.md)) — `-D` после сверки с `origin/main`.
+- Машинные грабли PC79 живут в её профиле (стикер — ссылка, подробности — там): гейт прав и прокси ([gates.md](machines/parts/PC79/gates.md)), git и уборка нитки ([git.md](machines/parts/PC79/git.md)), КАРМАН ([karman.md](machines/parts/PC79/karman.md)), смоуки ([smokes.md](machines/parts/PC79/smokes.md), [cdp-drivers.md](machines/parts/PC79/cdp-drivers.md)); индекс грабель — [GOTCHAS.md](GOTCHAS.md) (M232, M234, M237, M246).
+- Гейт прав режет удаление (нужен `rm --`, доверенный launcher), запись вне рабочего дерева, `git checkout HEAD -- .`, `Stop-Process -Force`; заблокированная команда отменяет **всю цепочку** `;`.
 - В worktree `node_modules` — junction на общее дерево, но `@matricarmz/shared` должен указывать на **свой** worktree (иначе typecheck берёт чужой `dist`); сборка — `corepack pnpm --filter @matricarmz/shared build`.
-- Смоуки: холодный клиент краснеет; уходит раньше времени; селекторы берут первую панель — [`parts/PC79/smokes.md`](machines/parts/PC79/smokes.md), [`cdp-drivers.md`](machines/parts/PC79/cdp-drivers.md).
 
 ## Открытые вопросы для пользователя
 
