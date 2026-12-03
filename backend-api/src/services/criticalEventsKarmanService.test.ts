@@ -15,6 +15,7 @@ import {
   type KarmanBasketDeps,
 } from './criticalEventsKarmanService.js';
 import { ingestClientCriticalEvent, listCriticalEvents, type CriticalEventRecord } from './criticalEventsService.js';
+import { LLM_FAILOVER_NOTICE_MESSAGE } from './llmFailoverNotice.js';
 
 const PROJECT = 'MatricaRMZ';
 
@@ -291,5 +292,113 @@ describe('проход по журналу', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.fingerprint).toBe('fp-write');
     expect(rows[0]?.promptId).toBe(9);
+  });
+});
+
+/**
+ * Промт КАРМАНА #949: событие `server.general.error` «graceful shutdown: drain timed out,
+ * exiting» (03.12.2026 06:50:52 МСК, запись `8fb13eae-…`) доехало до владельца как
+ * «критичная ошибка сервера».
+ *
+ * Строку записал УХОДЯЩИЙ инстанс старой сборки (журнал общий для обоих инстансов и
+ * переживает перезапуск), а в корзину её унёс уже новый инстанс. Правка #677 закрыла запись
+ * таких строк — но не доставку: запись, уже лежащая в журнале, доезжала до владельца как
+ * задача. Ниже — вид записи с прода (без метаданных `drainTimeoutMs`, которые пишет уже
+ * исправленная сборка).
+ */
+describe('плановый останов сервера не доезжает до владельца как задача (#949)', () => {
+  const shutdownEvent = (overrides: Partial<CriticalEventRecord> = {}): CriticalEventRecord =>
+    event({
+      id: 'evt-shutdown',
+      source: 'server',
+      severity: 'error',
+      category: 'backend',
+      eventCode: 'server.general.error',
+      title: 'Критичная ошибка сервера',
+      humanMessage: 'Критичная ошибка сервера: graceful shutdown: drain timed out, exiting',
+      aiDetails: JSON.stringify({
+        source: 'server',
+        level: 'error',
+        message: 'graceful shutdown: drain timed out, exiting',
+        metadata: { signal: 'SIGTERM' },
+        timestamp: 1796269852292,
+      }),
+      username: null,
+      clientId: null,
+      fingerprint: 'server|null||server.general.error|graceful shutdown: drain timed out, exiting',
+      ...overrides,
+    });
+
+  it('запись о плановом останове не проходит шлюз корзины', () => {
+    expect(shouldSendEventToBasket(shutdownEvent())).toBe(false);
+  });
+
+  it('запись о плановом останове не уходит в корзину — ни одного запроса', async () => {
+    const { impl, calls } = fakeFetch(() => ({ status: 201, body: '{"id":1}' }));
+    const collector = createKarmanBasketCollector(collectorDeps(impl));
+    const result = await collector.handleEvent(shutdownEvent());
+    expect(result.ok).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('настоящая серверная беда в корзину уходит (сторож не слепнет)', async () => {
+    const { impl, calls } = fakeFetch(() => ({ status: 201, body: '{"id":1}' }));
+    const collector = createKarmanBasketCollector(collectorDeps(impl));
+    const result = await collector.handleEvent(
+      shutdownEvent({
+        id: 'evt-real',
+        humanMessage: 'Критичная ошибка сервера: db query failed: connection terminated unexpectedly',
+        aiDetails: JSON.stringify({
+          source: 'server',
+          level: 'error',
+          message: 'db query failed: connection terminated unexpectedly',
+          metadata: { error: 'connection terminated unexpectedly' },
+          timestamp: 1796269852292,
+        }),
+        fingerprint: 'server|null||server.general.error|db query failed',
+      }),
+    );
+    expect(result.ok).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('уведомление об отказе ИИ-звена (без метки, строка старой сборки) тоже не инцидент', () => {
+    expect(
+      shouldSendEventToBasket(
+        shutdownEvent({
+          id: 'evt-llm',
+          humanMessage: `Критичная ошибка сервера: ${LLM_FAILOVER_NOTICE_MESSAGE}`,
+          aiDetails: JSON.stringify({
+            source: 'server',
+            level: 'error',
+            message: LLM_FAILOVER_NOTICE_MESSAGE,
+            metadata: { scope: 'log-analysis', error: '503 pool_empty' },
+            timestamp: 1796269852292,
+          }),
+          fingerprint: 'server|null||server.general.error|llm failover',
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it('сводное событие сторожа (без исходной строки лога) — инцидент по построению', () => {
+    expect(
+      shouldSendEventToBasket(
+        shutdownEvent({
+          id: 'evt-summary',
+          eventCode: 'server.ai.karman_failover',
+          title: 'Пул Кармана пуст — запросы ИИ уходят на платного страхователя',
+          humanMessage: 'Отказов воркера MiniMax за окно: 12. Причины: pool_empty — 12.',
+          aiDetails: JSON.stringify({
+            source: 'server',
+            eventCode: 'server.ai.karman_failover',
+            title: 'Пул Кармана пуст',
+            humanMessage: 'Отказов воркера MiniMax за окно: 12.',
+            timestamp: 1796269852292,
+          }),
+          fingerprint: 'server|null||server.ai.karman_failover|summary',
+        }),
+      ),
+    ).toBe(true);
   });
 });

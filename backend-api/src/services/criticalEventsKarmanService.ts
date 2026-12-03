@@ -33,7 +33,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { listCriticalEvents, type CriticalEventRecord } from './criticalEventsService.js';
+import { isIncidentEvent, listCriticalEvents, type CriticalEventRecord } from './criticalEventsService.js';
 import { readVaultSecret } from './karmanVaultClient.js';
 import { getInstanceRole, shouldRunBackgroundJobs } from './instanceRole.js';
 import { logInfo, logWarn } from '../utils/logger.js';
@@ -201,16 +201,34 @@ function clampText(value: unknown, max: number): string {
  *
  * Правило простое: ошибка или критичность + код из перечня. Предупреждение —
  * не задача разработчику, в корзину не идёт.
+ *
+ * И одно правило поверх: запись, которая ИМЕННО НЕ ИНЦИДЕНТ (плановый останов
+ * сервера, отказ звена ИИ при работающей замене), в корзину не идёт — даже если
+ * строку записала сборка ДО правки. Журнал критических событий общий для обоих
+ * инстансов сервера и переживает перезапуск: при выкатке строку пишет уходящий
+ * инстанс старой сборки, а доставляет её новый (промт КАРМАНА #949: «graceful
+ * shutdown: drain timed out, exiting» от 03.12.2026 06:50:52 доехала до владельца
+ * как «критичная ошибка сервера», хотя новая сборка такую строку уже не заводит).
+ *
+ * Классификация — одна на оба слоя (`criticalEventsService.isIncidentEvent`),
+ * чтобы правило не разошлось молча.
  */
-export function shouldSendEventToBasket(event: { eventCode: string; severity: string }): boolean {
+export function shouldSendEventToBasket(
+  event: { eventCode: string; severity: string; source?: string | null; aiDetails?: string | null },
+): boolean {
   const rank = SEVERITY_RANK[event.severity as CriticalSeverity] ?? SEVERITY_RANK.warn;
   if (rank < SEVERITY_RANK.error) return false;
-  return CRITICAL_EVENTS_TO_BASKET.some((rule) => {
+  if (!CRITICAL_EVENTS_TO_BASKET.some((rule) => {
     if (rank < SEVERITY_RANK[rule.severity]) return false;
     return rule.prefix
       ? String(event.eventCode ?? '').startsWith(rule.code)
       : event.eventCode === rule.code;
-  });
+  })) {
+    return false;
+  }
+  // Запись без исходной строки лога (сводные события сторожей) — инцидент по построению.
+  if (!isIncidentEvent(event)) return false;
+  return true;
 }
 
 /**

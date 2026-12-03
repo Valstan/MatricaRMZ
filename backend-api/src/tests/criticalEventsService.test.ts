@@ -7,6 +7,7 @@ import {
   deleteAllCriticalEvents,
   ingestClientLogForCriticalEvent,
   ingestServerLogForCriticalEvent,
+  isIncidentEvent,
   listCriticalEvents,
 } from '../services/criticalEventsService.js';
 import { LLM_FAILOVER_NOTICE_MESSAGE } from '../services/llmFailoverNotice.js';
@@ -310,6 +311,56 @@ describe('criticalEventsService alert hygiene', () => {
     expect(events).toHaveLength(1);
     expect(events[0]?.eventCode).toBe('server.general.error');
     expect(events[0]?.severity).toBe('error');
+  });
+
+  /**
+   * Промт КАРМАНА #949: запись о плановом останове (строку написала старая сборка) лежит
+   * в общем журнале и доезжает до владельца как задача. Классификатор `isIncidentEvent` —
+   * второй слой правила: он спрашивает «инцидент ли это» по самой записи.
+   */
+  it('запись о плановом останове — не инцидент даже в записи из журнала', () => {
+    expect(
+      isIncidentEvent({
+        source: 'server',
+        aiDetails: JSON.stringify({
+          source: 'server',
+          level: 'error',
+          message: 'graceful shutdown: drain timed out, exiting',
+          metadata: { signal: 'SIGTERM' },
+          timestamp: 1796269852292,
+        }),
+      }),
+    ).toBe(false);
+  });
+
+  it('настоящая серверная беда в записи из журнала — инцидент', () => {
+    expect(
+      isIncidentEvent({
+        source: 'server',
+        aiDetails: JSON.stringify({
+          source: 'server',
+          level: 'error',
+          message: 'db query failed: connection terminated unexpectedly',
+          metadata: { error: 'connection terminated unexpectedly' },
+          timestamp: 1796269852292,
+        }),
+      }),
+    ).toBe(true);
+  });
+
+  it('сводное событие сторожа (без исходной строки лога) — инцидент', () => {
+    expect(
+      isIncidentEvent({
+        source: 'server',
+        aiDetails: JSON.stringify({
+          source: 'server',
+          eventCode: 'server.ai.karman_failover',
+          title: 'Пул Кармана пуст',
+          humanMessage: 'Отказов воркера MiniMax за окно: 12.',
+          timestamp: 1796269852292,
+        }),
+      }),
+    ).toBe(true);
   });
 
   // Промт КАРМАНА #937: уведомление о переходе ИИ-звена на платного страхователя

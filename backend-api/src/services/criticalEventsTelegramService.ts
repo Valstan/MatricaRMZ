@@ -1,5 +1,5 @@
 import { listEmployeesAuth } from './employeeAuthService.js';
-import { listCriticalEvents, type CriticalEventRecord } from './criticalEventsService.js';
+import { isIncidentEvent, listCriticalEvents, type CriticalEventRecord } from './criticalEventsService.js';
 import {
   getCachedChatIdByLogin,
   isTelegramIntegrationEnabled,
@@ -80,8 +80,16 @@ export async function resolveAlertTarget(): Promise<{ kind: 'chat'; value: strin
 /**
  * Отбор события для тревоги. Общий для всех внешних каналов (Telegram, МАКС) —
  * иначе один канал кричит о том, о чём другой молчит.
+ *
+ * И одно правило поверх: запись, которая именно НЕ инцидент (плановый останов
+ * сервера, отказ звена ИИ при работающей замене), тревогой не поднимается —
+ * даже если строку записала сборка ДО правки (журнал общий для инстансов и
+ * переживает перезапуск; промт КАРМАНА #949).
+ *
+ * Классификация — одна на оба слоя (`criticalEventsService.isIncidentEvent`).
  */
 export function shouldAlertEvent(event: CriticalEventRecord, opts: { errorEnabled: boolean; errorCategories: Set<string> }) {
+  if (!isIncidentEvent(event)) return false;
   if (SUPPRESSED_ALERT_EVENT_CODES.has(String(event.eventCode ?? '').trim().toLowerCase())) return false;
   if (event.severity === 'fatal') return true;
   if (!opts.errorEnabled) return false;

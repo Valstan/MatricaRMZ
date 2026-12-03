@@ -330,27 +330,93 @@ function classifySyncPipelinePollError(metadata?: Record<string, unknown>): 'con
  */
 const PLANNED_LIFECYCLE_MESSAGE_RE = /graceful shutdown/i;
 
+/**
+ * Строка серверного лога — ожидаемое уведомление, а не инцидент?
+ *
+ * Два случая, оба — штатная работа сервера, а не поломка:
+ *
+ * 1. **Плановый останов по SIGTERM** (выкатка, рестарт). «drain timed out» означает,
+ *    что не все запросы успели завершиться за окно остановки, а не поломку: данные не
+ *    теряются, клиент спросит снова. В ленте владельца такая строка занимает место аварии
+ *    и обесценивает ленту (промт КАРМАНА #677: она приходила как «критичная ошибка
+ *    сервера» на каждой выкатке).
+ *
+ * 2. **Отказ ИИ-звена с работающей заменой.** Отказ воркера MiniMax — деградация с
+ *    работающей заменой (fail-open на платного страхователя, D-243), а не поломка сервера:
+ *    вопрос оператора обслужен. Событие по нему заводит сводный сторож `llmFailoverGuard` —
+ *    одно на окно, с числом отказов (промт КАРМАНА #675: 89 одинаковых «критичных ошибок
+ *    сервера» за сутки 02.12.2026). Заводить событие на каждый запрос нельзя: владелец
+ *    перестаёт читать ленту тревог, а это хуже, чем молчание.
+ *
+ * Проверка стоит ДО флага `critical` и ДО уровня `error`: `logError` всегда ставит
+ * `critical: true`, и проверка «после» не работала бы вовсе — а именно так уведомление и
+ * попадало в ленту (промт КАРМАНА #937: событие `server.general.error` от 03.12.2026 — сервер
+ * отвечал ещё старой сборкой, где уведомление писалось через `logError`; выкатка #675 на прод —
+ * шаг владельца).
+ *
+ * Узнаём уведомление об отказе звена по метке `llmFailover`, а не по тексту: формулировку
+ * можно менять — см. [`llmFailoverNotice.ts`](./llmFailoverNotice.ts).
+ *
+ * Правило читают ДВА слоя, поэтому оно живёт здесь одной функцией: запись строки в журнал
+ * (`shouldKeepServerEvent`) и отправка готовой записи владельцу (`isIncidentEvent`). Иначе
+ * слои разойдутся молча: правило «это не инцидент» есть при записи, а при доставке его нет —
+ * и строка, написанная сборкой ДО правки, доедет до владельца как авария (промт КАРМАНА #949:
+ * «graceful shutdown: drain timed out, exiting» от 03.12.2026 06:50:52 написал уходящий
+ * инстанс старой сборки, а в корзину промтов её унёс уже новый).
+ */
+function isExpectedServerNotice(message: string, meta?: Record<string, unknown>): boolean {
+  if (PLANNED_LIFECYCLE_MESSAGE_RE.test(message)) return true;
+  return isLlmFailoverNotice(message, meta);
+}
+
+/**
+ * Готовая запись журнала — это инцидент или нет?
+ *
+ * Правило «не инцидент» живёт в двух местах, и оба нужны:
+ *  - **запись** (`shouldKeepServerEvent`): строка лога не заводится в журнал вовсе;
+ *  - **доставка** (`isIncidentEvent`): готовая запись не превращается в задачу владельцу.
+ *
+ * Второе место нужно потому, что журнал критических событий ОБЩИЙ для обоих инстансов
+ * сервера и переживает перезапуск. Строку могла написать сборка ДО правки — а в корзину
+ * промтов её унёс уже новый инстанс (промт КАРМАНА #949). Значит, «инцидент ли это» решается
+ * ещё раз, по тому, что лежит в самой записи.
+ *
+ * Исходная строка лога лежит в подробностях записи (`aiDetails`) — там её положили при
+ * записи. Записи, заведённые не из строки лога (сводные события сторожей через
+ * `ingestServerCriticalEvent`), исходной строки не имеют — они инциденты по построению.
+ */
+export function isIncidentEvent(event: { source?: string | null; aiDetails?: string | null }): boolean {
+  // Правило — про строки СЕРВЕРНОГО лога: клиентские записи живут по своим правилам.
+  if (event.source !== 'server') return true;
+  const notice = serverNoticeFromDetails(event.aiDetails ?? '');
+  if (!notice) return true;
+  return !isExpectedServerNotice(notice.message, notice.metadata);
+}
+
+/** Исходная строка серверного лога из подробностей записи (если запись сделана из строки лога). */
+function serverNoticeFromDetails(aiDetails: string): { message: string; metadata?: Record<string, unknown> } | null {
+  try {
+    const parsed = JSON.parse(aiDetails) as { message?: unknown; metadata?: unknown };
+    if (typeof parsed.message !== 'string' || !parsed.message.trim()) return null;
+    const metadata =
+      parsed.metadata && typeof parsed.metadata === 'object' && !Array.isArray(parsed.metadata)
+        ? (parsed.metadata as Record<string, unknown>)
+        : undefined;
+    return { message: parsed.message, ...(metadata ? { metadata } : {}) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Строка серверного лога попадает в журнал как событие?
+ *
+ * Проверка «это не инцидент» — ДО флага `critical` и ДО уровня `error` (см.
+ * `isExpectedServerNotice`): `logError` всегда ставит `critical: true`, и проверка
+ * «после» не работала бы вовсе.
+ */
 function shouldKeepServerEvent(level: ServerLogLevel, message: string, meta?: Record<string, unknown>, critical?: boolean): boolean {
-  if (PLANNED_LIFECYCLE_MESSAGE_RE.test(message)) return false;
-  /**
-   * Отказ ИИ-звена с работающей заменой — тоже не инцидент.
-   *
-   * Отказ воркера MiniMax — деградация с работающей заменой (fail-open на платного
-   * страхователя, D-243), а не поломка сервера: вопрос оператора обслужен. Событие по нему
-   * заводит сводный сторож `llmFailoverGuard` — одно на окно, с числом отказов (промт КАРМАНА
-   * #675: 89 одинаковых «критичных ошибок сервера» за сутки 02.12.2026). Заводить событие на
-   * каждый запрос нельзя: владелец перестаёт читать ленту тревог, а это хуже, чем молчание.
-   *
-   * Проверка стоит ДО флага `critical` и ДО уровня `error`: `logError` всегда ставит
-   * `critical: true`, и проверка «после» не работала бы вовсе — а именно так уведомление и
-   * попадало в ленту (промт КАРМАНА #937: событие `server.general.error` от 03.12.2026 — сервер
-   * отвечал ещё старой сборкой, где уведомление писалось через `logError`; выкатка #675 на прод —
-   * шаг владельца).
-   *
-   * Узнаём уведомление по метке `llmFailover`, а не по тексту: формулировку можно менять —
-   * см. [`llmFailoverNotice.ts`](./llmFailoverNotice.ts).
-   */
-  if (isLlmFailoverNotice(message, meta)) return false;
+  if (isExpectedServerNotice(message, meta)) return false;
   if (critical) return true;
   if (level === 'error') return true;
   const component = String(meta?.component ?? '').toLowerCase();
