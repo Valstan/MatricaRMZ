@@ -3,14 +3,15 @@
 > Sticky-note для непрерывности: куда мы шли, что дальше. История — `git log`, открыто — [`docs/PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), сделано — [`docs/COMPLETED.md`](COMPLETED.md). Только активные нитки и открытые шаги. **Потолок файла — 64 КБ, рабочий размер стикера — ≤16 КБ** (мандат brain 30.11.2026, D-265): всё, что не влезает, живёт в своём доме, здесь остаётся ссылка.
 
 **Status:** ACTIVE
-**Updated:** 2026-12-03 (сессия MiniMax Code M3.1 Flash закрыта, машина PC79) — нитка «Плановый останов сервера ≠ “критичная ошибка сервера”» (промт КАРМАНА #949, полоса 1) **закрыта по коду и слита** (PR **#2301** + **#2302**, CI зелёный), промт **в архиве КАРМАН**.
-**Branch:** нитки #949 — обе ветки и worktree `.claude/worktrees/k949` снесены. Корень репо `D:\valstan\REPO\MatricaRMZ` занят чужой ниткой (#876/#877) — **не трогать**: в корне не коммитить и не переключать ветку.
+**Updated:** 2026-12-03 (MiniMax Code M3.1 Flash, PC79) — **новая нитка: «Веб-админ как полноценный клиент»**. Совет проведён (3 советника), вердикт принят, план написан, **этап 0 начат** (гейт «интерфейс веб-админа общий»). Развилки — [`pending/web-admin-parity-resheniya-vladeltsa.md`](pending/web-admin-parity-resheniya-vladeltsa.md).
+**Branch:** веб-паритет — `feat/web-admin-parity`, worktree `.claude/worktrees/web-admin-parity` (база `origin/main` `fc8c3fe9`). Корень репо занят чужой ниткой (#876/#877) — **не трогать**.
 **Last released version:** **v3.153.0 — выпущен 03.12.2026** (релизный PR **#2300**, squash `a74ed98b`); прод отдаёт 3.153.0 на обоих инстансах.
 
 ## Текущая нитка
 
 1. **Промт КАРМАНА #949 — плановый останов сервера ушёл владельцу как «критичная ошибка сервера» (полоса 1): закрыт по коду и слит** (PR **#2301** + **#2302**), промт в архиве КАРМАН. Правило «это не инцидент» — **одно** на запись в журнал и на доставку (корзина промтов, каналы тревоги Telegram/МАКС). Разбор — [`plans/karman-949-planned-shutdown-false-critical-2026-12.md`](plans/karman-949-planned-shutdown-false-critical-2026-12.md); хвост (выкатка + приёмка) — [`pending/planned-shutdown-not-critical-949.md`](pending/planned-shutdown-not-critical-949.md).
-2. **Закрытые нитки полосы — по домам:** #877 (карточка контракта, PR #2295 — [`pending/contract-position-receipt-877.md`](pending/contract-position-receipt-877.md)), #883 (провалы синхронизации, PR #2292 — [`pending/sync-failures-883-prod-followups.md`](pending/sync-failures-883-prod-followups.md)), #687 (очередь отправки, PR #2286 — [`pending/ochered-zastryla-pc76-pc34-635.md`](pending/ochered-zastryla-pc76-pc34-635.md)). Открытых ниток кода нет — дальше шаги владельца ниже или новый промт КАРМАНА.
+2. **Закрытые нитки полосы — по домам:** #877 (карточка контракта, PR #2295 — [`pending/contract-position-receipt-877.md`](pending/contract-position-receipt-877.md)), #883 (провалы синхронизации, PR #2292 — [`pending/sync-failures-883-prod-followups.md`](pending/sync-failures-883-prod-followups.md)), #687 (очередь отправки, PR #2286 — [`pending/ochered-zastryla-pc76-pc34-635.md`](pending/ochered-zastryla-pc76-pc34-635.md)).
+3. **Веб-админ как полноценный клиент (задание владельца 03.12): открыта, этап 0.** Совет решил: веб — **третья оболочка над общим рендерером** (`electron-app/src/renderer`, прецедент — планшет), 0 новых строк UI; читаем сервер (`/ledger/state/query`), пишем **только ledger-дверью** (`POST /ledger/tx/submit`), офлайн в вебе не делаем; карта прав одна. План — [`plans/web-admin-parity-2026-12.md`](plans/web-admin-parity-2026-12.md), совет — [`council/2026-12-03-web-admin-parity/`](council/2026-12-03-web-admin-parity/). **Ждёт решений владельца** (кому веб, офлайн, объём, печать, read-модель списка двигателей).
 
 ## Следующий шаг
 
@@ -25,21 +26,21 @@
 ## Контекст
 
 - **Прод:** оба инстанса `3.153.0` (`/health`), миграций в релизе нет; в нитках #877/#883/#937/#949 прод только читался.
-- **Наполнение пула Кармана** — сторона Кармана, не наш контур (письмо Мозгу 23.11): пункт открыт — [`pending/minimax-worker-ekspluataciya-na-prode.md`](pending/minimax-worker-ekspluataciya-na-prode.md). Пока пул пуст, ИИваныч отвечает платным страхователем (DeepSeek) — это штатный fail-open (D-243), а не поломка.
-- **Чужой stash не тронут:** `stash@{0}` — «On feat/update-restart-ready-pulse: karman150-wip» (чужая нитка #150) — не выбрасывать без хозяина.
-- **Соседние полосы (не мои, не мержил):** PR **#2291** (handoff нитки #881, старая база — границы пересеклись по общему `SESSION_HANDOFF.md`; чей PR с handoff слит первым, тот переносит факты на свежий `main`) и PR **#2303** (черновики принадлежат машине). Открытых PR этой полосы нет.
-- **Чужое в корне репо (не коммитить, не переключать ветку):** незакоммиченные правки ниток #876 (производственная программа) и #877 (контракт) — видны в `git status` корня, ветка `work/contract-877`. Локальных веток с неотправленными коммитами нет.
-- **`docs/CODEBASE_MAP.md` не правили** (общий файл соседней нитки) — потребность зафиксирована в [плане нитки](plans/karman-949-planned-shutdown-false-critical-2026-12.md).
+- **Пул Кармана** — сторона Кармана (письмо Мозгу 23.11): [`pending/minimax-worker-ekspluataciya-na-prode.md`](pending/minimax-worker-ekspluataciya-na-prode.md). Пока пуст — ИИваныч отвечает платным страхователем (DeepSeek), это штатный fail-open (D-243).
+- **Чужой stash не тронут:** `stash@{0}` (чужая нитка #150) — не выбрасывать без хозяина.
+- **Соседние полосы (не мои):** PR **#2291** (handoff #881, старая база — конфликт по общему `SESSION_HANDOFF.md`) и PR **#2303** (черновики принадлежат машине).
+- **Чужое в корне репо (не коммитить, не переключать ветку):** незакоммиченные правки #876 и #877, ветка `work/contract-877`.
+- **`docs/CODEBASE_MAP.md`:** нитка #949 не правила; правит нитка веб-паритета (строка про веб-оболочку).
 - **Письмо в brain:** шов «запись ↔ доставка» как переносимый паттерн ложных тревог — [`../mailbox/to-brain/2026-12-03-false-alert-filter-must-sit-on-write-and-delivery.md`](../mailbox/to-brain/2026-12-03-false-alert-filter-must-sit-on-write-and-delivery.md).
 - **Гейты перед мержем:** `corepack pnpm -r typecheck` → `corepack pnpm -F @matricarmz/electron-app typecheck:test` → `corepack pnpm -r lint` → `corepack pnpm -r test` → CI зелёный. Правки `docs/` — **до** гейтов: сторож форм памяти читает рабочее дерево, а не коммит.
-- **Свежий worktree на этой машине:** `corepack pnpm install --ignore-scripts` (~35 с) → `corepack pnpm -F @matricarmz/shared build` **и** `-F @matricarmz/ledger build` (без них typecheck красный на «Cannot find module»); нативные бинари и `electron/dist` копируются из основного репо — рецепт в [`parts/PC79/toolchain.md`](machines/parts/PC79/toolchain.md).
+- **Свежий worktree на этой машине:** `corepack pnpm install --ignore-scripts` → сборка `shared` **и** `ledger` — рецепт в [`parts/PC79/toolchain.md`](machines/parts/PC79/toolchain.md).
 
 ## Что не сработало
 
 - Политика хоста режет удаление на проде, запись вне рабочего дерева, `git checkout HEAD -- .`, `Stop-Process -Force`; заблокированная команда отменяет **всю цепочку** `;` — [`parts/PC79/gates.md`](machines/parts/PC79/gates.md).
 - Git: ветка от старого `main` откатывает работу соседних полос; ребейз после чужих PR даёт конфликт в handoff; прерванный `cherry-pick` оставляет sequencer; PR без проверок — из-за конфликта с `main` ([M234](gotchas/M234.md)); GitHub сам удаляет remote-ветку ([M237](gotchas/M237.md)) — [`parts/PC79/git.md`](machines/parts/PC79/git.md).
 - КАРМАН: «живая очередь пуста» — проверять в последний момент — [`parts/PC79/karman.md`](machines/parts/PC79/karman.md).
-- Замеры, моки, индексы памяти: [M254](gotchas/M254.md), [M255](gotchas/M255.md), [M253](gotchas/M253.md), [M248](gotchas/M248.md), [M252](gotchas/M252.md), [M239](gotchas/M239.md), [M256](gotchas/M256.md), [M245](gotchas/M245.md), [M241](gotchas/M241.md).
+- Замеры, моки, индексы памяти: [M254](gotchas/M254.md), [M255](gotchas/M255.md), [M253](gotchas/M253.md), [M239](gotchas/M239.md), [M245](gotchas/M245.md) и ещё — индекс [`docs/GOTCHAS.md`](GOTCHAS.md).
 - Правки `docs/` — только до гейтов (сторож читает рабочее дерево) — [`parts/PC79/toolchain.md`](machines/parts/PC79/toolchain.md).
 - Уборка нитки: `git worktree remove` оставляет оболочки `node_modules`-junction'ов — снимаются `rm --` (доверенный launcher), node-скрипт удаления хост режет. `git branch -d` отказывает на squash-слитых ветках ([M232](gotchas/M232.md)) — `-D` после сверки с `origin/main`. Удаление на проде хост режет: `~/q949*.sh` остались.
 - Смоуки: холодный клиент краснеет; уходит раньше времени; селекторы берут первую панель — [`parts/PC79/smokes.md`](machines/parts/PC79/smokes.md), [`cdp-drivers.md`](machines/parts/PC79/cdp-drivers.md).

@@ -60,6 +60,7 @@
 ---
 
 ## 🟡 Техдолг и отложенное
+- [🟡 REST-двери записи слабее ledger-гейта 🗓 since:2026-12-03](pending/dveri-zapisi-rest-obezd-ledger-gate.md)
 - [🟡 Промт КАРМАНА #877 — карточка контракта: одна кнопка позиции и приход по договору 🗓 since:2026-12-03](pending/contract-position-receipt-877.md)
 - [🟡 Снятие клиента: материалы и приёмка (промт #287) 🗓 since:2026-11-30](pending/snyatie-klienta-287.md)
 - [🟡 Планшетный слой: дубли и мёртвый код — что не сделано, промт 265 🗓 since:2026-11-30](pending/planshetnyy-sloy-dubli-i-mertvyi-kod.md)
@@ -238,6 +239,7 @@
 - [🟡 ПП на ките: хвост шва — приёмка владельцем (код закрыт) 🗓 since:2026-11-23](pending/pp-seam-with-list-kit.md)
 - [Пакет владельца 12.09: отчёты, спецификации, два учёта 🗓 since:2026-09-12 🟢](pending/paket-vladeltsa-12-09-otchety-spetsifikatsii-dva-ucheta.md)
 - [Большой рефакторинг трёх клиентов — остаток программы 🗓 since:2026-08-08 🟡](pending/bolshoy-refaktoring-trekh-klientov-ostatok-programmy.md)
+- [🟡 Веб-админ как полноценный клиент: пять развилок владельца 🗓 since:2026-12-03](pending/web-admin-parity-resheniya-vladeltsa.md)
 - [Хвосты v3 «Вкладки» после сноса старых оболочек 🗓 since:2026-07-28](pending/khvosty-v3-vkladki-posle-snosa-starykh-obolochek.md)
 - [Импорт остатков из 1С — приёмка третьей итерации + автозабор (этап 5) 🗓 since:2026-07-27](pending/import-ostatkov-iz-1s-priemka-tretey-iteratsii.md)
 - [«Принят на хранение» — зарезервировать под сценарий долгого хранения + дедлайн 🗓 since:2026-07-29 🟢](pending/prinyat-na-khranenie-zarezervirovat-pod-stsenariy.md)
