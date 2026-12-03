@@ -2,37 +2,48 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   DEFAULT_REPAIR_STAGE_TEMPLATES,
+  PRODUCTION_PROGRAM_ITEM_KIND_LABELS,
+  PRODUCTION_PROGRAM_ITEM_KINDS,
+  PRODUCTION_PROGRAM_ITEM_LIST_TITLE,
   PRODUCTION_PROGRAM_PERIOD_LABELS,
   PRODUCTION_PROGRAM_STATES,
   PRODUCTION_PROGRAM_STATE_LABELS,
   buildProductionProgramPeriod,
+  buildProductionProgramPrintModel,
   formatProductionProgramPeriod,
   looksLikeIdentifier,
   parseContractSections,
   parseProductionProgramSignatureSlots,
-  productionProgramContractLabel,
+  productionProgramCounterpartyLabel,
   productionProgramEngineHint,
   productionProgramEngineIndex,
   productionProgramEngineStage,
   productionProgramExecutionSummary,
+  productionProgramItemKind,
   productionProgramMergeRows,
   productionProgramOrganizationLabel,
+  productionProgramPagination,
   productionProgramPendingCandidates,
   productionProgramPeriodKind,
   productionProgramGroupKey,
   productionProgramMoveGroup,
   productionProgramMoveRowWithinGroup,
   productionProgramNumberingPlan,
+  productionProgramRefreshGroupLabels,
   productionProgramResolvePendingRows,
   productionProgramRowFromEngine,
+  productionProgramRowFromNomenclature,
   productionProgramRowTone,
   productionProgramSignatureTemplateSlots,
   productionProgramStageOptions,
+  productionProgramTitle,
+  resolvePrintTypographySizes,
   resolveProductionProgramSignatureSlots,
   serializePrintSignatureSlots,
   type EngineListItem,
   type PrintSignatureSlot,
   type ProductionProgramDto,
+  type ProductionProgramItemKind,
   type ProductionProgramSignatureTemplate,
   type ProductionProgramDropSide,
   type ProductionProgramExecutionSummary,
@@ -73,6 +84,7 @@ import { useLiveDataRefresh } from '../hooks/useLiveDataRefresh.js';
 import { useListSelection } from '../hooks/useListSelection.js';
 import { LIST_DROP_INDICATOR_COLOR, listDragRowStyle, type ListDropTarget } from '../utils/listDragVisual.js';
 import { parseIsoDateToMs, toInputDateValue } from '../utils/dateUtils.js';
+import { getPrintTypography } from '../utils/printTypographySettings.js';
 import type { ListMoveGrouping } from '../utils/listKeyboardMove.js';
 import { listToText } from '../utils/mailText.js';
 import { handleScrapStageResult } from '../utils/scrapStageGate.js';
@@ -160,6 +172,30 @@ type Props = {
  * строке на экране: её показываем и по ней ждём зеркало.
  */
 type DraftRow = ProductionProgramLineDraftDto & { id: string; operatorNote: string | null };
+
+/**
+ * Что выбрано в поле поиска позиции (промт КАРМАНА #876, п.12–13).
+ *
+ * Одно поле ищет и двигатель, и деталь, и договор: выбор хранит, ЧТО именно
+ * выбрано, потому что у трёх сущностей разные id и разные правила добавления.
+ */
+type PickerSelection =
+  | { kind: 'engine'; id: string }
+  | { kind: 'nomenclature'; id: string; name: string }
+  | { kind: 'contract'; id: string };
+
+/** Деталь (номенклатура), найденная по названию. */
+type NomenclatureMatch = {
+  id: string;
+  name: string;
+  /** Артикул (sku) — показываем рядом с наименованием, если он есть. */
+  sku: string;
+};
+
+/** Префиксы id в поле поиска: одно поле, три вида позиций. */
+const PICKER_ENGINE_PREFIX = 'engine:';
+const PICKER_NOMENCLATURE_PREFIX = 'nomenclature:';
+const PICKER_CONTRACT_PREFIX = 'contract:';
 
 /** Поля шапки программы, которые оператор правит на экране. */
 type ProgramHeaderFields = {
@@ -266,8 +302,7 @@ function rowContentSignature(row: {
   ].join('\u0001');
 }
 
-/** Строка плана на экране: снимок строки + живые данные карточки двигателя. */
-type ScreenRow = {
+/** Строка плана на экране: снимок строки + живые данные карточки двигателя. */type ScreenRow = {
   row: DraftRow;
   engine: EngineListItem | null;
   /** Живая подпись «Организация»: заказчик + три цифры номера договора. */
@@ -377,8 +412,32 @@ export function ProductionProgramPage(props: Props) {
   const [status, setStatus] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [busy, setBusy] = useState(false);
-  const [pickerContract, setPickerContract] = useState<string>('');
-  const [pickerEngine, setPickerEngine] = useState<string>('');
+  /**
+   * Поле поиска — ОДНО (промт КАРМАНА #876, п.12).
+   *
+   * Раньше их было два: «Договор» и «Двигатель». Выбранный договор ограничивал
+   * список двигателей, а после добавления договор оставался выбранным — следующий
+   * поиск шёл в рамках старого договора, и нужный двигатель не находился.
+   *
+   * Теперь в поле ищется и двигатель, и деталь, и договор; после добавления поле
+   * пустое (и договор больше ничего не ограничивает).
+   */
+  const [pickerQuery, setPickerQuery] = useState<string>('');
+  /** Что выбрано в поле поиска: двигатель, деталь (номенклатура) или договор. */
+  const [picker, setPicker] = useState<PickerSelection | null>(null);
+  /** Значение поля поиска — с префиксом вида позиции (одно поле, три вида). */
+  const pickerValue = useMemo(() => {
+    if (!picker) return null;
+    if (picker.kind === 'engine') return `${PICKER_ENGINE_PREFIX}${picker.id}`;
+    if (picker.kind === 'nomenclature') return `${PICKER_NOMENCLATURE_PREFIX}${picker.id}`;
+    return `${PICKER_CONTRACT_PREFIX}${picker.id}`;
+  }, [picker]);
+  /** Найденные по названию детали (номенклатуры) — подгружаются по мере ввода. */
+  const [nomenclatureMatches, setNomenclatureMatches] = useState<NomenclatureMatch[]>([]);
+  /** Договор, выбранный для детали: деталь может входить в два договора. */
+  const [nomenclatureContractId, setNomenclatureContractId] = useState<string>('');
+  /** Фильтр списка позиций: «двигатели» / «детали» / все (промт КАРМАНА #876, п.15). */
+  const [itemKindFilter, setItemKindFilter] = useState<ProductionProgramItemKind | 'all'>('all');
   // Превью печати открыто? Данные для него — общая модель печати (`programPrintInput`),
   // из неё же собираются выгрузка в файл, письмо и буфер обмена.
   const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
@@ -389,6 +448,17 @@ export function ProductionProgramPage(props: Props) {
   // Номер договора, подтянутый из строгой реплики: в строке двигателя его может не
   // быть (контракт создан мимо EAV), а подпись должна оставаться человеческой.
   const [resolvedContractNumbers, setResolvedContractNumbers] = useState<Record<string, string>>({});
+  /**
+   * ПОЛНОЕ наименование контрагента по его id (промт КАРМАНА #876, п.7).
+   *
+   * Из строгой таблицы `erp_counterparties`: там есть и полное наименование
+   * («ММУСТЦ ДОСААФ России»), и короткое («ДОСААФ»). В карточке двигателя лежит
+   * короткое — по нему в шапке группы стоял не тот контрагент, а иногда (когда
+   * заказчик не находился) и вовсе код договора.
+   */
+  const [counterpartyNames, setCounterpartyNames] = useState<Map<string, string>>(new Map());
+  /** Контрагент каждого договора (по id договора) — из карточки договора. */
+  const [contractCounterpartyId, setContractCounterpartyId] = useState<Record<string, string>>({});
   // Сотрудники — для подписей ПП: если по должности нашёлся сотрудник, печатаем ФИО из
   // его карточки; если нет — ФИО из документа-образца (вносить подписантов в кадровый
   // реестр нельзя: это засоряет реестр и попадает под гейт дублей).
@@ -610,6 +680,9 @@ export function ProductionProgramPage(props: Props) {
           engineId: l.engineId,
           engineMark: l.engineMark,
           engineNumber: l.engineNumber,
+          // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
+          nomenclatureId: l.nomenclatureId ?? null,
+          nomenclatureName: l.nomenclatureName ?? '',
           state: l.state,
           shippingPlanAt: l.shippingPlanAt,
           factors: l.factors,
@@ -628,6 +701,9 @@ export function ProductionProgramPage(props: Props) {
           engineId: r.engineId ?? null,
           engineMark: r.engineMark ?? '',
           engineNumber: r.engineNumber ?? '',
+          // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
+          nomenclatureId: r.nomenclatureId ?? null,
+          nomenclatureName: r.nomenclatureName ?? '',
           state: r.state ?? null,
           shippingPlanAt: r.shippingPlanAt ?? null,
           factors: r.factors ?? '',
@@ -1068,6 +1144,10 @@ export function ProductionProgramPage(props: Props) {
 
   // Номер договора подтягиваем из строгой реплики там, где в строке двигателя его нет
   // (контракт создан мимо EAV). Без этого подпись группы стала бы пустой или технической.
+  //
+  // Заодно снимаем КОНТРАГЕНТА договора: по нему шапка группы называет заказчика
+  // полным наименованием (промт КАРМАНА #876, п.7) — в карточке двигателя лежит
+  // короткое имя, а иногда и вовсе ничего.
   useEffect(() => {
     const missing = new Set<string>();
     for (const e of props.engines) {
@@ -1083,9 +1163,13 @@ export function ProductionProgramPage(props: Props) {
         try {
           const res = await window.matrica.contracts.contract.get(id);
           const number = res.ok && res.row ? String(res.row.number ?? '').trim() : '';
+          const customerId = res.ok && res.row ? String(res.row.customer_id ?? '').trim() : '';
           if (!alive) return;
           if (number && !looksLikeIdentifier(number)) {
             setResolvedContractNumbers((prev) => (prev[id] === number ? prev : { ...prev, [id]: number }));
+          }
+          if (customerId) {
+            setContractCounterpartyId((prev) => (prev[id] === customerId ? prev : { ...prev, [id]: customerId }));
           }
         } catch {
           // Договора нет в реплике — подпись останется без номера, но без идентификатора.
@@ -1096,6 +1180,37 @@ export function ProductionProgramPage(props: Props) {
       alive = false;
     };
   }, [props.engines]);
+
+  /**
+   * Полные наименования контрагентов — из строгой таблицы (`erp_counterparties`).
+   *
+   * Там же и короткое имя (`short_name`), но в шапку группы идёт ПОЛНОЕ:
+   * владелец 02.12.2026 — «у всех контрагентов программы печатается наименование
+   * (в том числе «ММУСТЦ ДОСААФ России»), кода вместо наименования нет».
+   */
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const res = await window.matrica.contracts.counterparty.list();
+        if (!alive || !res.ok || !Array.isArray(res.rows)) return;
+        const map = new Map<string, string>();
+        for (const row of res.rows as Array<{ id?: unknown; name?: unknown; short_name?: unknown }>) {
+          const id = String(row.id ?? '').trim();
+          if (!id) continue;
+          const name = String(row.name ?? '').trim();
+          const short = String(row.short_name ?? '').trim();
+          map.set(id, name || short);
+        }
+        if (alive && map.size > 0) setCounterpartyNames(map);
+      } catch {
+        // Справочник недоступен — шапка группы останется с именем из карточки двигателя.
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   /**
    * Плашки — по свежести правки (промт КАРМАНА #179, п.1).
@@ -1228,6 +1343,9 @@ export function ProductionProgramPage(props: Props) {
       engineId: l.engineId,
       engineMark: l.engineMark,
       engineNumber: l.engineNumber,
+      // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
+      nomenclatureId: l.nomenclatureId ?? null,
+      nomenclatureName: l.nomenclatureName ?? '',
       state: l.state,
       shippingPlanAt: l.shippingPlanAt,
       factors: l.factors,
@@ -1338,39 +1456,77 @@ export function ProductionProgramPage(props: Props) {
     [contractNumberById],
   );
 
-  /** Договоры для выпадашки: подпись — заказчик и номер (поиск идёт по обоим). */
+  /**
+   * Договоры программы: подпись — заказчик и номер (поиск идёт по обоим).
+   *
+   * Наименование контрагента — ПОЛНОЕ, из карточки двигателя: владелец 02.12.2026
+   * (промт КАРМАНА #876, п.7) — «у всех контрагентов программы печатается
+   * наименование (в том числе «ММУСТЦ ДОСААФ России»), кода вместо наименования нет».
+   */
   const contracts = useMemo(() => {
     const organizationById = new Map<string, string>();
     for (const e of props.engines) {
       const id = String(e.contractId ?? '');
       if (!id) continue;
-      if (!organizationById.has(id)) organizationById.set(id, String(e.customerName ?? '').trim());
+      const name = String(e.customerName ?? '').trim();
+      if (name && !organizationById.has(id)) organizationById.set(id, name);
     }
-    return [...organizationById.keys()].map((id) => ({
-      id,
-      label:
-        productionProgramContractLabel({
-          organization: organizationById.get(id),
-          contractNumber: contractNumberById.get(id),
-        }) || 'Договор без номера',
-    }));
-  }, [props.engines, contractNumberById]);
+    return [...organizationById.keys()].map((id) => {
+      // Полное наименование контрагента — из строгой таблицы (по id договора).
+      const counterpartyId = String(contractCounterpartyId[id] ?? '').trim();
+      const fullName = counterpartyId ? String(counterpartyNames.get(counterpartyId) ?? '').trim() : '';
+      return {
+        id,
+        label:
+          productionProgramCounterpartyLabel({
+            counterpartyName: fullName || organizationById.get(id),
+            contractNumber: contractNumberById.get(id),
+          }) || 'Договор без номера',
+      };
+    });
+  }, [props.engines, contractNumberById, contractCounterpartyId, counterpartyNames]);
 
   const contractOptions = useMemo(() => contracts.map((c) => ({ id: c.id, label: c.label })), [contracts]);
 
   /**
-   * Двигатели для выпадашки: все, если договор не выбран, иначе — его двигатели.
-   * Выбор двигателя подтягивает договор из карточки (поиски взаимозаменяемы).
+   * ПОИСК — ОДНО ПОЛЕ (промт КАРМАНА #876, п.12–13).
+   *
+   * В списке — двигатели, детали (номенклатура) и договоры: поле ищет и то, и то,
+   * и третье. Отдельного поля «Договор» больше нет — именно из-за него поиск
+   * после добавления шёл в рамках старого договора.
    */
-  const engineOptions = useMemo(() => {
-    const list = pickerContract ? props.engines.filter((e) => String(e.contractId ?? '') === pickerContract) : props.engines;
-    return list.map((e) => ({
-      id: String(e.id),
-      label: [e.engineBrand, e.engineNumber].filter(Boolean).join(' ') || String(e.id),
-    }));
-  }, [props.engines, pickerContract]);
+  const pickerOptions = useMemo(() => {
+    const options: Array<{ id: string; label: string; searchText?: string; hintText?: string }> = [];
+    for (const c of contracts) {
+      options.push({ id: `${PICKER_CONTRACT_PREFIX}${c.id}`, label: c.label, searchText: c.label, hintText: 'договор' });
+    }
+    for (const e of props.engines) {
+      const label = [e.engineBrand, e.engineNumber].filter(Boolean).join(' ') || String(e.id);
+      options.push({
+        id: `${PICKER_ENGINE_PREFIX}${e.id}`,
+        label,
+        searchText: [label, e.customerName, e.contractName].filter(Boolean).join(' '),
+        hintText: 'двигатель',
+      });
+    }
+    for (const n of nomenclatureMatches) {
+      const label = n.sku ? `${n.name} · ${n.sku}` : n.name;
+      options.push({
+        id: `${PICKER_NOMENCLATURE_PREFIX}${n.id}`,
+        label,
+        searchText: label,
+        hintText: 'деталь',
+      });
+    }
+    return options;
+  }, [contracts, props.engines, nomenclatureMatches]);
 
-  /** Живая подпись договора (шапка группы): заказчик и полный номер. */
+  /**
+   * Живая подпись договора (шапка группы): контрагент и полный номер.
+   *
+   * Это та же строка, что в списке выбора, — чтобы шапка группы и подпись договора
+   * не расходились (промт КАРМАНА #876, п.7).
+   */
   const contractLabelById = useMemo(() => {
     const map = new Map<string, string>();
     for (const c of contracts) map.set(c.id, c.label);
@@ -1405,6 +1561,10 @@ export function ProductionProgramPage(props: Props) {
     const byKey = new Map<string, { key: string; label: string; items: ScreenRow[] }>();
     for (const index of numberingPlan.displayOrder) {
       const row = rows[index]!;
+      // Фильтр «двигатели / детали» (промт КАРМАНА #876, п.15) — только показ:
+      // порядок групп и строк и их номера остаются от полного плана, поэтому
+      // цифры на экране совпадают с листом и с файлом выгрузки.
+      if (itemKindFilter !== 'all' && productionProgramItemKind(row) !== itemKindFilter) continue;
       const engine = engineById.get(String(row.engineId ?? '')) ?? null;
       const contractId = String(row.contractId ?? '');
       const organization =
@@ -1430,8 +1590,9 @@ export function ProductionProgramPage(props: Props) {
         inContract: numberingPlan.inContract[index] ?? 0,
       });
     }
-    return [...byKey.values()];
-  }, [rows, numberingPlan, engineById, contractLabelById, contractNumberOf]);
+    // Пустые группы (после фильтра) на экран не выходят.
+    return [...byKey.values()].filter((group) => group.items.length > 0);
+  }, [rows, numberingPlan, engineById, contractLabelById, contractNumberOf, itemKindFilter]);
 
   /**
    * Перетаскивание строк плана — **общий слой кита** (промт КАРМАНА #67, шов с ПП).
@@ -1715,10 +1876,32 @@ export function ProductionProgramPage(props: Props) {
    */
   const setHeader = (patch: Partial<ProgramHeaderFields>) => {
     if (!selectedId || !selected) return;
-    setAllPrograms((prev) => prev.map((p) => (p.id === selectedId ? { ...p, ...patch } : p)));
     const next = { ...selected, ...patch };
+    /**
+     * НАЗВАНИЕ СОБИРАЕТСЯ САМО (промт КАРМАНА #876, п.11): из цеха и месяца
+     * периода. Раньше название набиралось один раз при создании программы и
+     * больше не менялось — смена цеха писала только цех, смена дат — только
+     * даты, и название расходилось с шапкой листа.
+     *
+     * Пересобирается оно ТОЛЬКО когда сменился цех или даты: ручная правка
+     * названия (если оператор её всё же вносит) сохраняется.
+     */
+    const touchesAutoTitle =
+      patch.shop !== undefined ||
+      patch.workshopId !== undefined ||
+      patch.periodStart !== undefined ||
+      patch.periodEnd !== undefined;
+    const autoTitle = touchesAutoTitle
+      ? productionProgramTitle({
+          shop: String(next.shop ?? ''),
+          period: { start: Number(next.periodStart ?? 0), end: Number(next.periodEnd ?? 0) },
+        })
+      : '';
+    const effectivePatch: Partial<ProgramHeaderFields> = touchesAutoTitle ? { ...patch, title: autoTitle } : patch;
+    setAllPrograms((prev) => prev.map((p) => (p.id === selectedId ? { ...p, ...effectivePatch } : p)));
     const header: ProgramHeaderFields = {
-      title: String(next.title ?? ''),
+      // Название — собранное (когда цех или даты поменялись) или текущее.
+      title: String(effectivePatch.title ?? next.title ?? ''),
       shop: String(next.shop ?? ''),
       workshopId: next.workshopId == null ? null : String(next.workshopId),
       periodStart: Number(next.periodStart ?? 0),
@@ -1731,7 +1914,7 @@ export function ProductionProgramPage(props: Props) {
     // пока зеркало её не показало. Если держать там весь снимок из реплики,
     // отставшее зеркало тянет на экран устаревшее значение (в том числе
     // подписи) — и правка «то появляется, то исчезает» вернулась бы.
-    const changed = changedHeaderFields(patch, header);
+    const changed = changedHeaderFields(effectivePatch, header);
     const override = headerOverrideRef.current.get(selectedId) ?? {};
     headerOverrideRef.current.set(selectedId, { ...override, ...changed });
     // Правленые поля — отдельно: в PATCH уходят только они (см. persistRows),
@@ -1770,8 +1953,9 @@ export function ProductionProgramPage(props: Props) {
     // Программу открыли снова — строки пересобираются, даже если id тот же.
     setOpenToken((n) => n + 1);
     setPeriodKindOverride(null);
-    setPickerContract('');
-    setPickerEngine('');
+    setPicker(null);
+    setPickerQuery('');
+    setNomenclatureContractId('');
     // Строки прежней программы не показываем под шапкой новой — сначала пусто,
     // потом приедет содержимое выбранной программы (своё или из реплики).
     setRows([]);
@@ -1822,7 +2006,10 @@ export function ProductionProgramPage(props: Props) {
         periodEnd: periodEnd.getTime(),
         shop: firstWorkshop ? firstWorkshop.label : 'Цех № 1',
         workshopId: firstWorkshop ? firstWorkshop.id : null,
-        title: `Производственная программа ${formatProductionProgramPeriod({ start: periodStart.getTime(), end: periodEnd.getTime() })}`,
+        title: productionProgramTitle({
+          shop: firstWorkshop ? firstWorkshop.label : 'Цех № 1',
+          period: { start: periodStart.getTime(), end: periodEnd.getTime() },
+        }),
         status: 'draft',
         signatureSlots: null,
       });
@@ -1893,8 +2080,54 @@ export function ProductionProgramPage(props: Props) {
     }
   }
 
-  /** Вид договора (военный/гражданский) — из его секций; нужен для подсказки состояния. */
-  const contractKindOf = useCallback(async (contractId: string): Promise<'military' | 'civil' | null> => {
+  /**
+   * ПОИСК ДЕТАЛЕЙ (НОМЕНКЛАТУРЫ) ПО НАЗВАНИЮ — промт КАРМАНА #876, п.13–14.
+   *
+   * Список номенклатуры большой, поэтому он НЕ тянется целиком: по мере ввода
+   * спрашивается поиск (из реплики, без сети). Пустой запрос — ничего не ищем:
+   * поле и так показывает двигатели и договоры.
+   */
+  useEffect(() => {
+    const query = pickerQuery.trim();
+    if (query.length < 2) {
+      setNomenclatureMatches([]);
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const res = await window.matrica.warehouse.nomenclatureList({
+            search: query,
+            isActive: true,
+            limit: 40,
+          });
+          if (!alive) return;
+          const rows = res.ok && Array.isArray(res.rows) ? res.rows : [];
+          setNomenclatureMatches(
+            rows
+              .map((row): NomenclatureMatch => {
+                const id = String(row.id ?? '').trim();
+                const name = String(row.name ?? '').trim();
+                const sku = String(row.sku ?? '').trim();
+                return { id, name, sku };
+              })
+              .filter((row) => row.id && row.name),
+          );
+        } catch {
+          // Список номенклатуры может быть недоступен (нет права или нет реплики) —
+          // тогда в поле остаются двигатели и договоры, а деталь добавляют списком.
+          if (alive) setNomenclatureMatches([]);
+        }
+      })();
+    }, 250);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [pickerQuery]);
+
+  /** Вид договора (военный/гражданский) — из его секций; нужен для подсказки состояния. */  const contractKindOf = useCallback(async (contractId: string): Promise<'military' | 'civil' | null> => {
     try {
       const res = await window.matrica.contracts.contract.get(contractId);
       if (!res.ok || !res.row) return null;
@@ -1910,13 +2143,58 @@ export function ProductionProgramPage(props: Props) {
     }
   }, []);
 
-  async function addEngine() {
-    if (!pickerEngine) return;
-    const engine = engineById.get(pickerEngine);
+  /**
+   * Добавление выбранного в поле поиска (промт КАРМАНА #876, п.12–13).
+   *
+   * Двигатель — как раньше: строка собирается общим доменным правилом.
+   * Деталь (номенклатура) — своей строкой: у неё свой договор (деталь может
+   * входить в два договора — выбирает оператор) и своё наименование.
+   *
+   * ПОСЛЕ ДОБАВЛЕНИЯ ПОЛЕ ПУСТОЕ (п.12): и выбранное, и набранное. Раньше
+   * оставался выбранный договор, и следующий поиск шёл в рамках него — нужный
+   * двигатель не находился.
+   */
+  async function addPickedItem() {
+    if (!picker) return;
+    if (picker.kind === 'contract') {
+      setError('Выбран договор. Выберите двигатель или деталь — договор в плане появляется вместе со строкой.');
+      return;
+    }
+    if (picker.kind === 'nomenclature') {
+      const contractId = String(nomenclatureContractId ?? '').trim();
+      if (!contractId) {
+        setError('Выберите договор для детали: деталь может входить в два договора.');
+        return;
+      }
+      const groupLabel = contractLabelById.get(contractId) ?? '';
+      if (!groupLabel || groupLabel === 'Договор без номера') {
+        setError('У выбранного договора нет наименования — строка плана без него не имеет группы.');
+        return;
+      }
+      const kind = await contractKindOf(contractId);
+      const newRow: DraftRow = {
+        ...productionProgramRowFromNomenclature({
+          id: crypto.randomUUID(),
+          nomenclatureId: picker.id,
+          nomenclatureName: picker.name,
+          groupLabel,
+          contractKind: kind,
+        }),
+        orderNo: rowsRef.current.length + 1,
+        operatorNote: null,
+      };
+      applyRows((prev) => [...prev, newRow], selectedId);
+      setPicker(null);
+      setPickerQuery('');
+      setNomenclatureContractId('');
+      setStatus(`Деталь добавлена в план: ${picker.name}.`);
+      return;
+    }
+    const engine = engineById.get(picker.id);
     if (!engine) return;
     const contractId = String(engine.contractId ?? '');
     const kind = contractId ? await contractKindOf(contractId) : null;
-    // Шапка группы — человеческое наименование договора (организация и номер).
+    // Шапка группы — человеческое наименование договора (контрагент и номер).
     // Идентификатор в неё не идёт: в отчёте это «номер вместо наименования».
     // Наименования нет — строку не берём: без группы строки план не складывается.
     const groupLabel = contractLabelById.get(contractId) ?? '';
@@ -1937,7 +2215,8 @@ export function ProductionProgramPage(props: Props) {
       operatorNote: null,
     };
     applyRows((prev) => [...prev, newRow], selectedId);
-    setPickerEngine('');
+    setPicker(null);
+    setPickerQuery('');
   }
 
   /**
@@ -1959,8 +2238,25 @@ export function ProductionProgramPage(props: Props) {
       if (current.length === 0) return;
       const index = productionProgramEngineIndex(props.engines);
       const candidates = productionProgramPendingCandidates(current, index);
+      // Подписи групп у строк, которые УЖЕ стоят в своём договоре, тоже могли
+      // устареть (промт КАРМАНА #876, п.16): подпись договора приходит позже, и
+      // без обновления договор распадался на два блока — один по коду, другой по
+      // наименованию. Обновление идёт ПЕРВЫМ: ключ группы — договор И подпись,
+      // и переезд строк дальше считается уже по новой подписи.
+      const refreshed = productionProgramRefreshGroupLabels({
+        rows: current,
+        index,
+        contractLabelOf: (engine) => contractLabelById.get(String(engine.contractId ?? '')) ?? '',
+      });
       if (candidates.length === 0) {
-        if (opts?.manual) setStatus('Перепроверка: строк, требующих данных, нет.');
+        if (refreshed.changed) {
+          applyRows(() => refreshed.rows, programId);
+          if (opts?.manual) {
+            setStatus(`Перепроверка: обновлена подпись группы у ${refreshed.refreshed} строк.`);
+          }
+        } else if (opts?.manual) {
+          setStatus('Перепроверка: строк, требующих данных, нет.');
+        }
         return;
       }
       // Вид договора нужен для переезда — он лежит в строгой реплике, а не в карточке.
@@ -1975,20 +2271,24 @@ export function ProductionProgramPage(props: Props) {
         kinds.set(id, contractKindCacheRef.current.get(id) ?? null);
       }
       const result = productionProgramResolvePendingRows({
-        rows: current,
+        rows: refreshed.rows,
         index,
         contractLabelOf: (engine) => contractLabelById.get(String(engine.contractId ?? '')) ?? '',
         contractKindOf: (contractId) => kinds.get(contractId) ?? null,
       });
-      if (!result.changed) {
+      if (!result.changed && !refreshed.changed) {
         if (opts?.manual) setStatus('Перепроверка: все строки на своих местах.');
         return;
       }
       applyRows(() => result.rows, programId);
       setStatus(
-        result.moved > 0
-          ? `Перепроверка: ${result.moved} строк перешло в свои договоры, ${result.unresolved} ждут данных.`
-          : `Перепроверка: обновлено строк, ${result.unresolved} ждут данных.`,
+        [
+          result.moved > 0 ? `${result.moved} строк перешло в свои договоры` : null,
+          refreshed.refreshed > 0 ? `обновлена подпись группы у ${refreshed.refreshed} строк` : null,
+          `${result.unresolved} ждут данных`,
+        ]
+          .filter(Boolean)
+          .join(', ') + '.',
       );
     },
     [applyRows, contractKindOf, contractLabelById, props.canEdit, props.engines, selectedId],
@@ -2027,6 +2327,9 @@ export function ProductionProgramPage(props: Props) {
         engineId: l.engineId ?? null,
         engineMark: l.engineMark ?? '',
         engineNumber: l.engineNumber ?? '',
+        // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
+        nomenclatureId: l.nomenclatureId ?? null,
+        nomenclatureName: l.nomenclatureName ?? '',
         state: l.state ?? null,
         shippingPlanAt: l.shippingPlanAt ?? null,
         factors: l.factors ?? '',
@@ -2110,11 +2413,15 @@ export function ProductionProgramPage(props: Props) {
       { title: '№ п/п', value: (r) => String(r.global) },
       { title: 'Организация, договор', value: (r) => r.organization || '—' },
       {
-        title: 'Двигатель',
+        // Список позиций — «готовая продукция» (промт КАРМАНА #876, п.15): в плане
+        // бывают и двигатели, и детали.
+        title: PRODUCTION_PROGRAM_ITEM_LIST_TITLE,
         value: (r) =>
-          [r.engine?.engineBrand || r.row.engineMark, r.engine?.engineNumber || r.row.engineNumber]
-            .filter(Boolean)
-            .join(' '),
+          productionProgramItemKind(r.row) === 'nomenclature'
+            ? String(r.row.nomenclatureName ?? '')
+            : [r.engine?.engineBrand || r.row.engineMark, r.engine?.engineNumber || r.row.engineNumber]
+                .filter(Boolean)
+                .join(' '),
       },
       { title: 'Этап', value: (r) => productionProgramEngineStage(r.engine)?.label ?? '' },
       { title: 'Состояние', value: (r) => programStateLabel(r.row.state) },
@@ -2265,6 +2572,9 @@ export function ProductionProgramPage(props: Props) {
         engineId: r.engineId ?? null,
         engineMark: r.engineMark ?? '',
         engineNumber: r.engineNumber ?? '',
+        // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
+        nomenclatureId: r.nomenclatureId ?? null,
+        nomenclatureName: r.nomenclatureName ?? '',
         state: r.state ?? null,
         note: r.note ?? '',
       })),
@@ -2286,6 +2596,67 @@ export function ProductionProgramPage(props: Props) {
     if (!selected) return;
     setPrintPreviewOpen(true);
   }
+
+  /**
+   * РАЗБИВКА ПО ЛИСТАМ — сколько страниц выйдет у каждой программы
+   * (промт КАРМАНА #876, п.9–10).
+   *
+   * Разбивку считает программа (`productionProgramPagination`): кегль, высота
+   * строки и поля листа. Тот же расчёт строит печатный документ и вставляет в
+   * него явные разрывы — поэтому подсказка на экране и отпечаток совпадают.
+   *
+   * Кегль берётся из общей типографики печати: тот, что оператор выставил в
+   * «Печатные формы → Настройки печати».
+   */
+  const printTypography = getPrintTypography();
+  const paginationSizes = resolvePrintTypographySizes(printTypography, 14);
+  const pageCountByProgram = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of programs) {
+      const programRows = lines.filter((l) => l.programId === p.id);
+      if (programRows.length === 0) continue;
+      const model = buildProductionProgramPrintModel({
+        title: p.title,
+        shop: p.shop,
+        period: { start: p.periodStart, end: p.periodEnd },
+        rows: programRows.map((l) => ({
+          id: l.id,
+          contractId: l.contractId ?? null,
+          groupLabel: l.groupLabel,
+          contractKind: l.contractKind ?? null,
+          engineId: l.engineId ?? null,
+          engineMark: l.engineMark ?? '',
+          engineNumber: l.engineNumber ?? '',
+          nomenclatureId: l.nomenclatureId ?? null,
+          nomenclatureName: l.nomenclatureName ?? '',
+          state: l.state ?? null,
+          note: l.note ?? '',
+        })),
+        engines: props.engines,
+      });
+      const pagination = productionProgramPagination(model, {
+        tableFontSize: paginationSizes.roles.row.fontSizePt,
+        headerFontSize: paginationSizes.roles.docHeader.fontSizePt,
+        signatureFontSize: paginationSizes.roles.footer.fontSizePt,
+        marginMm: printTypography.marginMm,
+      });
+      map.set(p.id, pagination.pageCount);
+    }
+    return map;
+  }, [programs, lines, props.engines, paginationSizes, printTypography.marginMm]);
+
+  /**
+   * Разбивка ОТКРЫТОЙ программы: какой блок на какой странице и где подписи.
+   */
+  const openPagination = useMemo(() => {
+    if (!programPrintInput) return null;
+    return productionProgramPagination(buildProductionProgramPrintModel(programPrintInput), {
+      tableFontSize: paginationSizes.roles.row.fontSizePt,
+      headerFontSize: paginationSizes.roles.docHeader.fontSizePt,
+      signatureFontSize: paginationSizes.roles.footer.fontSizePt,
+      marginMm: printTypography.marginMm,
+    });
+  }, [programPrintInput, paginationSizes, printTypography.marginMm]);
 
   /**
    * Выгрузка плана в Word/Excel — общий экспортёр (`exports:list`): свой сборщик
@@ -2329,7 +2700,8 @@ export function ProductionProgramPage(props: Props) {
     }
   }
 
-  const hint = pickerEngine ? productionProgramEngineHint(engineById.get(pickerEngine) ?? null) : null;
+  const hint =
+    picker?.kind === 'engine' ? productionProgramEngineHint(engineById.get(picker.id) ?? null) : null;
 
   // Подпись — одна строка: подписи одинаковой высоты ⇒ поля стоят на одной линии.
   // Обёртка — грид: подпись и контрол в одной ячейке (два узла в ячейку класть нельзя).
@@ -2386,8 +2758,15 @@ export function ProductionProgramPage(props: Props) {
             {PROGRAM_STATUS_LABELS[p.status] ?? p.status}
           </span>
           <span className="ui-muted" style={{ fontSize: 12 }}>
-            {p.shop} · {count} двиг.
+            {p.shop} · {count} поз.
           </span>
+          {/* Число листов видно сразу: переставил блоки — сразу видно, сколько
+              страниц выйдет (промт КАРМАНА #876, п.10). */}
+          {pageCountByProgram.get(p.id) ? (
+            <span className="ui-muted" style={{ fontSize: 12 }} data-pp-program-pages>
+              · {pageCountByProgram.get(p.id)} лист.
+            </span>
+          ) : null}
           {/* Правка, которая ещё не уехала, помечена: возвращение к списку её
               не съедает — об этом должен знать и оператор. */}
           {unsaved ? <span style={{ fontSize: 11, color: 'var(--danger)' }}>правка не сохранена</span> : null}
@@ -2733,11 +3112,14 @@ export function ProductionProgramPage(props: Props) {
                 }}
               >
                 {fieldLabel(
+                  // Название — собранное само (цех + месяц периода), поэтому поле
+                  // показывает значение, а не правится руками: иначе название
+                  // разошлось бы с шапкой листа (промт КАРМАНА #876, п.11).
                   'Название программы',
                   <input
                     value={selected.title}
-                    disabled={!props.canEdit}
-                    onChange={(e) => setHeader({ title: e.target.value })}
+                    disabled
+                    title="Собирается из цеха и месяца периода"
                     style={{ padding: '4px 6px', width: '100%', minWidth: 0, boxSizing: 'border-box' }}
                   />,
                   { flex: '2 1 260px' },
@@ -2831,48 +3213,72 @@ export function ProductionProgramPage(props: Props) {
                   }}
                 >
                   {fieldLabel(
-                    'Договор',
+                    'Поиск позиции',
                     <SearchSelect
-                      value={pickerContract || null}
-                      options={contractOptions}
-                      placeholder="— выберите договор —"
+                      value={pickerValue}
+                      options={pickerOptions}
+                      query={pickerQuery}
+                      onQueryChange={(next) => setPickerQuery(next)}
+                      placeholder="— двигатель, деталь или договор —"
                       emptyQueryLimit={40}
                       onChange={(next) => {
-                        setPickerContract(next ?? '');
-                        // Договор сменился — выбранный двигатель может быть чужим.
-                        setPickerEngine('');
+                        if (!next) {
+                          setPicker(null);
+                          setNomenclatureContractId('');
+                          return;
+                        }
+                        // Одно поле — три вида позиций (промт КАРМАНА #876, п.12).
+                        if (next.startsWith(PICKER_ENGINE_PREFIX)) {
+                          setPicker({ kind: 'engine', id: next.slice(PICKER_ENGINE_PREFIX.length) });
+                          setNomenclatureContractId('');
+                          return;
+                        }
+                        if (next.startsWith(PICKER_NOMENCLATURE_PREFIX)) {
+                          const id = next.slice(PICKER_NOMENCLATURE_PREFIX.length);
+                          const match = nomenclatureMatches.find((m) => m.id === id);
+                          setPicker({ kind: 'nomenclature', id, name: match?.name ?? id });
+                          // Деталь может входить в два договора — договор выбирает оператор.
+                          setNomenclatureContractId('');
+                          return;
+                        }
+                        setPicker({ kind: 'contract', id: next.slice(PICKER_CONTRACT_PREFIX.length) });
+                        setNomenclatureContractId('');
                       }}
                     />,
-                    { flex: '1 1 220px' },
+                    { flex: '1 1 320px' },
                   )}
-                  {fieldLabel(
-                    'Двигатель',
-                    <SearchSelect
-                      value={pickerEngine || null}
-                      options={engineOptions}
-                      placeholder="— найдите двигатель по номеру —"
-                      emptyQueryLimit={40}
-                      onChange={(next) => {
-                        setPickerEngine(next ?? '');
-                        // Поиски взаимозаменяемы: двигатель подтягивает свой договор.
-                        const engine = next ? engineById.get(next) : null;
-                        const contractId = String(engine?.contractId ?? '');
-                        if (contractId) setPickerContract(contractId);
-                      }}
-                    />,
-                    { flex: '1 1 240px' },
-                  )}
+                  {picker?.kind === 'nomenclature' ? (
+                    fieldLabel(
+                      'Договор для детали',
+                      <select
+                        value={nomenclatureContractId}
+                        onChange={(e) => setNomenclatureContractId(String(e.target.value ?? ''))}
+                        style={{ padding: '4px 6px', width: '100%', minWidth: 0, boxSizing: 'border-box' }}
+                      >
+                        <option value="">— выберите договор —</option>
+                        {contractOptions.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>,
+                      { flex: '1 1 260px' },
+                    )
+                  ) : null}
                   <div style={{ display: 'flex', gap: 8, flex: '0 0 auto' }}>
-                    <Button onClick={() => void addEngine()} disabled={!pickerEngine}>
+                    <Button
+                      onClick={() => void addPickedItem()}
+                      disabled={!picker || (picker.kind === 'nomenclature' && !nomenclatureContractId)}
+                    >
                       Добавить в план
                     </Button>
-                    {/* Вариант «списком»: оператор вставляет номера и видит по
-                        каждому, что с ним (промт КАРМАНА #64). */}
+                    {/* Вариант «списком»: оператор вставляет номера и детали и
+                        видит по каждому, что с ним (промт КАРМАНА #64, #876). */}
                     <Button
                       variant="ghost"
                       onClick={() => setAddByNumbersOpen(true)}
                       data-pp-action="add-by-numbers"
-                      title="Добавить двигатели списком номеров — по каждому видна проблема"
+                      title="Добавить списком — номера двигателей или названия деталей"
                     >
                       Добавить списком
                     </Button>
@@ -2895,7 +3301,48 @@ export function ProductionProgramPage(props: Props) {
               ) : null}
             </SectionCard>
 
-            <SectionCard title="Строки плана">
+            <SectionCard
+              // Список позиций программы называется «готовая продукция»
+              // (промт КАРМАНА #876, п.15): в плане бывают и двигатели, и детали,
+              // и называть его «двигателями» больше нельзя.
+              title={PRODUCTION_PROGRAM_ITEM_LIST_TITLE}
+              actions={
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12, color: 'var(--subtle)' }}>Показать:</span>
+                  <select
+                    data-pp-item-kind-filter
+                    value={itemKindFilter}
+                    onChange={(e) => setItemKindFilter(e.target.value as ProductionProgramItemKind | 'all')}
+                    style={{ fontSize: 12, padding: '4px 6px', borderRadius: 6, border: '1px solid var(--border)' }}
+                  >
+                    <option value="all">все</option>
+                    {PRODUCTION_PROGRAM_ITEM_KINDS.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {PRODUCTION_PROGRAM_ITEM_KIND_LABELS[kind]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              }
+            >
+              {/* Разбивка по листам — какой блок на какой странице и где подписи
+                  (промт КАРМАНА #876, п.9). Тот же расчёт строит печатный лист,
+                  поэтому подсказка совпадает с отпечатком. */}
+              {openPagination && openPagination.pages.length > 0 ? (
+                <div
+                  data-pp-page-breakdown
+                  style={{ fontSize: 12, color: 'var(--subtle)', marginBottom: 8, lineHeight: 1.5 }}
+                >
+                  <strong>Листов: {openPagination.pageCount}.</strong>{' '}
+                  {openPagination.pages
+                    .map((page) => {
+                      const labels = page.groups.map((g) => g.label);
+                      const withSignatures = page.signatures ? [...labels, 'подписи'] : labels;
+                      return `Лист ${page.index}: ${withSignatures.length ? withSignatures.join('; ') : '—'}`;
+                    })
+                    .join(' · ')}
+                </div>
+              ) : null}
               {/* Без своей горизонтальной прокрутки: вложенный скролл-контейнер
                   перехватывает sticky-шапку, и она уезжает вместе с таблицей. Широкая
                   таблица доезжает прокруткой бокса карточки. */}
@@ -2922,7 +3369,9 @@ export function ProductionProgramPage(props: Props) {
                       <th title="Сквозной номер по программе">№ п/п</th>
                       <th title="Номер двигателя внутри своего договора">№ в договоре</th>
                       <th>Организация, договор</th>
-                      <th>Двигатель</th>
+                      {/* Список позиций — «готовая продукция» (промт КАРМАНА #876, п.15):
+                          в плане бывают и двигатели, и детали. */}
+                      <th>{PRODUCTION_PROGRAM_ITEM_LIST_TITLE}</th>
                       {/* Этап заменил «Выполнение», «Отгрузку» и «Отметку» (владелец
                           20.11.2026): движение двигателя видно по одному столбцу, а
                           отгрузка — это теперь этап единого списка. */}
@@ -2988,14 +3437,19 @@ export function ProductionProgramPage(props: Props) {
                             // а ручная отметка оператора сильнее факта.
                             const tone = productionProgramRowTone(engine, r.operatorNote);
                             const isSelected = selection.isSelected(String(r.id));
-                            // Марка и номер — по тому же правилу, что печать и выгрузка
-                            // (живая карточка, снимок строки — запасной вариант).
-                            const engineCellLabel = [
-                              engine?.engineBrand || r.engineMark,
-                              engine?.engineNumber || r.engineNumber,
-                            ]
-                              .filter(Boolean)
-                              .join(' ');
+                            // Наименование позиции — по тому же правилу, что печать и
+                            // выгрузка: у двигателя марка и номер (живая карточка,
+                            // снимок строки — запасной вариант), у детали — наименование
+                            // номенклатуры (промт КАРМАНА #876, п.13).
+                            const isNomenclature = productionProgramItemKind(r) === 'nomenclature';
+                            const engineCellLabel = isNomenclature
+                              ? String(r.nomenclatureName ?? '')
+                              : [
+                                  engine?.engineBrand || r.engineMark,
+                                  engine?.engineNumber || r.engineNumber,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' ');
                             return (
                               <tr
                                 key={r.id}
@@ -3284,6 +3738,7 @@ export function ProductionProgramPage(props: Props) {
           open={addByNumbersOpen}
           engines={props.engines}
           contractLabelOf={(engine) => contractLabelById.get(String(engine.contractId ?? '')) ?? ''}
+          contracts={contractOptions.map((c) => ({ id: c.id, label: c.label }))}
           programId={selected.id}
           programTitle={selected.title}
           onClose={() => setAddByNumbersOpen(false)}

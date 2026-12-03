@@ -602,6 +602,10 @@ export const erpProductionProgramLineRowSchema = z.object({
   engine_id: z.string().nullable().optional(),
   engine_mark: z.string(),
   engine_number: z.string(),
+  // Позиция номенклатуры (деталь) в строке плана — промт КАРМАНА #876, п.13.
+  // Мягкие: строка, заведённая до миграции 0143, приезжает как строка-двигатель.
+  nomenclature_id: z.string().nullable().optional(),
+  nomenclature_name: z.string().optional(),
   state: z.string().nullable().optional(),
   shipping_plan_at: z.number().int().nullable().optional(),
   factors: z.string(),

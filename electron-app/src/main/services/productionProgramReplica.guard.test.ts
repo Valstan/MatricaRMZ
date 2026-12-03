@@ -62,6 +62,20 @@ describe('реплика производственной программы', (
     expect(column?.notNull).toBe(false);
   });
 
+  it('в реплике есть позиция номенклатуры (деталь) в строке плана', () => {
+    // Промт КАРМАНА #876, п.13: строка плана умеет быть деталью. Колонки аддитивные
+    // и nullable — ровно как на сервере (миграция 0143), иначе checkReplicaStrictness
+    // уронит pull.
+    for (const text of [electron, android]) {
+      expect(text).toContain('nomenclature_id text');
+      expect(text).toContain("nomenclature_name text NOT NULL DEFAULT ''");
+    }
+    const columns = getTableConfig(erpProductionProgramRows).columns;
+    const nomenclatureId = columns.find((c) => c.name === 'nomenclature_id');
+    expect(nomenclatureId, 'в клиентской схеме нет nomenclature_id').toBeTruthy();
+    expect(nomenclatureId?.notNull).toBe(false);
+  });
+
   it('реплика ПП — server-write: клиент в таблицы не пишет', () => {
     // Строки плана ведёт серверная дверь; клиент только читает реплику (pull-only).
     const ownership = readFileSync(

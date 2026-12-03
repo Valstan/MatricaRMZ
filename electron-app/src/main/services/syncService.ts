@@ -3344,6 +3344,10 @@ async function applyPulledChanges(
             engineId: payload.engine_id ?? null,
             engineMark: payload.engine_mark,
             engineNumber: payload.engine_number,
+            // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13. null у
+            // строки-двигателя.
+            nomenclatureId: payload.nomenclature_id ?? null,
+            nomenclatureName: payload.nomenclature_name ?? '',
             state: payload.state ?? null,
             shippingPlanAt: payload.shipping_plan_at ?? null,
             factors: payload.factors,
@@ -4806,6 +4810,9 @@ async function applyPulledChanges(
       engineId: sql`excluded.engine_id`,
       engineMark: sql`excluded.engine_mark`,
       engineNumber: sql`excluded.engine_number`,
+      // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
+      nomenclatureId: sql`excluded.nomenclature_id`,
+      nomenclatureName: sql`excluded.nomenclature_name`,
       state: sql`excluded.state`,
       shippingPlanAt: sql`excluded.shipping_plan_at`,
       factors: sql`excluded.factors`,

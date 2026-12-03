@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { productionProgramPrintHtml } from './productionProgramPrintHtml.js';
+import { productionProgramPrintHtml, productionProgramPrintPagination } from './productionProgramPrintHtml.js';
 
-// Печатная форма ПП — по образцу «ПП Цех № 1»: A4 landscape, поля 12,7 мм, шесть
-// колонок заданной ширины (владелец 20.11.2026: «Отгрузка» и «Факторы» убраны,
-// вместо них «Этап»), кегль не меньше 14 pt (требование владельца важнее
-// совпадения с образцом), шапки групп, гриф «УТВЕРЖДАЮ» и сетка подписей.
+// Печатная форма ПП — по образцу «ПП Цех № 1»: A4 landscape, поля 12,7 мм, пять
+// колонок заданной ширины (столбец «Организация» убран — промт КАРМАНА #876, п.6),
+// составной номер «12 / 3», шапки групп, гриф «УТВЕРЖДАЮ» и сетка подписей.
+//
+// РАЗБИВКУ ПО СТРАНИЦАМ РЕШАЕТ ПРОГРАММА (п.9–10): лист — отдельная страница
+// документа с явным разрывом, поэтому предпросмотр и бумага совпадают по
+// построению, а не «примерно».
 const INPUT = {
   title: 'ПРОИЗВОДСТВЕННАЯ ПРОГРАММА (ЦЕХ № 1)',
   shop: 'Цех № 1',
@@ -68,73 +71,60 @@ describe('печатная форма производственной прог�
     expect(html).not.toContain('font-size:12pt');
   });
 
-  it('шесть колонок: «Примечание» ужато, остальные — в одну строку (промт #72)', () => {
-    // Заказ владельца 23.11.2026: колонку «Примечание» ужать, остальные колонки —
-    // в одну строку. Ширины посчитаны по типичным значениям при 14 pt Times:
-    // «ООО «Заказчик» · 239» (≈57 мм), шапка «Марка и номер двигателя» (≈62,7 мм),
-    // «Капитальный ремонт» (≈47 мм), «Выходной контроль ОТК» (≈55 мм).
-    //
-    // Промт #104 (24.11.2026): в «№ п/п» печатается составной номер «сквозной /
-    // внутри договора», поэтому колонка расширена до 21 мм, а «Примечание» —
-    // единственная колонка с переносом — отдала ширину (текст в ней переносится,
-    // а обрезанный номер на бумаге был бы НЕВЕРНЫМ номером).
-    for (const width of [21, 58, 64, 48, 55, 25]) {
+  it('пять колонок: «Организация» убрана, ширины пересчитаны под полосу листа', () => {
+    // Промт КАРМАНА #876, п.6: столбец «Организация» дублировал шапку группы, а в
+    // нём же вылезал код договора вместо наименования контрагента. Освободившиеся
+    // 58 мм ушли в «Марка и номер / наименование» (там теперь бывает и деталь) и
+    // в «Примечание» (единственная колонка с переносом).
+    for (const width of [21, 84, 46, 54, 66]) {
       expect(html).toContain(`width:${width}mm`);
     }
     expect(html).toContain('<colgroup>');
-    // Ширин «до #72» на листе больше нет (в HTML число печатается без хвоста
-    // «.0» — «63mm», а не «63.0mm»).
-    expect(html).not.toContain('width:63mm');
-    expect(html).not.toContain('width:62mm');
-    expect(html).not.toContain('width:47.8mm');
     // Сумма ширин — ровно печатная полоса A4 landscape при полях 12,7 мм: больше —
     // таблица уедет на второй лист, меньше — пустое поле справа.
     const widths = [...html.matchAll(/<col style="width:([\d.]+)mm"\/>/g)].map((m) => Number(m[1]));
-    expect(widths).toHaveLength(6);
+    expect(widths).toHaveLength(5);
     expect(widths.reduce((sum, w) => sum + w, 0)).toBeCloseTo(271, 5);
+    // Ширин прежней формы (шесть колонок) больше нет.
+    expect(html).not.toContain('width:58mm');
+  });
+
+  it('столбца «Организация» нет ни в шапке, ни в строках', () => {
+    expect(html).not.toContain('Организация');
+    // Шапка группы (организация и договор) осталась — она и называет договор.
+    expect(html).toContain('ООО «Заказчик» № 125/2026');
   });
 
   it('в «№ п/п» печатается составной номер: сквозной / внутри договора (промт #104)', () => {
-    // Нумерация по контрактам дошла до бумаги: на листе видно и общий номер
-    // строки, и её номер внутри договора — как на экране и в Excel.
     // Обе строки фикстуры — из одного договора ⇒ «1 / 1» и «2 / 2».
     expect(html).toContain('1 / 1');
     expect(html).toContain('2 / 2');
-    // Пояснение в шапке формы: без него пара чисел на бумаге читается как дробь.
     expect(html).toContain('№ п/п — сквозной / внутри договора');
   });
 
   it('заголовок колонки не переносится', () => {
-    // Шапка выше строк — это уже не «шапка + строки», а каша.
     expect(html).toContain('white-space:nowrap');
   });
 
   it('структурные колонки — в одну строку, «Примечание» переносится', () => {
-    // Пять колонок не переносятся и обрезаются многоточием: ширины рассчитаны
+    // Четыре колонки не переносятся и обрезаются многоточием: ширины рассчитаны
     // руками (`table-layout: fixed` + `<colgroup>`), поэтому длинное значение
     // иначе расписало бы строку на две.
     const dataRows = html.split('</tr>').filter((r) => r.includes('padding:3px 4px'));
     expect(dataRows).toHaveLength(2);
     for (const row of dataRows) {
       const cells = row.split('<td').slice(1);
-      expect(cells).toHaveLength(6);
-      expect(cells.slice(0, 5).every((c) => c.includes('white-space:nowrap'))).toBe(true);
-      expect(cells.slice(0, 5).every((c) => c.includes('text-overflow:ellipsis'))).toBe(true);
+      expect(cells).toHaveLength(5);
+      expect(cells.slice(0, 4).every((c) => c.includes('white-space:nowrap'))).toBe(true);
+      expect(cells.slice(0, 4).every((c) => c.includes('text-overflow:ellipsis'))).toBe(true);
       // «Примечание» — свободный текст: в нём причина ошибки строки (D-246),
       // обрезать её на бумаге нельзя ⇒ перенос разрешён.
-      expect(cells[5]).not.toContain('white-space:nowrap');
+      expect(cells[4]).not.toContain('white-space:nowrap');
     }
   });
 
   it('заголовки колонок — как в образце, с этапом вместо отгрузки и факторов', () => {
-    for (const head of [
-      '№ п/п',
-      'Организация',
-      'Марка и номер двигателя',
-      'Состояние',
-      'Этап',
-      'Примечание',
-    ]) {
+    for (const head of ['№ п/п', 'Марка и номер / наименование', 'Состояние', 'Этап', 'Примечание']) {
       expect(html).toContain(head);
     }
     expect(html).not.toContain('Отгрузка');
@@ -148,32 +138,25 @@ describe('печатная форма производственной прог�
     expect(html).toContain('Начальник цеха №1');
   });
 
-  it('строка двигателя: состояние подписью, номер п/п и организация', () => {
+  it('строка двигателя: состояние подписью, номер п/п и марка с номером', () => {
     expect(html).toContain('Восстановление');
     expect(html).toContain('Д-245 001');
     expect(html).toContain('ООО «Заказчик» № 125/2026');
   });
 
   it('готовый к отгрузке двигатель подсвечен, отгруженный — грифом без заливки', () => {
-    // Решение владельца: основная подсветка — «готов к отгрузке»; отгруженные строки
-    // получают гриф «Отгружен» БЕЗ заливки, иначе весь план «позеленеет».
     expect(html).toContain('background:#dcfce7');
     expect(html).toContain('Отгружен');
     // Этап — из карточки: у первого двигателя это «Выходной контроль ОТК».
     expect(html).toContain('Выходной контроль ОТК');
-    // Подсветка — только у готового к отгрузке: у отгруженной строки заливки нет.
     const shippedRow = html.slice(html.indexOf('002'));
     expect(shippedRow).not.toContain('background:#dcfce7');
   });
 });
 
 /**
- * Разрывы страниц (владелец 23.11.2026, промт #74): списки двигателей (блоки
- * контрактов) и подписи не рвутся между страницами.
- *
- * Пока все договоры лежали в одном `<tbody>`, блок нельзя было перенести — разрыв
- * попадал внутрь списка двигателей, а шапка группы оставалась на прошлом листе без
- * своих строк.
+ * Разрывы страниц: блок договора и блок подписей не рвутся, а лист — отдельная
+ * страница документа (промт #74 + промт КАРМАНА #876, п.9–10).
  */
 describe('разрывы страниц печатной формы ПП', () => {
   const twoGroups = {
@@ -194,10 +177,9 @@ describe('разрывы страниц печатной формы ПП', () =>
     ],
   } as never;
 
-  it('у каждого блока контракта — свой tbody, и блок не рвётся', () => {
+  it('у каждого блока контракта — свой tbody', () => {
     const html = productionProgramPrintHtml(twoGroups);
     expect(html.match(/<tbody/g) ?? []).toHaveLength(2);
-    expect(html).toContain('<tbody style="break-inside:avoid;page-break-inside:avoid">');
   });
 
   it('шапка группы не отрывается от своих строк', () => {
@@ -207,7 +189,6 @@ describe('разрывы страниц печатной формы ПП', () =>
 
   it('подписи не рвутся между страницами', () => {
     const html = productionProgramPrintHtml(INPUT as never);
-    // Правило — на самой таблице подписей (до первой подписи идёт её тег).
     expect(html).toContain(
       '<table style="width:100%;border-collapse:collapse;margin-top:14px;break-inside:avoid;page-break-inside:avoid">',
     );
@@ -217,6 +198,39 @@ describe('разрывы страниц печатной формы ПП', () =>
     const html = productionProgramPrintHtml(INPUT as never);
     expect(html).toContain('display: table-header-group');
   });
+
+  it('между листами — явный разрыв: предпросмотр и бумага совпадают', () => {
+    // Лист — отдельная страница документа (`page-break-after: always`), а не
+    // «как браузер разложит». Поэтому разбивка, посчитанная программой, и есть
+    // та, что получится на бумаге.
+    //
+    // План на 400 строк заведомо не влезает в один лист — без этого проверка
+    // была бы пустой (у одностраничного документа разрывов нет вовсе).
+    const many = {
+      ...INPUT,
+      rows: Array.from({ length: 400 }, (_, index) => ({
+        id: `r${index}`,
+        contractId: `c${Math.floor(index / 10)}`,
+        groupLabel: `Заказчик ${Math.floor(index / 10)} · 1/1`,
+        engineId: `e${index}`,
+        engineMark: 'Д-245',
+        engineNumber: String(index),
+        state: 'restoration' as const,
+        note: '',
+      })),
+    } as never;
+    const pagination = productionProgramPrintPagination(many);
+    expect(pagination.pageCount).toBeGreaterThan(1);
+    const html = productionProgramPrintHtml(many);
+    expect(html).toContain('break-after:page;page-break-after:always');
+    expect(html.match(/class="pp-page"/g) ?? []).toHaveLength(pagination.pageCount);
+  });
+
+  it('число листов совпадает с расчётом программы', () => {
+    const pagination = productionProgramPrintPagination(INPUT as never);
+    const html = productionProgramPrintHtml(INPUT as never);
+    expect(html.match(/class="pp-page"/g) ?? []).toHaveLength(pagination.pageCount);
+  });
 });
 
 /**
@@ -225,12 +239,9 @@ describe('разрывы страниц печатной формы ПП', () =>
  */
 describe('настройки печатной формы ПП', () => {
   it('подписи идут вертикально в два столбца, а не в одну строку', () => {
-    // Восемь подписей в одну строку занимали половину листа (владелец: «подписи
-    // должны идти друг под дружкой… можно в два столбца»).
     const html = productionProgramPrintHtml(INPUT as never);
     const signatureTable = html.slice(html.indexOf('Коммерческий директор'));
     expect(signatureTable).toContain('width:50%');
-    // Строк подписей вдвое меньше, чем подписей (две в ряд).
     const rows = signatureTable.match(/<tr>/g) ?? [];
     expect(rows.length).toBeGreaterThan(1);
     expect(rows.length).toBeLessThan(8);
@@ -273,5 +284,29 @@ describe('настройки печатной формы ПП', () => {
     const html = productionProgramPrintHtml(INPUT as never, { tableFontSize: 2 });
     expect(html).toContain('font-size:8pt');
     expect(html).not.toContain('font-size:2pt');
+  });
+
+  it('подпись сотрудника печатается как «И.О. Фамилия» (промт КАРМАНА #876, п.4)', () => {
+    const html = productionProgramPrintHtml(
+      {
+        ...INPUT,
+        employees: [
+          {
+            id: 'emp-1',
+            fullName: 'Петров Пётр Петрович',
+            lastName: 'Петров',
+            firstName: 'Пётр',
+            middleName: 'Петрович',
+            position: 'Начальник цеха',
+            employmentStatus: 'working',
+          },
+        ],
+      } as never,
+      {
+        signatureSlots: [{ caption: 'Начальник цеха', employeeId: 'emp-1', fullName: '' }],
+      },
+    );
+    expect(html).toContain('П.П. Петров');
+    expect(html).not.toContain('Петров П.П.');
   });
 });

@@ -55,6 +55,9 @@ export type ProductionProgramLineDto = {
   engineId: string | null;
   engineMark: string;
   engineNumber: string;
+  /** Позиция номенклатуры (деталь) в строке плана — промт КАРМАНА #876, п.13. */
+  nomenclatureId: string | null;
+  nomenclatureName: string;
   state: string | null;
   shippingPlanAt: number | null;
   factors: string;
@@ -128,6 +131,9 @@ export function registerProductionProgramIpc(ctx: IpcContext) {
             engineId: r.engineId == null ? null : String(r.engineId),
             engineMark: String(r.engineMark),
             engineNumber: String(r.engineNumber),
+            // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
+            nomenclatureId: r.nomenclatureId == null ? null : String(r.nomenclatureId),
+            nomenclatureName: String(r.nomenclatureName ?? ''),
             state: r.state == null ? null : String(r.state),
             shippingPlanAt: r.shippingPlanAt == null ? null : Number(r.shippingPlanAt),
             factors: String(r.factors),
@@ -230,6 +236,9 @@ export function registerProductionProgramIpc(ctx: IpcContext) {
           engineId?: string | null;
           engineMark?: string;
           engineNumber?: string;
+          /** Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13. */
+          nomenclatureId?: string | null;
+          nomenclatureName?: string;
           state?: string | null;
           shippingPlanAt?: number | null;
           factors?: string;

@@ -860,6 +860,17 @@ export const erpProductionProgramRows = sqliteTable('erp_production_program_rows
   engineId: text('engine_id'),
   engineMark: text('engine_mark').notNull(),
   engineNumber: text('engine_number').notNull(),
+  /**
+   * Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
+   *
+   * null — строка про двигателя (как у всех строк, заведённых до миграции).
+   * Не null — строка-деталь: `engine_id` у неё пуст, а наименование детали
+   * лежит в `nomenclature_name`. Nullability — ровно как на сервере, иначе
+   * checkReplicaStrictness уронит pull.
+   */
+  nomenclatureId: text('nomenclature_id'),
+  /** Наименование позиции номенклатуры — снимок на момент добавления в план. */
+  nomenclatureName: text('nomenclature_name').notNull().default(''),
   state: text('state'),
   shippingPlanAt: integer('shipping_plan_at'),
   factors: text('factors').notNull(),

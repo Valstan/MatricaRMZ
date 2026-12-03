@@ -25,7 +25,11 @@ import { engineStateLabel } from './engineFactoryStage.js';
 import { resolveEngineTruthDates } from './engineReclamation.js';
 import { DEFAULT_REPAIR_STAGE_TEMPLATES, repairStageRank, type RepairStageTemplate } from './repairStages.js';
 import { moscowDayKey } from './dateTime.js';
-import { findEmployeeByPositionGroups, formatEmployeeSurnameInitials, type WorkOrderSignatureEmployee } from './workOrderSignatures.js';
+import {
+  findEmployeeByPositionGroups,
+  formatEmployeeInitialsSurname,
+  type WorkOrderSignatureEmployee,
+} from './workOrderSignatures.js';
 import {
   parsePrintSignatureSlots,
   resolvePrintSignatureSlots,
@@ -69,17 +73,47 @@ export function productionProgramGroupLabel(value: string | null | undefined): s
  * Числа берутся из карточки двигателя, а не из снимка строки плана: заказчик и
  * договор меняются в карточке — и план должен видеть это сразу (владелец 10.11.2026).
  * Слэша нет — номер показывается как есть (правило владельца 22.09.2026).
+ *
+ * ЗАКАЗЧИКА НЕТ — подпись ПУСТАЯ (промт КАРМАНА #876, п.7): раньше в этом случае
+ * оставался один код договора, и в колонке печати у одного из контрагентов вместо
+ * наименования стоял код («код вместо наименования»). Код — не наименование:
+ * пустую подпись восполняет шапка группы, где контрагент назван.
  */
 export function productionProgramOrganizationLabel(input: {
   customerName?: string | null | undefined;
   contractNumber?: string | null | undefined;
 }): string {
   const customer = String(input.customerName ?? '').trim();
+  if (!customer) return '';
   const raw = String(input.contractNumber ?? '').trim();
   const number = raw && !looksLikeIdentifier(raw) ? raw : '';
   const code = shortContractSuffix(number) || number;
   const parts = [customer, code].filter(Boolean);
   return parts.length ? parts.join(' · ') : '';
+}
+
+/**
+ * Подпись контрагента для шапки группы: наименование и номер договора.
+ *
+ * Наименование — ПОЛНОЕ (как в карточке контрагента), а не короткое: владелец
+ * 02.12.2026 (промт КАРМАНА #876, п.7) — «вместо контрагента должна печататься
+ * его наименование, а не код», и в шапке должно быть «ММУСТЦ ДОСААФ России», а не
+ * «ДОСААФ».
+ *
+ * Если контрагент неизвестен — подпись собирается из номера договора, но так, чтобы
+ * это НЕ выглядело кодом вместо наименования: код договора помечается словом
+ * «договор» («договор 239»), и читающий видит, что это номер, а не контрагент.
+ */
+export function productionProgramCounterpartyLabel(input: {
+  counterpartyName?: string | null | undefined;
+  contractNumber?: string | null | undefined;
+}): string {
+  const name = String(input.counterpartyName ?? '').trim();
+  const raw = String(input.contractNumber ?? '').trim();
+  const number = raw && !looksLikeIdentifier(raw) ? raw : '';
+  if (name) return number ? `${name} · ${number}` : name;
+  if (number) return `договор ${number}`;
+  return '';
 }
 
 /**
@@ -304,6 +338,14 @@ export function resolveProductionProgramSignatureSlots(
 /**
  * ФИО для печати по слоту: привязанный сотрудник → его карточка; иначе ФИО из
  * документа. Возвращает и источник, чтобы UI мог показать, откуда взялось имя.
+ *
+ * ПОРЯДОК РАСШИФРОВКИ — «И.О. Фамилия» (промт КАРМАНА #876, п.4): по ГОСТ
+ * Р 7.0.97-2016 расшифровка подписи идёт инициалами, потом фамилией
+ * («П.П. Петров»). Такая функция в проекте уже есть — `formatEmployeeInitialsSurname`
+ * (`workOrderSignatures.ts`), её же даёт наряд. Общую «Фамилия И.И.» НЕ трогаем:
+ * ею пользуются наряд и карточки, и смена порядка увезла бы их.
+ *
+ * Именно ПП печатает расшифровку по этому порядку — отсюда и решение владельца.
  */
 export function resolveProductionProgramSignatureName(
   slot: ProductionProgramSignatureSlot,
@@ -312,10 +354,27 @@ export function resolveProductionProgramSignatureName(
   const employeeId = String(slot.employeeId ?? '').trim();
   if (employeeId) {
     const employee = employees.find((e) => String(e.id ?? '').trim() === employeeId);
-    const formatted = employee ? formatEmployeeSurnameInitials(employee) : '';
+    const formatted = employee ? formatEmployeeInitialsSurname(employee) : '';
     if (formatted) return { name: formatted, source: 'employee' };
   }
   return { name: String(slot.fullName ?? '').trim(), source: 'document' };
+}
+
+/**
+ * Подпись слота подписи по карточке сотрудника — как её видит редактор блока.
+ *
+ * Та же функция, что и печать (`formatEmployeeInitialsSurname`): поле «ФИО» в
+ * редакторе должно показывать ровно то, что уйдёт на бумагу, иначе оператор
+ * сверяет одно, а подписывает другое.
+ *
+ * Пусто — сотрудника нет или в карточке нечем подписаться: поле остаётся как
+ * было (пустое или вписанное руками).
+ */
+export function productionProgramSignatureEmployeeName(
+  employee: WorkOrderSignatureEmployee | null | undefined,
+): string {
+  if (!employee) return '';
+  return formatEmployeeInitialsSurname(employee);
 }
 
 // ────────────────────────────────────────────────────────────
@@ -533,6 +592,46 @@ export type ProductionProgramNumbering = {
   /** «№ п/п» внутри своего договора. */
   inContract: number;
 };
+
+/**
+ * Строка плана из позиции номенклатуры (детали) — промт КАРМАНА #876, п.13.
+ *
+ * Строка-деталь устроена как строка-двигатель, только вместо карточки двигателя
+ * у неё позиция номенклатуры: `engineId` пуст, а наименование детали лежит в
+ * `nomenclatureName`. Вид строки выводится из `nomenclatureId`
+ * (`productionProgramItemKind`), поэтому отдельного поля «вид» в базе нет.
+ *
+ * Группа (договор) указывается явно: деталь может входить в два договора, и
+ * выбирает оператор (п.14).
+ */
+export function productionProgramRowFromNomenclature(input: {
+  id: string;
+  nomenclatureId: string;
+  nomenclatureName: string;
+  /** Подпись группы: контрагент и номер договора. */
+  groupLabel: string;
+  /** Вид договора — по нему подставляется состояние строки. */
+  contractKind?: ContractKind | null;
+}): ProductionProgramLineDraftDto & { id: string } {
+  const kind = input.contractKind ?? null;
+  const suggested = suggestedProductionProgramStates(kind);
+  return {
+    id: input.id,
+    orderNo: 0,
+    contractId: null,
+    groupLabel: input.groupLabel,
+    contractKind: kind,
+    engineId: null,
+    engineMark: '',
+    engineNumber: '',
+    nomenclatureId: String(input.nomenclatureId),
+    nomenclatureName: String(input.nomenclatureName ?? '').trim(),
+    state: suggested[0] ?? null,
+    shippingPlanAt: null,
+    factors: '',
+    note: '',
+  };
+}
 
 /** Ключ группы строк: договор + подпись группы (как в печатной модели). */
 export function productionProgramGroupKey(row: {
@@ -1099,6 +1198,59 @@ export function formatProductionProgramPeriod(period: ProductionProgramPeriod): 
   return `${month} ${year} г. (${tail})`;
 }
 
+/**
+ * Название производственной программы — САМО СОБИРАЕТСЯ (промт КАРМАНА #876, п.11).
+ *
+ * Раньше название набиралось один раз при создании программы и больше не менялось:
+ * смена цеха писала только цех, смена дат — только даты, и название расходилось с
+ * шапкой листа. Теперь название собирается из цеха и месяца периода и
+ * пересобирается при их смене — «сменил цех — цех в названии сменился, перевёл
+ * даты на другой месяц — месяц в названии сменился».
+ *
+ * ФОРМАТ — решение проекта (владелец про формат не говорил): номер цеха и месяц
+ * периода, одной строкой. Номер цеха берётся из подписи цеха («Цех № 1» → «цех
+ * № 1»); подписи без номера идут как есть.
+ */
+export function productionProgramTitle(input: {
+  /** Снимок имени цеха (из справочника `directory_workshops`). */
+  shop?: string | null | undefined;
+  period: ProductionProgramPeriod;
+}): string {
+  const shop = String(input.shop ?? '').trim();
+  const shopPart = shop ? productionProgramShopPart(shop) : '';
+  const month = productionProgramPeriodMonth(input.period);
+  const parts = [shopPart, month].filter(Boolean);
+  return parts.length ? `Производственная программа — ${parts.join(', ')}` : 'Производственная программа';
+}
+
+/**
+ * Часть названия с цехом: номер цеха из подписи («Цех № 1» → «цех № 1»).
+ *
+ * Подпись без номера («Ремонтный участок») идёт как есть — выбрасывать её
+ * нельзя, иначе в названии вместо цеха окажется пустота.
+ */
+export function productionProgramShopPart(shop: string): string {
+  const text = String(shop ?? '').trim();
+  if (!text) return '';
+  const match = /№\s*(\d+)/.exec(text);
+  return match ? `цех № ${match[1]}` : text;
+}
+
+/**
+ * Месяц периода словами: «декабрь 2026».
+ *
+ * Без года при «своих датах» не обойтись: период может накрыть два месяца, и
+ * тогда месяц берётся по началу периода (как в подписи периода).
+ */
+export function productionProgramPeriodMonth(period: ProductionProgramPeriod): string {
+  const start = new Date(period.start);
+  const name = MONTH_NAMES[start.getMonth()] ?? '';
+  if (!name) return '';
+  const year = start.getFullYear();
+  const lower = name.charAt(0).toLowerCase() + name.slice(1);
+  return `${lower} ${year}`;
+}
+
 // ────────────────────────────────────────────────────────────
 // Модель печати
 // ────────────────────────────────────────────────────────────
@@ -1131,6 +1283,20 @@ export type ProductionProgramPrintRow = {
   engineId: string | null;
   engineMark: string;
   engineNumber: string;
+  /**
+   * Вид позиции готовой продукции (промт КАРМАНА #876, п.13–15): строка плана
+   * умеет быть не только двигателем, но и деталью (номенклатурой).
+   */
+  itemKind: ProductionProgramItemKind;
+  /** id позиции номенклатуры — null у двигателя. */
+  nomenclatureId: string | null;
+  /** Наименование позиции номенклатуры (снимок на момент добавления). */
+  nomenclatureName: string;
+  /**
+   * Наименование позиции для печати: «Д-245 001» у двигателя, наименование
+   * детали — у номенклатуры.
+   */
+  itemTitle: string;
   state: ProductionProgramState | null;
   /**
    * Текущий этап двигателя — из карточки (последний этап истории ремонта).
@@ -1153,6 +1319,41 @@ export type ProductionProgramPrintRow = {
   highlight: ProductionProgramHighlight;
 };
 
+/**
+ * Вид позиции готовой продукции в строке плана.
+ *
+ * `engine` — двигатель (марка и номер), `nomenclature` — деталь (номенклатура).
+ * Вид выводится из данных строки, а не хранится: деталь — это строка с
+ * `nomenclatureId`, двигатель — без него.
+ */
+export type ProductionProgramItemKind = 'engine' | 'nomenclature';
+
+/** Название списка позиций программы — «готовая продукция» (промт КАРМАНА #876, п.15). */
+export const PRODUCTION_PROGRAM_ITEM_LIST_TITLE = 'Готовая продукция';
+
+/** Подпись вида позиции для интерфейса. */
+export const PRODUCTION_PROGRAM_ITEM_KIND_LABELS: Record<ProductionProgramItemKind, string> = {
+  engine: 'Двигатели',
+  nomenclature: 'Детали',
+};
+
+/** Все виды позиций — для фильтра списка. */
+export const PRODUCTION_PROGRAM_ITEM_KINDS: readonly ProductionProgramItemKind[] = ['engine', 'nomenclature'];
+
+/**
+ * Вид позиции строки плана — по её данным.
+ *
+ * Деталь — это строка с `nomenclatureId`; всё остальное — двигатель. Поле
+ * `item_kind` в базе для этого НЕ нужно: вид выводится, а не хранится, и старые
+ * строки (двигатели) читаются как прежде.
+ */
+export function productionProgramItemKind(row: {
+  nomenclatureId?: string | null;
+  engineId?: string | null;
+}): ProductionProgramItemKind {
+  return String(row.nomenclatureId ?? '').trim() ? 'nomenclature' : 'engine';
+}
+
 export type ProductionProgramPrintGroup = {
   contractId: string | null;
   label: string;
@@ -1164,8 +1365,12 @@ export type ProductionProgramPrintModel = {
   periodLabel: string;
   shop: string;
   groups: ProductionProgramPrintGroup[];
-  /** Общее число двигателей в плане (без шапок групп). */
+  /** Общее число позиций готовой продукции в плане (без шапок групп). */
+  itemCount: number;
+  /** Сколько из них двигателей. */
   engineCount: number;
+  /** Сколько из них деталей (номенклатуры). */
+  nomenclatureCount: number;
   approver: typeof PRODUCTION_PROGRAM_APPROVER;
   signatures: Array<{ caption: string; name: string; source: 'document' | 'employee' }>;
 };
@@ -1182,6 +1387,9 @@ export type ProductionProgramPrintInput = {
     engineId?: string | null;
     engineMark?: string | null;
     engineNumber?: string | null;
+    /** Позиция номенклатуры: строка-деталь плана (промт КАРМАНА #876, п.13). */
+    nomenclatureId?: string | null;
+    nomenclatureName?: string | null;
     state?: string | null;
     note?: string | null;
   }[];
@@ -1233,6 +1441,18 @@ export function buildProductionProgramPrintModel(input: ProductionProgramPrintIn
     const engine = engineId ? engineById.get(engineId) ?? null : null;
     // Этап — из живой карточки двигателя: на бумаге видно, где он сейчас.
     const stage = productionProgramEngineStage(engine);
+    // Вид позиции — по данным строки: деталь (номенклатура) или двигатель.
+    const itemKind = productionProgramItemKind(raw);
+    const nomenclatureId = String(raw.nomenclatureId ?? '').trim() || null;
+    const nomenclatureName = String(raw.nomenclatureName ?? '').trim();
+    const engineMark = String(engine?.engineBrand || raw.engineMark || '').trim();
+    const engineNumber = String(engine?.engineNumber || raw.engineNumber || '').trim();
+    // Наименование позиции на листе: у двигателя — марка и номер, у детали —
+    // наименование номенклатуры (с артикулом, если он есть).
+    const itemTitle =
+      itemKind === 'nomenclature'
+        ? nomenclatureName
+        : [engineMark, engineNumber].filter(Boolean).join(' ');
     group.rows.push({
       id: String(raw.id ?? ''),
       orderNo,
@@ -1245,8 +1465,12 @@ export function buildProductionProgramPrintModel(input: ProductionProgramPrintIn
       // видна в плане сразу (правило модуля). Снимок строки — запасной вариант:
       // карточки двигателя может не быть (двигатель уехал из картотеки), и тогда
       // показывать пустоту вместо номера хуже, чем снимок.
-      engineMark: String(engine?.engineBrand || raw.engineMark || '').trim(),
-      engineNumber: String(engine?.engineNumber || raw.engineNumber || '').trim(),
+      engineMark,
+      engineNumber,
+      itemKind,
+      nomenclatureId,
+      nomenclatureName,
+      itemTitle,
       state: parseProductionProgramState(raw.state),
       stageCode: stage?.code ?? '',
       stageName: stage?.name ?? '',
@@ -1269,12 +1493,17 @@ export function buildProductionProgramPrintModel(input: ProductionProgramPrintIn
     return { caption: slot.caption, name: resolved.name, source: resolved.source };
   });
 
+  const allRows = groups.flatMap((group) => group.rows);
+  const engineCount = allRows.filter((row) => row.itemKind === 'engine').length;
+
   return {
     title: String(input.title ?? '').trim(),
     periodLabel: formatProductionProgramPeriod(input.period),
     shop: String(input.shop ?? '').trim(),
     groups,
-    engineCount: plan.displayOrder.length,
+    itemCount: plan.displayOrder.length,
+    engineCount,
+    nomenclatureCount: plan.displayOrder.length - engineCount,
     approver: PRODUCTION_PROGRAM_APPROVER,
     signatures,
   };
@@ -1340,6 +1569,14 @@ export type ProductionProgramLineDto = {
   engineId: string | null;
   engineMark: string;
   engineNumber: string;
+  /**
+   * Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
+   *
+   * null — строка про двигателя. Не null — строка-деталь: `engineId` у неё пуст,
+   * а наименование детали лежит в `nomenclatureName`.
+   */
+  nomenclatureId: string | null;
+  nomenclatureName: string;
   state: string | null;
   shippingPlanAt: number | null;
   factors: string;
@@ -1364,6 +1601,9 @@ export type ProductionProgramLineDraftDto = {
   engineId?: string | null;
   engineMark?: string;
   engineNumber?: string;
+  /** Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13. */
+  nomenclatureId?: string | null;
+  nomenclatureName?: string;
   state?: string | null;
   shippingPlanAt?: number | null;
   factors?: string;
@@ -1637,6 +1877,58 @@ export function productionProgramPendingCandidates(
     out.push({ rowId, engine: match.engine, ambiguous: match.ambiguous });
   }
   return out;
+}
+
+/**
+ * Обновить подпись группы у строк, которые УЖЕ стоят в своём договоре.
+ *
+ * ЗАЧЕМ. Ключ группы — это договор И подпись группы (`productionProgramGroupKey`).
+ * Значит, строки одного договора с РАЗНЫМИ подписями образуют РАЗНЫЕ группы: как
+ * только подпись договора приходит позже (карточка договора доехала, контрагент
+ * нашёлся), часть строк едет со старой подписью («239»), а часть — с новой
+ * («ММУСТЦ ДОСААФ России · 239»), и договор на листе распадается на два блока.
+ *
+ * Тот же класс — «код вместо наименования»: пока подпись не собралась, группа
+ * стояла по одному коду.
+ *
+ * Правило: подпись группы у строки с договором приводится к актуальной
+ * (контрагент и номер договора по живой карточке двигателя), но СЛАБАЯ подпись
+ * (номер без контрагента) текущую не заменяет — наименование придёт позже.
+ */
+export function productionProgramWeakGroupLabel(label: string | null | undefined): boolean {
+  return /^договор\s+\S+/i.test(String(label ?? '').trim());
+}
+export function productionProgramRefreshGroupLabels<
+  T extends ProductionProgramLineDraftDto & { id: string },
+>(input: {
+  rows: readonly T[];
+  /** Указатель по карточкам двигателей. */
+  index: ProductionProgramEngineIndex;
+  /** Подпись группы (контрагент и номер договора) по карточке двигателя. */
+  contractLabelOf: (engine: EngineListItem) => string;
+}): { rows: T[]; changed: boolean; refreshed: number } {
+  const updates = new Map<string, T>();
+  let refreshed = 0;
+  for (const row of input.rows ?? []) {
+    const contractId = String(row.contractId ?? '').trim();
+    if (!contractId) continue;
+    const engineId = String(row.engineId ?? '').trim();
+    const engine = engineId ? input.index.byId.get(engineId) ?? null : null;
+    if (!engine) continue;
+    const label = input.contractLabelOf(engine);
+    if (!label) continue;
+    // Слабая подпись не заменяет сильную: наименование контрагента придёт позже.
+    if (productionProgramWeakGroupLabel(label) && !productionProgramWeakGroupLabel(row.groupLabel)) continue;
+    if (String(row.groupLabel ?? '') === label) continue;
+    updates.set(String(row.id ?? ''), { ...row, groupLabel: label });
+    refreshed += 1;
+  }
+  if (updates.size === 0) return { rows: [...(input.rows ?? [])], changed: false, refreshed: 0 };
+  return {
+    rows: (input.rows ?? []).map((row) => updates.get(String(row.id ?? '')) ?? row),
+    changed: true,
+    refreshed,
+  };
 }
 
 export type ProductionProgramPendingResolution<T> = {

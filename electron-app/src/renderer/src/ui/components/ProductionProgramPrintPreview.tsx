@@ -1,7 +1,8 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   PRODUCTION_PROGRAM_SIGNATURE_SLOTS,
+  PRINT_TYPOGRAPHY_AUTO_FALLBACK_PT,
   resolveProductionProgramSignatureSlots,
   type PrintSignatureSlot,
   type ProductionProgramPrintInput,
@@ -10,7 +11,9 @@ import {
 
 import { Button } from './Button.js';
 import { PrintSignatureBlockEditor } from './PrintSignatureBlockEditor.js';
-import { productionProgramPrintHtml } from '../utils/productionProgramPrintHtml.js';
+import { useConfirm } from './ConfirmContext.js';
+import { productionProgramPrintHtml, productionProgramPrintPagination } from '../utils/productionProgramPrintHtml.js';
+import { getPrintTypography, loadPrintTypography } from '../utils/printTypographySettings.js';
 
 /**
  * Ключ слота для вида печати: должность + сотрудник + ФИО.
@@ -34,6 +37,15 @@ function printSlotKey(slot: PrintSignatureSlot): string {
  *    (заказ владельца 23.11.2026), снять галочку — подпись не печатается;
  *  · кегли разделов — шапка, список строк и подписи размером independently;
  *  · кнопка «Печать» отправляет на принтер именно то, что видно в превью.
+ *
+ * ЛИСТОВ — СТОЛЬКО, СКОЛЬКО ВЫЙДЕТ (промт КАРМАНА #876, п.3–4, п.9): разбивку
+ * считает программа (`productionProgramPagination`) и вставляет в документ явные
+ * разрывы, поэтому предпросмотр и бумага совпадают по построению, а оператор
+ * видит заранее, сколько листов выйдет и где встанут подписи.
+ *
+ * КЕГЛЬ БЕРЁТСЯ ИЗ ОБЩЕЙ ТИПОГРАФИКИ ПЕЧАТИ: размер, выставленный в «Печатные
+ * формы → Настройки печати», доходит до листа (раньше производственная программа
+ * жила своими тремя кеглями и общую настройку не читала).
  *
  * Настройки кеглей и снятые подписи живут в состоянии окна: это вид печати, а не
  * данные плана. А вот **состав подписей** — данные программы: правка уходит в
@@ -75,9 +87,43 @@ export function ProductionProgramPrintPreview(props: {
   onSaveAsTemplate?: (name: string) => void;
 }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const [headerFontSize, setHeaderFontSize] = useState(14);
-  const [tableFontSize, setTableFontSize] = useState(14);
-  const [signatureFontSize, setSignatureFontSize] = useState(14);
+  const { promptText } = useConfirm();
+
+  // Кегли — из общей типографики печати: к первому открытию окна она уже в памяти
+  // (`main.tsx` грузит её заранее), но подстрахуемся явной загрузкой.
+  const [typographyReady, setTypographyReady] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void loadPrintTypography().then(() => {
+      if (alive) setTypographyReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const typography = getPrintTypography();
+  /** Кегль роли типографики или её запасной размер (роль «по ширине»). */
+  const roleFontSize = useCallback(
+    (role: 'docHeader' | 'row' | 'footer'): number =>
+      typography.roles[role].fontSizePt ?? PRINT_TYPOGRAPHY_AUTO_FALLBACK_PT[role],
+    [typography],
+  );
+
+  const [headerFontSize, setHeaderFontSize] = useState(() => roleFontSize('docHeader'));
+  const [tableFontSize, setTableFontSize] = useState(() => roleFontSize('row'));
+  const [signatureFontSize, setSignatureFontSize] = useState(() => roleFontSize('footer'));
+  /** Правил ли оператор кегль руками: после этого настройка печати его не перебивает. */
+  const fontTouchedRef = useRef(false);
+
+  // Типографика могла прийти позже открытия окна: тогда кегли берём из неё —
+  // но только пока оператор их не правил руками.
+  useEffect(() => {
+    if (!typographyReady || fontTouchedRef.current) return;
+    setHeaderFontSize(roleFontSize('docHeader'));
+    setTableFontSize(roleFontSize('row'));
+    setSignatureFontSize(roleFontSize('footer'));
+  }, [typographyReady, roleFontSize]);
   /** Выбранный в списке шаблон подписей (применяется кнопкой). */
   const [templateId, setTemplateId] = useState<string>('');
 
@@ -96,15 +142,22 @@ export function ProductionProgramPrintPreview(props: {
     [slots, skippedSlots],
   );
 
-  const html = useMemo(
-    () =>
-      productionProgramPrintHtml(props.input, {
-        headerFontSize,
-        tableFontSize,
-        signatureFontSize,
-        signatureSlots: slots.filter((_slot, index) => printedIndexes.includes(index)),
-      }),
-    [props.input, headerFontSize, tableFontSize, signatureFontSize, slots, printedIndexes],
+  const printOptions = useMemo(
+    () => ({
+      headerFontSize,
+      tableFontSize,
+      signatureFontSize,
+      marginMm: typography.marginMm,
+      signatureSlots: slots.filter((_slot, index) => printedIndexes.includes(index)),
+    }),
+    [headerFontSize, tableFontSize, signatureFontSize, typography.marginMm, slots, printedIndexes],
+  );
+
+  const html = useMemo(() => productionProgramPrintHtml(props.input, printOptions), [props.input, printOptions]);
+  /** Разбивка по листам — та же, что в документе: предпросмотр и бумага совпадают. */
+  const pagination = useMemo(
+    () => productionProgramPrintPagination(props.input, printOptions),
+    [props.input, printOptions],
   );
 
   const togglePrinted = (index: number) => {
@@ -113,6 +166,8 @@ export function ProductionProgramPrintPreview(props: {
   };
 
   const stepFont = (setter: (next: number) => void, value: number, delta: number) => {
+    // Оператор правил кегль руками — дальше настройка печати его не перебивает.
+    fontTouchedRef.current = true;
     setter(Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, value + delta)));
   };
 
@@ -130,6 +185,31 @@ export function ProductionProgramPrintPreview(props: {
       </span>
     </div>
   );
+
+  /**
+   * Имя шаблона спрашиваем СВОИМ диалогом программы (промт КАРМАНА #876, п.1).
+   *
+   * Системный `window.prompt` в окне Electron не работает: обработчик выходил по
+   * «пустое имя — и всё», и кнопка «Сохранить как шаблон по умолчанию» молча
+   * ничего не делала. Общий механизм подтверждений (`ConfirmContext`) работает
+   * везде — как в `promptNomenclatureArticle`.
+   */
+  const saveAsTemplate = async () => {
+    const name = await promptText({
+      title: 'Название шаблона подписей',
+      detail:
+        'Шаблон сохранится под этим именем и появится в списке выбора. Имя можно поменять позже.',
+      placeholder: 'Подписи ПП',
+      confirmLabel: 'Сохранить',
+    });
+    if (name == null) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    props.onSaveAsTemplate?.(trimmed);
+  };
+
+  const pageCount = Math.max(1, pagination.pageCount);
+  const framesHeight = PAGE_HEIGHT_PX * pageCount;
 
   return (
     <div
@@ -184,14 +264,23 @@ export function ProductionProgramPrintPreview(props: {
           <Button variant="ghost" onClick={props.onClose}>
             Закрыть
           </Button>
+          {/* Число листов — сразу видно: печать столько и выйдет. */}
+          <span data-pp-print-preview-pages style={{ fontSize: 12, color: 'var(--subtle)' }}>
+            Листов: {pageCount}
+            {pageCount > 1 ? ` (подписи — на ${pageCount}-м)` : ''}
+          </span>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 300px) minmax(0, 1fr)', minHeight: 0, flex: 1 }}>
           <div style={{ borderRight: '1px solid var(--border)', overflow: 'auto', padding: 12, display: 'grid', gap: 14, alignContent: 'start' }}>
             <div style={{ display: 'grid', gap: 8 }}>
               <strong style={{ fontSize: 13 }}>Размеры шрифта</strong>
+              <span style={{ fontSize: 12, color: 'var(--subtle)' }}>
+                Взяты из «Печатные формы → Настройки печати». Их можно поправить здесь — разбивка по
+                листам пересчитается сразу.
+              </span>
               {fontRow('Шапка', headerFontSize, setHeaderFontSize)}
-              {fontRow('Список двигателей', tableFontSize, setTableFontSize)}
+              {fontRow('Список готовой продукции', tableFontSize, setTableFontSize)}
               {fontRow('Подписи', signatureFontSize, setSignatureFontSize)}
             </div>
 
@@ -251,11 +340,7 @@ export function ProductionProgramPrintPreview(props: {
                     variant="ghost"
                     data-pp-signature-template-save-default
                     onClick={() => {
-                      // Имя шаблона спрашиваем по месту: без него шаблон не назвать,
-                      // а отдельный диалог ради одной строки — лишний экран.
-                      const name = window.prompt('Название шаблона подписей', 'Подписи ПП');
-                      if (!name || !name.trim()) return;
-                      props.onSaveAsTemplate?.(name.trim());
+                      void saveAsTemplate();
                     }}
                   >
                     Сохранить как шаблон по умолчанию
@@ -269,7 +354,7 @@ export function ProductionProgramPrintPreview(props: {
             <div
               style={{
                 width: PAGE_WIDTH_PX * PREVIEW_SCALE,
-                height: PAGE_HEIGHT_PX * PREVIEW_SCALE,
+                height: framesHeight * PREVIEW_SCALE,
                 overflow: 'hidden',
                 boxShadow: '0 2px 12px rgba(15, 23, 42, 0.25)',
                 background: '#fff',
@@ -281,7 +366,7 @@ export function ProductionProgramPrintPreview(props: {
                 srcDoc={html}
                 style={{
                   width: PAGE_WIDTH_PX,
-                  height: PAGE_HEIGHT_PX,
+                  height: framesHeight,
                   border: 'none',
                   transform: `scale(${PREVIEW_SCALE})`,
                   transformOrigin: 'top left',

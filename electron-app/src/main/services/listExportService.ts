@@ -24,6 +24,7 @@ import {
   sanitizeExportFileName,
   type ListExportCellKind,
   type ListExportGroup,
+  type ListExportSignature,
   type ListExportSpec,
 } from '@matricarmz/shared';
 
@@ -128,6 +129,10 @@ export async function buildListWorkbook(spec: ListExportSpec): Promise<Buffer> {
     ws.getColumn(i + 1).width = Math.min(MAX_COL_WIDTH, Math.max(9, longest + 2));
   });
 
+  // Блок подписей — как на печатном листе (промт КАРМАНА #876, п.5): две подписи
+  // в ряд, должность над линией, расшифровка под линией.
+  writeSignatureRows(ws, spec, width);
+
   // Закреплены и шапка, и строки отбора над ней: без них при прокрутке непонятно, чей это
   // список и по какому отбору он выгружен.
   ws.views = [{ state: 'frozen', ySplit: headerRow.number }];
@@ -137,6 +142,52 @@ export async function buildListWorkbook(spec: ListExportSpec): Promise<Buffer> {
   };
 
   return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+/**
+ * Блок подписей в Excel — как на листе: две подписи в ряд, должность над линией,
+ * расшифровка под линией.
+ *
+ * Подпись занимает две колонки (две — на вторую подпись). Колонок может быть
+ * одна — тогда подпись одна на строку.
+ */
+function writeSignatureRows(ws: ExcelJS.Worksheet, spec: ListExportSpec, width: number): void {
+  const signatures = spec.signatures ?? [];
+  if (signatures.length === 0) return;
+  const perRow = width >= 4 ? 2 : 1;
+  const span = width >= 4 ? 2 : width;
+  for (let i = 0; i < signatures.length; i += perRow) {
+    const pair = signatures.slice(i, i + perRow);
+    const captionValues: string[] = [];
+    const nameValues: string[] = [];
+    for (let slot = 0; slot < perRow; slot += 1) {
+      const signature = pair[slot];
+      captionValues.push(signature?.caption ?? '');
+      nameValues.push(signature?.name ?? '');
+      for (let pad = 1; pad < span; pad += 1) {
+        captionValues.push('');
+        nameValues.push('');
+      }
+    }
+    const captionRow = ws.addRow(captionValues);
+    const nameRow = ws.addRow(nameValues);
+    captionRow.eachCell((cell) => {
+      cell.alignment = { vertical: 'bottom', wrapText: true };
+    });
+    nameRow.eachCell((cell) => {
+      cell.alignment = { vertical: 'top', wrapText: true };
+    });
+    for (let slot = 0; slot < perRow; slot += 1) {
+      const firstColumn = slot * span + 1;
+      const lastColumn = Math.min(width, firstColumn + span - 1);
+      if (lastColumn > firstColumn) {
+        ws.mergeCells(captionRow.number, firstColumn, captionRow.number, lastColumn);
+        ws.mergeCells(nameRow.number, firstColumn, nameRow.number, lastColumn);
+      }
+      // Линия под расшифровкой — подпись, а не текст.
+      nameRow.getCell(firstColumn).border = { bottom: { style: 'thin' } };
+    }
+  }
 }
 
 const MIN_COLUMN_TWIPS = 300;
@@ -206,6 +257,8 @@ export async function buildListDocument(spec: ListExportSpec): Promise<Buffer> {
     ],
   });
 
+  const signatures = signatureBlock(spec, contentTwips);
+
   const children = [
     new Paragraph({ children: [new TextRun({ text: xmlSafe(spec.title), bold: true, size: 28 })] }),
     ...spec.filters.map(
@@ -217,6 +270,7 @@ export async function buildListDocument(spec: ListExportSpec): Promise<Buffer> {
     // Пустой абзац после таблицы обязателен: документ, кончающийся таблицей, Word 2007
     // тоже объявляет повреждённым (M80).
     new Paragraph({ text: '' }),
+    ...(signatures ? [signatures] : []),
   ];
 
   const doc = new Document({
@@ -233,4 +287,47 @@ export async function buildListDocument(spec: ListExportSpec): Promise<Buffer> {
 
 export function exportFileExtension(format: 'xlsx' | 'docx'): string {
   return format === 'xlsx' ? '.xlsx' : '.docx';
+}
+
+/**
+ * Блок подписей в Word — как на печатном листе (промт КАРМАНА #876, п.5).
+ *
+ * Таблица без рамок: две подписи в ряд, должность над линией, расшифровка под
+ * линией. Подпись без сотрудника печатается пустой строкой — под неё подписывают
+ * от руки (так же, как на листе).
+ */
+function signatureBlock(spec: ListExportSpec, contentTwips: number): Table | null {
+  const signatures = spec.signatures ?? [];
+  if (signatures.length === 0) return null;
+  const cell = (signature: ListExportSignature | undefined) =>
+    new TableCell({
+      children: [
+        new Paragraph({ children: [new TextRun({ text: xmlSafe(signature?.caption ?? ''), size: 18 })] }),
+        new Paragraph({
+          spacing: { before: 240 },
+          border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: '999999' } },
+          children: [new TextRun({ text: xmlSafe(signature?.name ?? ''), size: 18 })],
+        }),
+      ],
+    });
+  const rows: TableRow[] = [];
+  for (let i = 0; i < signatures.length; i += 2) {
+    const pair = signatures.slice(i, i + 2);
+    const children = pair.length === 2 ? [cell(pair[0]), cell(pair[1])] : [cell(pair[0]), cell(undefined)];
+    rows.push(new TableRow({ children }));
+  }
+  return new Table({
+    width: { size: contentTwips, type: WidthType.DXA },
+    columnWidths: [Math.round(contentTwips / 2), Math.round(contentTwips / 2)],
+    layout: TableLayoutType.FIXED,
+    borders: {
+      top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+      bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+      left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+      right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+      insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+      insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+    },
+    rows,
+  });
 }

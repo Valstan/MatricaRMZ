@@ -58,6 +58,9 @@ const lineBody = z.object({
   engineId: z.string().trim().nullable().optional(),
   engineMark: z.string().max(120).optional(),
   engineNumber: z.string().max(120).optional(),
+  // Позиция номенклатуры (деталь) в строке плана — промт КАРМАНА #876, п.13.
+  nomenclatureId: z.string().trim().nullable().optional(),
+  nomenclatureName: z.string().max(300).optional(),
   state: z.enum(['restoration', 'repairable', 'capital_repair']).nullable().optional(),
   shippingPlanAt: z.number().nullable().optional(),
   factors: z.string().max(2000).optional(),

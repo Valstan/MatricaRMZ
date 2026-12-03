@@ -80,6 +80,10 @@ export function toProductionProgramLineInput(r: DbRow): SyncWriteInput {
       engine_id: r['engineId'] == null ? null : String(r['engineId']),
       engine_mark: String(r['engineMark']),
       engine_number: String(r['engineNumber']),
+      // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13. null у
+      // строки-двигателя.
+      nomenclature_id: r['nomenclatureId'] == null ? null : String(r['nomenclatureId']),
+      nomenclature_name: String(r['nomenclatureName'] ?? ''),
       state: r['state'] == null ? null : String(r['state']),
       shipping_plan_at: r['shippingPlanAt'] == null ? null : Number(r['shippingPlanAt']),
       factors: String(r['factors']),

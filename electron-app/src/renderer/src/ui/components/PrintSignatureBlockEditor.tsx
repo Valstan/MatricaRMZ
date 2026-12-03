@@ -2,6 +2,7 @@ import React, { useId, useMemo } from 'react';
 
 import {
   addPrintSignatureSlot,
+  productionProgramSignatureEmployeeName,
   removePrintSignatureSlot,
   updatePrintSignatureSlot,
   type PrintSignatureSlot,
@@ -87,6 +88,47 @@ export function PrintSignatureBlockEditor(props: {
     props.onChange(updatePrintSignatureSlot(slots, index, patch));
   };
 
+  /**
+   * Выбор сотрудника: должность и ФИО берутся из его карточки
+   * (промт КАРМАНА #876, п.2–3).
+   *
+   * Правило для должности — «подставить, только если её не вводили руками»:
+   *  · пусто — подставляем;
+   *  · в поле стоит должность ПРЕДЫДУЩЕГО выбранного сотрудника — значит, её
+   *    подставили мы, и она должна уехать вместе с сотрудником;
+   *  · в поле стоит одна из ролей по умолчанию (`suggestions`) — тоже шаблонная
+   *    подпись, её меняем на настоящую должность;
+   *  · во всех остальных случаях должность вписана руками — НЕ трогаем
+   *    (владелец: «введённая руками должность не затирается»).
+   *
+   * ФИО подставляется всегда: слот с выбранным сотрудником печатается по его
+   * карточке, и в поле должно быть то же, что уйдёт на бумагу («И.О. Фамилия»).
+   */
+  const applyEmployee = (index: number, employeeId: string) => {
+    const slot = slots[index];
+    if (!slot) return;
+    const employee = employeeId
+      ? (props.employees ?? []).find((e) => String(e.id ?? '').trim() === employeeId) ?? null
+      : null;
+    const patch: Partial<PrintSignatureSlot> = { employeeId: employeeId || null };
+    if (employee) {
+      const position = String(employee.position ?? '').trim();
+      const previous = slot.employeeId
+        ? (props.employees ?? []).find((e) => String(e.id ?? '').trim() === slot.employeeId) ?? null
+        : null;
+      const previousPosition = String(previous?.position ?? '').trim();
+      const current = String(slot.caption ?? '').trim();
+      const isTemplate =
+        !current ||
+        (!!previousPosition && current === previousPosition) ||
+        (props.suggestions ?? []).some((s) => String(s ?? '').trim() === current);
+      if (position && isTemplate) patch.caption = position;
+      const name = productionProgramSignatureEmployeeName(employee);
+      if (name) patch.fullName = name;
+    }
+    props.onChange(updatePrintSignatureSlot(slots, index, patch));
+  };
+
   return (
     <div style={{ display: 'grid', gap: 8 }}>
       {props.title ? <div style={{ fontWeight: 600, fontSize: 13 }}>{props.title}</div> : null}
@@ -161,7 +203,7 @@ export function PrintSignatureBlockEditor(props: {
                   disabled={props.disabled === true}
                   optionsReady
                   rankKey={props.rankKey ?? 'employee:print-signature'}
-                  onChange={(next) => setSlot(index, { employeeId: next || '' })}
+                  onChange={(next) => applyEmployee(index, next || '')}
                   placeholder="Сотрудник (пусто — подпись от руки)"
                 />
                 <Input

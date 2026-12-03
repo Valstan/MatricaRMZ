@@ -38,7 +38,9 @@ describe('производственная программа — экран п�
 
   it('экран разделён на две части: слева плашки программ, справа настройка открытой', () => {
     expect(PAGE).toContain('Производственные программы');
-    expect(PAGE).toContain('Строки плана');
+    // Список позиций программы называется «готовая продукция» (промт КАРМАНА #876,
+    // п.15): в плане бывают и двигатели, и детали.
+    expect(PAGE).toContain('PRODUCTION_PROGRAM_ITEM_LIST_TITLE');
     // Слева — плашки с датой и статусом, справа — редактор.
     expect(PAGE).toContain('formatProductionProgramPeriod');
     expect(PAGE).toContain('PROGRAM_STATUS_TONES');
@@ -61,10 +63,25 @@ describe('производственная программа — экран п�
     expect(PAGE).toContain("'Период по'");
   });
 
-  it('поиск в выпадашках договоров и двигателей — тот же механизм, что в списках', () => {
+  it('поиск позиции — одно поле: двигатель, деталь или договор', () => {
+    // Промт КАРМАНА #876, п.12: полей «Договор» и «Двигатель» больше нет —
+    // одно поле ищет и двигатель, и деталь, и договор. Отдельное поле «Договор»
+    // ограничивало список двигателей, и после добавления поиск шёл в рамках
+    // старого договора — нужный двигатель не находился.
     expect(PAGE).toContain('SearchSelect');
-    expect(PAGE).toContain("'Договор'");
-    expect(PAGE).toContain("'Двигатель'");
+    expect(PAGE).toContain("'Поиск позиции'");
+    expect(PAGE).toContain('PICKER_ENGINE_PREFIX');
+    expect(PAGE).toContain('PICKER_NOMENCLATURE_PREFIX');
+    expect(PAGE).toContain('PICKER_CONTRACT_PREFIX');
+    // Отдельных полей «Договор» и «Двигатель» больше нет.
+    expect(PAGE).not.toContain("'Договор',");
+    expect(PAGE).not.toContain("'Двигатель',");
+  });
+
+  it('после добавления поле поиска пустое', () => {
+    // Проверяем по коду: и выбранное, и набранное сбрасываются после добавления.
+    expect(PAGE).toContain('setPicker(null)');
+    expect(PAGE).toContain("setPickerQuery('')");
   });
 
   it('выбор двигателя подтягивает договор из карточки (поиски взаимозаменяемы)', () => {
@@ -261,7 +278,9 @@ describe('порядок в производственной программе'
     expect(PAGE, 'сортировка групп по названию возвращает экран к прежнему виду').not.toContain(
       'a.label.localeCompare(b.label',
     );
-    expect(PAGE).toContain('return [...byKey.values()];');
+    // Пустые группы (после фильтра «двигатели / детали») на экран не выходят,
+    // но порядок оставшихся — тот же, по строкам.
+    expect(PAGE).toContain('return [...byKey.values()].filter((group) => group.items.length > 0);');
   });
 
   it('две нумерации — общая и внутри договора, по позиции показа', () => {
@@ -527,8 +546,13 @@ describe('производственная программа — добавле
     expect(PAGE).toContain('data-pp-action="recheck"');
     expect(PAGE).toContain('void recheckPending();');
     // Запись — только через applyRows (одна дверь) и только при изменении.
-    expect(PAGE).toContain('if (!result.changed) {');
+    // Изменением считается и переезд строки в свой договор, и обновление
+    // подписи группы у строк, которые уже в договоре (промт КАРМАНА #876, п.16).
+    expect(PAGE).toContain('if (!result.changed && !refreshed.changed) {');
     expect(PAGE).toContain('applyRows(() => result.rows, programId);');
+    // Подпись группы обновляется ДО переезда: ключ группы — договор И подпись,
+    // и без обновления договор распадался на два блока.
+    expect(PAGE).toContain('productionProgramRefreshGroupLabels');
   });
 
   it('добавление списком мержит серверные строки — чужую строку не сносим', () => {
@@ -627,3 +651,63 @@ describe('меню ПП — из объявления действий кита'
     expect(PAGE, 'счётчик выделенных — общее правило кита').not.toContain('выделенные (${count})');
   });
 });
+
+/**
+ * Промт КАРМАНА #876 — печать и выгрузка, разбивка по страницам, название,
+ * добавление и номенклатура. Сторож по тексту: экран собирается из таблиц и
+ * компонентов, а проверять надо именно НАЛИЧИЕ и ПРАВИЛО.
+ */
+describe('производственная программа — промт КАРМАНА #876', () => {
+  it('кегль программы берётся из общей типографики печати', () => {
+    // Производственная программа жила своими тремя кеглями и общую настройку
+    // («Печатные формы → Настройки печати») не читала: на бумаге выходило больше,
+    // чем оператор выставил.
+    expect(PAGE).toContain('getPrintTypography');
+    expect(PAGE).toContain('resolvePrintTypographySizes');
+    expect(PREVIEW).toContain('getPrintTypography');
+    expect(PREVIEW).toContain('loadPrintTypography');
+    expect(PREVIEW).toContain('PRINT_TYPOGRAPHY_AUTO_FALLBACK_PT');
+  });
+
+  it('разбивку по страницам считает программа, а не браузер', () => {
+    expect(PAGE).toContain('productionProgramPagination');
+    expect(PAGE).toContain('data-pp-page-breakdown');
+    expect(PAGE).toContain('data-pp-program-pages');
+    // Лист — отдельная страница документа с явным разрывом.
+    expect(PRINT_HTML).toContain('page-break-after:always');
+  });
+
+  it('название программы собирается само из цеха и месяца периода', () => {
+    expect(PAGE).toContain('productionProgramTitle');
+    expect(PAGE).toContain('touchesAutoTitle');
+    // Поле названия — только показать: вручную его не правят, иначе название
+    // разошлось бы с шапкой листа.
+    expect(PAGE).toContain('Собирается из цеха и месяца периода');
+  });
+
+  it('список позиций называется «готовая продукция», с фильтром «двигатели / детали»', () => {
+    expect(PAGE).toContain('PRODUCTION_PROGRAM_ITEM_LIST_TITLE');
+    expect(PAGE).toContain('data-pp-item-kind-filter');
+    expect(PAGE).toContain('itemKindFilter');
+    // Заголовок карточки списка — новое имя (старое «Строки плана» ушло).
+    expect(PAGE).toContain('title={PRODUCTION_PROGRAM_ITEM_LIST_TITLE}');
+  });
+
+  it('в план добавляется номенклатура — и одним полем, и списком', () => {
+    expect(PAGE).toContain('productionProgramRowFromNomenclature');
+    expect(PAGE).toContain('nomenclatureList');
+    // Список «Добавить списком» ищет и по названию детали.
+    expect(ADD_BY_NUMBERS).toContain('nomenclatureList');
+    expect(ADD_BY_NUMBERS).toContain('data-pp-add-detail-contract');
+    expect(ADD_BY_NUMBERS_DOMAIN).toContain("kind: 'nomenclature'");
+  });
+
+  it('в печати и в выгрузке нет столбца «Организация»', () => {
+    // Проверяем ЗАГОЛОВКИ КОЛОНОК, а не слово в комментарии.
+    expect(PRINT_HTML).toContain("'Марка и номер / наименование'");
+    expect(PRINT_HTML).toContain("const HEADERS = [");
+    // Шапка группы (контрагент и договор) осталась — она и называет договор.
+    expect(PRINT_HTML).toContain('group.label');
+  });
+});
+

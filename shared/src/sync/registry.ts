@@ -738,6 +738,10 @@ const ERP_PRODUCTION_PROGRAM_ROW_FIELDS = withBase(
   { db: 'engineId', dto: 'engine_id' },
   { db: 'engineMark', dto: 'engine_mark' },
   { db: 'engineNumber', dto: 'engine_number' },
+  // Позиция номенклатуры (деталь) в строке плана — промт КАРМАНА #876, п.13.
+  // null — строка про двигателя, как у всех строк, заведённых до миграции 0143.
+  { db: 'nomenclatureId', dto: 'nomenclature_id' },
+  { db: 'nomenclatureName', dto: 'nomenclature_name' },
   { db: 'state', dto: 'state' },
   { db: 'shippingPlanAt', dto: 'shipping_plan_at' },
   { db: 'factors', dto: 'factors' },
