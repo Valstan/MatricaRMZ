@@ -58,6 +58,7 @@
 ---
 
 ## 🟡 Техдолг и отложенное
+- [🟡 Промт КАРМАНА #877 — карточка контракта: одна кнопка позиции и приход по договору 🗓 since:2026-12-03](pending/contract-position-receipt-877.md)
 - [🟡 Снятие клиента: материалы и приёмка (промт #287) 🗓 since:2026-11-30](pending/snyatie-klienta-287.md)
 - [🟡 Планшетный слой: дубли и мёртвый код — что не сделано, промт 265 🗓 since:2026-11-30](pending/planshetnyy-sloy-dubli-i-mertvyi-kod.md)
 - [🟡 Security-аудит 29.11: 10 high-находок — решения владельцем 🗓 since:2026-11-29](pending/naidki-security-audita-2026-11-29.md)

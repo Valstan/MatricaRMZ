@@ -256,9 +256,92 @@ export const WarehouseIncomingSourceType = {
   RepairRecovery: 'repair_recovery',
   EngineDismantling: 'engine_dismantling',
   CustomerSupplied: 'customer_supplied',
+  /**
+   * Оприходование по контракту (промт КАРМАНА #877, п.8).
+   *
+   * Приход по договору — НЕ приход от поставщика и НЕ давальческий приход: это поступление
+   * позиции, которая пришла по конкретному контракту (деталь/изделие в карточке контракта).
+   * Режим прихода — то, чем документ отличается от соседних приходов, поэтому он в словаре.
+   */
+  ContractReceipt: 'contract_receipt',
 } as const;
 
 export type WarehouseIncomingSourceType = (typeof WarehouseIncomingSourceType)[keyof typeof WarehouseIncomingSourceType];
+
+/**
+ * Подписи режимов прихода. Словарь один на сервер, клиент и печать — иначе один и тот же
+ * режим называется в двух местах по-разному ( CODEBASE_MAP, раздел про справочники).
+ */
+export const WAREHOUSE_INCOMING_SOURCE_LABELS: Record<WarehouseIncomingSourceType, string> = {
+  [WarehouseIncomingSourceType.OpeningBalance]: 'Начальные остатки',
+  [WarehouseIncomingSourceType.SupplierPurchase]: 'Закупка у поставщика',
+  [WarehouseIncomingSourceType.ProductionRelease]: 'Выпуск производства',
+  [WarehouseIncomingSourceType.RepairRecovery]: 'Восстановление после ремонта',
+  [WarehouseIncomingSourceType.EngineDismantling]: 'Разборка двигателя',
+  [WarehouseIncomingSourceType.CustomerSupplied]: 'Давальческий приход',
+  [WarehouseIncomingSourceType.ContractReceipt]: 'Оприходование по контракту',
+};
+
+export function warehouseIncomingSourceLabel(sourceType: string | null | undefined): string {
+  const key = String(sourceType ?? '').trim() as WarehouseIncomingSourceType;
+  return WAREHOUSE_INCOMING_SOURCE_LABELS[key] ?? '—';
+}
+
+/**
+ * Причина списания «по договору» — своя в справочнике причин списания
+ * (masterdata `stock_write_off_reason`, код `CONTRACT_WRITEOFF`).
+ *
+ * Отдельная причина нужна, чтобы по акту списания было видно: это списание позиции,
+ * пришедшей по контракту, а не списание по факту нехватки. Выбирается только для
+ * списания с договором — чужие причины при выбранном договоре недоступны.
+ */
+export const WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE = 'CONTRACT_WRITEOFF' as const;
+export const WAREHOUSE_WRITEOFF_REASON_CONTRACT_LABEL = 'Списание по договору' as const;
+
+/**
+ * Правило «план и факт — разные вещи» (промт КАРМАНА #877, п.15).
+ *
+ * В договоре живёт план деталей к исполнению, цены и договорные обязательства.
+ * Фактическое поступление на склад — в складском приходе с привязкой к договору.
+ * Связь «деталь пришла по контракту» рождается приходом, а не планом: деталь из плана,
+ * пока нет прихода, не считается поступившей.
+ */
+export const CONTRACT_PART_RECEIPT_RULE =
+  'План деталей и цены живут в договоре; факт поступления — в складском приходе по этому договору. ' +
+  'Деталь из плана без прихода не считается поступившей.';
+
+/** Состояние позиции договора по факту прихода: план, факт и склад живут раздельно. */
+export type ContractPositionReceiptState = 'not_received' | 'partially_received' | 'received';
+
+export function contractPositionReceiptState(plannedQty: number, receivedQty: number): ContractPositionReceiptState {
+  const planned = Math.max(0, Number(plannedQty) || 0);
+  const received = Math.max(0, Number(receivedQty) || 0);
+  if (received <= 0) return 'not_received';
+  if (planned > 0 && received < planned) return 'partially_received';
+  return 'received';
+}
+
+export const CONTRACT_POSITION_RECEIPT_STATE_LABELS: Record<ContractPositionReceiptState, string> = {
+  not_received: 'не оприходовано',
+  partially_received: 'оприходовано частично',
+  received: 'оприходовано',
+};
+
+/** Складской документ по договору — строка обратного следа в карточке контракта (промт #877, п.10). */
+export type WarehouseContractDocumentRow = {
+  id: string;
+  docNo: string;
+  docDate: number;
+  docType: string;
+  status: string;
+  sourceType: string | null;
+  sourceTypeLabel: string | null;
+  reason: string | null;
+  counterpartyName: string | null;
+  warehouseName: string | null;
+  totalQty: number;
+  lines: Array<{ nomenclatureId: string | null; name: string | null; code: string | null; qty: number }>;
+};
 
 export type WarehouseNomenclatureFilter = {
   /** Одна позиция по id (для карточки без полного списка). */

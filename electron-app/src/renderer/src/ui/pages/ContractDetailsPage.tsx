@@ -25,6 +25,23 @@ const CONTRACT_CARD_TABS: CardTab<ContractCardTab>[] = [
   { key: 'accounting', label: 'Бухгалтерия' },
   { key: 'files', label: 'Фото и документы' },
 ];
+
+/**
+ * Вид позиции в единой кнопке «Добавить позицию» (промт КАРМАНА #877, п.1).
+ *
+ * Двигатель добавляется как раньше — привязкой к договору, секции и слоту марки.
+ * Деталь и изделие — приходом на склад по этому же контракту.
+ */
+type ContractPositionKind = 'engine' | 'part' | 'assembly';
+
+const CONTRACT_POSITION_KIND_LABELS: Record<ContractPositionKind, string> = {
+  engine: 'Двигатель',
+  part: 'Деталь',
+  assembly: 'Изделие',
+};
+
+/** Складские документы, которые уменьшают остаток по контракту (списания). */
+const CONTRACT_WRITEOFF_DOC_TYPES = new Set(['stock_writeoff', 'assembly_consumption']);
 import { CardTable } from '../components/CardTable.js';
 import { AttachmentsPanel } from '../components/AttachmentsPanel.js';
 import { DocumentHistoryPanel } from '../components/DocumentHistoryPanel.js';
@@ -88,6 +105,12 @@ import {
   type QuickCreateRequest,
   type QuickCreateResult,
   type ContractStrictRow,
+  type WarehouseContractDocumentRow,
+} from '@matricarmz/shared';
+import {
+  CONTRACT_POSITION_RECEIPT_STATE_LABELS,
+  WAREHOUSE_INCOMING_SOURCE_LABELS,
+  contractPositionReceiptState,
 } from '@matricarmz/shared';
 import { escapeHtml, fileListHtml, keyValueTable, openPrintPreview } from '../utils/printPreview.js';
 import { formatMoscowDateTime, formatRuMoney, formatRuNumber, fromInputDateValue } from '../utils/dateUtils.js';
@@ -110,6 +133,7 @@ import {
   type CounterpartySearchOption,
 } from '../utils/counterpartyOptions.js';
 import { compareEngineOptions, engineOptionLabel } from '../utils/engineOptionLabel.js';
+import { warehouseDocTypeLabel, warehouseDocumentStatusLabel } from '../utils/warehouseUi.js';
 import { useDraftWriteGuard } from '../hooks/useDraftWriteGuard.js';
 import { BRAND_LABEL_TEXTS, lookupLabel } from '../utils/lookupLabel.js';
 
@@ -907,7 +931,11 @@ function SectionBlock(props: {
           </FormField>
         )}
 
-        {/* C-#6: компактные «➕ Добавить…» для пустых под-разделов — в один ряд */}
+        {/* C-#6: компактные «➕ …» для пустых под-разделов — в один ряд.
+            Это ПЛАН раздела (строки договора), а не добавление позиции: добавление
+            позиции в контракт — одна кнопка «Добавить позицию» в шапке карточки
+            (промт КАРМАНА #877, п.1). Поэтому подписи здесь про план, а не про
+            «добавить деталь/двигатель». */}
         {canEdit && (!hasBrands || !hasParts || (Boolean(sectionToken) && !hasEngines && !addEngineOpen)) && (
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {!hasBrands && (
@@ -917,12 +945,12 @@ function SectionBlock(props: {
             )}
             {!hasParts && (
               <Button variant="outline" tone="neutral" size="sm" onClick={addPart}>
-                ➕ Добавить деталь
+                ➕ Строка детали
               </Button>
             )}
             {Boolean(sectionToken) && !hasEngines && !addEngineOpen && (
               <Button variant="outline" tone="neutral" size="sm" onClick={() => setAddEngineOpen(true)}>
-                ➕ Добавить двигатель
+                ➕ Привязать двигатель
               </Button>
             )}
           </div>
@@ -1595,8 +1623,14 @@ export function ContractDetailsPage(props: {
   const [expandedBlocks, setExpandedBlocks] = useState<Record<string, boolean>>({
     contractParts: true,
   });
-  const [addEngineOpen, setAddEngineOpen] = useState(false);
-  const [addPartOpen, setAddPartOpen] = useState(false);
+  const [addPositionOpen, setAddPositionOpen] = useState(false);
+  /** Вид позиции в едином диалоге добавления: двигатель, деталь или изделие. */
+  const [addPositionKind, setAddPositionKind] = useState<ContractPositionKind>('engine');
+  const [positionStatus, setPositionStatus] = useState('');
+  /** Складские документы по контракту — обратный след (промт КАРМАНА #877, п.10). */
+  const [contractDocuments, setContractDocuments] = useState<WarehouseContractDocumentRow[]>([]);
+  /** Позиции складской номенклатуры для вида «изделие» (сборочная единица, полуфабрикат). */
+  const [assemblyPositions, setAssemblyPositions] = useState<Array<{ id: string; label: string }>>([]);
   const [engineAttachStatus, setEngineAttachStatus] = useState('');
   const [partsExecutionStatus, setPartsExecutionStatus] = useState('');
   const dirtyRef = useRef(false);
@@ -2009,6 +2043,12 @@ export function ContractDetailsPage(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadContract is recreated every render; the load is intentionally keyed to contractId only, re-running per render would refetch in a loop (loadContract sets state it reads)
   }, [props.contractId]);
 
+  // Промт КАРМАНА #877, п.10: обратный след — складские документы по этому контракту.
+  useEffect(() => {
+    void loadContractDocuments();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadContractDocuments recreated per render; load keyed to contractId only
+  }, [props.contractId]);
+
   useEffect(() => {
     if (entityTypes.length === 0) return;
     void loadEngineBrands();
@@ -2352,11 +2392,22 @@ export function ContractDetailsPage(props: {
     if (!normalizedId) return;
     if (relatedEngines.some((engine) => engine.id === normalizedId)) {
       setEngineAttachStatus('Этот двигатель уже прикреплен к контракту.');
-      setAddEngineOpen(false);
+      setAddPositionOpen(false);
+      return;
+    }
+    // Промт КАРМАНА #877, п.4: гейт «двигатель уже в другом контракте». Раньше проверялось
+    // только, что двигатель НЕ в этом контракте, а список движков брался из всего каталога —
+    // и двигатель из чужого договора молча переезжал в этот. Перенос между договорами —
+    // осознанное отдельное действие, а не побочный эффект привязки.
+    const catalogEngine = enginesCache.find((engine) => String(engine.id) === normalizedId);
+    const otherContractId = String(catalogEngine?.contractId ?? '').trim();
+    if (otherContractId && otherContractId !== String(props.contractId)) {
+      setEngineAttachStatus('Этот двигатель уже заведён в другом договоре — добавьте его там или перенесите отдельной командой.');
+      setAddPositionOpen(false);
       return;
     }
     await attachEngineToSection(normalizedId, '');
-    setAddEngineOpen(false);
+    setAddPositionOpen(false);
   }
 
   /**
@@ -2457,10 +2508,15 @@ export function ContractDetailsPage(props: {
           matrica?: { engines?: { card?: { save?: (a: unknown) => Promise<unknown> } } };
         }
       ).matrica;
-      const moveFields: Record<string, unknown> = { contract_section_number: placed.sectionKey };
-      if (String(engine?.contractId ?? '') !== String(props.contractId)) {
-        moveFields.contract_id = props.contractId;
+      // Промт КАРМАНА #877, п.4: перенос НЕ забирает двигатель из чужого договора.
+      // Раньше move дописывал contract_id сам, и двигатель из другого контракта молча
+      // становился этим. Между договорами — отдельная осознанная команда.
+      if (String(engine?.contractId ?? '') !== String(props.contractId) && String(engine?.contractId ?? '').trim()) {
+        setEngineAttachStatus('Двигатель заведён в другом договоре — перенос между договорами отдельной командой.');
+        setTimeout(() => setEngineAttachStatus(''), 6000);
+        return;
       }
+      const moveFields: Record<string, unknown> = { contract_section_number: placed.sectionKey };
       const moved = (await cardApi?.engines?.card?.save?.({
         id: normalizedId,
         fields: moveFields,
@@ -2709,7 +2765,7 @@ export function ContractDetailsPage(props: {
         return null;
       }
       await loadProgress();
-      setAddEngineOpen(false);
+      setAddPositionOpen(false);
       setEngineAttachStatus('Двигатель создан.');
       setTimeout(() => setEngineAttachStatus(''), 1500);
       skipNextEngineAttachIdRef.current = created.id;
@@ -2746,14 +2802,88 @@ export function ContractDetailsPage(props: {
     if (!normalizedId) return;
     if (executionParts.some((row) => row.partId === normalizedId)) {
       setPartsExecutionStatus('Эта деталь уже есть в списке исполнения.');
-      setAddPartOpen(false);
+      setAddPositionOpen(false);
       return;
     }
     dirtyRef.current = true;
     setExecutionParts((current) => [...current, { partId: normalizedId, plannedQty: 1, completedQty: 0 }]);
-    setAddPartOpen(false);
+    setAddPositionOpen(false);
     setPartsExecutionStatus('Деталь добавлена.');
     setTimeout(() => setPartsExecutionStatus(''), 1500);
+  }
+
+  /**
+   * Складские документы по контракту — обратный след в карточке (промт КАРМАНА #877, п.10).
+   * Показываем и приходы, и списания: по контракту видно, что пришло и что ушло.
+   */
+  async function loadContractDocuments() {
+    try {
+      const res = await window.matrica.warehouse.contractDocumentsList(props.contractId);
+      setContractDocuments(res?.ok ? res.rows : []);
+    } catch {
+      setContractDocuments([]);
+    }
+  }
+
+  /**
+   * Позиции складской номенклатуры вида «изделие»: сборочная единица и полуфабрикат
+   * (вида «изделие» в проекте нет — владелец распустил его 29.06.2026).
+   */
+  async function loadAssemblyPositions() {
+    try {
+      const [assembly, semi] = await Promise.all([
+        window.matrica.warehouse.nomenclatureList({ itemType: 'assembly', isActive: true, limit: 500 }),
+        window.matrica.warehouse.nomenclatureList({ itemType: 'semi_product', isActive: true, limit: 500 }),
+      ]);
+      const rows = [...(assembly?.ok ? assembly.rows : []), ...(semi?.ok ? semi.rows : [])];
+      setAssemblyPositions(
+        rows.map((row) => ({
+          id: String(row.id),
+          label: `${String(row.name ?? '')}${row.code ? ` (${String(row.code)})` : ''}`,
+        })),
+      );
+    } catch {
+      setAssemblyPositions([]);
+    }
+  }
+
+  /**
+   * Добавление детали или изделия в контракт — приходом на склад по контракту
+   * (промт КАРМАНА #877, п.5–7).
+   *
+   * Позиция приходит из складской номенклатуры: если детали из справочника деталей в
+   * номенклатуре нет, складская карточка заводится на месте (сервер), и деталь после
+   * этого есть и там, и там — расхождения не остаётся.
+   */
+  async function addPositionByReceipt(args: { partId?: string; nomenclatureId?: string; label: string }) {
+    try {
+      setPositionStatus('Приход на склад по контракту…');
+      const resolved = await window.matrica.warehouse.contractPositionResolve({
+        ...(args.partId ? { partId: args.partId } : {}),
+        ...(args.nomenclatureId ? { nomenclatureId: args.nomenclatureId } : {}),
+      });
+      if (!resolved?.ok) {
+        setPositionStatus(`Ошибка: ${String(resolved?.error ?? 'не удалось найти позицию в складской номенклатуре')}`);
+        return;
+      }
+      const receipt = await window.matrica.warehouse.contractReceiptCreate({
+        contractId: props.contractId,
+        nomenclatureId: resolved.nomenclatureId,
+        qty: 1,
+      });
+      if (!receipt?.ok) {
+        setPositionStatus(`Ошибка: ${String(receipt?.error ?? 'не удалось создать приход')}`);
+        return;
+      }
+      setPositionStatus(`«${args.label}» оприходовано по контракту — документ № ${receipt.docNo}.`);
+      // Строка плана договора — чтобы позиция была видна во вкладке «Детали».
+      // Фактом остаётся приход: план без прихода видна как «не оприходовано».
+      if (args.partId) addExecutionPartRow(args.partId);
+      setAddPositionOpen(false);
+      await loadContractDocuments();
+    } catch (e) {
+      setPositionStatus(`Ошибка: ${String(e)}`);
+    }
   }
 
   function buildSeparateAccountRaw(form: ContractAccountingForm): string {
@@ -3131,6 +3261,36 @@ export function ContractDetailsPage(props: {
     () => partOptions.filter((option) => !executionPartIds.has(option.id)),
     [partOptions, executionPartIds],
   );
+  /**
+   * Факт по контракту: сколько позиции пришло и сколько списано (промт КАРМАНА #877, п.15).
+   *
+   * План живёт в договоре, факт — в складских документах по договору. Деталь из плана
+   * видна как «не оприходовано», пока прихода по ней нет.
+   */
+  const receivedQtyByPositionId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const doc of contractDocuments) {
+      if (doc.sourceType !== 'contract_receipt') continue;
+      for (const line of doc.lines) {
+        const id = String(line.nomenclatureId ?? '').trim();
+        if (!id) continue;
+        map.set(id, (map.get(id) ?? 0) + Number(line.qty ?? 0));
+      }
+    }
+    return map;
+  }, [contractDocuments]);
+  const writtenOffQtyByPositionId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const doc of contractDocuments) {
+      if (!CONTRACT_WRITEOFF_DOC_TYPES.has(doc.docType)) continue;
+      for (const line of doc.lines) {
+        const id = String(line.nomenclatureId ?? '').trim();
+        if (!id) continue;
+        map.set(id, (map.get(id) ?? 0) + Number(line.qty ?? 0));
+      }
+    }
+    return map;
+  }, [contractDocuments]);
   const daysLeft = dueAt != null ? Math.ceil((dueAt - Date.now()) / (24 * 60 * 60 * 1000)) : null;
   const progressPct = contractProgress?.progressPct ?? 0;
   const dateMs = sections?.primary.signedAt ?? (typeof contract?.attributes?.date === 'number' ? Number(contract.attributes.date) : null);
@@ -3305,6 +3465,21 @@ export function ContractDetailsPage(props: {
       }
       actions={
         <RowActions>
+          {props.canEdit ? (
+            <Button
+              variant="outline"
+              tone="neutral"
+              onClick={() => {
+                setAddPositionKind('engine');
+                setPositionStatus('');
+                setAddPositionOpen(true);
+                void loadAssemblyPositions();
+              }}
+              title="Добавить в контракт позицию: двигатель, деталь или изделие"
+            >
+              Добавить позицию
+            </Button>
+          ) : null}
           {advanceMemoRows.length > 0 ? (
             <Button
               variant="ghost"
@@ -3707,43 +3882,8 @@ export function ContractDetailsPage(props: {
                 </div>
 
               ) : null}
-              {props.canEdit && (
-                <div style={{ marginTop: 12 }}>
-                  {addEngineOpen ? (
-                    <div style={{ display: 'grid', gap: 8 }}>
-                      <EntityReferenceField
-                        target="engine"
-                        targetLabel="Двигатель"
-                        value={null}
-                        options={availableEngineOptions}
-                        createLabel="Новый двигатель"
-                        placeholder="Найти двигатель по номеру или марке"
-                        onChange={(next) => {
-                          const id = String(next ?? '').trim();
-                          if (!id) return;
-                          if (skipNextEngineAttachIdRef.current && skipNextEngineAttachIdRef.current === id) {
-                            skipNextEngineAttachIdRef.current = '';
-                            return;
-                          }
-                          void attachEngineToContract(id);
-                        }}
-                        onCreate={createAndOpenEngine}
-                      />
-                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                        <Button variant="ghost" tone="neutral" size="sm" onClick={() => setAddEngineOpen(false)}>
-                          Отмена
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <Button variant="outline" tone="neutral" onClick={() => setAddEngineOpen(true)}>
-                        Добавить двигатель
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              )}
+              {/* Кнопка добавления позиции — одна на карточку (промт КАРМАНА #877, п.1):
+                  она живёт в шапке карточки и открывает единый диалог с тремя видами. */}
             </SectionCard>
           ) : null}
 
@@ -3800,6 +3940,7 @@ export function ContractDetailsPage(props: {
                     <col />
                     <col style={{ width: 120 }} />
                     <col style={{ width: 140 }} />
+                    <col style={{ width: 150 }} />
                     {props.canEdit && <col style={{ width: 124 }} />}
                   </colgroup>
                   <thead>
@@ -3808,12 +3949,17 @@ export function ContractDetailsPage(props: {
                       <th style={{ textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid var(--border)' }} data-col-kind="name">Деталь</th>
                       <th className="num" data-col-kind="num" title="План">План</th>
                       <th className="num" data-col-kind="num" title="Исполнено">Исполнено</th>
+                      <th className="num" data-col-kind="num" title="Приход по контракту (факт)">Приход</th>
                       {props.canEdit && <th style={{ textAlign: 'center', width: 120 }}>Действия</th>}
                     </tr>
                   </thead>
                   <tbody>
                     {executionParts.map((row, idx) => {
                       const label = partOptions.find((option) => option.id === row.partId)?.label ?? row.partId;
+                      // План — в договоре, факт — в приходах по контракту (промт КАРМАНА #877, п.15).
+                      const receivedQty = receivedQtyByPositionId.get(String(row.partId)) ?? 0;
+                      const writtenOffQty = writtenOffQtyByPositionId.get(String(row.partId)) ?? 0;
+                      const receiptState = contractPositionReceiptState(row.plannedQty, receivedQty);
                       return (
                         <tr
                           key={row.partId}
@@ -3856,6 +4002,14 @@ export function ContractDetailsPage(props: {
                               width={120}
                             />
                           </td>
+                          <td className="num" data-col-kind="num">
+                            <span title={`${CONTRACT_POSITION_RECEIPT_STATE_LABELS[receiptState]}${writtenOffQty > 0 ? `, списано ${writtenOffQty}` : ''}`}>
+                              {receivedQty}
+                              <span style={{ color: 'var(--subtle)', fontSize: 12, marginLeft: 4 }}>
+                                {CONTRACT_POSITION_RECEIPT_STATE_LABELS[receiptState]}
+                              </span>
+                            </span>
+                          </td>
                           {props.canEdit && (
                             <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)', textAlign: 'center' }}>
                               <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
@@ -3875,7 +4029,7 @@ export function ContractDetailsPage(props: {
                     })}
                     {executionParts.length === 0 && (
                       <tr>
-                        <td colSpan={props.canEdit ? 5 : 4} style={{ padding: 12, color: 'var(--subtle)', fontSize: 13 }}>
+                        <td colSpan={props.canEdit ? 6 : 5} style={{ padding: 12, color: 'var(--subtle)', fontSize: 13 }}>
                           Нет деталей исполнения
                         </td>
                       </tr>
@@ -3883,39 +4037,60 @@ export function ContractDetailsPage(props: {
                   </tbody>
                 </CardTable>
 
-                {props.canEdit && (
-                  addPartOpen ? (
-                    <div style={{ display: 'grid', gap: 8 }}>
-                      <EntityReferenceField
-                        target="part"
-                        targetLabel="Деталь"
-                        value={null}
-                        options={availablePartOptions}
-                        createLabel="Новая деталь"
-                        placeholder="Найти или создать деталь"
-                        onChange={(next) => {
-                          const id = String(next ?? '').trim();
-                          if (!id) return;
-                          addExecutionPartRow(id);
-                        }}
-                        onCreate={(label) => createMasterDataItem('part', label)}
-                        onQuickCreate={quickCreateMasterDataItem}
-                      />
-                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                        <Button variant="ghost" tone="neutral" size="sm" onClick={() => setAddPartOpen(false)}>
-                          Отмена
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <Button variant="outline" tone="neutral" onClick={() => setAddPartOpen(true)}>
-                        Добавить деталь
-                      </Button>
-                    </div>
-                  )
-                )}
+                {/* Добавление позиции — одна кнопка на карточку (промт КАРМАНА #877, п.1).
+                    Своей кнопки «Добавить деталь» здесь больше нет: деталь и изделие
+                    добавляются в контракт приходом на склад по этому договору. */}
               </div>
+            )}
+          </SectionCard>
+          {/* Обратный след: складские документы по этому контракту (промт КАРМАНА #877, п.10).
+              Без этого связь жила только в шапке документа и её нельзя было увидеть из договора. */}
+          <SectionCard className="entity-card-span-full" title="Складские документы по контракту" style={{ borderRadius: 0, padding: 16 }}>
+            {contractDocuments.length === 0 ? (
+              <div style={{ color: 'var(--subtle)', fontSize: 13 }}>
+                По контракту ещё нет складских документов — приходов и списаний не заведено.
+              </div>
+            ) : (
+              <CardTable className="list-table">
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: 'left' }}>Дата</th>
+                    <th style={{ textAlign: 'left' }}>Документ</th>
+                    <th style={{ textAlign: 'left' }}>Тип</th>
+                    <th style={{ textAlign: 'left' }}>Режим прихода</th>
+                    <th style={{ textAlign: 'left' }}>Позиции</th>
+                    <th className="num" style={{ textAlign: 'right' }}>Кол-во</th>
+                    <th style={{ textAlign: 'left' }}>Статус</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {contractDocuments.map((doc) => (
+                    <tr key={doc.id} data-list-row="true">
+                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>
+                        {doc.docDate ? formatMoscowDateTime(doc.docDate) : '—'}
+                      </td>
+                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>{doc.docNo}</td>
+                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>
+                        {warehouseDocTypeLabel(doc.docType)}
+                      </td>
+                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>
+                        {doc.sourceTypeLabel ?? WAREHOUSE_INCOMING_SOURCE_LABELS[doc.sourceType as never] ?? '—'}
+                      </td>
+                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>
+                        {doc.lines.length === 0
+                          ? '—'
+                          : doc.lines.map((line) => `${line.name ?? line.nomenclatureId ?? 'позиция'} × ${line.qty}`).join(', ')}
+                      </td>
+                      <td className="num" style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)', textAlign: 'right' }}>
+                        {doc.totalQty}
+                      </td>
+                      <td style={{ padding: '6px 8px', borderBottom: '1px solid var(--border)' }}>
+                        {warehouseDocumentStatusLabel(doc.status)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </CardTable>
             )}
           </SectionCard>
 
@@ -4091,6 +4266,110 @@ export function ContractDetailsPage(props: {
           )}
           </div>
         </div>
+        {/* Единый диалог добавления позиции (промт КАРМАНА #877, п.1–2).
+            Три вида — двигатель, деталь, изделие — из одной кнопки; слово «деталь»
+            в названии кнопки не участвует, вид задаёт выбор в диалоге. */}
+        {props.canEdit && addPositionOpen ? (
+          <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 12, display: 'grid', gap: 10 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <strong>Добавить позицию в контракт</strong>
+              {(Object.keys(CONTRACT_POSITION_KIND_LABELS) as ContractPositionKind[]).map((kind) => (
+                <Button
+                  key={kind}
+                  variant={addPositionKind === kind ? 'primary' : 'outline'}
+                  tone="neutral"
+                  size="sm"
+                  onClick={() => {
+                    setAddPositionKind(kind);
+                    setPositionStatus('');
+                  }}
+                >
+                  {CONTRACT_POSITION_KIND_LABELS[kind]}
+                </Button>
+              ))}
+            </div>
+            {positionStatus ? (
+              <div style={{ color: positionStatus.startsWith('Ошибка') ? 'var(--danger)' : 'var(--subtle)', fontSize: 12 }}>
+                {positionStatus}
+              </div>
+            ) : null}
+            {addPositionKind === 'engine' ? (
+              <div style={{ display: 'grid', gap: 8 }}>
+                <div style={{ fontSize: 12, color: 'var(--subtle)' }}>
+                  Двигатель садится в слот своей марки: пишется договор, секция и место по плану.
+                </div>
+                <EntityReferenceField
+                  target="engine"
+                  targetLabel="Двигатель"
+                  value={null}
+                  options={availableEngineOptions}
+                  createLabel="Новый двигатель"
+                  placeholder="Найти двигатель по номеру или марке"
+                  onChange={(next) => {
+                    const id = String(next ?? '').trim();
+                    if (!id) return;
+                    if (skipNextEngineAttachIdRef.current && skipNextEngineAttachIdRef.current === id) {
+                      skipNextEngineAttachIdRef.current = '';
+                      return;
+                    }
+                    void attachEngineToContract(id);
+                  }}
+                  onCreate={createAndOpenEngine}
+                />
+              </div>
+            ) : null}
+            {addPositionKind === 'part' ? (
+              <div style={{ display: 'grid', gap: 8 }}>
+                <div style={{ fontSize: 12, color: 'var(--subtle)' }}>
+                  Деталь приходит на склад приходом по этому контракту. Если её нет в складской
+                  номенклатуре, карточка заводится там же — приходовать нечего нельзя.
+                </div>
+                <EntityReferenceField
+                  target="part"
+                  targetLabel="Деталь"
+                  value={null}
+                  options={availablePartOptions}
+                  createLabel="Новая деталь"
+                  placeholder="Найти или создать деталь"
+                  onChange={(next) => {
+                    const id = String(next ?? '').trim();
+                    if (!id) return;
+                    const label = partOptions.find((option) => option.id === id)?.label ?? id;
+                    void addPositionByReceipt({ partId: id, label });
+                  }}
+                  onCreate={(label) => createMasterDataItem('part', label)}
+                  onQuickCreate={quickCreateMasterDataItem}
+                />
+              </div>
+            ) : null}
+            {addPositionKind === 'assembly' ? (
+              <div style={{ display: 'grid', gap: 8 }}>
+                <div style={{ fontSize: 12, color: 'var(--subtle)' }}>
+                  Изделие — позиция складской номенклатуры (сборочная единица или полуфабрикат).
+                  Она приходит на склад приходом по этому контракту.
+                </div>
+                <EntityReferenceField
+                  target="nomenclature"
+                  targetLabel="Изделие"
+                  value={null}
+                  options={assemblyPositions}
+                  placeholder="Найти позицию номенклатуры"
+                  onChange={(next) => {
+                    const id = String(next ?? '').trim();
+                    if (!id) return;
+                    const label = assemblyPositions.find((option) => option.id === id)?.label ?? id;
+                    void addPositionByReceipt({ nomenclatureId: id, label });
+                  }}
+                />
+              </div>
+            ) : null}
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Button variant="ghost" tone="neutral" size="sm" onClick={() => setAddPositionOpen(false)}>
+                Закрыть
+              </Button>
+            </div>
+          </div>
+        ) : null}
     </EntityCardShell>
   );
 }

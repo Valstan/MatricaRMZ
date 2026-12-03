@@ -10,6 +10,12 @@ import type {
   WarehouseIncomingSourceType,
 } from '@matricarmz/shared';
 import { tryParseWarehousePartNomenclatureMirror } from '@matricarmz/shared';
+import {
+  WAREHOUSE_INCOMING_SOURCE_LABELS,
+  WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE,
+  WAREHOUSE_WRITEOFF_REASON_CONTRACT_LABEL,
+  warehouseIncomingSourceLabel,
+} from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
 import { EntityReferenceField } from '../components/EntityReferenceField.js';
@@ -66,14 +72,14 @@ const INCOMING_DOC_TYPES: WarehouseDocumentType[] = [
   'customer_supplied',
 ];
 
-const INCOMING_SOURCE_OPTIONS: Array<{ id: WarehouseIncomingSourceType; label: string }> = [
-  { id: 'opening_balance', label: 'Начальные остатки' },
-  { id: 'supplier_purchase', label: 'Закупка у поставщика' },
-  { id: 'production_release', label: 'Выпуск производства' },
-  { id: 'repair_recovery', label: 'Восстановление после ремонта' },
-  { id: 'engine_dismantling', label: 'Разборка двигателя' },
-  { id: 'customer_supplied', label: 'Давальческий приход' },
-];
+const INCOMING_SOURCE_OPTIONS: Array<{ id: WarehouseIncomingSourceType; label: string }> = Object.entries(
+  WAREHOUSE_INCOMING_SOURCE_LABELS,
+).map(([id, label]) => ({ id: id as WarehouseIncomingSourceType, label }));
+
+/** Идентификатор договора — uuid. Всё прочее (старый свободный текст) — не договор. */
+function isUuidLike(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
 
 function toEditableLine(line: WarehouseDocumentLineDto, index: number): EditableLine {
   let defectOrigin: DefectOrigin | null = null;
@@ -180,6 +186,23 @@ export function StockDocumentDetailsPage(props: {
   const isAddressable = docType === 'stock_issue' || docType === 'stock_writeoff';
   const isDefectLinkedIncoming = docType === 'purchase_receipt' || docType === 'customer_supplied';
   const needsEngineReference = isAddressable || isDefectLinkedIncoming;
+  const isWriteoff = docType === 'stock_writeoff';
+
+  // Промт КАРМАНА #877, п.9: договор выбирается из справочника, а не вписывается строкой.
+  const contractOptions = useMemo(() => lookupToSelectOptions(lookups.contracts), [lookups.contracts]);
+  // Промт КАРМАНА #877, п.14: у списания по договору своя причина в справочнике причин списания.
+  const contractWriteoffReason = useMemo(() => {
+    const raw = lookups.writeoffReasons.find(
+      (row) => String(row.code ?? '') === WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE,
+    );
+    return raw ? { id: raw.id, label: raw.label } : null;
+  }, [lookups.writeoffReasons]);
+  const contractSelected = Boolean(contractId.trim());
+  const writeoffByContract = isWriteoff && contractSelected;
+  const contractLabel = contractOptions.find((option) => option.id === contractId)?.label ?? '';
+  // Сохраняем договор только как идентификатор: сервер проверяет, что такой договор есть
+  // (промт КАРМАНА #877, п.9). Старый свободный текст в этом поле — не договор.
+  const contractIdToSave = isUuidLike(contractId.trim()) ? contractId.trim() : '';
 
   // Несохранённые изменения: «Провести» не пересохраняет шапку/строки, поэтому перед
   // проведением предупреждаем оператора. baseline снимается сразу после load().
@@ -265,6 +288,43 @@ export function StockDocumentDetailsPage(props: {
     if (!['draft', 'planned'].includes(incomingSaveStatus)) setIncomingSaveStatus('draft');
   }, [docType, incomingSaveStatus, isIncoming, sourceType]);
 
+  // Промт КАРМАНА #877, п.8: приход с договором — это «оприходование по контракту»,
+  // а не приход от поставщика. Выбрали договор — режим прихода переключился сам.
+  useEffect(() => {
+    if (!isIncoming || docType === 'inventory_opening') return;
+    if (!contractId.trim()) return;
+    if (sourceType !== 'contract_receipt') setSourceType('contract_receipt');
+  }, [contractId, docType, isIncoming, sourceType]);
+
+  // Промт КАРМАНА #877, п.9: договор — ссылка на справочник. Старые документы хранили
+  // в этом поле свободный текст («20/ГОЗ-25»); такой текст договором не является, но
+  // он и не должен ломать сохранение документа. Поэтому: узнаём договор по номеру —
+  // и подставляем его id, а ненайденный текст снимаем (ссылка была ненастоящей).
+  useEffect(() => {
+    const raw = contractId.trim();
+    if (!raw) return;
+    if (lookups.contracts.length === 0) return; // справочник ещё едет — не трогаем поле
+    if (lookups.contracts.some((option) => option.id === raw)) return; // уже канонический id
+    const byNumber = lookups.contracts.find(
+      (option) => String(option.code ?? '').trim() === raw || String(option.label ?? '').trim() === raw,
+    );
+    if (byNumber) {
+      setContractId(byNumber.id);
+      return;
+    }
+    setContractId('');
+    setStatus('Договор из этого документа не найден в справочнике — ссылка снята, выберите договор заново.');
+  }, [contractId, lookups.contracts]);
+
+  // Промт КАРМАНА #877, п.14: списание по договору выбирает СВОЮ причину («Списание по
+  // договору»); чужие причины при выбранном договоре недоступны.
+  useEffect(() => {
+    if (!isWriteoff) return;
+    if (!contractId.trim()) return;
+    if (!contractWriteoffReason) return;
+    if (reason !== contractWriteoffReason.id) setReason(contractWriteoffReason.id);
+  }, [contractId, contractWriteoffReason, isWriteoff, reason]);
+
   // Ф3 (G3): справочники двигателей/нарядов подгружаются лениво для адресных и связанных с дефектовкой типов.
   // Нет прав на разделы — селекты остаются пустыми, привязка просто недоступна (не ошибка).
   const addressableRefsLoaded = useRef(false);
@@ -334,7 +394,6 @@ export function StockDocumentDetailsPage(props: {
   const canEditDocument = props.canEdit && document?.header.status === 'draft';
   const isTransfer = docType === 'stock_transfer';
   const isInventory = docType === 'stock_inventory';
-  const isWriteoff = docType === 'stock_writeoff';
 
   const totals = useMemo(
     () =>
@@ -403,6 +462,12 @@ export function StockDocumentDetailsPage(props: {
       if (docType === 'inventory_opening' && (counterpartyId || contractId.trim())) {
         return 'Для inventory_opening не заполняются контрагент и договор.';
       }
+    }
+    // Промт КАРМАНА #877, п.14: списание по договору — только со своей причиной.
+    // Если причина ещё не приехала в локальный справочник (синк не успел), сервер
+    // проставит её сам — блокировать сохранение тут нельзя.
+    if (isWriteoff && contractId.trim() && contractWriteoffReason && reason !== contractWriteoffReason.id) {
+      return `Для списания по договору выберите причину «${WAREHOUSE_WRITEOFF_REASON_CONTRACT_LABEL}».`;
     }
     if (lines.length === 0) return 'Добавьте хотя бы одну строку документа.';
     if (docType === 'customer_supplied' && !engineId) return 'Для давальческого прихода выберите двигатель.';
@@ -476,7 +541,7 @@ export function StockDocumentDetailsPage(props: {
         ...(isIncoming ? { expectedDate: new Date(`${expectedDate}T00:00:00`).getTime() } : {}),
         ...(isIncoming ? { sourceType } : {}),
         ...(isIncoming && sourceRef.trim() ? { sourceRef: sourceRef.trim() } : {}),
-        ...(isIncoming && contractId.trim() ? { contractId: contractId.trim() } : {}),
+        ...((isIncoming || isWriteoff) && contractIdToSave ? { contractId: contractIdToSave } : {}),
         reason: reason.trim() || null,
         counterpartyId,
         ...(needsEngineReference
@@ -561,7 +626,7 @@ export function StockDocumentDetailsPage(props: {
         ...(isIncoming ? { expectedDate: new Date(`${expectedDate}T00:00:00`).getTime() } : {}),
         ...(isIncoming ? { sourceType } : {}),
         ...(isIncoming && sourceRef.trim() ? { sourceRef: sourceRef.trim() } : {}),
-        ...(isIncoming && contractId.trim() ? { contractId: contractId.trim() } : {}),
+        ...((isIncoming || isWriteoff) && contractIdToSave ? { contractId: contractIdToSave } : {}),
         reason: reason.trim() || null,
         counterpartyId,
         ...(needsEngineReference
@@ -647,6 +712,7 @@ export function StockDocumentDetailsPage(props: {
       ...(engineLabel ? ([['Двигатель', engineLabel]] as Array<[string, string]>) : []),
       ...(workOrderNo.trim() ? ([['Наряд', `№ ${workOrderNo.trim()}`]] as Array<[string, string]>) : []),
       ...(counterpartyLabel ? ([['Контрагент', counterpartyLabel]] as Array<[string, string]>) : []),
+      ...(contractLabel ? ([['Договор', contractLabel]] as Array<[string, string]>) : []),
       ['Статус', warehouseDocumentStatusLabel(document?.header.status ?? 'draft')],
     ];
     const mainHtml = `<table><tbody>${mainRows
@@ -731,6 +797,11 @@ export function StockDocumentDetailsPage(props: {
     () => withRecents('writeoffReason', lookupToSelectOptions(lookups.writeoffReasons)),
     [lookups.writeoffReasons, withRecents],
   );
+  const writeoffReasonOptionsForForm = writeoffByContract
+    ? contractWriteoffReason
+      ? [contractWriteoffReason]
+      : []
+    : writeoffReasonOptions;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -864,8 +935,36 @@ export function StockDocumentDetailsPage(props: {
           {isIncoming ? (
             <Input value={sourceRef} disabled={!canEditDocument} onChange={(e) => setSourceRef(e.target.value)} placeholder="Номер накладной, заказ, акт..." />
           ) : null}
-          {isIncoming ? <div>Договор (опц.)</div> : null}
-          {isIncoming ? <Input value={contractId} disabled={!canEditDocument} onChange={(e) => setContractId(e.target.value)} placeholder="ID/номер договора" /> : null}
+          {isIncoming ? <div>Договор</div> : null}
+          {isIncoming ? (
+            <SearchSelect
+              value={contractId || null}
+              disabled={!canEditDocument}
+              options={contractOptions}
+              placeholder="Договор (опц.)"
+              showAllWhenEmpty
+              emptyQueryLimit={15}
+              onChange={(value) => setContractId(value ?? '')}
+            />
+          ) : null}
+          {isWriteoff ? <div>Договор</div> : null}
+          {isWriteoff ? (
+            <SearchSelect
+              value={contractId || null}
+              disabled={!canEditDocument}
+              options={contractOptions}
+              placeholder="Договор (опц.)"
+              showAllWhenEmpty
+              emptyQueryLimit={15}
+              onChange={(value) => setContractId(value ?? '')}
+            />
+          ) : null}
+          {writeoffByContract && !contractWriteoffReason ? (
+            <div style={{ gridColumn: '1 / -1', color: 'var(--danger)' }}>
+              В справочнике причин списания нет причины «{WAREHOUSE_WRITEOFF_REASON_CONTRACT_LABEL}» — заведите её
+              (Администрирование → Причины списания), иначе списание по договору не сохранится.
+            </div>
+          ) : null}
           {isIncoming ? <div>Режим прихода</div> : null}
           {isIncoming ? (
             <select
@@ -877,6 +976,14 @@ export function StockDocumentDetailsPage(props: {
               <option value="draft">Черновик</option>
               <option value="planned">Запланировано</option>
             </select>
+          ) : null}
+          {/* Документы вне списка приходов (например «Приход» из карточки контракта) —
+              режим прихода не выбирают, но он в документе есть, и его видно (промт #877, п.8). */}
+          {!isIncoming && document?.header.sourceType ? (
+            <>
+              <div>Режим прихода</div>
+              <div>{warehouseIncomingSourceLabel(document.header.sourceType)}</div>
+            </>
           ) : null}
           <div>Контрагент</div>
           <EntityReferenceField
@@ -898,8 +1005,8 @@ export function StockDocumentDetailsPage(props: {
           {isWriteoff ? (
             <SearchSelect
               value={reason || null}
-              disabled={!canEditDocument}
-              options={writeoffReasonOptions}
+              disabled={!canEditDocument || writeoffByContract}
+              options={writeoffReasonOptionsForForm}
               placeholder="Причина списания"
               showAllWhenEmpty
               emptyQueryLimit={15}

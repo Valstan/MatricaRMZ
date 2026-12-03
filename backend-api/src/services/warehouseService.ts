@@ -19,8 +19,11 @@ import {
   WAREHOUSE_LOCATION_REPAIR_FUND,
   WAREHOUSE_LOCATION_SCRAP,
   WAREHOUSE_LOCATION_ASSEMBLY_IN_PROGRESS,
+  WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE,
+  WAREHOUSE_WRITEOFF_REASON_CONTRACT_LABEL,
   isWorkshopWarehouseId,
   reversalMovementType,
+  warehouseIncomingSourceLabel,
 } from '@matricarmz/shared';
 import { db } from '../database/db.js';
 import {
@@ -155,6 +158,11 @@ type PlannedMovement = {
   reason: string | null;
   counterpartyId: string | null;
   engineId?: string | null;
+  /**
+   * Договор, по которому позиция пришла на склад (промт КАРМАНА #877, п.11).
+   * null — движение вне договора. Пишется в erp_reg_stock_movements.contract_id.
+   */
+  contractId?: string | null;
 };
 
 type PlannedIncomingRow = {
@@ -939,6 +947,9 @@ async function listEngineBrandLookup(): Promise<LookupOption[]> {
 }
 
 async function listWarehouseReferenceData() {
+  // Причина списания по договору — своя в справочнике (промт КАРМАНА #877, п.14).
+  // Заводится лениво: клиент без этой строки не смог бы выбрать правильную причину.
+  await ensureContractWriteoffReasonSeeded().catch(() => undefined);
   // Phase 2.3: warehouses теперь читаются из централизованного warehouse_locations,
   // а не из устаревшего EAV `warehouse_ref` + ensureDefaultWarehouse(). Старый источник
   // оставляли долго совместимости, но он показывал «призраки» (например, в фильтре
@@ -2917,9 +2928,23 @@ export async function createWarehouseDocument(args: {
         return { ok: false, error: 'Для inventory_opening не требуется привязка к поставщику/контракту' };
       }
     }
+    // Промт КАРМАНА #877, п.9: договор в складском документе — НАСТОЯЩАЯ ссылка, а не текст.
+    // Раньше поле принимало любую строку, и приход с выдуманным договором проходил молча.
+    const requestedContractId = String(args.header?.contractId ?? '').trim();
+    if (requestedContractId) {
+      const contract = await readContractRow(requestedContractId);
+      if (!contract) return { ok: false, error: `Договор не найден: ${requestedContractId}` };
+    }
+    // Промт КАРМАНА #877, п.14: списание по договору несёт СВОЮ причину. Клиент её
+    // выбирает, но сервер — точка истины: чужую причину списания по договору не примут.
+    let contractWriteoffReasonId: string | null = null;
+    if (String(args.docType) === 'stock_writeoff' && requestedContractId) {
+      contractWriteoffReasonId = await resolveContractWriteoffReasonId();
+    }
     const mergedHeaderPayloadJson = mergeHeaderPayloadJson(args.payloadJson, {
       ...(args.header ?? {}),
       ...(targetSourceType ? { sourceType: targetSourceType } : {}),
+      ...(contractWriteoffReasonId ? { reason: contractWriteoffReasonId } : {}),
     });
     const isUpdate = Boolean(args.id);
     if (isUpdate) {
@@ -3007,6 +3032,388 @@ export async function createWarehouseDocument(args: {
       });
     });
     return { ok: true, id };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+/**
+ * Договор по id из строгой erp_contracts (триггерное зеркало EAV, миграция 0084).
+ * null — договора нет.
+ *
+ * Промт КАРМАНА #877, п.9: складской документ ссылается на договор ИДЕЯЛЬНОЙ ссылкой,
+ * поэтому сервер проверяет, что такой договор есть, а не принимает любую строку.
+ */
+async function readContractRow(contractId: string) {
+  const id = String(contractId ?? '').trim();
+  if (!id) return null;
+  const rows = await db
+    .select({
+      id: erpContracts.id,
+      number: erpContracts.number,
+      internalNumber: erpContracts.internalNumber,
+      gozName: erpContracts.gozName,
+      customerId: erpContracts.customerId,
+    })
+    .from(erpContracts)
+    .where(and(eq(erpContracts.id, id as any), isNull(erpContracts.deletedAt)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** Человекочитаемая метка договора: внутренний номер → казённый номер → наименование ГОЗ. */
+function contractLabelOf(contract: {
+  internalNumber?: string | null;
+  number?: string | null;
+  gozName?: string | null;
+  id?: string | null;
+}): string {
+  return (
+    String(contract.internalNumber ?? '').trim() ||
+    String(contract.number ?? '').trim() ||
+    String(contract.gozName ?? '').trim() ||
+    String(contract.id ?? '').trim()
+  );
+}
+
+/**
+ * Склад по умолчанию для прихода по договору: склад цеха (workshop_*).
+ * Склада цеха может не быть — тогда берём переданный, иначе 'default' (его понимает postWarehouseDocument).
+ */
+async function resolveDefaultReceiptWarehouse(): Promise<string> {
+  const locations = await listWarehouseLocations({ type: 'workshop', activeOnly: true });
+  if (locations.ok && locations.rows.length > 0) {
+    const first = locations.rows[0];
+    if (first?.code) return String(first.code);
+  }
+  return 'default';
+}
+
+/**
+ * Позиция номенклатуры для добавления в контракт (промт КАРМАНА #877, п.6).
+ *
+ * Приходовать можно только то, что есть в складской номенклатуре. Если детали из справочника
+ * деталей в номенклатуре нет (старые «сироты»), складская карточка доводится на месте —
+ * иначе приход по договору был бы приходом того, чего на складе нет.
+ */
+export async function resolveContractPositionNomenclature(args: {
+  nomenclatureId?: string | null;
+  partId?: string | null;
+}): Promise<Result<{ nomenclatureId: string; name: string; code: string | null; itemType: string | null }>> {
+  try {
+    const directId = String(args.nomenclatureId ?? '').trim();
+    const partId = String(args.partId ?? '').trim();
+    if (!directId && !partId) return { ok: false, error: 'Не выбрана позиция' };
+
+    const loadNomenclature = async (id: string) => {
+      const rows = await db
+        .select({
+          id: erpNomenclature.id,
+          name: erpNomenclature.name,
+          code: erpNomenclature.code,
+          itemType: erpNomenclature.itemType,
+        })
+        .from(erpNomenclature)
+        .where(and(eq(erpNomenclature.id, id as any), isNull(erpNomenclature.deletedAt)))
+        .limit(1);
+      return rows[0] ?? null;
+    };
+
+    if (directId) {
+      const row = await loadNomenclature(directId);
+      if (!row) return { ok: false, error: 'Позиция номенклатуры не найдена' };
+      return { ok: true, nomenclatureId: String(row.id), name: String(row.name), code: row.code ?? null, itemType: row.itemType ?? null };
+    }
+
+    // Деталь из справочника деталей: складская карточка ищется по двум конвенциям
+    // (id-тождественная и мост по directory_ref_id) — как в backfillMissingPartNomenclature.
+    const mirrors = await db
+      .select({
+        id: erpNomenclature.id,
+        name: erpNomenclature.name,
+        code: erpNomenclature.code,
+        itemType: erpNomenclature.itemType,
+      })
+      .from(erpNomenclature)
+      .where(
+        and(
+          or(eq(erpNomenclature.id, partId as any), eq(erpNomenclature.directoryRefId, partId as any)),
+          isNull(erpNomenclature.deletedAt),
+        ),
+      )
+      .limit(1);
+    const mirror = mirrors[0];
+    if (mirror) {
+      return { ok: true, nomenclatureId: String(mirror.id), name: String(mirror.name), code: mirror.code ?? null, itemType: mirror.itemType ?? null };
+    }
+
+    const partRows = await db
+      .select({ id: directoryParts.id, name: directoryParts.name, code: directoryParts.code })
+      .from(directoryParts)
+      .where(and(eq(directoryParts.id, partId as any), isNull(directoryParts.deletedAt)))
+      .limit(1);
+    const part = partRows[0];
+    if (!part) return { ok: false, error: 'Деталь не найдена в справочнике деталей' };
+    const created = await ensurePartNomenclatureMirror({ id: String(part.id), name: String(part.name), code: part.code ?? null });
+    if (!created.ok) return { ok: false, error: `Не удалось завести складскую карточку детали: ${created.error}` };
+    const row = await loadNomenclature(String(part.id));
+    if (!row) return { ok: false, error: 'Складская карточка детали не найдена после создания' };
+    return { ok: true, nomenclatureId: String(row.id), name: String(row.name), code: row.code ?? null, itemType: row.itemType ?? null };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+/**
+ * Договор последнего прихода позиции (промт КАРМАНА #877, п.13).
+ *
+ * Списание позиции, пришедшей по контракту, должно нести тот же контракт. Связь живёт в
+ * движениях прихода, поэтому договор берётся оттуда: последний приход с договором.
+ * null — позиция пришла вне договора (от поставщика, с выпуска, с разборки).
+ */
+async function resolveContractFromIncomingMovements(nomenclatureId: string): Promise<string | null> {
+  const rows = await db
+    .select({ contractId: erpRegStockMovements.contractId })
+    .from(erpRegStockMovements)
+    .where(
+      and(
+        eq(erpRegStockMovements.nomenclatureId, nomenclatureId as any),
+        isNotNull(erpRegStockMovements.contractId),
+        eq(erpRegStockMovements.direction, 'in'),
+      ),
+    )
+    .orderBy(desc(erpRegStockMovements.performedAt), desc(erpRegStockMovements.createdAt))
+    .limit(1);
+  const contractId = rows[0]?.contractId ? String(rows[0].contractId) : '';
+  return contractId || null;
+}
+
+/**
+ * Приход на склад по контракту — из карточки контракта (промт КАРМАНА #877, п.5–7).
+ *
+ * Создаёт складской документ прихода, проводит его и отдаёт id документа: остаток по позиции
+ * растёт сразу, и по контракту видно, что позиция пришла по нему.
+ *
+ * Заполнение — по контракту (оператору не надо вводить заново):
+ *   - контрагент — контрагент договора;
+ *   - дата — задаваемая, по умолчанию сегодняшняя;
+ *   - склад — склад по умолчанию для цеха, иначе переданный;
+ *   - режим прихода — «оприходование по контракту» (НЕ приход от поставщика);
+ *   - основание — этот контракт (contractId в шапке + номер договора в sourceRef).
+ */
+export async function createContractReceiptDocument(args: {
+  contractId: string;
+  nomenclatureId: string;
+  qty: number;
+  docDate?: number | null;
+  warehouseId?: string | null;
+  actor: Actor;
+}): Promise<Result<{ id: string; docNo: string; contractId: string; nomenclatureId: string; qty: number }>> {
+  try {
+    const contract = await readContractRow(args.contractId);
+    if (!contract) return { ok: false, error: `Договор не найден: ${String(args.contractId ?? '').trim()}` };
+    const nomenclatureId = String(args.nomenclatureId ?? '').trim();
+    if (!nomenclatureId) return { ok: false, error: 'Не выбрана позиция номенклатуры' };
+    const qty = Math.max(0, Math.trunc(Number(args.qty ?? 0)));
+    if (qty <= 0) return { ok: false, error: 'Количество должно быть больше нуля' };
+
+    const nomRows = await db
+      .select({ id: erpNomenclature.id, name: erpNomenclature.name })
+      .from(erpNomenclature)
+      .where(and(eq(erpNomenclature.id, nomenclatureId as any), isNull(erpNomenclature.deletedAt)))
+      .limit(1);
+    if (!nomRows[0]) return { ok: false, error: 'Позиция номенклатуры не найдена — приходовать нечего' };
+
+    const ts = nowMs();
+    const docDate = args.docDate ? Math.trunc(Number(args.docDate)) : ts;
+    const warehouseId = String(args.warehouseId ?? '').trim() || (await resolveDefaultReceiptWarehouse());
+    const contractLabel = contractLabelOf(contract);
+    const docNo = `ПРИХ-${contractLabel.replace(/[^0-9A-Za-zА-Яа-яЁё]+/g, '-').slice(0, 24)}-${String(ts).slice(-6)}`;
+
+    const created = await createWarehouseDocument({
+      docType: 'stock_receipt',
+      // Тип «Приход» (stock_receipt) не входит в серверный список приходов, поэтому
+      // статус planned ему не положен — документ заводится черновиком и проводится
+      // (движения прихода по нему создаются как обычно).
+      status: 'draft',
+      docNo,
+      docDate,
+      header: {
+        warehouseId,
+        expectedDate: docDate,
+        sourceType: 'contract_receipt',
+        sourceRef: contractLabel,
+        contractId: String(contract.id),
+        reason: `Оприходование по контракту ${contractLabel}`,
+        counterpartyId: contract.customerId ? String(contract.customerId) : null,
+      },
+      lines: [{ qty, nomenclatureId, warehouseId }],
+      actor: args.actor,
+    });
+    if (!created.ok) return { ok: false, error: created.error };
+
+    const posted = await postWarehouseDocument({ documentId: created.id, actor: args.actor });
+    if (!posted.ok) return { ok: false, error: `Документ создан, но не проведён: ${posted.error}` };
+
+    return { ok: true, id: created.id, docNo, contractId: String(contract.id), nomenclatureId, qty };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+/**
+ * Причина списания «по договору» — своя в справочнике причин списания
+ * (промт КАРМАНА #877, п.14). Без неё списание по договору нельзя отличить от
+ * списания по нехватке.
+ *
+ * Заводится на сервере лениво (при первом чтении справочников): справочник причин
+ * списания — общий для клиентов, и клиент без этой строки не смог бы выбрать
+ * правильную причину.
+ */
+const CONTRACT_WRITEOFF_REASON_TYPE_CODE = 'stock_write_off_reason';
+let contractWriteoffReasonSeed: Promise<void> | null = null;
+
+async function ensureContractWriteoffReasonSeeded(): Promise<void> {
+  if (contractWriteoffReasonSeed) {
+    await contractWriteoffReasonSeed;
+    return;
+  }
+  contractWriteoffReasonSeed = (async () => {
+    const rows = await listMasterdataEntitiesWithAttrs(CONTRACT_WRITEOFF_REASON_TYPE_CODE);
+    const existing = rows.find(
+      (row) => String(row.attrs.code ?? '').trim().toUpperCase() === WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE,
+    );
+    if (existing) return;
+    await upsertMasterdataEntityByTypeCode({
+      typeCode: CONTRACT_WRITEOFF_REASON_TYPE_CODE,
+      typeName: 'Причины списания',
+      defs: [
+        { code: 'name', name: 'Название', dataType: 'text', sortOrder: 10 },
+        { code: 'code', name: 'Код причины', dataType: 'text', sortOrder: 20 },
+        { code: 'reason_class', name: 'Класс причины', dataType: 'text', sortOrder: 30 },
+      ],
+      attrs: {
+        name: WAREHOUSE_WRITEOFF_REASON_CONTRACT_LABEL,
+        code: WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE,
+        reason_class: 'contract',
+      },
+    });
+  })();
+  try {
+    await contractWriteoffReasonSeed;
+  } catch (e) {
+    contractWriteoffReasonSeed = null;
+    throw e;
+  }
+}
+
+/** id причины «Списание по договору» (null — причины нет в справочнике). */
+async function resolveContractWriteoffReasonId(): Promise<string | null> {
+  try {
+    await ensureContractWriteoffReasonSeeded();
+    const rows = await listMasterdataEntitiesWithAttrs(CONTRACT_WRITEOFF_REASON_TYPE_CODE);
+    const found = rows.find(
+      (row) => String(row.attrs.code ?? '').trim().toUpperCase() === WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE,
+    );
+    return found ? String(found.id) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Складские документы по договору — обратный след в карточке контракта
+ * (промт КАРМАНА #877, п.10): дата, тип, режим прихода, позиции, количество, статус.
+ */
+export async function listWarehouseDocumentsByContract(contractId: string): Promise<
+  Result<{
+    rows: Array<{
+      id: string;
+      docNo: string;
+      docDate: number;
+      docType: string;
+      status: string;
+      sourceType: string | null;
+      sourceTypeLabel: string | null;
+      reason: string | null;
+      counterpartyName: string | null;
+      warehouseName: string | null;
+      totalQty: number;
+      lines: Array<{ nomenclatureId: string | null; name: string | null; code: string | null; qty: number }>;
+    }>;
+  }>
+> {
+  try {
+    const id = String(contractId ?? '').trim();
+    if (!id) return { ok: false, error: 'Не указан договор' };
+    const refs = await listWarehouseReferenceData();
+    const headers = await db
+      .select()
+      .from(erpDocumentHeaders)
+      .where(isNull(erpDocumentHeaders.deletedAt));
+    const matched = headers.filter((row) => {
+      if (!isStockDocType(String(row.docType))) return false;
+      const payload = parseWarehouseHeaderPayload(row.payloadJson);
+      return String(payload.contractId ?? '') === id;
+    });
+    if (matched.length === 0) return { ok: true, rows: [] };
+
+    const headerIds = matched.map((row) => String(row.id));
+    const lineRows = await db
+      .select(documentLineSelectFields())
+      .from(erpDocumentLines)
+      .where(and(inArray(erpDocumentLines.headerId, headerIds as any), isNull(erpDocumentLines.deletedAt)))
+      .orderBy(asc(erpDocumentLines.lineNo));
+    const nomenclatureIds = Array.from(
+      new Set(
+        lineRows
+          .map((line) => String(parseWarehouseLinePayload(line.payloadJson).nomenclatureId ?? ''))
+          .filter(Boolean),
+      ),
+    );
+    const nomenclatureRows =
+      nomenclatureIds.length > 0
+        ? await db
+            .select({ id: erpNomenclature.id, name: erpNomenclature.name, code: erpNomenclature.code })
+            .from(erpNomenclature)
+            .where(and(inArray(erpNomenclature.id, nomenclatureIds as any), isNull(erpNomenclature.deletedAt)))
+        : [];
+    const nomenclatureById = new Map(nomenclatureRows.map((row) => [String(row.id), row]));
+
+    const rows = matched
+      .map((row) => {
+        const payload = parseWarehouseHeaderPayload(row.payloadJson);
+        const lines = lineRows
+          .filter((line) => String(line.headerId) === String(row.id))
+          .map((line) => {
+            // Номенклатура строки лежит в payload строки, а не в отдельной колонке.
+            const linePayload = parseWarehouseLinePayload(line.payloadJson);
+            const nomenclatureId = linePayload.nomenclatureId ? String(linePayload.nomenclatureId) : null;
+            const nomenclature = nomenclatureId ? nomenclatureById.get(nomenclatureId) : null;
+            return {
+              nomenclatureId,
+              name: nomenclature?.name ?? null,
+              code: nomenclature?.code ?? null,
+              qty: Number(line.qty ?? 0),
+            };
+          });
+        return {
+          id: String(row.id),
+          docNo: String(row.docNo ?? ''),
+          docDate: Number(row.docDate ?? 0),
+          docType: String(row.docType),
+          status: String(row.status ?? ''),
+          sourceType: payload.sourceType,
+          sourceTypeLabel: payload.sourceType ? warehouseIncomingSourceLabel(payload.sourceType) : null,
+          reason: payload.reason,
+          counterpartyName: readLookupLabel(refs.counterpartyById, payload.counterpartyId),
+          warehouseName: readLookupLabel(refs.warehouseById, payload.warehouseId),
+          totalQty: lines.reduce((sum, line) => sum + line.qty, 0),
+          lines,
+        };
+      })
+      .sort((a, b) => b.docDate - a.docDate);
+    return { ok: true, rows };
   } catch (e) {
     return { ok: false, error: String(e) };
   }
@@ -3235,6 +3642,8 @@ export async function reverseWarehouseDocument(args: {
           direction: inverseDirection,
           engineId: m.engineId ?? null,
           counterpartyId: m.counterpartyId ?? null,
+          // Сторно несёт тот же договор, что и сторнируемое движение.
+          contractId: m.contractId ?? null,
           reason: `Сторно ${String(header.docNo)}`,
           performedAt: ts,
           performedBy: args.actor.username,
@@ -3319,6 +3728,7 @@ export async function reverseWarehouseDocument(args: {
           direction: String(movement.direction),
           engine_id: movement.engineId,
           counterparty_id: movement.counterpartyId,
+          contract_id: movement.contractId ?? null,
           reason: movement.reason,
           performed_at: Number(movement.performedAt),
           performed_by: movement.performedBy,
@@ -3676,6 +4086,8 @@ export async function postWarehouseDocument(args: {
     const usePartsMovement = headerModule === PARTS_MOVEMENT_MODULE_MARKER;
     const headerEngineId = strField(headerPayload, 'engineId') ?? null;
     const headerWorkshopWarehouseId = strField(headerPayload, 'workshopWarehouseId') ?? null;
+    // Промт КАРМАНА #877, п.11: договор пишется в движения прихода и списания.
+    const headerContractId = strField(headerPayload, 'contractId') ?? null;
     const lines = await db
       .select(documentLineSelectFields())
       .from(erpDocumentLines)
@@ -3819,7 +4231,7 @@ export async function postWarehouseDocument(args: {
       } else if (headerDocType === 'stock_receipt' || isIncomingDocType(headerDocType)) {
         if (qty <= 0) continue;
         const warehouseId = strField(payload, 'warehouseId') ?? strField(headerPayload, 'warehouseId') ?? 'default';
-        planned.push({ nomenclatureId, warehouseId, movementType: 'receipt', direction: 'in', qty, delta: qty, reason, counterpartyId });
+        planned.push({ nomenclatureId, warehouseId, movementType: 'receipt', direction: 'in', qty, delta: qty, reason, counterpartyId, contractId: headerContractId });
       } else if (String(header.docType) === 'stock_issue') {
         if (qty <= 0) continue;
         const warehouseId = strField(payload, 'warehouseId') ?? strField(headerPayload, 'warehouseId') ?? 'default';
@@ -3827,7 +4239,11 @@ export async function postWarehouseDocument(args: {
       } else if (String(header.docType) === 'stock_writeoff') {
         if (qty <= 0) continue;
         const warehouseId = strField(payload, 'warehouseId') ?? strField(headerPayload, 'warehouseId') ?? 'default';
-        planned.push({ nomenclatureId, warehouseId, movementType: 'writeoff', direction: 'out', qty, delta: -qty, reason, counterpartyId, engineId: lineEngineId });
+        // Промт КАРМАНА #877, п.13: позиция, пришедшая по контракту, списывается на основании
+        // того же контракта. Если в шапке договора нет — берём договор последнего прихода этой
+        // позиции (так списание из ремонтного фонда и закрытие наряда наследуют договор).
+        const contractId = headerContractId ?? (await resolveContractFromIncomingMovements(nomenclatureId));
+        planned.push({ nomenclatureId, warehouseId, movementType: 'writeoff', direction: 'out', qty, delta: -qty, reason, counterpartyId, engineId: lineEngineId, contractId });
       } else if (String(header.docType) === 'stock_transfer') {
         if (qty <= 0) continue;
         const fromWarehouseId = strField(payload, 'fromWarehouseId') ?? strField(headerPayload, 'fromWarehouseId');
@@ -3985,6 +4401,7 @@ export async function postWarehouseDocument(args: {
         direction: movement.direction,
         engineId: movement.engineId ?? null,
         counterpartyId: movement.counterpartyId,
+        contractId: movement.contractId ?? null,
         reason: movement.reason,
         performedAt: ts,
         performedBy: args.actor.username,
@@ -4056,6 +4473,7 @@ export async function postWarehouseDocument(args: {
           direction: String(movement.direction),
           engine_id: movement.engineId,
           counterparty_id: movement.counterpartyId,
+          contract_id: movement.contractId ?? null,
           reason: movement.reason,
           performed_at: Number(movement.performedAt),
           performed_by: movement.performedBy,

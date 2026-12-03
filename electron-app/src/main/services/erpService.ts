@@ -1303,12 +1303,92 @@ export async function warehouseContractSectionsGet(
   }
 }
 
+/**
+ * Приход на склад по контракту — из карточки контракта (промт КАРМАНА #877, п.5–7).
+ * Сервер сам заполняет контрагента, дату, склад, режим прихода и основание по контракту.
+ */
+export async function warehouseContractReceiptCreate(
+  db: BetterSQLite3Database,
+  apiBaseUrl: string,
+  args: { contractId: string; nomenclatureId: string; qty: number; docDate?: number; warehouseId?: string },
+) {
+  const path = `/warehouse/contracts/${encodeURIComponent(args.contractId)}/receipt`;
+  try {
+    const r = await warehouseAuthed(db, apiBaseUrl, path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        nomenclatureId: args.nomenclatureId,
+        qty: args.qty,
+        ...(args.docDate !== undefined ? { docDate: args.docDate } : {}),
+        ...(args.warehouseId !== undefined ? { warehouseId: args.warehouseId } : {}),
+      }),
+    });
+    if (!r.ok) return { ok: false as const, error: formatHttpError(r, path) };
+    const json = r.json as { ok?: boolean; error?: string; id?: string; docNo?: string } | null;
+    if (!json?.ok) return { ok: false as const, error: json?.error ?? unreadableResponseError(r) };
+    return { ok: true as const, id: String(json.id ?? ''), docNo: String(json.docNo ?? '') };
+  } catch (e) {
+    return { ok: false as const, error: String(e) };
+  }
+}
+
+/** Складские документы по договору — обратный след в карточке контракта (промт КАРМАНА #877, п.10). */
+export async function warehouseContractDocumentsList(
+  db: BetterSQLite3Database,
+  apiBaseUrl: string,
+  contractId: string,
+) {
+  const path = `/warehouse/contracts/${encodeURIComponent(contractId)}/documents`;
+  try {
+    const r = await warehouseAuthed(db, apiBaseUrl, path, { method: 'GET' });
+    if (!r.ok) return { ok: false as const, error: formatHttpError(r, path) };
+    const json = r.json as { ok?: boolean; error?: string; rows?: Array<Record<string, unknown>> } | null;
+    if (!json?.ok) return { ok: false as const, error: json?.error ?? unreadableResponseError(r) };
+    return { ok: true as const, rows: Array.isArray(json.rows) ? json.rows : [] };
+  } catch (e) {
+    return { ok: false as const, error: String(e) };
+  }
+}
+
+/**
+ * Позиция складской номенклатуры для добавления в контракт (промт КАРМАНА #877, п.6):
+ * если детали из справочника деталей в номенклатуре нет, складская карточка заводится на месте.
+ */
+export async function warehouseContractPositionResolve(
+  db: BetterSQLite3Database,
+  apiBaseUrl: string,
+  args: { nomenclatureId?: string; partId?: string },
+) {
+  const path = '/warehouse/contracts/positions/resolve';
+  try {
+    const r = await warehouseAuthed(db, apiBaseUrl, path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(args),
+    });
+    if (!r.ok) return { ok: false as const, error: formatHttpError(r, path) };
+    const json = r.json as
+      | { ok?: boolean; error?: string; nomenclatureId?: string; name?: string; code?: string | null; itemType?: string | null }
+      | null;
+    if (!json?.ok) return { ok: false as const, error: json?.error ?? unreadableResponseError(r) };
+    return {
+      ok: true as const,
+      nomenclatureId: String(json.nomenclatureId ?? ''),
+      name: String(json.name ?? ''),
+      code: json.code ?? null,
+      itemType: json.itemType ?? null,
+    };
+  } catch (e) {
+    return { ok: false as const, error: String(e) };
+  }
+}
+
 export async function warehouseStockList(
   db: BetterSQLite3Database,
   apiBaseUrl: string,
   args?: { warehouseId?: string; nomenclatureId?: string; search?: string; similar?: boolean; lowStockOnly?: boolean; limit?: number; offset?: number },
-) {
-  try {
+) {  try {
     // Дрейн offline-команд перед чтением остаётся (сервер должен увидеть команды до
     // ответа), но с бюджетом: при недоступном сервере полный дрейн (до 15 POST × ретраи)
     // блокировал чтение остатков на минуты. По исчерпании бюджета дрейн продолжается в
