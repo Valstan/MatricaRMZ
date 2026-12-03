@@ -11,6 +11,8 @@
  * ни новой серверной двери.
  */
 
+import { productionProgramShopPart } from '@matricarmz/shared';
+
 /** Программа в том виде, в каком её видит экран. */
 export type ProductionProgramTile = {
   id: string;
@@ -157,13 +159,24 @@ function fullDate(ms: number): string {
  * «01.11–15.11» и год на второй строке. Вертикально читается «01.11–15.11»
  * плохо, а год без месяцев не сказателен — обе строки вместе отвечают на
  * вопрос «какая это программа» без названия.
+ *
+ * ЦЕХ (промт КАРМАНА #1059, п.1): в полоске видно было только период, и «чьё это
+ * программа» приходилось выяснять, открывая карточку. Номер цеха берётся из
+ * карточки цеха программы (`productionProgramShopPart`: «Цех № 2» → «цех № 2») и
+ * встаёт ПЕРВОЙ строкой: в узкой вертикальной полоске глаз идёт слева направо,
+ * и цех — главный признак, по которому полоску и различают.
  */
-export function productionProgramStripLabel(period: { start: number; end: number }): string {
+export function productionProgramStripLabel(
+  period: { start: number; end: number },
+  shop?: string | null | undefined,
+): string {
   const startYear = new Date(period.start).getFullYear();
   const endYear = new Date(period.end).getFullYear();
   const range = `${dayMonth(period.start)}–${dayMonth(period.end)}`;
   const years = startYear === endYear ? String(startYear) : `${startYear}–${endYear}`;
-  return `${range}\n${years}`;
+  const shopPart = productionProgramShopPart(String(shop ?? ''));
+  // Пустой цех — пустой строки не оставляем: иначе в полоске зияет колонка.
+  return shopPart ? `${shopPart}\n${range}\n${years}` : `${range}\n${years}`;
 }
 
 /**

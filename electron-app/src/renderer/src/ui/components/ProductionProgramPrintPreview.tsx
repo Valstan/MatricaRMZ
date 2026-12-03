@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   PRODUCTION_PROGRAM_SIGNATURE_SLOTS,
+  PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT,
   PRINT_TYPOGRAPHY_AUTO_FALLBACK_PT,
   resolveProductionProgramSignatureSlots,
   type PrintSignatureSlot,
@@ -103,10 +104,21 @@ export function ProductionProgramPrintPreview(props: {
   }, []);
 
   const typography = getPrintTypography();
-  /** Кегль роли типографики или её запасной размер (роль «по ширине»). */
+  /**
+   * Кегль роли типографики или её запасной размер (роль «по ширине»).
+   *
+   * Для СТРОК запасной размер — базовый кегль программы (10 pt), а не общий
+   * запасной размер роли: подсчёт листов в списке программ считается тем же
+   * base-кеглем (`resolvePrintTypographySizes(…, PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT)`),
+   * иначе «листов: 1» на экране разошлось бы с двумя листами на бумаге
+   * (промт КАРМАНА #1059, п.5). Шапка и подвал — как в общей типографике.
+   */
   const roleFontSize = useCallback(
-    (role: 'docHeader' | 'row' | 'footer'): number =>
-      typography.roles[role].fontSizePt ?? PRINT_TYPOGRAPHY_AUTO_FALLBACK_PT[role],
+    (role: 'docHeader' | 'row' | 'footer'): number => {
+      const size = typography.roles[role].fontSizePt;
+      if (size != null) return size;
+      return role === 'row' ? PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT : PRINT_TYPOGRAPHY_AUTO_FALLBACK_PT[role];
+    },
     [typography],
   );
 

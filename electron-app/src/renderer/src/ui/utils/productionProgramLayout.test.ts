@@ -117,6 +117,26 @@ describe('подписи периода', () => {
     expect(label).toBe('01.11–15.11\n2026');
   });
 
+  it('на полоске виден цех программы — из карточки цеха, не набором руками', () => {
+    // Промт КАРМАНА #1059, п.1: в сжатом списке видно было только период, и «чьё
+    // это программа» приходилось выяснять, открывая карточку.
+    const label = productionProgramStripLabel(
+      { start: new Date(2026, 10, 1, 12).getTime(), end: new Date(2026, 10, 15, 12).getTime() },
+      'Цех № 2',
+    );
+    expect(label).toContain('цех № 2');
+    expect(label).toContain('01.11–15.11');
+    // Номер цеха — из подписи цеха: «Цех № 2» ⇒ «цех № 2».
+    expect(label.split('\n')).toHaveLength(3);
+  });
+
+  it('программа без цеха не оставляет в полоске пустой строки', () => {
+    const period = { start: new Date(2026, 10, 1, 12).getTime(), end: new Date(2026, 10, 15, 12).getTime() };
+    expect(productionProgramStripLabel(period, '')).toBe('01.11–15.11\n2026');
+    expect(productionProgramStripLabel(period, null)).toBe('01.11–15.11\n2026');
+    expect(productionProgramStripLabel(period, '  ')).toBe('01.11–15.11\n2026');
+  });
+
   it('в шапке программы — вид периода и обе даты', () => {
     const line = productionProgramPeriodLine(
       {

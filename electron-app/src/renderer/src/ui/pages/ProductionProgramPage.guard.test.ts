@@ -677,12 +677,14 @@ describe('производственная программа — промт К�
     expect(PRINT_HTML).toContain('page-break-after:always');
   });
 
-  it('название программы собирается само из цеха и месяца периода', () => {
+  it('название программы собирается само из цеха (без месяца периода)', () => {
     expect(PAGE).toContain('productionProgramTitle');
     expect(PAGE).toContain('touchesAutoTitle');
     // Поле названия — только показать: вручную его не правят, иначе название
     // разошлось бы с шапкой листа.
-    expect(PAGE).toContain('Собирается из цеха и месяца периода');
+    expect(PAGE).toContain('Собирается из цеха программы');
+    // Название пересобирается по цеху: смена дат его больше не касается.
+    expect(PAGE).not.toContain('productionProgramPeriodMonth');
   });
 
   it('список позиций называется «готовая продукция», с фильтром «двигатели / детали»', () => {
@@ -708,6 +710,52 @@ describe('производственная программа — промт К�
     expect(PRINT_HTML).toContain("const HEADERS = [");
     // Шапка группы (контрагент и договор) осталась — она и называет договор.
     expect(PRINT_HTML).toContain('group.label');
+  });
+});
+
+/**
+ * Промт КАРМАНА #1059 — цех в сжатом списке, название без месяца, кегль 10 и
+ * живой лист при наборе.
+ *
+ * Сторож по тексту страницы: проверять надо ПРАВИЛО (откуда берётся цех, чем
+ * считается кегль, где показан лист), а не картинку.
+ */
+describe('производственная программа — промт КАРМАНА #1059', () => {
+  it('в сжатой полоске виден цех программы — из карточки цеха', () => {
+    // Полоса узкая (88 px): цех встаёт в подпись полоски, а не отдельной колонкой.
+    expect(PAGE).toContain('productionProgramStripLabel(');
+    // Цех передаётся в подпись из карточки программы, не набирается руками.
+    expect(PAGE).toMatch(/productionProgramStripLabel\(\{[^}]*\}, p\.shop\)/);
+  });
+
+  it('название программы не содержит месяца и дат', () => {
+    expect(PAGE).toContain('productionProgramNormalizedTitle');
+    // Старые названия с месяцем («… — цех № 1, декабрь 2026») приводятся к
+    // текущему правилу на лету — миграцией данные не трогаем.
+    expect(PAGE).toContain('productionProgramTitle({ shop: String(next.shop ?? \'\') })');
+  });
+
+  it('кегль программы по умолчанию — 10 pt, и он один на печать, превью и подсчёт листов', () => {
+    expect(PAGE).toContain('PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT');
+    expect(PAGE).toContain('resolvePrintTypographySizes(printTypography, PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT)');
+    // Прежний дефолт 14 больше не встречается ни в одном из трёх мест.
+    expect(PAGE).not.toContain('resolvePrintTypographySizes(printTypography, 14)');
+    expect(PREVIEW).toContain('PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT');
+    expect(PRINT_HTML).toContain('PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT');
+  });
+
+  it('лист виден во время набора — рядом с полем поиска', () => {
+    expect(PAGE).toContain('data-pp-live-preview');
+    expect(PAGE).toContain('productionProgramPrintHtml');
+    // Число листов видно сразу при наборе — «стало листов: 2».
+    expect(PAGE).toContain('data-pp-live-preview-pages');
+  });
+
+  it('печать по-прежнему только через предпросмотр', () => {
+    // Правило владельца от 10.11.2026 не тронуто: живой лист при наборе — это
+    // просмотр, а печать мимо окна предпросмотра так и не появилась.
+    expect(PAGE).not.toContain('openProductionProgramPrint');
+    expect(PAGE).toContain('ProductionProgramPrintPreview');
   });
 });
 

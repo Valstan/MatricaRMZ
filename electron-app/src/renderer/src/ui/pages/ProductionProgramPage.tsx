@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   DEFAULT_REPAIR_STAGE_TEMPLATES,
+  PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT,
   PRODUCTION_PROGRAM_ITEM_KIND_LABELS,
   PRODUCTION_PROGRAM_ITEM_KINDS,
   PRODUCTION_PROGRAM_ITEM_LIST_TITLE,
@@ -29,6 +30,7 @@ import {
   productionProgramMoveGroup,
   productionProgramMoveRowWithinGroup,
   productionProgramNumberingPlan,
+  productionProgramNormalizedTitle,
   productionProgramRefreshGroupLabels,
   productionProgramResolvePendingRows,
   productionProgramRowFromEngine,
@@ -102,6 +104,7 @@ import {
   buildProductionProgramClipboardText,
   buildProductionProgramExportSpec,
 } from '../utils/productionProgramExport.js';
+import { productionProgramPrintHtml } from '../utils/productionProgramPrintHtml.js';
 import {
   productionProgramLayout,
   productionProgramPeriodLine,
@@ -172,6 +175,17 @@ type Props = {
  * строке на экране: её показываем и по ней ждём зеркало.
  */
 type DraftRow = ProductionProgramLineDraftDto & { id: string; operatorNote: string | null };
+
+/**
+ * Размер листа A4 альбомной в пикселях (96 dpi) — для живого превью листа.
+ *
+ * Те же числа, что в окне предпросмотра (`ProductionProgramPrintPreview`): лист
+ * на экране должен быть тем же листом, а не «похожим на него».
+ */
+const LIVE_SHEET_WIDTH_PX = 1123;
+const LIVE_SHEET_HEIGHT_PX = 794;
+/** Масштаб живого превью: лист в узкую панель рядом с набором. */
+const LIVE_SHEET_SCALE = 0.3;
 
 /**
  * Что выбрано в поле поиска позиции (промт КАРМАНА #876, п.12–13).
@@ -1222,7 +1236,14 @@ export function ProductionProgramPage(props: Props) {
    * при живом обновлении реплики список не «прыгает».
    */
   const programs = useMemo(
-    () => sortProductionProgramsByFreshness(allPrograms, new Map(Object.entries(localEdits))),
+    () =>
+      sortProductionProgramsByFreshness(allPrograms, new Map(Object.entries(localEdits))).map((p) => ({
+        ...p,
+        // Название автособранное — приводим к текущему правилу (без месяца
+        // периода, промт КАРМАНА #1059, п.2). Миграцией данные не трогаем: старые
+        // программы пересобираются на лету, из карточки цеха.
+        title: productionProgramNormalizedTitle({ title: p.title, shop: p.shop }),
+      })),
     [allPrograms, localEdits],
   );
 
@@ -1878,24 +1899,18 @@ export function ProductionProgramPage(props: Props) {
     if (!selectedId || !selected) return;
     const next = { ...selected, ...patch };
     /**
-     * НАЗВАНИЕ СОБИРАЕТСЯ САМО (промт КАРМАНА #876, п.11): из цеха и месяца
-     * периода. Раньше название набиралось один раз при создании программы и
-     * больше не менялось — смена цеха писала только цех, смена дат — только
-     * даты, и название расходилось с шапкой листа.
+     * НАЗВАНИЕ СОБИРАЕТСЯ САМО (промт КАРМАНА #876, п.11; #1059, п.2): из цеха.
+     * Раньше название набиралось один раз при создании программы и больше не
+     * менялось — смена цеха писала только цех, смена дат — только даты, и
+     * название расходилось с шапкой листа.
      *
-     * Пересобирается оно ТОЛЬКО когда сменился цех или даты: ручная правка
-     * названия (если оператор её всё же вносит) сохраняется.
+     * Месяца периода в названии НЕТ (промт КАРМАНА #1059, п.2): владельцу нужен
+     * только цех, а даты видны в шапке и в полоске списка. Поэтому название
+     * пересобирается ТОЛЬКО при смене цеха — смена дат его не касается.
      */
-    const touchesAutoTitle =
-      patch.shop !== undefined ||
-      patch.workshopId !== undefined ||
-      patch.periodStart !== undefined ||
-      patch.periodEnd !== undefined;
+    const touchesAutoTitle = patch.shop !== undefined || patch.workshopId !== undefined;
     const autoTitle = touchesAutoTitle
-      ? productionProgramTitle({
-          shop: String(next.shop ?? ''),
-          period: { start: Number(next.periodStart ?? 0), end: Number(next.periodEnd ?? 0) },
-        })
+      ? productionProgramTitle({ shop: String(next.shop ?? '') })
       : '';
     const effectivePatch: Partial<ProgramHeaderFields> = touchesAutoTitle ? { ...patch, title: autoTitle } : patch;
     setAllPrograms((prev) => prev.map((p) => (p.id === selectedId ? { ...p, ...effectivePatch } : p)));
@@ -2008,7 +2023,6 @@ export function ProductionProgramPage(props: Props) {
         workshopId: firstWorkshop ? firstWorkshop.id : null,
         title: productionProgramTitle({
           shop: firstWorkshop ? firstWorkshop.label : 'Цех № 1',
-          period: { start: periodStart.getTime(), end: periodEnd.getTime() },
         }),
         status: 'draft',
         signatureSlots: null,
@@ -2606,10 +2620,12 @@ export function ProductionProgramPage(props: Props) {
    * него явные разрывы — поэтому подсказка на экране и отпечаток совпадают.
    *
    * Кегль берётся из общей типографики печати: тот, что оператор выставил в
-   * «Печатные формы → Настройки печати».
+   * «Печатные формы → Настройки печати». Роль «по ширине» получает базовый кегль
+   * программы (10 pt) — тот же, что печатный HTML и окно предпросмотра, поэтому
+   * число листов в списке совпадает с числом листов в превью (промт КАРМАНА #1059, п.5).
    */
   const printTypography = getPrintTypography();
-  const paginationSizes = resolvePrintTypographySizes(printTypography, 14);
+  const paginationSizes = resolvePrintTypographySizes(printTypography, PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT);
   const pageCountByProgram = useMemo(() => {
     const map = new Map<string, number>();
     for (const p of programs) {
@@ -2656,6 +2672,37 @@ export function ProductionProgramPage(props: Props) {
       signatureFontSize: paginationSizes.roles.footer.fontSizePt,
       marginMm: printTypography.marginMm,
     });
+  }, [programPrintInput, paginationSizes, printTypography.marginMm]);
+
+  /**
+   * ЖИВОЙ ЛИСТ РЯДОМ С НАБОРОМ (промт КАРМАНА #1059, п.7).
+   *
+   * Раньше лист был виден только после нажатия «Печать»: оператор набирал
+   * позиции вслепую и узнавал про второй лист уже на бумаге. Здесь рядом с полем
+   * поиска стоит ТОТ ЖЕ лист, что уйдёт на печать (тот же печатный HTML, те же
+   * кегли, та же разбивка), и после добавления двигателя сразу видно, что стало
+   * «листов: 2».
+   *
+   * Превью — окно-в-окне на планшете места не занимает: на узком экране панель
+   * уходит под набор (флекс с переносом), а разбивка по листам остаётся в
+   * списке позиций.
+   */
+  const liveSheet = useMemo(() => {
+    if (!programPrintInput) return null;
+    const sizes = {
+      headerFontSize: paginationSizes.roles.docHeader.fontSizePt,
+      tableFontSize: paginationSizes.roles.row.fontSizePt,
+      signatureFontSize: paginationSizes.roles.footer.fontSizePt,
+      marginMm: printTypography.marginMm,
+    };
+    const html = productionProgramPrintHtml(programPrintInput, sizes);
+    const pagination = productionProgramPagination(buildProductionProgramPrintModel(programPrintInput), {
+      tableFontSize: sizes.tableFontSize,
+      headerFontSize: sizes.headerFontSize,
+      signatureFontSize: sizes.signatureFontSize,
+      marginMm: sizes.marginMm,
+    });
+    return { html, pageCount: pagination.pageCount };
   }, [programPrintInput, paginationSizes, printTypography.marginMm]);
 
   /**
@@ -2787,10 +2834,11 @@ export function ProductionProgramPage(props: Props) {
   };
 
   /**
-   * Плашка программы — вертикальной полоской: только период (промт #179, п.5).
+   * Плашка программы — вертикальной полоской: период и цех (промт #179, п.5;
+   * промт КАРМАНА #1059, п.1).
    *
    * Название на полоске не помещается и вертикально не читается — по периоду и
-   * так видно, какая это программа. Статус остаётся цветом рамки и точкой,
+   * цеху и так видно, какая это программа. Статус остаётся цветом рамки и точкой,
    * подробности — в подсказке.
    */
   const renderProgramStrip = (p: ProductionProgramDto) => {
@@ -2799,7 +2847,8 @@ export function ProductionProgramPage(props: Props) {
     const count = lines.filter((l) => l.programId === p.id).length;
     const summary = summaryByProgram.get(p.id);
     const unsaved = unsavedProgramIds.includes(p.id);
-    const stripLabel = productionProgramStripLabel({ start: p.periodStart, end: p.periodEnd });
+    // Цех — из карточки цеха программы (снимок имени), не набирается руками.
+    const stripLabel = productionProgramStripLabel({ start: p.periodStart, end: p.periodEnd }, p.shop);
     const periodText = formatProductionProgramPeriod({ start: p.periodStart, end: p.periodEnd });
     return (
       <button
@@ -3112,14 +3161,14 @@ export function ProductionProgramPage(props: Props) {
                 }}
               >
                 {fieldLabel(
-                  // Название — собранное само (цех + месяц периода), поэтому поле
-                  // показывает значение, а не правится руками: иначе название
-                  // разошлось бы с шапкой листа (промт КАРМАНА #876, п.11).
+                  // Название — собранное само (цех), поэтому поле показывает
+                  // значение, а не правится руками: иначе название разошлось бы
+                  // с шапкой листа (промт КАРМАНА #876, п.11; #1059, п.2).
                   'Название программы',
                   <input
                     value={selected.title}
                     disabled
-                    title="Собирается из цеха и месяца периода"
+                    title="Собирается из цеха программы"
                     style={{ padding: '4px 6px', width: '100%', minWidth: 0, boxSizing: 'border-box' }}
                   />,
                   { flex: '2 1 260px' },
@@ -3207,11 +3256,23 @@ export function ProductionProgramPage(props: Props) {
                   style={{
                     display: 'flex',
                     flexWrap: 'wrap',
-                    gap: 8,
-                    alignItems: 'flex-end',
+                    gap: 12,
+                    alignItems: 'flex-start',
                     marginTop: 12,
                   }}
                 >
+                  {/* Набор позиций — слева, живой лист — справа (промт КАРМАНА
+                      #1059, п.7). На узком экране лист уходит под набор. */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: 8,
+                      alignItems: 'flex-end',
+                      flex: '1 1 420px',
+                      minWidth: 0,
+                    }}
+                  >
                   {fieldLabel(
                     'Поиск позиции',
                     <SearchSelect
@@ -3296,6 +3357,43 @@ export function ProductionProgramPage(props: Props) {
                   </div>
                   {hint ? (
                     <div style={{ fontSize: 12, color: 'var(--subtle)', flex: '1 1 100%' }}>{hint.text}</div>
+                  ) : null}
+                  </div>
+                  {/* ЖИВОЙ ЛИСТ (промт КАРМАНА #1059, п.7): тот же лист, что уйдёт
+                      на печать, — рядом с набором, без перехода в окно печати.
+                      После добавления двигателя сразу видно, что стало «листов: 2». */}
+                  {liveSheet ? (
+                    <div
+                      data-pp-live-preview="true"
+                      style={{ flex: '0 1 340px', minWidth: 0, display: 'grid', gap: 4 }}
+                    >
+                      <div style={{ fontSize: 12, color: 'var(--subtle)' }}>
+                        Как ляжет на печать — <strong data-pp-live-preview-pages>листов: {liveSheet.pageCount}</strong>
+                      </div>
+                      <div
+                        style={{
+                          width: LIVE_SHEET_WIDTH_PX * LIVE_SHEET_SCALE,
+                          maxWidth: '100%',
+                          height: LIVE_SHEET_HEIGHT_PX * LIVE_SHEET_SCALE * liveSheet.pageCount,
+                          overflow: 'hidden',
+                          background: '#fff',
+                          border: '1px solid var(--border)',
+                          borderRadius: 4,
+                        }}
+                      >
+                        <iframe
+                          title="Живой лист производственной программы"
+                          srcDoc={liveSheet.html}
+                          style={{
+                            width: LIVE_SHEET_WIDTH_PX,
+                            height: LIVE_SHEET_HEIGHT_PX * liveSheet.pageCount,
+                            border: 'none',
+                            transform: `scale(${LIVE_SHEET_SCALE})`,
+                            transformOrigin: 'top left',
+                          }}
+                        />
+                      </div>
+                    </div>
                   ) : null}
                 </div>
               ) : null}
