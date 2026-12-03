@@ -1,9 +1,9 @@
 packages:
+  - "client-core"
   - "android-app"
   - "electron-app"
   - "backend-api"
   - "shared"
   - "web-admin"
   - "ledger"
-
 

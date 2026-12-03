@@ -1,27 +1,7 @@
-// Один дом для двух идиом слоя планшета: «байты → hex» и «sha256 от текста → hex».
+// Дом идиомы «байты → hex» — общий пакет `@matricarmz/client-core`
+// (перенос 03.12.2026, этап 2 нитки веб-паритета).
 //
-// ЗАЧЕМ. Идиома `Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('')`
-// была написана вчетверо: шифрование сессии (шим `electron`), пароль реплики
-// (`platform/replica.ts`), хэш миграции (`db/migrations/drizzleChain.ts`) и хэш схемы
-// сервера (`db/migrations/clientSchemaCompatible.ts`). Две из этих копий обязаны
-// БИТ-В-БИТ совпадать с десктопными (паритет хэшей держит гейт
-// `db/migrations/clientSchemaCompatible.test.ts`, бухгалтерию миграций —
-// `db/migrations/drizzleChain.test.ts`), и разъехались бы они тихо: тест поймает
-// несовпадение хэша, но не «почему» оно разошлось.
-//
-// ВАЖНО. Здесь только кодирование байт, НЕ шифрование: ноль-байтовый «пароль»
-// реплики и identity-«шифрование» сессии — разные вещи, и обе deliberately
-// identity (см. шапку `shims/electron.ts`).
-
-/** Байты → hex (нижний регистр, по два знака на байт). */
-export function bytesToHex(bytes: Uint8Array): string {
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-/** SHA-256 от текста → hex. Тот же результат, что у node:crypto `.digest('hex')`. */
-export async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return bytesToHex(new Uint8Array(digest));
-}
+// Здесь — только реэкспорт: копия идиомы в планшетном пакете разошлась бы с
+// браузерной (а расхождение идиомы необратимо — хэши миграций и схемы должны
+// совпадать бит-в-бит с десктопом).
+export { bytesToHex, sha256Hex } from '@matricarmz/client-core/core/hex';

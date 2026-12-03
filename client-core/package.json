@@ -1,0 +1,40 @@
+{
+  "name": "@matricarmz/client-core",
+  "version": "3.156.0",
+  "private": true,
+  "type": "module",
+  "description": "Переносимое ядро клиента: шов AsyncSqlite, переносимые шимы и правила, веб-платформа (этап 2 нитки веб-паритета).",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./db/asyncSqlite": "./src/db/asyncSqlite.ts",
+    "./core/hex": "./src/core/hex.ts",
+    "./shims/fsStore": "./src/shims/fsStore.ts",
+    "./shims/nodeCrypto": "./src/shims/nodeCrypto.ts",
+    "./shims/nodePath": "./src/shims/nodePath.ts",
+    "./shims/netFetch": "./src/shims/netFetch.ts",
+    "./platform/online": "./src/platform/online.ts",
+    "./platform/failures": "./src/platform/failures.ts",
+    "./platform/web/browserTypes": "./src/platform/web/browserTypes.ts",
+    "./platform/web/failureMap": "./src/platform/web/failureMap.ts",
+    "./platform/web/shims": "./src/platform/web/shims.ts",
+    "./sqlite/sqliteWasmEngine": "./src/sqlite/sqliteWasmEngine.ts",
+    "./sqlite/sqliteWasmAdapter": "./src/sqlite/sqliteWasmAdapter.ts",
+    "./sqlite/sqliteWasmNode": "./src/sqlite/sqliteWasmNode.ts",
+    "./sqlite/webSqlite": "./src/sqlite/webSqlite.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@sqlite.org/sqlite-wasm": "3.54.1-build1"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vitest": "^4.0.17"
+  }
+}

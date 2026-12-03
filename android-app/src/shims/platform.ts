@@ -2,6 +2,12 @@
 // приложения выставляет ДО использования портированных сервисов.
 // Шимы (electron.ts и др.) читают отсюда, чтобы не тащить Capacitor-зависимости
 // в модули, гоняемые vitest'ом на десктопе.
+//
+// Предикат «устройство в сети» (GOTCHAS M56) уехал в общий пакет
+// `@matricarmz/client-core` (перенос 03.12.2026, этап 2 нитки веб-паритета):
+// правило должно иметь один дом на все платформы, иначе веб скопирует его
+// молча. Здесь — реэкспорт, чтобы старые импорты продолжали работать.
+export { isDeviceOnline } from '@matricarmz/client-core/platform/online';
 
 export type AndroidPlatformHooks = {
   /**
@@ -28,19 +34,6 @@ let hooks: AndroidPlatformHooks = {
   },
   appVersion: () => '0.0.0-android-dev',
 };
-
-/**
- * Устройство в сети — ОДНО место на весь слой (GOTCHAS M56).
- *
- * Правило: офлайном считаем только явный отказ. Проверять само свойство
- * `onLine`, а НЕ существование контейнера `navigator`: в Node 22 глобальный
- * `navigator` есть (Web-совместимость), но `onLine` у него нет → `undefined`
- * → falsy, и ветка «мы не в браузере» не срабатывает никогда — весь сетевой
- * слой отказывал «offline» при живом сервере.
- */
-export function isDeviceOnline(): boolean {
-  return typeof navigator === 'undefined' || navigator.onLine !== false;
-}
 
 export function setAndroidPlatformHooks(next: Partial<AndroidPlatformHooks>): void {
   hooks = { ...hooks, ...next };

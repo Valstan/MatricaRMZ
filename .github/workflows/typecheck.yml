@@ -54,3 +54,9 @@ jobs:
       # вместе с тестами добавлен и сюда (см. test.yml).
       - name: Typecheck android-app
         run: pnpm --filter @matricarmz/android-app typecheck
+
+      # client-core — переносимое ядро клиента (этап 2 нитки веб-паритета).
+      # android-app и веб берут правила отсюда ⇒ ядро компилируется отдельным
+      # гейтом: иначе ошибка в общем доме уехала бы вниз, в чужие пакеты.
+      - name: Typecheck client-core
+        run: pnpm --filter @matricarmz/client-core typecheck

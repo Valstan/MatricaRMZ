@@ -13,10 +13,10 @@ import {
 /**
  * Сторож изоляции тестов монорепо (промт КАРМАНА #278).
  *
- * Что произошло. `corepack pnpm -r test` поднимает разом четыре набора тестов
- * (`shared`, `android-app`, `backend-api`, `electron-app`). Каждый набор — свой
+ * Что произошло. `corepack pnpm -r test` поднимает разом пять наборов тестов
+ * (`shared`, `client-core`, `android-app`, `backend-api`, `electron-app`). Каждый набор — свой
  * процесс vitest со своим пулом воркеров, и по умолчанию vitest sizing'ит этот пул
- * под **всю машину**. Итог: четыре набора × (ядра − 1) воркеров на 4 физических
+ * под **всю машину**. Итог: пять наборов × (ядра − 1) воркеров на 4 физических
  * ядрах — перебор в несколько раз.
  *
  * Что при этом блокировалось. Общий для наборов ресурс — процессорное время на
@@ -43,7 +43,13 @@ import {
 const REPO = resolve(__dirname, '../../../..');
 
 /** Наборы тестов монорепо: столько процессов vitest поднимает `pnpm -r test` разом. */
-const PACKAGES_WITH_TESTS = ['shared', 'android-app', 'backend-api', 'electron-app'] as const;
+const PACKAGES_WITH_TESTS = [
+  'shared',
+  'client-core',
+  'android-app',
+  'backend-api',
+  'electron-app',
+] as const;
 
 /**
  * Файлы, где загрузка модуля уже была в измеряемой части.
@@ -162,8 +168,8 @@ describe('изоляция тестов монорепо: общий ресур�
     expect(budget, 'бюджет воркеров посчитан по другой формуле — перебор может вернуться').toBe(
       Math.max(MIN_WORKERS_PER_SUITE, Math.floor(cores / MONOREPO_SUITE_COUNT)),
     );
-    // Ни один набор не должен забирать больше половины машины: остальные три
-    // набора в монорепо-прогоне делят с ним одни и те же ядра.
+    // Ни один набор не должен забирать больше половины машины: остальные
+    // наборы в монорепо-прогоне делят с ним одни и те же ядра.
     expect(budget).toBeLessThanOrEqual(Math.max(MIN_WORKERS_PER_SUITE, Math.floor(cores / 2)));
   });
 
