@@ -41,13 +41,14 @@
 ## Что не сработало
 
 - Машинные грабли PC79 живут в её профиле (стикер — ссылка, подробности — там): гейт прав и прокси ([gates.md](machines/parts/PC79/gates.md)), git и уборка нитки ([git.md](machines/parts/PC79/git.md)), КАРМАН ([karman.md](machines/parts/PC79/karman.md)), смоуки ([smokes.md](machines/parts/PC79/smokes.md), [cdp-drivers.md](machines/parts/PC79/cdp-drivers.md)); индекс грабель — [GOTCHAS.md](GOTCHAS.md) (M232, M234, M237, M246).
-- Гейт прав режет удаление (нужен `rm --`, доверенный launcher), запись вне рабочего дерева, `git checkout HEAD -- .`, `Stop-Process -Force`; заблокированная команда отменяет **всю цепочку** `;`. Локальные ветки нитки #1059 (`feat/production-program-shop-title-font-preview-1059`, `feat/production-program-print-export-876-pickup`) остались — удалить не дал гейт; работа #876 сохранена в `wip/production-program-876-local` (`9504b762`).
+- Гейт прав режет удаление (нужен `rm --`, доверенный launcher), запись вне рабочего дерева, `git checkout HEAD -- .`, `Stop-Process -Force`; заблокированная команда отменяет **всю цепочку** `;`. Ветки нитки #1059/#876 остались локально — удалить не дал гейт; работа #876 сохранена в `wip/production-program-876-local` (`9504b762`).
 - В worktree `node_modules` — junction на общее дерево, но `@matricarmz/shared` должен указывать на **свой** worktree (иначе typecheck берёт чужой `dist`); сборка — `corepack pnpm --filter @matricarmz/shared build`.
 - Заглушка `window.matrica.warehouse.nomenclatureList` в renderer не пристаёт: объект моста `contextBridge` заморожен — сценарий «список номенклатуры недоступен» воспроизводится только через права (и нужен свежий вход клиента, чтобы подтянулись права). На живой машине сценарий **не воспроизведён** — это единственный непроверенный пункт критериев #1059.
 - Git: ветка от старого `main` откатывает работу соседних полос; ребейз после чужих PR даёт конфликт в handoff; PR без проверок — из-за конфликта с `main` ([M234](gotchas/M234.md)); GitHub сам удаляет remote-ветку ([M237](gotchas/M237.md)) — [`parts/PC79/git.md`](machines/parts/PC79/git.md).
 
 ## Открытые вопросы для пользователя
 
+- **Промт #876 в КАРМАН активен** (код слит PR #2324); критерий «месяц в названии» перебит решением #1059 ⇒ архивировать — за владельцем.
 - **Договор для детали в производственной программе** (развилка из трёх) — [`pending/production-program-detail-needs-contract-1059.md`](pending/production-program-detail-needs-contract-1059.md).
 - **Бюджет строк клиентского push (#429)** — три решения (счётчик · отказ 429 · известный `client_id`) — [`pending/naidki-security-audita-2026-11-29.md`](pending/naidki-security-audita-2026-11-29.md) §F-D07.
 - **Починка находок аудита** — порядок и три нитки предложены в PENDING; отдельно — секреты в сборке (F-F03/F-E01).
