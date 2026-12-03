@@ -155,6 +155,7 @@
 ## ⏳ Ждёт внешнего окна / события
 
 - [⏳ Черновики: полевая приёмка после выкатки (промт КАРМАНА #1080)](pending/drafts-tombstone-field-acceptance-1080.md)
+- [⏳ Производственная программа: печать и выгрузка — полевая приёмка (промт КАРМАНА #876)](pending/production-program-print-export-field-acceptance-876.md)
 - [⏳ Набор причин пропуска строк закрыт — ждём выката клиента 🗓 since:2026-12-02](pending/ochered-zastryla-prichiny-propuska-637.md)
 - [⏳ Прод-бэкфилл цехов программ: ждёт решения владельца (рантайм не пускает к прод-БД) 🗓 since:2026-11-24](pending/pp-backfill-workshop-na-prode-reshenie-vladeltsa.md)
 - [⏳ Данные оператора: дверь починена, клиент 3.135.0 роняет pull — остались снимок, обновление ≥3.136.0 и приёмка 🗓 since:2026-11-23](pending/dannie-operatora-ne-uhodyat-na-server.md)
