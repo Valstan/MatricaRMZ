@@ -44,6 +44,19 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          # Полная история: сторожу порядка миграций нужен порядок слияния
+          # миграций в базовую ветку (иначе правила Р3/Р4 не проверяются).
+          fetch-depth: 0
+
+      # Сторож порядка миграций (промт КАРМАНА #1090). Ловит миграцию, которая
+      # на сервере НИКОГДА не применится: добавлена в `main` позже уже
+      # выпущенной, но с отметкой времени («when») старше неё — мигратор drizzle
+      # берёт только «новее последней применённой» и молча её пропускает.
+      # Факт: релиз v3.157.0 — миграция 0143 не была применена на проде, 136
+      # событий «backend unhandled rejection» за 8 часов.
+      - name: Verify migration order (a later migration must carry a newer timestamp)
+        run: node scripts/ci/check-migration-order.mjs --base origin/main --require-base
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
