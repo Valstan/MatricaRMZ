@@ -48,6 +48,9 @@ node node_modules/vite/bin/vite.js preview --config vite.config.ts --host 127.0.
 - `scale` — сколько строк наполнить в `erp_engine_inventory_lines` (самая большая клиентская таблица);
 - `pending` — сколько строк `operations` завести со `sync_status='pending'` (pending-очередь клиента);
 - `only` — один кандидат (`sqljs` / `jeep` / `wasm-opfs`);
+- `journal=memory` — режим журнала для кандидата на файле (`PRAGMA journal_mode=MEMORY`):
+  без файла-журнала на каждую транзакцию (в OPFS это удваивает IO — измерено: наполнение
+  в 31 раз медленнее, на парковой реплике >90 мин вместо 95 с);
 - `run` — идентификатор прогона: **смена `run` начинает новый прогон** (состояние прогона
   лежит в `sessionStorage` и намеренно переживает перезагрузку страницы между фазами).
 
