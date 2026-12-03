@@ -7,6 +7,7 @@ import { getSyncPipelineHealth } from '../diagnosticsSyncPipelineService.js';
 import { describeError, logError, logInfo } from '../../utils/logger.js';
 import { AI_ENABLED, AI_MODEL_ANALYTICS, AI_TIMEOUT_ANALYTICS_MS, logSnapshot, nowMs } from './common.js';
 import { callLlmJson, isLlmMisconfigured } from './llmProvider.js';
+import { parseFailingQuery } from './failingQuery.js';
 
 const DEFAULT_TIME_ZONE = 'Europe/Moscow';
 const DEFAULT_TIMES = ['06:00', '18:00'];
@@ -110,6 +111,18 @@ export type LogAnalysisErrorGroup = {
   example: string;
   /** Подсистема, из которой пришла ошибка (если она названа в метаданных). */
   component: string;
+  /**
+   * Таблица упавшего запроса — разобрана из текста ошибки, а не угадана.
+   *
+   * Промт КАРМАНА #1095: отчёт назвал «erp_engine_inventory_lines», а запрос
+   * был к `erp_reg_stock_movements` (в тексте есть `engine_id`, и модель
+   * выбрала таблицу по нему). Разбор — в `failingQuery.ts`.
+   */
+  table: string | null;
+  /** Колонка, которой на сервере нет (если PostgreSQL её назвал). */
+  missingColumn: string | null;
+  /** Операция запроса: select / insert / update / delete. */
+  operation: string | null;
   firstAt: number;
   lastAt: number;
 };
@@ -449,6 +462,22 @@ function componentOf(event: { aiDetails?: string | null; eventCode?: string | nu
 }
 
 /**
+ * Текст ошибки и её причина.
+ *
+ * Drizzle оборачивает ошибку PostgreSQL в `cause` (там `column "…" does not
+ * exist`, SQLSTATE и detail) — без причины в отчёте нет ни колонки, ни
+ * причины, а верхний текст у всех запросов один и тот же: «Failed query: …».
+ */
+function errorTextsOf(event: { aiDetails?: string | null; humanMessage?: string | null }): { error: string; cause: string } {
+  const details = detailsOf(event);
+  const meta = (details.metadata && typeof details.metadata === 'object' ? details.metadata : {}) as Record<string, unknown>;
+  return {
+    error: String(meta.error ?? '').trim(),
+    cause: String(meta.cause ?? '').trim(),
+  };
+}
+
+/**
  * Серверные ошибки окна, свёрнутые по подписи исключения.
  *
  * Это ответ на вопрос «какая причина доминирует» — без него отчёт умел только
@@ -476,11 +505,17 @@ export function groupServerErrorsBySignature(
       cur.lastAt = Math.max(cur.lastAt, e.createdAt);
       continue;
     }
+    // Таблица и недостающая колонка — разбором, а не догадкой (промт #1095).
+    const texts = errorTextsOf(e);
+    const query = parseFailingQuery([texts.error, texts.cause, text]);
     bySignature.set(signature, {
       signature,
       count: 1,
       example: text.slice(0, 240),
       component: componentOf(e),
+      table: query.table,
+      missingColumn: query.missingColumn,
+      operation: query.operation,
       firstAt: e.createdAt,
       lastAt: e.createdAt,
     });
@@ -642,6 +677,14 @@ function buildPrompt(ctx: LogAnalysisContext): { system: string; user: string } 
     '2) criticalEvents.errorGroups — серверные ошибки, свёрнутые по подписи исключения. ' +
     'Доминирующая причина — та группа, у которой count больше: называй её своими словами, ' +
     'не выдумывай причину по одному числу событий. ' +
+    '2a) В группе есть поле table — это ТАБЛИЦА упавшего запроса, разобранная из текста ошибки: ' +
+    'называй именно её, и НЕ угадывай таблицу по словам запроса. ' +
+    'Промт КАРМАНА #1095: отчёт назвал «erp_engine_inventory_lines», а запрос был к ' +
+    '«erp_reg_stock_movements» — угаданная таблица уводит разбор не туда. ' +
+    'Если table пустое, а имя таблицы не названо — так и напиши «таблица не названа в тексте ошибки», ' +
+    'и НЕ называй таблицу по-другому. ' +
+    '2b) Поле missingColumn — колонка, которой нет на сервере (её назвал PostgreSQL); ' +
+    'она и есть вероятная причина падений вида «column … does not exist». ' +
     '3) criticalEvents.authzDenials — отказы доступа: называй роли и права (role, permCode), ' +
     'а не только их количество. ' +
     '4) syncPipeline.skippedRows24h — отказы по устареванию (LWW): теряется правка клиента, ' +
@@ -662,7 +705,9 @@ function buildPrompt(ctx: LogAnalysisContext): { system: string; user: string } 
     'criticalEvents.byCode — сколько раз за окно случился каждый код; criticalEvents.top — первые ' +
     'события окна для примера, это НЕ счётчик; criticalEvents.errorGroups — серверные ошибки по ' +
     'подписи причины (count у группы — сколько раз повторилась; component — подсистема, откуда ' +
-    'пришла ошибка); criticalEvents.authzDenials — ' +
+    'пришла ошибка; table — таблица упавшего запроса, разобранная из текста ошибки; ' +
+    'missingColumn — колонка, которой нет на сервере; operation — select/insert/update/delete); ' +
+    'criticalEvents.authzDenials — ' +
     'отказы доступа по ролям и правам; criticalEvents.infoEvents — сведения уровня info (не ' +
     'инциденты); syncPipeline — здоровье конвейера синхронизации, skippedRows24h — отказы по ' +
     'устареванию по таблицам; assistMetrics — расход интерактивного ИИ-помощника; agentRuns — ' +
