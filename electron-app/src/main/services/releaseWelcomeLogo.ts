@@ -3,11 +3,14 @@ import { existsSync, promises as fsp } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 
 /**
- * Логотип завода для окна приветствия (промт КАРМАНА #162).
+ * Логотип завода для окна приветствия (промт КАРМАНА #162; заказ владельца
+ * 03.12.2026 — «возьми это лого и сохрани в программе»).
  *
- * Файла от владельца пока нет — окно рисует заглушку и не падает. Когда файл появится,
- * его достаточно положить рядом с программой: `welcome-logo.png` (или `.svg`) в папке
- * пользователя или в ресурсах сборки — код анимации не меняется.
+ * Файл владельца лежит в программе: `electron-app/resources/welcome-logo.png`
+ * (сборка кладёт его рядом с программой — `extraResources`), а главный процесс
+ * читает его и отдаёт окну `data:`-URL. Если файла нет (или его положили
+ * вручную) — окно рисует заглушку и не падает: пользователь может положить
+ * `welcome-logo.png|svg|jpg` рядом с программой или в папку пользователя.
  *
  * Файл читается через `promises` из `node:fs`: планшетный порт тянет этот модуль в
  * свой бандл (он регистрирует настоящий `ipc/register/settings`), а шим планшета
@@ -27,18 +30,25 @@ const MIME_BY_EXT: Record<string, string> = {
 function candidateFiles(): string[] {
   const files: string[] = [];
   try {
-    files.push(join(app.getPath('userData'), 'welcome-logo.png'));
-    files.push(join(app.getPath('userData'), 'welcome-logo.svg'));
+    for (const name of ['welcome-logo.png', 'welcome-logo.svg', 'welcome-logo.jpg', 'welcome-logo.jpeg']) {
+      files.push(join(app.getPath('userData'), name));
+    }
   } catch {
     // Папка пользователя недоступна — ищем дальше.
   }
   try {
-    if (process.resourcesPath) files.push(join(process.resourcesPath, 'welcome-logo.png'));
+    if (process.resourcesPath) {
+      for (const name of ['welcome-logo.png', 'welcome-logo.svg', 'welcome-logo.jpg', 'welcome-logo.jpeg']) {
+        files.push(join(process.resourcesPath, name));
+      }
+    }
   } catch {
     // Ресурсов сборки нет (планшетный порт).
   }
   try {
-    files.push(join(app.getAppPath(), 'resources', 'welcome-logo.png'));
+    for (const name of ['welcome-logo.png', 'welcome-logo.svg', 'welcome-logo.jpg', 'welcome-logo.jpeg']) {
+      files.push(join(app.getAppPath(), 'resources', name));
+    }
   } catch {
     // Путь приложения недоступен (планшетный порт).
   }
