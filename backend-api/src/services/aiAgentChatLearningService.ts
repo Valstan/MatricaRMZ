@@ -7,7 +7,7 @@ import { diagnosticsSnapshots } from '../database/schema.js';
 import { isAiEnabled } from './ai/common.js';
 import { getSuperadminUserId, listEmployeesAuth } from './employeeAuthService.js';
 import { getInstanceRole, shouldRunBackgroundJobs } from './instanceRole.js';
-import { logError, logInfo } from '../utils/logger.js';
+import { logError, logInfo, logWarn, describeError } from '../utils/logger.js';
 
 const DEFAULT_INTERVAL_MS = 10 * 60_000;
 const DEFAULT_WINDOW_HOURS = 24;
@@ -69,6 +69,11 @@ function getReadonlyPool(): Pool | null {
     database,
     max: 2,
     idleTimeoutMillis: 10_000,
+  });
+  // Без слушателя 'error' пул роняет процесс на первой же смерти idle-клиента
+  // (`emit('error')` без слушателя в Node бросает исключение).
+  roPool.on('error', (err: unknown) => {
+    logWarn('postgres read-only pool: idle client error', describeError(err));
   });
   return roPool;
 }
@@ -199,7 +204,7 @@ export function startAiAgentChatLearningService() {
       }
       logInfo('ai chat learning snapshot saved', { count: messages.length, lastSeenAt: lastRow?.createdAt ?? null });
     } catch (e) {
-      logError('ai chat learning failed', { error: String(e) });
+      logError('ai chat learning failed', describeError(e));
     }
   };
 

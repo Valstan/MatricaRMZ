@@ -33,7 +33,7 @@ import {
   operations,
 } from '../database/schema.js';
 import { signAndAppendDetailed } from '../ledger/ledgerService.js';
-import { logInfo, logWarn } from '../utils/logger.js';
+import { describeError, logInfo, logWarn } from '../utils/logger.js';
 import { recordSyncChanges } from './sync/syncChangeService.js';
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
@@ -824,7 +824,7 @@ export async function mergeDirectoryParts(args: {
 
     return { ok: true, report };
   } catch (e) {
-    logWarn('directory parts merge failed', { error: String(e) });
+    logWarn('directory parts merge failed', describeError(e));
     return { ok: false, error: String(e) };
   }
 }

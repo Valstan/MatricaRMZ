@@ -62,7 +62,7 @@
 import { pool } from '../../database/db.js';
 import { ingestServerCriticalEvent, listCriticalEvents } from '../criticalEventsService.js';
 import { getInstanceRole, shouldRunBackgroundJobs } from '../instanceRole.js';
-import { logInfo, logWarn } from '../../utils/logger.js';
+import { describeError, logInfo, logWarn } from '../../utils/logger.js';
 import { SERVER_ONLY_SYNC_TABLES } from './serverOnlySyncTables.js';
 
 /** Код события в «Критических событиях». Свой, чтобы отличить от чужих. */
@@ -459,7 +459,7 @@ export function startUnpublishedRowsGuard(): void {
       // в поток тревог. Но и молчать нельзя — сторож, который перестал
       // сторожить, хуже отсутствия сторожа: событие заводится один раз на
       // весь сбой (а не на каждый проход), и снимается после первого удачного.
-      logWarn('sync guard (строки без номера) не отработал', { error: String(e), failures: consecutiveFailures });
+      logWarn('sync guard (строки без номера) не отработал', { ...describeError(e), failures: consecutiveFailures });
       if (!failureEventRaised && consecutiveFailures >= DEFAULT_GUARD_FAILURES_BEFORE_EVENT) {
         failureEventRaised = true;
         ingestServerCriticalEvent({

@@ -472,9 +472,9 @@ export function startUpdateTorrentService() {
     );
   }
 
-  void rescanForState(isPrimary).catch((e: unknown) => logError('torrent scan failed', { error: String(e) }));
+  void rescanForState(isPrimary).catch((e: unknown) => logError('torrent scan failed', describeError(e)));
   setInterval(
-    () => void rescanForState(isPrimary).catch((e: unknown) => logError('torrent rescan failed', { error: String(e) })),
+    () => void rescanForState(isPrimary).catch((e: unknown) => logError('torrent rescan failed', describeError(e))),
     RESCAN_INTERVAL_MS,
   );
 }

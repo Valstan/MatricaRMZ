@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { pool } from '../../database/db.js';
 import { ingestServerCriticalEvent, listCriticalEvents } from '../criticalEventsService.js';
 import { getSyncPipelineHealth } from '../diagnosticsSyncPipelineService.js';
-import { logError, logInfo } from '../../utils/logger.js';
+import { describeError, logError, logInfo } from '../../utils/logger.js';
 import { AI_ENABLED, AI_MODEL_ANALYTICS, AI_TIMEOUT_ANALYTICS_MS, nowMs } from './common.js';
 import { callLlmJson, isLlmMisconfigured } from './llmProvider.js';
 
@@ -499,7 +499,7 @@ export function startLogAnalysisAgent(args?: { times?: string[]; timeZone?: stri
         findings: result.report.findings.length,
       });
     } catch (e) {
-      logError('ai log analysis tick error', { error: String(e) });
+      logError('ai log analysis tick error', describeError(e));
     }
   };
 

@@ -4,7 +4,7 @@ import { AttributeDataType, EntityTypeCode } from '@matricarmz/shared';
 import { attributeDefs, attributeValues, entities, entityTypes } from '../database/schema.js';
 import { db } from '../database/db.js';
 import { upsertAttributeDef, upsertEntityType, createEntity, setEntityAttribute } from './adminMasterdataService.js';
-import { logError, logInfo } from '../utils/logger.js';
+import { describeError, logError, logInfo } from '../utils/logger.js';
 import { getSuperadminUserId } from './employeeAuthService.js';
 
 function nowMs() {
@@ -260,6 +260,6 @@ export async function ensureBaseMasterdata() {
 
     logInfo('base masterdata ensured', { at: nowMs() });
   } catch (e) {
-    logError('base masterdata ensure failed', { error: String(e) });
+    logError('base masterdata ensure failed', describeError(e));
   }
 }

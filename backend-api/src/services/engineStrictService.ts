@@ -15,7 +15,7 @@ import {
   findEngineDuplicateByNumber,
   findEngineInternalNumberDuplicate,
 } from './engineNumberGuard.js';
-import { logWarn } from '../utils/logger.js';
+import { describeError, logWarn } from '../utils/logger.js';
 
 /**
  * Серверные двери записи карточки двигателя в строгую таблицу (план
@@ -326,7 +326,7 @@ export async function writeEngineCardEavTrail(
       );
       if (!r.ok) logWarn('engine door EAV trail rejected', { entityId, code, error: r.error });
     } catch (e) {
-      logWarn('engine door EAV trail failed', { entityId, code, error: String(e) });
+      logWarn('engine door EAV trail failed', { entityId, code, ...describeError(e) });
     }
   }
 }

@@ -18,7 +18,7 @@ import { ne } from 'drizzle-orm';
 
 import { db } from '../../database/db.js';
 import { signatureDefaults } from '../../database/schema.js';
-import { logError, logInfo } from '../../utils/logger.js';
+import { describeError, logError, logInfo } from '../../utils/logger.js';
 import { writeSyncChanges, type SyncWriteInput } from './syncWriteService.js';
 
 const PUBLISH_TICK_MS = 60_000;
@@ -63,7 +63,7 @@ async function tick(): Promise<void> {
     const total = await publishPendingSignatureDefaults();
     if (total > 0) logInfo('signature-defaults mirror published', { rows: total });
   } catch (e) {
-    logError('signature-defaults mirror publish failed', { error: String(e) });
+    logError('signature-defaults mirror publish failed', describeError(e));
   } finally {
     running = false;
   }

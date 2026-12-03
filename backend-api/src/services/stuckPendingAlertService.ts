@@ -22,7 +22,7 @@ import {
   postChatMessageToSuperadmin,
 } from './chatMessageService.js';
 import { resolveLoginsToFullNames, getSuperadminUserId } from './employeeAuthService.js';
-import { logInfo, logWarn } from '../utils/logger.js';
+import { describeError, logInfo, logWarn } from '../utils/logger.js';
 
 /** Код события — по нему и в журнале событий, и в гейтах видно, о чём речь. */
 export const STUCK_PENDING_EVENT_CODE = 'client.sync.stuck_pending';
@@ -200,7 +200,7 @@ export async function raiseStuckPendingAlert(input: StuckPendingAlertInput): Pro
       dedupMessage: `${clientId}|${input.stuck.count}`,
     });
   } catch (e) {
-    logWarn('stuck pending alert: не удалось записать событие', { clientId, error: String(e) });
+    logWarn('stuck pending alert: не удалось записать событие', { clientId, ...describeError(e) });
   }
 
   // 2. Чат программы: тревога падает в комнату «Мониторинг завода» — там она не
@@ -264,7 +264,7 @@ export async function raiseStuckPendingAlert(input: StuckPendingAlertInput): Pro
         if (!sent.ok) logWarn('stuck pending alert: сообщение в чат не отправлено', { clientId, error: sent.error });
       }
     } catch (e) {
-      logWarn('stuck pending alert: сообщение в чат упало', { clientId, error: String(e) });
+      logWarn('stuck pending alert: сообщение в чат упало', { clientId, ...describeError(e) });
     }
   }
 

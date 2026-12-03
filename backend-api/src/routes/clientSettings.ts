@@ -20,7 +20,7 @@ import {
   decideWatchdogTrust,
   requestOrigin,
 } from '../services/clientTrustService.js';
-import { logWarn } from '../utils/logger.js';
+import { describeError, logWarn } from '../utils/logger.js';
 import { verifyAccessToken } from '../auth/jwt.js';
 
 /** Пункт отчёта машины об уборке её локальных материалов. */
@@ -371,7 +371,7 @@ clientSettingsRouter.post('/watchdog/report', async (req, res) => {
     // деградирует до «машина неизвестна»: сигнал сторожа всё равно доходит
     // (функцию снять нельзя), но без подробностей.
     const stored = await findClientSettings(clientId).catch((e) => {
-      logWarn(`client watchdog report: client_settings read failed for ${clientId}: ${String(e)}`);
+      logWarn(`client watchdog report: client_settings read failed for ${clientId}: ${String(e)}`, describeError(e));
       return null;
     });
     const authHeader = String(req.headers.authorization ?? '');

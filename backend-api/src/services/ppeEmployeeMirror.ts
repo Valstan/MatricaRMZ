@@ -629,7 +629,7 @@ export function startPpeEmployeeMirror(): void {
           });
         }
       })
-      .catch((e) => logError('ppe employee mirror failed', { error: String(e) }));
+      .catch((e) => logError('ppe employee mirror failed', describeError(e)));
   timer = setInterval(() => void run(), MIRROR_TICK_MS);
   timer.unref?.();
   void run();

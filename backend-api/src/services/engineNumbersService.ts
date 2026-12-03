@@ -30,7 +30,7 @@ import {
   erpEngineNumbers,
   ledgerTxIndex,
 } from '../database/schema.js';
-import { logError, logInfo } from '../utils/logger.js';
+import { describeError, logError, logInfo } from '../utils/logger.js';
 import { writeSyncChanges, type SyncWriteActor, type SyncWriteInput } from './sync/syncWriteService.js';
 
 /** Код типа карточки двигателя в EAV (`entity_types.code`). */
@@ -293,7 +293,7 @@ export async function kickEngineNumberReconcile(): Promise<void> {
     // `component: 'sync'` — событие должно попасть в раздел синхронизации, а не в
     // общую ленту ошибок сервера: по этой сводке владелец судит о провалах синка
     // (промт КАРМАНА #883, п.4).
-    logError('engine rmz numbers reconcile failed', { error: String(e), component: 'sync' });
+    logError('engine rmz numbers reconcile failed', { ...describeError(e), component: 'sync' });
   }
 }
 

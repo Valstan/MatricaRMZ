@@ -22,7 +22,7 @@ import { listCriticalEvents, type CriticalEventRecord } from './criticalEventsSe
 import { shouldAlertEvent, formatEvent } from './criticalEventsTelegramService.js';
 import { readVaultSecret } from './karmanVaultClient.js';
 import { getInstanceRole, shouldRunBackgroundJobs } from './instanceRole.js';
-import { logInfo, logWarn } from '../utils/logger.js';
+import { describeError, logInfo, logWarn } from '../utils/logger.js';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -382,7 +382,7 @@ export function startCriticalEventsMaxService() {
           }
         }
       } catch (error) {
-        logWarn('critical MAX notifier tick failed', { error: String(error) });
+        logWarn('critical MAX notifier tick failed', describeError(error));
       }
     };
 

@@ -15,7 +15,7 @@ import { and, asc, eq, isNull } from 'drizzle-orm';
 
 import { db } from '../../database/db.js';
 import { aiChatMeta, aiChatRequests } from '../../database/schema.js';
-import { logError, logInfo, logWarn } from '../../utils/logger.js';
+import { describeError, logError, logInfo, logWarn } from '../../utils/logger.js';
 import { resolveAlertTarget } from '../criticalEventsTelegramService.js';
 import { isTelegramIntegrationEnabled, sendTelegramMessage, sendTelegramMessageToChat } from '../telegramBotService.js';
 import {
@@ -236,13 +236,13 @@ export async function aiChatBridgeTick(now = nowMs()): Promise<BridgeTickSummary
   const summary: BridgeTickSummary = { posted: 0, answered: 0, released: 0, paged: 0 };
   if (!isHotlineRelayConfigured()) return summary;
   const actor = await getAiChatActor().catch((e: unknown) => {
-    logError('ai chat bridge: no actor', { error: String(e) });
+    logError('ai chat bridge: no actor', describeError(e));
     return null;
   });
   if (!actor) return summary;
 
   const pending = await listPendingRows().catch((e: unknown) => {
-    logError('ai chat bridge: pending list failed', { error: String(e) });
+    logError('ai chat bridge: pending list failed', describeError(e));
     return [] as PendingRow[];
   });
   if (pending.length === 0) return summary;
@@ -307,7 +307,7 @@ export async function aiChatBridgeTick(now = nowMs()): Promise<BridgeTickSummary
       const row = byId.get(ref);
       if (!row) continue;
       await closeAsAnswered(row, actor, String(msg.text ?? '')).catch((e: unknown) => {
-        logError('ai chat bridge: close failed', { id: ref, error: String(e) });
+        logError('ai chat bridge: close failed', { id: ref, ...describeError(e) });
       });
       await deleteClaim(ref).catch(() => undefined);
       meta.delete(claimKey(ref));
@@ -393,7 +393,7 @@ export function startAiChatHotlineBridge(): void {
         logInfo('ai chat bridge tick', { ...s });
       }
     } catch (e) {
-      logError('ai chat bridge tick failed', { error: String(e) });
+      logError('ai chat bridge tick failed', describeError(e));
     } finally {
       running = false;
     }

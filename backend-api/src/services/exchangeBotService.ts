@@ -49,7 +49,7 @@ import { ingestClientCriticalEvent } from './criticalEventsService.js';
 import { getSuperadminUserId, listEmployeesAuth } from './employeeAuthService.js';
 import { canAccessFile } from './fileAccessService.js';
 import { postChatMessage } from './chatMessageService.js';
-import { logInfo, logWarn } from '../utils/logger.js';
+import { describeError, logInfo, logWarn } from '../utils/logger.js';
 
 /** Что прислал клиент, чтобы серверу принять решение. */
 export type ExchangeBotTrigger = {
@@ -378,7 +378,7 @@ async function noteFailure(args: {
       dedupMessage: `${args.clientId ?? ''}|${args.humanMessage.slice(0, 120)}`,
     });
   } catch (e) {
-    logWarn('exchange bot: не удалось записать событие', { error: String(e) });
+    logWarn('exchange bot: не удалось записать событие', describeError(e));
   }
 }
 

@@ -12,7 +12,7 @@ import { requireAuth, requirePermission } from '../auth/middleware.js';
 import { PermissionCode } from '../auth/permissions.js';
 import { createSnapshotDecryptStream, readSnapshotKeyFromEnv } from '../services/snapshotCrypto.js';
 import { ensureFolderDeep, getDownloadHref, listFolderAll } from '../services/yandexDisk.js';
-import { logError, logInfo } from '../utils/logger.js';
+import { describeError, logError, logInfo } from '../utils/logger.js';
 const REPORT_TZ = 'Europe/Moscow';
 
 export const backupsRouter = Router();
@@ -72,7 +72,7 @@ backupsRouter.get('/nightly/:date/download', async (req, res) => {
     logInfo('backups snapshot download', { date }, { critical: true });
     await pipeline(Readable.fromWeb(upstream.body as any), createSnapshotDecryptStream(key), res);
   } catch (e) {
-    logError('backups snapshot download failed', { date, error: String(e) });
+    logError('backups snapshot download failed', { date, ...describeError(e) });
     // Целостность кадра проверяется по ходу отдачи, поэтому заголовки могут быть уже
     // отправлены. Тогда рвём соединение: клиент получит незавершённую загрузку и ошибку,
     // а не молча битую базу.
@@ -131,7 +131,7 @@ backupsRouter.get('/nightly', requirePermission(PermissionCode.BackupsView), asy
     logInfo('backups nightly list', { count: backups.length }, { critical: true });
     return res.json({ ok: true, folder, backups });
   } catch (e) {
-    logError('backups nightly list failed', { error: String(e) });
+    logError('backups nightly list failed', describeError(e));
     return res.status(500).json({ ok: false, error: String(e) });
   }
 });
@@ -166,7 +166,7 @@ backupsRouter.get('/nightly/:date/url', requirePermission(PermissionCode.Backups
     logInfo('backups nightly url', { date, encrypted: false }, { critical: true });
     return res.json({ ok: true, url });
   } catch (e) {
-    logError('backups nightly url failed', { error: String(e) });
+    logError('backups nightly url failed', describeError(e));
     return res.status(500).json({ ok: false, error: String(e) });
   }
 });
@@ -211,7 +211,7 @@ backupsRouter.post('/nightly/run', requirePermission(PermissionCode.BackupsRun),
     return res.json({ ok: true, startedAt });
   } catch (e) {
     runInFlight = null;
-    logError('backups nightly run failed', { error: String(e) });
+    logError('backups nightly run failed', describeError(e));
     return res.status(500).json({ ok: false, error: String(e) });
   }
 });

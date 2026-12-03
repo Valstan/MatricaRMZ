@@ -1,4 +1,5 @@
 import { ingestServerLogForCriticalEvent } from '../services/criticalEventsService.js';
+import { classifyDbConnectivityMeta, noteDbConnectivityFailure } from '../services/dbConnectivityNotice.js';
 
 type LogMode = 'dev' | 'prod';
 
@@ -27,6 +28,30 @@ function formatLine(level: LogLevel, message: string, meta?: LogMeta): string {
   return `${base} ${JSON.stringify(meta)}`;
 }
 
+/**
+ * Обрыв связи с PostgreSQL — это одна авария, а не отказ каждой задачи.
+ *
+ * Промт КАРМАНА #915: 03.12.2026 PostgreSQL на секунду перестала отвечать, и
+ * под обрыв попали сразу два фоновых воркера — «ai chat direct worker tick
+ * failed» и «users mirror publish failed». Обе строки ушли в ленту владельца
+ * и в корзину промтов как две разные «критичные ошибки сервера», хотя это был
+ * один и тот же обрыв связи.
+ *
+ * Поэтому строка с признаком обрыва связи не заводит своё событие: она
+ * копится в счётчике сторожа (`dbConnectivityGuard`), и тот поднимает ОДНО
+ * сводное событие на окно — с числом отказов, подсистемами и причиной.
+ *
+ * Признак берётся из причины ошибки (`cause`), а не из текста запроса: у
+ * запроса к базе верхний текст всегда «Failed query: …» — по нему отказ
+ * запроса от обрыва связи не отличить.
+ */
+function isDbConnectivityFailure(message: string, meta?: LogMeta): boolean {
+  const failure = classifyDbConnectivityMeta(meta);
+  if (!failure) return false;
+  noteDbConnectivityFailure(message, failure);
+  return true;
+}
+
 export function logInfo(message: string, meta?: LogMeta, opts?: { critical?: boolean }) {
   if (!shouldLog('info', opts?.critical === true)) return;
   console.log(formatLine('info', message, meta));
@@ -35,6 +60,7 @@ export function logInfo(message: string, meta?: LogMeta, opts?: { critical?: boo
 export function logWarn(message: string, meta?: LogMeta, opts?: { critical?: boolean }) {
   if (!shouldLog('warn', opts?.critical === true)) return;
   console.warn(formatLine('warn', message, meta));
+  if (isDbConnectivityFailure(message, meta)) return;
   try {
     ingestServerLogForCriticalEvent({
       level: 'warn',
@@ -50,6 +76,7 @@ export function logWarn(message: string, meta?: LogMeta, opts?: { critical?: boo
 export function logError(message: string, meta?: LogMeta) {
   if (!shouldLog('error', true)) return;
   console.error(formatLine('error', message, meta));
+  if (isDbConnectivityFailure(message, meta)) return;
   try {
     ingestServerLogForCriticalEvent({
       level: 'error',

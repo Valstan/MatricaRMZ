@@ -25,7 +25,7 @@ import { inArray, sql } from 'drizzle-orm';
 
 import { db } from '../../database/db.js';
 import { users, userSectionAccess } from '../../database/schema.js';
-import { logError, logInfo } from '../../utils/logger.js';
+import { describeError, logError, logInfo } from '../../utils/logger.js';
 import { writeSyncChanges, type SyncWriteInput } from './syncWriteService.js';
 
 const PUBLISH_TICK_MS = 5_000;
@@ -307,7 +307,7 @@ async function tick(): Promise<void> {
     const total = await runUsersSyncPublisherOnce();
     if (total > 0) logInfo('users mirror published', { claims: total });
   } catch (e) {
-    logError('users mirror publish failed', { error: String(e) });
+    logError('users mirror publish failed', describeError(e));
   } finally {
     running = false;
   }

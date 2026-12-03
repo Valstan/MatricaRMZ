@@ -11,7 +11,7 @@ import { and, desc, eq, gte } from 'drizzle-orm';
 
 import { db } from '../database/db.js';
 import { diagnosticsSnapshots } from '../database/schema.js';
-import { logError } from '../utils/logger.js';
+import { describeError, logError } from '../utils/logger.js';
 
 export type AutohealSignalLevel = 'normal' | 'observe' | 'degraded' | 'critical';
 
@@ -61,7 +61,7 @@ export async function getAutohealStatesForClients(
       .orderBy(desc(diagnosticsSnapshots.createdAt))
       .limit(4000)) as any[];
   } catch (e) {
-    logError('autoheal states load failed', { error: String(e) });
+    logError('autoheal states load failed', describeError(e));
     return states;
   }
   for (const row of rows) {
