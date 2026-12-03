@@ -124,7 +124,7 @@ export function EngineBrandDetailsPage(props: {
   // (name/description) + драфт списка деталей; файлы сохраняются сразу — в черновик не входят.
   const draftTimerRef = useRef<number | null>(null);
   const draftRestoredRef = useRef(false);
-  const { guardDraftWrite, awaitPendingDraftWrite } = useDraftWriteGuard();
+  const { guardDraftWrite, clearDraftSafely } = useDraftWriteGuard();
   // true только если восстановленный черновик содержал драфт списка деталей —
   // старые черновики без parts не должны блокировать загрузку committed-списка.
   const draftPartsRestoredRef = useRef(false);
@@ -161,12 +161,17 @@ export function EngineBrandDetailsPage(props: {
   }
 
   async function clearDraft() {
-    await awaitPendingDraftWrite();
-    try {
-      await window.matrica.drafts.clear({ cardType: DRAFT_CARD_TYPE, cardId: props.brandId });
-    } catch {
-      // best-effort
-    }
+    // Порядок снятия черновика — общий (`useDraftWriteGuard.clearDraftSafely`):
+    // сессия чистая → таймер автосейва снят → дождались записей в полёте → сняли
+    // черновик. Иначе поздний автосейв воскресит черновик, и он снова появится в
+    // панели «Черновики» после сохранения карточки (инцидент 03.12.2026).
+    await clearDraftSafely({
+      markSessionClean: () => {
+        dirtyRef.current = false;
+      },
+      cancelTimer: cancelPendingDraftSave,
+      clear: () => window.matrica.drafts.clear({ cardType: DRAFT_CARD_TYPE, cardId: props.brandId }),
+    });
   }
 
   function cancelPendingDraftSave() {

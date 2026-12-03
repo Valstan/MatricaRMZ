@@ -483,6 +483,16 @@ export function WorkOrderDetailsPage(props: {
   }
 
   async function clearDraft() {
+    // Порядок снятия черновика — тот же, что на остальных карточках
+    // (`useDraftWriteGuard.clearDraftSafely`): сессия чистая → таймер автосейва снят →
+    // дождались записи в полёте → сняли черновик. Иначе поздний автосейв воскресит
+    // черновик, и он снова появится в панели «Черновики» (инцидент 03.12.2026).
+    dirtyRef.current = false;
+    if (draftTimerRef.current != null) {
+      window.clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+    }
+    if (draftWriteRef.current) await draftWriteRef.current.catch(() => undefined);
     try {
       await window.matrica.drafts.clear({ cardType: WORK_ORDER_DRAFT_TYPE, cardId: props.id });
     } catch {

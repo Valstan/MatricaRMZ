@@ -815,7 +815,7 @@ export function EngineDetailsPage(props: {
   // (батч saveAllAndClose); файлы/операции/детали пишутся сразу — не в черновике.
   const draftTimerRef = useRef<number | null>(null);
   const draftRestoredRef = useRef(false);
-  const { guardDraftWrite, awaitPendingDraftWrite } = useDraftWriteGuard();
+  const { guardDraftWrite, clearDraftSafely } = useDraftWriteGuard();
   const DRAFT_CARD_TYPE = 'engine';
 
   type EngineDraftSnapshot = {
@@ -877,12 +877,17 @@ export function EngineDetailsPage(props: {
   }
 
   async function clearDraft() {
-    await awaitPendingDraftWrite();
-    try {
-      await window.matrica.drafts.clear({ cardType: DRAFT_CARD_TYPE, cardId: props.engineId });
-    } catch {
-      // best-effort
-    }
+    // Порядок снятия черновика — общий (`useDraftWriteGuard.clearDraftSafely`):
+    // сессия чистая → таймер автосейва снят → дождались записей в полёте → сняли
+    // черновик. Иначе поздний автосейв воскресит черновик, и он снова появится в
+    // панели «Черновики» после сохранения карточки (инцидент 03.12.2026).
+    await clearDraftSafely({
+      markSessionClean: () => {
+        setSessionChanged(false);
+      },
+      cancelTimer: cancelPendingDraftSave,
+      clear: () => window.matrica.drafts.clear({ cardType: DRAFT_CARD_TYPE, cardId: props.engineId }),
+    });
   }
 
   function cancelPendingDraftSave() {

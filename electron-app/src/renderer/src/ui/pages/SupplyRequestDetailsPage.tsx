@@ -326,7 +326,7 @@ export function SupplyRequestDetailsPage(props: {
   // once per card mount (an explicit reset reloads the committed payload instead).
   const draftTimerRef = useRef<number | null>(null);
   const draftRestoredRef = useRef(false);
-  const { guardDraftWrite, awaitPendingDraftWrite } = useDraftWriteGuard();
+  const { guardDraftWrite, clearDraftSafely } = useDraftWriteGuard();
 
   function buildDraftTitle(p: SupplyRequestPayload): string {
     const num = String(p.requestNumber ?? '').trim();
@@ -353,13 +353,25 @@ export function SupplyRequestDetailsPage(props: {
     });
   }
 
-  async function clearDraft() {
-    await awaitPendingDraftWrite();
-    try {
-      await window.matrica.drafts.clear({ cardType: SUPPLY_REQUEST_DRAFT_TYPE, cardId: props.id });
-    } catch {
-      // best-effort
+  function cancelPendingDraftSave() {
+    if (draftTimerRef.current != null) {
+      window.clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
     }
+  }
+
+  async function clearDraft() {
+    // Порядок снятия черновика — общий (`useDraftWriteGuard.clearDraftSafely`):
+    // сессия чистая → таймер автосейва снят → дождались записей в полёте → сняли
+    // черновик. Иначе поздний автосейв воскресит черновик, и он снова появится в
+    // панели «Черновики» после сохранения карточки (инцидент 03.12.2026).
+    await clearDraftSafely({
+      markSessionClean: () => {
+        sessionHadChanges.current = false;
+      },
+      cancelTimer: cancelPendingDraftSave,
+      clear: () => window.matrica.drafts.clear({ cardType: SUPPLY_REQUEST_DRAFT_TYPE, cardId: props.id }),
+    });
   }
 
   function makeRowKey() {

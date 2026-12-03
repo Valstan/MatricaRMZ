@@ -73,7 +73,7 @@ export function CounterpartyDetailsPage(props: {
   // несохранённые поля (файлы вложений грузятся сразу — в черновик едет только их JSON-список).
   const draftTimerRef = useRef<number | null>(null);
   const draftRestoredRef = useRef(false);
-  const { guardDraftWrite, awaitPendingDraftWrite } = useDraftWriteGuard();
+  const { guardDraftWrite, clearDraftSafely } = useDraftWriteGuard();
   const DRAFT_CARD_TYPE = 'counterparty';
 
   type CounterpartyDraftSnapshot = {
@@ -116,12 +116,17 @@ export function CounterpartyDetailsPage(props: {
   }
 
   async function clearDraft() {
-    await awaitPendingDraftWrite();
-    try {
-      await window.matrica.drafts.clear({ cardType: DRAFT_CARD_TYPE, cardId: props.counterpartyId });
-    } catch {
-      // best-effort
-    }
+    // Порядок снятия черновика — общий (`useDraftWriteGuard.clearDraftSafely`):
+    // сессия чистая → таймер автосейва снят → дождались записей в полёте → сняли
+    // черновик. Иначе поздний автосейв воскресит черновик, и он снова появится в
+    // панели «Черновики» после сохранения карточки (инцидент 03.12.2026).
+    await clearDraftSafely({
+      markSessionClean: () => {
+        dirtyRef.current = false;
+      },
+      cancelTimer: cancelPendingDraftSave,
+      clear: () => window.matrica.drafts.clear({ cardType: DRAFT_CARD_TYPE, cardId: props.counterpartyId }),
+    });
   }
 
   function cancelPendingDraftSave() {

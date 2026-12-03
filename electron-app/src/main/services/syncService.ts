@@ -99,6 +99,7 @@ import { buildStateSnapshotQueryParams } from './sync/stateSnapshotQuery.js';
 import { DEPENDENCY_TABLE, planDependencyRequeue, type SkippedRowLike } from './sync/dependencyRequeue.js';
 import { skippedRowAction, supersededRowsByTable } from './sync/skipReasonPolicy.js';
 import { partitionDraftsForPush, shouldApplyIncomingDraft } from './sync/legacySharedDraftPolicy.js';
+import { buildCardDraftPullConflictSet, draftTombstonesToKeepPending } from './sync/cardDraftSyncRules.js';
 import { confirmedRows } from './sync/confirmedRows.js';
 import {
   mergeSettledRows,
@@ -4243,19 +4244,16 @@ async function applyPulledChanges(
 
   if (groups.card_drafts.length > 0) {
     emitApply(SyncTableName.CardDrafts, groups.card_drafts.length);
-    await upsertPulledRowsInChunks(db, cardDrafts, groups.card_drafts, cardDrafts.id, {
-      ownerUserId: sql`excluded.owner_user_id`,
-      cardType: sql`excluded.card_type`,
-      cardId: sql`excluded.card_id`,
-      kind: sql`excluded.kind`,
-      title: sql`excluded.title`,
-      payloadJson: sql`excluded.payload_json`,
-      baseUpdatedAt: sql`excluded.base_updated_at`,
-      updatedAt: sql`excluded.updated_at`,
-      lastServerSeq: sql`excluded.last_server_seq`,
-      deletedAt: sql`excluded.deleted_at`,
-      syncStatus: 'synced',
-    });
+    // П2 (общие правила черновиков): живая серверная копия НЕ воскрешает локальный
+    // съём, который сервер ещё не подтвердил. Без этого pull возвращал снятый
+    // черновик в панель «Черновики» (инцидент 03.12.2026, PC76).
+    await upsertPulledRowsInChunks(
+      db,
+      cardDrafts,
+      groups.card_drafts,
+      cardDrafts.id,
+      buildCardDraftPullConflictSet(cardDrafts),
+    );
   }
 
   if (groups.note_shares.length > 0) {
@@ -6449,14 +6447,36 @@ export async function runSync(
               const validTables = new Set<string>(Object.values(SyncTableName));
               for (const [table, ids] of superseded) {
                 if (!validTables.has(table) || ids.length === 0) continue;
-                // Снимаем `pending`: серверная копия новее, её привезёт pull. Строка
-                // больше не уходит в push — иначе она уходила бы снова и снова с
-                // неизменным payload (письмо проекта в Мозг 24.11.2026, п.2).
-                await markAllSynced(db, table as SyncTableName, ids);
-                // И запоминаем, что сервер строку РАЗОБРАЛ: без этого самолечение
-                // вернёт её в очередь через 30 минут, и строка пойдёт по кругу
-                // (промт КАРМАНА #1033, машина PC76).
-                await rememberSettledRows(db, table as SyncTableName, ids);
+                // П3 (общие правила черновиков): съём черновика отказом НЕ снимается с
+                // очереди. Общее правило клиента («серверная копия новее — приедет
+                // pull'ом») для съёма неверно: серверная копия живая, pull привёз бы
+                // её обратно — и черновик воскрес бы в панели «Черновики» (инцидент
+                // 03.12.2026, PC76: `server.sync.conflict_resolved` по `card_drafts`).
+                let keepPending: string[] = [];
+                if (table === SyncTableName.CardDrafts) {
+                  const localRows = await db
+                    .select({ id: cardDrafts.id, deletedAt: cardDrafts.deletedAt })
+                    .from(cardDrafts)
+                    .where(inArray(cardDrafts.id, ids))
+                    .limit(ids.length);
+                  keepPending = draftTombstonesToKeepPending(table, ids, localRows);
+                }
+                const settled = ids.filter((id) => !keepPending.includes(id));
+                if (settled.length > 0) {
+                  // Снимаем `pending`: серверная копия новее, её привезёт pull. Строка
+                  // больше не уходит в push — иначе она уходила бы снова и снова с
+                  // неизменным payload (письмо проекта в Мозг 24.11.2026, п.2).
+                  await markAllSynced(db, table as SyncTableName, settled);
+                  // И запоминаем, что сервер строку РАЗОБРАЛ: без этого самолечение
+                  // вернёт её в очередь через 30 минут, и строка пойдёт по кругу
+                  // (промт КАРМАНА #1033, машина PC76).
+                  await rememberSettledRows(db, table as SyncTableName, settled);
+                }
+                if (keepPending.length > 0) {
+                  logSync(
+                    `push card draft tombstones kept pending count=${keepPending.length} ids=${keepPending.slice(0, 5).join(',')}`,
+                  );
+                }
               }
               logSync(`push superseded rows cleared from pending count=${supersededCount}`);
             }
