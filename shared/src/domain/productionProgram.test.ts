@@ -15,6 +15,7 @@ import {
   productionProgramGroupLabel,
   productionProgramItemKind,
   productionProgramNumbering,
+  productionProgramNormalizedTitle,
   productionProgramOrganizationLabel,
   productionProgramPeriodKind,
   productionProgramRefreshGroupLabels,
@@ -28,12 +29,14 @@ import {
   productionProgramTitle,
   productionProgramExecutionSummary,
   PRODUCTION_PROGRAM_APPROVER,
+  PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT,
   PRODUCTION_PROGRAM_SIGNATURE_SLOTS,
   PRODUCTION_PROGRAM_STATE_LABELS,
   resolveProductionProgramSignatureName,
   resolveProductionProgramSignatureSlots,
   suggestedProductionProgramStates,
 } from './productionProgram.js';
+import { DEFAULT_PRINT_TYPOGRAPHY, resolvePrintTypography, resolvePrintTypographySizes } from './printTypography.js';
 import { HUMAN_LABEL_DASH, looksLikeIdentifier } from './humanLabels.js';
 
 function engine(overrides: Partial<EngineListItem> = {}): EngineListItem {
@@ -712,27 +715,68 @@ describe('строка плана из карточки двигателя (#44/
 });
 
 /**
- * Название программы (промт КАРМАНА #876, п.11): собирается само из цеха и месяца
- * периода и пересобирается при их смене.
+ * Название программы (промт КАРМАНА #876, п.11; #1059, п.2): собирается само из
+ * цеха — без дат и месяца периода.
  */
 describe('название производственной программы', () => {
-  const period = { start: Date.UTC(2026, 11, 1, 12), end: Date.UTC(2026, 11, 31, 12) };
-
-  it('в названии есть номер цеха и месяц периода', () => {
-    const title = productionProgramTitle({ shop: 'Цех № 1', period });
+  it('в названии есть номер цеха, а месяца и дат нет', () => {
+    const title = productionProgramTitle({ shop: 'Цех № 1' });
     expect(title).toContain('цех № 1');
-    expect(title).toContain('декабрь 2026');
+    expect(title).toContain('Производственная программа');
+    // Месяца в названии быть не должно: владельцу нужен только цех.
+    expect(title).not.toContain('декабрь');
+    expect(title).not.toContain('2026');
+    expect(title).not.toContain('01.11');
   });
 
-  it('смена цеха меняет цех в названии, перенос дат — месяц', () => {
-    expect(productionProgramTitle({ shop: 'Цех № 2', period })).toContain('цех № 2');
-    const february = { start: Date.UTC(2027, 1, 1, 12), end: Date.UTC(2027, 1, 28, 12) };
-    expect(productionProgramTitle({ shop: 'Цех № 1', period: february })).toContain('февраль 2027');
+  it('смена цеха меняет цех в названии; даты названия не касаются', () => {
+    expect(productionProgramTitle({ shop: 'Цех № 2' })).toContain('цех № 2');
+    // В названии нет ни дат, ни месяца: тот же цех — то же название, какой бы период
+    // ни стоял в программе.
+    expect(productionProgramTitle({ shop: 'Цех № 1' })).toBe('Производственная программа — цех № 1');
   });
 
   it('подпись цеха без номера идёт как есть, пустой цех не выдумывается', () => {
-    expect(productionProgramTitle({ shop: 'Ремонтный участок', period })).toContain('Ремонтный участок');
-    expect(productionProgramTitle({ shop: '', period })).not.toContain('цех');
+    expect(productionProgramTitle({ shop: 'Ремонтный участок' })).toContain('Ремонтный участок');
+    // Программа без цеха: название без пустот и без висящего разделителя.
+    expect(productionProgramTitle({ shop: '' })).toBe('Производственная программа');
+    expect(productionProgramTitle({ shop: '' })).not.toContain('—');
+    expect(productionProgramTitle({ shop: null })).toBe('Производственная программа');
+  });
+
+  it('старое название с месяцем приводится к текущему правилу, ручное — не трогается', () => {
+    // Программы, созданные до #1059, названы «Производственная программа — цех № 1,
+    // декабрь 2026»: месяц убирается на лету, миграцией данные не трогаем.
+    expect(
+      productionProgramNormalizedTitle({ title: 'Производственная программа — цех № 1, декабрь 2026', shop: 'Цех № 1' }),
+    ).toBe('Производственная программа — цех № 1');
+    // Название, написанное руками, остаётся как есть.
+    expect(productionProgramNormalizedTitle({ title: 'План на ноябрь', shop: 'Цех № 1' })).toBe('План на ноябрь');
+  });
+});
+
+/**
+ * Базовый кегль программы (промт КАРМАНА #1059, п.5): 10 pt, а не 14 — при 14
+ * программа не помещалась на один лист.
+ */
+describe('кегль программы по умолчанию', () => {
+  it('базовый кегль — 10 pt', () => {
+    expect(PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT).toBe(10);
+  });
+
+  it('роль «по ширине» получает базовый кегль программы, а не 14', () => {
+    // Общая типографика печати: роль строк «по ширине» ⇒ размер считает программа.
+    const sizes = resolvePrintTypographySizes(DEFAULT_PRINT_TYPOGRAPHY, PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT);
+    expect(sizes.roles.row.fontSizePt).toBe(10);
+    expect(sizes.roles.columnHeader.fontSizePt).toBe(10);
+  });
+
+  it('кегль, выставленный оператором, базовый не перебивает', () => {
+    const typography = resolvePrintTypography(DEFAULT_PRINT_TYPOGRAPHY, {
+      roles: { row: { fontSizePt: 12 } },
+    });
+    const sizes = resolvePrintTypographySizes(typography, PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT);
+    expect(sizes.roles.row.fontSizePt).toBe(12);
   });
 });
 

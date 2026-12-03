@@ -1,4 +1,5 @@
 import {
+  PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT,
   PRODUCTION_PROGRAM_ITEM_LIST_TITLE,
   PRODUCTION_PROGRAM_STATE_LABELS,
   buildProductionProgramPrintModel,
@@ -151,11 +152,11 @@ function signaturesHtml(model: ProductionProgramPrintModel, fontSize: number): s
 
 /** Настройки печати формы ПП: кегли и состав подписей. */
 export type ProductionProgramPrintOptions = {
-  /** Кегль шапки формы (pt). По умолчанию 14. */
+  /** Кегль шапки формы (pt). По умолчанию — базовый кегль программы (10). */
   headerFontSize?: number | undefined;
-  /** Кегль таблицы строк (pt). По умолчанию 14. */
+  /** Кегль таблицы строк (pt). По умолчанию — базовый кегль программы (10). */
   tableFontSize?: number | undefined;
-  /** Кегль подписей (pt). По умолчанию 14. */
+  /** Кегль подписей (pt). По умолчанию — базовый кегль программы (10). */
   signatureFontSize?: number | undefined;
   /** Поля листа (мм). По умолчанию 12,7. */
   marginMm?: number | undefined;
@@ -169,7 +170,14 @@ export type ProductionProgramPrintOptions = {
   signatureSlots?: readonly ProductionProgramSignatureSlot[] | null | undefined;
 };
 
-const DEFAULT_FONT_SIZE = 14;
+/**
+ * Кегль программы по умолчанию (pt).
+ *
+ * Одно значение на печатный HTML, окно предпросмотра и подсчёт листов (в домене):
+ * иначе «на экране одно, на бумаге другое» — расхождение, которым уже
+ * жаловались (закрытая заявка от 02.12.2026).
+ */
+const DEFAULT_FONT_SIZE = PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT;
 const MIN_FONT_SIZE = 8;
 const MAX_FONT_SIZE = 24;
 
