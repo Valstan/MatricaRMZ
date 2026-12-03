@@ -4,7 +4,11 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { cardDrafts } from '../../database/schema.js';
-import { buildCardDraftPullConflictSet, draftTombstonesToKeepPending } from './cardDraftSyncRules.js';
+import {
+  buildCardDraftPullConflictSet,
+  cardDraftPullKeepsLocalFreshDraft,
+  draftTombstonesToKeepPending,
+} from './cardDraftSyncRules.js';
 
 /**
  * Клиентские правила черновиков на настоящей реплике (инцидент 03.12.2026:
@@ -55,7 +59,7 @@ async function insertLocal(
     baseUpdatedAt: null,
     createdAt: 1000,
     updatedAt: row.updatedAt ?? 1000,
-    lastServerSeq: row.lastServerSeq ?? 500,
+    lastServerSeq: row.lastServerSeq === undefined ? 500 : row.lastServerSeq,
     deletedAt: row.deletedAt ?? null,
     syncStatus: row.syncStatus ?? 'synced',
   });
@@ -140,5 +144,52 @@ describe('П3: отказ по съёму не снимает черновик �
   it('для прочих таблиц правило прежнее: ничего не держим', () => {
     const localRows = [{ id: 'a', deletedAt: 2000, syncStatus: 'pending' }];
     expect(draftTombstonesToKeepPending('entities', ['a'], localRows)).toEqual([]);
+  });
+});
+
+describe('П4: свежая живая правка переживает старый серверный тумстоун', () => {
+  it('старый серверный съём не затирает свежую локальную правку', async () => {
+    const db = makeDb();
+    // Оператор снова правил карточку после сохранения: локальная правка свежее.
+    await insertLocal(db, { deletedAt: null, syncStatus: 'pending', updatedAt: 5000, lastServerSeq: null });
+    // Сервер привозит СТАРЫЙ тумстоун (от прошлого сохранения карточки).
+    await applyIncoming(db, { deletedAt: 4000, updatedAt: 4000, lastServerSeq: 900 });
+
+    const row = await readRow(db);
+    expect(row.deletedAt).toBeNull();
+    expect(row.updatedAt).toBe(5000);
+    // Правка ждёт своего push'а — иначе она останется в реплике и до сервера не дойдёт.
+    expect(row.syncStatus).toBe('pending');
+  });
+
+  it('свежий серверный съём применяется как прежде', async () => {
+    const db = makeDb();
+    await insertLocal(db, { deletedAt: null, syncStatus: 'pending', updatedAt: 1000, lastServerSeq: null });
+    await applyIncoming(db, { deletedAt: 6000, updatedAt: 6000, lastServerSeq: 900 });
+
+    const row = await readRow(db);
+    expect(row.deletedAt).toBe(6000);
+    expect(row.syncStatus).toBe('synced');
+  });
+
+  it('SQL-условие совпадает с общим правилом (одно место правила — ADR-0011)', async () => {
+    const cases: Array<{ local: { deletedAt: number | null; updatedAt: number }; incoming: { deletedAt: number | null; updatedAt: number } }> = [
+      { local: { deletedAt: null, updatedAt: 5000 }, incoming: { deletedAt: 4000, updatedAt: 4000 } },
+      { local: { deletedAt: null, updatedAt: 1000 }, incoming: { deletedAt: 6000, updatedAt: 6000 } },
+      { local: { deletedAt: null, updatedAt: 3000 }, incoming: { deletedAt: 3000, updatedAt: 3000 } },
+    ];
+    for (const c of cases) {
+      const db = makeDb();
+      await insertLocal(db, { deletedAt: c.local.deletedAt, syncStatus: 'pending', updatedAt: c.local.updatedAt, lastServerSeq: null });
+      await applyIncoming(db, { deletedAt: c.incoming.deletedAt, updatedAt: c.incoming.updatedAt, lastServerSeq: 900 });
+      const row = await readRow(db);
+
+      const ruleSaysKeepLocal = cardDraftPullKeepsLocalFreshDraft(
+        { deleted_at: c.incoming.deletedAt, updated_at: c.incoming.updatedAt },
+        { deleted_at: c.local.deletedAt, updated_at: c.local.updatedAt },
+      );
+      const sqlKeptLocal = row.deletedAt === c.local.deletedAt;
+      expect(sqlKeptLocal, `SQL и общее правило разошлись на ${JSON.stringify(c)}`).toBe(ruleSaysKeepLocal);
+    }
   });
 });

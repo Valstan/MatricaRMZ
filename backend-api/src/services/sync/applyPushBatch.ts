@@ -12,6 +12,7 @@ import {
   noteShareRowSchema,
   cardDraftRowSchema,
   cardDraftTombstoneWins,
+  cardDraftFreshLiveBeatsTombstone,
   aiChatRequestRowSchema,
   entityRowSchema,
   entityTypeRowSchema,
@@ -660,6 +661,16 @@ export async function applyPushBatch(
         // привозил живую копию обратно — черновик висел в панели (инцидент
         // 03.12.2026, PC76: `server.sync.conflict_resolved` по `card_drafts`).
         if (cardDraftTombstoneWins(tableName, r)) return true;
+        // П4 (общие правила черновиков, `shared/src/domain/cardDraftSyncRules.ts`):
+        // СВЕЖАЯ живая правка черновика переживает СТАРЫЙ тумстоун. Оператор
+        // сохранил карточку (черновик снят), потом снова её правил — это новая
+        // работа, и она должна доехать. Без этого правила сервер отбивал такую
+        // правку как «воскрешение поверх тумстоуна», а pull затем затирал её
+        // серверным тумстоуном — правка оператора пропадала молча.
+        //
+        // Правило живёт в общем модуле и работает симметрично: на сервере
+        // `r` — приехавшая правка, `cur` — текущая (снятая) строка сервера.
+        if (cardDraftFreshLiveBeatsTombstone(tableName, r, cur)) return true;
         const incomingSeq = conflictBaseSeq(r);
         const currentSeq = cur.lastServerSeq;
         if (incomingSeq != null && currentSeq != null) {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CARD_DRAFTS_TABLE,
+  cardDraftFreshLiveBeatsTombstone,
   cardDraftTombstoneKeepsPending,
   cardDraftTombstoneWins,
   isCardDraftTombstone,
@@ -71,5 +72,42 @@ describe('правила примитива черновиков', () => {
     expect(isUnconfirmedCardDraftTombstone({ deleted_at: 500, sync_status: 'pending' })).toBe(true);
     expect(isUnconfirmedCardDraftTombstone({ deleted_at: 500, sync_status: 'synced' })).toBe(false);
     expect(isUnconfirmedCardDraftTombstone({ deleted_at: null, sync_status: 'pending' })).toBe(false);
+  });
+
+  it('П4: свежая живая правка переживает старый тумстоун', () => {
+    const fresh = { deleted_at: null, updated_at: 2000 };
+    const oldTombstone = { deleted_at: 1000, updated_at: 1000 };
+    expect(cardDraftFreshLiveBeatsTombstone(CARD_DRAFTS_TABLE, fresh, oldTombstone)).toBe(true);
+    // Время правки читается и из DTO (snake_case), и из реплики (camelCase).
+    expect(
+      cardDraftFreshLiveBeatsTombstone(
+        CARD_DRAFTS_TABLE,
+        { deletedAt: null, updatedAt: 2000 },
+        { deletedAt: 1000, updatedAt: 1000 },
+      ),
+    ).toBe(true);
+  });
+
+  it('П4: старый тумстоун не воскрешает снятое, и свежий тумстоун побеждает', () => {
+    const oldLive = { deleted_at: null, updated_at: 500 };
+    const freshTombstone = { deleted_at: 1000, updated_at: 1000 };
+    expect(cardDraftFreshLiveBeatsTombstone(CARD_DRAFTS_TABLE, oldLive, freshTombstone)).toBe(false);
+    // Равное время — не «свежее»: доказать нечем, тумстоун остаётся главным.
+    expect(
+      cardDraftFreshLiveBeatsTombstone(CARD_DRAFTS_TABLE, { deleted_at: null, updated_at: 1000 }, { deleted_at: 1000 }),
+    ).toBe(false);
+  });
+
+  it('П4: без времени правки правило не срабатывает, и для прочих таблиц его нет', () => {
+    expect(
+      cardDraftFreshLiveBeatsTombstone(CARD_DRAFTS_TABLE, { deleted_at: null }, { deleted_at: 1000, updated_at: 1000 }),
+    ).toBe(false);
+    expect(
+      cardDraftFreshLiveBeatsTombstone(CARD_DRAFTS_TABLE, { deleted_at: null, updated_at: 2000 }, { deleted_at: 1000 }),
+    ).toBe(false);
+    // Для прочих таблиц правило прежнее: у строки бывает второй писатель.
+    expect(cardDraftFreshLiveBeatsTombstone(OTHER_TABLE, { deleted_at: null, updated_at: 2000 }, { deleted_at: 1000 })).toBe(false);
+    // Живая строка против живой строки — не «свежая против тумстоуна».
+    expect(cardDraftFreshLiveBeatsTombstone(CARD_DRAFTS_TABLE, { deleted_at: null, updated_at: 2000 }, { deleted_at: null })).toBe(false);
   });
 });

@@ -653,7 +653,18 @@ export async function writeSyncChanges(
 
   let ledgerResult: Awaited<ReturnType<typeof signAndAppendDetailed>>;
   try {
-    ledgerResult = await signAndAppendDetailed(payloads);
+    // `stampRows: false` — номер на PG-строку ставит `applyPushBatch`, и только
+    // реально применённой строке. Штамп журнала (`stampRowSeq`) ставил номер ДО
+    // сверки конфликта, из-за чего номер серверной копии всегда оказывался свежее
+    // базы клиента ⇒ отказ по устареванию срабатывал на каждом обновлении уже
+    // отправленной строки, а отвергнутая строка всё равно двигала номер вперёд —
+    // база клиента протухала навсегда (промт КАРМАНА #1087, разбор ветки
+    // `fix/draft-seq-stamp-1080`; замер на проде 03.12.2026: строка черновика
+    // `21a5915f-…` жива, а её `last_server_seq` равен номеру отвергнутого `delete`).
+    //
+    // Для ПРИНЯТОЙ строки поведение не меняется: `applyPushBatch` проставляет ей
+    // тот же номер журнала (`updateSeqAndCollect` → `applyLastServerSeq`).
+    ledgerResult = await signAndAppendDetailed(payloads, { stampRows: false });
   } catch (e) {
     // Подпись не состоялась — в журнале нет ни одной строки, бюджет за них не списываем.
     budgetReservation?.refund();
