@@ -5,7 +5,7 @@ import { pool } from '../../database/db.js';
 import { ingestServerCriticalEvent, listCriticalEvents } from '../criticalEventsService.js';
 import { getSyncPipelineHealth } from '../diagnosticsSyncPipelineService.js';
 import { describeError, logError, logInfo } from '../../utils/logger.js';
-import { AI_ENABLED, AI_MODEL_ANALYTICS, AI_TIMEOUT_ANALYTICS_MS, nowMs } from './common.js';
+import { AI_ENABLED, AI_MODEL_ANALYTICS, AI_TIMEOUT_ANALYTICS_MS, logSnapshot, nowMs } from './common.js';
 import { callLlmJson, isLlmMisconfigured } from './llmProvider.js';
 
 const DEFAULT_TIME_ZONE = 'Europe/Moscow';
@@ -19,6 +19,29 @@ const MAX_LOG_LINES = 100;
 const CRITICAL_EVENTS_FETCH_LIMIT = 1_000;
 const MAX_LOG_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_AI_DETAILS_BYTES = 16_000;
+
+/**
+ * Код события САМОГО отчёта анализа.
+ *
+ * Свои записи в разборе — не симптом. Раньше отчёт попадал в собственное окно и
+ * становился находкой №1 («AI-анализ сам зафиксировал критику в логах сервера…
+ * подтверждает деградацию backend») — то есть отчёт обвинял сам себя и раздувал
+ * счёт событий (промт КАРМАНА #879, отчёт от 02.12.2026 18:00).
+ */
+export const REPORT_EVENT_CODE = 'server.ai_log_analysis.report';
+
+/**
+ * Свои метрики анализа — ОТДЕЛЬНЫЙ scope.
+ *
+ * `ai_agent_metrics` считает интерактивного помощника (чат и аналитика оператора).
+ * Прогоны фонового анализа в него не попадали — и отчёт писал «ИИ-помощник за окно
+ * не использовался, его телеметрия не работает», хотя сам анализ только что
+ * отработал (промт КАРМАНА #879).
+ */
+const AGENT_METRICS_SCOPE = 'ai_log_analysis_metrics';
+
+/** Потолок текста события — как `safeText` в журнале событий. */
+const HUMAN_MESSAGE_LIMIT = 2_000;
 
 type TimeParts = { year: number; month: number; day: number; hour: number; minute: number };
 
@@ -47,9 +70,65 @@ export type LogAnalysisContext = {
   // модели повода сочинять число из размера выборки.
   criticalEventsByCode: Array<{ eventCode: string; count: number; severity: string; category: string; title: string }>;
   criticalEventsTop: Array<{ severity: string; category: string; title: string; eventCode: string }>;
-  syncPipeline: { status: string; reasons: string[]; ledgerToIndexLag: number; indexToProjectionLag: number };
+  /**
+   * Серверные ошибки, свёрнутые по подписи исключения: это и есть «доминирующая
+   * причина». Раньше в сводке не было ничего, кроме числа событий, — и отчёт
+   * просил владельца «поднять стектрейсы прямо с сервера» (промт #879).
+   */
+  errorGroups: LogAnalysisErrorGroup[];
+  /** Отказы доступа (RBAC) по ролям и правам — владельцу есть что выравнивать. */
+  authzDenials: LogAnalysisAuthzGroup[];
+  /** События уровня `info` — СВЕДЕНИЯ, а не инциденты (см. note). */
+  infoEvents: LogAnalysisInfoEvent[];
+  syncPipeline: {
+    status: string;
+    reasons: string[];
+    ledgerToIndexLag: number;
+    indexToProjectionLag: number;
+    /** Отказы по устареванию (LWW) по таблицам: масштаб решения владельца. */
+    skippedRows24h: {
+      dependency: number;
+      conflict: number;
+      byTable: Array<{ table: string; conflict: number; dependency: number }>;
+    };
+  };
   assistMetrics: AssistMetricsAgg;
+  /** Прогоны самого анализа за окно (его собственные метрики). */
+  agentRuns: { total: number; errors: number; lastAt: number | null };
   recentLogLines: string[];
+  /** Хвост журнала доступен? На проде журнал в systemd, а не в файле — бывает пусто. */
+  recentLogLinesAvailable: boolean;
+};
+
+/** Причина серверных ошибок, свёрнутая по подписи исключения. */
+export type LogAnalysisErrorGroup = {
+  /** Подпись: по ней разные записи одной причины становятся одной строкой. */
+  signature: string;
+  /** Сколько раз за окно. */
+  count: number;
+  /** Пример сообщения журнала (как писалось в логе). */
+  example: string;
+  /** Подсистема, из которой пришла ошибка (если она названа в метаданных). */
+  component: string;
+  firstAt: number;
+  lastAt: number;
+};
+
+/** Отказ доступа, свёрнутый по роли, праву и адресу. */
+export type LogAnalysisAuthzGroup = {
+  role: string;
+  permCode: string;
+  endpoint: string;
+  count: number;
+  logins: string[];
+};
+
+/** Событие уровня `info`: сведения, а не инцидент. */
+export type LogAnalysisInfoEvent = {
+  eventCode: string;
+  count: number;
+  /** Что это значит — чтобы модель не выдавала сведения за проблему. */
+  note: string;
 };
 
 export type LogAnalysisFinding = {
@@ -183,9 +262,52 @@ async function loadAssistMetrics(rangeSinceMs: number, rangeUntilMs: number): Pr
   return agg;
 }
 
+/**
+ * Прогоны самого анализа за окно.
+ *
+ * Отдельный счётчик от `assistMetrics`: там — интерактивный помощник (чат и
+ * аналитика оператора), а здесь — фоновый разбор логов. Без него отчёт писал
+ * «ИИ-помощник за окно не использовался, его телеметрия не работает», хотя сам
+ * анализ только что отработал (промт КАРМАНА #879).
+ */
+async function loadAgentRuns(rangeSinceMs: number, rangeUntilMs: number): Promise<{ total: number; errors: number; lastAt: number | null }> {
+  const agg = { total: 0, errors: 0, lastAt: null as number | null };
+  try {
+    const res = await pool.query(
+      `select payload_json, created_at from diagnostics_snapshots
+        where scope = $1 and created_at >= $2 and created_at <= $3
+        order by created_at desc limit 200`,
+      [AGENT_METRICS_SCOPE, rangeSinceMs, rangeUntilMs],
+    );
+    for (const row of res.rows ?? []) {
+      agg.total += 1;
+      const createdAt = Number((row as { created_at?: unknown }).created_at ?? 0);
+      if (createdAt > (agg.lastAt ?? 0)) agg.lastAt = createdAt;
+      try {
+        const parsed = JSON.parse(String((row as { payload_json?: unknown }).payload_json ?? '{}'));
+        if (parsed?.ok === false) agg.errors += 1;
+      } catch {
+        // битая полка снимка — не повод сбивать счётчик
+      }
+    }
+  } catch {
+    // db error — считаем нули
+  }
+  return agg;
+}
+
+/** Записать прогон анализа. Телеметрия не должна ронять разбор. */
+async function recordAgentRun(payload: Record<string, unknown>): Promise<void> {
+  try {
+    await logSnapshot(AGENT_METRICS_SCOPE, { at: nowMs(), ...payload });
+  } catch {
+    // ignore: снимок — не бизнес-данные
+  }
+}
+
 function pickTopCriticalEvents(events: ReturnType<typeof listCriticalEvents>, sinceMs: number) {
   return events
-    .filter((e) => e.createdAt >= sinceMs)
+    .filter((e) => e.createdAt >= sinceMs && e.eventCode !== REPORT_EVENT_CODE)
     .slice(0, 20)
     .map((e) => ({
       severity: e.severity,
@@ -209,6 +331,8 @@ export function foldCriticalEventsByCode(
   const byCode = new Map<string, { eventCode: string; count: number; severity: string; category: string; title: string }>();
   for (const e of events) {
     if (e.createdAt < sinceMs || e.createdAt > untilMs) continue;
+    // Собственные записи отчёта в разборе — не данные (см. REPORT_EVENT_CODE).
+    if (e.eventCode === REPORT_EVENT_CODE) continue;
     const code = String(e.eventCode ?? 'unknown');
     const cur = byCode.get(code);
     if (cur) {
@@ -266,19 +390,207 @@ export function filterLogLinesToWindow(lines: readonly string[], sinceMs: number
   return out;
 }
 
+/**
+ * Подпись исключения: по ней 185 записей складываются в handful причин.
+ *
+ * Нормализуем то, что меняется от записи к записи (uuid, номера), и берём первую
+ * строку: у ошибки PostgreSQL это `column "contract_id" does not exist`, у отказа
+ * пула — `Error: 503 {"error":"no_free_accounts",...}`.
+ */
+export function errorSignature(text: string): string {
+  const first = String(text ?? '')
+    .split(/\r?\n/)
+    .find((l) => l.trim());
+  const normalized = (first ?? '')
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<uuid>')
+    .replace(/\b[0-9a-f]{16,}\b/gi, '<hex>')
+    .replace(/\d+/g, '#')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!normalized) return 'без текста ошибки';
+  return normalized.length > 140 ? `${normalized.slice(0, 140)}…` : normalized;
+}
+
+function detailsOf(event: { aiDetails?: string | null }): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(String(event.aiDetails ?? '{}'));
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Текст ошибки из записи журнала: сперва `metadata.error`, потом сама строка лога. */
+function errorTextOf(event: { aiDetails?: string | null; humanMessage?: string | null }): string {
+  const details = detailsOf(event);
+  const meta = (details.metadata && typeof details.metadata === 'object' ? details.metadata : {}) as Record<string, unknown>;
+  const err = String(meta.error ?? '').trim();
+  if (err) return err;
+  const message = String(details.message ?? '').trim();
+  if (message) return message;
+  return String(event.humanMessage ?? '').trim();
+}
+
+/**
+ * Подсистема, из которой пришла ошибка.
+ *
+ * Метаданные её называют (`component: 'sync'`), а по коду события она видна иначе:
+ * `server.sync.*` ⇒ sync. Это «адрес запроса» в том смысле, в каком он доступен:
+ * журнал ошибок не хранит URL, но хранит подсистему.
+ */
+function componentOf(event: { aiDetails?: string | null; eventCode?: string | null }): string {
+  const details = detailsOf(event);
+  const meta = (details.metadata && typeof details.metadata === 'object' ? details.metadata : {}) as Record<string, unknown>;
+  const fromMeta = String(meta.component ?? '').trim();
+  if (fromMeta) return fromMeta;
+  const code = String(event.eventCode ?? '');
+  const match = /^server\.([a-z_]+)\./.exec(code);
+  return match?.[1] === 'general' ? '' : (match?.[1] ?? '');
+}
+
+/**
+ * Серверные ошибки окна, свёрнутые по подписи исключения.
+ *
+ * Это ответ на вопрос «какая причина доминирует» — без него отчёт умел только
+ * сказать «185 ошибок» (промт КАРМАНА #879, рекомендация «сгруппировать по типу
+ * исключения»: группировать было нечем, хвост журнала на проде недоступен).
+ */
+export function groupServerErrorsBySignature(
+  events: ReturnType<typeof listCriticalEvents>,
+  sinceMs: number,
+  untilMs: number,
+  maxGroups = 8,
+): LogAnalysisErrorGroup[] {
+  const bySignature = new Map<string, LogAnalysisErrorGroup>();
+  for (const e of events) {
+    if (e.createdAt < sinceMs || e.createdAt > untilMs) continue;
+    if (e.source !== 'server') continue;
+    if (e.severity !== 'error' && e.severity !== 'fatal') continue;
+    if (e.eventCode === REPORT_EVENT_CODE) continue;
+    const text = errorTextOf(e);
+    const signature = errorSignature(text);
+    const cur = bySignature.get(signature);
+    if (cur) {
+      cur.count += 1;
+      cur.firstAt = Math.min(cur.firstAt, e.createdAt);
+      cur.lastAt = Math.max(cur.lastAt, e.createdAt);
+      continue;
+    }
+    bySignature.set(signature, {
+      signature,
+      count: 1,
+      example: text.slice(0, 240),
+      component: componentOf(e),
+      firstAt: e.createdAt,
+      lastAt: e.createdAt,
+    });
+  }
+  return [...bySignature.values()]
+    .sort((a, b) => b.count - a.count || a.signature.localeCompare(b.signature))
+    .slice(0, maxGroups);
+}
+
+/**
+ * Отказы доступа (RBAC), свёрнутые по роли, праву и адресу.
+ *
+ * Числа «9 отказов» владельцу нечего было с этим делать: какие роли и права —
+ * неизвестно (промт КАРМАНА #879). Данные лежат в подробностях записи — берём их.
+ */
+export function groupAuthzDenials(
+  events: ReturnType<typeof listCriticalEvents>,
+  sinceMs: number,
+  untilMs: number,
+  maxGroups = 8,
+): LogAnalysisAuthzGroup[] {
+  const byKey = new Map<string, LogAnalysisAuthzGroup>();
+  for (const e of events) {
+    if (e.createdAt < sinceMs || e.createdAt > untilMs) continue;
+    if (e.eventCode !== 'server.authz.denied') continue;
+    const details = detailsOf(e);
+    const role = String(details.role ?? '?').trim() || '?';
+    const deniedTypes = Array.isArray(details.deniedTypes) ? details.deniedTypes.map(String) : [];
+    const permCode =
+      String(details.permCode ?? '').trim() || deniedTypes.join(', ') || String(details.source ?? '?');
+    const endpoint = String(details.endpoint ?? '').trim() || 'запись в журнал (ledger)';
+    const login = String(details.login ?? '').trim();
+    const key = `${role}|${permCode}|${endpoint}`;
+    const cur = byKey.get(key);
+    if (cur) {
+      cur.count += 1;
+      if (login && !cur.logins.includes(login)) cur.logins.push(login);
+      continue;
+    }
+    byKey.set(key, { role, permCode, endpoint, count: 1, logins: login ? [login] : [] });
+  }
+  return [...byKey.values()].sort((a, b) => b.count - a.count).slice(0, maxGroups);
+}
+
+/**
+ * Что значит каждое событие уровня `info`.
+ *
+ * Ключевой случай — `auth.multi_machine_login`: один логин на двух машинах это
+ * РАЗРЕШЁННОЕ владельцем состояние (решение 03.12.2026), а отчёт называл его
+ * «подозрительной параллельной работой» и требовал «развести доступ» (промт
+ * КАРМАНА #879).
+ */
+const INFO_EVENT_NOTES: Record<string, string> = {
+  'auth.multi_machine_login':
+    'разрешённое владельцем состояние: один логин работает на нескольких машинах. Черновики принадлежат машинам, правки друг друга не затирают. Не инцидент.',
+  'server.sync.conflict_resolved':
+    'штатный отказ по устареванию (LWW): серверная копия новее, правка клиента отброшена. Теряется правка, а не данные. Не инцидент.',
+};
+
+/** События уровня `info` за окно — сведения, а не инциденты. */
+export function groupInfoEvents(
+  events: ReturnType<typeof listCriticalEvents>,
+  sinceMs: number,
+  untilMs: number,
+  maxGroups = 8,
+): LogAnalysisInfoEvent[] {
+  const byCode = new Map<string, LogAnalysisInfoEvent>();
+  for (const e of events) {
+    if (e.createdAt < sinceMs || e.createdAt > untilMs) continue;
+    if (e.severity !== 'info') continue;
+    const code = String(e.eventCode ?? 'unknown');
+    const cur = byCode.get(code);
+    if (cur) {
+      cur.count += 1;
+      continue;
+    }
+    byCode.set(code, {
+      eventCode: code,
+      count: 1,
+      note: INFO_EVENT_NOTES[code] ?? 'сведения, а не инцидент.',
+    });
+  }
+  return [...byCode.values()].sort((a, b) => b.count - a.count).slice(0, maxGroups);
+}
+
 export async function collectLogAnalysisContext(args?: { lookbackHours?: number; timeZone?: string }): Promise<LogAnalysisContext> {
   const timeZone = args?.timeZone || DEFAULT_TIME_ZONE;
   const lookbackHours = Math.max(1, Math.min(72, args?.lookbackHours ?? DEFAULT_LOOKBACK_HOURS));
   const untilMs = nowMs();
   const sinceMs = untilMs - lookbackHours * 60 * 60 * 1000;
 
-  const [criticalEvents, syncHealth, assistMetrics, recentLogLines] = await Promise.all([
+  const [allEvents, syncHealth, assistMetrics, recentLogLines, agentRuns] = await Promise.all([
     Promise.resolve(listCriticalEvents({ days: Math.ceil(lookbackHours / 24) + 1, limit: CRITICAL_EVENTS_FETCH_LIMIT })),
     getSyncPipelineHealth().catch(() => null),
     loadAssistMetrics(sinceMs, untilMs),
     loadRecentServerLogLines(),
+    loadAgentRuns(sinceMs, untilMs),
   ]);
+  // Собственные записи отчёта из разбора убираем: отчёт — не симптом (см. REPORT_EVENT_CODE).
+  const criticalEvents = allEvents.filter((e) => e.eventCode !== REPORT_EVENT_CODE);
   const windowed = countCriticalEventsInWindow(criticalEvents, sinceMs, untilMs, CRITICAL_EVENTS_FETCH_LIMIT);
+  const skipped = (syncHealth as { skippedRows24h?: { dependency?: number; conflict?: number; byTable?: Record<string, { dependency?: number; conflict?: number }> } } | null)
+    ?.skippedRows24h;
+  const byTable = Object.entries(skipped?.byTable ?? {})
+    .map(([table, v]) => ({
+      table,
+      conflict: Number(v?.conflict ?? 0),
+      dependency: Number(v?.dependency ?? 0),
+    }))
+    .sort((a, b) => b.conflict - a.conflict || b.dependency - a.dependency);
 
   return {
     rangeSinceMs: sinceMs,
@@ -288,16 +600,32 @@ export async function collectLogAnalysisContext(args?: { lookbackHours?: number;
     criticalEventCountIsLowerBound: windowed.isLowerBound,
     criticalEventsByCode: foldCriticalEventsByCode(criticalEvents, sinceMs, untilMs),
     criticalEventsTop: pickTopCriticalEvents(criticalEvents, sinceMs),
+    errorGroups: groupServerErrorsBySignature(criticalEvents, sinceMs, untilMs),
+    authzDenials: groupAuthzDenials(criticalEvents, sinceMs, untilMs),
+    infoEvents: groupInfoEvents(criticalEvents, sinceMs, untilMs),
     syncPipeline: syncHealth
       ? {
           status: syncHealth.status,
           reasons: syncHealth.reasons,
           ledgerToIndexLag: syncHealth.seq.ledgerToIndexLag,
           indexToProjectionLag: syncHealth.seq.indexToProjectionLag,
+          skippedRows24h: {
+            dependency: Number(skipped?.dependency ?? 0),
+            conflict: Number(skipped?.conflict ?? 0),
+            byTable,
+          },
         }
-      : { status: 'unknown', reasons: ['sync pipeline health unavailable'], ledgerToIndexLag: 0, indexToProjectionLag: 0 },
+      : {
+          status: 'unknown',
+          reasons: ['sync pipeline health unavailable'],
+          ledgerToIndexLag: 0,
+          indexToProjectionLag: 0,
+          skippedRows24h: { dependency: 0, conflict: 0, byTable: [] },
+        },
     assistMetrics,
+    agentRuns,
     recentLogLines: filterLogLinesToWindow(recentLogLines, sinceMs, untilMs),
+    recentLogLinesAvailable: recentLogLines.length > 0,
   };
 }
 
@@ -307,7 +635,23 @@ function buildPrompt(ctx: LogAnalysisContext): { system: string; user: string } 
     'за последние часы. Твоя задача — оценить severity (ok / warn / critical), кратко описать ' +
     'находки и предложить действия. Отвечай на русском. Если всё спокойно — severity=ok, summary ' +
     'из 1-2 фраз, findings и suggested_actions могут быть пустыми. Если есть тревога — каждой ' +
-    'находке давай what (что произошло), why (почему важно) и recommendation (что сделать).';
+    'находке давай what (что произошло), why (почему важно) и recommendation (что сделать). ' +
+    'ЧТО СЧИТАТЬ ИНЦИДЕНТОМ. ' +
+    '1) criticalEvents.infoEvents — события уровня info: это СВЕДЕНИЯ, а не инциденты. Не поднимай ' +
+    'их находкой, если в поле note не сказано иное. ' +
+    '2) criticalEvents.errorGroups — серверные ошибки, свёрнутые по подписи исключения. ' +
+    'Доминирующая причина — та группа, у которой count больше: называй её своими словами, ' +
+    'не выдумывай причину по одному числу событий. ' +
+    '3) criticalEvents.authzDenials — отказы доступа: называй роли и права (role, permCode), ' +
+    'а не только их количество. ' +
+    '4) syncPipeline.skippedRows24h — отказы по устареванию (LWW): теряется правка клиента, ' +
+    'а не данные. Масштаб назови по таблицам (byTable), но правило разрешения конфликтов ' +
+    'предлагать НЕ меняй — это решение владельца. ' +
+    '5) recentLogLines может быть пустым: на проде журнал ведёт systemd, а не файл. Тогда ' +
+    'причину сбоев читай по errorGroups, а не по журналу. ' +
+    '6) assistMetrics — расход ИНТЕРАКТИВНОГО помощника (чат и аналитика оператора); ' +
+    'agentRuns — прогоны этого фонового анализа. Ноль в assistMetrics при ненуле в agentRuns — ' +
+    'это «оператор не пользовался помощником», а не «телеметрия сломалась».';
   // Сообщение открывается СТАБИЛЬНОЙ легендой, а окно разбора уехало последним ключом:
   // прежде 33-м символом user-сообщения стояла дата прогона, и общий с прошлым прогоном
   // префикс кончался ровно там (R29). Ключи объекта идут в порядке объявления, поэтому
@@ -316,10 +660,15 @@ function buildPrompt(ctx: LogAnalysisContext): { system: string; user: string } 
     'Сводка состояния сервера. Поля: criticalEvents.count — сколько событий произошло ЗА ОКНО ' +
     '(если countIsLowerBound=true, событий было не меньше этого; точное число неизвестно); ' +
     'criticalEvents.byCode — сколько раз за окно случился каждый код; criticalEvents.top — первые ' +
-    'события окна для примера, это НЕ счётчик; syncPipeline — здоровье конвейера синхронизации; ' +
-    'assistMetrics — расход ИИ-помощника; recentLogLines — хвост журнала за то же окно, обрезанный ' +
-    'по объёму; range — границы окна разбора. Числа бери только из полей count, никогда не выводи ' +
-    'их из длины списков: списки обрезаны.\n' +
+    'события окна для примера, это НЕ счётчик; criticalEvents.errorGroups — серверные ошибки по ' +
+    'подписи причины (count у группы — сколько раз повторилась; component — подсистема, откуда ' +
+    'пришла ошибка); criticalEvents.authzDenials — ' +
+    'отказы доступа по ролям и правам; criticalEvents.infoEvents — сведения уровня info (не ' +
+    'инциденты); syncPipeline — здоровье конвейера синхронизации, skippedRows24h — отказы по ' +
+    'устареванию по таблицам; assistMetrics — расход интерактивного ИИ-помощника; agentRuns — ' +
+    'прогоны этого анализа; recentLogLines — хвост журнала за то же окно (может быть пустым — ' +
+    'тогда причина читается по errorGroups); range — границы окна разбора. Числа бери только из ' +
+    'полей count, никогда не выводи их из длины списков: списки обрезаны.\n' +
     JSON.stringify(
       {
         criticalEvents: {
@@ -327,9 +676,14 @@ function buildPrompt(ctx: LogAnalysisContext): { system: string; user: string } 
           countIsLowerBound: ctx.criticalEventCountIsLowerBound,
           byCode: ctx.criticalEventsByCode,
           top: ctx.criticalEventsTop,
+          errorGroups: ctx.errorGroups,
+          authzDenials: ctx.authzDenials,
+          infoEvents: ctx.infoEvents,
         },
         syncPipeline: ctx.syncPipeline,
         assistMetrics: ctx.assistMetrics,
+        agentRuns: ctx.agentRuns,
+        recentLogLinesAvailable: ctx.recentLogLinesAvailable,
         recentLogLines: ctx.recentLogLines.slice(-MAX_LOG_LINES),
         range: {
           sinceIso: new Date(ctx.rangeSinceMs).toISOString(),
@@ -343,10 +697,62 @@ function buildPrompt(ctx: LogAnalysisContext): { system: string; user: string } 
   return { system, user };
 }
 
+/**
+ * Обрезка по границе слова: обрывок на полуслове читается как поломка отчёта
+ * («Рекомендация: Выясни» — так заканчивался текст события 02.12.2026).
+ */
+function clipAtWord(text: string, max: number): string {
+  const t = String(text ?? '').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > max * 0.5 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+function formatFinding(finding: LogAnalysisFinding, n: number): string {
+  const lines = [`${n}. ${String(finding.what ?? '?').trim() || '?'}`];
+  if (finding.why) lines.push(`   Почему важно: ${finding.why}`);
+  if (finding.recommendation) lines.push(`   Рекомендация: ${finding.recommendation}`);
+  return lines.join('\n');
+}
+
+/**
+ * Текст события: сводка + находки ЦЕЛИКОМ.
+ *
+ * Раньше было `slice(0, 2000)` — отчёт обрывался посреди слова, и владелец читал
+ * обрывок вместо вывода. Теперь находка, которая не влезла, не вставляется вовсе,
+ * а не вставляется наполовину; полный отчёт лежит в подробностях события.
+ */
+export function buildReportMessage(summary: string, findings: LogAnalysisFinding[]): string {
+  const limit = HUMAN_MESSAGE_LIMIT - 120; // запас на хвостовую строку
+  const head = clipAtWord(summary, limit);
+  const parts: string[] = [head];
+  let used = head.length;
+  let included = 0;
+  const total = Math.min(findings.length, 10);
+  for (const finding of findings.slice(0, 10)) {
+    const block = formatFinding(finding, included + 1);
+    if (used + block.length + 1 > limit) break;
+    parts.push(block);
+    used += block.length + 1;
+    included += 1;
+  }
+  if (included < total) {
+    parts.push(`…и ещё ${total - included} находок — полный отчёт в подробностях события.`);
+  }
+  return parts.join('\n');
+}
+
 function clipDetails(payload: Record<string, unknown>): Record<string, unknown> {
   const json = JSON.stringify(payload);
   if (json.length <= MAX_AI_DETAILS_BYTES) return payload;
-  return { ...payload, truncated: true, originalBytes: json.length };
+  // Отбрасываем самые тяжёлые куски по очереди: сводка и находки остаются целыми.
+  const trimmed: Record<string, unknown> = { ...payload };
+  for (const key of ['errorGroups', 'authzDenials', 'infoEvents', 'syncPipeline', 'recentLogLines']) {
+    delete trimmed[key];
+    if (JSON.stringify(trimmed).length <= MAX_AI_DETAILS_BYTES) return trimmed;
+  }
+  return { ...trimmed, truncated: true, originalBytes: json.length };
 }
 
 export async function runLogAnalysisOnce(args?: { lookbackHours?: number; timeZone?: string }): Promise<{
@@ -403,12 +809,14 @@ export async function runLogAnalysisOnce(args?: { lookbackHours?: number; timeZo
       options: { timeoutMs: AI_TIMEOUT_ANALYTICS_MS, temperature: 0, maxTokens: 4096 },
     });
   } catch (err) {
+    await recordAgentRun({ ok: false, model: AI_MODEL_ANALYTICS, error: String(err) });
     if (isLlmMisconfigured(err)) {
       return { ok: false, error: 'MATRICA_AI_CLAUDE_API_KEY не задан' };
     }
     return { ok: false, error: String(err) };
   }
   if (!report || typeof report !== 'object') {
+    await recordAgentRun({ ok: false, model: AI_MODEL_ANALYTICS, error: 'Модель не вернула отчёт' });
     return { ok: false, error: 'Модель не вернула отчёт' };
   }
   const severity = report.severity === 'critical' || report.severity === 'warn' || report.severity === 'ok' ? report.severity : 'warn';
@@ -419,18 +827,9 @@ export async function runLogAnalysisOnce(args?: { lookbackHours?: number; timeZo
   if (severity !== 'ok') {
     const mappedSeverity = severity === 'critical' ? 'fatal' : 'warn';
     const title = severity === 'critical' ? 'Критика в логах сервера (AI-анализ)' : 'Предупреждение в логах (AI-анализ)';
-    const findingsText = findings
-      .slice(0, 10)
-      .map((f, i) => {
-        const lines = [`${i + 1}. ${f.what ?? '?'}`];
-        if (f.why) lines.push(`   Почему важно: ${f.why}`);
-        if (f.recommendation) lines.push(`   Рекомендация: ${f.recommendation}`);
-        return lines.join('\n');
-      })
-      .join('\n');
-    const humanMessage = [summary, findingsText && '', findingsText].filter(Boolean).join('\n').slice(0, 2000);
+    const humanMessage = buildReportMessage(summary, findings);
     ingestServerCriticalEvent({
-      eventCode: 'server.ai_log_analysis.report',
+      eventCode: REPORT_EVENT_CODE,
       title,
       humanMessage: humanMessage || summary,
       category: 'backend',
@@ -447,12 +846,24 @@ export async function runLogAnalysisOnce(args?: { lookbackHours?: number; timeZo
           untilIso: new Date(context.rangeUntilMs).toISOString(),
         },
         assistMetrics: context.assistMetrics,
+        agentRuns: context.agentRuns,
         syncPipeline: context.syncPipeline,
         criticalEventCount: context.criticalEventCount,
+        errorGroups: context.errorGroups,
+        authzDenials: context.authzDenials,
+        infoEvents: context.infoEvents,
       }),
     });
     emitted = true;
   }
+
+  await recordAgentRun({
+    ok: true,
+    severity,
+    findings: findings.length,
+    model: AI_MODEL_ANALYTICS,
+    emitted,
+  });
 
   return {
     ok: true,
