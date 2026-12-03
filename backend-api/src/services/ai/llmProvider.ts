@@ -256,6 +256,74 @@ function wireModel(provider: LlmProviderName, model: string): string {
 }
 
 /**
+ * Потолок звена страхователя, когда общий бюджет уже израсходован, мс.
+ *
+ * Не «бесконечно» и не ноль: при зависании воркера оператор должен получить
+ * ответ хоть и по платному звену — иначе fail-open превращается в отказ.
+ */
+const FAILOVER_MIN_BUDGET_MS = 15_000;
+
+/**
+ * Сигнал звена с собственным потолком.
+ *
+ * `undefined` — потолка нет (сигнал не нужен вовсе).
+ */
+function signalUntil(deadlineAt: number | null): AbortSignal | undefined {
+  if (deadlineAt == null) return undefined;
+  const ms = deadlineAt - Date.now();
+  if (ms <= 0) return AbortSignal.abort(new Error('llm timeout'));
+  return AbortSignal.timeout(ms);
+}
+
+/**
+ * Бюджет вызова: у каждого звена СВОЙ сигнал и своя доля времени.
+ *
+ * ⚠️ Почему раньше был один `AbortController` на весь вызов (промт КАРМАНА #879):
+ * при ЗАВИСАНИИ воркера MiniMax потолок `timeoutMs` срабатывал, общий сигнал
+ * прерывался — и откат на платного страхователя (fail-open, D-243) уходил в
+ * уже прерванный запрос. Страхователь не срабатывал, и вопрос оператора
+ * оставался без ответа. Именно этот случай и означает «воркер MiniMax не
+ * ответил»: отказ пула (`pool_empty`) приходит быстро и откат успевает, а
+ * ЗАВИСАНИЕ — нет.
+ *
+ * Теперь: воркер живёт до общего потолка, а страхователю достаётся остаток
+ * плюс гарантированный минимум. Потолок страхователя фиксируется в момент
+ * отката — иначе каждый следующий шаг цикла tools продлевал бы его заново.
+ */
+export class LlmCallBudget {
+  /** Общий потолок вызова, мс (0 — потолка нет). */
+  readonly totalMs: number;
+  /** Когда общий потолок истекает (unix-мс). */
+  private readonly deadlineAt: number | null;
+  /** Потолок звена страхователя — фиксируется при откате. */
+  private failoverDeadlineAt: number | null = null;
+
+  constructor(totalMs: number) {
+    this.totalMs = Math.max(0, Number(totalMs) || 0);
+    this.deadlineAt = this.totalMs > 0 ? Date.now() + this.totalMs : null;
+  }
+
+  /** Сигнал звена: воркер — до общего потолка. */
+  signal(): AbortSignal | undefined {
+    return signalUntil(this.deadlineAt);
+  }
+
+  /**
+   * Сигнал страхователя: остаток общего потолка, а если он истёк — гарантированный
+   * минимум. Свой сигнал: общий к этому моменту уже прерван.
+   */
+  failoverSignal(): AbortSignal | undefined {
+    if (this.deadlineAt == null) return undefined;
+    if (this.failoverDeadlineAt == null) {
+      const left = this.deadlineAt - Date.now();
+      const floor = Math.min(this.totalMs, Math.max(FAILOVER_MIN_BUDGET_MS, Math.floor(this.totalMs / 2)));
+      this.failoverDeadlineAt = Date.now() + Math.max(left, floor);
+    }
+    return signalUntil(this.failoverDeadlineAt);
+  }
+}
+
+/**
  * Один вызов с fail-open: воркер MiniMax не ответил — уходим на платного
  * страхователя (D-243) и возвращаем, какое звено ответило.
  *
@@ -264,18 +332,21 @@ function wireModel(provider: LlmProviderName, model: string): string {
  */
 async function callWithFailover<T>(
   scope: string,
-  fn: (client: Anthropic, provider: LlmProviderName) => Promise<T>,
+  fn: (client: Anthropic, provider: LlmProviderName, signal: AbortSignal | undefined) => Promise<T>,
+  budget: LlmCallBudget,
 ): Promise<{ result: T; source: LlmAnswerSource }> {
   const provider = getLlmProvider();
   if (provider !== 'minimax') {
-    return { result: await fn(getClient(), provider), source: 'deepseek' };
+    return { result: await fn(getClient(), provider, budget.signal()), source: 'deepseek' };
   }
   try {
-    return { result: await fn(getClient(), 'minimax'), source: 'engine' };
+    return { result: await fn(getClient(), 'minimax', budget.signal()), source: 'engine' };
   } catch (e) {
     if (!isFailoverWorthy(e)) throw e;
     noteWorkerFailover(scope, e);
-    return { result: await fn(getDeepseekClient(), 'deepseek'), source: 'deepseek' };
+    // Страхователь — со своим сигналом: общий к этому моменту уже прерван,
+    // и откат ушёл бы в мёртвый запрос (см. `LlmCallBudget`).
+    return { result: await fn(getDeepseekClient(), 'deepseek', budget.failoverSignal()), source: 'deepseek' };
   }
 }
 
@@ -293,13 +364,13 @@ export async function callLlm(args: {
   scope?: string;
   options?: CallLlmOptions;
 }): Promise<string> {
-  const ac = new AbortController();
   const timeoutMs = args.options?.timeoutMs ?? 0;
-  const timer = timeoutMs > 0 ? setTimeout(() => ac.abort(new Error('llm timeout')), timeoutMs) : null;
   const scope = args.scope ?? 'llm';
   const maxTokens = args.options?.maxTokens ?? 1024;
-  try {
-    const { result: resp } = await callWithFailover(scope, (client, provider) =>
+  const budget = new LlmCallBudget(timeoutMs);
+  const { result: resp } = await callWithFailover(
+    scope,
+    (client, provider, signal) =>
       client.messages.create(
         {
           model: wireModel(provider, args.model),
@@ -308,20 +379,18 @@ export async function callLlm(args: {
           messages: [{ role: 'user', content: args.user }],
           ...(args.options?.temperature != null ? { temperature: args.options.temperature } : {}),
         },
-        { signal: ac.signal },
+        { signal },
       ),
-    );
-    trackUsage(scope, args.model, 'single', resp.usage, resp.stop_reason);
-    if (resp.stop_reason === 'max_tokens') throw new LlmOutputTruncatedError(scope, maxTokens);
-    const text = resp.content
-      .filter((b): b is Anthropic.TextBlock => b.type === 'text')
-      .map((b) => b.text)
-      .join('\n')
-      .trim();
-    return text;
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
+    budget,
+  );
+  trackUsage(scope, args.model, 'single', resp.usage, resp.stop_reason);
+  if (resp.stop_reason === 'max_tokens') throw new LlmOutputTruncatedError(scope, maxTokens);
+  const text = resp.content
+    .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+    .map((b) => b.text)
+    .join('\n')
+    .trim();
+  return text;
 }
 
 export type JsonSchemaProperty = {
@@ -354,9 +423,7 @@ export async function callLlmJson<T = unknown>(args: {
   scope?: string;
   options?: CallLlmOptions;
 }): Promise<T | null> {
-  const ac = new AbortController();
   const timeoutMs = args.options?.timeoutMs ?? 0;
-  const timer = timeoutMs > 0 ? setTimeout(() => ac.abort(new Error('llm timeout')), timeoutMs) : null;
   // Принуждение выбора инструмента параметром работает только у Anthropic: у DeepSeek
   // это ломает thinking-режим, а у воркера MiniMax параметра tool_choice нет вовсе —
   // там инструмент запрашивается словом в промпте.
@@ -386,25 +453,25 @@ export async function callLlmJson<T = unknown>(args: {
     messages: [{ role: 'user' as const, content: args.user }],
     ...(args.options?.temperature != null ? { temperature: args.options.temperature } : {}),
   });
-  try {
-    const { result: resp } = await callWithFailover(scope, (client, provider) =>
+  const budget = new LlmCallBudget(timeoutMs);
+  const { result: resp } = await callWithFailover(
+    scope,
+    (client, provider, signal) =>
       client.messages
-        .create(request(forcesTool, provider), { signal: ac.signal })
+        .create(request(forcesTool, provider), { signal })
         .catch(async (err: unknown) => {
           // Страховка, если принуждение отвергнет и другой провайдер.
           if (!forcesTool || !isThinkingToolChoiceError(err)) throw err;
-          return client.messages.create(request(false, provider), { signal: ac.signal });
+          return client.messages.create(request(false, provider), { signal });
         }),
-    );
-    trackUsage(scope, args.model, 'json', resp.usage, resp.stop_reason);
-    // Обрезанный вызов инструмента несёт недописанные аргументы — это не отчёт, даже если блок есть.
-    if (resp.stop_reason === 'max_tokens') throw new LlmOutputTruncatedError(scope, maxTokens);
-    const toolUse = resp.content.find((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
-    if (!toolUse) return null;
-    return toolUse.input as T;
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
+    budget,
+  );
+  trackUsage(scope, args.model, 'json', resp.usage, resp.stop_reason);
+  // Обрезанный вызов инструмента несёт недописанные аргументы — это не отчёт, даже если блок есть.
+  if (resp.stop_reason === 'max_tokens') throw new LlmOutputTruncatedError(scope, maxTokens);
+  const toolUse = resp.content.find((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
+  if (!toolUse) return null;
+  return toolUse.input as T;
 }
 
 export function isLlmMisconfigured(error: unknown): error is LlmMisconfiguredError {
@@ -515,11 +582,10 @@ export async function callLlmWithTools(args: {
   scope?: string;
   options?: CallLlmOptions;
 }): Promise<LlmWithToolsResult> {
-  const ac = new AbortController();
   const timeoutMs = args.options?.timeoutMs ?? 0;
-  const timer = timeoutMs > 0 ? setTimeout(() => ac.abort(new Error('llm timeout')), timeoutMs) : null;
   const maxSteps = Math.max(1, Math.min(args.maxSteps ?? 4, MAX_TOOL_STEPS));
   const scope = args.scope ?? 'llm';
+  const budget = new LlmCallBudget(timeoutMs);
   const messages: Anthropic.MessageParam[] = [
     { role: 'user', content: args.userMessage },
   ];
@@ -534,10 +600,13 @@ export async function callLlmWithTools(args: {
   let answerSource: LlmAnswerSource = getLlmProvider() === 'minimax' ? 'engine' : 'deepseek';
   let failedOver = false;
   const callProvider = async <T,>(
-    fn: (client: Anthropic, provider: LlmProviderName) => Promise<T>,
+    fn: (client: Anthropic, provider: LlmProviderName, signal: AbortSignal | undefined) => Promise<T>,
   ): Promise<T> => {
+    // Сигнал — по ТЕКУЩЕМУ звену: у воркера общий потолок, у страхователя свой
+    // (общий к этому моменту уже прерван — см. `LlmCallBudget`).
+    const signal = () => (activeProvider === 'minimax' ? budget.signal() : budget.failoverSignal());
     try {
-      return await fn(activeClient, activeProvider);
+      return await fn(activeClient, activeProvider, signal());
     } catch (e) {
       if (failedOver || getLlmProvider() !== 'minimax' || !isFailoverWorthy(e)) throw e;
       failedOver = true;
@@ -547,130 +616,126 @@ export async function callLlmWithTools(args: {
       // Звено сменилось — значит, и имя модели на проводе должно быть от страхователя,
       // а не от воркера (см. `wireModel`).
       activeProvider = 'deepseek';
-      return fn(activeClient, activeProvider);
+      return fn(activeClient, activeProvider, signal());
     }
   };
-  try {
-    for (let step = 1; step <= maxSteps; step++) {
-      // Набор перечитывается на каждом шаге: модель могла расширить его предыдущим
-      // вызовом (enable_full_tools) — и следующий запрос обязан объявить эти инструменты,
-      // иначе провайдер отвергнет историю с незнакомым tool_use.
-      const tools = resolveTools(args.tools);
-      const resp = await callProvider((client, provider) =>
-        client.messages.create(
-          {
-            model: wireModel(provider, args.model),
-            max_tokens: args.options?.maxTokens ?? 1024,
-            system: toSystemParam(args.systemBlocks),
-            tools,
-            messages,
-            ...(args.options?.temperature != null ? { temperature: args.options.temperature } : {}),
-          },
-          { signal: ac.signal },
-        ),
-      );
-      addUsage(usage, trackUsage(scope, args.model, `step${step}`, resp.usage, resp.stop_reason));
-      const toolUseBlocks = resp.content.filter(
-        (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use',
-      );
-      const textBlocks = resp.content.filter(
-        (b): b is Anthropic.TextBlock => b.type === 'text',
-      );
-      const stepText = textBlocks.map((b) => b.text).join('\n').trim();
-      if (stepText) lastText = stepText;
-      if (toolUseBlocks.length === 0 || resp.stop_reason !== 'tool_use') {
-        return {
-          text: stepText,
-          toolUses: allToolUses,
-          steps: step,
-          inputTokens: usage.inputTokens,
-          outputTokens: usage.outputTokens,
-          cacheReadTokens: usage.cacheReadTokens,
-          cacheCreationTokens: usage.cacheCreationTokens,
-          stopReason: resp.stop_reason,
-          answerSource,
-        };
-      }
-      messages.push({ role: 'assistant', content: resp.content });
-      const toolResults: Anthropic.ToolResultBlockParam[] = [];
-      for (const tu of toolUseBlocks) {
-        const toolUse: LlmToolUse = {
-          id: tu.id,
-          name: tu.name,
-          input: (tu.input ?? {}) as Record<string, unknown>,
-        };
-        allToolUses.push(toolUse);
-        const result = await args.executeTool(toolUse).catch((err) => ({
-          content: `Ошибка выполнения tool: ${String(err)}`,
-          isError: true,
-        }));
-        toolResults.push({
-          type: 'tool_result',
-          tool_use_id: tu.id,
-          content: result.content,
-          ...(result.isError ? { is_error: true } : {}),
-        });
-      }
-      messages.push({ role: 'user', content: toolResults });
+  for (let step = 1; step <= maxSteps; step++) {
+    // Набор перечитывается на каждом шаге: модель могла расширить его предыдущим
+    // вызовом (enable_full_tools) — и следующий запрос обязан объявить эти инструменты,
+    // иначе провайдер отвергнет историю с незнакомым tool_use.
+    const tools = resolveTools(args.tools);
+    const resp = await callProvider((client, provider, signal) =>
+      client.messages.create(
+        {
+          model: wireModel(provider, args.model),
+          max_tokens: args.options?.maxTokens ?? 1024,
+          system: toSystemParam(args.systemBlocks),
+          tools,
+          messages,
+          ...(args.options?.temperature != null ? { temperature: args.options.temperature } : {}),
+        },
+        { signal },
+      ),
+    );
+    addUsage(usage, trackUsage(scope, args.model, `step${step}`, resp.usage, resp.stop_reason));
+    const toolUseBlocks = resp.content.filter(
+      (b): b is Anthropic.ToolUseBlock => b.type === 'tool_use',
+    );
+    const textBlocks = resp.content.filter(
+      (b): b is Anthropic.TextBlock => b.type === 'text',
+    );
+    const stepText = textBlocks.map((b) => b.text).join('\n').trim();
+    if (stepText) lastText = stepText;
+    if (toolUseBlocks.length === 0 || resp.stop_reason !== 'tool_use') {
+      return {
+        text: stepText,
+        toolUses: allToolUses,
+        steps: step,
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+        cacheReadTokens: usage.cacheReadTokens,
+        cacheCreationTokens: usage.cacheCreationTokens,
+        stopReason: resp.stop_reason,
+        answerSource,
+      };
     }
-    appendFinalInstruction(messages);
-    // Инструменты финальному вызову НЕ отдаём: со списком тулов модель просто продолжает
-    // их звать, несмотря на текстовую инструкцию — на проде 2026-08-12 так сгорел весь
-    // потолок токенов (22 вызова, `stop_reason: max_tokens`, ни строчки текста), и вопрос
-    // владельца ушёл в эскалацию как технический сбой. Без тулов ответить нечем, кроме текста.
-    //
-    // Цена по кэшу измерена и признана приемлемой (проба на проде 2026-08-30): запрос без
-    // `tools` рендерится иначе и в кэш шагов цикла не попадает — но попадает в СВОЙ кэш,
-    // общий со всеми прочими финальными вызовами, пока system стабилен. `tool_choice:
-    // {type:'none'}` эндпойнт принимает, однако рендерит запрос ровно как «без тулов»
-    // (`input=5, cache_read=896` против 1152 у варианта с тулами), то есть общего префикса
-    // с шагами не даёт всё равно — менять поведение ради него смысла нет.
-    const finalRequest = (
-      withTools: boolean,
-      provider: LlmProviderName,
-    ): Anthropic.MessageCreateParamsNonStreaming => ({
-      model: wireModel(provider, args.model),
-      max_tokens: args.options?.maxTokens ?? 1024,
-      system: toSystemParam(args.systemBlocks),
-      ...(withTools ? { tools: resolveTools(args.tools) } : {}),
-      messages,
-      ...(args.options?.temperature != null ? { temperature: args.options.temperature } : {}),
-    });
-    let finalRetried = false;
-    const finalResp = await callProvider((client, provider) =>
-      client.messages
-        .create(finalRequest(false, provider), { signal: ac.signal })
-        // Если эндпойнт не принимает историю с tool_use без объявленных тулов — откатываемся
-        // на прежнее поведение: частичный ответ лучше отказа. Откат стоит ещё одного полного
-        // запроса, поэтому он помечен в логе, а не молчит.
-        .catch(async () => {
-          finalRetried = true;
-          return client.messages.create(finalRequest(true, provider), { signal: ac.signal });
-        }),
-    );
-    addUsage(
-      usage,
-      trackUsage(scope, args.model, finalRetried ? 'final-retry' : 'final', finalResp.usage, finalResp.stop_reason),
-    );
-    const synthesized = finalResp.content
-      .filter((b): b is Anthropic.TextBlock => b.type === 'text')
-      .map((b) => b.text)
-      .join('\n')
-      .trim();
-    return {
-      text: synthesized || lastText,
-      toolUses: allToolUses,
-      steps: maxSteps,
-      inputTokens: usage.inputTokens,
-      outputTokens: usage.outputTokens,
-      cacheReadTokens: usage.cacheReadTokens,
-      cacheCreationTokens: usage.cacheCreationTokens,
-      stopReason: finalResp.stop_reason,
-      answerSource,
-    };
-  } finally {
-    if (timer) clearTimeout(timer);
+    messages.push({ role: 'assistant', content: resp.content });
+    const toolResults: Anthropic.ToolResultBlockParam[] = [];
+    for (const tu of toolUseBlocks) {
+      const toolUse: LlmToolUse = {
+        id: tu.id,
+        name: tu.name,
+        input: (tu.input ?? {}) as Record<string, unknown>,
+      };
+      allToolUses.push(toolUse);
+      const result = await args.executeTool(toolUse).catch((err) => ({
+        content: `Ошибка выполнения tool: ${String(err)}`,
+        isError: true,
+      }));
+      toolResults.push({
+        type: 'tool_result',
+        tool_use_id: toolUse.id,
+        content: result.content,
+        ...(result.isError ? { is_error: true } : {}),
+      });
+    }
+    messages.push({ role: 'user', content: toolResults });
   }
+  appendFinalInstruction(messages);
+  // Инструменты финальному вызову НЕ отдаём: со списком тулов модель просто продолжает
+  // их звать, несмотря на текстовую инструкцию — на проде 2026-08-12 так сгорел весь
+  // потолок токенов (22 вызова, `stop_reason: max_tokens`, ни строчки текста), и вопрос
+  // владельца ушёл в эскалацию как технический сбой. Без тулов ответить нечем, кроме текста.
+  //
+  // Цена по кэшу измерена и признана приемлемой (проба на проде 2026-08-30): запрос без
+  // `tools` рендерится иначе и в кэш шагов цикла не попадает — но попадает в СВОЙ кэш,
+  // общий со всеми прочими финальными вызовами, пока system стабилен. `tool_choice:
+  // {type:'none'}` эндпойнт принимает, однако рендерит запрос ровно как «без тулов»
+  // (`input=5, cache_read=896` против 1152 у варианта с тулами), то есть общего префикса
+  // с шагами не даёт всё равно — менять поведение ради него смысла нет.
+  const finalRequest = (
+    withTools: boolean,
+    provider: LlmProviderName,
+  ): Anthropic.MessageCreateParamsNonStreaming => ({
+    model: wireModel(provider, args.model),
+    max_tokens: args.options?.maxTokens ?? 1024,
+    system: toSystemParam(args.systemBlocks),
+    ...(withTools ? { tools: resolveTools(args.tools) } : {}),
+    messages,
+    ...(args.options?.temperature != null ? { temperature: args.options.temperature } : {}),
+  });
+  let finalRetried = false;
+  const finalResp = await callProvider((client, provider, signal) =>
+    client.messages
+      .create(finalRequest(false, provider), { signal })
+      // Если эндпойнт не принимает историю с tool_use без объявленных тулов — откатываемся
+      // на прежнее поведение: частичный ответ лучше отказа. Откат стоит ещё одного полного
+      // запроса, поэтому он помечен в логе, а не молчит.
+      .catch(async () => {
+        finalRetried = true;
+        return client.messages.create(finalRequest(true, provider), { signal });
+      }),
+  );
+  addUsage(
+    usage,
+    trackUsage(scope, args.model, finalRetried ? 'final-retry' : 'final', finalResp.usage, finalResp.stop_reason),
+  );
+  const synthesized = finalResp.content
+    .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+    .map((b) => b.text)
+    .join('\n')
+    .trim();
+  return {
+    text: synthesized || lastText,
+    toolUses: allToolUses,
+    steps: maxSteps,
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    cacheReadTokens: usage.cacheReadTokens,
+    cacheCreationTokens: usage.cacheCreationTokens,
+    stopReason: finalResp.stop_reason,
+    answerSource,
+  };
 }
 
 export type LlmStreamEvent =
@@ -693,11 +758,10 @@ export async function streamLlmWithTools(args: {
   scope?: string;
   options?: CallLlmOptions;
 }): Promise<LlmWithToolsResult> {
-  const ac = new AbortController();
   const timeoutMs = args.options?.timeoutMs ?? 0;
-  const timer = timeoutMs > 0 ? setTimeout(() => ac.abort(new Error('llm timeout')), timeoutMs) : null;
   const maxSteps = Math.max(1, Math.min(args.maxSteps ?? 4, MAX_TOOL_STEPS));
   const scope = args.scope ?? 'llm';
+  const budget = new LlmCallBudget(timeoutMs);
   const messages: Anthropic.MessageParam[] = [{ role: 'user', content: args.userMessage }];
   const allToolUses: LlmToolUse[] = [];
   const usage: LlmCallUsage = { ...EMPTY_USAGE };
@@ -707,10 +771,13 @@ export async function streamLlmWithTools(args: {
   let answerSource: LlmAnswerSource = getLlmProvider() === 'minimax' ? 'engine' : 'deepseek';
   let failedOver = false;
   const callProvider = async <T,>(
-    fn: (client: Anthropic, provider: LlmProviderName) => Promise<T>,
+    fn: (client: Anthropic, provider: LlmProviderName, signal: AbortSignal | undefined) => Promise<T>,
   ): Promise<T> => {
+    // Сигнал — по ТЕКУЩЕМУ звену: у воркера общий потолок, у страхователя свой
+    // (общий к этому моменту уже прерван — см. `LlmCallBudget`).
+    const signal = () => (activeProvider === 'minimax' ? budget.signal() : budget.failoverSignal());
     try {
-      return await fn(activeClient, activeProvider);
+      return await fn(activeClient, activeProvider, signal());
     } catch (e) {
       if (failedOver || getLlmProvider() !== 'minimax' || !isFailoverWorthy(e)) throw e;
       failedOver = true;
@@ -718,7 +785,7 @@ export async function streamLlmWithTools(args: {
       noteWorkerFailover(scope, e);
       activeClient = getDeepseekClient();
       activeProvider = 'deepseek';
-      return fn(activeClient, activeProvider);
+      return fn(activeClient, activeProvider, signal());
     }
   };
   /**
@@ -732,8 +799,8 @@ export async function streamLlmWithTools(args: {
     params: (provider: LlmProviderName) => Anthropic.MessageCreateParamsNonStreaming,
   ): Promise<Anthropic.Message> => {
     if (getLlmProvider() === 'minimax') {
-      const message = await callProvider((client, provider) =>
-        client.messages.create(params(provider), { signal: ac.signal }),
+      const message = await callProvider((client, provider, signal) =>
+        client.messages.create(params(provider), { signal }),
       );
       const text = message.content
         .filter((b): b is Anthropic.TextBlock => b.type === 'text')
@@ -742,7 +809,9 @@ export async function streamLlmWithTools(args: {
       if (text) await args.onEvent({ type: 'text', delta: text });
       return message;
     }
-    const stream = activeClient.messages.stream(params(activeProvider), { signal: ac.signal });
+    const stream = activeClient.messages.stream(params(activeProvider), {
+      signal: activeProvider === 'minimax' ? budget.signal() : budget.failoverSignal(),
+    });
     stream.on('text', (delta: string) => {
       if (delta) void args.onEvent({ type: 'text', delta });
     });
@@ -864,7 +933,5 @@ export async function streamLlmWithTools(args: {
       // suppress: emitting failure should not mask the original error
     }
     throw err;
-  } finally {
-    if (timer) clearTimeout(timer);
   }
 }

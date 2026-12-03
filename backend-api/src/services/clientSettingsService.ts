@@ -267,6 +267,34 @@ export async function touchClientSettings(
  */
 const MULTI_LOGIN_ACTIVE_WINDOW_MS = 10 * 60 * 1000;
 
+/**
+ * Антифлуд для `auth.multi_machine_login`.
+ *
+ * Факт «логин работает на двух машинах» не меняется ото дня ко дню, а heartbeat
+ * машины приходит каждые минуты: без ограничения лента получала 386 записей за
+ * 12 часов (промт КАРМАНА #879, отчёт AI-анализа от 02.12.2026) — и это была
+ * САМАЯ МАССОВАЯ категория событий, то есть разрешённое владельцем состояние
+ * вытесняло из отчёта настоящие проблемы.
+ *
+ * Кулдаун — 6 часов на пару «логин + набор машин»: если состояние изменилось
+ * (машину выключили или добавили), запись появится снова.
+ */
+const MULTI_LOGIN_EVENT_COOLDOWN_MS = 6 * 60 * 60_000;
+const multiLoginEventAt = new Map<string, number>();
+
+/** Записать событие «логин на нескольких машинах»? (не чаще раза в кулдаун) */
+function shouldWriteMultiLoginEvent(key: string, now: number): boolean {
+  const last = multiLoginEventAt.get(key) ?? 0;
+  if (last > 0 && now - last < MULTI_LOGIN_EVENT_COOLDOWN_MS) return false;
+  if (multiLoginEventAt.size > 100) {
+    for (const [k, at] of multiLoginEventAt) {
+      if (now - at >= MULTI_LOGIN_EVENT_COOLDOWN_MS) multiLoginEventAt.delete(k);
+    }
+  }
+  multiLoginEventAt.set(key, now);
+  return true;
+}
+
 async function warnOnMultiMachineLogin(clientId: string, username: string, ts: number): Promise<void> {
   try {
     const login = username.trim().toLowerCase();
@@ -299,6 +327,8 @@ async function warnOnMultiMachineLogin(clientId: string, username: string, ts: n
       });
       return;
     }
+    const multiLoginKey = `auth.multi_machine_login:${login}:${machines.join(',')}`;
+    if (!shouldWriteMultiLoginEvent(multiLoginKey, ts)) return;
     ingestServerCriticalEvent({
       eventCode: 'auth.multi_machine_login',
       title: `Логин «${login}» активен на ${uniqueMachines.length} машинах`,
@@ -311,7 +341,7 @@ async function warnOnMultiMachineLogin(clientId: string, username: string, ts: n
       // состояние, а не поломка (решение владельца от 03.12.2026).
       severity: 'info',
       clientId,
-      dedupMessage: `auth.multi_machine_login:${login}:${machines.join(',')}`,
+      dedupMessage: multiLoginKey,
     });
   } catch {
     // heartbeat никогда не должен падать из-за диагностики

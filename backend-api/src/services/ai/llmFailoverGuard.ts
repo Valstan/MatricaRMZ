@@ -67,11 +67,17 @@ function keyOf(scope: string, reason: string) {
  *
  * Берём поле `reason` — оно и есть машинное имя причины; если его нет, оставляем
  * текст отказа как есть (усечённый), чтобы в сводке было видно, что произошло.
+ *
+ * Отдельно — таймаут: воркер не ответил за потолок. Это не «ошибка HTTP» и не
+ * «пул пуст», а ЗАВИСАНИЕ звена — и владельцу это надо видеть отдельной причиной
+ * (промт КАРМАНА #879: «воркер MiniMax не ответил» — это ровно этот случай).
  */
 export function failoverReasonOf(error: unknown): string {
   const text = String((error as { message?: unknown } | null | undefined)?.message ?? error ?? '');
   const match = /"reason"\s*:\s*"([^"]+)"/.exec(text);
   if (match?.[1]) return match[1];
+  const name = String((error as { name?: unknown } | null | undefined)?.name ?? '');
+  if (/timeout|aborterror/i.test(name) || /\b(timeout|timed out|aborted)\b/i.test(text)) return 'timeout';
   const status = (error as { status?: unknown } | null | undefined)?.status;
   if (typeof status === 'number') return `http_${status}`;
   const short = text.replace(/\s+/g, ' ').trim();
