@@ -151,15 +151,6 @@ export function ChatPanel(props: {
     if (!unread || (unread as any).ok !== true) return empty;
     return ((unread as any).lastAt ?? empty) as typeof empty;
   }, [unread]);
-  /**
-   * Время самого старого непрочитанного сообщения беседы — по нему лента рисует
-   * разделитель «непрочитанные сообщения» (наглядность прочтения).
-   */
-  const firstUnreadAt = useMemo(() => {
-    const empty = { global: 0, byUser: {} as Record<string, number>, byRoom: {} as Record<string, number> };
-    if (!unread || (unread as any).ok !== true) return empty;
-    return ((unread as any).firstUnreadAt ?? empty) as typeof empty;
-  }, [unread]);
   /** Непрочитанных в открытой беседе — по этому числу решаем, надо ли помечать прочитанным. */
   const conversationUnread = useMemo(() => {
     if (!unread || (unread as any).ok !== true) return 0;
