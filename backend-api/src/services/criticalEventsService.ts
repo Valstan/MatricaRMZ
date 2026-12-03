@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { isLlmFailoverNotice } from './llmFailoverNotice.js';
+
 type ClientLogLevel = 'info' | 'warn' | 'error' | 'debug';
 type ServerLogLevel = 'warn' | 'error';
 
@@ -317,18 +319,6 @@ function classifySyncPipelinePollError(metadata?: Record<string, unknown>): 'con
 }
 
 /**
- * Ожидаемые отказы, по которым событие НЕ заводится на каждый запрос.
- *
- * Отказ воркера MiniMax — это деградация с работающей заменой (fail-open на
- * платного страхователя, D-243), а не поломка сервера: вопрос оператора обслужен.
- * Событие по нему заводит сводный сторож `llmFailoverGuard` — одно на окно, с
- * числом отказов (промт КАРМАНА #675: 89 одинаковых «критичных ошибок сервера»
- * за сутки 02.12.2026). Заводить событие на каждый запрос нельзя: владелец
- * перестаёт читать ленту тревог, а это хуже, чем молчание.
- */
-const EXPECTED_FAILOVER_MESSAGE_RE = /llm: воркер MiniMax не ответил/i;
-
-/**
  * Плановые события жизненного цикла сервера — не инциденты.
  *
  * Остановка по SIGTERM (выкатка, рестарт) — плановое действие. «drain timed out» означает,
@@ -342,9 +332,27 @@ const PLANNED_LIFECYCLE_MESSAGE_RE = /graceful shutdown/i;
 
 function shouldKeepServerEvent(level: ServerLogLevel, message: string, meta?: Record<string, unknown>, critical?: boolean): boolean {
   if (PLANNED_LIFECYCLE_MESSAGE_RE.test(message)) return false;
+  /**
+   * Отказ ИИ-звена с работающей заменой — тоже не инцидент.
+   *
+   * Отказ воркера MiniMax — деградация с работающей заменой (fail-open на платного
+   * страхователя, D-243), а не поломка сервера: вопрос оператора обслужен. Событие по нему
+   * заводит сводный сторож `llmFailoverGuard` — одно на окно, с числом отказов (промт КАРМАНА
+   * #675: 89 одинаковых «критичных ошибок сервера» за сутки 02.12.2026). Заводить событие на
+   * каждый запрос нельзя: владелец перестаёт читать ленту тревог, а это хуже, чем молчание.
+   *
+   * Проверка стоит ДО флага `critical` и ДО уровня `error`: `logError` всегда ставит
+   * `critical: true`, и проверка «после» не работала бы вовсе — а именно так уведомление и
+   * попадало в ленту (промт КАРМАНА #937: событие `server.general.error` от 03.12.2026 — сервер
+   * отвечал ещё старой сборкой, где уведомление писалось через `logError`; выкатка #675 на прод —
+   * шаг владельца).
+   *
+   * Узнаём уведомление по метке `llmFailover`, а не по тексту: формулировку можно менять —
+   * см. [`llmFailoverNotice.ts`](./llmFailoverNotice.ts).
+   */
+  if (isLlmFailoverNotice(message, meta)) return false;
   if (critical) return true;
   if (level === 'error') return true;
-  if (EXPECTED_FAILOVER_MESSAGE_RE.test(message)) return false;
   const component = String(meta?.component ?? '').toLowerCase();
   if (component === 'sync') return true;
   return /sync|database|gateway|timeout|connection reset|502|503|504/i.test(message);

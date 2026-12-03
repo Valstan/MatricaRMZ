@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const create = vi.fn();
 
@@ -9,6 +12,7 @@ vi.mock('@anthropic-ai/sdk', () => ({
 }));
 
 import { callLlm, callLlmJson, callLlmWithTools, LlmOutputTruncatedError } from '../services/ai/llmProvider.js';
+import { listCriticalEvents } from '../services/criticalEventsService.js';
 
 const TOOL_USE_RESPONSE = {
   content: [{ type: 'tool_use', id: 'tu-1', name: 'sql_query', input: {} }],
@@ -187,6 +191,30 @@ describe('fail-open на платного страхователя', () => {
       callLlm({ model: 'deepseek-flash', system: 'system', user: 'user' }),
     ).rejects.toThrow(/400 bad request/);
     expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('отказ воркера не всплывает в ленте тревог как «критичная ошибка сервера»', async () => {
+    // Промт КАРМАНА #937 (событие `server.general.error` от 03.12.2026): уведомление
+    // о переходе на страхователя пришло в ленту владельца как инцидент и ушло в корзину
+    // промтов КАРМАНА. Проверяем сквозняком: реальный вызов → реальная лента тревог.
+    const originalLogsDir = process.env.MATRICA_LOGS_DIR;
+    const logsDir = await mkdtemp(join(tmpdir(), 'matricarmz-llm-failover-'));
+    process.env.MATRICA_LOGS_DIR = logsDir;
+    try {
+      process.env.MATRICA_AI_PROVIDER = 'minimax';
+      create
+        .mockRejectedValueOnce(Object.assign(new Error('503 {"error":"no_free_accounts","reason":"pool_empty"}'), { status: 503 }))
+        .mockResolvedValueOnce(textResponse('Ответ страхователя.'));
+
+      const text = await callLlm({ model: 'deepseek-flash', system: 'system', user: 'user', scope: 'log-analysis' });
+
+      expect(text).toBe('Ответ страхователя.');
+      expect(listCriticalEvents({ days: 1, limit: 20 })).toHaveLength(0);
+    } finally {
+      if (originalLogsDir == null) delete process.env.MATRICA_LOGS_DIR;
+      else process.env.MATRICA_LOGS_DIR = originalLogsDir;
+      await rm(logsDir, { recursive: true, force: true }).catch(() => {});
+    }
   });
 });
 
