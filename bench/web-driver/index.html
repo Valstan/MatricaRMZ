@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>bench: драйвер БД — старт</title>
+  </head>
+  <body>
+    <h1>Стенд замера браузерного драйвера SQLite</h1>
+    <!-- jeep-sqlite (веб-реализация @capacitor-community/sqlite) — обязательный
+         элемент DOM: без него плагин не находит хранилище.
+         Подключаем НАТИВНЫМ ES-модулем (как предписывает плагин): если пропустить
+         этот пред-бандл через бандлер (Vite/Rollup), wasm внутри ломается на
+         линковке — «LinkError: function import requires a callable». -->
+    <jeep-sqlite></jeep-sqlite>
+    <script type="module" src="/assets/jeep/jeep-sqlite.js"></script>
+    <p id="phase">фаза: …</p>
+    <pre id="out">старт…</pre>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
