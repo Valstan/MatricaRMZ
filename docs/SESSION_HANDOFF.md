@@ -29,7 +29,7 @@
 
 ## Контекст
 
-- **Стенд полосы 1 (lane1) поднят:** backend 3002 (`matricarmz_dev_lane1`), renderer 5174, CDP 9231 (профиль `electron-app-cdp-9231` — свежий: старый `…-cdp-9223` сломан, см. ниже). Логин стенда — `valstan` / `valstan-dev` (суперадмин), `verify` / `verify123`.
+- **Стенд полосы 1 (lane1) погашен в конце сессии:** backend 3002 остановлен, Electron-клиент остановлен, ABI better-sqlite3 возвращён в Node. Профиль `electron-app-cdp-9231` остался на диске (старый `…-cdp-9223` сломан, см. ниже). Логин стенда — `valstan` / `valstan-dev` (суперадмин), `verify` / `verify123`.
 - **⚠️ Грабля стенда (03.12.2026): изолированный профиль клиента может остаться с битой репликой** — синк падает с `UNIQUE constraint failed: erp_engine_numbers.seq`, реплика не наполняется, `engines.list()` пуст (и тогда список договоров программы пуст ⇒ деталь не добавляется). Лечение: новый CDP-порт ⇒ новый профиль. Удалить профиль извне нельзя (политика машины режет удаление вне рабочего дерева).
 - **Стендовой БД не хватает фикстур:** свежий сид даёт двигателя без договора и без контрагента; для проверок добавления детали нужны договор + контрагент (EAV-сущность типа `customer`) и атрибуты двигателя `contract_id` / `customer_id`; после вставок — `sync:restamp:apply -- --all`.
 - **ABI better-sqlite3:** смоук — под Electron-ABI, юнит-тесты — под Node-ABI; перед тестами вернуть Node: `.verifier-electron\swap-sqlite-abi.ps1 -Target node` (свап общий для всех воркаутов).
@@ -41,9 +41,9 @@
 ## Что не сработало
 
 - Машинные грабли PC79 живут в её профиле (стикер — ссылка, подробности — там): гейт прав и прокси ([gates.md](machines/parts/PC79/gates.md)), git и уборка нитки ([git.md](machines/parts/PC79/git.md)), КАРМАН ([karman.md](machines/parts/PC79/karman.md)), смоуки ([smokes.md](machines/parts/PC79/smokes.md), [cdp-drivers.md](machines/parts/PC79/cdp-drivers.md)); индекс грабель — [GOTCHAS.md](GOTCHAS.md) (M232, M234, M237, M246).
-- Гейт прав режет удаление (нужен `rm --`, доверенный launcher), запись вне рабочего дерева, `git checkout HEAD -- .`, `Stop-Process -Force`; заблокированная команда отменяет **всю цепочку** `;`.
+- Гейт прав режет удаление (нужен `rm --`, доверенный launcher), запись вне рабочего дерева, `git checkout HEAD -- .`, `Stop-Process -Force`; заблокированная команда отменяет **всю цепочку** `;`. Локальные ветки нитки #1059 (`feat/production-program-shop-title-font-preview-1059`, `feat/production-program-print-export-876-pickup`) остались — удалить не дал гейт; работа #876 сохранена в `wip/production-program-876-local` (`9504b762`).
 - В worktree `node_modules` — junction на общее дерево, но `@matricarmz/shared` должен указывать на **свой** worktree (иначе typecheck берёт чужой `dist`); сборка — `corepack pnpm --filter @matricarmz/shared build`.
-- Заглушка `window.matrica.warehouse.nomenclatureList` в renderer не пристаёт: объект моста `contextBridge` заморожен — сценарий «список номенклатуры недоступен» воспроизводится только через права (и нужен свежий вход, чтобы подтянулись права).
+- Заглушка `window.matrica.warehouse.nomenclatureList` в renderer не пристаёт: объект моста `contextBridge` заморожен — сценарий «список номенклатуры недоступен» воспроизводится только через права (и нужен свежий вход клиента, чтобы подтянулись права). На живой машине сценарий **не воспроизведён** — это единственный непроверенный пункт критериев #1059.
 - Git: ветка от старого `main` откатывает работу соседних полос; ребейз после чужих PR даёт конфликт в handoff; PR без проверок — из-за конфликта с `main` ([M234](gotchas/M234.md)); GitHub сам удаляет remote-ветку ([M237](gotchas/M237.md)) — [`parts/PC79/git.md`](machines/parts/PC79/git.md).
 
 ## Открытые вопросы для пользователя
