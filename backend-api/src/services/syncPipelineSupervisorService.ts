@@ -16,7 +16,7 @@ import {
   markSyncPipelineBotPollFailure,
   markSyncPipelineBotPollSuccess,
 } from './syncPipelineBotPollMetricsService.js';
-import { logError, logInfo, logWarn } from '../utils/logger.js';
+import { describeError, logError, logInfo, logWarn } from '../utils/logger.js';
 
 const DEFAULT_TZ = 'Europe/Moscow';
 const DEFAULT_DAILY_TIME = '21:00';
@@ -394,7 +394,7 @@ export function startSyncPipelineSupervisorService() {
       await runNightlyCheck();
       lastNightlyDate = dateKey;
     } catch (e) {
-      logError('sync pipeline nightly check failed', { error: String(e) });
+      logError('sync pipeline nightly check failed', describeError(e));
     }
   };
 
@@ -543,7 +543,7 @@ export function startSyncPipelineSupervisorService() {
       () =>
         processBotUpdates().catch((e) => {
           markSyncPipelineBotPollFailure(String(e));
-          logWarn('sync pipeline bot polling failed', { component: 'sync', subsystem: 'pipeline_bot_poll', error: String(e) });
+          logWarn('sync pipeline bot polling failed', { component: 'sync', subsystem: 'pipeline_bot_poll', ...describeError(e) });
         }),
       ({ elapsedMs, skippedTicks }) => {
         if (skippedTicks <= 0) return;

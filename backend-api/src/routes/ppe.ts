@@ -50,7 +50,7 @@ import {
 } from '../services/ppeOrderNormsService.js';
 import { shouldRunBackgroundJobs } from '../services/instanceRole.js';
 import { kickPpeSyncPublisher } from '../services/sync/ppeSyncPublisherService.js';
-import { logWarn } from '../utils/logger.js';
+import { describeError, logWarn } from '../utils/logger.js';
 
 export const ppeRouter = Router();
 ppeRouter.use(requireAuth);
@@ -790,7 +790,7 @@ ppeRouter.post('/import/apply', requirePermission(PermissionCode.ErpDictionaryEd
   // «Применить» сразу открывает пикеры сотрудников, и клиентский runOnce должен застать
   // строки в журнале. Ошибку глушим в лог — штатный тик остаётся страховкой.
   if (parsed.data.dryRun !== true && shouldRunBackgroundJobs()) {
-    await kickPpeSyncPublisher().catch((e) => logWarn('ppe import kick failed', { error: String(e) }));
+    await kickPpeSyncPublisher().catch((e) => logWarn('ppe import kick failed', describeError(e)));
   }
   return res.json(result);
 });

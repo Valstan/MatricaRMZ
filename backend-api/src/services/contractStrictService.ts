@@ -9,7 +9,7 @@ import { entities, entityTypes, erpContracts, erpCounterparties } from '../datab
 import { setEntityAttribute } from './adminMasterdataService.js';
 import { findContractInternalNumberDuplicate } from './contractNumberGuard.js';
 import { recordSyncChanges } from './sync/syncChangeService.js';
-import { logWarn } from '../utils/logger.js';
+import { describeError, logWarn } from '../utils/logger.js';
 
 /**
  * Серверные двери записи договоров/контрагентов в строгие таблицы (план
@@ -148,7 +148,7 @@ async function writeEavTrail(
       );
       if (!r.ok) logWarn('contract door EAV trail rejected', { entityId, code, error: r.error });
     } catch (e) {
-      logWarn('contract door EAV trail failed', { entityId, code, error: String(e) });
+      logWarn('contract door EAV trail failed', { entityId, code, ...describeError(e) });
     }
   }
 }

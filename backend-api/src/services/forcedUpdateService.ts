@@ -26,7 +26,7 @@ import {
   forcedUpdateWindow,
 } from '@matricarmz/shared';
 
-import { logInfo, logWarn } from '../utils/logger.js';
+import { describeError, logInfo, logWarn } from '../utils/logger.js';
 import { listClientSettings, setClientSyncRequest } from './clientSettingsService.js';
 import { ingestServerCriticalEvent } from './criticalEventsService.js';
 import { getInstanceRole, shouldRunBackgroundJobs } from './instanceRole.js';
@@ -174,7 +174,7 @@ export function startForcedUpdateJob() {
     lastRunDateKey = win.dateKey;
     runForcedUpdateSweep({ now }).catch((e) => {
       lastRunDateKey = null;
-      logWarn('forced update sweep failed', { error: String(e) });
+      logWarn('forced update sweep failed', describeError(e));
     });
   };
   timer = setInterval(tick, FORCED_UPDATE_TICK_MS);

@@ -37,7 +37,7 @@ import { randomUUID } from 'node:crypto';
 
 import { db } from '../../database/db.js';
 import { auditLog } from '../../database/schema.js';
-import { logWarn } from '../../utils/logger.js';
+import { describeError, logWarn } from '../../utils/logger.js';
 
 /** Код отказа: клиент отличает «лимит объёма» от «битая строка»/«конфликт». */
 export const PUSH_BUDGET_ERROR_CODE = 'sync_push_budget_exhausted';
@@ -293,7 +293,7 @@ async function recordPushBudgetDenial(
     });
   } catch (e) {
     // След в журнале — не повод пропустить отказ: гейт должен сработать и без следа.
-    logWarn('push budget: не удалось записать след отказа в журнал действий', { err: String(e) });
+    logWarn('push budget: не удалось записать след отказа в журнал действий', { ...describeError(e) });
   }
 }
 

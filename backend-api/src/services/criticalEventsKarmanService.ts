@@ -36,7 +36,7 @@ import { join } from 'node:path';
 import { isIncidentEvent, listCriticalEvents, type CriticalEventRecord } from './criticalEventsService.js';
 import { readVaultSecret } from './karmanVaultClient.js';
 import { getInstanceRole, shouldRunBackgroundJobs } from './instanceRole.js';
-import { logInfo, logWarn } from '../utils/logger.js';
+import { describeError, logInfo, logWarn } from '../utils/logger.js';
 
 /** Раздел КАРМАНА, в который кладутся записи. */
 export const KARMAN_PROMPTS_PROJECT = 'MatricaRMZ';
@@ -408,7 +408,7 @@ function appendSentRow(dir: string, row: BasketSentRow): void {
     mkdirSync(dir, { recursive: true });
     appendFileSync(basketLogPath(dir), `${JSON.stringify(row)}\n`, 'utf-8');
   } catch (e) {
-    logWarn('корзина промтов: не удалось записать отметку об отправке', { error: String(e) });
+    logWarn('корзина промтов: не удалось записать отметку об отправке', describeError(e));
   }
 }
 
@@ -614,7 +614,7 @@ export function createKarmanBasketCollector(deps: KarmanBasketDeps = {}): Karman
     try {
       events = listCriticalEvents({ days: 3, limit: 1000 });
     } catch (e) {
-      logWarn('корзина промтов: журнал критических событий не прочитан', { error: String(e) });
+      logWarn('корзина промтов: журнал критических событий не прочитан', describeError(e));
       return results;
     }
     const at = now();
@@ -720,7 +720,7 @@ export function startCriticalEventsKarmanService(): void {
       try {
         await created.tick();
       } catch (error) {
-        logWarn('корзина промтов: проход не удался', { error: String(error) });
+        logWarn('корзина промтов: проход не удался', describeError(error));
       }
     };
     void tick();

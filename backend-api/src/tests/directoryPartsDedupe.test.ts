@@ -79,6 +79,7 @@ vi.mock('../utils/logger.js', () => ({
   logInfo: vi.fn(),
   logWarn: vi.fn(),
   logError: vi.fn(),
+  describeError: (e: unknown) => ({ error: String(e) }),
 }));
 
 import {

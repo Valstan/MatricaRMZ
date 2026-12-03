@@ -31,6 +31,7 @@ import { startForcedUpdateJob } from './services/forcedUpdateService.js';
 import { startCriticalEventsTelegramService } from './services/criticalEventsTelegramService.js';
 import { startUnpublishedRowsGuard } from './services/sync/syncUnpublishedRowsGuard.js';
 import { startLlmFailoverGuard } from './services/ai/llmFailoverGuard.js';
+import { startDbConnectivityGuard } from './services/dbConnectivityGuard.js';
 import { startCriticalEventsMaxService } from './services/criticalEventsMaxService.js';
 import { startCriticalEventsKarmanService } from './services/criticalEventsKarmanService.js';
 import { ensureMonitoringRoom } from './services/chatMessageService.js';
@@ -47,7 +48,7 @@ if (!process.env.TZ) {
 const app = createApp();
 
 process.on('uncaughtException', (error) => {
-  logError('backend uncaught exception', { error: String(error) });
+  logError('backend uncaught exception', describeError(error));
   const msg = String(error?.message ?? error ?? '');
   if (msg.includes('EADDRINUSE') || msg.includes('EACCES')) {
     logError('fatal: port is already in use or inaccessible, exiting', { error: msg });
@@ -91,13 +92,13 @@ async function bootstrap() {
   );
 
   await ensurePermissionsSeeded().catch((e) => {
-    logError('permissions seed failed', { error: String(e) });
+    logError('permissions seed failed', describeError(e));
   });
   await ensureBaseMasterdata().catch((e) => {
-    logError('base masterdata seed failed', { error: String(e) });
+    logError('base masterdata seed failed', describeError(e));
   });
   await ensureSyncSchemaGuard().catch((e) => {
-    logError('sync schema guard failed', { error: String(e) });
+    logError('sync schema guard failed', describeError(e));
     throw e;
   });
 
@@ -150,6 +151,13 @@ async function bootstrap() {
     // fail-open, но видеть надо: событие одно на окно, с числом отказов, и с
     // серьёзностью warn (в Telegram/МАКС и корзину промтов оно не идёт).
     startLlmFailoverGuard();
+    // Сторож недоступности PostgreSQL (промт КАРМАНА #915): 03.12.2026 база на
+    // секунду перестала отвечать, и под обрыв попали сразу два фоновых воркера —
+    // оба стали «критичными ошибками сервера» и ушли в корзину промтов как две
+    // разные задачи. Теперь обрыв копится в счётчик, а событие одно на окно:
+    // БД отвечает → warn (в ленте видно, в корзину промтов не идёт), не отвечает
+    // → error (доходит до владельца).
+    startDbConnectivityGuard();
     startCriticalEventsTelegramService();
     // МАКС — второй внешний канал тревог (в чат администратора, Telegram и МАКС).
     // Без токена бота и адресата модуль — честный no-op.

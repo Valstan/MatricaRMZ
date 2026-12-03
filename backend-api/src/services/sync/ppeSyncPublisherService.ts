@@ -43,7 +43,7 @@ import {
   ppeOccupationRef,
   ppePrintTemplates,
 } from '../../database/schema.js';
-import { logError, logInfo } from '../../utils/logger.js';
+import { describeError, logError, logInfo } from '../../utils/logger.js';
 import { writeSyncChanges, type SyncWriteInput } from './syncWriteService.js';
 
 const PUBLISH_TICK_MS = 60_000;
@@ -429,7 +429,7 @@ async function tick(): Promise<void> {
     const total = await publishPendingPpe();
     if (total > 0) logInfo('ppe mirror published', { rows: total });
   } catch (e) {
-    logError('ppe mirror publish failed', { error: String(e) });
+    logError('ppe mirror publish failed', describeError(e));
   } finally {
     running = false;
   }

@@ -5,7 +5,7 @@ import { chatMessages } from '../database/schema.js';
 import { getSuperadminUserId, listEmployeesAuth } from './employeeAuthService.js';
 import { SyncTableName, formatClientLabel, sectionLabelForTabKey } from '@matricarmz/shared';
 import { recordSyncChanges } from './sync/syncChangeService.js';
-import { logError, logInfo } from '../utils/logger.js';
+import { describeError, logError, logInfo } from '../utils/logger.js';
 
 const DEFAULT_TIME_ZONE = 'Europe/Moscow';
 const DEFAULT_REPORT_TIMES = ['12:00', '17:00'];
@@ -415,7 +415,7 @@ export function startAiAgentReportsScheduler(args?: { times?: string[]; timeZone
       lastReportAtBySlot.set(timeKey, untilMs);
       logInfo('ai agent report sent', { timeKey, dateKey, sinceMs, untilMs });
     } catch (e) {
-      logError('ai agent report failed', { error: String(e) });
+      logError('ai agent report failed', describeError(e));
     }
   };
 

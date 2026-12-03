@@ -7,7 +7,7 @@ import { db } from '../database/db.js';
 import { attributeDefs, attributeValues, erpNomenclature, servicePriceHistory, servicePriceOrders } from '../database/schema.js';
 import { setEntityAttribute } from './adminMasterdataService.js';
 import { getInstanceRole, shouldRunBackgroundJobs } from './instanceRole.js';
-import { logInfo, logWarn } from '../utils/logger.js';
+import { describeError, logInfo, logWarn } from '../utils/logger.js';
 
 const SYSTEM_ACTOR = { id: 'system', username: 'system', role: 'system' } as const;
 const PRICE_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -389,7 +389,7 @@ export function startServicePriceSweepJob() {
     return;
   }
   const tick = () => {
-    sweepDueServicePrices().catch((e) => logWarn('service prices sweep failed', { error: String(e) }));
+    sweepDueServicePrices().catch((e) => logWarn('service prices sweep failed', describeError(e)));
   };
   sweepTimer = setInterval(tick, PRICE_SWEEP_INTERVAL_MS);
   sweepTimer.unref?.();

@@ -7,7 +7,7 @@ import {
   sendTelegramMessageToChat,
 } from './telegramBotService.js';
 import { getInstanceRole, shouldRunBackgroundJobs } from './instanceRole.js';
-import { logInfo, logWarn } from '../utils/logger.js';
+import { describeError, logInfo, logWarn } from '../utils/logger.js';
 
 const DEFAULT_POLL_MS = 15_000;
 const DEFAULT_TZ = 'Europe/Moscow';
@@ -227,7 +227,7 @@ export function startCriticalEventsTelegramService() {
         }
       }
     } catch (error) {
-      logWarn('critical telegram notifier tick failed', { error: String(error) });
+      logWarn('critical telegram notifier tick failed', describeError(error));
     }
   };
 

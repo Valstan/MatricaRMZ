@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 
-import { logInfo, logWarn } from '../utils/logger.js';
+import { describeError, logInfo, logWarn } from '../utils/logger.js';
 import { fitWithin, looksLikeJpeg, photoJpegQuality, photoMaxSide, worthReplacing } from './imageNormalizePlan.js';
 
 /**
@@ -89,7 +89,7 @@ export async function normalizeUploadImage(
     };
   } catch (e) {
     // Снимок мог прийти битым или в экзотическом подвиде JPEG — это не повод терять загрузку.
-    logWarn('photo normalize failed, keeping original', { name: opts.name ?? '', error: String(e) });
+    logWarn('photo normalize failed, keeping original', { name: opts.name ?? '', ...describeError(e) });
     return keep('ошибка обработки');
   }
 }

@@ -17,7 +17,7 @@ import { cacheRelPath } from '../services/fileCachePlan.js';
 import { normalizeUploadImage } from '../services/imageNormalize.js';
 import { verifyUploaded } from '../scripts/offloadLocalFilesToYandexPlan.js';
 import { getEmployeeAuthById } from '../services/employeeAuthService.js';
-import { logWarn } from '../utils/logger.js';
+import { describeError, logWarn } from '../utils/logger.js';
 
 // Multipart parser (no 3rd party): we accept base64 payload for MVP.
 // NOTE: For large files, Electron will stream later; for now keep it simple.
@@ -63,7 +63,7 @@ function countAccess(fileId: string) {
     .set({ accessCount: sql`${fileAssets.accessCount} + 1`, lastAccessedAt: nowMs() })
     .where(eq(fileAssets.id, fileId as any))
     .then(() => {})
-    .catch((e) => logWarn('file access counter failed', { fileId, error: String(e) }));
+    .catch((e) => logWarn('file access counter failed', { fileId, ...describeError(e) }));
 }
 
 async function writeBytes(abs: string, bytes: Buffer) {
@@ -451,7 +451,7 @@ filesRouter.post('/upload', requirePermission(PermissionCode.FilesUpload), async
         await uploadVerified({ diskPath: candidate, bytes, mime, sha256 });
         diskPath = candidate;
       } catch (e) {
-        logWarn('file upload: Яндекс не принял копию — файл остаётся на боксе до files:offload-to-yandex', { fileId: id, error: String(e) });
+        logWarn('file upload: Яндекс не принял копию — файл остаётся на боксе до files:offload-to-yandex', { fileId: id, ...describeError(e) });
       }
     }
 

@@ -20,6 +20,7 @@ vi.mock('../database/db.js', () => ({
 vi.mock('../utils/logger.js', () => ({
   logError: vi.fn(),
   logInfo: vi.fn(),
+  describeError: (e: unknown) => ({ error: String(e) }),
 }));
 
 describe('diagnostics consistency snapshot', () => {

@@ -10,7 +10,7 @@ import { REPORT_PRESET_DEFINITIONS, formatClientLabel, sectionLabelForTabKey } f
 
 import { db } from '../../database/db.js';
 import { aiChatMeta, aiChatRequests, auditLog, statisticsAuditDaily } from '../../database/schema.js';
-import { logError, logInfo } from '../../utils/logger.js';
+import { describeError, logError, logInfo } from '../../utils/logger.js';
 import { resolveLoginsToFullNames } from '../employeeAuthService.js';
 import { postDigestToSuperadmin } from './aiChatWriteService.js';
 import { AI_MODEL_ANALYTICS } from './common.js';
@@ -351,7 +351,7 @@ async function narrateDigest(statsMd: string): Promise<string | null> {
     });
     return text.trim() || null;
   } catch (e) {
-    logError('ai usage digest: narration failed, posting plain stats', { error: String(e) });
+    logError('ai usage digest: narration failed, posting plain stats', describeError(e));
     return null;
   }
 }
@@ -411,7 +411,7 @@ export function startAiUsageDigestScheduler(): void {
       if ((await getLastSentWeek()) === weekKey) return;
       await runUsageDigestOnce(weekKey, timeZone);
     } catch (e) {
-      logError('ai usage digest tick failed', { error: String(e) });
+      logError('ai usage digest tick failed', describeError(e));
     } finally {
       running = false;
     }

@@ -11,7 +11,7 @@ import {
 import { getInstanceRole, shouldRunBackgroundJobs } from './instanceRole.js';
 import { resolveLoginsToFullNames } from './employeeAuthService.js';
 import { getAutohealStatesForClients, type ClientAutohealState } from './diagnosticsAutohealState.js';
-import { logError, logInfo } from '../utils/logger.js';
+import { describeError, logError, logInfo } from '../utils/logger.js';
 import { getLedgerLastSeq, loadLedgerTableRows } from '../ledger/ledgerService.js';
 
 type SnapshotSection = {
@@ -314,7 +314,7 @@ export async function computeServerSnapshot(): Promise<ConsistencySnapshot> {
       entityTypes: entityTypesSnapshot,
     };
   } catch (e) {
-    logError('computeServerSnapshot ledger failed', { error: String(e) });
+    logError('computeServerSnapshot ledger failed', describeError(e));
     return {
       generatedAt,
       scope: 'server',
@@ -553,7 +553,7 @@ export function startConsistencyDiagnostics(intervalMs = 10 * 60_000) {
       await saveSnapshot(snapshot);
       logInfo('diagnostics snapshot saved', { at: snapshot.generatedAt });
     } catch (e) {
-      logError('diagnostics snapshot failed', { error: String(e) });
+      logError('diagnostics snapshot failed', describeError(e));
     }
   };
   void tick();

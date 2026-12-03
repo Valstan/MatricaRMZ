@@ -8,7 +8,7 @@ import { setClientSyncRequest } from './clientSettingsService.js';
 import { ingestServerCriticalEvent } from './criticalEventsService.js';
 import { parseJson } from './diagnosticsAutohealState.js';
 import { readRebuildState } from './clientRebuildState.js';
-import { logError, logInfo } from '../utils/logger.js';
+import { describeError, logError, logInfo } from '../utils/logger.js';
 
 type AutohealAction = 'force_full_pull_v2' | 'reset_sync_state_and_pull' | 'deep_repair';
 type AutohealSignalLevel = 'normal' | 'observe' | 'degraded' | 'critical';
@@ -238,7 +238,7 @@ async function saveDiagnosticsPayload(clientId: string, payload: Record<string, 
       createdAt: nowMs(),
     });
   } catch (e) {
-    logError('autoheal diagnostics insert failed', { clientId, error: String(e) });
+    logError('autoheal diagnostics insert failed', { clientId, ...describeError(e) });
   }
 }
 
@@ -560,7 +560,7 @@ export async function evaluateAutohealForClient(clientId: string) {
     logInfo('autoheal sync request enqueued', { clientId, requestId, requestType: action });
     return { queued: true as const, requestId, requestType: action };
   } catch (e) {
-    logError('autoheal evaluation failed', { clientId, error: String(e) });
+    logError('autoheal evaluation failed', { clientId, ...describeError(e) });
     return { queued: false as const, reason: 'error', error: String(e) };
   }
 }

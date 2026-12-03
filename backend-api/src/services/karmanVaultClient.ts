@@ -12,7 +12,7 @@
  * env). Писать комнату отсюда нельзя: право записи с бокса расширяет радиус поражения
  * без нужды (AGENTS.md §Prod server). Поэтому из рантайма комната только читается.
  */
-import { logWarn } from '../utils/logger.js';
+import { describeError, logWarn } from '../utils/logger.js';
 
 const FETCH_TIMEOUT_MS = 10_000;
 
@@ -66,7 +66,7 @@ export async function readVaultSecret(key: string): Promise<string | null> {
     cache.set(name, { value, at: Date.now() });
     return value || null;
   } catch (e) {
-    logWarn('комната КАРМАНА: недоступна', { key: name, error: String(e) });
+    logWarn('комната КАРМАНА: недоступна', { key: name, ...describeError(e) });
     return null;
   }
 }

@@ -4,7 +4,7 @@ import { existsSync, unlinkSync } from 'node:fs';
 import { db } from '../database/db.js';
 import { fileAssets } from '../database/schema.js';
 import { hashLocalFile } from '../scripts/offloadLocalFilesToYandexPlan.js';
-import { logInfo, logWarn } from '../utils/logger.js';
+import { describeError, logInfo, logWarn } from '../utils/logger.js';
 import { evictOne, localCacheTtlMs, type CacheRow } from './fileCachePlan.js';
 import { getResourceInfo } from './yandexDisk.js';
 
@@ -112,7 +112,7 @@ export function startFileCacheEvictionJob() {
   // Кривой TTL должен уронить старт, а не молча выключить сборщик.
   localCacheTtlMs();
   const tick = () => {
-    sweepExpiredCache().catch((e) => logWarn('file cache sweep failed', { error: String(e) }));
+    sweepExpiredCache().catch((e) => logWarn('file cache sweep failed', describeError(e)));
   };
   timer = setInterval(tick, SWEEP_INTERVAL_MS);
   timer.unref?.();

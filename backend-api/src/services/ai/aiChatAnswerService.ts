@@ -174,7 +174,7 @@ async function probeCredit(): Promise<CreditProbe> {
     creditProbeFailures += 1;
     creditExhaustedAt = now;
     logError('ai chat direct: credit probe failed', {
-      error: String(e),
+      ...describeError(e),
       nextProbeInMin: Math.round(creditProbeDelayMs() / 60_000),
     });
     return 'dead';
@@ -380,7 +380,7 @@ async function answerOne(row: any, actor: AiChatActor): Promise<void> {
       username: String(row.username),
       questionText: String(row.questionText),
       reason: side.escalationReason,
-    }).catch((e) => logError('ai chat direct: superadmin DM failed', { id: requestId, error: String(e) }));
+    }).catch((e) => logError('ai chat direct: superadmin DM failed', { id: requestId, ...describeError(e) }));
     logInfo('ai chat direct: escalated', { id: requestId, reason: side.escalationReason });
     return;
   }
@@ -416,7 +416,7 @@ async function answerOne(row: any, actor: AiChatActor): Promise<void> {
       const bytes = await buildAnswerWorkbook(table);
       attachRefs.push(await uploadAnswerBuffer(requestId, `${table.filename}.xlsx`, bytes, actor.id));
     } catch (e) {
-      logError('ai chat direct: attachment failed', { id: requestId, error: String(e) });
+      logError('ai chat direct: attachment failed', { id: requestId, ...describeError(e) });
     }
   }
   // По умолчанию ответ дублируется документом Word (решение владельца 2026-08-17):
@@ -427,7 +427,7 @@ async function answerOne(row: any, actor: AiChatActor): Promise<void> {
       const bytes = await buildAnswerDocx({ question: String(row.questionText ?? ''), answerMarkdown: answerText });
       attachRefs.push(await uploadAnswerBuffer(requestId, 'Ответ ИИваныча.docx', bytes, actor.id));
     } catch (e) {
-      logError('ai chat direct: docx attachment failed', { id: requestId, error: String(e) });
+      logError('ai chat direct: docx attachment failed', { id: requestId, ...describeError(e) });
     }
   }
 
@@ -539,7 +539,7 @@ export async function aiChatDirectTick(): Promise<{ processed: number }> {
   // Единственное звено — DeepSeek: без ключа отвечать некому.
   if (!isLlmConfigured()) return { processed: 0 };
   const actor = await getAiChatActor();
-  await reclaimStale(actor).catch((e) => logError('ai chat direct: reclaim failed', { error: String(e) }));
+  await reclaimStale(actor).catch((e) => logError('ai chat direct: reclaim failed', describeError(e)));
 
   let processed = 0;
   // До пробы — не трогаем pending: всё равно пустим в 402 и зажжём эскалации.
@@ -582,7 +582,7 @@ export async function aiChatDirectTick(): Promise<{ processed: number }> {
         logError('ai chat direct: credit exhausted — вопрос ждёт пополнения счёта', {
           id,
           attempt: failed,
-          error: String(e),
+          ...describeError(e),
         });
         if (failed >= MAX_ATTEMPTS) {
           attempts.delete(id);
@@ -602,7 +602,7 @@ export async function aiChatDirectTick(): Promise<{ processed: number }> {
       }
       const failed = (attempts.get(id) ?? 0) + 1;
       attempts.set(id, failed);
-      logError('ai chat direct: answer failed', { id, attempt: failed, error: String(e), misconfigured });
+      logError('ai chat direct: answer failed', { id, attempt: failed, ...describeError(e), misconfigured });
       if (failed >= MAX_ATTEMPTS && !misconfigured) {
         // Дальше молотить бессмысленно — отдаём человеку, а не крутим цикл.
         attempts.delete(id);

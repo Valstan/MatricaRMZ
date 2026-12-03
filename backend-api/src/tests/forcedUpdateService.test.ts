@@ -32,6 +32,7 @@ vi.mock('../services/instanceRole.js', () => ({
 vi.mock('../utils/logger.js', () => ({
   logInfo: vi.fn(),
   logWarn: vi.fn(),
+  describeError: (e: unknown) => ({ error: String(e) }),
 }));
 
 const NOW = Date.UTC(2026, 10, 21, 9, 30, 0); // 21.11.2026 12:30 МСК

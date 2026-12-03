@@ -2,7 +2,7 @@ import { and, inArray, lt } from 'drizzle-orm';
 
 import { db } from '../database/db.js';
 import { diagnosticsSnapshots } from '../database/schema.js';
-import { logInfo, logWarn } from '../utils/logger.js';
+import { describeError, logInfo, logWarn } from '../utils/logger.js';
 
 // Ретенция diagnostics_snapshots (решение владельца 04.09.2026: 90 дней). До этого таблица
 // росла с января без единого читателя старых строк — 202 МБ к сентябрю. Режутся только
@@ -45,7 +45,7 @@ export function startDiagnosticsRetentionJob() {
   // Кривое значение должно уронить старт, а не молча оставить таблицу расти.
   parseRetentionDays(process.env.MATRICA_DIAGNOSTICS_RETENTION_DAYS);
   const tick = () => {
-    sweepDiagnosticsSnapshots().catch((e) => logWarn('diagnostics_snapshots retention failed', { error: String(e) }));
+    sweepDiagnosticsSnapshots().catch((e) => logWarn('diagnostics_snapshots retention failed', describeError(e)));
   };
   timer = setInterval(tick, SWEEP_INTERVAL_MS);
   timer.unref?.();
