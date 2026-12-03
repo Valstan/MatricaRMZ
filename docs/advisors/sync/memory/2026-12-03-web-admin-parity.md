@@ -23,3 +23,13 @@ engine_number_dup` приходит до подписи в журнал, и ес
 
 **След:** [`docs/council/2026-12-03-web-admin-parity/10-sync.md`](../../../../council/2026-12-03-web-admin-parity/10-sync.md) ·
 план — [`docs/plans/web-admin-parity-2026-12.md`](../../../plans/web-admin-parity-2026-12.md)
+
+**Решение владельца (03.12.2026): офлайн в вебе обязателен** — рекомендация «не делать реплику в
+браузере» **перекрыта решением владельца**. Что изменилось в оценке: **движок не переписывается** —
+`android-app/src/core/syncWiring.ts:6–16` импортирует десктопный `syncService.ts` (6 740 строк) и
+подставляет своё через точки инъекции (`setSyncSqlExecutor`, `setSyncHost`, `setSyncSessionProvider`,
+`setEnsureClientSchemaCompatibleImpl`, `setResetLocalDatabaseImpl`). Для веба пишется **второй
+исполнитель SQL** (SQLite-WASM + персистентность OPFS/IndexedDB), а не второй движок. Гейт «движок
+один» обязателен. Вывод совета про видимость отказа остаётся в силе и становится **блокирующим**:
+LWW-отказ приходит как `skipped`/`lww_rejected`, клиент снимает `pending` — правка теряется без
+ведения оператору, а браузер-писатель тихо затрёт офлайн-правку цеха.
