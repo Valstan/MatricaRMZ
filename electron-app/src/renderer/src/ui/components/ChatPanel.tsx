@@ -62,6 +62,12 @@ export function ChatPanel(props: {
   canAdminViewAll: boolean;
   onNavigate: (link: ChatDeepLinkPayload) => void;
   onChatContextChange?: (ctx: { selectedUserId: string | null; adminMode: boolean }) => void;
+  /**
+   * Всего непрочитанных во всех беседах — колокольчик на вкладке «Верстак».
+   * Панель сообщает число сразу после прочтения, чтобы бейдж гас в ту же
+   * секунду, а не через цикл опроса (промт КАРМАНА #1015).
+   */
+  onUnreadTotalChange?: (total: number) => void;
   viewMode: boolean;
   /**
    * Ширина колонки собеседников в процентах зоны чата (экран «Верстак»,
@@ -168,11 +174,32 @@ export function ChatPanel(props: {
     if (selectedUserId) return Number((unread as any).firstUnreadAt?.byUser?.[selectedUserId] ?? 0);
     return Number((unread as any).firstUnreadAt?.global ?? 0);
   }, [unread, selectedRoomId, selectedUserId]);
-  /** Ссылка на актуальное число: опрос чата живёт вне рендера, значение в ref — всегда свежее. */
+  /**
+   * Ссылка на актуальное число: опрос чата живёт вне рендера, значение в ref —
+   * всегда свежее. Обновляется СРАЗУ по ответу счётчика (`refreshUnread`):
+   * иначе следующий шаг опроса (пометка прочтения) прочитал бы старое
+   * значение, и колокольчик гас бы на пол-минуты позже.
+   */
   const conversationUnreadRef = useRef(0);
   useEffect(() => {
     conversationUnreadRef.current = conversationUnread;
   }, [conversationUnread]);
+  /**
+   * Всего непрочитанных во всех беседах — этим числом живёт колокольчик на
+   * вкладке «Верстак». Панель сообщает его наверх сразу после прочтения, иначе
+   * бейдж на вкладке гас бы с задержкой на один цикл опроса (30 с).
+   */
+  const unreadTotal = useMemo(() => {
+    if (!unread || (unread as any).ok !== true) return 0;
+    const byUser = ((unread as any).byUser ?? {}) as Record<string, number>;
+    const byRoom = ((unread as any).byRoom ?? {}) as Record<string, number>;
+    const sum = (m: Record<string, number>) => Object.values(m).reduce((a, b) => a + Number(b ?? 0), 0);
+    return Number((unread as any).global ?? 0) + sum(byUser) + sum(byRoom);
+  }, [unread]);
+  const { onUnreadTotalChange } = props;
+  useEffect(() => {
+    onUnreadTotalChange?.(unreadTotal);
+  }, [unreadTotal, onUnreadTotalChange]);
 
   const usersById = useMemo(() => {
     const map = new Map<string, ChatUserItem>();
@@ -272,7 +299,18 @@ export function ChatPanel(props: {
 
   async function refreshUnread() {
     const r = await window.matrica.chat.unreadCount().catch(() => null);
-    if (r) setUnread(r as any);
+    if (r) {
+      setUnread(r as any);
+      // Сразу в ref: следующий шаг опроса (пометка прочтения) читает это
+      // значение, не дожидаясь рендера. Иначе колокольчик гас бы с задержкой
+      // на один цикл опроса.
+      const res = r as any;
+      if (res?.ok === true) {
+        if (selectedRoomId) conversationUnreadRef.current = Number(res.byRoom?.[selectedRoomId] ?? 0);
+        else if (selectedUserId) conversationUnreadRef.current = Number(res.byUser?.[selectedUserId] ?? 0);
+        else conversationUnreadRef.current = Number(res.global ?? 0);
+      }
+    }
   }
 
   async function refreshMessages() {

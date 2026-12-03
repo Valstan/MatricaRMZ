@@ -15,6 +15,7 @@ function src(rel: string): string {
 }
 
 const PANEL = src('./ChatPanel.tsx');
+const APP = src('../App.tsx');
 const SERVICE = src('../../../../main/services/chatService.ts');
 const SYNC = src('../../../../main/services/syncService.ts');
 const RECOVERY = src('../../../../main/services/sync/errorRecovery.ts');
@@ -106,5 +107,18 @@ describe('прочтение видно явно', () => {
     expect(PANEL).toContain('data-chat-conversation-read');
     expect(PANEL).toContain('data-chat-message-read');
     expect(PANEL).toContain('data-chat-unread-divider');
+  });
+});
+
+describe('колокольчик на вкладке «Верстак» гаснет сразу', () => {
+  it('панель сообщает число непрочитанных наверх — без ожидания опроса', () => {
+    // Иначе бейдж на вкладке гас бы с задержкой в один цикл опроса (30 с) —
+    // владелец видел бы «висящий колокольчик» даже после прочтения.
+    expect(PANEL).toContain('onUnreadTotalChange');
+    expect(APP).toContain('onUnreadTotalChange={(total) => setChatUnreadTotal(Number(total) || 0)}');
+  });
+
+  it('число для пометки берётся свежим, а не из прошлого рендера', () => {
+    expect(PANEL).toContain('conversationUnreadRef.current = Number(res.global ?? 0);');
   });
 });

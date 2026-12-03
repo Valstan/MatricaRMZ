@@ -7200,6 +7200,7 @@ export function App() {
           canAdminViewAll={canChatAdminView}
           viewMode={viewMode}
           onChatContextChange={handleChatContextChange}
+          onUnreadTotalChange={(total) => setChatUnreadTotal(Number(total) || 0)}
           onNavigate={(link) => { void navigateDeepLink(link); }}
           peoplePct={desktopUi.layout.peoplePct}
           onPeoplePctChange={(pct) => setDesktopUi((prev) => ({ ...prev, layout: { ...prev.layout, peoplePct: pct } }))}
