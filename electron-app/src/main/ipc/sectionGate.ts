@@ -207,6 +207,9 @@ const WRITE_CHANNELS = new Set([
   // значит, это запись, и она идёт через write-гейт (префикс warehouse:contracts: →
   // раздел «Договоры», вторую границу держит серверное право заводить приход).
   'warehouse:contracts:receipt:create',
+  // Тот же контур: поиск складской карточки позиции. Поиск — чтение, но для детали
+  // без карточки он её заводит ⇒ канал пишет, значит, идёт через write-гейт.
+  'warehouse:contracts:position:resolve',
   'warehouse:nomenclature:upsert',
   'warehouse:nomenclature:delete',
   'warehouse:nomenclature:itemTypes:upsert',
