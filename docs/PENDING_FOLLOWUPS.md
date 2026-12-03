@@ -242,7 +242,6 @@
 - [🟡 ПП на ките: хвост шва — приёмка владельцем (код закрыт) 🗓 since:2026-11-23](pending/pp-seam-with-list-kit.md)
 - [Пакет владельца 12.09: отчёты, спецификации, два учёта 🗓 since:2026-09-12 🟢](pending/paket-vladeltsa-12-09-otchety-spetsifikatsii-dva-ucheta.md)
 - [Большой рефакторинг трёх клиентов — остаток программы 🗓 since:2026-08-08 🟡](pending/bolshoy-refaktoring-trekh-klientov-ostatok-programmy.md)
-- [🟡 Веб-писатель: E2E-факт на проде — писать ли вебом 🗓 since:2026-12-03](pending/web-admin-e2e-prod-fact.md)
 - [Хвосты v3 «Вкладки» после сноса старых оболочек 🗓 since:2026-07-28](pending/khvosty-v3-vkladki-posle-snosa-starykh-obolochek.md)
 - [Импорт остатков из 1С — приёмка третьей итерации + автозабор (этап 5) 🗓 since:2026-07-27](pending/import-ostatkov-iz-1s-priemka-tretey-iteratsii.md)
 - [«Принят на хранение» — зарезервировать под сценарий долгого хранения + дедлайн 🗓 since:2026-07-29 🟢](pending/prinyat-na-khranenie-zarezervirovat-pod-stsenariy.md)

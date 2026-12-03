@@ -23,5 +23,4 @@ pending и как она переживает закрытие вкладки.
 веб обязан закрыть.
 
 **След:** [`docs/council/2026-12-03-web-admin-stage2-replica/10-sync.md`](../../../../council/2026-12-03-web-admin-stage2-replica/10-sync.md) ·
-вердикт — [`99-verdict.md`](../../../../council/2026-12-03-web-admin-stage2-replica/99-verdict.md) ·
-пункт PENDING — [`docs/pending/web-admin-e2e-prod-fact.md`](../../../pending/web-admin-e2e-prod-fact.md)
+вердикт и **измеренный факт** (E2E в парке выключен: 0 строк из 1 918 311 ⇒ веб может быть писателем) — [`99-verdict.md`](../../../../council/2026-12-03-web-admin-stage2-replica/99-verdict.md) § «Факт, закрывающий развилку»
