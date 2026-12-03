@@ -7,6 +7,8 @@
 // результат в data-атрибуты корня — правила живут тут, потому что vitest пакета гоняет
 // окружение 'node' (DOM в тестах нет), а именно правила и надо покрыть.
 
+import type { MatricaPlatform } from '../platform.js';
+
 export type ChromeLayer =
   | 'appHeader'
   | 'tabStrip'
@@ -105,7 +107,7 @@ export function createChromeState(enabled: boolean, now = 0): ChromeState {
 }
 
 /** Режим живёт только на Android и только если оператор не выключил его в Настройках. */
-export function resolveChromeEnabled(platform: 'desktop' | 'android', prefEnabled: boolean): boolean {
+export function resolveChromeEnabled(platform: MatricaPlatform, prefEnabled: boolean): boolean {
   return platform === 'android' && prefEnabled;
 }
 

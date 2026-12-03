@@ -65,8 +65,13 @@ function readWebSrc(): SrcFile[] {
  * Файлы интерфейса веб-админа, которые есть СЕЙЧАС. Исчерпывающий список: миграция
  * удаляет эти страницы по мере перевода доменов на общий рендерер, и тогда запись
  * уходит из списка вместе с файлом. Появление нового — красный гейт.
+ *
+ * `web/main.tsx` — вход веб-оболочки (этап 1): интерфейса своего у неё нет, она
+ * ставит мост и загружает общий рендерер. `main.tsx` — вход нынешней
+ * админ-консоли (её интерфейс — в `ui/`, копия, которую миграция съедает).
  */
 const KNOWN_UI_FILES = new Set([
+  'main.tsx',
   'ui/AdminPage.tsx',
   'ui/AdminUsersPage.tsx',
   'ui/App.tsx',
@@ -89,6 +94,7 @@ const KNOWN_UI_FILES = new Set([
   'ui/components/RepairChecklistPanel.tsx',
   'ui/components/SearchSelect.tsx',
   'ui/components/Tabs.tsx',
+  'web/main.tsx',
 ]);
 
 /**
@@ -150,7 +156,7 @@ function countPermissionLiterals(text: string, codes: Set<string>): number {
 /** Новые файлы интерфейса сверх известных. */
 function findNewUiFiles(files: SrcFile[]): string[] {
   return files
-    .filter((f) => f.path.startsWith('ui/') && f.path.endsWith('.tsx'))
+    .filter((f) => f.path.endsWith('.tsx'))
     .map((f) => f.path)
     .filter((p) => !KNOWN_UI_FILES.has(p))
     .sort();
