@@ -34,6 +34,18 @@ export type ReleaseWelcomeContent = {
 
 export const RELEASE_WELCOME_HISTORY: ReleaseWelcomeContent[] = [
   {
+    releaseLabel: '3.154.0',
+    releaseDate: '2026-12-03',
+    epigraph: 'Заказ, которого не видно в списке, всё равно придёт — и придёт без документов.',
+    title: 'Матрица3-РМЗ (154) — накопленные исправления',
+    highlights: [
+      '✦ **Card drafts belong to a machine, multi-machine login is not an alarm.**',
+      '✦ **Плановый останов сервера не доезжает до владельца как задача.**',
+    ],
+    outro: 'Где искать: изменения — в привычных разделах программы.',
+  },
+
+  {
     releaseLabel: '3.153.0',
     releaseDate: '2026-12-03',
     epigraph: 'Плановая проверка — тоже проверка: смена не примет брак, который никто не смотрел.',
