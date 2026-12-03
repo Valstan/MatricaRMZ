@@ -29,6 +29,10 @@ describe('resolveChromeEnabled', () => {
     expect(resolveChromeEnabled('android', false)).toBe(false);
     expect(resolveChromeEnabled('desktop', true)).toBe(false);
   });
+
+  it('на веб-оболочке режима нет (как на десктопе)', () => {
+    expect(resolveChromeEnabled('web', true)).toBe(false);
+  });
 });
 
 describe('состояние по умолчанию', () => {

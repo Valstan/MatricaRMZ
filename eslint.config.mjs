@@ -7,7 +7,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 export default [
   js.configs.recommended,
   {
-    ignores: ['**/dist/**', '**/build/**', '**/drizzle/**', '**/node_modules/**', '**/*.d.ts'],
+    ignores: ['**/dist/**', '**/dist-web/**', '**/build/**', '**/drizzle/**', '**/node_modules/**', '**/*.d.ts'],
   },
   {
     files: ['**/*.{js,mjs,cjs}'],

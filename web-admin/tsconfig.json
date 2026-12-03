@@ -8,7 +8,13 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true
+    "forceConsistentCasingInFileNames": true,
+    "types": ["vite/client"],
+    "baseUrl": ".",
+    "paths": {
+      "@renderer/*": ["../electron-app/src/renderer/src/*"],
+      "@spikeBridge": ["../android-app/src/bridge/shim.ts"]
+    }
   },
   "include": ["src"]
 }

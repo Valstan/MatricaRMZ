@@ -52,6 +52,8 @@ electron-app/release
 electron-app/release-*
 electron-app/dist
 web-admin/dist
+# Сборка веб-оболочки (общий рендерер в браузере) — отдельный выходной каталог.
+web-admin/dist-web
 
 # Editor/IDE extension packages — never belong in the repo
 *.vsix
