@@ -30,7 +30,7 @@
 
 `Глобальная линза: PopupLayer/useAnchoredPopup (electron-app/src/renderer/src/ui/components/PopupLayer.tsx) · дубль: нет (единственный общий слой всплывающих меню; четыре меню зовут один хук) · действие: доработать существующий модуль — правка в общем хуке, не в одном компоненте`.
 
-Реестр: [`../GLOBAL_MODULES.md`](../GLOBAL_MODULES.md) — модуля `PopupLayer`/`useAnchoredPopup`
+Реестр: [`../../GLOBAL_MODULES.md`](../../GLOBAL_MODULES.md) — модуля `PopupLayer`/`useAnchoredPopup`
 в нём не было; запись заведена этой ниткой.
 
 ## Причины (с файлом и строкой)
