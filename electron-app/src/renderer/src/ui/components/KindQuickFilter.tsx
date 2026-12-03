@@ -8,7 +8,7 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from './Button.js';
-import { PopupLayer, useAnchoredPopup } from './PopupLayer.js';
+import { POPUP_SURFACE_STYLE, PopupLayer, useAnchoredPopup } from './PopupLayer.js';
 
 /**
  * Быстрый доступ к отбору по виду («ГОЗ / гражданка») — кнопка в тулбаре списка.
@@ -97,12 +97,13 @@ export function KindQuickFilter<Row>(props: {
         <PopupLayer>
           <div
             ref={popup.ref}
+            data-kind-quick-menu
             style={{
               ...popup.style,
               padding: 8,
               border: '1px solid var(--border)',
               borderRadius: 6,
-              background: 'var(--panel)',
+              ...POPUP_SURFACE_STYLE,
               boxShadow: '0 8px 24px rgba(0,0,0,0.15)',
               display: 'flex',
               flexDirection: 'column',

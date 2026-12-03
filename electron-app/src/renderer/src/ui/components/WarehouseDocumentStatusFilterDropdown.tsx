@@ -4,7 +4,7 @@ import {
   WAREHOUSE_DOCUMENT_STATUS_FILTER_ORDER,
 } from '@matricarmz/shared';
 
-import { PopupLayer, useAnchoredPopup } from './PopupLayer.js';
+import { POPUP_SURFACE_STYLE, PopupLayer, useAnchoredPopup } from './PopupLayer.js';
 
 type Props = {
   value: string[];
@@ -60,13 +60,15 @@ export function WarehouseDocumentStatusFilterDropdown(props: Props) {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        data-warehouse-status-toggle
         style={{
           width: '100%',
           textAlign: 'left',
           padding: '8px 10px',
           border: '1px solid var(--border)',
           borderRadius: 6,
-          background: 'var(--panel)',
+          background: 'var(--surface, #fff)',
           color: 'var(--text)',
           cursor: 'pointer',
           fontSize: 14,
@@ -78,13 +80,14 @@ export function WarehouseDocumentStatusFilterDropdown(props: Props) {
         <PopupLayer>
         <div
           ref={popup.ref}
+          data-warehouse-status-menu
           style={{
             ...popup.style,
             overflowY: 'auto',
             padding: 10,
             border: '1px solid var(--border)',
             borderRadius: 6,
-            background: 'var(--panel)',
+            ...POPUP_SURFACE_STYLE,
             boxShadow: '0 8px 24px rgba(0,0,0,0.15)',
             display: 'flex',
             flexDirection: 'column',

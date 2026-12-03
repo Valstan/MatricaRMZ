@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { globalSearchKindLabel, searchFieldOptionsFor, type SearchFieldOption } from '@matricarmz/shared';
 
-import { PopupLayer, useAnchoredPopup } from './PopupLayer.js';
+import { POPUP_SURFACE_STYLE, PopupLayer, useAnchoredPopup } from './PopupLayer.js';
 import { type SearchFieldChoice } from '../hooks/useSearchField.js';
 
 /**
@@ -79,6 +79,15 @@ function SearchFieldMenu(props: {
   onClose: () => void;
   /** Ссылка на корневой узел меню — по нему его позиционируют (портал в body). */
   menuRef: (el: HTMLDivElement | null) => void;
+  /**
+   * Стиль позиционирования от общего хука (`useAnchoredPopup`): координаты, этаж и
+   * потолок высоты по окну.
+   *
+   * Раньше меню получало только `ref` — координаты не применялись, и меню выбора поля
+   * открывалось вообще не под своей кнопкой (промт КАРМАНА #1086). Стиль хука
+   * разворачивается ПОСЛЕДНИМ: его зажим по высоте окна — правило, а не украшение.
+   */
+  menuStyle: React.CSSProperties;
 }) {
   // Группировка по сущности: в палитре полей много, и без заголовков они неразличимы.
   const groups: Array<{ kind: string; title: string; items: SearchFieldOption[] }> = [];
@@ -99,14 +108,14 @@ function SearchFieldMenu(props: {
         gap: 4,
         justifyItems: 'stretch',
         minWidth: 220,
-        maxHeight: 420,
         overflowY: 'auto',
         padding: 8,
-        background: 'var(--surface)',
-        color: 'var(--text)',
+        ...POPUP_SURFACE_STYLE,
         border: '1px solid var(--border)',
         borderRadius: 8,
         boxShadow: '0 10px 30px rgba(0,0,0,0.18)',
+        // Стиль хука — последним: координаты и потолок высоты по окну важнее своих.
+        ...props.menuStyle,
       }}
     >
       <button
@@ -205,6 +214,7 @@ function useSearchFieldMenu(
         onSelect={onSelect}
         onClose={() => setOpen(false)}
         menuRef={popup.ref}
+        menuStyle={popup.style}
       />
     </PopupLayer>
   ) : null;

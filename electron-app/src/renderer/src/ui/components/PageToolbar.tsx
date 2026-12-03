@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { PopupLayer, useAnchoredPopup } from './PopupLayer.js';
+import { POPUP_SURFACE_STYLE, PopupLayer, useAnchoredPopup } from './PopupLayer.js';
 import { usePanelLayout } from '../hooks/usePanelLayout.js';
 import {
   PanelItemContextMenu,
@@ -419,11 +419,9 @@ export function PageToolbar(props: {
                 gap: 6,
                 justifyItems: 'stretch',
                 minWidth: 200,
-                maxHeight: 420,
                 overflowY: 'auto',
                 padding: 8,
-                background: 'var(--surface)',
-                color: 'var(--text)',
+                ...POPUP_SURFACE_STYLE,
                 border: '1px solid var(--border)',
                 borderRadius: 8,
                 boxShadow: '0 10px 30px rgba(0,0,0,0.18)',
