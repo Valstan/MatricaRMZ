@@ -36,6 +36,10 @@
 - **Прод:** оба инстанса `3.156.0` (`/health`), миграций в релизе нет; в нитках #1059/#876 прод не трогали.
 - **Чужой stash не тронут:** `stash@{0}` (чужая нитка #150) — не выбрасывать без хозяина.
 - **Соседние полосы (не мои):** PR **#2291** (handoff #881, старая база — конфликт по общему `SESSION_HANDOFF.md`); PR #2313 (`fix/legacy-draft-push-loop`).
+- **Пересечение границ (#1080):** ветка `fix/draft-seq-stamp-1080` правит ту же причину иначе (снимается база seq) — перебазировать на main (там уже П1–П3). Мой PR — #2326.
+- **Чужое в корне репо (не коммитить, не переключать ветку):** незакоммиченные правки #876 и #877, ветка `work/contract-877`.
+- **Стенд после нитки #915:** ссылки `@matricarmz/shared` в пакетах возвращены на корень репо.
+- **Письмо в brain:** шов «запись ↔ доставка» как переносимый паттерн — [`../mailbox/to-brain/2026-12-03-false-alert-filter-must-sit-on-write-and-delivery.md`](../mailbox/to-brain/2026-12-03-false-alert-filter-must-sit-on-write-and-delivery.md).
 - **Гейты перед мержем:** `corepack pnpm -r typecheck` → `corepack pnpm -F @matricarmz/electron-app typecheck:test` → `corepack pnpm -r lint` → `corepack pnpm -r test` → CI зелёный на PR. Правки `docs/` — **до** гейтов: сторож форм памяти читает рабочее дерево.
 
 ## Что не сработало
