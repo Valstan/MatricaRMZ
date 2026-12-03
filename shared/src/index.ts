@@ -187,6 +187,7 @@ export * from './domain/stuckPending.js';
 export * from './domain/exchangeBot.js';
 export * from './domain/pendingExport.js';
 export * from './domain/syncSkipReasons.js';
+export * from './domain/cardDraftSyncRules.js';
 export * from './domain/repairHistoryWriteGate.js';
 export * from './domain/syncTableDomains.js';
 export * from './domain/printTemplate.js';
