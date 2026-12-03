@@ -151,3 +151,8 @@ electron-app/.delta-blockmaps/
 
 hotline/presence.json
 
+# Стенд замера браузерного драйвера SQLite: подготовленные ассеты (wasm и
+# пред-бандл jeep-sqlite) берутся из node_modules скриптом prepare-assets.mjs —
+# в репозитории лежат только исходники стенда.
+bench/web-driver/public/assets/
+

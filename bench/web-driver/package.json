@@ -1,0 +1,17 @@
+{
+  "name": "matricarmz-web-driver-bench",
+  "private": true,
+  "type": "module",
+  "description": "Стенд замера браузерного драйвера SQLite (этап 2 нитки веб-паритета). Изолирован от воркспейса: own lockfile, own node_modules.",
+  "dependencies": {
+    "@capacitor-community/sqlite": "8.1.0",
+    "@capacitor/core": "8.5.0",
+    "@sqlite.org/sqlite-wasm": "3.54.1-build1",
+    "jeep-sqlite": "2.8.0",
+    "sql.js": "1.14.1",
+    "sqljs-legacy": "npm:sql.js@1.12.0"
+  },
+  "devDependencies": {
+    "vite": "5.4.11"
+  }
+}
