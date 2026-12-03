@@ -98,6 +98,7 @@ import { runPullLoopWithTimelineGuard } from './sync/pullTimelineGuard.js';
 import { buildStateSnapshotQueryParams } from './sync/stateSnapshotQuery.js';
 import { DEPENDENCY_TABLE, planDependencyRequeue, type SkippedRowLike } from './sync/dependencyRequeue.js';
 import { skippedRowAction, supersededRowsByTable } from './sync/skipReasonPolicy.js';
+import { partitionDraftsForPush, shouldApplyIncomingDraft } from './sync/legacySharedDraftPolicy.js';
 import { confirmedRows } from './sync/confirmedRows.js';
 import { budgetForTable, operationsReserve as reserveOperations } from './sync/pushBudget.js';
 import {
@@ -1675,9 +1676,22 @@ async function collectPending(db: BetterSQLite3Database) {
       .from(cardDrafts)
       .where(eq(cardDrafts.syncStatus, pending))
       .limit(limitForLoud(SyncTableName.CardDrafts));
+    // Общие старые черновики (uuid v4) в push НЕ идут: с 3.154.0 черновик принадлежит
+    // МАШИНЕ (uuid v5), а общая строка — общая на логин. Её переписывают обе машины,
+    // сервер отдаёт копию по LWW, и шлёшь её — получаешь отказ по КАЖДОМУ push'у
+    // (замер 03.12.2026 на PC79: 42 отказа по 4 строкам, те же id по кругу часами),
+    // а бюджет push и очередь пухнут на ровном месте. Общую строку не шлём и снимаем
+    // с очереди: серверная копия приедет pull'ом. Свои (v5) — как раньше.
+    const { own: ownDrafts, legacy: legacyDraftIds } = partitionDraftsForPush(pendingDrafts);
+    if (legacyDraftIds.length > 0) {
+      await db.update(cardDrafts).set({ syncStatus: 'synced' }).where(inArray(cardDrafts.id, legacyDraftIds));
+      logSync(
+        `push skip legacy shared card_drafts count=${legacyDraftIds.length} ids=${legacyDraftIds.slice(0, 5).join(',')}`,
+      );
+    }
     const valid: typeof pendingDrafts = [];
     const invalidIds: string[] = [];
-    for (const row of pendingDrafts) {
+    for (const row of ownDrafts) {
       const syncRow = toSyncRow(SyncTableName.CardDrafts, row);
       const parsed = cardDraftRowSchema.safeParse(syncRow);
       if (parsed.success) {
@@ -2555,6 +2569,10 @@ async function applyPulledChanges(
       case SyncTableName.CardDrafts:
         {
           const payload = payloadRaw;
+          // Общий старый черновик (uuid v4) с сервера НЕ применяем: локальный снимок
+          // остаётся (он и есть видимая работа), а иначе сброшенный оператором общий
+          // черновик воскресал бы pull'ом и снова появлялся в панели «черновики».
+          if (!shouldApplyIncomingDraft(String(payload.id ?? ''))) break;
           groups.card_drafts.push({
             id: payload.id,
             ownerUserId: payload.owner_user_id,
