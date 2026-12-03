@@ -59,11 +59,7 @@
 - **Дубли слоя интерфейса и общего домена:** `escapeHtml` (11 копий), разбор даты по полдню (5 файлов), `text()` (12 копий) — [`escapeHtml`](pending/dubli-obshchih-modulev-lestnicy-i-escapehtml.md), [`даты`](pending/dubli-obshchego-doma-shared-pravila-dat.md).
 - **Третий ключ на проде (es-vps): держать или снимать?** — [`pending/tretiy-klyuch-na-prode-es-vps.md`](pending/tretiy-klyuch-na-prode-es-vps.md).
 - **Погашение старых остатков в утиле** — решение владельца до кода.
-- **Корзина промтов (#306):** ключ `PROMPTS_INGEST_SECRET` + три развилки — [`pending/korzina-promtov-kanal-i-pc76-otchet-306.md`](pending/korzina-promtov-kanal-i-pc76-otchet-306.md); правок кода не делали.
-- **Сканер:** развилки закрыты (28.11), правки внесены (30.11) — остались полевые приёмки глазами владельца — [`pending/skaner-otkrytye-resheniya.md`](pending/skaner-otkrytye-resheniya.md).
-- **Печатные формы (#271) — три развилки** (перенос в строке или шапке · единый редактор структуры форм · масштаб драйвера) — [`pending/pechat-tipografiya-roli-priemka.md`](pending/pechat-tipografiya-roli-priemka.md).
-- **Планшетный слой (PR #2186) — четыре решения** (страховка мёртвых экспортов шим · раздвоение «добавить колонку» · потеря сигнала отмены в `netFetch` · «байты → hex») — [`pending/planshetnyy-sloy-dubli-i-mertvyi-kod.md`](pending/planshetnyy-sloy-dubli-i-mertvyi-kod.md).
-- **Полевая приёмка #494** (позиция номенклатуры): снять лог клиента на проблемной машине и подтвердить глазами оператора — [`pending/proekty-zabirayut-svoi-promty-iz-karmana-d-190.md`](pending/proekty-zabirayut-svoi-promty-iz-karmana-d-190.md).
+- Остальные открытые пункты (корзина промтов #306, сканер, печатные формы #271, планшетный слой, приёмка #494) — в [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md).
 
 ## Не забыть (low-priority)
 
