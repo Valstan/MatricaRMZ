@@ -35,6 +35,17 @@
  *      серверную копию поверх локального съёма, который ещё не подтверждён.
  *   П3 «Отказ по съёму не снимает его с очереди» — клиент ждёт подтверждения
  *      сервера, а не выбрасывает съём молча.
+ *   П4 «Свежая живая правка переживает старый тумстоун» — оператор сохранил
+ *      карточку (черновик снят), потом снова её правил: это НОВАЯ работа, и она
+ *      должна доехать. Поэтому живая строка, СВЕЖЕЕ тумстоуна, отменяет его —
+ *      и на сервере (съём не отбивает свежую правку), и на клиенте (старый
+ *      серверный тумстоун не затирает свежую локальную правку).
+ *
+ *   П4 НЕ общий для всех таблиц: `updated_at` присылает клиент, и для таблиц с
+ *   настоящим вторым писателем «новее — значит молодец» означало бы, что любой
+ *   клиент воскресит удалённую строку. Черновик — исключение: он принадлежит
+ *   одной машине, второй писатель невозможен, а содержимое после сохранения
+ *   карточки всё равно выбрасывается.
  *
  * Правило (навсегда): пространство имён и формат имени машинного id черновика
  * НЕ МЕНЯТЬ (см. `electron-app/src/main/services/cardDraftIdentity.ts`).
@@ -49,6 +60,8 @@ export type CardDraftRowLike = {
   deletedAt?: number | null;
   sync_status?: string | null;
   syncStatus?: string | null;
+  updated_at?: number | null;
+  updatedAt?: number | null;
 };
 
 function deletedAtOf(row: CardDraftRowLike | null | undefined): number | null {
@@ -62,6 +75,15 @@ function deletedAtOf(row: CardDraftRowLike | null | undefined): number | null {
 function syncStatusOf(row: CardDraftRowLike | null | undefined): string {
   if (!row) return '';
   return String(row.sync_status ?? row.syncStatus ?? '');
+}
+
+/** Время правки строки (общее для DTO и реплики). */
+function updatedAtOf(row: CardDraftRowLike | null | undefined): number | null {
+  if (!row) return null;
+  const raw = row.updated_at ?? row.updatedAt;
+  if (raw == null) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
 }
 
 /** Снятый черновик (tombstone)? */
@@ -120,4 +142,40 @@ export function cardDraftTombstoneKeepsPending(
 ): boolean {
   if (String(table ?? '') !== CARD_DRAFTS_TABLE) return false;
   return isCardDraftTombstone(local);
+}
+
+/**
+ * П4. Свежая живая правка черновика переживает СТАРЫЙ тумстоун.
+ *
+ * `live` — живая строка черновика (правка оператора), `tombstone` — снятая строка
+ * (серверный или клиентский тумстоун). Правило симметрично, поэтому один и тот же
+ * вызов работает на обеих сторонах:
+ *   - сервер: `live` = приехавшая от клиента правка, `tombstone` = текущая строка
+ *     сервера (съём прошлого раза);
+ *   - клиент: `live` = локальная реплика черновика, `tombstone` = приехавшая от
+ *     сервера снятая копия.
+ *
+ * Смысл: оператор сохранил карточку (черновик снят), потом снова её правил — это
+ * НОВАЯ работа, и она не должна теряться ни на сервере (съём не отбивает свежую
+ * правку), ни на клиенте (старый серверный тумстоун не затирает свежую правку).
+ *
+ * Обратное (старый тумстоун против свежей правки) — отказ: тумстоун «свежее» не
+ * значит «правильнее», но правило одностороннее — СТАРАЯ версия не воскрешает
+ * снятое.
+ *
+ * Если времени правки нет ни у одной из строк — правило не срабатывает (серверный
+ * тумстоун остаётся главным): доказать свежесть без времени нельзя.
+ */
+export function cardDraftFreshLiveBeatsTombstone(
+  table: string,
+  live: CardDraftRowLike | null | undefined,
+  tombstone: CardDraftRowLike | null | undefined,
+): boolean {
+  if (String(table ?? '') !== CARD_DRAFTS_TABLE) return false;
+  if (!live || isCardDraftTombstone(live)) return false;
+  if (!tombstone || !isCardDraftTombstone(tombstone)) return false;
+  const liveAt = updatedAtOf(live);
+  const tombstoneAt = updatedAtOf(tombstone);
+  if (liveAt == null || tombstoneAt == null) return false;
+  return liveAt > tombstoneAt;
 }

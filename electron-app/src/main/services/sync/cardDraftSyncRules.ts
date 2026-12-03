@@ -1,6 +1,11 @@
 import { sql } from 'drizzle-orm';
 
-import { CARD_DRAFTS_TABLE, cardDraftTombstoneKeepsPending, type CardDraftRowLike } from '@matricarmz/shared';
+import {
+  CARD_DRAFTS_TABLE,
+  cardDraftFreshLiveBeatsTombstone,
+  cardDraftTombstoneKeepsPending,
+  type CardDraftRowLike,
+} from '@matricarmz/shared';
 
 /**
  * ПРАВИЛА ЧЕРНОВИКОВ НА СТОРОНЕ КЛИЕНТА (вторая половина общих правил —
@@ -19,6 +24,10 @@ import { CARD_DRAFTS_TABLE, cardDraftTombstoneKeepsPending, type CardDraftRowLik
  *      серверную копию поверх локального съёма, который ещё не подтверждён.
  *   П3 «Отказ по съёму не снимает его с очереди» — отказанный съём ждёт
  *      подтверждения сервера.
+ *
+ * И третье (П4) — «свежая живая правка переживает старый тумстоун»: оператор
+ * сохранил карточку (черновик снят), потом снова её правил. Старый серверный
+ * тумстоун не должен затирать эту правку.
  */
 
 /** Имя таблицы черновиков — из общего модуля (клиент и сервер читают одно). */
@@ -42,6 +51,16 @@ export function buildCardDraftPullConflictSet(cardDraftsTable: any): Record<stri
     AND ${cardDraftsTable.deletedAt} IS NOT NULL
     AND excluded.deleted_at IS NULL
   )`;
+  // П4. Свежая живая правка оператора переживает СТАРЫЙ серверный тумстоун:
+  // оператор сохранил карточку (черновик снят), потом снова её правил. Без этого
+  // условия старый серверный тумстоун затирал свежую правку, и она пропадала
+  // молча (правило — `cardDraftFreshLiveBeatsTombstone` в общем модуле).
+  const keepLocalFreshDraft = sql`(
+    ${cardDraftsTable.deletedAt} IS NULL
+    AND excluded.deleted_at IS NOT NULL
+    AND ${cardDraftsTable.updatedAt} > excluded.updated_at
+  )`;
+  const keepLocal = sql`(${keepLocalTombstone} OR ${keepLocalFreshDraft})`;
   return {
     ownerUserId: sql`excluded.owner_user_id`,
     cardType: sql`excluded.card_type`,
@@ -50,10 +69,13 @@ export function buildCardDraftPullConflictSet(cardDraftsTable: any): Record<stri
     title: sql`excluded.title`,
     payloadJson: sql`excluded.payload_json`,
     baseUpdatedAt: sql`excluded.base_updated_at`,
-    updatedAt: sql`CASE WHEN ${keepLocalTombstone} THEN ${cardDraftsTable.updatedAt} ELSE excluded.updated_at END`,
-    lastServerSeq: sql`CASE WHEN ${keepLocalTombstone} THEN ${cardDraftsTable.lastServerSeq} ELSE excluded.last_server_seq END`,
-    deletedAt: sql`CASE WHEN ${keepLocalTombstone} THEN ${cardDraftsTable.deletedAt} ELSE excluded.deleted_at END`,
-    syncStatus: sql`CASE WHEN ${keepLocalTombstone} THEN 'pending' ELSE 'synced' END`,
+    updatedAt: sql`CASE WHEN ${keepLocal} THEN ${cardDraftsTable.updatedAt} ELSE excluded.updated_at END`,
+    lastServerSeq: sql`CASE WHEN ${keepLocal} THEN ${cardDraftsTable.lastServerSeq} ELSE excluded.last_server_seq END`,
+    deletedAt: sql`CASE WHEN ${keepLocal} THEN ${cardDraftsTable.deletedAt} ELSE excluded.deleted_at END`,
+    // П2: неподтверждённый съём ждёт подтверждения. П4: свежая правка, которую
+    // сервер ещё не знает, тоже ждёт своего push'а — иначе она останется в
+    // реплике навсегда и до сервера не дойдёт.
+    syncStatus: sql`CASE WHEN ${keepLocal} THEN 'pending' ELSE 'synced' END`,
   };
 }
 
@@ -79,4 +101,20 @@ export function draftTombstonesToKeepPending(
     if (id) byId.set(id, row);
   }
   return (refusedIds ?? []).filter((id) => cardDraftTombstoneKeepsPending(table, byId.get(String(id))));
+}
+
+/**
+ * П4 с клиентской стороны: серверный тумстоун не затирает свежую живую правку.
+ *
+ * Тонкая обёртка над общим правилом
+ * (`cardDraftFreshLiveBeatsTombstone`, `shared/src/domain/cardDraftSyncRules.ts`):
+ * клиент не должен решать это правило сам — иначе стороны разойдутся (ADR-0011).
+ * SQL-условие в `buildCardDraftPullConflictSet` повторяет это же правило, а тест
+ * (`cardDraftSyncRules.test.ts`) сверяет оба на настоящей реплике SQLite.
+ */
+export function cardDraftPullKeepsLocalFreshDraft(
+  incoming: CardDraftRowLike | null | undefined,
+  local: CardDraftRowLike | null | undefined,
+): boolean {
+  return cardDraftFreshLiveBeatsTombstone(CARD_DRAFTS_SYNC_TABLE, local, incoming);
 }

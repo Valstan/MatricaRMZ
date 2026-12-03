@@ -110,7 +110,20 @@ function pickVisibleDrafts(rows: any[], ownerUserId: string, deviceId: string): 
     .map(mapRow);
 }
 
-/** Upsert a working snapshot for (machine, cardType, cardId). One draft per card per machine. */
+/**
+ * Upsert a working snapshot for (machine, cardType, cardId). One draft per card per machine.
+ *
+ * БАЗУ (`last_server_seq`) снимаем: правка черновика — это НОВАЯ версия строки, а
+ * не продолжение той, что клиент видел. Пока база жила, каждая правка уходила в
+ * отказ «серверная копия новее» (база клиента протухала: сервер двигал номер
+ * строки при подписи журнала, ДО сверки конфликта) — правка терялась, а съём
+ * черновика не доезжал до сервера никогда (промт КАРМАНА #1080).
+ *
+ * Черновик принадлежит МАШИНЕ (uuid v5 = машина + карточка), поэтому второй
+ * писатель той же строки невозможен: общие старые черновики (uuid v4) в push не
+ * идут вовсе (`sync/legacySharedDraftPolicy.ts`). Значит, решает сервер — по
+ * времени правки и правилу тумстоунов (`shared/src/domain/cardDraftSyncRules.ts`).
+ */
 export async function saveCardDraft(
   db: BetterSQLite3Database,
   args: SaveArgs,
@@ -134,6 +147,7 @@ export async function saveCardDraft(
           baseUpdatedAt: args.baseUpdatedAt ?? null,
           updatedAt: ts,
           deletedAt: null,
+          lastServerSeq: null,
           syncStatus: 'pending',
         })
         .where(eq(cardDrafts.id, id));
@@ -151,6 +165,7 @@ export async function saveCardDraft(
       createdAt: ts,
       updatedAt: ts,
       deletedAt: null,
+      lastServerSeq: null,
       syncStatus: 'pending',
     });
     return { ok: true as const, id };
@@ -243,9 +258,13 @@ export async function clearCardDraft(
     });
     if (targets.length === 0) return { ok: true as const, cleared: 0 };
     for (const t of targets) {
+      // БАЗУ снимаем и здесь: съём — это новая версия строки (тумстоун), а не
+      // продолжение той, что клиент видел. Иначе сервер отвергал бы съём как
+      // «серверная копия новее», и черновик жил бы на сервере вечно
+      // (промт КАРМАНА #1080: съём не доезжал, черновик висел в панели).
       await db
         .update(cardDrafts)
-        .set({ deletedAt: ts, updatedAt: ts, syncStatus: 'pending' })
+        .set({ deletedAt: ts, updatedAt: ts, lastServerSeq: null, syncStatus: 'pending' })
         .where(eq(cardDrafts.id, String((t as any).id)));
     }
     return { ok: true as const, cleared: targets.length };

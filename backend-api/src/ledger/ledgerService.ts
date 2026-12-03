@@ -32,6 +32,39 @@ const SEQ_RETRIES = 3;
 export type LedgerAppendResult = { applied: number; lastSeq: number; blockHeight: number; signed: LedgerSignedTx[] };
 
 /**
+ * Как журнал ставит номер на PG-строку.
+ *
+ * `stampRows: true` (по умолчанию) — журнал штампует строку сам (`stampRowSeq`).
+ * Нужен прямым писателям: склад, BOM, дедуп деталей, maintenance-скрипты — они
+ * пишут строку в БД САМИ и потом журналируют её; без штампа их правки уезжают
+ * клиентам только полным pull'ом (GOTCHAS M38).
+ *
+ * `stampRows: false` — канонический путь (`writeSyncChanges`): строку пишет
+ * `applyPushBatch`, и номер ставит ОН — только той строке, которую РЕАЛЬНО
+ * применил.
+ *
+ * Почему канонический путь штамп журнала отключает (промт КАРМАНА #1087, разбор
+ * ветки `fix/draft-seq-stamp-1080`): `stampRowSeq` ставил номер ДО сверки
+ * конфликта, поэтому номер серверной копии всегда оказывался свежее базы клиента
+ * ⇒ отказ по устареванию срабатывал на КАЖДОМ обновлении уже отправленной строки,
+ * а номер ОТВЕРГНУТОЙ строки уезжал вперёд — база клиента протухала навсегда.
+ *
+ * Замер на проде (03.12.2026, ПК76/оператор sapegin): строка черновика
+ * `21a5915f-d863-5fb6-8968-730a37b253b5` — в журнале 55 записей (22 `upsert` и 33
+ * `delete`, чередующихся), последняя — `delete`, а строка на сервере ЖИВА, и её
+ * `last_server_seq` равен номеру именно этого отвергнутого `delete`. То есть
+ * отвергнутая строка увозила номер журнала на сервере, и следующий push клиента
+ * сравнивался с номером, который клиент никогда не видел ⇒ вечный отказ.
+ *
+ * Для ПРИНЯТОЙ строки поведение не меняется: `applyPushBatch` проставляет ей тот
+ * же номер журнала (`updateSeqAndCollect` → `applyLastServerSeq`).
+ */
+export type LedgerAppendOptions = {
+  /** Штамповать номер журнала на PG-строку (`stampRowSeq`). По умолчанию — да. */
+  stampRows?: boolean;
+};
+
+/**
  * Поднять `ledger_seq` до максимума журнала, если последовательность отстала.
  *
  * Отставание возможно ровно в одном случае — когда в таблицу писал КТО-ТО ЕЩЁ, минуя
@@ -75,7 +108,10 @@ function rowIdOf(tx: LedgerTxPayload): string {
   return String((tx.row as Record<string, unknown> | undefined)?.id ?? tx.row_id ?? '');
 }
 
-export async function signAndAppendDetailed(payloads: LedgerTxPayload[]): Promise<LedgerAppendResult> {
+export async function signAndAppendDetailed(
+  payloads: LedgerTxPayload[],
+  opts: LedgerAppendOptions = {},
+): Promise<LedgerAppendResult> {
   if (payloads.length === 0) return { applied: 0, lastSeq: await getLedgerLastSeq(), blockHeight: 0, signed: [] };
   for (const p of payloads) {
     if (!rowIdOf(p)) throw new Error(`ledger_tx_without_row_id: ${String(p.table)}`);
@@ -84,7 +120,7 @@ export async function signAndAppendDetailed(payloads: LedgerTxPayload[]): Promis
   let lastError: unknown = null;
   for (let attempt = 1; attempt <= SEQ_RETRIES; attempt += 1) {
     try {
-      const signed = await appendBatch(payloads, now);
+      const signed = await appendBatch(payloads, now, opts);
       return { applied: signed.length, lastSeq: signed.at(-1)?.seq ?? 0, blockHeight: 0, signed };
     } catch (e) {
       // Занятый номер — единственная ошибка, которую лечим сами: поднимаем счётчик и пишем
@@ -97,7 +133,11 @@ export async function signAndAppendDetailed(payloads: LedgerTxPayload[]): Promis
   throw lastError;
 }
 
-async function appendBatch(payloads: LedgerTxPayload[], now: number): Promise<LedgerSignedTx[]> {
+async function appendBatch(
+  payloads: LedgerTxPayload[],
+  now: number,
+  opts: LedgerAppendOptions = {},
+): Promise<LedgerSignedTx[]> {
   return await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${LEDGER_LOCK_KEY})`);
     const seqRes = await tx.execute(sql`select nextval('ledger_seq')::bigint as seq from generate_series(1, ${payloads.length})`);
@@ -118,7 +158,10 @@ async function appendBatch(payloads: LedgerTxPayload[], now: number): Promise<Le
         actorUsername: t.actor?.username ?? null,
       })),
     );
-    await stampRowSeq(tx, out);
+    // Штамп номера на PG-строку — только когда пишущий сам её не применяет
+    // (прямые писатели). Канонический путь штампует `applyPushBatch` — и только
+    // реально применённые строки (см. `LedgerAppendOptions.stampRows`).
+    if (opts.stampRows !== false) await stampRowSeq(tx, out);
     return out;
   });
 }
@@ -132,6 +175,13 @@ async function appendBatch(payloads: LedgerTxPayload[], now: number): Promise<Le
  * pull'ом (GOTCHAS M38). Раз номер выдаёт журнал, журнал его и штампует — тогда обойти
  * доставку нельзя ни одним писателем. Строки, которых в PG ещё нет (канонический путь пишет
  * журнал раньше таблицы), UPDATE не находит — их проштампует `applyPushBatch` тем же номером.
+ *
+ * С 03.12.2026 (промт КАРМАНА #1087) канонический путь журнал НЕ штампует
+ * (`LedgerAppendOptions.stampRows = false`): строку пишет `applyPushBatch`, и номер ставит
+ * он — только реально применённой строке. Иначе номер ОТВЕРГНУТОЙ строки уезжал вперёд, и
+ * база клиента протухала навсегда (вечный отказ по устареванию; замер на проде 03.12.2026 —
+ * строка черновика `21a5915f-…` жива, а её `last_server_seq` равен номеру отвергнутого
+ * `delete`). Прямые писатели, которые пишут строку САМИ, штамп по-прежнему получают.
  */
 async function stampRowSeq(tx: Pick<typeof db, 'update'>, signed: LedgerSignedTx[]): Promise<void> {
   const byTable = new Map<string, Array<{ rowId: string; seq: number }>>();

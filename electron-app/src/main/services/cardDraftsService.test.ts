@@ -19,6 +19,7 @@ vi.mock('./authService.js', () => ({
 }));
 
 import { cardDrafts, syncState } from '../database/schema.js';
+import { eq } from 'drizzle-orm';
 import { clearCardDraft, getCardDraft, listCardDrafts, saveCardDraft } from './cardDraftsService.js';
 
 const OWNER = '11111111-1111-1111-1111-111111111111';
@@ -184,5 +185,71 @@ describe('черновики по машинам', () => {
     const cleared = await clearCardDraft(db, { id: a.id });
     expect(cleared.ok).toBe(true);
     if (cleared.ok) expect(cleared.cleared).toBe(0);
+  });
+});
+
+/**
+ * База правки (`last_server_seq`) снимается — иначе правка черновика уходит в
+ * вечный отказ «серверная копия новее» (промт КАРМАНА #1087).
+ *
+ * Что было: правка черновика уходила на сервер с базой (номером строки, которую
+ * клиент видел). Сервер к моменту сверки успевал проставить серверной копии
+ * свежий номер журнала ⇒ база клиента всегда оказывалась старше ⇒ каждая правка
+ * отвергалась, а съём черновика не доезжал до сервера никогда (жалоба владельца
+ * 03.12.2026, PC76).
+ *
+ * Что стало: правка и съём — это НОВАЯ версия строки, база снимается. Черновик
+ * принадлежит МАШИНЕ (uuid v5), второй писатель той же строки невозможен.
+ */
+describe('черновик: база правки снимается', () => {
+  let db: any;
+
+  beforeEach(() => {
+    db = makeDb();
+  });
+
+  async function useMachine(clientId: string) {
+    await db.insert(syncState).values({ key: 'clientId', value: clientId, updatedAt: 1 }).onConflictDoUpdate({
+      target: syncState.key,
+      set: { value: clientId },
+    });
+  }
+
+  async function stored(id: string) {
+    const rows = await db.select().from(cardDrafts).where(eq(cardDrafts.id, id)).limit(1);
+    return rows[0] as any;
+  }
+
+  it('правка черновика снимает базу и ставит pending', async () => {
+    await useMachine(MACHINE_A);
+    const saved = await saveCardDraft(db, { cardType: CARD_TYPE, cardId: CARD_ID, payloadJson: '{"by":"A"}' });
+    if (!saved.ok) throw new Error('save failed');
+
+    // Строка приехала с сервера: номер есть, клиент её видит.
+    await db.update(cardDrafts).set({ lastServerSeq: 4242, syncStatus: 'synced' }).where(eq(cardDrafts.id, saved.id));
+
+    const again = await saveCardDraft(db, { cardType: CARD_TYPE, cardId: CARD_ID, payloadJson: '{"by":"A2"}' });
+    expect(again.ok).toBe(true);
+
+    const row = await stored(saved.id);
+    expect(row.lastServerSeq).toBeNull();
+    expect(row.syncStatus).toBe('pending');
+    expect(row.deletedAt).toBeNull();
+  });
+
+  it('съём черновика снимает базу и ставит тумстоун', async () => {
+    await useMachine(MACHINE_A);
+    const saved = await saveCardDraft(db, { cardType: CARD_TYPE, cardId: CARD_ID, payloadJson: '{"by":"A"}' });
+    if (!saved.ok) throw new Error('save failed');
+    await db.update(cardDrafts).set({ lastServerSeq: 4242, syncStatus: 'synced' }).where(eq(cardDrafts.id, saved.id));
+
+    const cleared = await clearCardDraft(db, { cardType: CARD_TYPE, cardId: CARD_ID });
+    expect(cleared.ok).toBe(true);
+    if (cleared.ok) expect(cleared.cleared).toBe(1);
+
+    const row = await stored(saved.id);
+    expect(row.lastServerSeq).toBeNull();
+    expect(row.syncStatus).toBe('pending');
+    expect(Number(row.deletedAt ?? 0)).toBeGreaterThan(0);
   });
 });
