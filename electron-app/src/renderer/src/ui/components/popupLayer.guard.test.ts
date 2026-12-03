@@ -82,3 +82,45 @@ describe('PR-H: компактная ширина и таймаут 15 с', () =
     expect(src('./PopupLayer.tsx')).toContain('popup-auto-close');
   });
 });
+
+/**
+ * Меню, привязанные к кнопке общим хуком `useAnchoredPopup` — их правило одно
+ * (промт КАРМАНА #1086: меню отбора по виду выскакивало не под кнопкой и было
+ * прозрачным; владелец жаловался на одно меню — правило должно быть одно на всех).
+ */
+const ANCHORED_MENUS = [
+  ['./KindQuickFilter.tsx', 'отбор по виду (ГОЗ / Гражд.)'],
+  ['./PageToolbar.tsx', '«Ещё кнопки» в ряду управляющих кнопок'],
+  ['./SearchFieldPicker.tsx', 'выбор поля поиска'],
+  ['./WarehouseDocumentStatusFilterDropdown.tsx', 'отбор статусов складского документа'],
+] as const;
+
+describe('всплывающее меню: одно правило на все', () => {
+  for (const [file, what] of ANCHORED_MENUS) {
+    it(`${what}: фон плашки из темы, а не из несуществующей переменной`, () => {
+      const text = src(file);
+      expect(text, `${file}: фон меню задан переменной, которой нет ни в одной теме`).not.toContain(
+        'var(--panel)',
+      );
+      expect(text, `${file}: плашка не берёт общий стиль поверхности`).toContain('POPUP_SURFACE_STYLE');
+    });
+  }
+
+  it('меню меряется в своей раскладке, а не в растянутом на окно блоке', () => {
+    const text = src('./PopupLayer.tsx');
+    // Прежде скрытый стиль был `{ visibility: 'hidden' }` — без `position`, и меню
+    // растягивалось на ширину окна, из-за чего зажим уводил его к левому краю.
+    expect(text, 'меню до замера должно быть уже в системе окна').toContain(
+      'useState<React.CSSProperties>(POPUP_HIDDEN_STYLE)',
+    );
+    expect(text, 'скрытое меню должно быть в своей раскладке').toContain("position: 'fixed'");
+  });
+
+  it('меню выбора поля применяет координаты хука', () => {
+    // Отдельный дефект того же класса: меню получало только ref — координаты
+    // не применялись, и оно открывалось вообще не под своей кнопкой.
+    const text = src('./SearchFieldPicker.tsx');
+    expect(text, 'меню выбора поля не позиционируется хуком').toContain('menuStyle={popup.style}');
+    expect(text, 'стиль хука не применяется к корню меню').toContain('...props.menuStyle');
+  });
+});
