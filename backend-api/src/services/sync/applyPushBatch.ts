@@ -11,6 +11,7 @@ import {
   noteRowSchema,
   noteShareRowSchema,
   cardDraftRowSchema,
+  cardDraftTombstoneWins,
   aiChatRequestRowSchema,
   entityRowSchema,
   entityTypeRowSchema,
@@ -649,6 +650,16 @@ export async function applyPushBatch(
       const filtered = rows.filter((r) => {
         const cur = map.get(String(r.id));
         if (!cur || !Number.isFinite(cur.updatedAt)) return true;
+        // П1 (общие правила черновиков, `shared/src/domain/cardDraftSyncRules.ts`):
+        // СЪЁМ черновика — не правка содержимого, и гейт устаревания его не отбивает.
+        // Съём приходит от карточки, которую оператор уже сохранил: содержимое
+        // черновика после этого всё равно выбрасывается, а второй писатель у строки
+        // черновика не бывает (id — детерминированный uuid v5 от владельца+машины+
+        // карточки). Без этого правила съём отбивался как «устаревшая строка»,
+        // серверная копия оставалась живой, клиент ронял съём с очереди, а pull
+        // привозил живую копию обратно — черновик висел в панели (инцидент
+        // 03.12.2026, PC76: `server.sync.conflict_resolved` по `card_drafts`).
+        if (cardDraftTombstoneWins(tableName, r)) return true;
         const incomingSeq = conflictBaseSeq(r);
         const currentSeq = cur.lastServerSeq;
         if (incomingSeq != null && currentSeq != null) {
