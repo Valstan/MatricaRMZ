@@ -43,6 +43,7 @@ export * from './domain/serviceActors.js';
 export * from './domain/workSheets.js';
 export * from './domain/workSheetDuplicates.js';
 export * from './domain/chatRooms.js';
+export * from './domain/chat.js';
 export * from './domain/engineListFacets.js';
 export * from './domain/engineListFilterTemplates.js';
 export * from './domain/engineFactoryStage.js';

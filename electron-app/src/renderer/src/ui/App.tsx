@@ -1146,6 +1146,8 @@ export function App() {
   const chatPendingAudioRef = useRef<HTMLAudioElement | null>(null);
   const chatUnreadTotalRef = useRef<number>(0);
   const chatPendingSoundTimerRef = useRef<number | null>(null);
+  /** Открыта ли вкладка «Верстак» (= чат) — от неё зависит напоминание. */
+  const chatTabOpenRef = useRef(false);
   const [employeesRefreshKey, setEmployeesRefreshKey] = useState<number>(0);
   const aiChatRef = useRef<AiAgentChatHandle | null>(null);
   const [aiLastEvent, setAiLastEvent] = useState<AiAgentEvent | null>(null);
@@ -3439,6 +3441,26 @@ export function App() {
     };
   }, [authStatus.loggedIn, canChat, viewMode]);
 
+  /**
+   * Правило звука чата (одно на весь чат — промт КАРМАНА #1015):
+   *
+   *  1) ЗВУК НОВОГО СООБЩЕНИЯ — один раз, когда число непрочитанных ВЫРОСЛО.
+   *     Рост счётчика = пришло новое сообщение.
+   *  2) НАПОМИНАНИЕ (повтор) — не чаще одного раза в 5 минут, и только пока
+   *     непрочитанные есть. Повтор НЕ играет, когда вкладка «Верстак» открыта:
+   *     оператор и так видит непрочитанное, напоминать ему — шум.
+   *
+   *  Раньше повтор шёл каждые 60 секунд, пока счётчик больше нуля: при врущем
+   *  счётчике (все сообщения прочитаны, а счётчик висел) это превращалось в
+   *  непрерывный шум — «на всех клиентах играет музыка» (владелец, 03.12.2026).
+   */
+  const CHAT_PENDING_SOUND_INTERVAL_MS = 5 * 60 * 1000;
+
+  useEffect(() => {
+    // Вкладка «Верстак» = чат (id 'chat' сохранён намеренно — см. SINGLETON_TAB_LABELS).
+    chatTabOpenRef.current = tabsState.activeId === 'chat';
+  }, [tabsState.activeId]);
+
   useEffect(() => {
     if (!authStatus.loggedIn || !canChat || viewMode) {
       stopChatPendingSoundTimer();
@@ -3449,18 +3471,22 @@ export function App() {
     const previousUnread = chatUnreadTotalRef.current;
 
     if (chatUnreadTotal > 0) {
+      // Новое сообщение — звук один раз.
       if (chatUnreadTotal > previousUnread) {
         playChatNewMessageSound();
       }
 
+      // Напоминание: раз в 5 минут, пока непрочитанные есть и чат не открыт.
       if (chatPendingSoundTimerRef.current == null) {
         chatPendingSoundTimerRef.current = window.setInterval(() => {
           if (!authStatus.loggedIn || !canChat || viewMode) return;
           if (chatUnreadTotalRef.current <= 0) return;
+          if (chatTabOpenRef.current) return;
           playChatPendingSound();
-        }, 60_000);
+        }, CHAT_PENDING_SOUND_INTERVAL_MS);
       }
     } else {
+      // Прочитанно всё — тишина: ни напоминания, ни таймера.
       stopChatPendingSoundTimer();
     }
 

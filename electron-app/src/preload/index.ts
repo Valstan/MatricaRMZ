@@ -1469,7 +1469,14 @@ const matricaApi = {
   },
   chat: {
     usersList: async () => ipcRenderer.invoke('chat:usersList'),
-    list: async (args: { mode: 'global' | 'private'; withUserId?: string | null; limit?: number }) => ipcRenderer.invoke('chat:list', args),
+    list: async (args: { mode: 'global' | 'private' | 'room'; withUserId?: string | null; roomId?: string | null; limit?: number; includeArchived?: boolean }) =>
+      ipcRenderer.invoke('chat:list', args),
+    /** Архив переписки: сообщения старше отсечки (в ленте их нет). */
+    archive: async (args: { mode: 'global' | 'private' | 'room'; withUserId?: string | null; roomId?: string | null; limit?: number }) =>
+      ipcRenderer.invoke('chat:archive', args),
+    /** Поиск по сообщениям беседы — по окну чата и по архиву. */
+    search: async (args: { mode: 'global' | 'private' | 'room'; withUserId?: string | null; roomId?: string | null; query: string; limit?: number; includeArchived?: boolean }) =>
+      ipcRenderer.invoke('chat:search', args),
     adminListPair: async (args: { userAId: string; userBId: string; limit?: number }) => ipcRenderer.invoke('chat:adminListPair', args),
     sendText: async (args: { recipientUserId?: string | null; text: string }) => ipcRenderer.invoke('chat:sendText', args),
     sendTextEverywhere: async (args: { recipientUserId?: string | null; text: string }) =>
@@ -1479,6 +1486,9 @@ const matricaApi = {
     sendDeepLink: async (args: { recipientUserId?: string | null; link: unknown; text?: string | null }) =>
       ipcRenderer.invoke('chat:sendDeepLink', args),
     markRead: async (args: { messageIds: string[] }) => ipcRenderer.invoke('chat:markRead', args),
+    /** Пометить прочитанным беседу целиком (правило «открыл — прочитал»). */
+    markConversationRead: async (args: { mode: 'global' | 'private' | 'room'; withUserId?: string | null; roomId?: string | null }) =>
+      ipcRenderer.invoke('chat:markConversationRead', args),
     unreadCount: async () => ipcRenderer.invoke('chat:unreadCount'),
     roomsList: async () => ipcRenderer.invoke('chat:roomsList'),
     roomSave: async (args: any) => ipcRenderer.invoke('chat:roomSave', args),

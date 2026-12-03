@@ -5,13 +5,16 @@ import { requirePermOrResult } from '../ipcContext.js';
 import { consumeIssuedPath } from '../pathOriginRegistry.js';
 import {
   chatAdminListPair,
+  chatArchiveList,
   chatDeleteMessage,
   chatExport,
   chatList,
+  chatMarkConversationRead,
   chatMarkRead,
   chatRoomDelete,
   chatRoomSave,
   chatRoomsList,
+  chatSearchMessages,
   chatSendDeepLink,
   chatSendTextEverywhere,
   chatSendFile,
@@ -57,6 +60,14 @@ export function registerChatIpc(ctx: IpcContext) {
 
   ipcMain.handle('chat:list', async (_e, args: { mode: 'global' | 'private'; withUserId?: string | null; limit?: number }) => {
     return await chatList(ctx.dataDb(), args);
+  });
+
+  ipcMain.handle('chat:archive', async (_e, args: { mode: 'global' | 'private' | 'room'; withUserId?: string | null; roomId?: string | null; limit?: number }) => {
+    return await chatArchiveList(ctx.dataDb(), args);
+  });
+
+  ipcMain.handle('chat:search', async (_e, args: { mode: 'global' | 'private' | 'room'; withUserId?: string | null; roomId?: string | null; query: string; limit?: number; includeArchived?: boolean }) => {
+    return await chatSearchMessages(ctx.dataDb(), args);
   });
 
   ipcMain.handle('chat:adminListPair', async (_e, args: { userAId: string; userBId: string; limit?: number }) => {
@@ -108,6 +119,19 @@ export function registerChatIpc(ctx: IpcContext) {
     // непрочитанные, просто листая архив. Поэтому только live.
     if (ctx.mode().mode !== 'live') return { ok: false as const, error: 'chat disabled in backup mode' };
     return await chatMarkRead(ctx.sysDb, args);
+  });
+
+  /**
+   * Пометить прочитанным беседу целиком.
+   *
+   * Правило одно (промт КАРМАНА #1015): открытая оператором беседа прочитана.
+   * Раньше помечались только сообщения, попавшие в одну загрузку (не больше
+   * 200), и всё, что старше, оставалось непрочитанным навсегда — колокольчик
+   * не гас, а «напоминание» повторялось каждые 60 секунд.
+   */
+  ipcMain.handle('chat:markConversationRead', async (_e, args: { mode: 'global' | 'private' | 'room'; withUserId?: string | null; roomId?: string | null }) => {
+    if (ctx.mode().mode !== 'live') return { ok: false as const, error: 'chat disabled in backup mode' };
+    return await chatMarkConversationRead(ctx.sysDb, args);
   });
 
   // Гейт возвращает УСПЕХ при наличии права (`{ ok: true }`), а не `undefined`: читать его
