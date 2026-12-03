@@ -5,7 +5,7 @@
 **Status:** ACTIVE
 **Updated:** 2026-12-03 (MiniMax Code M3.1 Flash, PC79) — **новая нитка: «Веб-админ как полноценный клиент»**. Совет проведён (3 советника), вердикт принят, план написан, **этап 0 начат** (гейт «интерфейс веб-админа общий»). Развилки — [`pending/web-admin-parity-resheniya-vladeltsa.md`](pending/web-admin-parity-resheniya-vladeltsa.md).
 **Branch:** веб-паритет — `feat/web-admin-parity`, worktree `.claude/worktrees/web-admin-parity` (база `origin/main` `fc8c3fe9`). Корень репо занят чужой ниткой (#876/#877) — **не трогать**.
-**Last released version:** **v3.153.0 — выпущен 03.12.2026** (релизный PR **#2300**, squash `a74ed98b`); прод отдаёт 3.153.0 на обоих инстансах.
+**Last released version:** **v3.155.0 — выпущен 03.12.2026** (релизный PR **#2308**, `release/v3.155.0`; заставка приветствия: логотип завода летает, зима по-настоящему); прод отдаёт 3.155.0 на обоих инстансах.
 
 ## Текущая нитка
 
