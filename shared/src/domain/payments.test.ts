@@ -10,6 +10,7 @@ import {
   COUNTDOWN_STALE_DAYS,
   countdownStatus,
   countdownThresholds,
+  detachEngineFromSlot,
   distributeAmountToSlots,
   distributePercentToSlots,
   emptyContractPayments,
@@ -529,6 +530,94 @@ describe('planSlotForEngine / attachEngineToSlot', () => {
     cp = attachEngineToSlot(cp, second, 'eng-1', nextId, 'brand-B');
     expect(cp.slots.filter((s) => s.engineId === 'eng-1')).toHaveLength(1);
     expect(cp.slots.find((s) => s.id === first.slotId)?.payments).toHaveLength(1);
+  });
+});
+
+/**
+ * Отвязка двигателя от договора (промт КАРМАНА #1062).
+ *
+ * Правило одно и оно про данные: место освобождается, деньги на нём остаются
+ * («деньги без двигателя»). Молча унести деньги вместе с двигателем нельзя —
+ * аванс по договору приходит раньше двигателя и ждёт своего места.
+ */
+describe('detachEngineFromSlot', () => {
+  function slotWithEngine(): { cp: ContractPayments; slotId: string } {
+    seq = 0;
+    let cp = syncSlotsWithPlan(
+      emptyContractPayments(),
+      [{ sectionKey: 'primary', engineBrandId: 'brand-A', qty: 1, unitPrice: 120_000 }],
+      [],
+      nextId,
+    );
+    const placement = planSlotForEngine({ cp, sectionKeys: ['primary'], engineBrandId: 'brand-A' });
+    cp = attachEngineToSlot(cp, placement, 'eng-1', nextId, 'brand-A');
+    return { cp, slotId: placement.slotId! };
+  }
+
+  it('место освобождается, а деньги, аванс и платежи остаются на месте', () => {
+    const { cp, slotId } = slotWithEngine();
+    const withMoney = addPayment(cp, slotId, { id: 'p1', date: '2026-12-01', amountKop: 300_000, kind: 'advance' });
+    const withFinal = addPayment(withMoney, slotId, { id: 'p2', date: '2026-12-20', amountKop: 900_000, kind: 'final' });
+
+    const out = detachEngineFromSlot(withFinal, 'eng-1');
+
+    expect(out.freedSlotId).toBe(slotId);
+    expect(out.placeRemoved).toBe(false);
+    // Деньги на месте — и аванс, и расчёт.
+    expect(out.moneyLeftKop).toBe(1_200_000);
+    const slotAfter = out.payments.slots.find((s) => s.id === slotId);
+    expect(slotAfter?.engineId).toBeUndefined();
+    expect(slotAfter?.payments).toHaveLength(2);
+    expect(slotAfter?.payments.map((p) => p.amountKop)).toEqual([300_000, 900_000]);
+    // Сверка плана после отвязки — no-op: двигателя в договоре больше нет.
+    const reconciled = syncSlotsWithPlan(out.payments, [{ sectionKey: 'primary', engineBrandId: 'brand-A', qty: 1, unitPrice: 120_000 }], [], nextId);
+    expect(reconciled).toEqual(out.payments);
+  });
+
+  it('цена места по договору не попадает в «оставшиеся деньги»', () => {
+    const { cp } = slotWithEngine();
+    const out = detachEngineFromSlot(cp, 'eng-1');
+    expect(out.contractPriceKop).toBe(12_000_000);
+    expect(out.moneyLeftKop).toBe(0);
+  });
+
+  it('удаление места (по явному выбору оператора) уводит и деньги, и цену места', () => {
+    const { cp, slotId } = slotWithEngine();
+    const withMoney = addPayment(cp, slotId, { id: 'p1', date: '2026-12-01', amountKop: 300_000, kind: 'advance' });
+    const out = detachEngineFromSlot(withMoney, 'eng-1', { removePlace: true });
+    expect(out.placeRemoved).toBe(true);
+    expect(out.payments.slots.find((s) => s.id === slotId)).toBeUndefined();
+    // Счётчик денег остаётся: оператор должен видеть, СКОЛЬКО ушло с удалённым местом.
+    expect(out.moneyLeftKop).toBe(300_000);
+  });
+
+  it('чужой двигатель и пустой id — ничего не трогают', () => {
+    const { cp } = slotWithEngine();
+    const out = detachEngineFromSlot(cp, 'eng-other');
+    expect(out.freedSlotId).toBeNull();
+    expect(out.payments).toBe(cp);
+    const empty = detachEngineFromSlot(cp, '');
+    expect(empty.payments).toBe(cp);
+  });
+
+  it('отвязка не трогает чужие слоты и их деньги', () => {
+    seq = 0;
+    let cp = syncSlotsWithPlan(
+      emptyContractPayments(),
+      [
+        { sectionKey: 'primary', engineBrandId: 'brand-A', qty: 1, unitPrice: 0 },
+        { sectionKey: 'primary', engineBrandId: 'brand-B', qty: 1, unitPrice: 0 },
+      ],
+      [],
+      nextId,
+    );    const placement = planSlotForEngine({ cp, sectionKeys: ['primary'], engineBrandId: 'brand-A' });
+    cp = attachEngineToSlot(cp, placement, 'eng-1', nextId, 'brand-A');
+    const otherSlot = cp.slots.find((s) => s.id !== placement.slotId)!;
+    cp = addPayment(cp, otherSlot.id, { id: 'p1', date: '2026-12-01', amountKop: 100_000, kind: 'advance' });
+
+    const out = detachEngineFromSlot(cp, 'eng-1');
+    expect(out.payments.slots).toHaveLength(2);
+    expect(out.payments.slots.find((s) => s.id === otherSlot.id)?.payments).toHaveLength(1);
   });
 });
 

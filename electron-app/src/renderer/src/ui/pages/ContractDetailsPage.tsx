@@ -69,6 +69,7 @@ import {
   CONTRACT_PAYMENTS_ATTR_CODE,
   PAYMENT_KIND_LABELS,
   attachEngineToSlot,
+  detachEngineFromSlot,
   applyBulkEnginePlacement,
   countdownStatus,
   distributeAmountToSlots,
@@ -411,6 +412,11 @@ function SectionBlock(props: {
   engineOptions?: LinkOpt[];
   onOpenEngine?: (engineId: string) => void | Promise<void>;
   onAttachEngineToSection?: (engineId: string, sectionToken: string) => void | Promise<void>;
+  /**
+   * Снять привязку двигателя к договору (промт КАРМАНА #1062). Место освобождается,
+   * деньги на нём остаются — «деньги без двигателя».
+   */
+  onDetachEngine?: (engineId: string) => void | Promise<void>;
   // Перенос двигателя в другую секцию прямо из строки (двунаправленно с карточкой двигателя).
   onMoveEngineToSection?: (engineId: string, sectionToken: string) => void | Promise<void>;
   /** Опции секций для переноса — по КОММИТНЫМ секциям (id = стабильный токен привязки). */
@@ -464,6 +470,7 @@ function SectionBlock(props: {
     engineOptions = [],
     onOpenEngine,
     onAttachEngineToSection,
+    onDetachEngine,
     onMoveEngineToSection,
     sectionMoveOptions = [],
     repairDays,
@@ -1373,6 +1380,19 @@ function SectionBlock(props: {
                                       engine.engineNumber || '—'
                                     )}
                                     {renderMoveEngineSelect(engine, sectionToken)}
+                                    {/* Отвязка двигателя от договора (промт КАРМАНА #1062).
+                                        Кнопка — только с правом править договор: без права её нет. */}
+                                    {canEdit && onDetachEngine ? (
+                                      <Button
+                                        variant="ghost"
+                                        tone="neutral"
+                                        size="sm"
+                                        onClick={() => void onDetachEngine(engine.id)}
+                                        title="Снять привязку двигателя к договору: место освободится, деньги на месте останутся"
+                                      >
+                                        Отвязать
+                                      </Button>
+                                    ) : null}
                                   </div>
                                 ) : slot.engineId ? (
                                   <span style={{ color: 'var(--warning, #b45309)' }} title="Двигатель привязан к месту, но его карточка не подгрузилась">
@@ -1486,6 +1506,19 @@ function SectionBlock(props: {
                             engine.engineNumber || '—'
                           )}
                           {renderMoveEngineSelect(engine, sectionToken)}
+                          {/* Отвязка доступна и тут: движок в разделе есть, места у него нет —
+                              снимать привязку всё равно можно (промт КАРМАНА #1062). */}
+                          {canEdit && onDetachEngine ? (
+                            <Button
+                              variant="ghost"
+                              tone="neutral"
+                              size="sm"
+                              onClick={() => void onDetachEngine(engine.id)}
+                              title="Снять привязку двигателя к договору: место освободится, деньги на месте останутся"
+                            >
+                              Отвязать
+                            </Button>
+                          ) : null}
                         </div>
                       </td>
                       <td data-col-kind="text" style={TD_CELL}>
@@ -1589,7 +1622,7 @@ export function ContractDetailsPage(props: {
   registerCardCloseActions?: (actions: CardCloseActions | null) => void;
   requestClose?: () => void;
 }) {
-  const { confirm } = useConfirm();
+  const { confirm, pickChoice } = useConfirm();
   const [contract, setContract] = useState<ContractEntity | null>(null);
   const [status, setStatus] = useState<string>('');
   const [activeTab, setActiveTab] = useState<ContractCardTab>('contract');
@@ -1624,6 +1657,11 @@ export function ContractDetailsPage(props: {
     contractParts: true,
   });
   const [addPositionOpen, setAddPositionOpen] = useState(false);
+  /**
+   * Подсказка в первой вкладке: привязка двигателя — здесь (промт КАРМАНА #1062).
+   * Ставится кнопкой из сводки «Двигатели»: та ведёт сюда, а не привязывает сама.
+   */
+  const [attachLeadHint, setAttachLeadHint] = useState(false);
   /** Вид позиции в едином диалоге добавления: двигатель, деталь или изделие. */
   const [addPositionKind, setAddPositionKind] = useState<ContractPositionKind>('engine');
   const [positionStatus, setPositionStatus] = useState('');
@@ -2539,6 +2577,133 @@ export function ContractDetailsPage(props: {
       ].join(' ');
       setEngineAttachStatus(message);
       setTimeout(() => setEngineAttachStatus(''), placed.overPlan || hadMoney ? 6000 : 1500);
+    } catch (e) {
+      setEngineAttachStatus(`Ошибка: ${String(e)}`);
+    }
+  }
+
+  /**
+   * Снять привязку двигателя к договору (промт КАРМАНА #1062, п.4–6).
+   *
+   * Правила:
+   * — снимать можно только двигатель, заведённый в ЭТОМ договоре (гейт на чужой);
+   * — место освобождается, деньги на нём остаются («деньги без двигателя»);
+   * — удаление места — только по явному выбору оператора и только после подтверждения;
+   * — след не стирается: примечание в карточке двигателя и строка в журнале действий.
+   */
+  async function detachEngineFromContract(engineId: string) {
+    const normalizedId = String(engineId ?? '').trim();
+    if (!normalizedId) return;
+    const engine = relatedEngines.find((e) => e.id === normalizedId);
+    // Гейт на чужой двигатель: из карточки одного договора нельзя снять привязку
+    // двигателя, заведённого в другом (промт КАРМАНА #1062, п.6).
+    if (!engine || String(engine.contractId ?? '') !== String(props.contractId)) {
+      setEngineAttachStatus('Этот двигатель заведён в другом договоре — снимать привязку нужно там, где он заведён.');
+      setTimeout(() => setEngineAttachStatus(''), 6000);
+      return;
+    }
+    const slot = findSlotForEngine(contractPayments, normalizedId);
+    const moneyKop = (slot?.payments ?? [])
+      .filter((p) => p.kind !== 'contract_price')
+      .reduce((sum, p) => sum + (Number(p.amountKop) || 0), 0);
+    const moneyText = moneyKop > 0 ? `${formatKopMoney(moneyKop)} ₽` : 'денег нет';
+    const contractNumber = String(sections?.primary.number ?? '').trim() || 'без номера';
+    const sectionKey = canonicalContractSectionKey(engine.contractSectionNumber);
+    const sectionText = sectionLabelOf(sectionKey) || 'без раздела';
+    const engineText = engine.engineNumber || normalizedId;
+
+    const choice = await pickChoice({
+      title: 'Отвязать двигатель от договора?',
+      detail: [
+        `Двигатель «${engineText}» (${sectionText}).`,
+        'Место освободится. Деньги, аванс и платежи по нему останутся на месте — «деньги без двигателя».',
+        `На месте сейчас: ${moneyText}.`,
+        'В карточке двигателя договор и раздел будут сняты; след останется в примечании и в журнале действий.',
+      ].join('\n'),
+      choices: [
+        { id: 'keep', label: 'Отвязать, место оставить' },
+        {
+          id: 'remove',
+          label: moneyKop > 0 ? `Отвязать и удалить место с деньгами (${moneyText})` : 'Отвязать и удалить место',
+        },
+      ],
+    });
+    if (!choice) return;
+    const removePlace = choice === 'remove';
+    if (removePlace) {
+      const ok = await confirm({
+        title: 'Удалить место вместе с деньгами?',
+        detail: [
+          'Место и все платежи на нём будут удалены безвозвратно.',
+          `На месте сейчас: ${moneyText}.`,
+          'Двигатель останется в каталоге, но без договора и раздела.',
+        ].join('\n'),
+        confirmLabel: 'Удалить место и деньги',
+        confirmTone: 'danger',
+      });
+      if (!ok) return;
+    }
+    try {
+      setEngineAttachStatus('Снимаем привязку…');
+      // 1. Карточка двигателя: договор и раздел сняты (null = «значения нет» —
+      //    пустая строка здесь была бы невалидным uuid на сервере), след — в примечании.
+      const cardApi = (
+        window as unknown as {
+          matrica?: { engines?: { card?: { save?: (a: unknown) => Promise<unknown> } } };
+        }
+      ).matrica;
+      const note = [
+        String(engine.engineNote ?? '').trim(),
+        `Отвязан от договора №${contractNumber} (${sectionText}).`,
+      ]
+        .filter(Boolean)
+        .join('\n');
+      const saved = (await cardApi?.engines?.card?.save?.({
+        id: normalizedId,
+        fields: { contract_id: null, contract_section_number: null },
+      })) as { ok?: boolean; error?: string } | null;
+      if (!saved?.ok) {
+        setEngineAttachStatus(`Ошибка: ${String(saved?.error ?? 'неизвестно')}`);
+        return;
+      }
+      // 1a. Тот же факт — в EAV: список двигателей читает EAV, и без этой записи
+      //     двигатель остался бы в списке договора до прихода серверного следа
+      //     (списка касается сразу, деньги — нет).
+      await window.matrica.engines.setAttr(normalizedId, 'contract_id', '').catch(() => null);
+      await window.matrica.engines.setAttr(normalizedId, 'contract_section_number', '').catch(() => null);
+      // 1b. След отвязки — в примечании карточки, и ТОЛЬКО через EAV: поля `engine_note`
+      //     нет в реестре синка (`ERP_ENGINE_CARD_FIELDS`), поэтому запись в strict-реплику
+      //     не уходит на сервер и затирается следующим pull'ом. EAV-поле синкается и
+      //     переживает pull (его читают и список двигателей, и карточка).
+      await window.matrica.engines.setAttr(normalizedId, 'engine_note', note).catch(() => null);
+      // 2. Каталог перечитываем ДО правки мест: снятый двигатель должен уйти из
+      //    договора, иначе сверка плана успеет вернуть его в слот.
+      await loadProgress();
+      // 3. Место: слот освобождается, деньги на нём остаются (доменное правило).
+      await mutatePayments((current) => detachEngineFromSlot(current, normalizedId, { removePlace }).payments);
+      // 4. След в журнале действий: отвязка не должна стирать след.
+      await window.matrica.audit
+        .add({
+          action: 'ui.contract.engine_detach',
+          entityId: normalizedId,
+          tableName: 'entities',
+          payload: {
+            contractId: props.contractId,
+            contractNumber,
+            sectionKey,
+            moneyLeftKop: moneyKop,
+            placeRemoved: removePlace,
+          },
+        })
+        .catch(() => null);
+      setEngineAttachStatus(
+        removePlace
+          ? `Двигатель «${engineText}» отвязан от договора, место удалено вместе с деньгами.`
+          : `Двигатель «${engineText}» отвязан от договора. Место свободно, деньги на месте${
+              moneyKop > 0 ? ` (${moneyText})` : ''
+            }.`,
+      );
+      setTimeout(() => setEngineAttachStatus(''), 6000);
     } catch (e) {
       setEngineAttachStatus(`Ошибка: ${String(e)}`);
     }
@@ -3521,6 +3686,22 @@ export function ContractDetailsPage(props: {
               размонтируются (hidden) — сохранение при закрытии читает их state. */}
           <CardTabs tabs={CONTRACT_CARD_TABS} active={activeTab} onChange={setActiveTab} />
           <div data-card-tab="contract" hidden={activeTab !== 'contract'} style={{ gap: 16, minWidth: 0, ...(activeTab === 'contract' ? { display: 'grid' } : {}) }}>
+          {attachLeadHint ? (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12, color: 'var(--info)' }}>
+              <span>Привязка двигателя — здесь: выберите раздел и нажмите «Привязать двигатель».</span>
+              <Button variant="ghost" tone="neutral" size="sm" onClick={() => setAttachLeadHint(false)}>
+                Понятно
+              </Button>
+            </div>
+          ) : null}
+          {/* Статус привязки/отвязки виден в ПЕРВОЙ вкладке: привязка и отвязка живут
+              здесь, а строка статуса была только в сводке «Двигатели» — оператор ждал
+              ответа на вкладке, которой не открывал. */}
+          {engineAttachStatus ? (
+            <div style={{ fontSize: 12, color: engineAttachStatus.startsWith('Ошибка') ? 'var(--danger)' : 'var(--subtle)' }}>
+              {engineAttachStatus}
+            </div>
+          ) : null}
           <SectionBlock
             title="Первичный контракт"
             section={sections.primary}
@@ -3532,6 +3713,7 @@ export function ContractDetailsPage(props: {
             engineOptions={allEngineOptions}
             {...(props.onOpenEngine ? { onOpenEngine: props.onOpenEngine } : {})}
             onAttachEngineToSection={attachEngineToSection}
+            onDetachEngine={detachEngineFromContract}
             onMoveEngineToSection={moveEngineToSection}
             sectionMoveOptions={sectionMoveOptions}
             repairDays={effectiveRepairDays(sections)}
@@ -3566,6 +3748,7 @@ export function ContractDetailsPage(props: {
               engineOptions={allEngineOptions}
               {...(props.onOpenEngine ? { onOpenEngine: props.onOpenEngine } : {})}
               onAttachEngineToSection={attachEngineToSection}
+              onDetachEngine={detachEngineFromContract}
               onMoveEngineToSection={moveEngineToSection}
               sectionMoveOptions={sectionMoveOptions}
               repairDays={effectiveRepairDays(sections)}
@@ -3601,10 +3784,15 @@ export function ContractDetailsPage(props: {
               </Button>
             </div>
           )}
-          {/* Третий список двигателей («Прикрепленные двигатели», без платежей и без секций)
-              убран: он дублировал единый список секций. Здесь остаётся только то, чего в
-              секциях не видно — двигатели с contract_id, но без секции. После привязки через
-              карточку они не появляются: секция проставляется вместе со слотом. */}
+          {/* Вкладка «Двигатели» — СВОДКА по договору: все двигатели договора с их
+              разделом, местом и статусом. Это не второй план и не второе место привязки:
+              план секции живёт в первой вкладке («Контракт и ДС»), и привязка делается
+              ТАМ (промт КАРМАНА #1062, п.1–2). Здесь — массовые действия над УЖЕ
+              привязанными двигателями («Разложить по слотам», «Перенести в раздел…») и
+              сводка для сверки; кнопка привязки отсюда ВЕДЁТ в первую вкладку.
+              Прежний комментарий обещал здесь «только двигателей без раздела», а код
+              показывал всех: комментарий и код разошлись ещё с реконструкции модуля
+              13.11.2026 (план contracts-overhaul-2026-11). */}
           </div>
           <div data-card-tab="engines" hidden={activeTab !== 'engines'} style={{ gap: 16, minWidth: 0, ...(activeTab === 'engines' ? { display: 'grid' } : {}) }}>
           {relatedEngines.length > 0 || props.canEdit ? (
@@ -3614,27 +3802,44 @@ export function ContractDetailsPage(props: {
                   Всего двигателей контракта: {relatedEngines.length}
                   {enginesWithoutSection.length > 0 ? ` · без раздела: ${enginesWithoutSection.length}` : ''}
                   {engineSelection.size > 0 ? ` · отмечено: ${engineSelection.size}` : ''}
+                  <div style={{ marginTop: 2 }}>
+                    Привязка двигателя — в первой вкладке «Контракт и ДС»: здесь она не дублируется.
+                  </div>
                 </div>
-                {props.canEdit && relatedEngines.length > 0 ? (
-                  <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {props.canEdit ? (
+                    <Button
+                      variant="outline"
+                      tone="neutral"
+                      size="sm"
+                      onClick={() => {
+                        setActiveTab('contract');
+                        setAttachLeadHint(true);
+                      }}
+                      title="Привязать двигатель — в первой вкладке «Контракт и ДС»"
+                    >
+                      Привязать двигатель
+                    </Button>
+                  ) : null}
+                  {props.canEdit && relatedEngines.length > 0 ? (
                     <Button variant="ghost" tone="neutral" size="sm" onClick={() => toggleEngines(relatedEngines.map((e) => e.id), true)}>
                       Выделить все
                     </Button>
-                    {engineSelection.size > 0 ? (
-                      <Button
-                        variant="ghost"
-                        tone="neutral"
-                        size="sm"
-                        onClick={() => {
-                          setEngineSelection(new Set());
-                          setBulkPreview(null);
-                        }}
-                      >
-                        Снять выбор
-                      </Button>
-                    ) : null}
-                  </div>
-                ) : null}
+                  ) : null}
+                  {engineSelection.size > 0 ? (
+                    <Button
+                      variant="ghost"
+                      tone="neutral"
+                      size="sm"
+                      onClick={() => {
+                        setEngineSelection(new Set());
+                        setBulkPreview(null);
+                      }}
+                    >
+                      Снять выбор
+                    </Button>
+                  ) : null}
+                </div>
               </div>
               {bulkReport ? (
                 <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -3772,6 +3977,7 @@ export function ContractDetailsPage(props: {
                       <col style={{ width: '14%' }} />
                       <col />
                       {props.canEdit && <col style={{ width: 220 }} />}
+                      {props.canEdit && <col style={{ width: 120 }} />}
                     </colgroup>
                     <thead>
                       <tr>
@@ -3785,6 +3991,7 @@ export function ContractDetailsPage(props: {
                         {props.canEdit && (
                           <th style={TD_HEAD} data-col-kind="text" title="Перенести двигатель в выбранную секцию">Секция</th>
                         )}
+                        {props.canEdit && <th style={TD_HEAD} data-col-kind="text">Действия</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -3857,14 +4064,7 @@ export function ContractDetailsPage(props: {
                             <td data-col-kind="text" style={TD_CELL}>{currentEngineStatusLabel(engine)}</td>
                             {props.canEdit && (
                               <td data-col-kind="text" style={TD_CELL}>
-                                <div
-                                  style={{ maxWidth: 200 }}
-                                  title={
-                                    reservedByOther
-                                      ? 'Двигатель взят в работу другим оператором'
-                                      : 'Перенести двигатель в выбранную секцию'
-                                  }
-                                >
+                                <div style={{ maxWidth: 200 }} title={reservedByOther ? 'Двигатель взят в работу другим оператором' : 'Перенести двигатель в выбранную секцию'}>
                                   <SearchSelect
                                     value={currentToken || null}
                                     options={moveOptions}
@@ -3877,6 +4077,22 @@ export function ContractDetailsPage(props: {
                                     }}
                                   />
                                 </div>
+                              </td>
+                            )}
+                            {props.canEdit && (
+                              <td data-col-kind="text" style={TD_CELL}>
+                                {/* Отвязка двигателя от договора (промт КАРМАНА #1062):
+                                    та же операция, что и в плане секции, — один обработчик
+                                    и одни правила (место освобождается, деньги остаются). */}
+                                <Button
+                                  variant="ghost"
+                                  tone="neutral"
+                                  size="sm"
+                                  onClick={() => void detachEngineFromContract(engine.id)}
+                                  title="Снять привязку двигателя к договору: место освободится, деньги на месте останутся"
+                                >
+                                  Отвязать
+                                </Button>
                               </td>
                             )}
                           </tr>
