@@ -639,6 +639,72 @@ export function attachEngineToSlot(
   };
 }
 
+/**
+ * Итог снятия привязки двигателя к договору.
+ *
+ * - `freedSlotId` — место, из которого снят двигатель (пусто, если двигатель нигде не сидел);
+ * - `moneyLeftKop` — деньги, остающиеся на месте (аванс и платежи, копейки);
+ * - `contractPriceKop` — стоимость места по договору (копейки): она уходит вместе с местом;
+ * - `placeRemoved` — место удалено (только по явному выбору оператора).
+ */
+export type DetachEngineOutcome = {
+  payments: ContractPayments;
+  freedSlotId: string | null;
+  moneyLeftKop: number;
+  contractPriceKop: number;
+  placeRemoved: boolean;
+};
+
+/**
+ * Снять привязку двигателя к договору (промт КАРМАНА #1062).
+ *
+ * ПРАВИЛО: место освобождается, деньги на нём остаются — «деньги без двигателя».
+ * То же, что при смене секции (`attachEngineToSlot`): деньги привязаны к МЕСТУ, а не к
+ * двигателю, и молча уносить их вместе с двигателем нельзя.
+ *
+ * Место по умолчанию НЕ удаляется — оно снова свободное (в том числе для следующего
+ * двигателя той же марки). Удаление места — отдельное решение оператора (`removePlace`),
+ * и оно требует подтверждения: вместе с местом уходят деньги и цена места по договору.
+ */
+export function detachEngineFromSlot(
+  cp: ContractPayments,
+  engineId: string,
+  opts?: { removePlace?: boolean },
+): DetachEngineOutcome {
+  const id = String(engineId ?? '').trim();
+  const empty: DetachEngineOutcome = {
+    payments: cp,
+    freedSlotId: null,
+    moneyLeftKop: 0,
+    contractPriceKop: 0,
+    placeRemoved: false,
+  };
+  if (!id) return empty;
+  const slot = cp.slots.find((s) => s.engineId === id);
+  if (!slot) return empty;
+  // Деньги места: платежи (аванс, доаванс, расчёт). Цена по договору — не деньги,
+  // а стоимость самого места, поэтому в «оставшиеся деньги» она не входит.
+  const moneyLeftKop = slot.payments
+    .filter((p) => p.kind !== 'contract_price')
+    .reduce((sum, p) => sum + (Number(p.amountKop) || 0), 0);
+  const contractPriceKop = Number(slot.contractPriceKop) || 0;
+  const removePlace = opts?.removePlace === true;
+  const slots = removePlace
+    ? cp.slots.filter((s) => s.id !== slot.id).map((s) => ({ ...s, payments: [...s.payments] }))
+    : cp.slots.map((s) => {
+        if (s.id !== slot.id) return { ...s, payments: [...s.payments] };
+        const { engineId: _drop, ...rest } = s;
+        return { ...rest, payments: [...s.payments] };
+      });
+  return {
+    payments: { version: 1, slots },
+    freedSlotId: slot.id,
+    moneyLeftKop,
+    contractPriceKop,
+    placeRemoved: removePlace,
+  };
+}
+
 function withSlot(cp: ContractPayments, slotId: string, fn: (slot: PaymentSlot) => PaymentSlot): ContractPayments {
   return { version: 1, slots: cp.slots.map((s) => (s.id === slotId ? fn(s) : s)) };
 }
