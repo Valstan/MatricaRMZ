@@ -76,29 +76,13 @@ describe('сторож порядка миграций — журнал репо
   };
   const whenOf = (tag: string) => journal.entries.find((e) => e.tag === tag)?.when ?? 0;
 
-  it('журнал отсортирован по времени и у каждой записи есть файл', () => {
-    const files = new Set(
-      readdirSync(drizzleDir)
-        .filter((f) => f.endsWith('.sql'))
-        .map((f) => f.replace(/\.sql$/, '')),
-    );
-    for (const entry of journal.entries) {
-      expect(files.has(entry.tag), `нет файла ${entry.tag}.sql`).toBe(true);
-    }
-    for (let i = 1; i < journal.entries.length; i += 1) {
-      const prev = journal.entries[i - 1]!;
-      const cur = journal.entries[i]!;
-      expect(
-        cur.when,
-        `журнал не отсортирован: ${cur.tag} идёт после ${prev.tag}`,
-      ).toBeGreaterThan(prev.when);
-    }
-  });
-
   it('миграция 0143 несёт отметку времени новее 0144 (её слили позже)', () => {
     // Сорняк 03.12.2026: 0143 приехала в main 03.12 в 15:58, а 0144 — 03.12 в
     // 03:22, но отметка времени у 0143 была на час РАНЬШЕ ⇒ мигратор её
     // пропустил. Теперь отметка = момент слияния.
+    // Форму журнала (файл есть у каждой записи, отметки растут) проверяет
+    // соседний сторож `drizzleJournal.guard.test.ts` (промт КАРМАНА #1095) —
+    // здесь только то, чего он не ловит: порядок СЛИЯНИЯ, а не записи.
     expect(whenOf('0143_production_program_nomenclature')).toBeGreaterThan(
       whenOf('0144_contract_stock_movements'),
     );
