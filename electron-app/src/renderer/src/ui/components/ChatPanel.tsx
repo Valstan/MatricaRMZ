@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { compareChatConversations, fileTransferPercent } from '@matricarmz/shared';
+import { CHAT_ARCHIVE_AGE_DAYS, compareChatConversations, fileTransferPercent } from '@matricarmz/shared';
 import type {
   ChatDeepLinkPayload,
   ChatMessageItem,
   ChatRoomItem,
+  ChatSearchHit,
   ChatUnreadCountResult,
   ChatUserItem,
 } from '@matricarmz/shared';
@@ -61,6 +62,12 @@ export function ChatPanel(props: {
   canAdminViewAll: boolean;
   onNavigate: (link: ChatDeepLinkPayload) => void;
   onChatContextChange?: (ctx: { selectedUserId: string | null; adminMode: boolean }) => void;
+  /**
+   * Всего непрочитанных во всех беседах — колокольчик на вкладке «Верстак».
+   * Панель сообщает число сразу после прочтения, чтобы бейдж гас в ту же
+   * секунду, а не через цикл опроса (промт КАРМАНА #1015).
+   */
+  onUnreadTotalChange?: (total: number) => void;
   viewMode: boolean;
   /**
    * Ширина колонки собеседников в процентах зоны чата (экран «Верстак»,
@@ -98,6 +105,29 @@ export function ChatPanel(props: {
   // Планшет: файл выбирает WebView (галерея/камера) — отдельным input'ом.
   const androidFileRef = useRef<HTMLInputElement | null>(null);
   const chatRootRef = useRef<HTMLDivElement | null>(null);
+  // Лента: свой контейнер прокрутки — по нему считаем «оператор внизу» и
+  // прижимаем ленту к низу (промт КАРМАНА #1015: переход в беседу — сразу к
+  // последнему сообщению, без прокрутки всей истории).
+  const feedRef = useRef<HTMLDivElement | null>(null);
+  /** Оператор внизу ленты? Если да — новые сообщения прижимают её к низу. */
+  const atBottomRef = useRef(true);
+  /** То же самое для отрисовки: ref сам рендер не перезапускает. */
+  const [atBottom, setAtBottom] = useState(true);
+  /** Сколько сообщений пришло, пока оператор листал вверх. */
+  const [newMessagesBelow, setNewMessagesBelow] = useState(0);
+  /** Сколько сообщений было в прошлый раз — по разнице считаем «пришли новые». */
+  const messageCountRef = useRef(0);
+  /** Какой беседе соответствует содержимое ленты (смена беседы — сброс прокрутки). */
+  const conversationKeyRef = useRef('');
+  /** Поиск по беседе (окно чата + архив). */
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchHits, setSearchHits] = useState<ChatSearchHit[]>([]);
+  const [searchNote, setSearchNote] = useState('');
+  /** Архив переписки беседы (старше отсечки). */
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [archiveMessages, setArchiveMessages] = useState<ChatMessageItem[]>([]);
+  const [archiveNote, setArchiveNote] = useState('');
   const [noteDialog, setNoteDialog] = useState<{ open: boolean; message: ChatMessageItem | null; title: string }>({
     open: false,
     message: null,
@@ -121,6 +151,46 @@ export function ChatPanel(props: {
     if (!unread || (unread as any).ok !== true) return empty;
     return ((unread as any).lastAt ?? empty) as typeof empty;
   }, [unread]);
+  /** Непрочитанных в открытой беседе — по этому числу решаем, надо ли помечать прочитанным. */
+  const conversationUnread = useMemo(() => {
+    if (!unread || (unread as any).ok !== true) return 0;
+    if (selectedRoomId) return Number((unread as any).byRoom?.[selectedRoomId] ?? 0);
+    if (selectedUserId) return Number((unread as any).byUser?.[selectedUserId] ?? 0);
+    return Number((unread as any).global ?? 0);
+  }, [unread, selectedRoomId, selectedUserId]);
+  /** Самое старое непрочитанное сообщение открытой беседы — рисуем по нему разделитель. */
+  const conversationFirstUnreadAt = useMemo(() => {
+    if (!unread || (unread as any).ok !== true) return 0;
+    if (selectedRoomId) return Number((unread as any).firstUnreadAt?.byRoom?.[selectedRoomId] ?? 0);
+    if (selectedUserId) return Number((unread as any).firstUnreadAt?.byUser?.[selectedUserId] ?? 0);
+    return Number((unread as any).firstUnreadAt?.global ?? 0);
+  }, [unread, selectedRoomId, selectedUserId]);
+  /**
+   * Ссылка на актуальное число: опрос чата живёт вне рендера, значение в ref —
+   * всегда свежее. Обновляется СРАЗУ по ответу счётчика (`refreshUnread`):
+   * иначе следующий шаг опроса (пометка прочтения) прочитал бы старое
+   * значение, и колокольчик гас бы на пол-минуты позже.
+   */
+  const conversationUnreadRef = useRef(0);
+  useEffect(() => {
+    conversationUnreadRef.current = conversationUnread;
+  }, [conversationUnread]);
+  /**
+   * Всего непрочитанных во всех беседах — этим числом живёт колокольчик на
+   * вкладке «Верстак». Панель сообщает его наверх сразу после прочтения, иначе
+   * бейдж на вкладке гас бы с задержкой на один цикл опроса (30 с).
+   */
+  const unreadTotal = useMemo(() => {
+    if (!unread || (unread as any).ok !== true) return 0;
+    const byUser = ((unread as any).byUser ?? {}) as Record<string, number>;
+    const byRoom = ((unread as any).byRoom ?? {}) as Record<string, number>;
+    const sum = (m: Record<string, number>) => Object.values(m).reduce((a, b) => a + Number(b ?? 0), 0);
+    return Number((unread as any).global ?? 0) + sum(byUser) + sum(byRoom);
+  }, [unread]);
+  const { onUnreadTotalChange } = props;
+  useEffect(() => {
+    onUnreadTotalChange?.(unreadTotal);
+  }, [unreadTotal, onUnreadTotalChange]);
 
   const usersById = useMemo(() => {
     const map = new Map<string, ChatUserItem>();
@@ -220,7 +290,18 @@ export function ChatPanel(props: {
 
   async function refreshUnread() {
     const r = await window.matrica.chat.unreadCount().catch(() => null);
-    if (r) setUnread(r as any);
+    if (r) {
+      setUnread(r as any);
+      // Сразу в ref: следующий шаг опроса (пометка прочтения) читает это
+      // значение, не дожидаясь рендера. Иначе колокольчик гас бы с задержкой
+      // на один цикл опроса.
+      const res = r as any;
+      if (res?.ok === true) {
+        if (selectedRoomId) conversationUnreadRef.current = Number(res.byRoom?.[selectedRoomId] ?? 0);
+        else if (selectedUserId) conversationUnreadRef.current = Number(res.byUser?.[selectedUserId] ?? 0);
+        else conversationUnreadRef.current = Number(res.global ?? 0);
+      }
+    }
   }
 
   async function refreshMessages() {
@@ -237,9 +318,10 @@ export function ChatPanel(props: {
     }
 
     if (isPending && !selectedUserId) return;
+    const mode = selectedRoomId ? 'room' : selectedUserId ? 'private' : 'global';
     const r = await window.matrica.chat
       .list({
-        mode: selectedRoomId ? 'room' : selectedUserId ? 'private' : 'global',
+        mode,
         withUserId: selectedUserId,
         roomId: selectedRoomId,
         limit: 200,
@@ -248,13 +330,78 @@ export function ChatPanel(props: {
     if (r && (r as any).ok) {
       const msgs = (r as any).messages as ChatMessageItem[];
       setMessages(msgs);
-      // mark read (best-effort); в режиме бэкапа лента — снимок, пометка прочтения
-      // ушла бы в живую базу (её же теперь отклоняет и main-процесс).
-      if (!props.viewMode) {
-        const ids = msgs.filter((m) => m.senderUserId !== props.meUserId).map((m) => m.id);
-        if (ids.length > 0) void window.matrica.chat.markRead({ messageIds: ids }).catch(() => {});
+      // Пометить прочитанным (best-effort); в режиме бэкапа лента — снимок, пометка
+      // прочтения ушла бы в живую базу (её же теперь отклоняет и main-процесс).
+      //
+      // Правило «прочитано» ОДНО (промт КАРМАНА #1015): открытая оператором
+      // беседа прочитана целиком. Раньше помечались только сообщения, попавшие в
+      // одну загрузку (не больше 200), — всё, что старше, оставалось
+      // непрочитанным навсегда, колокольчик не гас и музыка не замолкала.
+      if (!props.viewMode && conversationUnreadRef.current > 0) {
+        await window.matrica.chat
+          .markConversationRead({ mode, withUserId: selectedUserId, roomId: selectedRoomId })
+          .catch(() => null);
+        // Счётчик — сразу, а не через следующий опрос: колокольчик должен гаснуть
+        // в ту же секунду, когда оператор открыл беседу.
+        await refreshUnread();
       }
     }
+  }
+
+  /** Архив переписки беседы: сообщения старше отсечки (в ленте их нет). */
+  async function openArchive() {
+    setArchiveOpen((v) => !v);
+    if (archiveOpen) return;
+    const mode = selectedRoomId ? 'room' : selectedUserId ? 'private' : 'global';
+    const r = await window.matrica.chat
+      .archive({ mode, withUserId: selectedUserId, roomId: selectedRoomId, limit: 300 })
+      .catch(() => null);
+    if (r && (r as any).ok) {
+      const list = ((r as any).messages ?? []) as ChatMessageItem[];
+      setArchiveMessages(list);
+      setArchiveNote(
+        list.length > 0
+          ? `Архив: ${list.length} сообщ. (старше ${CHAT_ARCHIVE_AGE_DAYS} дней). Ничего не удалено — сообщения лежат в базе и видны в выгрузке.`
+          : `Архив беседы пуст (сообщений старше ${CHAT_ARCHIVE_AGE_DAYS} дней ещё не было).`,
+      );
+    } else {
+      setArchiveMessages([]);
+      setArchiveNote('Архив недоступен.');
+    }
+  }
+
+  /** Поиск по сообщениям беседы — по окну чата и по архиву. */
+  async function runSearch() {
+    const q = searchQuery.trim();
+    if (!q) {
+      setSearchHits([]);
+      setSearchNote('');
+      return;
+    }
+    const mode = selectedRoomId ? 'room' : selectedUserId ? 'private' : 'global';
+    const r = await window.matrica.chat
+      .search({ mode, withUserId: selectedUserId, roomId: selectedRoomId, query: q, limit: 100 })
+      .catch(() => null);
+    if (r && (r as any).ok) {
+      const hits = ((r as any).hits ?? []) as ChatSearchHit[];
+      setSearchHits(hits);
+      const archivedCount = hits.filter((h) => h.archived).length;
+      setSearchNote(
+        hits.length > 0
+          ? `Найдено: ${hits.length}${archivedCount > 0 ? ` (из них в архиве: ${archivedCount})` : ''}`
+          : 'Ничего не найдено.',
+      );
+    } else {
+      setSearchHits([]);
+      setSearchNote('Поиск недоступен.');
+    }
+  }
+
+  /** Переход к найденному сообщению в ленте (для сообщений окна чата). */
+  function jumpToMessage(messageId: string) {
+    const node = feedRef.current?.querySelector(`[data-chat-message-id="${CSS.escape(messageId)}"]`);
+    if (!node) return;
+    node.scrollIntoView({ block: 'center' });
   }
 
   // When chat is open: more frequent sync & refresh for responsiveness.
@@ -302,9 +449,74 @@ export function ChatPanel(props: {
     if (superadmin && selectedUserId !== superadmin.id) setSelectedUserId(superadmin.id);
   }, [isPending, users, selectedUserId, adminMode]);
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
-  }, [messages.length]);
+  /**
+   * Ключ беседы: смена беседы — это новая лента (счётчики прокрутки сбрасываются).
+   */
+  const conversationKey = adminMode
+    ? `admin:${adminPair.aId}:${adminPair.bId}`
+    : selectedRoomId
+      ? `room:${selectedRoomId}`
+      : selectedUserId
+        ? `private:${selectedUserId}`
+        : 'global';
+
+  /**
+   * Лента стоит внизу — открытие беседы показывает последнее сообщение сразу.
+   *
+   * Раньше лента приводилась к низу плавной прокруткой на каждое изменение
+   * длины: при длинной переписке это выглядело как «прокручивает от
+   * начала до конца все сообщения» (владелец, 03.12.2026). Теперь прокрутка
+   * мгновенная и только если оператор и так внизу; если он листает вверх —
+   * лента не дёргается, а рядом с якорем появляется подсказка «пришли новые
+   * сообщения» (промт КАРМАНА #1015).
+   */
+  useLayoutEffect(() => {
+    const feed = feedRef.current;
+    const count = messages.length;
+    const prev = messageCountRef.current;
+    const conversationChanged = conversationKeyRef.current !== conversationKey;
+    if (conversationChanged) {
+      // Другая беседа — другая лента: встаём вниз, «новые» обнуляем.
+      conversationKeyRef.current = conversationKey;
+      messageCountRef.current = count;
+      atBottomRef.current = true;
+      setAtBottom(true);
+      setNewMessagesBelow(0);
+      if (feed) feed.scrollTop = feed.scrollHeight;
+      return;
+    }
+    messageCountRef.current = count;
+    if (!feed || count === prev) return;
+    if (atBottomRef.current) {
+      feed.scrollTop = feed.scrollHeight;
+      setNewMessagesBelow(0);
+    } else {
+      setNewMessagesBelow((n) => n + (count - prev));
+    }
+  }, [messages.length, conversationKey]);
+
+  /** Оператор внизу ленты? По этому признаку лента либо прижимается к низу, либо нет. */
+  const handleFeedScroll = useCallback(() => {
+    const feed = feedRef.current;
+    if (!feed) return;
+    const distance = feed.scrollHeight - feed.scrollTop - feed.clientHeight;
+    // Допуск 24 px: «у самого низа» и «на палец выше низа» — одно и то же.
+    const at = distance <= 24;
+    if (at === atBottomRef.current) return;
+    atBottomRef.current = at;
+    setAtBottom(at);
+    if (at) setNewMessagesBelow(0);
+  }, []);
+
+  /** Якорь «вниз»: вернуться к последнему сообщению (мгновенно, без анимации). */
+  const scrollToBottom = useCallback(() => {
+    const feed = feedRef.current;
+    if (!feed) return;
+    feed.scrollTop = feed.scrollHeight;
+    atBottomRef.current = true;
+    setAtBottom(true);
+    setNewMessagesBelow(0);
+  }, []);
 
   function getMessageUser(m: ChatMessageItem) {
     const u = usersById.get(m.senderUserId) ?? null;
@@ -585,20 +797,30 @@ export function ChatPanel(props: {
 
   // Лента режется на дни: подпись ставится перед первым сообщением каждых
   // московских суток (иначе у машин в разных поясах разделители встали бы
-  // в разных местах одной переписки).
+  // в разных местах одной переписки). Плюс разделитель «непрочитанные» —
+  // по нему видно, где кончилось прочитанное.
   const feed = useMemo(() => {
-    const out: Array<{ kind: 'day'; key: string; label: string } | { kind: 'msg'; message: ChatMessageItem }> = [];
+    const out: Array<
+      | { kind: 'day'; key: string; label: string }
+      | { kind: 'unread'; key: string }
+      | { kind: 'msg'; message: ChatMessageItem }
+    > = [];
     let lastDay = '';
+    let dividerPlaced = false;
     for (const m of messages) {
       const day = moscowDayKey(m.createdAt);
       if (day !== lastDay) {
         out.push({ kind: 'day', key: day, label: formatChatDaySeparator(m.createdAt) });
         lastDay = day;
       }
+      if (!dividerPlaced && conversationFirstUnreadAt > 0 && m.createdAt >= conversationFirstUnreadAt) {
+        out.push({ kind: 'unread', key: 'unread-divider' });
+        dividerPlaced = true;
+      }
       out.push({ kind: 'msg', message: m });
     }
     return out;
-  }, [messages]);
+  }, [messages, conversationFirstUnreadAt]);
 
   const composerDisabled = adminMode || props.viewMode;
 
@@ -690,6 +912,16 @@ export function ChatPanel(props: {
                   <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {c.title}
                   </span>
+                  {/* Прочтение видно явно: галочка — прочитано, красный бейдж — непрочитано. */}
+                  {c.unread === 0 ? (
+                    <span
+                      data-chat-conversation-read
+                      title="Прочитано"
+                      style={{ fontSize: 11, color: theme.colors.muted, opacity: 0.75, flexShrink: 0 }}
+                    >
+                      ✓
+                    </span>
+                  ) : null}
                   {isRoom && c.canEdit && !props.viewMode ? (
                     <span
                       role="button"
@@ -816,7 +1048,137 @@ export function ChatPanel(props: {
               Экспорт
             </Button>
           )}
+          {!adminMode && (
+            <>
+              <Button
+                variant="ghost"
+                data-chat-search-toggle
+                onClick={() => setSearchOpen((v) => !v)}
+                title="Поиск по сообщениям беседы (включая архив)"
+              >
+                Поиск
+              </Button>
+              <Button
+                variant="ghost"
+                data-chat-archive-toggle
+                onClick={() => void openArchive()}
+                title={`Архив переписки: сообщения старше ${CHAT_ARCHIVE_AGE_DAYS} дней`}
+              >
+                Архив
+              </Button>
+            </>
+          )}
+          {/* Прочтение видно явно: сколько в беседе непрочитанных. */}
+          {!adminMode && !props.viewMode ? (
+            <span data-chat-read-state style={{ fontSize: 12, color: theme.colors.muted, marginLeft: 'auto' }}>
+              {conversationUnread > 0 ? `Непрочитанных: ${conversationUnread}` : 'Прочитано'}
+            </span>
+          ) : null}
         </div>
+
+        {searchOpen && !adminMode && (
+          <div
+            data-chat-search-panel
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+              padding: 8,
+              borderBottom: `1px solid ${theme.colors.border}`,
+              maxHeight: 260,
+              overflowY: 'auto',
+            }}
+          >
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <Input
+                value={searchQuery}
+                data-autogrow="off"
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e: any) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void runSearch();
+                  }
+                }}
+                placeholder="Поиск по сообщениям беседы…"
+              />
+              <Button variant="ghost" onClick={() => void runSearch()}>
+                Найти
+              </Button>
+              <Button variant="ghost" onClick={() => setSearchOpen(false)}>
+                Закрыть
+              </Button>
+            </div>
+            {searchNote ? <div style={{ fontSize: 12, color: theme.colors.muted }}>{searchNote}</div> : null}
+            {searchHits.map((h) => (
+              <button
+                key={h.id}
+                type="button"
+                data-chat-search-hit={h.id}
+                onClick={() => {
+                  if (!h.archived) jumpToMessage(h.id);
+                }}
+                title={h.archived ? 'Сообщение из архива — в ленте его нет' : 'Показать в ленте'}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 2,
+                  textAlign: 'left',
+                  border: '1px solid transparent',
+                  borderRadius: 8,
+                  padding: '6px 8px',
+                  background: 'transparent',
+                  cursor: h.archived ? 'default' : 'pointer',
+                }}
+              >
+                <span style={{ fontSize: 11, color: theme.colors.muted }}>
+                  {formatMoscowTime(h.createdAt)} · {h.senderUsername}
+                  {h.archived ? ' · в архиве' : ''}
+                </span>
+                <span style={{ fontSize: 13, color: theme.colors.text, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                  {h.bodyText}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {archiveOpen && !adminMode && (
+          <div
+            data-chat-archive-panel
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+              padding: 8,
+              borderBottom: `1px solid ${theme.colors.border}`,
+              maxHeight: 300,
+              overflowY: 'auto',
+            }}
+          >
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <span style={{ fontWeight: 800 }}>Архив переписки</span>
+              <Button variant="ghost" onClick={() => setArchiveOpen(false)}>
+                Закрыть
+              </Button>
+            </div>
+            {archiveNote ? <div style={{ fontSize: 12, color: theme.colors.muted }}>{archiveNote}</div> : null}
+            {archiveMessages.map((m) => (
+              <div
+                key={m.id}
+                data-chat-archive-message={m.id}
+                style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '4px 0' }}
+              >
+                <span style={{ fontSize: 11, color: theme.colors.muted }}>
+                  {formatMoscowTime(m.createdAt)} · {m.senderUsername}
+                </span>
+                <span style={{ fontSize: 13, color: theme.colors.text, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                  {m.bodyText || (m.messageType === 'file' ? `📎 ${m.bodyText || 'Файл'}` : '')}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {adminMode && (
           <div style={{ display: 'flex', gap: 8, padding: 8, borderBottom: `1px solid ${theme.colors.border}` }}>
@@ -868,6 +1230,8 @@ export function ChatPanel(props: {
         )}
 
         <div
+          ref={feedRef}
+          onScroll={handleFeedScroll}
           data-chat-feed
           style={{
             flex: '1 1 auto',
@@ -880,6 +1244,19 @@ export function ChatPanel(props: {
         >
           {feed.length === 0 && <div style={{ color: theme.colors.muted }}>Сообщений пока нет.</div>}
           {feed.map((item) => {
+            if (item.kind === 'unread') {
+              return (
+                <div
+                  key={item.key}
+                  data-chat-unread-divider
+                  style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '12px 0 10px' }}
+                >
+                  <span style={{ flex: 1, height: 1, background: theme.colors.border }} />
+                  <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--danger)' }}>Непрочитанные сообщения</span>
+                  <span style={{ flex: 1, height: 1, background: theme.colors.border }} />
+                </div>
+              );
+            }
             if (item.kind === 'day') {
               return (
                 <div key={`day-${item.key}`} style={{ display: 'flex', justifyContent: 'center', margin: '10px 0 12px' }}>
@@ -914,6 +1291,7 @@ export function ChatPanel(props: {
               <div
                 key={m.id}
                 data-chat-message={mine ? 'mine' : 'other'}
+                data-chat-message-id={m.id}
                 style={{ display: 'flex', flexDirection: 'column', alignItems: mine ? 'flex-end' : 'flex-start', marginBottom: 10 }}
               >
                 <div
@@ -1001,6 +1379,12 @@ export function ChatPanel(props: {
                     color: theme.colors.muted,
                   }}
                 >
+                  {/* Прочтение у сообщения видно явно: «прочитано» — я его видел. */}
+                  {!mine && !adminMode ? (
+                    <span data-chat-message-read title="Прочитано" style={{ opacity: 0.8 }}>
+                      ✓ прочитано
+                    </span>
+                  ) : null}
                   <span title={new Date(m.createdAt).toISOString()}>{formatMoscowTime(m.createdAt)}</span>
                   {!props.viewMode && !adminMode ? (
                     <>
@@ -1016,6 +1400,67 @@ export function ChatPanel(props: {
           })}
           <div ref={bottomRef} />
         </div>
+
+        {/* Якорь «вниз» и подсказка о новых сообщениях — висят над лентой.
+            Видны, когда оператор ушёл вверх: лента не дёргается сама, но он
+            видит, что внизу ждёт новое, и может вернуться одним нажатием. */}
+        {(!atBottom || newMessagesBelow > 0) && (
+          <div
+            data-chat-down-anchor
+            style={{
+              position: 'absolute',
+              right: 16,
+              bottom: 16,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'flex-end',
+              gap: 6,
+              zIndex: 4,
+            }}
+          >
+            {newMessagesBelow > 0 && (
+              <button
+                type="button"
+                data-chat-new-messages-hint
+                onClick={() => scrollToBottom()}
+                title="Показать новые сообщения"
+                style={{
+                  border: `1px solid ${theme.colors.border}`,
+                  borderRadius: 999,
+                  background: theme.colors.surface,
+                  color: theme.colors.text,
+                  fontSize: 12,
+                  fontWeight: 800,
+                  padding: '5px 12px',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 8px rgba(15,23,42,0.18)',
+                }}
+              >
+                ↓ Пришли новые сообщения ({newMessagesBelow})
+              </button>
+            )}
+            <button
+              type="button"
+              data-chat-jump-bottom
+              onClick={() => scrollToBottom()}
+              title="К последнему сообщению"
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 999,
+                border: `1px solid ${theme.colors.border}`,
+                background: theme.colors.surface,
+                color: theme.colors.text,
+                fontSize: 16,
+                fontWeight: 800,
+                cursor: 'pointer',
+                boxShadow: '0 2px 8px rgba(15,23,42,0.18)',
+              }}
+            >
+              ↓
+            </button>
+          </div>
+        )}
 
         {busyNote ? (
           <div style={{ padding: '4px 10px', fontSize: 12, color: theme.colors.muted, borderTop: `1px solid ${theme.colors.border}` }}>

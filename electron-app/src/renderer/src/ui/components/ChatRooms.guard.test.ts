@@ -69,8 +69,18 @@ describe('клиент шлёт и читает по адресу комнаты
   });
 
   it('общий чат — это отсутствие ОБОИХ адресов', () => {
-    expect(SERVICE, 'без проверки room_id общий чат показал бы переписку комнат').toContain(
-      'and(isNull(chatMessages.deletedAt), isNull(chatMessages.recipientUserId), isNull(chatMessages.roomId))',
+    // Правило беседы живёт в одном месте — `conversationScope`: общий чат,
+    // личная переписка, комната. Проверяем именно его: без проверки room_id
+    // общий чат показал бы переписку комнат.
+    const scope = SERVICE.slice(
+      SERVICE.indexOf('function conversationScope('),
+      SERVICE.indexOf('function conversationScope(') + 1400,
+    );
+    expect(scope, 'без проверки room_id общий чат показал бы переписку комнат').toContain(
+      'isNull(chatMessages.recipientUserId)',
+    );
+    expect(scope, 'без проверки room_id общий чат показал бы переписку комнат').toContain(
+      'isNull(chatMessages.roomId)',
     );
   });
 
@@ -88,7 +98,11 @@ describe('список бесед', () => {
     expect(PANEL, 'прежняя сортировка по алфавиту вернула бы старое поведение').not.toContain(
       "return a.title.localeCompare(b.title, 'ru');",
     );
-    expect(SERVICE, 'без времени последнего сообщения сортировать нечем').toContain('lastAt: { global: lastGlobal, byUser: lastByUser, byRoom: lastByRoom }');
+    // Время последнего сообщения беседы считает общее правило чата
+    // (`shared/src/domain/chat.ts`) — клиент берёт его оттуда, а не считает
+    // своей копией (иначе счётчик и список бесед разошлись бы).
+    expect(SERVICE, 'без времени последнего сообщения сортировать нечем').toContain('lastAt: counts.lastAt');
+    expect(SERVICE).toContain('computeChatUnreadCounts');
   });
 
   it('комнаты стоят в общем списке, а не отдельной группой', () => {

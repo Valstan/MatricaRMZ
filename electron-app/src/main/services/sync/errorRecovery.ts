@@ -150,27 +150,33 @@ export async function markPendingError(db: BetterSQLite3Database, table: SyncTab
 }
 
 /**
- * Drop pending chat_reads by message ID (dedup recovery).
+ * Отметка о прочтении: прекратить попытку отправить — НО НЕ ТЕРЯТЬ САМУ ОТМЕТКУ.
+ *
+ * Сервер отвечает «дубликат» (`chat_reads_message_user_uq`), когда отметка о
+ * прочтении у него УЖЕ есть — по паре «сообщение + пользователь». Значит, её
+ * не надо отправлять повторно: отметка на сервере есть.
+ *
+ * Раньше здесь строка УДАЛЯЛАСЬ, и это была потеря отметки: удалённая строка —
+ * это «я этого не читал», и сообщение снова попадало в непрочитанные. Колокольчик
+ * на вкладке «Верстак» загорался снова и больше не гас (промт КАРМАНА #1015).
+ *
+ * Теперь строка остаётся и переходит в `synced`: отметка «я это прочитал» —
+ * достоверный факт, а не черновик. При следующем pull сервер пришлёт свою
+ * копию той же отметки, и клиент сойдёт по паре «сообщение + пользователь»
+ * (переподстановка по паре — `syncService.ts`, блок `chat_reads`).
  */
-export async function dropPendingChatReads(db: BetterSQLite3Database, messageIds: string[], userId: string | null) {
+export async function settlePendingChatReads(db: BetterSQLite3Database, messageIds: string[], userId: string | null) {
   const ids = (messageIds ?? []).map((id) => String(id)).filter(Boolean);
   if (ids.length === 0) return 0;
   const pending = 'pending';
   const whereUser = userId ? eq(chatReads.userId, userId) : undefined;
   let totalChanges = 0;
-  if (whereUser) {
-    for (let i = 0; i < ids.length; i += IN_ARRAY_CHUNK) {
-      const chunk = ids.slice(i, i + IN_ARRAY_CHUNK);
-      const res = await db
-        .delete(chatReads)
-        .where(and(eq(chatReads.syncStatus, pending), whereUser, inArray(chatReads.messageId, chunk)));
-      totalChanges += Number((res as any)?.changes ?? 0);
-    }
-    return totalChanges;
-  }
   for (let i = 0; i < ids.length; i += IN_ARRAY_CHUNK) {
     const chunk = ids.slice(i, i + IN_ARRAY_CHUNK);
-    const res = await db.delete(chatReads).where(and(eq(chatReads.syncStatus, pending), inArray(chatReads.messageId, chunk)));
+    const res = await db
+      .update(chatReads)
+      .set({ syncStatus: 'synced' })
+      .where(and(eq(chatReads.syncStatus, pending), ...(whereUser ? [whereUser] : []), inArray(chatReads.messageId, chunk)));
     totalChanges += Number((res as any)?.changes ?? 0);
   }
   return totalChanges;

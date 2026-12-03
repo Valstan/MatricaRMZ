@@ -1,11 +1,19 @@
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, lt, or } from 'drizzle-orm';
 import { randomUUID, createHash } from 'node:crypto';
 import * as fsp from 'node:fs/promises';
 import { basename } from 'node:path';
 import { dialog, app, BrowserWindow } from 'electron';
 
-import { canEditChatRoom, canSeeChatRoom, parseRoomMembers, serializeRoomMembers } from '@matricarmz/shared';
+import {
+  canEditChatRoom,
+  canSeeChatRoom,
+  chatArchiveCutoffMs,
+  chatMessagesToMarkRead,
+  computeChatUnreadCounts,
+  parseRoomMembers,
+  serializeRoomMembers,
+} from '@matricarmz/shared';
 
 import type {
   ChatDeepLinkPayload,
@@ -13,6 +21,7 @@ import type {
   ChatExportResult,
   ChatListResult,
   ChatMessageItem,
+  ChatSearchHit,
   ChatSendResult,
   ChatRoomSaveResult,
   ChatRoomsListResult,
@@ -25,6 +34,9 @@ import { getSession } from './authService.js';
 import { httpAuthed } from './httpClient.js';
 import { beginFileTransfer, endFileTransfer, updateFileTransfer } from './fileTransferProgress.js';
 import { putBufferWithProgress } from './netFetch.js';
+
+/** Сколько сообщений чата просматриваем за один поиск по архиву. */
+const CHAT_SEARCH_SCAN_LIMIT = 20_000;
 
 function nowMs() {
   return Date.now();
@@ -62,9 +74,79 @@ export async function chatUsersList(db: BetterSQLite3Database, apiBaseUrl: strin
   }
 }
 
+/**
+ * Условие «это сообщение этой беседы» — по виду беседы.
+ *
+ * Одно условие на три места: лента (`chatList`), пометка прочтения
+ * (`chatMarkConversationRead`) и архив (`chatArchiveList`, `chatSearchMessages`).
+ * Раньше правило беседы было размазано по трём запросам, и они разошлись:
+ * лента брала 200 последних, а счётчик считал все.
+ */
+function conversationScope(
+  db: BetterSQLite3Database,
+  mode: 'global' | 'private' | 'room',
+  meId: string,
+  withUserId: string | null,
+  roomId: string | null,
+): ReturnType<typeof and> | undefined {
+  if (mode === 'room') {
+    if (!roomId) return undefined;
+    return and(isNull(chatMessages.deletedAt), eq(chatMessages.roomId, roomId));
+  }
+  if (mode === 'global') {
+    return and(
+      isNull(chatMessages.deletedAt),
+      isNull(chatMessages.recipientUserId),
+      isNull(chatMessages.roomId),
+    );
+  }
+  if (!withUserId) return undefined;
+  return and(
+    isNull(chatMessages.deletedAt),
+    or(
+      and(eq(chatMessages.senderUserId, meId), eq(chatMessages.recipientUserId, withUserId)),
+      and(eq(chatMessages.senderUserId, withUserId), eq(chatMessages.recipientUserId, meId)),
+    ),
+  );
+}
+
+/** Строка сообщения → вид для интерфейса. */
+function toChatMessageItem(r: any): ChatMessageItem {
+  return {
+    id: String(r.id),
+    senderUserId: String(r.senderUserId),
+    senderUsername: String(r.senderUsername),
+    recipientUserId: r.recipientUserId == null ? null : String(r.recipientUserId),
+    roomId: r.roomId == null ? null : String(r.roomId),
+    messageType: r.messageType as any,
+    bodyText: r.bodyText == null ? null : String(r.bodyText),
+    payload: r.payloadJson
+      ? (() => {
+          try {
+            return JSON.parse(String(r.payloadJson));
+          } catch {
+            return String(r.payloadJson);
+          }
+        })()
+      : null,
+    createdAt: Number(r.createdAt),
+    updatedAt: Number(r.updatedAt),
+  };
+}
+
 export async function chatList(
   db: BetterSQLite3Database,
-  args: { mode: 'global' | 'private' | 'room'; withUserId?: string | null; roomId?: string | null; limit?: number },
+  args: {
+    mode: 'global' | 'private' | 'room';
+    withUserId?: string | null;
+    roomId?: string | null;
+    limit?: number;
+    /**
+     * Показать архивную часть переписки (старше отсечки). По умолчанию — нет:
+     * в ленту идут только сообщения окна чата.
+     */
+    includeArchived?: boolean;
+  },
 ): Promise<ChatListResult> {
   try {
     const me = await currentUser(db);
@@ -85,14 +167,28 @@ export async function chatList(
       rows = await db
         .select()
         .from(chatMessages)
-        .where(and(isNull(chatMessages.deletedAt), eq(chatMessages.roomId, roomId)))
+        .where(
+          and(
+            isNull(chatMessages.deletedAt),
+            eq(chatMessages.roomId, roomId),
+            // Отсечка архива: в ленту идут только сообщения окна чата.
+            ...(args.includeArchived ? [] : [gte(chatMessages.createdAt, chatArchiveCutoffMs())]),
+          ),
+        )
         .orderBy(desc(chatMessages.createdAt))
         .limit(limit);
     } else if (args.mode === 'global') {
       rows = await db
         .select()
         .from(chatMessages)
-        .where(and(isNull(chatMessages.deletedAt), isNull(chatMessages.recipientUserId), isNull(chatMessages.roomId)))
+        .where(
+          and(
+            isNull(chatMessages.deletedAt),
+            isNull(chatMessages.recipientUserId),
+            isNull(chatMessages.roomId),
+            ...(args.includeArchived ? [] : [gte(chatMessages.createdAt, chatArchiveCutoffMs())]),
+          ),
+        )
         .orderBy(desc(chatMessages.createdAt))
         .limit(limit);
     } else {
@@ -107,6 +203,7 @@ export async function chatList(
               and(eq(chatMessages.senderUserId, me.id), eq(chatMessages.recipientUserId, withUserId)),
               and(eq(chatMessages.senderUserId, withUserId), eq(chatMessages.recipientUserId, me.id)),
             ),
+            ...(args.includeArchived ? [] : [gte(chatMessages.createdAt, chatArchiveCutoffMs())]),
           ),
         )
         .orderBy(desc(chatMessages.createdAt))
@@ -116,20 +213,199 @@ export async function chatList(
     // reverse to chronological
     rows.reverse();
 
-    const messages: ChatMessageItem[] = rows.map((r: any) => ({
-      id: String(r.id),
-      senderUserId: String(r.senderUserId),
-      senderUsername: String(r.senderUsername),
-      recipientUserId: r.recipientUserId == null ? null : String(r.recipientUserId),
-      roomId: r.roomId == null ? null : String(r.roomId),
-      messageType: r.messageType as any,
-      bodyText: r.bodyText == null ? null : String(r.bodyText),
-      payload: r.payloadJson ? (() => { try { return JSON.parse(String(r.payloadJson)); } catch { return String(r.payloadJson); } })() : null,
-      createdAt: Number(r.createdAt),
-      updatedAt: Number(r.updatedAt),
-    }));
+    const messages: ChatMessageItem[] = rows.map((r: any) => toChatMessageItem(r));
 
     return { ok: true, messages };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+/**
+ * Пометить прочитанным беседу — ВСЮ, а не только то, что влезло в загрузку.
+ *
+ * Правило (одно, `shared/src/domain/chat.ts`): открытая оператором беседа
+ * прочитана целиком. Раньше помечались только сообщения, попавшие в одну
+ * загрузку (не больше 200) — всё, что старше, оставалось непрочитанным
+ * навсегда, колокольчик не гас и музыка не замолкала (промт КАРМАНА #1015).
+ *
+ * Архивные сообщения (старше отсечки) не помечаются: они и не тревожат.
+ */
+export async function chatMarkConversationRead(
+  db: BetterSQLite3Database,
+  args: { mode: 'global' | 'private' | 'room'; withUserId?: string | null; roomId?: string | null },
+): Promise<{ ok: true; marked: number } | { ok: false; error: string }> {
+  try {
+    const me = await currentUser(db);
+    if (!me) return { ok: false, error: 'auth required' };
+
+    const withUserId = args.withUserId ? String(args.withUserId) : null;
+    const roomId = args.roomId ? String(args.roomId) : null;
+    const scope = conversationScope(db, args.mode, me.id, withUserId, roomId);
+    if (!scope) return { ok: false, error: 'conversation scope required' };
+
+    const rows = await db
+      .select({ id: chatMessages.id, senderUserId: chatMessages.senderUserId, createdAt: chatMessages.createdAt })
+      .from(chatMessages)
+      .where(and(scope, gte(chatMessages.createdAt, chatArchiveCutoffMs())))
+      .limit(50_000);
+
+    // Свои сообщения в отметке не участвуют.
+    const candidates = (rows as any[]).filter((r) => String(r.senderUserId) !== me.id);
+    if (candidates.length === 0) return { ok: true, marked: 0 };
+
+    const ids = candidates.map((r) => String(r.id));
+    const existing = await db
+      .select({ messageId: chatReads.messageId })
+      .from(chatReads)
+      .where(and(eq(chatReads.userId, me.id), inArray(chatReads.messageId, ids)))
+      .limit(50_000);
+    const readSet = new Set(existing.map((r) => String((r as any).messageId)));
+
+    const toMark = chatMessagesToMarkRead({
+      messages: candidates.map((r) => ({
+        id: String(r.id),
+        senderUserId: String(r.senderUserId),
+        createdAt: Number(r.createdAt),
+      })),
+      readMessageIds: readSet,
+      meUserId: me.id,
+    });
+    if (toMark.length === 0) return { ok: true, marked: 0 };
+
+    const ts = nowMs();
+    const chunkSize = 500;
+    for (let i = 0; i < toMark.length; i += chunkSize) {
+      const chunk = toMark.slice(i, i + chunkSize);
+      await db.insert(chatReads).values(
+        chunk.map((messageId) => ({
+          id: randomUUID(),
+          messageId,
+          userId: me.id,
+          readAt: ts,
+          createdAt: ts,
+          updatedAt: ts,
+          deletedAt: null,
+          syncStatus: 'pending',
+        })) as any,
+      );
+    }
+    return { ok: true, marked: toMark.length };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+/**
+ * Архив переписки: сообщения старше отсечки.
+ *
+ * Архив — это «спрятать из чата», а не «стереть»: строки лежат в той же
+ * таблице, попадают в выгрузку и в админский просмотр. Оператор открывает
+ * архив из беседы и ищет по нему (промт КАРМАНА #1015).
+ */
+export async function chatArchiveList(
+  db: BetterSQLite3Database,
+  args: {
+    mode: 'global' | 'private' | 'room';
+    withUserId?: string | null;
+    roomId?: string | null;
+    limit?: number;
+  },
+): Promise<ChatListResult> {
+  try {
+    const me = await currentUser(db);
+    if (!me) return { ok: false, error: 'auth required' };
+
+    const limit = Math.max(1, Math.min(1000, args.limit ?? 200));
+    const withUserId = args.withUserId ? String(args.withUserId) : null;
+    const roomId = args.roomId ? String(args.roomId) : null;
+    const scope = conversationScope(db, args.mode, me.id, withUserId, roomId);
+    if (!scope) return { ok: false, error: 'conversation scope required' };
+
+    const rows = await db
+      .select()
+      .from(chatMessages)
+      .where(and(scope, lt(chatMessages.createdAt, chatArchiveCutoffMs())))
+      .orderBy(desc(chatMessages.createdAt))
+      .limit(limit);
+
+    rows.reverse();
+    return { ok: true, messages: (rows as any[]).map((r) => toChatMessageItem(r)) };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+/**
+ * Поиск по сообщениям беседы — по окну чата и по архиву.
+ *
+ * Поиск сделан в памяти, а не через SQL LIKE: в SQLite LIKE регистронезависим
+ * только для латиницы, а переписка — по-русски. Сравнение приводит JS
+ * (`toLocaleLowerCase`), поэтому «Привет» находит «привет».
+ */
+export async function chatSearchMessages(
+  db: BetterSQLite3Database,
+  args: {
+    mode: 'global' | 'private' | 'room';
+    withUserId?: string | null;
+    roomId?: string | null;
+    query: string;
+    limit?: number;
+    includeArchived?: boolean;
+  },
+): Promise<{ ok: true; hits: ChatSearchHit[]; scanned: number } | { ok: false; error: string }> {
+  try {
+    const me = await currentUser(db);
+    if (!me) return { ok: false, error: 'auth required' };
+
+    const query = String(args.query ?? '').trim();
+    if (!query) return { ok: true, hits: [], scanned: 0 };
+
+    const withUserId = args.withUserId ? String(args.withUserId) : null;
+    const roomId = args.roomId ? String(args.roomId) : null;
+    const scope = conversationScope(db, args.mode, me.id, withUserId, roomId);
+    if (!scope) return { ok: false, error: 'conversation scope required' };
+
+    const cutoff = chatArchiveCutoffMs();
+    const limit = Math.max(1, Math.min(500, args.limit ?? 100));
+
+    // Две выборки: окно чата и архив. Одной не хватило бы — архивные сообщения
+    // самые старые, и при одном общем лимите до них не дошла бы очередь.
+    const liveRows = await db
+      .select()
+      .from(chatMessages)
+      .where(and(scope, gte(chatMessages.createdAt, cutoff)))
+      .orderBy(desc(chatMessages.createdAt))
+      .limit(CHAT_SEARCH_SCAN_LIMIT);
+
+    const archivedRows =
+      args.includeArchived === false
+        ? []
+        : await db
+            .select()
+            .from(chatMessages)
+            .where(and(scope, lt(chatMessages.createdAt, cutoff)))
+            .orderBy(desc(chatMessages.createdAt))
+            .limit(CHAT_SEARCH_SCAN_LIMIT);
+
+    const needle = query.toLocaleLowerCase('ru');
+    const hits: ChatSearchHit[] = [];
+    const scanned = (liveRows as any[]).length + (archivedRows as any[]).length;
+    for (const r of [...(archivedRows as any[]), ...(liveRows as any[])]) {
+      const body = String(r.bodyText ?? '');
+      if (!body.toLocaleLowerCase('ru').includes(needle)) continue;
+      hits.push({
+        id: String(r.id),
+        senderUserId: String(r.senderUserId),
+        senderUsername: String(r.senderUsername),
+        bodyText: body,
+        createdAt: Number(r.createdAt),
+        archived: Number(r.createdAt) < cutoff,
+      });
+      if (hits.length >= limit) break;
+    }
+
+    return { ok: true, hits, scanned };
   } catch (e) {
     return { ok: false, error: String(e) };
   }
@@ -618,9 +894,17 @@ export async function chatUnreadCount(db: BetterSQLite3Database): Promise<ChatUn
       )
       .limit(50_000);
 
-    const ids = msgs.map((m) => String((m as any).id));
+    const ids = (msgs as any[]).map((m) => String(m.id));
     if (ids.length === 0) {
-      return { ok: true, total: 0, global: 0, byUser: {}, byRoom: {}, lastAt: { global: 0, byUser: {}, byRoom: {} } };
+      return {
+        ok: true,
+        total: 0,
+        global: 0,
+        byUser: {},
+        byRoom: {},
+        lastAt: { global: 0, byUser: {}, byRoom: {} },
+        firstUnreadAt: { global: 0, byUser: {}, byRoom: {} },
+      };
     }
 
     const reads = await db
@@ -630,46 +914,29 @@ export async function chatUnreadCount(db: BetterSQLite3Database): Promise<ChatUn
       .limit(50_000);
     const readSet = new Set(reads.map((r) => String((r as any).messageId)));
 
-    let global = 0;
-    const byUser: Record<string, number> = {};
-    const byRoom: Record<string, number> = {};
-    let lastGlobal = 0;
-    const lastByUser: Record<string, number> = {};
-    const lastByRoom: Record<string, number> = {};
-    const bump = (map: Record<string, number>, key: string, at: number) => {
-      if (!key) return;
-      if ((map[key] ?? 0) < at) map[key] = at;
-    };
-    for (const m of msgs as any[]) {
-      const id = String(m.id);
-      const senderUserId = String(m.senderUserId);
-      const recipientUserId = m.recipientUserId == null ? null : String(m.recipientUserId);
-      const roomId = m.roomId == null ? null : String(m.roomId);
-      const createdAt = Number(m.createdAt ?? 0) || 0;
+    // Правило счёта — одно и общее (`shared/src/domain/chat.ts`): непрочитанным
+    // считается сообщение от другого человека без моей отметки о прочтении и не
+    // старше отсечки архива. Архивные сообщения колокольчиком не тревожат.
+    const counts = computeChatUnreadCounts({
+      messages: (msgs as any[]).map((m) => ({
+        id: String(m.id),
+        senderUserId: String(m.senderUserId),
+        recipientUserId: m.recipientUserId == null ? null : String(m.recipientUserId),
+        roomId: m.roomId == null ? null : String(m.roomId),
+        createdAt: Number(m.createdAt ?? 0) || 0,
+      })),
+      readMessageIds: readSet,
+      meUserId: me.id,
+    });
 
-      // Время беседы считаем по ЛЮБОМУ сообщению, включая своё: «когда здесь last общались».
-      if (roomId) bump(lastByRoom, roomId, createdAt);
-      else if (!recipientUserId) lastGlobal = Math.max(lastGlobal, createdAt);
-      else bump(lastByUser, senderUserId === me.id ? recipientUserId : senderUserId, createdAt);
-
-      if (senderUserId === me.id) continue;
-      if (readSet.has(id)) continue;
-      if (roomId) byRoom[roomId] = (byRoom[roomId] ?? 0) + 1;
-      else if (!recipientUserId) global += 1;
-      else byUser[senderUserId] = (byUser[senderUserId] ?? 0) + 1;
-    }
-
-    const total =
-      global +
-      Object.values(byUser).reduce((a, b) => a + b, 0) +
-      Object.values(byRoom).reduce((a, b) => a + b, 0);
     return {
       ok: true,
-      total,
-      global,
-      byUser,
-      byRoom,
-      lastAt: { global: lastGlobal, byUser: lastByUser, byRoom: lastByRoom },
+      total: counts.total,
+      global: counts.global,
+      byUser: counts.byUser,
+      byRoom: counts.byRoom,
+      lastAt: counts.lastAt,
+      firstUnreadAt: counts.firstUnreadAt,
     };
   } catch (e) {
     return { ok: false, error: String(e) };

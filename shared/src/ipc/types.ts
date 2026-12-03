@@ -1002,12 +1002,26 @@ export type ChatMessageItem = {
   updatedAt: number;
 };
 
+/**
+ * Найденное сообщение (поиск по беседе и по архиву переписки).
+ *
+ * `archived` — сообщение старше отсечки архива: в ленте его нет, но в архиве
+ * оно есть и ищется (промт КАРМАНА #1015).
+ */
+export type ChatSearchHit = {
+  id: string;
+  senderUserId: string;
+  senderUsername: string;
+  bodyText: string;
+  createdAt: number;
+  archived: boolean;
+};
+
 export type ChatUserItem = {
   id: string;
   username: string;
   chatDisplayName?: string | null;
-  role: string;
-  isActive: boolean;
+  role: string;  isActive: boolean;
   lastActivityAt: number | null;
   online: boolean;
 };
@@ -1040,6 +1054,11 @@ export type ChatUnreadCountResult =
        * (владелец 08.09.2026). Считается по любому сообщению, включая своё отправленное.
        */
       lastAt?: { global: number; byUser: Record<string, number>; byRoom: Record<string, number> };
+      /**
+       * Время самого старого непрочитанного сообщения беседы — по нему лента рисует
+       * разделитель «непрочитанные сообщения». 0 — непрочитанных нет.
+       */
+      firstUnreadAt?: { global: number; byUser: Record<string, number>; byRoom: Record<string, number> };
     }
   | { ok: false; error: string };
 export type ChatExportResult = { ok: true; path: string } | { ok: false; error: string };
@@ -4638,6 +4657,8 @@ export type MatricaApi = {
       withUserId?: string | null;
       roomId?: string | null;
       limit?: number;
+      /** Показать архивную часть переписки (старше отсечки). По умолчанию — нет. */
+      includeArchived?: boolean;
     }) => Promise<ChatListResult>;
     roomsList: () => Promise<ChatRoomsListResult>;
     roomSave: (args: { id?: string | null; title: string; memberIds: string[] }) => Promise<ChatRoomSaveResult>;
@@ -4651,6 +4672,31 @@ export type MatricaApi = {
     sendFile: (args: { recipientUserId?: string | null; path: string; transferId?: string }) => Promise<ChatSendResult>;
     sendDeepLink: (args: { recipientUserId?: string | null; link: ChatDeepLinkPayload; text?: string | null }) => Promise<ChatSendResult>;
     markRead: (args: { messageIds: string[] }) => Promise<{ ok: true; marked: number } | { ok: false; error: string }>;
+    /**
+     * Пометить прочитанным беседу целиком (все её сообщения от других людей).
+     * Правило одно: открытая оператором беседа прочитана (промт КАРМАНА #1015).
+     */
+    markConversationRead: (args: {
+      mode: 'global' | 'private' | 'room';
+      withUserId?: string | null;
+      roomId?: string | null;
+    }) => Promise<{ ok: true; marked: number } | { ok: false; error: string }>;
+    /** Архив переписки беседы: сообщения старше отсечки (в ленте их нет). */
+    archive: (args: {
+      mode: 'global' | 'private' | 'room';
+      withUserId?: string | null;
+      roomId?: string | null;
+      limit?: number;
+    }) => Promise<ChatListResult>;
+    /** Поиск по сообщениям беседы — по окну чата и по архиву. */
+    search: (args: {
+      mode: 'global' | 'private' | 'room';
+      withUserId?: string | null;
+      roomId?: string | null;
+      query: string;
+      limit?: number;
+      includeArchived?: boolean;
+    }) => Promise<{ ok: true; hits: ChatSearchHit[]; scanned: number } | { ok: false; error: string }>;
     unreadCount: () => Promise<ChatUnreadCountResult>;
     export: (args: { startMs: number; endMs: number }) => Promise<ChatExportResult>;
     deleteMessage: (args: { messageId: string }) => Promise<ChatDeleteResult>;

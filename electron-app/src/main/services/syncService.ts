@@ -115,7 +115,7 @@ import { encryptRowSensitive, decryptRowSensitive, getE2eKeys } from './sync/e2e
 import { getSyncSqlLimits, nextUpsertChunkEnd } from './sync/upsertChunks.js';
 import {
   markPendingError,
-  dropPendingChatReads as dropPendingChatReadsRecovery,
+  settlePendingChatReads as settlePendingChatReadsRecovery,
   isChatReadsDuplicateError,
   isDependencyMissingError,
   isConflictError,
@@ -718,7 +718,17 @@ async function repairLocalSyncTables(db: BetterSQLite3Database, serverSchema: Sy
 async function clearLocalSyncTablesForFullPull(db: BetterSQLite3Database) {
   // Important: clear tables in child -> parent order so referential links do not
   // keep stale IDs from old corrupted states.
-  await db.delete(chatReads);
+  //
+  // `chat_reads` НЕ чистим — и это не упущение. Отметка о прочтении — это не чужие
+  // данные, а состояние оператора («что я уже прочитал»): сервер держит копию, но
+  // она может там не оказаться (отметка не доехала до сервера, сервер её отбросил
+  // как «сообщение неизвестно», клиент при ошибке дубликата удалял строку). Чистка
+  // здесь стирала отметку — и колокольчик непрочитанных возвращался после полного
+  // pull, хотя оператор всё прочитал (промт КАРМАНА #1015).
+  //
+  // Что делать с «сиротами» (отметка на сообщение, которого больше нет): ничего.
+  // Счётчик считает по парам «сообщение + я», и лишняя строка просто ни с чем не
+  // совпадёт. Внешнего ключа у `chat_reads` нет, чистить таблицу не нужно.
   await db.delete(noteShares);
   // B3/R3, child -> parent. Чистка обязательна именно для реплики аккаунтов:
   // холодный снапшот отдаёт только живые строки (тумбстоуны в него не попадают),
@@ -808,7 +818,7 @@ function formatError(e: unknown): string {
 
 // isInvalidOperationsError: Moved to sync/errorRecovery.ts
 
-// dropPendingChatReads: Moved to sync/errorRecovery.ts
+// settlePendingChatReads: Moved to sync/errorRecovery.ts
 
 // markPendingAttributeDefsError: Moved to sync/errorRecovery.ts
 
@@ -6072,8 +6082,11 @@ export async function runSync(
                 ?.map((row) => String((row as any).message_id ?? (row as any).messageId ?? ''))
                 .filter(Boolean);
               const session = await readSyncSession(db).catch(() => null);
-              const dropped = await dropPendingChatReadsRecovery(db, messageIds ?? [], session?.userId ?? null);
-              logRecovery('duplicate_chat_reads', { dropped, status: r.status });
+              // Отметку НЕ удаляем: сервер сказал «дубликат», значит отметка у него
+              // уже есть. Удаление строки означало бы «я это не читал» — и
+              // сообщение снова попадало в непрочитанные, колокольчик не гас.
+              const settled = await settlePendingChatReadsRecovery(db, messageIds ?? [], session?.userId ?? null);
+              logRecovery('duplicate_chat_reads', { settled, status: r.status });
               attemptedChatReadsFix = true;
               pushedPacks = await collectPending(db);
               if (pushedPacks.length === 0) {
