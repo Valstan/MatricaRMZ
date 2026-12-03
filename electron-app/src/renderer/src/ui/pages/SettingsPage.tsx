@@ -17,7 +17,8 @@ type CriticalEventItem = {
   id: string;
   createdAt: number;
   source: 'client' | 'server';
-  severity: 'warn' | 'error' | 'fatal';
+  /** `info` — сведения, не тревога (вход с другой машины под тем же логином). */
+  severity: 'info' | 'warn' | 'error' | 'fatal';
   category: string;
   eventCode: string;
   title: string;

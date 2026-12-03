@@ -7,7 +7,8 @@ export type CriticalEventItem = {
   id: string;
   createdAt: number;
   source: 'client' | 'server';
-  severity: 'warn' | 'error' | 'fatal';
+  /** `info` — сведения (например, вход с другой машины под тем же логином), не тревога. */
+  severity: 'info' | 'warn' | 'error' | 'fatal';
   category: string;
   eventCode: string;
   title: string;
@@ -28,7 +29,8 @@ function normalizeItem(row: any): CriticalEventItem | null {
   const createdAt = safeNumber(row?.createdAt, Date.now());
   const source = String(row?.source ?? '').toLowerCase() === 'server' ? 'server' : 'client';
   const severityRaw = String(row?.severity ?? '').toLowerCase();
-  const severity = severityRaw === 'fatal' ? 'fatal' : severityRaw === 'warn' ? 'warn' : 'error';
+  const severity: CriticalEventItem['severity'] =
+    severityRaw === 'fatal' ? 'fatal' : severityRaw === 'warn' ? 'warn' : severityRaw === 'info' ? 'info' : 'error';
   return {
     id,
     createdAt,

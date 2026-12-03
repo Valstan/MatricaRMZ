@@ -1,13 +1,22 @@
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { and, desc, eq, isNull } from 'drizzle-orm';
-import { randomUUID } from 'node:crypto';
+import { hostname } from 'node:os';
 
 import { cardDrafts } from '../database/schema.js';
 import { getSession } from './authService.js';
+import { SettingsKey, settingsGetString } from './settingsStore.js';
+import { cardDraftId, isLegacySharedDraftId } from './cardDraftIdentity.js';
 
 // Черновики/recovery-снимки карточек в работе (Phase 3). Owner-private, синкается между ПК
 // оператора. card_id — id целевого документа (может ещё не существовать). См.
 // docs/plans/_archive/drafts-no-empty-cards-recovery-2026-06.md.
+//
+// ЧЕРНОВИК ПРИНАДЛЕЖИТ МАШИНЕ, А НЕ ЛОГИНУ (03.12.2026): логин один на двух
+// машинах — разрешённое состояние (решение владельца), и раньше черновики были
+// общими: обе машины правили ОДНУ строку `card_drafts`, сервер отдавал одну по
+// LWW, правка второй терялась, а её строка висела в `pending` вечно.
+// Теперь id черновика — детерминированный (машина + карточка), см.
+// `cardDraftIdentity.ts`. Серверная схема не менялась.
 
 function nowMs() {
   return Date.now();
@@ -18,6 +27,19 @@ async function currentUser(db: BetterSQLite3Database): Promise<{ id: string } | 
   const u = s?.user;
   if (!u?.id) return null;
   return { id: String(u.id) };
+}
+
+/**
+ * Идентичность машины: `clientId` — один на рабочее место, живёт в sidecar
+ * (`%APPDATA%\MatricaRMZ\client-id.json`) и переживает пересборку локальной БД.
+ * Без него черновики машин слиплись бы обратно (старая беда) — поэтому есть
+ * запасной путь «имя хоста».
+ */
+async function machineId(db: BetterSQLite3Database): Promise<string> {
+  const raw = await settingsGetString(db, SettingsKey.ClientId).catch(() => null);
+  const id = String(raw ?? '').trim();
+  if (id) return id;
+  return `host-${String(hostname() ?? '').trim() || 'unknown'}`;
 }
 
 export type CardDraftRecord = {
@@ -55,7 +77,40 @@ type SaveArgs = {
   baseUpdatedAt?: number | null;
 };
 
-/** Upsert a working snapshot for (owner, cardType, cardId). One draft per card per operator. */
+/**
+ * Какие черновики видит ЭТА машина.
+ *
+ *  - свои: id посчитан для этой машины (`cardDraftId`);
+ *  - общие старые: id — случайный uuid v4 (схема, где черновик был один на
+ *    логин). Их видно всем машинам логина — иначе несохранённая работа пропала
+ *    бы молча; при этом правило «свой важнее» не даёт показать общий рядом с
+ *    собственным.
+ *  - чужие машинные — не видны: у каждой машины своя работа.
+ */
+function pickVisibleDrafts(rows: any[], ownerUserId: string, deviceId: string): CardDraftRecord[] {
+  const best = new Map<string, { row: any; mine: boolean }>();
+  for (const row of rows) {
+    const cardType = String(row.cardType);
+    const cardId = String(row.cardId);
+    const id = String(row.id);
+    const mine = id === cardDraftId({ ownerUserId, deviceId, cardType, cardId });
+    const legacy = isLegacySharedDraftId(id);
+    if (!mine && !legacy) continue;
+    const key = `${cardType}|${cardId}`;
+    const prev = best.get(key);
+    if (!prev) {
+      best.set(key, { row, mine });
+      continue;
+    }
+    if (mine && !prev.mine) best.set(key, { row, mine });
+  }
+  return [...best.values()]
+    .map((entry) => entry.row)
+    .sort((a, b) => Number(b.updatedAt ?? 0) - Number(a.updatedAt ?? 0))
+    .map(mapRow);
+}
+
+/** Upsert a working snapshot for (machine, cardType, cardId). One draft per card per machine. */
 export async function saveCardDraft(
   db: BetterSQLite3Database,
   args: SaveArgs,
@@ -66,20 +121,10 @@ export async function saveCardDraft(
     if (!args.cardType?.trim() || !args.cardId?.trim()) return { ok: false as const, error: 'cardType/cardId required' };
     const ts = nowMs();
     const kind = args.kind === 'explicit' ? 'explicit' : 'recovery';
-    const existing = await db
-      .select()
-      .from(cardDrafts)
-      .where(
-        and(
-          eq(cardDrafts.ownerUserId, me.id),
-          eq(cardDrafts.cardType, args.cardType),
-          eq(cardDrafts.cardId, args.cardId),
-          isNull(cardDrafts.deletedAt),
-        ),
-      )
-      .limit(1);
+    const deviceId = await machineId(db);
+    const id = cardDraftId({ ownerUserId: me.id, deviceId, cardType: args.cardType, cardId: args.cardId });
+    const existing = await db.select().from(cardDrafts).where(eq(cardDrafts.id, id)).limit(1);
     if (existing[0]) {
-      const id = String((existing[0] as any).id);
       await db
         .update(cardDrafts)
         .set({
@@ -94,7 +139,6 @@ export async function saveCardDraft(
         .where(eq(cardDrafts.id, id));
       return { ok: true as const, id };
     }
-    const id = randomUUID();
     await db.insert(cardDrafts).values({
       id,
       ownerUserId: me.id,
@@ -115,26 +159,27 @@ export async function saveCardDraft(
   }
 }
 
-/** All live drafts for the current operator, newest first (recovery panel on startup). */
+/** Live drafts of THIS machine for the current operator, newest first (recovery panel on startup). */
 export async function listCardDrafts(
   db: BetterSQLite3Database,
 ): Promise<{ ok: true; drafts: CardDraftRecord[] } | { ok: false; error: string }> {
   try {
     const me = await currentUser(db);
     if (!me) return { ok: false as const, error: 'auth required' };
+    const deviceId = await machineId(db);
     const rows = await db
       .select()
       .from(cardDrafts)
       .where(and(eq(cardDrafts.ownerUserId, me.id), isNull(cardDrafts.deletedAt)))
       .orderBy(desc(cardDrafts.updatedAt))
       .limit(5000);
-    return { ok: true as const, drafts: rows.map(mapRow) };
+    return { ok: true as const, drafts: pickVisibleDrafts(rows, me.id, deviceId) };
   } catch (e) {
     return { ok: false as const, error: String(e) };
   }
 }
 
-/** The draft for one card, if any (checked when opening a card). */
+/** The draft of THIS machine for one card, if any (checked when opening a card). */
 export async function getCardDraft(
   db: BetterSQLite3Database,
   args: { cardType: string; cardId: string },
@@ -142,6 +187,7 @@ export async function getCardDraft(
   try {
     const me = await currentUser(db);
     if (!me) return { ok: false as const, error: 'auth required' };
+    const deviceId = await machineId(db);
     const rows = await db
       .select()
       .from(cardDrafts)
@@ -153,14 +199,20 @@ export async function getCardDraft(
           isNull(cardDrafts.deletedAt),
         ),
       )
-      .limit(1);
-    return { ok: true as const, draft: rows[0] ? mapRow(rows[0]) : null };
+      .limit(50);
+    const visible = pickVisibleDrafts(rows, me.id, deviceId);
+    return { ok: true as const, draft: visible[0] ?? null };
   } catch (e) {
     return { ok: false as const, error: String(e) };
   }
 }
 
-/** Soft-delete a draft (commit to the document store, or operator discard). Syncs the removal. */
+/**
+ * Soft-delete a draft (commit to the document store, or operator discard). Syncs the removal.
+ *
+ * Чужую машинную строку не трогаем: сброс черновика на одной машине не должен
+ * стирать работу на другой.
+ */
 export async function clearCardDraft(
   db: BetterSQLite3Database,
   args: { id?: string; cardType?: string; cardId?: string },
@@ -169,15 +221,26 @@ export async function clearCardDraft(
     const me = await currentUser(db);
     if (!me) return { ok: false as const, error: 'auth required' };
     const ts = nowMs();
-    const selector = args.id
-      ? and(eq(cardDrafts.id, String(args.id)), eq(cardDrafts.ownerUserId, me.id), isNull(cardDrafts.deletedAt))
-      : and(
-          eq(cardDrafts.ownerUserId, me.id),
-          eq(cardDrafts.cardType, String(args.cardType ?? '')),
-          eq(cardDrafts.cardId, String(args.cardId ?? '')),
-          isNull(cardDrafts.deletedAt),
-        );
-    const targets = await db.select({ id: cardDrafts.id }).from(cardDrafts).where(selector).limit(5000);
+    const deviceId = await machineId(db);
+    const owned = and(eq(cardDrafts.ownerUserId, me.id), isNull(cardDrafts.deletedAt));
+    const candidates = args.id
+      ? await db.select().from(cardDrafts).where(and(owned, eq(cardDrafts.id, String(args.id)))).limit(50)
+      : await db
+          .select()
+          .from(cardDrafts)
+          .where(
+            and(
+              owned,
+              eq(cardDrafts.cardType, String(args.cardType ?? '')),
+              eq(cardDrafts.cardId, String(args.cardId ?? '')),
+            ),
+          )
+          .limit(50);
+    const targets = candidates.filter((row: any) => {
+      const id = String(row.id);
+      const mine = id === cardDraftId({ ownerUserId: me.id, deviceId, cardType: String(row.cardType), cardId: String(row.cardId) });
+      return mine || isLegacySharedDraftId(id);
+    });
     if (targets.length === 0) return { ok: true as const, cleared: 0 };
     for (const t of targets) {
       await db
