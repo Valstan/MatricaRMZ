@@ -8,7 +8,25 @@ type ClientLogLevel = 'info' | 'warn' | 'error' | 'debug';
 type ServerLogLevel = 'warn' | 'error';
 
 type CriticalCategory = 'sync' | 'network' | 'database' | 'auth' | 'storage' | 'backend' | 'other';
-type CriticalSeverity = 'warn' | 'error' | 'fatal';
+
+/**
+ * Важность события.
+ *
+ * `info` — СВЕДЕНИЯ, а не инцидент (03.12.2026: владелец законно работает под
+ * одним логином на двух машинах и не должен за это получать «критичную ошибку
+ * сервера»; решение владельца: «это не должно быть проблемой, программа
+ * должна так уметь»). События уровня `info` лежат в той же ленте, но помечены
+ * INFO: факт виден, тревоги нет.
+ */
+type CriticalSeverity = 'info' | 'warn' | 'error' | 'fatal';
+
+function normalizeSeverity(raw: unknown): CriticalSeverity {
+  const value = String(raw ?? '').trim().toLowerCase();
+  if (value === 'fatal') return 'fatal';
+  if (value === 'warn') return 'warn';
+  if (value === 'info') return 'info';
+  return 'error';
+}
 
 export type CriticalEventRecord = {
   id: string;
@@ -415,6 +433,41 @@ function serverNoticeFromDetails(aiDetails: string): { message: string; metadata
  * `isExpectedServerNotice`): `logError` всегда ставит `critical: true`, и проверка
  * «после» не работала бы вовсе.
  */
+
+/**
+ * Штатный отказ по устареванию (LWW) — сведения, а не «критичная ошибка сервера».
+ *
+ * Инцидент 03.12.2026: две машины под одним логином правят одни и те же строки
+ * (`erp_contract_payment_slots`, 15 отказов), сервер отдаёт одну копию по LWW и
+ * пишет в журнал `sync conflict rows skipped` уровнем warn. Лог уровня warn
+ * попадает в ленту событий — владелец читал это как «критичную ошибку сервера»
+ * (03.12.2026, 07:56).
+ *
+ * Отказ — рабочее поведение, а не поломка: серверная копия новее, клиент по
+ * названной причине `lww_rejected` снимает `pending` и берёт серверную копию
+ * pull'ом; след в журнале и счётчик отказов (`sync_skipped_rows`) на месте.
+ * Поэтому в ленте это — INFO: тот же факт виден, но тревоги нет.
+ *
+ * Это НЕ «ожидаемое уведомление» в смысле `isExpectedServerNotice`: строка
+ * попадает в журнал (факт нужен), просто с важностью INFO — доставки в корзину
+ * промтов она не тянет (нотификатор шлёт fatal и error, не info).
+ *
+ * НЕ входит сюда `engine card rows stale skipped` — там отказ означает
+ * ПОТЕРЮ заполненной карточки (20.10.2026), и такой остаётся тревогой.
+ */
+const ROUTINE_SYNC_CONFLICT_RE =
+  /sync conflict rows skipped|sync stale rows rejected \(LWW guard\)|sync rows rejected by LWW guard in upsert|sync stale pair rows skipped \(LWW guard\)/i;
+
+function routineSyncConflictInfo(text: string): MatchInfo | null {
+  if (!ROUTINE_SYNC_CONFLICT_RE.test(text)) return null;
+  return {
+    code: 'server.sync.conflict_resolved',
+    title: 'Конфликт синхронизации: серверная копия новее',
+    category: 'sync',
+    severity: 'info',
+  };
+}
+
 function shouldKeepServerEvent(level: ServerLogLevel, message: string, meta?: Record<string, unknown>, critical?: boolean): boolean {
   if (isExpectedServerNotice(message, meta)) return false;
   if (critical) return true;
@@ -629,8 +682,10 @@ export function ingestServerLogForCriticalEvent(args: {
   if (!shouldKeepServerEvent(args.level, text, args.metadata, args.critical)) return;
 
   const detected = detectByPattern(text, SERVER_PATTERNS);
+  const routine = routineSyncConflictInfo(text);
   const component = String(args.metadata?.component ?? '').trim().toLowerCase();
   let info: MatchInfo =
+    routine ??
     detected ??
     ({
       code: `server.${component || 'general'}.error`,
@@ -726,8 +781,7 @@ export function ingestServerCriticalEvent(args: {
     categoryRaw === 'backend'
       ? categoryRaw
       : 'other';
-  const severity: CriticalSeverity =
-    severityRaw === 'fatal' ? 'fatal' : severityRaw === 'warn' ? 'warn' : 'error';
+  const severity: CriticalSeverity = normalizeSeverity(severityRaw);
   const clientId = normalizeClientId(args.clientId);
   const aiDetails =
     typeof args.aiDetails === 'string'
@@ -790,8 +844,7 @@ export function ingestClientCriticalEvent(args: {
     categoryRaw === 'backend'
       ? categoryRaw
       : 'other';
-  const severity: CriticalSeverity =
-    severityRaw === 'fatal' ? 'fatal' : severityRaw === 'warn' ? 'warn' : 'error';
+  const severity: CriticalSeverity = normalizeSeverity(severityRaw);
   const clientId = normalizeClientId(args.clientId);
   const username = args.username == null ? null : safeText(args.username, 120) || null;
   const aiDetails =
