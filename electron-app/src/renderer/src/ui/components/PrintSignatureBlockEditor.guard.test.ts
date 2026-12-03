@@ -83,3 +83,44 @@ describe('подписи печатных форм — общий слой', () 
     expect(PREVIEW, 'список снятых не должен сбрасываться целиком').not.toContain('setSkipped([])');
   });
 });
+
+/**
+ * Подписи программы (промт КАРМАНА #876, п.1–3): имя шаблона спрашивается
+ * СВОИМ диалогом, выбор сотрудника подставляет должность и ФИО, а введённая
+ * руками должность не затирается.
+ */
+describe('подписи производственной программы — промт #876', () => {
+  it('имя шаблона спрашивается диалогом программы, а не системным prompt', () => {
+    // В окне Electron системный `window.prompt` не работает: обработчик выходил
+    // по «пустое имя — и всё», и кнопка «Сохранить как шаблон по умолчанию»
+    // молча ничего не делала. Общий механизм подтверждений работает везде.
+    // Проверяем ВЫЗОВ, а не слово в комментарии.
+    expect(PREVIEW, 'системный prompt в окне Electron не работает').not.toContain('window.prompt(');
+    expect(PREVIEW).toContain('useConfirm');
+    expect(PREVIEW).toContain('promptText');
+    expect(PREVIEW).toContain('Название шаблона подписей');
+  });
+
+  it('выбор сотрудника подставляет должность и ФИО из его карточки', () => {
+    expect(EDITOR).toContain('applyEmployee');
+    expect(EDITOR).toContain('productionProgramSignatureEmployeeName');
+    // Должность — из карточки сотрудника.
+    expect(EDITOR).toContain('const position = String(employee.position ?? \'\').trim();');
+    // ФИО — тем же порядком, что на печати («И.О. Фамилия»).
+    expect(PP_DOMAIN).toContain('export function productionProgramSignatureEmployeeName');
+  });
+
+  it('введённая руками должность не затирается подстановкой', () => {
+    // Должность подставляется, только если её не вводили руками: пусто, шаблонная
+    // роль по умолчанию или должность ПРЕДЫДУЩЕГО сотрудника.
+    expect(EDITOR).toContain('const isTemplate =');
+    expect(EDITOR).toContain('if (position && isTemplate) patch.caption = position;');
+  });
+
+  it('расшифровка подписи печатается как «И.О. Фамилия»', () => {
+    // Порядок «инициалы, потом фамилия» — по ГОСТ Р 7.0.97-2016. Нарядные
+    // «Фамилия И.И.» не трогаем: их печатает другой слой.
+    expect(PP_DOMAIN).toContain('formatEmployeeInitialsSurname');
+    expect(PP_DOMAIN).toContain('const formatted = employee ? formatEmployeeInitialsSurname(employee) : \'\';');
+  });
+});

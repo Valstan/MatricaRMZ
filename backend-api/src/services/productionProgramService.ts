@@ -58,6 +58,9 @@ export type ProductionProgramLineRow = {
   engineId: string | null;
   engineMark: string;
   engineNumber: string;
+  /** Позиция номенклатуры (деталь) — null у строки-двигателя (промт КАРМАНА #876, п.13). */
+  nomenclatureId: string | null;
+  nomenclatureName: string;
   state: string | null;
   shippingPlanAt: number | null;
   factors: string;
@@ -115,6 +118,9 @@ function mapLine(r: typeof erpProductionProgramRows.$inferSelect): ProductionPro
     engineId: r.engineId == null ? null : String(r.engineId),
     engineMark: String(r.engineMark),
     engineNumber: String(r.engineNumber),
+    // Позиция номенклатуры (деталь) — null у строки-двигателя.
+    nomenclatureId: r.nomenclatureId == null ? null : String(r.nomenclatureId),
+    nomenclatureName: String(r.nomenclatureName ?? ''),
     state: r.state == null ? null : String(r.state),
     shippingPlanAt: r.shippingPlanAt == null ? null : Number(r.shippingPlanAt),
     factors: String(r.factors),
@@ -269,6 +275,9 @@ export type ProductionProgramLineDraft = {
   engineId?: string | null | undefined;
   engineMark?: string | undefined;
   engineNumber?: string | undefined;
+  /** Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13. */
+  nomenclatureId?: string | null | undefined;
+  nomenclatureName?: string | undefined;
   state?: string | null | undefined;
   shippingPlanAt?: number | null | undefined;
   factors?: string | undefined;
@@ -310,6 +319,9 @@ export type ProductionProgramLineInput = {
   engineId: string | null;
   engineMark: string;
   engineNumber: string;
+  /** Позиция номенклатуры (деталь) — null у строки-двигателя. */
+  nomenclatureId: string | null;
+  nomenclatureName: string;
   state: string | null;
   shippingPlanAt: number | null;
   factors: string;
@@ -529,6 +541,17 @@ export function validateLine(input: ProductionProgramLineDraft, index: number): 
   if (contractId !== null && !isUuid(contractId)) return { ok: false, error: `строка ${index + 1}: договор должен быть uuid` };
   const engineId = input.engineId == null || String(input.engineId).trim() === '' ? null : String(input.engineId).trim();
   if (engineId !== null && !isUuid(engineId)) return { ok: false, error: `строка ${index + 1}: двигатель должен быть uuid` };
+  // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13. Строка-деталь:
+  // `engine_id` пуст, наименование детали — в `nomenclature_name`.
+  const nomenclatureId =
+    input.nomenclatureId == null || String(input.nomenclatureId).trim() === '' ? null : String(input.nomenclatureId).trim();
+  if (nomenclatureId !== null && !isUuid(nomenclatureId)) {
+    return { ok: false, error: `строка ${index + 1}: позиция номенклатуры должна быть uuid` };
+  }
+  const nomenclatureName = String(input.nomenclatureName ?? '').trim();
+  if (nomenclatureId !== null && !nomenclatureName) {
+    return { ok: false, error: `строка ${index + 1}: у детали должно быть наименование` };
+  }
   const contractKind = input.contractKind == null || String(input.contractKind).trim() === '' ? null : String(input.contractKind).trim();
   if (contractKind !== null && contractKind !== 'military' && contractKind !== 'civil') {
     return { ok: false, error: `строка ${index + 1}: вид договора — military или civil` };
@@ -551,6 +574,8 @@ export function validateLine(input: ProductionProgramLineDraft, index: number): 
     engineId,
     engineMark: String(input.engineMark ?? ''),
     engineNumber: String(input.engineNumber ?? ''),
+    nomenclatureId,
+    nomenclatureName,
     state: stateRaw,
     shippingPlanAt,
     factors: String(input.factors ?? ''),
@@ -695,6 +720,9 @@ export async function replaceProductionProgramRows(
         engineId: row.engineId,
         engineMark: row.engineMark,
         engineNumber: row.engineNumber,
+        // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
+        nomenclatureId: row.nomenclatureId,
+        nomenclatureName: row.nomenclatureName,
         state: row.state,
         shippingPlanAt: row.shippingPlanAt,
         factors: row.factors,

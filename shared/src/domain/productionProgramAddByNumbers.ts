@@ -29,13 +29,27 @@ import {
   productionProgramEngineMatch,
   productionProgramEngineProblem,
   productionProgramRowFromEngine,
+  productionProgramRowFromNomenclature,
   type ProductionProgramEngineIndex,
   type ProductionProgramLineDraftDto,
   type ProductionProgramLineDto,
 } from './productionProgram.js';
 
 /** Что будет с номером — три состояния. */
-export type ProductionProgramAddByNumbersRowKind = 'normal' | 'pending' | 'forbidden';
+export type ProductionProgramAddByNumbersRowKind = 'normal' | 'pending' | 'forbidden' | 'nomenclature';
+
+/**
+ * Деталь (номенклатура), найденная по названию — промт КАРМАНА #876, п.14.
+ *
+ * Деталь может входить в ДВА договора, поэтому у неё нет «своего» договора:
+ * оператор выбирает тот, в который она идёт.
+ */
+export type ProductionProgramAddByNumbersNomenclature = {
+  id: string;
+  name: string;
+  /** Договоры, в которые деталь входит: id и подпись группы. */
+  contracts: Array<{ id: string; label: string; kind?: ContractKind | null }>;
+};
 
 /** Вид и номер договора — как их видит модалка (по одному запросу на договор). */
 export type ProductionProgramAddByNumbersContractInfo = {
@@ -59,6 +73,18 @@ export type ProductionProgramAddByNumbersReportRow = {
   contractKind: ContractKind | null;
   /** Номер повторился в этом же списке. */
   repeated: boolean;
+  /**
+   * Деталь (номенклатура) — промт КАРМАНА #876, п.13–14.
+   *
+   * Заполнено только у строк вида `nomenclature`: id позиции, наименование,
+   * список договоров (в которые деталь входит) и ВЫБРАННЫЙ договор.
+   */
+  nomenclatureId?: string | null;
+  nomenclatureName?: string;
+  /** Договоры, в которые деталь входит (для выпадашки). */
+  nomenclatureContracts?: Array<{ id: string; label: string }>;
+  /** Выбранный оператором договор для детали. */
+  nomenclatureContractId?: string | null;
 };
 
 /** Итог модалки: строки на добавление и отказы с причинами. */
@@ -103,6 +129,13 @@ export function productionProgramAddByNumbersReport(input: {
    * (номер договора приходит зеркалом позже карточки, и свой снимок отставал).
    */
   contractLabelOf?: (engine: EngineListItem) => string;
+  /**
+   * Детали (номенклатуры), найденные по названию — промт КАРМАНА #876, п.14.
+   *
+   * Ищутся не по номеру двигателя, а по названию: в списке «Добавить списком»
+   * теперь годятся и детали, и двигатели.
+   */
+  nomenclature?: readonly ProductionProgramAddByNumbersNomenclature[];
 }): ProductionProgramAddByNumbersReportRow[] {
   const index = input.index ?? productionProgramEngineIndex(input.engines ?? []);
   const parsed = parseEngineBulkIntake(input.text);
@@ -161,6 +194,29 @@ export function productionProgramAddByNumbersReport(input: {
       repeated: repeated.has(number.toLowerCase()),
     });
   }
+  // Детали (номенклатуры) — найденные по названию. У них нет карточки двигателя,
+  // но есть свой договор: деталь может входить в два договора, и выбирает его
+  // оператор (промт КАРМАНА #876, п.14).
+  for (const item of input.nomenclature ?? []) {
+    const id = String(item.id ?? '').trim();
+    const name = String(item.name ?? '').trim();
+    if (!id || !name) continue;
+    const contracts = (item.contracts ?? []).filter((c) => c.id && c.label);
+    out.push({
+      number: name,
+      engine: null,
+      kind: 'nomenclature',
+      reason: contracts.length > 0 ? 'Деталь — выберите договор' : 'У детали нет договора',
+      hint: '',
+      groupLabel: contracts[0]?.label ?? '',
+      contractKind: contracts[0]?.kind ?? null,
+      repeated: false,
+      nomenclatureId: id,
+      nomenclatureName: name,
+      nomenclatureContracts: contracts.map((c) => ({ id: c.id, label: c.label })),
+      nomenclatureContractId: contracts[0]?.id ?? null,
+    });
+  }
   return out;
 }
 
@@ -175,6 +231,9 @@ export function productionProgramAddByNumbersAlreadyInProgram(
   row: ProductionProgramAddByNumbersReportRow,
   serverRows: readonly ProductionProgramLineDto[],
 ): boolean {
+  // Деталь: дубль — та же позиция номенклатуры в плане (промт КАРМАНА #876, п.13).
+  const nomenclatureId = String(row.nomenclatureId ?? '').trim();
+  if (nomenclatureId && serverRows.some((l) => String(l.nomenclatureId ?? '') === nomenclatureId)) return true;
   const engineId = String(row.engine?.id ?? '');
   if (engineId && serverRows.some((l) => String(l.engineId ?? '') === engineId)) return true;
   const number = String(row.engine?.engineNumber ?? row.number).trim().toLowerCase();
@@ -202,6 +261,32 @@ export function productionProgramAddByNumbersRows(input: {
     const label = productionProgramAddByNumbersEngineLabel(row.engine, row.number);
     if (productionProgramAddByNumbersAlreadyInProgram(row, input.serverRows)) {
       skipped.push({ label, reason: 'Уже есть в плане' });
+      continue;
+    }
+    // Деталь (номенклатура) — строка плана своего вида: промт КАРМАНА #876, п.13.
+    // Договор выбирает оператор: деталь может входить в два договора.
+    if (row.kind === 'nomenclature') {
+      const nomenclatureId = String(row.nomenclatureId ?? '').trim();
+      const nomenclatureName = String(row.nomenclatureName ?? '').trim();
+      const contractId = String(row.nomenclatureContractId ?? '').trim();
+      const contract = (row.nomenclatureContracts ?? []).find((c) => c.id === contractId) ?? null;
+      if (!nomenclatureId || !nomenclatureName) {
+        skipped.push({ label: nomenclatureName || 'Деталь', reason: 'У детали нет наименования' });
+        continue;
+      }
+      if (!contract) {
+        skipped.push({ label: nomenclatureName, reason: 'Выберите договор для детали' });
+        continue;
+      }
+      rows.push(
+        productionProgramRowFromNomenclature({
+          id: input.makeId(),
+          nomenclatureId,
+          nomenclatureName,
+          groupLabel: contract.label,
+          contractKind: null,
+        }),
+      );
       continue;
     }
     if (row.kind === 'forbidden') {

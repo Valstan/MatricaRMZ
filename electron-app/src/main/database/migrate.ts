@@ -670,6 +670,8 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
       engine_id text,
       engine_mark text NOT NULL,
       engine_number text NOT NULL,
+      nomenclature_id text,
+      nomenclature_name text NOT NULL DEFAULT '',
       state text,
       shipping_plan_at integer,
       factors text NOT NULL,
@@ -1233,6 +1235,24 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
   // живых клиентов; здесь — страховка для тех, кто идёт мимо цепочки.
   if (hasTable('erp_production_program_rows') && !columnNames('erp_production_program_rows').has('operator_note')) {
     sqlite.exec(`ALTER TABLE erp_production_program_rows ADD COLUMN operator_note text;`);
+  }
+
+  // erp_production_program_rows.nomenclature_id / nomenclature_name — позиция
+  // номенклатуры (деталь) в строке плана (миграция сервера 0143, промт КАРМАНА
+  // #876, п.13). null — строка про двигателя, как у всех старых строк.
+  //
+  // Почему ALTER, а не только CREATE TABLE выше: долгоживущая БД парка создана
+  // без этих колонок, а CREATE TABLE IF NOT EXISTS на существующей таблице ничего
+  // не меняет. Шаг 17→18 версионной цепочки (clientSchemaMigrations) догоняет
+  // живых клиентов; здесь — страховка для тех, кто идёт мимо цепочки.
+  if (hasTable('erp_production_program_rows')) {
+    const columns = columnNames('erp_production_program_rows');
+    if (!columns.has('nomenclature_id')) {
+      sqlite.exec(`ALTER TABLE erp_production_program_rows ADD COLUMN nomenclature_id text;`);
+    }
+    if (!columns.has('nomenclature_name')) {
+      sqlite.exec(`ALTER TABLE erp_production_program_rows ADD COLUMN nomenclature_name text NOT NULL DEFAULT '';`);
+    }
   }
 
   // erp_production_programs.workshop_id — связь программы с цехом по id справочника

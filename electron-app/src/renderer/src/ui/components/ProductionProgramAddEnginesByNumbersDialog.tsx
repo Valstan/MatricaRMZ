@@ -9,6 +9,7 @@ import {
   productionProgramEngineIndex,
   type EngineListItem,
   type ProductionProgramAddByNumbersContractInfo,
+  type ProductionProgramAddByNumbersNomenclature,
   type ProductionProgramAddByNumbersReportRow,
   type ProductionProgramAddByNumbersResult,
   type ProductionProgramLineDto,
@@ -67,6 +68,13 @@ export function ProductionProgramAddEnginesByNumbersDialog(props: {
    * резолвер страницы снимает этот класс расхождения.
    */
   contractLabelOf?: (engine: EngineListItem) => string;
+  /**
+   * Договоры, в которые деталь может входить (промт КАРМАНА #876, п.14).
+   *
+   * Список приходит со страницы программы: там подпись договора уже собрана
+   * правильно (контрагент и номер), и своя копия в модалке разошлась бы с ней.
+   */
+  contracts?: Array<{ id: string; label: string }>;
   /** Программа, в которую идёт добавление. */
   programId: string;
   programTitle: string;
@@ -84,6 +92,12 @@ export function ProductionProgramAddEnginesByNumbersDialog(props: {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  /** Найденные по названию детали (номенклатуры) — промт КАРМАНА #876, п.14. */
+  const [nomenclatureMatches, setNomenclatureMatches] = useState<
+    Array<{ id: string; name: string; sku: string }>
+  >([]);
+  /** Выбранный оператором договор для каждой детали (по id детали). */
+  const [detailContract, setDetailContract] = useState<Record<string, string>>({});
 
   /** Вид и номер договора — по одному запросу на договор (кэш на одну загрузку). */
   const contractInfoOf = useCallback(async (contractId: string, cache: Map<string, ContractInfo>) => {
@@ -160,6 +174,61 @@ export function ProductionProgramAddEnginesByNumbersDialog(props: {
 
   const index = useMemo(() => productionProgramEngineIndex(engines), [engines]);
 
+  /**
+   * ПОИСК ДЕТАЛЕЙ ПО НАЗВАНИЮ — промт КАРМАНА #876, п.14.
+   *
+   * В списке «Добавить списком» теперь годятся и детали: оператор пишет
+   * название детали, а программа ищет её в номенклатуре. Список большой, поэтому
+   * он не тянется целиком — спрашивается поиском, с задержкой.
+   */
+  useEffect(() => {
+    const query = text.trim();
+    if (query.length < 2) {
+      setNomenclatureMatches([]);
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const res = await window.matrica.warehouse.nomenclatureList({
+            search: query,
+            isActive: true,
+            limit: 30,
+          });
+          if (!alive) return;
+          const rows = res.ok && Array.isArray(res.rows) ? res.rows : [];
+          setNomenclatureMatches(
+            rows
+              .map((row) => ({
+                id: String(row.id ?? '').trim(),
+                name: String(row.name ?? '').trim(),
+                sku: String(row.sku ?? '').trim(),
+              }))
+              .filter((row) => row.id && row.name),
+          );
+        } catch {
+          if (alive) setNomenclatureMatches([]);
+        }
+      })();
+    }, 300);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [text]);
+
+  /** Детали для отчёта: к каждой — договоры, в которые она может входить. */
+  const nomenclature = useMemo<ProductionProgramAddByNumbersNomenclature[]>(
+    () =>
+      nomenclatureMatches.map((item) => ({
+        id: item.id,
+        name: item.name,
+        contracts: (props.contracts ?? []).map((c) => ({ id: c.id, label: c.label })),
+      })),
+    [nomenclatureMatches, props.contracts],
+  );
+
   /** Отчёт по каждому номеру: нашёлся ли, что с ним и куда попадёт. Правило — в домене. */
   const report = useMemo<ReportRow[]>(
     () =>
@@ -168,13 +237,16 @@ export function ProductionProgramAddEnginesByNumbersDialog(props: {
         index,
         contractInfos,
         ...(contractLabelOf ? { contractLabelOf } : {}),
+        nomenclature,
       }),
-    [text, index, contractInfos, contractLabelOf],
+    [text, index, contractInfos, contractLabelOf, nomenclature],
   );
 
   const isChecked = (row: ReportRow): boolean => {
     const override = checkedOverride[row.number];
     if (typeof override === 'boolean') return override;
+    // Деталь отмечена, когда у неё выбран договор (по умолчанию — первый).
+    if (row.kind === 'nomenclature') return Boolean(row.nomenclatureContractId);
     return row.kind === 'normal';
   };
 
@@ -186,9 +258,19 @@ export function ProductionProgramAddEnginesByNumbersDialog(props: {
     setError('');
     setStatus('');
     try {
+      // Выбранный оператором договор для детали — в отчёт (промт КАРМАНА #876, п.14).
+      const reportWithChoices = checkedRows.map((row) =>
+        row.kind === 'nomenclature'
+          ? {
+              ...row,
+              nomenclatureContractId:
+                detailContract[String(row.nomenclatureId ?? '')] ?? row.nomenclatureContractId ?? null,
+            }
+          : row,
+      );
       // Сборка строк и проверка дублей — в домене: тот же путь, что у действия агента.
       const { rows, skipped } = productionProgramAddByNumbersRows({
-        report: checkedRows,
+        report: reportWithChoices,
         serverRows,
         makeId: () => crypto.randomUUID(),
       });
@@ -242,12 +324,13 @@ export function ProductionProgramAddEnginesByNumbersDialog(props: {
         }}
       >
         <div style={{ fontWeight: 700, fontSize: 16 }}>
-          Добавить двигатели списком — {props.programTitle}
+          Добавить готовую продукцию списком — {props.programTitle}
         </div>
 
         <label style={{ display: 'grid', gap: 4 }}>
           <span className="ui-muted" style={{ fontSize: 12 }}>
-            Номера двигателей — вставьте список (пробел, запятая или с новой строки)
+            Номера двигателей или названия деталей — вставьте список (пробел, запятая или с
+            новой строки)
           </span>
           <textarea
             data-pp-add-by-numbers="true"
@@ -307,11 +390,37 @@ export function ProductionProgramAddEnginesByNumbersDialog(props: {
                     style={{ cursor: row.kind === 'forbidden' ? 'not-allowed' : 'pointer' }}
                   />
                   <span style={{ fontWeight: 600 }}>
-                    {productionProgramAddByNumbersEngineLabel(row.engine, row.number)}
+                    {row.kind === 'nomenclature'
+                      ? String(row.nomenclatureName ?? row.number)
+                      : productionProgramAddByNumbersEngineLabel(row.engine, row.number)}
                   </span>
-                  <span className="ui-muted" style={{ fontSize: 12 }}>
-                    {row.groupLabel || 'без договора'}
-                  </span>
+                  {/* Договор для детали: деталь может входить в два договора —
+                      выбирает оператор (промт КАРМАНА #876, п.14). */}
+                  {row.kind === 'nomenclature' ? (
+                    <select
+                      data-pp-add-detail-contract={String(row.nomenclatureId ?? '')}
+                      value={detailContract[String(row.nomenclatureId ?? '')] ?? row.nomenclatureContractId ?? ''}
+                      disabled={busy}
+                      onChange={(e) =>
+                        setDetailContract((prev) => ({
+                          ...prev,
+                          [String(row.nomenclatureId ?? '')]: String(e.target.value ?? ''),
+                        }))
+                      }
+                      style={{ fontSize: 12, padding: '2px 4px', borderRadius: 6, border: '1px solid var(--border)' }}
+                    >
+                      <option value="">— выберите договор —</option>
+                      {(row.nomenclatureContracts ?? []).map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="ui-muted" style={{ fontSize: 12 }}>
+                      {row.groupLabel || 'без договора'}
+                    </span>
+                  )}
                   <span
                     style={{
                       fontSize: 12,

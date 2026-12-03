@@ -40,6 +40,10 @@ describe('публикация зеркала производственной �
     engineId: UID,
     engineMark: 'Д-245',
     engineNumber: '001',
+    // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13. null — строка
+    // про двигателя, как у всех строк, заведённых до миграции 0143.
+    nomenclatureId: null as string | null,
+    nomenclatureName: '',
     state: 'restoration',
     shippingPlanAt: null,
     factors: '',
@@ -79,6 +83,25 @@ describe('публикация зеркала производственной �
     const workshopId = '22222222-2222-4222-8222-222222222222';
     expect(toProductionProgramInput({ ...program, workshopId }).row.workshop_id).toBe(workshopId);
     expect(toProductionProgramInput({ ...program }).row.workshop_id).toBeNull();
+  });
+
+  it('позиция номенклатуры едет в зеркало вместе со строкой', () => {
+    // Деталь в плане (промт КАРМАНА #876, п.13) — такая же строка, только вместо
+    // двигателя у неё позиция номенклатуры. Без этих полей в зеркале деталь была
+    // бы пустой строкой, а на листе печаталась бы как ни в чём не побывавшая.
+    const detailId = '33333333-3333-4333-8333-333333333333';
+    const row = toProductionProgramLineInput({
+      ...line,
+      engineId: null,
+      engineMark: '',
+      engineNumber: '',
+      nomenclatureId: detailId,
+      nomenclatureName: 'Фильтр масляный 3301-15-30',
+    }).row;
+    expect(row.nomenclature_id).toBe(detailId);
+    expect(row.nomenclature_name).toBe('Фильтр масляный 3301-15-30');
+    // У строки-двигателя позиции нет — и в зеркале её тоже нет.
+    expect(toProductionProgramLineInput({ ...line }).row.nomenclature_id).toBeNull();
   });
 
   it('поля в snake_case ровно как ждёт реестр (кроме ledger-owned)', () => {

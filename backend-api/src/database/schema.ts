@@ -2773,6 +2773,19 @@ export const erpProductionProgramRows = pgTable(
     engineId: uuid('engine_id'),
     engineMark: text('engine_mark').notNull(),
     engineNumber: text('engine_number').notNull(),
+    /**
+     * Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
+     *
+     * null — строка про двигателя (как у всех строк, заведённых до миграции).
+     * Не null — строка-деталь: `engine_id` у неё пуст, а наименование детали
+     * лежит в `nomenclature_name`.
+     *
+     * Отдельного поля «вид позиции» нет: вид выводится из наличия
+     * `nomenclature_id` (домен `productionProgramItemKind`).
+     */
+    nomenclatureId: uuid('nomenclature_id'),
+    /** Наименование позиции номенклатуры — снимок на момент добавления в план. */
+    nomenclatureName: text('nomenclature_name').notNull().default(''),
     /** Состояние строки плана: `restoration` | `repairable` | `capital_repair` (в статусы двигателей не пишется). */
     state: text('state'),
     /** Плановая отгрузка (мс) — ставится вручную, факт отгрузки берётся из карточки двигателя. */

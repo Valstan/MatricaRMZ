@@ -1025,6 +1025,13 @@
       "breakpoints": true
     },
     {
+      "idx": 146,
+      "version": "7",
+      "when": 1795530400000,
+      "tag": "0143_production_program_nomenclature",
+      "breakpoints": true
+    },
+    {
       "idx": 147,
       "version": "7",
       "when": 1795534000000,

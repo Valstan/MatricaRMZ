@@ -974,6 +974,9 @@ const matricaApi = {
         engineId?: string | null;
         engineMark?: string;
         engineNumber?: string;
+        /** Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13. */
+        nomenclatureId?: string | null;
+        nomenclatureName?: string;
         state?: string | null;
         shippingPlanAt?: number | null;
         factors?: string;

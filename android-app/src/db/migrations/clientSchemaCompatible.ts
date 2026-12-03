@@ -138,6 +138,26 @@ const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    from: 18,
+    to: 19,
+    name: 'erp_production_program_rows nomenclature_id / nomenclature_name (деталь в плане)',
+    up: async (_db, sqlite) => {
+      // Зеркало одноимённого шага electron-файла: id позиции номенклатуры (nullable)
+      // и её наименование (NOT NULL DEFAULT ''). У строк, заведённых до миграции
+      // сервера 0143, деталей нет — они остаются строками-двигателями.
+      const cols = await sqlite.all<{ name: string }>(`PRAGMA table_info('erp_production_program_rows')`);
+      // Таблица реплики ПП приходит из безусловного DDL (migrate.ts); на клиенте без
+      // неё шаг не нужен.
+      if (cols.length === 0) return;
+      if (!cols.some((c) => c.name === 'nomenclature_id')) {
+        await sqlite.exec(`ALTER TABLE erp_production_program_rows ADD COLUMN nomenclature_id text;`);
+      }
+      if (!cols.some((c) => c.name === 'nomenclature_name')) {
+        await sqlite.exec(`ALTER TABLE erp_production_program_rows ADD COLUMN nomenclature_name text NOT NULL DEFAULT '';`);
+      }
+    },
+  },
 ];
 
 // normalizeSchema — порт 1:1 (parity держит тест: хэши должны совпадать с electron).

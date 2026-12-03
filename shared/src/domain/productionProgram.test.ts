@@ -9,17 +9,23 @@ import {
   parseProductionProgramSignatureSlots,
   parseProductionProgramState,
   productionProgramContractLabel,
+  productionProgramCounterpartyLabel,
   productionProgramEngineHint,
   productionProgramEngineStage,
   productionProgramGroupLabel,
+  productionProgramItemKind,
   productionProgramNumbering,
   productionProgramOrganizationLabel,
   productionProgramPeriodKind,
+  productionProgramRefreshGroupLabels,
   productionProgramRowExecution,
   productionProgramRowFromEngine,
+  productionProgramRowFromNomenclature,
   productionProgramRowHighlight,
+  productionProgramSignatureEmployeeName,
   productionProgramStageNeighbours,
   productionProgramStageOptions,
+  productionProgramTitle,
   productionProgramExecutionSummary,
   PRODUCTION_PROGRAM_APPROVER,
   PRODUCTION_PROGRAM_SIGNATURE_SLOTS,
@@ -108,13 +114,30 @@ describe('подписи программы', () => {
       { caption: 'Коммерческий директор', employeeId: 'emp-1', fullName: 'Беркута А.А.' },
       employees,
     );
-    expect(bound).toEqual({ name: 'Иванов И.И.', source: 'employee' });
+    expect(bound).toEqual({ name: 'И.И. Иванов', source: 'employee' });
 
     const unbound = resolveProductionProgramSignatureName(
       { caption: 'Коммерческий директор', employeeId: null, fullName: 'Беркута А.А.' },
       employees,
     );
     expect(unbound).toEqual({ name: 'Беркута А.А.', source: 'document' });
+  });
+
+  it('подпись сотрудника в редакторе — та же строка, что уйдёт на бумагу', () => {
+    // Порядок расшифровки — «И.О. Фамилия» (промт КАРМАНА #876, п.4): по ГОСТ
+    // Р 7.0.97-2016 инициалы идут перед фамилией. Нарядные «Фамилия И.И.» не
+    // трогаем — их печатает другой слой.
+    const employee = {
+      id: 'emp-1',
+      fullName: 'Петров Пётр Петрович',
+      lastName: 'Петров',
+      firstName: 'Пётр',
+      middleName: 'Петрович',
+      position: 'Начальник цеха',
+      employmentStatus: 'working',
+    };
+    expect(productionProgramSignatureEmployeeName(employee)).toBe('П.П. Петров');
+    expect(productionProgramSignatureEmployeeName(null)).toBe('');
   });
 
   it('подбор по должности находит сотрудника; директор не достаётся в чужие слоты', () => {
@@ -685,5 +708,162 @@ describe('строка плана из карточки двигателя (#44/
     });
     expect(row.groupLabel).toBe('');
     expect(row.contractId).toBeNull();
+  });
+});
+
+/**
+ * Название программы (промт КАРМАНА #876, п.11): собирается само из цеха и месяца
+ * периода и пересобирается при их смене.
+ */
+describe('название производственной программы', () => {
+  const period = { start: Date.UTC(2026, 11, 1, 12), end: Date.UTC(2026, 11, 31, 12) };
+
+  it('в названии есть номер цеха и месяц периода', () => {
+    const title = productionProgramTitle({ shop: 'Цех № 1', period });
+    expect(title).toContain('цех № 1');
+    expect(title).toContain('декабрь 2026');
+  });
+
+  it('смена цеха меняет цех в названии, перенос дат — месяц', () => {
+    expect(productionProgramTitle({ shop: 'Цех № 2', period })).toContain('цех № 2');
+    const february = { start: Date.UTC(2027, 1, 1, 12), end: Date.UTC(2027, 1, 28, 12) };
+    expect(productionProgramTitle({ shop: 'Цех № 1', period: february })).toContain('февраль 2027');
+  });
+
+  it('подпись цеха без номера идёт как есть, пустой цех не выдумывается', () => {
+    expect(productionProgramTitle({ shop: 'Ремонтный участок', period })).toContain('Ремонтный участок');
+    expect(productionProgramTitle({ shop: '', period })).not.toContain('цех');
+  });
+});
+
+/**
+ * Наименование контрагента вместо кода (промт КАРМАНА #876, п.7): в шапке группы
+ * и в колонке печати должен быть контрагент, а не «239».
+ */
+describe('подпись контрагента', () => {
+  it('полное наименование и номер договора', () => {
+    expect(
+      productionProgramCounterpartyLabel({ counterpartyName: 'ММУСТЦ ДОСААФ России', contractNumber: '239/2026' }),
+    ).toBe('ММУСТЦ ДОСААФ России · 239/2026');
+  });
+
+  it('без контрагента подпись пустая — кода вместо наименования не остаётся', () => {
+    expect(productionProgramCounterpartyLabel({ counterpartyName: '', contractNumber: '239/2026' })).not.toBe('239/2026');
+    expect(productionProgramOrganizationLabel({ customerName: '', contractNumber: '239/2026' })).toBe('');
+    // С заказчиком — короткий номер договора (в цеху договор знают как «*239»).
+    expect(productionProgramOrganizationLabel({ customerName: 'Заказчик', contractNumber: '239/2026' })).toBe(
+      'Заказчик · *239',
+    );
+  });
+});
+
+/**
+ * Позиция готовой продукции (промт КАРМАНА #876, п.13–15): строка плана умеет
+ * быть деталью, а вид выводится из данных, а не хранится.
+ */
+describe('позиция готовой продукции', () => {
+  it('вид позиции выводится из наличия номенклатуры', () => {
+    expect(productionProgramItemKind({ nomenclatureId: 'n1', engineId: null })).toBe('nomenclature');
+    expect(productionProgramItemKind({ nomenclatureId: null, engineId: 'e1' })).toBe('engine');
+    expect(productionProgramItemKind({})).toBe('engine');
+  });
+
+  it('строка детали несёт наименование и свой договор', () => {
+    const row = productionProgramRowFromNomenclature({
+      id: 'row-9',
+      nomenclatureId: 'n-1',
+      nomenclatureName: 'Фильтр масляный 3301-15-30',
+      groupLabel: 'ММУСТЦ ДОСААФ России · 239/2026',
+      contractKind: 'military',
+    });
+    expect(row.nomenclatureId).toBe('n-1');
+    expect(row.nomenclatureName).toBe('Фильтр масляный 3301-15-30');
+    expect(row.engineId).toBeNull();
+    expect(row.groupLabel).toBe('ММУСТЦ ДОСААФ России · 239/2026');
+  });
+
+  it('в модели печати деталь печатается наравне с двигателем', () => {
+    const model = buildProductionProgramPrintModel({
+      title: 'ПП',
+      shop: 'Цех № 1',
+      period: { start: 1, end: 2 },
+      rows: [
+        { id: 'r1', contractId: 'c1', groupLabel: 'Заказчик · 1/1', engineId: 'e1', engineMark: 'Д-245', engineNumber: '001' },
+        {
+          id: 'r2',
+          contractId: 'c1',
+          groupLabel: 'Заказчик · 1/1',
+          nomenclatureId: 'n-1',
+          nomenclatureName: 'Фильтр масляный',
+        },
+      ],
+    });
+    expect(model.itemCount).toBe(2);
+    expect(model.engineCount).toBe(1);
+    expect(model.nomenclatureCount).toBe(1);
+    expect(model.groups[0]?.rows[1]?.itemTitle).toBe('Фильтр масляный');
+  });
+});
+
+/**
+ * Переезд строк в группу своего договора (промт КАРМАНА #876, п.16): подпись
+ * группы у строк, которые УЖЕ стоят в договоре, тоже устаревает — и без её
+ * обновления договор распадался на два блока.
+ */
+describe('обновление подписи группы', () => {
+  const engineCard = engine({ id: 'e1', contractId: 'c1' });
+
+  it('устаревшая подпись приводится к актуальной', () => {
+    const rows = [
+      { id: 'r1', orderNo: 1, contractId: 'c1', groupLabel: '239', engineId: 'e1' },
+      { id: 'r2', orderNo: 2, contractId: 'c1', groupLabel: 'ММУСТЦ ДОСААФ России · 239/2026', engineId: 'e1' },
+    ];
+    const result = productionProgramRefreshGroupLabels({
+      rows,
+      index: { byId: new Map([['e1', engineCard]]), byNumber: new Map() },
+      contractLabelOf: () => 'ММУСТЦ ДОСААФ России · 239/2026',
+    });
+    expect(result.changed).toBe(true);
+    expect(result.refreshed).toBe(1);
+    // Обе строки договора получили ОДНУ подпись — значит, одна группа.
+    expect(result.rows[0]?.groupLabel).toBe('ММУСТЦ ДОСААФ России · 239/2026');
+    expect(result.rows[1]?.groupLabel).toBe('ММУСТЦ ДОСААФ России · 239/2026');
+  });
+
+  it('актуальная подпись не трогается — записи не будет', () => {
+    const rows = [
+      { id: 'r1', orderNo: 1, contractId: 'c1', groupLabel: 'Заказчик · 1/1', engineId: 'e1' },
+    ];
+    const result = productionProgramRefreshGroupLabels({
+      rows,
+      index: { byId: new Map([['e1', engineCard]]), byNumber: new Map() },
+      contractLabelOf: () => 'Заказчик · 1/1',
+    });
+    expect(result.changed).toBe(false);
+    expect(result.refreshed).toBe(0);
+  });
+
+  it('слабая подпись (номер без контрагента) не заменяет подпись с наименованием', () => {
+    // Контрагент на машине не нашёлся — подпись временная («договор 239»). Настоящее
+    // наименование придёт позже, и тогда подпись обновится. Обратного быть не
+    // должно: сильную подпись слабая не затирает.
+    const rows = [
+      { id: 'r1', orderNo: 1, contractId: 'c1', groupLabel: 'ММУСТЦ ДОСААФ России · 239', engineId: 'e1' },
+    ];
+    const weak = productionProgramRefreshGroupLabels({
+      rows,
+      index: { byId: new Map([['e1', engineCard]]), byNumber: new Map() },
+      contractLabelOf: () => 'договор 239',
+    });
+    expect(weak.changed).toBe(false);
+    expect(weak.rows[0]?.groupLabel).toBe('ММУСТЦ ДОСААФ России · 239');
+    // А слабая подпись на месте сильной — обновляется: наименование пришло.
+    const strong = productionProgramRefreshGroupLabels({
+      rows: [{ id: 'r1', orderNo: 1, contractId: 'c1', groupLabel: 'договор 239', engineId: 'e1' }],
+      index: { byId: new Map([['e1', engineCard]]), byNumber: new Map() },
+      contractLabelOf: () => 'ММУСТЦ ДОСААФ России · 239',
+    });
+    expect(strong.changed).toBe(true);
+    expect(strong.rows[0]?.groupLabel).toBe('ММУСТЦ ДОСААФ России · 239');
   });
 });
