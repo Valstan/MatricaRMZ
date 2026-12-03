@@ -14,20 +14,26 @@
 // Причина обязательна у каждого исключения: «на планшете этого нет» без причины —
 // не причина. Молчаливое исключение выглядит для оператора так же, как «не
 // хватает прав», — а это ровно тот диагноз, который владелец поставил неверно.
+//
+// СПИСОК причин — планшетный; сам МЕХАНИЗМ поиска причины («канал отвечает с
+// причиной» — правило одно на все платформы) живёт в общем пакете
+// `@matricarmz/client-core` (перенос 03.12.2026, этап 2 нитки веб-паритета,
+// п. 8: «карта отказов — параметр платформы, а не второй файл»). Браузерная
+// карта — `client-core/src/platform/web/failureMap.ts`.
+import {
+  channelRefusalReason,
+  exceptionDomains,
+  type ChannelRefusalRule,
+  type DomainRefusalRule,
+  type PlatformFailureMap,
+} from '@matricarmz/client-core/platform/failures';
 
-/** Домен десктопа, которого на планшете нет целиком. */
-export type TabletDomainException = {
-  /**
-   * Имя домена как в `electron-app/src/main/ipc/registerIpc.ts` — имя
-   * register-модуля без слова `register` и `Ipc` (`Files`, `FileSearch`,
-   * `Exports`, …). Сверяется гейтом паритета.
-   */
-  domain: string;
-  /** Префиксы каналов домена — по ним отказ находит свою причину. */
-  channelPrefixes: readonly string[];
-  /** Почему домена нет на планшете — правда, а не отписка. */
-  reason: string;
-};
+/**
+ * Домен десктопа, которого на планшете нет целиком.
+ *
+ * Форма — общий контракт карты отказов (`DomainRefusalRule`).
+ */
+export type TabletDomainException = DomainRefusalRule;
 
 /**
  * Домены десктопа, которых на планшете нет.
@@ -141,19 +147,9 @@ export const TABLET_DOMAIN_EXCEPTIONS: readonly TabletDomainException[] = [
 /**
  * Канал зарегистрированного домена, который на планшете физически не работает.
  *
- * Таких каналов два класса:
- *   * печать/PDF — считается в скрытом окне Electron (`new BrowserWindow`),
- *     которого у WebView нет;
- *   * Windows-специфичное — синхронизация часов службой времени Windows.
- *
- * Канал не «молчит»: мост перекрывает его явным отказом с причиной.
+ * Форма — общий контракт карты отказов (`ChannelRefusalRule`).
  */
-export type TabletChannelRule = {
-  /** Точное имя канала. */
-  channel: string;
-  /** Почему канал на планшете не работает. */
-  reason: string;
-};
+export type TabletChannelRule = ChannelRefusalRule;
 
 export const TABLET_CHANNEL_RULES: readonly TabletChannelRule[] = [
   {
@@ -223,25 +219,27 @@ export const TABLET_CHANNEL_RULES: readonly TabletChannelRule[] = [
   },
 ];
 
+/** Карта отказов планшета — параметр платформы для общего механизма. */
+const TABLET_FAILURE_MAP: PlatformFailureMap = {
+  channels: TABLET_CHANNEL_RULES,
+  domains: TABLET_DOMAIN_EXCEPTIONS,
+};
+
 /**
- * Причина, по которой канала нет на планшете, — или null, если канал должен работать.
+ * Причина, по которой канала нет на планшете, — или null, если канал должен
+ * работать.
  *
  * Ищется по двум спискам: сначала точный канал (зарегистрированный домен, но
  * физически невозможный на планшете), потом префиксы каналов доменов-исключений
- * (домен на планшете не подключён целиком).
+ * (домен на планшете не подключён целиком). Сам поиск — в общем пакете
+ * (`@matricarmz/client-core/platform/failures`): правило «канал отвечает с
+ * причиной» одно на все платформы, различаются только списки.
  */
 export function tabletChannelRefusalReason(channel: string): string | null {
-  const rule = TABLET_CHANNEL_RULES.find((r) => r.channel === channel);
-  if (rule) return rule.reason;
-  for (const ex of TABLET_DOMAIN_EXCEPTIONS) {
-    for (const prefix of ex.channelPrefixes) {
-      if (channel === prefix || channel.startsWith(prefix)) return ex.reason;
-    }
-  }
-  return null;
+  return channelRefusalReason(channel, TABLET_FAILURE_MAP);
 }
 
 /** Имена доменов-исключений (для гейта паритета). */
 export function tabletExceptionDomains(): ReadonlySet<string> {
-  return new Set(TABLET_DOMAIN_EXCEPTIONS.map((e) => e.domain));
+  return exceptionDomains(TABLET_FAILURE_MAP);
 }

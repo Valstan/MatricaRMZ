@@ -31,7 +31,17 @@ export default defineConfig({
   // sqlite-wasm для кандидата с OPFS. Ассеты готовит `prepare-assets.mjs`.
   base: '/',
   resolve: {
-    alias: { '@repo': repo },
+    alias: [
+      { find: '@repo', replacement: repo },
+      // Клиентское ядро живёт в своём пакете монорепо (`client-core/`), а стенд
+      // стоит ВНЕ воркспейса ⇒ подпуть пакета ведём прямо в исходники.
+      // Без этого резолва стенд падает на импорте общего хэша: планшетный слой
+      // теперь реэкспортирует его из ядра (копий правил быть не должно).
+      {
+        find: /^@matricarmz\/client-core\/(.*)$/,
+        replacement: `${repo.replace(/\\/g, '/')}/client-core/src/$1`,
+      },
+    ],
   },
   server: {
     host: '127.0.0.1',

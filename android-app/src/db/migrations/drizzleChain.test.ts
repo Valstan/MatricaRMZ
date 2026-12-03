@@ -17,28 +17,60 @@ import { createBetterSqlite3AsyncAdapter } from '../testing/betterSqlite3Adapter
 import { createDrizzleAsync } from '../drizzleAsync.js';
 import { migrateSqliteAsync } from '../migrate.js';
 import { applyDrizzleChain } from './drizzleChain.js';
+// Браузерный движок реплики (этап 2 нитки веб-паритета, гейт п. 9в): та же
+// цепочка миграций должна дать ту же схему, что и штатный путь Electron.
+import { createSqliteWasmAsyncAdapter } from '@matricarmz/client-core/sqlite/sqliteWasmAdapter';
+import { openNodeSqliteWasmDatabase } from '@matricarmz/client-core/sqlite/sqliteWasmNode';
+import type { AsyncSqlite } from '@matricarmz/client-core/db/asyncSqlite';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const migrationsFolder = resolve(here, '../../../../electron-app/drizzle');
 
 type MasterRow = { type: string; name: string; tbl_name: string; sql: string | null };
 
-function schemaDump(db: Database.Database): Array<{ key: string; sql: string }> {
-  const rows = db
-    .prepare(
-      `SELECT type, name, tbl_name, sql FROM sqlite_master
+/** Запрос дампа схемы — общий для обоих движков. */
+const MASTER_SQL = `SELECT type, name, tbl_name, sql FROM sqlite_master
        WHERE name NOT LIKE 'sqlite_%'
-       ORDER BY type, name`,
-    )
-    .all() as MasterRow[];
+       ORDER BY type, name`;
+
+/** Привести строки sqlite_master к сравнимому виду. */
+function schemaDumpFromRows(rows: MasterRow[]): Array<{ key: string; sql: string }> {
   return rows.map((r) => ({
     key: `${r.type}:${r.name}`,
     sql: (r.sql ?? '').replace(/\s+/g, ' ').trim(),
   }));
 }
 
+function schemaDump(db: Database.Database): Array<{ key: string; sql: string }> {
+  return schemaDumpFromRows(db.prepare(MASTER_SQL).all() as MasterRow[]);
+}
+
+/**
+ * Тот же дамп, но через шов `AsyncSqlite` — так его читает любой движок,
+ * включая браузерный sqlite-wasm.
+ */
+async function schemaDumpAsync(sqlite: AsyncSqlite): Promise<Array<{ key: string; sql: string }>> {
+  return schemaDumpFromRows(await sqlite.all<MasterRow>(MASTER_SQL));
+}
+
 async function freshAsyncMigrated() {
   const adapter = createBetterSqlite3AsyncAdapter(':memory:');
+  await migrateSqliteAsync(adapter);
+  return adapter;
+}
+
+/**
+ * Свежая БД, собранная БРАУЗЕРНЫМ движком (sqlite-wasm), прогнанная тем же
+ * мигратором клиентской схемы.
+ *
+ * Транспорт браузера (Worker + OPFS) в CI не запустить, но ДВИЖОК — тот же
+ * самый, что выбран замером (docs/plans/web-admin-parity-2026-12.md §Этап 2,
+ * п. 2). В node-сборке он работает на VFS `memdb` (БД в памяти; VFS `memory`
+ * в node-сборке отсутствует — проверено пробой).
+ */
+async function freshBrowserEngineMigrated() {
+  const db = await openNodeSqliteWasmDatabase();
+  const adapter = createSqliteWasmAsyncAdapter(db);
   await migrateSqliteAsync(adapter);
   return adapter;
 }
@@ -58,6 +90,17 @@ describe('android drizzle chain runner', () => {
     expect(schemaDump(android.raw)).toEqual(schemaDump(electron));
     electron.close();
     await android.close();
+  });
+
+  it('схема БД, собранной браузерным движком, идентична штатному пути Electron-клиента', async () => {
+    // Гейт этапа 2 (п. 9в): мигратор клиентской схемы переиспользуется как
+    // есть, значит схема реплики в браузере обязана совпасть с десктопной —
+    // иначе веб-реплика получит свой (тихий) дрейф схемы.
+    const browser = await freshBrowserEngineMigrated();
+    const electron = freshElectronMigrated();
+    expect(await schemaDumpAsync(browser)).toEqual(schemaDump(electron));
+    electron.close();
+    await browser.close();
   });
 
   it('бухгалтерия __drizzle_migrations совпадает со штатной (hash + created_at)', async () => {

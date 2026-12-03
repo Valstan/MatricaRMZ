@@ -59,7 +59,15 @@
 
 ### Этап 2 — браузерная реплика и платформенные шимы (фундамент офлайна)
 
-**Статус (03.12.2026): спроектирован советом** — [`docs/council/2026-12-03-web-admin-stage2-replica/`](../../council/2026-12-03-web-admin-stage2-replica/) (Синхронизатор · Оболочщик · Схематор · Эффективщик). Ниже — решения вердикта. **Замер драйвера сделан** (п. 2) — выбор сделан, код этапа 2 — за ним.
+**Статус (03.12.2026): код этапа 2 написан, гейты зелёные** (ветка `feat/web-admin-stage2-adapter`). Совет: [`docs/council/2026-12-03-web-admin-stage2-replica/`](../../council/2026-12-03-web-admin-stage2-replica/) (Синхронизатор · Оболочщик · Схематор · Эффективщик). Ниже — решения вердикта. **Замер драйвера сделан** (п. 2) — выбор сделан и взят в код.
+
+**Что сделано в этом PR:**
+
+- **Новый пакет `@matricarmz/client-core`** (`client-core/`) — общий дом переносимого: интерфейс `AsyncSqlite` (`src/db/asyncSqlite.ts`), предикаты-правила (`src/platform/online.ts`, `src/core/hex.ts`, `src/shims/fsStore.ts`), общий механизм карты отказов (`src/platform/failures.ts`), веб-платформа (`src/platform/web/*`) и **движок SQLite** (`src/sqlite/sqliteWasmEngine.ts` — один код и для браузера, и для гейта).
+- **`android-app` — реэкспорты, копий нет:** `db/asyncSqlite.ts`, `core/hex.ts`, `shims/{fsStore,nodeCrypto,nodePath,netFetch}.ts`, `shims/platform.ts`; планшетная карта отказов (`core/tabletDomains.ts`) делегирует общему механизму, свои списки причин — свои.
+- **Браузерный адаптер:** `@sqlite.org/sqlite-wasm` + VFS `opfs` + `journal_mode=MEMORY`, транспорт Worker+RPC (`src/sqlite/webSqlite.ts`); путь к wasm и воркеру задаёт сборщик веба (в ядре нет vite-специфичного `?url`).
+- **Три гейта п. 9:** (а) `android-app/src/core/webBoundary.guard.test.ts` — в `web-admin/src` нет ни `AsyncSqlite`, ни `ipcMain`/`ipcRenderer`, ни `MIGRATIONS`, ни карты отказов; (б) `singleSource.guard.test.ts` **расширен по области** (планшет + ядро + веб) — каждое правило имеет один дом; (в) `drizzleChain.test.ts` — новая нога: схема БД, собранной **браузерным движком** (sqlite-wasm; в node — VFS `memdb`, `opfs` в CI не запустить), идентична штатному пути Electron-клиента.
+- **CI:** гейты `Typecheck client-core` и `Test client-core` (у ядра свой тест — тело правила проверяется там, где оно живёт).
 
 **Цель:** в браузере появляется локальная реплика и файловые возможности — **без копии движка и без копии планшетного слоя**.
 

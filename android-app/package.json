@@ -21,6 +21,7 @@
     "drizzle-orm": "^0.45.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "@matricarmz/client-core": "workspace:*",
     "@matricarmz/shared": "workspace:*"
   },
   "devDependencies": {
