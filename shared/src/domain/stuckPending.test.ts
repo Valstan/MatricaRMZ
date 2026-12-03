@@ -303,3 +303,76 @@ describe('отчёт администратору о застрявшей оче
     expect(text).toContain('строки не уходят на сервер');
   });
 });
+
+// Инцидент 03.12.2026, машина PC76 (промт КАРМАНА #1033): отчёт писал «Ошибка
+// синка: offline» — а через секунду после тревоги сервер записал push этой машины.
+// Машина была на связи; «offline» было прошлым неудачным прогоном. Отчёт без
+// фактов самого сервера уводил владельца чинить связь и переустанавливать клиент.
+describe('отчёт опирается на факты самого сервера (промт КАРМАНА #1033)', () => {
+  const NOW = Date.parse('2026-12-03T11:18:59Z');
+
+  it('push после последнего успешного синка ⇒ «offline» назван устаревшей причиной', () => {
+    const text = formatStuckPendingReport({
+      clientId: 'PC76-707884c0-9839-4880-a3de-cd683ef3aacc',
+      clientName: 'PC76',
+      stuck: {
+        count: 2,
+        oldestPendingAt: NOW - 16 * 60_000,
+        thresholdMinutes: 15,
+        byTable: [
+          { table: 'entities', n: 1, oldestPendingAt: NOW - 16 * 60_000 },
+          { table: 'operations', n: 1, oldestPendingAt: NOW - 16 * 60_000 },
+        ],
+        lastError: 'offline',
+        lastSyncAt: Date.parse('2026-12-03T10:13:43Z'),
+        serverFacts: { lastPushAt: NOW + 1_000, refusal: null },
+      },
+      detectedAt: NOW,
+      trigger: 'auto',
+      appVersion: '3.154.0',
+    });
+
+    expect(text).toContain('Машина на связи');
+    expect(text).toContain('«offline» — устаревшая причина');
+  });
+
+  it('отказ сервера назван поимённо: что отверг, где и сколько', () => {
+    const text = formatStuckPendingReport({
+      clientId: 'PC76-707884c0-9839-4880-a3de-cd683ef3aacc',
+      stuck: {
+        count: 2,
+        oldestPendingAt: NOW - 16 * 60_000,
+        thresholdMinutes: 15,
+        byTable: [{ table: 'entities', n: 1, oldestPendingAt: NOW - 16 * 60_000 }],
+        lastError: 'offline',
+        lastSyncAt: Date.parse('2026-12-03T10:13:43Z'),
+        serverFacts: {
+          lastPushAt: NOW + 1_000,
+          refusal: { reason: 'серверная копия строки новее', table: 'entities', count: 1, at: NOW + 1_000 },
+        },
+      },
+      detectedAt: NOW,
+    });
+
+    expect(text).toContain('Сервер отверг строки: серверная копия строки новее (entities, 1 шт.');
+  });
+
+  it('без фактов сервера отчёт читается как раньше — лишних строк не появляется', () => {
+    const text = formatStuckPendingReport({
+      clientId: 'PC76-uuid',
+      stuck: {
+        count: 1,
+        oldestPendingAt: NOW - 20 * 60_000,
+        thresholdMinutes: 15,
+        byTable: [{ table: 'entities', n: 1, oldestPendingAt: NOW - 20 * 60_000 }],
+        lastError: 'offline',
+        lastSyncAt: NOW - 60 * 60_000,
+      },
+      detectedAt: NOW,
+    });
+
+    expect(text).not.toContain('Машина на связи');
+    expect(text).not.toContain('Сервер отверг строки');
+    expect(text).toContain('Ошибка синка: offline');
+  });
+});

@@ -47,6 +47,15 @@ export const SettingsKey = {
   // (sync/blockedRows.ts). Единственное состояние, которое не воскрешает
   // recoverErroredRows.
   SyncBlockedRows: 'sync.blockedRows',
+  /**
+   * Строки, которые сервер разобрал и отверг как устаревшие (`lww_rejected`) —
+   * серверная копия новее, её привезёт pull (sync/settledRows.ts).
+   *
+   * Память ДОЛГОВЕЧНАЯ: в памяти процесса она забывалась бы при перезапуске
+   * программы, и строка снова пошла бы по кругу «pending → отвергнута → pending»
+   * (промт КАРМАНА #1033, машина PC76).
+   */
+  SyncSettledRows: 'sync.settledRows',
   /** Таблицы, чьи строки pull принёс, а сборка применить не смогла (sync/pullGaps.ts). */
   SyncPullGaps: 'sync.pullGaps',
 

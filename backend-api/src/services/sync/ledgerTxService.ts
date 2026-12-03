@@ -3,10 +3,11 @@
  *
  * Delegates to SyncWriteService for the unified write path.
  */
-import { SyncTableName, isPermanentSkipReason as isPermanentSkipReasonShared } from '@matricarmz/shared';
+import { SyncTableName, INVALID_ROW_REASON, isPermanentSkipReason as isPermanentSkipReasonShared } from '@matricarmz/shared';
 import type { LedgerTableName } from '@matricarmz/ledger';
 
 import { recordLedgerAuthzDenial, recordLedgerReferenceDenial } from '../authzDenialLog.js';
+import { logWarn } from '../../utils/logger.js';
 import { partitionEngineCardGates } from './engineCardPushGuard.js';
 import { partitionEngineDeletesByReason } from './engineDeleteReasonGuard.js';
 import { partitionLedgerInputsByAuthz } from './ledgerAuthzGuard.js';
@@ -56,13 +57,37 @@ function ensureSyncTable(table: LedgerTableName): SyncTableName | null {
 
 export async function applyLedgerTxs(txs: LedgerTxInput[], actor: SyncActor, clientId: string | null = null) {
   const inputs: SyncWriteInput[] = [];
+  // Отказы по строкам — ПОИМЁННО, а не падением всего батча (промт КАРМАНА #1033).
+  //
+  // Что было: одна битая транзакция в батче роняла ВЕСЬ push (500 на весь батч) —
+  // клиент терял всю пачку и держал её в `pending` вечно, следующий push приносил
+  // ту же самую строку и снова ронял батч. Одна проблемная строка блокировала все
+  // остальные строки машины.
+  //
+  // Теперь: строка без payload отклоняется поимённо и с причиной из ЗАКРЫТОГО
+  // набора (`shared/src/domain/syncSkipReasons.ts`) — клиент её понимает. Таблица,
+  // которой сервер не знает, в набор не входит и поимённо не называется: такую
+  // строку просто выбрасываем с громким логом (клиент её всё равно не снимет с
+  // очереди поимённо), но батч из-за неё не роняем.
+  const txSkipped: Array<{ table: SyncTableName; row_id: string; reason: string; permanent?: boolean }> = [];
   for (const tx of txs) {
     const table = ensureSyncTable(tx.table);
     if (!table) {
-      throw new Error(`sync_invalid_table: ${String(tx.table)}`);
+      logWarn('sync push: unknown table in batch, row dropped', {
+        table: String(tx.table),
+        client_id: clientId ?? undefined,
+        actor: actor.username,
+      });
+      continue;
     }
     if (!tx.row || typeof tx.row !== 'object') {
-      throw new Error(`sync_invalid_tx_row: ${String(tx.table)}`);
+      txSkipped.push({
+        table,
+        row_id: String(tx.row_id ?? ''),
+        reason: INVALID_ROW_REASON,
+        permanent: true,
+      });
+      continue;
     }
     const op = tx.type === 'delete' ? 'delete' : 'upsert';
     inputs.push({
@@ -130,6 +155,7 @@ export async function applyLedgerTxs(txs: LedgerTxInput[], actor: SyncActor, cli
     idRemaps: result.idRemaps,
     skipped: [
       ...result.skipped,
+      ...txSkipped.map((r) => (isPermanentSkipReason(r.reason) ? { ...r, permanent: true as const } : r)),
       ...denied.map((r) => (isPermanentSkipReason(r.reason) ? { ...r, permanent: true as const } : r)),
       ...engineGate.skipped.map((r) => (isPermanentSkipReason(r.reason) ? { ...r, permanent: true as const } : r)),
       ...deleteGate.skipped.map((r) => (isPermanentSkipReason(r.reason) ? { ...r, permanent: true as const } : r)),

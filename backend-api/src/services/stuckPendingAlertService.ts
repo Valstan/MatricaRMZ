@@ -22,6 +22,7 @@ import {
   postChatMessageToSuperadmin,
 } from './chatMessageService.js';
 import { resolveLoginsToFullNames, getSuperadminUserId } from './employeeAuthService.js';
+import { readStuckPendingServerFacts } from './stuckPendingServerFacts.js';
 import { describeError, logInfo, logWarn } from '../utils/logger.js';
 
 /** Код события — по нему и в журнале событий, и в гейтах видно, о чём речь. */
@@ -130,6 +131,10 @@ export async function raiseStuckPendingAlert(input: StuckPendingAlertInput): Pro
       thresholdMinutes: input.stuck.thresholdMinutes,
     });
   const stuck: StuckPendingReport = waitsForRebuild ? { ...input.stuck, waitsForRebuild: true } : input.stuck;
+  // Факты САМОГО сервера о машине: когда она последний раз пушила и что сервер ей
+  // отверг. Без них отчёт врёт про «offline» — а playbook по этому событию отводит
+  // владельца чинить связь (инцидент 03.12.2026, PC76 — промт КАРМАНА #1033).
+  const serverFacts = await readStuckPendingServerFacts(clientId).catch(() => null);
   const text = formatStuckPendingReport({
     clientId,
     clientName,
@@ -138,7 +143,7 @@ export async function raiseStuckPendingAlert(input: StuckPendingAlertInput): Pro
       fullName: fullName || null,
       position: position || null,
     },
-    stuck,
+    stuck: serverFacts ? { ...stuck, serverFacts } : stuck,
     detectedAt: now,
     trigger: input.trigger,
     appVersion: input.appVersion ?? null,
@@ -193,6 +198,9 @@ export async function raiseStuckPendingAlert(input: StuckPendingAlertInput): Pro
         appVersion: input.appVersion ?? null,
         // Пересборка реплики — причина очереди; без неё в записи разбор не начать.
         rebuilding: input.stuck.rebuilding ?? null,
+        // Факты сервера о машине: без них разбор по записи уводит в сторону
+        // (промт КАРМАНА #1033, PC76: «offline» был устаревшей причиной).
+        serverFacts: serverFacts ?? null,
         ...(waitsForRebuild ? { waitsForRebuild: true, rebuildStartedAt: rebuildStartedAt || null } : {}),
       },
       // Отпечаток — по машине и счёту строк: новый отчёт той же машины с БОЛЬШИМ
