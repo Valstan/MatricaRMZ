@@ -63,7 +63,10 @@ describe('StockDocumentDetailsPage: договор выбирается из с�
     const contractField = PAGE.split('<div>Договор</div>').length - 1;
     expect(contractField, 'договор должен быть и в приходе, и в акте списания').toBe(2);
     expect(PAGE, 'списание по договору обязано уметь нести договор').toContain(
-      '(isIncoming || isWriteoff) && contractId.trim()',
+      '(isIncoming || isWriteoff) && contractIdToSave',
+    );
+    expect(PAGE, 'договор сохраняется только идентификатором — сервер проверяет, что такой договор есть').toContain(
+      'isUuidLike(contractId.trim()) ? contractId.trim() :',
     );
   });
 

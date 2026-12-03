@@ -76,6 +76,11 @@ const INCOMING_SOURCE_OPTIONS: Array<{ id: WarehouseIncomingSourceType; label: s
   WAREHOUSE_INCOMING_SOURCE_LABELS,
 ).map(([id, label]) => ({ id: id as WarehouseIncomingSourceType, label }));
 
+/** Идентификатор договора — uuid. Всё прочее (старый свободный текст) — не договор. */
+function isUuidLike(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
 function toEditableLine(line: WarehouseDocumentLineDto, index: number): EditableLine {
   let defectOrigin: DefectOrigin | null = null;
   try {
@@ -195,6 +200,9 @@ export function StockDocumentDetailsPage(props: {
   const contractSelected = Boolean(contractId.trim());
   const writeoffByContract = isWriteoff && contractSelected;
   const contractLabel = contractOptions.find((option) => option.id === contractId)?.label ?? '';
+  // Сохраняем договор только как идентификатор: сервер проверяет, что такой договор есть
+  // (промт КАРМАНА #877, п.9). Старый свободный текст в этом поле — не договор.
+  const contractIdToSave = isUuidLike(contractId.trim()) ? contractId.trim() : '';
 
   // Несохранённые изменения: «Провести» не пересохраняет шапку/строки, поэтому перед
   // проведением предупреждаем оператора. baseline снимается сразу после load().
@@ -287,6 +295,26 @@ export function StockDocumentDetailsPage(props: {
     if (!contractId.trim()) return;
     if (sourceType !== 'contract_receipt') setSourceType('contract_receipt');
   }, [contractId, docType, isIncoming, sourceType]);
+
+  // Промт КАРМАНА #877, п.9: договор — ссылка на справочник. Старые документы хранили
+  // в этом поле свободный текст («20/ГОЗ-25»); такой текст договором не является, но
+  // он и не должен ломать сохранение документа. Поэтому: узнаём договор по номеру —
+  // и подставляем его id, а ненайденный текст снимаем (ссылка была ненастоящей).
+  useEffect(() => {
+    const raw = contractId.trim();
+    if (!raw) return;
+    if (lookups.contracts.length === 0) return; // справочник ещё едет — не трогаем поле
+    if (lookups.contracts.some((option) => option.id === raw)) return; // уже канонический id
+    const byNumber = lookups.contracts.find(
+      (option) => String(option.code ?? '').trim() === raw || String(option.label ?? '').trim() === raw,
+    );
+    if (byNumber) {
+      setContractId(byNumber.id);
+      return;
+    }
+    setContractId('');
+    setStatus('Договор из этого документа не найден в справочнике — ссылка снята, выберите договор заново.');
+  }, [contractId, lookups.contracts]);
 
   // Промт КАРМАНА #877, п.14: списание по договору выбирает СВОЮ причину («Списание по
   // договору»); чужие причины при выбранном договоре недоступны.
@@ -513,7 +541,7 @@ export function StockDocumentDetailsPage(props: {
         ...(isIncoming ? { expectedDate: new Date(`${expectedDate}T00:00:00`).getTime() } : {}),
         ...(isIncoming ? { sourceType } : {}),
         ...(isIncoming && sourceRef.trim() ? { sourceRef: sourceRef.trim() } : {}),
-        ...((isIncoming || isWriteoff) && contractId.trim() ? { contractId: contractId.trim() } : {}),
+        ...((isIncoming || isWriteoff) && contractIdToSave ? { contractId: contractIdToSave } : {}),
         reason: reason.trim() || null,
         counterpartyId,
         ...(needsEngineReference
@@ -598,7 +626,7 @@ export function StockDocumentDetailsPage(props: {
         ...(isIncoming ? { expectedDate: new Date(`${expectedDate}T00:00:00`).getTime() } : {}),
         ...(isIncoming ? { sourceType } : {}),
         ...(isIncoming && sourceRef.trim() ? { sourceRef: sourceRef.trim() } : {}),
-        ...((isIncoming || isWriteoff) && contractId.trim() ? { contractId: contractId.trim() } : {}),
+        ...((isIncoming || isWriteoff) && contractIdToSave ? { contractId: contractIdToSave } : {}),
         reason: reason.trim() || null,
         counterpartyId,
         ...(needsEngineReference
