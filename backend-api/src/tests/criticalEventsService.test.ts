@@ -9,6 +9,7 @@ import {
   ingestServerLogForCriticalEvent,
   listCriticalEvents,
 } from '../services/criticalEventsService.js';
+import { LLM_FAILOVER_NOTICE_MESSAGE } from '../services/llmFailoverNotice.js';
 
 describe('criticalEventsService alert hygiene', () => {
   const originalLogsDir = process.env.MATRICA_LOGS_DIR;
@@ -303,6 +304,46 @@ describe('criticalEventsService alert hygiene', () => {
       level: 'error',
       message: 'db query failed: connection terminated unexpectedly',
       metadata: { error: 'connection terminated unexpectedly' },
+    });
+
+    const events = listCriticalEvents({ days: 1, limit: 20 });
+    expect(events).toHaveLength(1);
+    expect(events[0]?.eventCode).toBe('server.general.error');
+    expect(events[0]?.severity).toBe('error');
+  });
+
+  // Промт КАРМАНА #937: уведомление о переходе ИИ-звена на платного страхователя
+  // пришло в ленту как «критичная ошибка сервера» — сервер отвечал ещё старой сборкой,
+  // где уведомление писалось через `logError` (а он всегда ставит `critical: true`).
+  it('не поднимает инцидент на уведомлении о переходе ИИ-звена на запасное даже на уровне error', () => {
+    ingestServerLogForCriticalEvent({
+      level: 'error',
+      message: LLM_FAILOVER_NOTICE_MESSAGE,
+      metadata: { scope: 'log-analysis', error: 'Error: 503 {"error":"no_free_accounts","reason":"pool_empty"}' },
+      critical: true,
+    });
+
+    expect(listCriticalEvents({ days: 1, limit: 20 })).toHaveLength(0);
+  });
+
+  it('узнаёт уведомление по метке — формулировку можно менять', () => {
+    ingestServerLogForCriticalEvent({
+      level: 'error',
+      message: 'llm: воркер MiniMax молчит — иду к платному страхователю',
+      metadata: { scope: 'log-analysis', llmFailover: 'minimax-worker' },
+      critical: true,
+    });
+
+    expect(listCriticalEvents({ days: 1, limit: 20 })).toHaveLength(0);
+  });
+
+  it('настоящая беда рядом с уведомлением остаётся инцидентом', () => {
+    // Страхователь не ответил ⇒ вопрос оператора остался без ответа — это уже авария.
+    ingestServerLogForCriticalEvent({
+      level: 'error',
+      message: `${LLM_FAILOVER_NOTICE_MESSAGE}; страхователь тоже не ответил`,
+      metadata: { scope: 'log-analysis', error: '503' },
+      critical: true,
     });
 
     const events = listCriticalEvents({ days: 1, limit: 20 });

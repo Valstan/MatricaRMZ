@@ -6,6 +6,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 import { logInfo, logWarn } from '../../utils/logger.js';
+import { LLM_FAILOVER_NOTICE_MESSAGE, llmFailoverNoticeMetadata } from '../llmFailoverNotice.js';
 import { failoverReasonOf, noteLlmFailover } from './llmFailoverGuard.js';
 
 const DEEPSEEK_ANTHROPIC_BASE_URL = 'https://api.deepseek.com/anthropic';
@@ -225,15 +226,19 @@ function isFailoverWorthy(error: unknown): boolean {
  *
  * Теперь: строка в логе остаётся (уровень warn — она видна в логе сервера), а
  * событие заводит сторож `llmFailoverGuard` — одно на окно, с числом отказов.
+ *
+ * Продолжение (промт КАРМАНА #937, событие 03.12.2026): правка #675 слита в
+ * `main` (PR #2280, 02.12 13:12), но на прод не выкачена — сервер отвечает ещё
+ * старой сборкой, где уведомление писалось через `logError`. Тогда строка снова
+ * становилась «критичной ошибкой сервера» и уходила в корзину промтов.
+ * Поэтому уведомление теперь ещё и ПОМЕЧЕНО (`llmFailover`): лента тревог
+ * узнаёт его по метке, а не по формулировке, и не поднимает событие ни на
+ * каком уровне строки — см. `services/llmFailoverNotice.ts`.
  */
 function noteWorkerFailover(scope: string, error: unknown): void {
   const reason = failoverReasonOf(error);
   noteLlmFailover({ scope, reason });
-  logWarn('llm: воркер MiniMax не ответил — ухожу на платного страхователя', {
-    scope,
-    reason,
-    error: String(error),
-  });
+  logWarn(LLM_FAILOVER_NOTICE_MESSAGE, llmFailoverNoticeMetadata({ scope, reason, error: String(error) }));
 }
 
 /**
