@@ -2093,19 +2093,38 @@ table.list-table.list-table--catalog {
   inset: 0;
 }
 
+/* Снежинка — бумажная: вырезанная ножницами, с лучами-насечками (SVG в разметке),
+   а не «пузырь» из радиального градиента. Медленно крутится, пока падает. */
 .release-welcome-flake {
   position: absolute;
   top: 0;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.98), rgba(219, 234, 254, 0.72));
-  box-shadow: 0 0 8px rgba(255, 255, 255, 0.8);
+  color: rgba(255, 255, 255, 0.96);
+  filter: drop-shadow(0 3px 6px rgba(30, 64, 175, 0.4));
   animation-name: releaseWelcomeSnowFall;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
 }
 
-/* Сугроб: растёт, пока окно открыто, и держится — до потолка в 22% высоты,
-   чтобы текст новинок остался читаемым. */
+.release-welcome-paperflake {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: releaseWelcomeFlakeSpin 13s linear infinite;
+  animation-delay: var(--flake-spin-delay, 0s);
+}
+
+@keyframes releaseWelcomeFlakeSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+/* Сугробы: растут, пока окно открыто, и держатся — до 26% высоты, чтобы текст
+   новинок остался читаемым. Снег настоящий: слоистые бумажные холмы (SVG), ёлка
+   с гирляндами стоит на переднем сугробе. */
 @keyframes releaseWelcomeSnowdriftGrow {
   0% {
     transform: scaleY(0.02);
@@ -2123,14 +2142,109 @@ table.list-table.list-table--catalog {
   left: -8%;
   right: -8%;
   bottom: 0;
-  height: 22%;
+  height: 26%;
   transform-origin: bottom center;
-  background:
-    radial-gradient(120% 100% at 28% 100%, rgba(255, 255, 255, 0.97), rgba(255, 255, 255, 0.82) 55%, transparent 78%),
-    radial-gradient(100% 92% at 74% 100%, rgba(248, 250, 252, 0.95), rgba(226, 232, 240, 0.78) 60%, transparent 82%);
-  border-radius: 50% 50% 0 0 / 90% 90% 0 0;
-  box-shadow: 0 -8px 26px rgba(255, 255, 255, 0.22);
   animation: releaseWelcomeSnowdriftGrow 20s ease-out forwards;
+}
+
+.release-welcome-drifts {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.release-welcome-drift--back {
+  fill: #cfdcef;
+}
+
+.release-welcome-drift--mid {
+  fill: #e4eefb;
+}
+
+.release-welcome-drift--front {
+  fill: #f7fbff;
+}
+
+/* Ёлка с гирляндами: стоит на сугробе справа, огни перемигиваются. */
+.release-welcome-tree {
+  position: absolute;
+  right: 9%;
+  bottom: 2%;
+  height: 150%;
+  width: auto;
+  filter: drop-shadow(0 12px 20px rgba(2, 20, 40, 0.55));
+}
+
+@keyframes releaseWelcomeGarlandTwinkle {
+  0%,
+  100% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.release-welcome-garland-light {
+  animation: releaseWelcomeGarlandTwinkle 2.4s ease-in-out infinite;
+  filter: drop-shadow(0 0 5px rgba(255, 212, 59, 0.9));
+}
+
+@keyframes releaseWelcomeStarTwinkle {
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.release-welcome-tree-star {
+  animation: releaseWelcomeStarTwinkle 1.8s ease-in-out infinite;
+  transform-origin: 80px 16px;
+  filter: drop-shadow(0 0 6px rgba(255, 236, 150, 0.95));
+}
+
+/* Дед Мороз с оленями: пролетает сквозь метель быстро, справа налево (олени впереди,
+   Дед Мороз за ними, след — сзади). */
+@keyframes releaseWelcomeSleighFly {
+  0% {
+    transform: translate3d(122vw, 19vh, 0) scale(0.92);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate3d(26vw, 13vh, 0) scale(1);
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-42vw, 20vh, 0) scale(0.85);
+    opacity: 0;
+  }
+}
+
+.release-welcome-sleigh {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 380px;
+  height: 165px;
+  animation: releaseWelcomeSleighFly 9s linear infinite;
+  filter: drop-shadow(0 10px 16px rgba(2, 12, 30, 0.6));
+}
+
+.release-welcome-sleigh-art {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 /* Ёлочные игрушки висят сверху. */
@@ -2185,43 +2299,47 @@ table.list-table.list-table--catalog {
   background: radial-gradient(circle at 32% 28%, #ffe066, #e8590c);
 }
 
-/* Логотип летит на заднем плане — слой ниже снежинок. */
+/* Логотип завода летит на заднем плане — слой ниже снежинок.
+   Прозрачность поднята (заказ владельца 03.12.2026): раньше печать читалась как
+   бледное пятно, а теперь её видно — она летит по небу вместе со снегом.
+   Поворот — лёгкое покачивание, а не крендель: печать с текстом должна остаться
+   читаемой, когда летит. */
 @keyframes releaseWelcomeLogoFlight {
   0% {
     transform: translate3d(0, 0, 0) rotate(0deg) scale(0.9);
-    opacity: 0.32;
+    opacity: 0.55;
   }
   12% {
-    transform: translate3d(22vw, 6vh, 0) rotate(160deg) scale(1.15);
-    opacity: 0.62;
+    transform: translate3d(22vw, 6vh, 0) rotate(8deg) scale(1.1);
+    opacity: 0.85;
   }
   24% {
-    transform: translate3d(50vw, 24vh, 0) rotate(380deg) scale(2.5);
-    opacity: 0.8;
+    transform: translate3d(50vw, 24vh, 0) rotate(-6deg) scale(2.2);
+    opacity: 0.95;
   }
   36% {
-    transform: translate3d(28vw, 42vh, 0) rotate(540deg) scale(1.2);
-    opacity: 0.5;
+    transform: translate3d(28vw, 42vh, 0) rotate(6deg) scale(1.1);
+    opacity: 0.7;
   }
   48% {
-    transform: translate3d(64vw, 6vh, 0) rotate(760deg) scale(0.55);
-    opacity: 0.28;
+    transform: translate3d(64vw, 6vh, 0) rotate(-10deg) scale(0.6);
+    opacity: 0.5;
   }
   62% {
-    transform: translate3d(12vw, 30vh, 0) rotate(900deg) scale(1.5);
-    opacity: 0.66;
+    transform: translate3d(12vw, 30vh, 0) rotate(5deg) scale(1.4);
+    opacity: 0.88;
   }
   76% {
-    transform: translate3d(46vw, 54vh, 0) rotate(1100deg) scale(2.1);
-    opacity: 0.74;
+    transform: translate3d(46vw, 54vh, 0) rotate(-7deg) scale(1.9);
+    opacity: 0.92;
   }
   90% {
-    transform: translate3d(18vw, 14vh, 0) rotate(1280deg) scale(1);
-    opacity: 0.44;
+    transform: translate3d(18vw, 14vh, 0) rotate(8deg) scale(1);
+    opacity: 0.68;
   }
   100% {
-    transform: translate3d(0, 0, 0) rotate(1440deg) scale(0.9);
-    opacity: 0.32;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(0.9);
+    opacity: 0.55;
   }
 }
 
@@ -2242,9 +2360,9 @@ table.list-table.list-table--catalog {
   position: absolute;
   left: 10%;
   top: 16%;
-  width: 104px;
-  height: 104px;
-  opacity: 0.4;
+  width: 128px;
+  height: 128px;
+  opacity: 0.6;
   animation: releaseWelcomeLogoFlight 26s linear infinite;
 }
 
@@ -2315,10 +2433,14 @@ table.list-table.list-table--catalog {
   .release-welcome-vine-leaf,
   .release-welcome-vine-tip,
   .release-welcome-flake,
+  .release-welcome-paperflake,
   .release-welcome-snowdrift,
   .release-welcome-ornament,
   .release-welcome-logo,
-  .release-welcome-logo-body {
+  .release-welcome-logo-body,
+  .release-welcome-sleigh,
+  .release-welcome-garland-light,
+  .release-welcome-tree-star {
     animation: none !important;
   }
 
@@ -2340,6 +2462,16 @@ table.list-table.list-table--catalog {
 
   .release-welcome-snowdrift {
     transform: scaleY(1);
+  }
+
+  /* Без полёта сани стоят на месте — но в окне их быть не должно. */
+  .release-welcome-sleigh {
+    display: none;
+  }
+
+  .release-welcome-garland-light,
+  .release-welcome-tree-star {
+    opacity: 0.9;
   }
 }
 

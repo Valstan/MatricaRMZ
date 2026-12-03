@@ -83,6 +83,12 @@
       "package.json",
       "release-info.json"
     ],
+    "extraResources": [
+      {
+        "from": "resources/welcome-logo.png",
+        "to": "welcome-logo.png"
+      }
+    ],
     "win": {
       "icon": "build/icon.ico",
       "signExts": [
