@@ -5,7 +5,6 @@ import {
   eq,
   gt,
   gte,
-  ilike,
   inArray,
   isNotNull,
   isNull,
@@ -33,6 +32,7 @@ import { isHiddenAttributeName } from '../services/ai/sensitiveFilter.js';
 import { canViewWorkOrder, isCredentialAttrCode, isHrSensitiveAttrCode } from '@matricarmz/shared';
 import { getRestrictedWorkOrderPolicy, getWorkOrderOwners } from '../services/sync/restrictedWorkOrders.js';
 import { db } from '../database/db.js';
+import { likeContainsPattern, likeEndsWithPattern, likeStartsWithPattern } from '../database/likePattern.js';
 import {
   attributeDefs,
   attributeValues,
@@ -662,9 +662,67 @@ function parseList(value: any, type: ColumnSpec['type']): any[] {
   return normalizeValue(type, [value]);
 }
 
-function buildCondition(table: TableSpec, cond: ReportBuilderFilterCondition): any | null {
+/**
+ * Условие отбора, которое применить НЕЛЬЗЯ.
+ *
+ * Раньше такое условие просто выбрасывалось: отчёт строился БЕЗ него и выглядел
+ * отфильтрованным, хотя фильтр не действовал — в отчёт попадали все строки вместо
+ * отобранных. Оператор уносил неверные цифры и не знал, что условие не сработало.
+ * Теперь условие называется, а отчёт не строится вовсе.
+ */
+export type ReportFilterProblem = {
+  /** Человеческое имя условия — «Колонка: оператор». */
+  label: string;
+  /** Почему условие не выполнено. */
+  reason: string;
+};
+
+/** Человеческое имя условия — для сообщения об ошибке. */
+function describeCondition(cond: ReportBuilderFilterCondition): string {
+  return `${String(cond.column ?? '')} (${String(cond.operator ?? '')})`;
+}
+
+/**
+ * Текст ошибки для невыполнимых условий.
+ *
+ * Смысл отказа: отчёт без запрошенного условия — это отчёт ШИРЕ задуманного.
+ * Тише отдать его нельзя (оператор читает «отфильтрованные» цифры), а «исправить
+ * молча» нельзя (неизвестно, какое условие имелось в виду).
+ */
+export function reportFilterProblemsError(problems: ReportFilterProblem[]): string {
+  const list = problems.map((p) => `«${p.label}» — ${p.reason}`).join('; ');
+  return `Отчёт не построен: условие отбора не выполнено (${list}). Отчёт без этого условия вышел бы шире запрошенного.`;
+}
+
+/**
+ * SQL-условие отбора по таблице + список невыполнимых условий.
+ *
+ * Раньше невыполнимое условие ронялось по-тихому (см. `ReportFilterProblem`) —
+ * отчёт выходил без него. Теперь вызывающий знает о проблеме и решает, что с ней
+ * делать.
+ */
+export function buildReportFilter(
+  table: TableSpec,
+  group?: ReportBuilderFilterGroup | null,
+): { where: any | null; problems: ReportFilterProblem[] } {
+  const problems: ReportFilterProblem[] = [];
+  const where = buildGroup(table, group ?? null, problems);
+  return { where, problems };
+}
+
+function buildCondition(
+  table: TableSpec,
+  cond: ReportBuilderFilterCondition,
+  problems: ReportFilterProblem[],
+): any | null {
   const col = table.columns.find((c) => c.id === cond.column);
-  if (!col) return null;
+  if (!col) {
+    problems.push({
+      label: describeCondition(cond),
+      reason: `в таблице «${table.label}» нет колонки «${cond.column}»`,
+    });
+    return null;
+  }
   const colExpr = col.col;
   const op = cond.operator;
   const val = normalizeValue(col.type, cond.value);
@@ -678,27 +736,48 @@ function buildCondition(table: TableSpec, cond: ReportBuilderFilterCondition): a
   if (op === 'lte') return lte(colExpr, val as any);
   if (op === 'between') {
     const list = parseList(cond.value, col.type);
-    if (list.length < 2) return null;
+    if (list.length < 2) {
+      problems.push({ label: describeCondition(cond), reason: '«между» требует две границы' });
+      return null;
+    }
     return and(gte(colExpr, list[0] as any), lte(colExpr, list[1] as any));
   }
   if (op === 'in') {
     const list = parseList(cond.value, col.type);
-    if (list.length === 0) return null;
+    if (list.length === 0) {
+      problems.push({ label: describeCondition(cond), reason: '«из списка» без значений' });
+      return null;
+    }
     return inArray(colExpr, list as any[]);
   }
-  if (op === 'contains') return ilike(sql`${colExpr}::text`, `%${String(val ?? '')}%`);
-  if (op === 'starts_with') return ilike(sql`${colExpr}::text`, `${String(val ?? '')}%`);
-  if (op === 'ends_with') return ilike(sql`${colExpr}::text`, `%${String(val ?? '')}`);
+  // Текстовые операторы строят шаблон LIKE. Метасимволы (`%`, `_`, `\`) в значении
+  // — это маски, а не текст: без экранирования «50%» находит всё, что содержит
+  // «50», а «AB_C» — «ABC». Правила экранирования — общие с поиском по
+  // номенклатуре (`database/likePattern`), а `ESCAPE` без них бессмысленно.
+  const text = String(val ?? '');
+  if (op === 'contains') {
+    return sql`${colExpr}::text ILIKE ${likeContainsPattern(text)} ESCAPE '\\'`;
+  }
+  if (op === 'starts_with') {
+    return sql`${colExpr}::text ILIKE ${likeStartsWithPattern(text)} ESCAPE '\\'`;
+  }
+  if (op === 'ends_with') {
+    return sql`${colExpr}::text ILIKE ${likeEndsWithPattern(text)} ESCAPE '\\'`;
+  }
+  problems.push({ label: describeCondition(cond), reason: `оператор «${op}» неизвестен` });
   return null;
 }
 
-function buildGroup(table: TableSpec, group?: ReportBuilderFilterGroup | null): any | null {
+function buildGroup(
+  table: TableSpec,
+  group: ReportBuilderFilterGroup | null | undefined,
+  problems: ReportFilterProblem[],
+): any | null {
   if (!group || group.items.length === 0) return null;
   const built = group.items
-    .map((item) => {
-      if (item.kind === 'group') return buildGroup(table, item);
-      return buildCondition(table, item);
-    })
+    .map((item) =>
+      item.kind === 'group' ? buildGroup(table, item, problems) : buildCondition(table, item, problems),
+    )
     .filter(Boolean);
   if (built.length === 0) return null;
   if (built.length === 1) return built[0];
@@ -770,6 +849,58 @@ async function gateRestrictedOperationsRows(
   });
 }
 
+/** Запрос таблицы в отчёте — как его приходит zod-схема (`filters` может не быть вовсе). */
+type ReportTableRequest = { name: string; filters?: ReportBuilderFilterGroup | null | undefined };
+
+/**
+ * Собрать таблицы отчёта — ОБЩИЙ код для предпросмотра и выгрузки.
+ *
+ * Раньше предпросмотр и выгрузка повторяли один и тот же цикл по таблицам — две
+ * копии одного и того же: права на таблицу, построение отбора, отсечение по
+ * владению нарядами и по персональным данным. Расхождение между копиями выглядело
+ * бы как «в предпросмотре строк больше, чем в выгрузке», и правки пришлось бы вносить
+ * в два места. Теперь код один — и предпросмотр, и выгрузка берут одни и те же строки.
+ *
+ * `limit` — сколько строк на таблицу отдавать.
+ */
+async function collectReportTables(
+  requests: ReportTableRequest[],
+  limit: number,
+  perms: Record<string, boolean>,
+  actor: AuthenticatedRequest['user'],
+): Promise<
+  | { ok: true; tables: ReportBuilderPreviewTable[]; warning: string | null }
+  | { ok: false; error: string }
+> {
+  let warning: string | null = null;
+  const tables: ReportBuilderPreviewTable[] = [];
+
+  for (const t of requests) {
+    const meta = findTable(t.name);
+    if (!meta) continue;
+    if (!allowedForTable(perms, meta)) {
+      warning = 'Доступ к некоторым данным запрещен для вашего аккаунта. Вывод данных в отчете будет неполным';
+      continue;
+    }
+    const cols = visibleColumns(meta);
+    if (!cols.length) continue;
+    const selectMap: Record<string, any> = {};
+    for (const c of cols) selectMap[c.id] = c.col;
+    const { where, problems } = buildReportFilter(meta, t.filters ?? null);
+    if (problems.length > 0) return { ok: false, error: reportFilterProblemsError(problems) };
+    const query = db.select(selectMap).from(meta.table);
+    const rawRows = await (where ? query.where(where) : query).limit(limit);
+    const rows = await gateRestrictedOperationsRows(meta.name, rawRows as any[], actor);
+    tables.push({
+      name: meta.name,
+      label: meta.label,
+      columns: cols.map(({ id, label, type }) => ({ id, label, type })),
+      rows: redactReportRows(meta, rows as any[], perms, actor),
+    });
+  }
+  return { ok: true, tables, warning };
+}
+
 reportsRouter.post('/builder/preview', async (req, res) => {
   try {
     const parsed = previewSchema.safeParse(req.body);
@@ -778,33 +909,10 @@ reportsRouter.post('/builder/preview', async (req, res) => {
     const perms = actor?.id ? await getEffectivePermissionsForUser(String(actor.id)) : {};
     const limit = parsed.data.limit ?? 50;
 
-    let warning: string | null = null;
-    const tables: ReportBuilderPreviewTable[] = [];
-
-    for (const t of parsed.data.tables) {
-      const meta = findTable(t.name);
-      if (!meta) continue;
-      if (!allowedForTable(perms, meta)) {
-        warning = 'Доступ к некоторым данным запрещен для вашего аккаунта. Вывод данных в отчете будет неполным';
-        continue;
-      }
-      const cols = visibleColumns(meta);
-      if (!cols.length) continue;
-      const selectMap: Record<string, any> = {};
-      for (const c of cols) selectMap[c.id] = c.col;
-      const where = buildGroup(meta, t.filters ?? null);
-      const query = db.select(selectMap).from(meta.table);
-      const rawRows = await (where ? query.where(where) : query).limit(limit);
-      const rows = await gateRestrictedOperationsRows(meta.name, rawRows as any[], actor);
-      tables.push({
-        name: meta.name,
-        label: meta.label,
-        columns: cols.map(({ id, label, type }) => ({ id, label, type })),
-        rows: redactReportRows(meta, rows as any[], perms, actor),
-      });
-    }
-    if (tables.length === 0) return res.json({ ok: false, error: 'Нет доступных таблиц для выгрузки' });
-    return res.json({ ok: true, warning, tables });
+    const collected = await collectReportTables(parsed.data.tables, limit, perms, actor);
+    if (!collected.ok) return res.status(400).json({ ok: false, error: collected.error });
+    if (collected.tables.length === 0) return res.json({ ok: false, error: 'Нет доступных таблиц для выгрузки' });
+    return res.json({ ok: true, warning: collected.warning, tables: collected.tables });
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e) });
   }
@@ -821,31 +929,11 @@ reportsRouter.post('/builder/export', requirePermission(PermissionCode.ReportsEx
     const actor = (req as AuthenticatedRequest).user;
     const perms = actor?.id ? await getEffectivePermissionsForUser(String(actor.id)) : {};
     const limit = parsed.data.limit ?? 50_000;
-    let warning: string | null = null;
 
-    const tables: ReportBuilderPreviewTable[] = [];
-    for (const t of parsed.data.tables) {
-      const meta = findTable(t.name);
-      if (!meta) continue;
-      if (!allowedForTable(perms, meta)) {
-        warning = 'Доступ к некоторым данным запрещен для вашего аккаунта. Вывод данных в отчете будет неполным';
-        continue;
-      }
-      const cols = visibleColumns(meta);
-      if (!cols.length) continue;
-      const selectMap: Record<string, any> = {};
-      for (const c of cols) selectMap[c.id] = c.col;
-      const where = buildGroup(meta, t.filters ?? null);
-      const query = db.select(selectMap).from(meta.table);
-      const rawRows = await (where ? query.where(where) : query).limit(limit);
-      const rows = await gateRestrictedOperationsRows(meta.name, rawRows as any[], actor);
-      tables.push({
-        name: meta.name,
-        label: meta.label,
-        columns: cols.map(({ id, label, type }) => ({ id, label, type })),
-        rows: redactReportRows(meta, rows as any[], perms, actor),
-      });
-    }
+    const collected = await collectReportTables(parsed.data.tables, limit, perms, actor);
+    if (!collected.ok) return res.status(400).json({ ok: false, error: collected.error });
+    const tables = collected.tables;
+    const warning = collected.warning;
     if (tables.length === 0) return res.json({ ok: false, error: 'Нет доступных таблиц для выгрузки' });
 
     if (parsed.data.format === 'html') {
