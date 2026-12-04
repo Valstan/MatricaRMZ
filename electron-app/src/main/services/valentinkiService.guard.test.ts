@@ -27,6 +27,9 @@ const MAIN = src('../index.ts');
 const BUILDER = src('../../../scripts/build-valentinki-zip.mjs');
 const BEFORE_PACK = src('../../../build/before-pack.cjs');
 const INSTALLER = src('../../../installer/installer.nsh');
+const AGENTS = src('../../../../AGENTS.md');
+const RELIZ = src('../../../../.claude/commands/reliz.md');
+const RELEASE_WORKFLOW = src('../../../../.github/workflows/release-electron-windows.yml');
 const PKG = JSON.parse(src('../../../package.json')) as {
   scripts: Record<string, string>;
   build: { win: { extraResources: Array<{ from: string; to: string }> } };
@@ -83,26 +86,95 @@ describe('поставка «Валентинок» едет вместе с к�
 
   it('клиент не заводит второго места настроек украшений', () => {
     // Настройки живут в `%LOCALAPPDATA%\Валентинки\settings.ini` и читают их утилиты.
-    // Своя копия в клиенте разошлась бы с тем, что читает сама программа: клиент может
-    // стереть этот файл (сброс к дефолтам новой сборки), но записывать в него значения —
-    // не должен. Дефолты живут в программе, а не в клиенте.
+    // Своя копия в клиенте разошлась бы с тем, что читает сама программа. Писать можно
+    // ТОЛЬКО в файл самой программы, её же секцией и её же ключом — и свой файл настроек
+    // в папке данных клиента не заводим.
     expect(SETTINGS).not.toMatch(/['"`]settings\.ini/);
-    expect(SERVICE).not.toMatch(/writeFile[^)]*settings\.ini/);
-    expect(SERVICE).not.toMatch(/writeFileSync[^)]*settings\.ini/);
+    // Место настроек — ровно одно, и оно у программы.
+    expect(SERVICE).toContain("join(valentinkiLocalAppData(), VALENTINKI_FOLDER_NAME, VALENTINKI_SETTINGS_FILE)");
+    // Второго места (свой файл с ключами украшений) у клиента нет.
+    expect(SERVICE).not.toMatch(/neonmode[^\n]*\.json/i);
+    expect(SERVICE).not.toMatch(/writeFile[^)]*neonmode/i);
   });
 
-  it('переустановка идёт по порядку: стоп → установка → сброс настроек → запуск', () => {
+  it('клиент пишет в настройки программы только свой ключ и только один раз', () => {
+    // Заказ владельца 04.12.2026: «только во время установки включать виджеты один раз, если
+    // их пользователь выключил сам — принудительно включать не надо». Значит:
+    //  * пишем ОДИН ключ — режим неоновой ленты (остальное — дефолты самой программы);
+    //  * НЕ пишем `neon`/`widget`/`autostart`/`focus`/`variant` — иначе включаем то, что
+    //    оператор выключил, и клиент становится вторым источником дефолтов;
+    //  * пишем ОДИН раз — метка в `installed.json`.
+    expect(SERVICE).toContain("VALENTINKI_NEONMODE_KEY = 'neonmode'");
+    expect(SERVICE).toContain("VALENTINKI_AUTO_NEON_MODE = 'auto'");
+    for (const forbidden of ["'neon='", '"neon="', "'widget='", '"widget="', "'autostart='", '"autostart="', "'focus='", '"focus="']) {
+      expect(SERVICE, `клиент не должен писать ключ ${forbidden}`).not.toContain(forbidden);
+    }
+    expect(SERVICE).toContain('defaultsApplied');
+    expect(SERVICE).toContain('readInstalledMarker');
+  });
+
+  it('настройки оператора не стираются — выбор переживает выкатку', () => {
+    // Стирание ломало обещание владельца: при каждой выкатке выбор мастера (кто-то выключил
+    // фейерверки, кто-то поставил «Заливку») обнулялся без объяснимой причины.
+    expect(SERVICE).not.toContain('resetValentinkiSettings');
+    expect(SERVICE).not.toMatch(/unlink\([^)]*settings/i);
+  });
+
+  it('переустановка идёт по порядку: стоп → снос прежней установки → дефолт → установка → запуск', () => {
     // Запись владельца 02.12.2026: «установка Матрицы переустановит Валентинки с новыми
     // настройками». Порядок важен: работающий менеджер держит старый exe и старые настройки
-    // в памяти — без остановки он записал бы прежние значения обратно поверх стёртых.
-    expect(SERVICE).toContain('resetValentinkiSettings');
+    // в памяти — без остановки он записал бы прежние значения обратно.
     expect(SERVICE).toContain('stopValentinki');
+    expect(SERVICE).toContain('stopValentinkiProcesses');
+    expect(SERVICE).toContain('removeValentinkiInstallDir');
     const body = functionBody(SERVICE, 'reinstallValentinki');
     expect(body, 'reinstallValentinki не найдена').not.toBe('');
     expect(body.indexOf('env.stop')).toBeGreaterThan(-1);
-    expect(body.indexOf('env.stop')).toBeLessThan(body.indexOf('env.install'));
-    expect(body.indexOf('env.install')).toBeLessThan(body.indexOf('env.resetSettings'));
-    expect(body.indexOf('env.resetSettings')).toBeLessThan(body.indexOf('env.start'));
+    expect(body.indexOf('env.stop')).toBeLessThan(body.indexOf('env.stopProcesses'));
+    // Прежняя установка сносится ДО установки: иначе «новая вместо старой» не получается
+    // (установщик «Компик» оставляет файлы, исчезнувшие из новой сборки).
+    expect(body.indexOf('env.removeInstallDir')).toBeGreaterThan(-1);
+    expect(body.indexOf('env.removeInstallDir')).toBeLessThan(body.indexOf('env.install'));
+    // Дефолт накладывается, пока программа не запущена: иначе она перезапишет файл своим
+    // старым значением.
+    expect(body.indexOf('env.applyDefaults')).toBeGreaterThan(-1);
+    expect(body.indexOf('env.applyDefaults')).toBeLessThan(body.indexOf('env.install'));
+    expect(body.indexOf('env.install')).toBeLessThan(body.indexOf('env.start'));
+  });
+
+  it('метка установки не записалась — клиент говорит об этом видимой строкой', () => {
+    // Без метки клиент считает установку «не нашей» и переустанавливает программу при
+    // каждом запуске. Молчание здесь выглядело бы как «переустанавливается само по себе».
+    expect(SERVICE).toContain('версию запомнить не удалось');
+  });
+
+  it('утилиты снимаются по пути запуска — свой список процессов клиент не заводит', () => {
+    // Список утилит принадлежит соседней программе («Компик» снимает девять процессов,
+    // `Setup.cs:221-234`), и наш NSIS с ним уже разошёлся: `Fireworks.exe` там не было.
+    // Ещё один список — ещё одно место, которое разъедется.
+    expect(SERVICE).toContain('VALENTINKI_INSTALL_DIR');
+    expect(SERVICE).toContain('ExecutablePath');
+    // Списка утилит в клиенте нет — снимаем по пути запуска. Единственная утилита, чьё имя
+    // в клиенте есть, — та, чей бинарь мы ЧИТАем (проверка режима «Автоматически»).
+    expect(SERVICE).not.toMatch(/const\s+\w*(NAMES|EXES|UTILS|UTILITY)\w*\s*=\s*\[/);
+    expect(SERVICE).not.toMatch(/'(DateWidget|TreeWidget|WindowFrames|Blizzard|TaskbarFocus|Fireworks)\.exe'/);
+  });
+
+  it('установщик NSIS снимает все процессы утилит, включая фейерверки', () => {
+    // `Fireworks.exe` в списке не было, а процесс на живой машине работает: папку
+    // установки держал, и RMDir её не сносил ⇒ на парке копились мусор и две копии.
+    const macro = INSTALLER.slice(INSTALLER.indexOf('!macro RemoveValentinki'));
+    expect(macro.slice(0, macro.indexOf('!macroend'))).toContain('/IM "Fireworks.exe"');
+  });
+
+  it('шаг выкатки: поставка «Валентинок» проверяется на свежесть — и в инструкции, и в CI', () => {
+    // Поставка едет в клиенте под паролем и при недоступной сети собирается из прошлой
+    // копии: релиз со старой сборкой уехал бы молча. Проверка обязана быть в машине —
+    // авто-релиз по порогу инструкцию не читает.
+    expect(AGENTS).toContain('check-valentinki-supply.mjs');
+    expect(RELIZ).toContain('check-valentinki-supply.mjs');
+    expect(RELEASE_WORKFLOW).toContain('check-valentinki-supply.mjs');
+    expect(RELEASE_WORKFLOW).toContain('Verify Valentinki supply is current');
   });
 
   it('менеджер запускается так, чтобы его окно БЫЛО видно (грабля M214)', () => {
@@ -158,6 +230,15 @@ describe('пункт «Валентинки» в настройках клиен
     // в профиль пользователя, а не в Program Files.
     const handlers = IPC.slice(IPC.indexOf("ipcMain.handle('clientOps:valentinki:status'"));
     expect(handlers).not.toMatch(/actor|caps|permission|requireRight|admin/i);
+  });
+
+  it('сборка без режима «Автоматически» — оператору говорится прямо, а не молчком', () => {
+    // На старой сборке режима нет: клиент, молча наложивший дефолт, выглядел бы как «не
+    // работает». Правило проекта: либо стоит всё, либо клиент об этом честно говорит.
+    expect(TYPES).toContain('autoNeonSupported');
+    expect(SETTINGS).toContain('autoNeonSupported');
+    expect(SETTINGS).toContain('не знает режима');
+    expect(DIALOG).toContain('autoNeonSupported');
   });
 });
 

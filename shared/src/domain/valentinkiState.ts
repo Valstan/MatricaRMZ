@@ -50,6 +50,7 @@ export function unavailableValentinkiState(reason: string): ValentinkiState {
     supplyAvailable: false,
     supplyVersion: '',
     installedVersion: '',
+    autoNeonSupported: false,
     unavailable: true,
     unavailableReason: reason,
   };
@@ -66,6 +67,7 @@ export function normalizeValentinkiState(raw: unknown): ValentinkiState {
   if (isState(raw)) {
     return {
       ...raw,
+      autoNeonSupported: raw.autoNeonSupported === true,
       unavailable: raw.unavailable === true,
       unavailableReason: typeof raw.unavailableReason === 'string' ? raw.unavailableReason : '',
     };

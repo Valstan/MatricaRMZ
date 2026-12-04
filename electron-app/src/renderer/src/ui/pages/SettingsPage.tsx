@@ -1030,6 +1030,14 @@ export function SettingsPage(props: {
                     .
                   </div>
                 ) : null}
+                {/* Честный ответ: сборка без режима «Автоматически» не покажет его, сколько ни
+                    жди. Молчать тут — значит выглядеть «не работает». */}
+                {valentinki?.installed && !valentinki.autoNeonSupported ? (
+                  <div style={{ color: 'var(--danger)', fontSize: 12 }}>
+                    Эта сборка оформления не знает режима «Автоматически (смена раз в минуту)» — нужен свежий релиз
+                    «Валентинок».
+                  </div>
+                ) : null}
                 <div>
                   <Button variant="ghost" onClick={() => void openValentinkiSettings()} disabled={valentinkiBusy}>
                     Открыть настройки «Валентинок»

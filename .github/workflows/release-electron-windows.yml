@@ -106,6 +106,21 @@ jobs:
       - name: Build electron app
         run: pnpm -C electron-app build
 
+      # Поставка «Валентинок» едет в клиенте под паролем и собирается хуком beforePack.
+      # Собираем её ОТДЕЛЬНЫМ шагом ДО публикации: так проверка свежести и возможностей
+      # идёт до того, как релиз ляжет на GitHub (после публикации красный шаг оставил бы
+      # парку релиз без оформления, и «починить» его уже нечем).
+      - name: Build Valentinki supply
+        run: pnpm -C electron-app build:valentinki
+
+      # Гейт релиза: версия поставки в сборке == опубликованная у «Компик», и опубликованная
+      # сборка знает режим «Автоматически (смена раз в минуту)» (номер версии угадывать не
+      # надо — возможность проверяется прямо по опубликованному файлу). На PR-сборках шаг
+      # пропускается: он про публикацию релиза, а не про сборку.
+      - name: Verify Valentinki supply is current
+        if: startsWith(github.ref, 'refs/tags/')
+        run: node electron-app/scripts/check-valentinki-supply.mjs
+
       # On a v* tag: publish the GitHub Release (electron-builder makes it as a
       # draft unless releaseType: release, which package.json sets). On a manual
       # workflow_dispatch (a branch, no tag): build only, publish nothing — used

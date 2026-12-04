@@ -361,9 +361,15 @@ killDoneUninstall:
     nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "TreeWidget.exe" /F'
     nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "WindowFrames.exe" /F'
     nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "Blizzard.exe" /F'
+    ; Фейерверки — отдельный виджет (30.11.2026). В списке их не было, а процесс на живой
+    ; машине работает: папку установки держал, и RMDir её не сносил ⇒ на парке копились
+    ; мусор и две копии программы.
+    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "Fireworks.exe" /F'
     nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "DateWidget.exe" /F'
     nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "TaskbarFocus.exe" /F'
     nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "Валентинки.exe" /F'
+    ; Прежнее имя менеджера — снять тоже, иначе новый упрётся в mutex.
+    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "WinTweaks.exe" /F'
     Delete "$SMSTARTUP\Валентинки.lnk"
     Delete "$DESKTOP\Валентинки.lnk"
     RMDir /r "$LOCALAPPDATA\Programs\Валентинки"
