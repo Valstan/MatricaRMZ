@@ -357,11 +357,18 @@ export function formatStuckPendingReport(args: {
   // Причина отказа: `null` — ошибки НЕТ (известно), поля нет — машина не прислала
   // причину (неизвестно). Молчать обоих нельзя: playbook по этому событию начинается
   // со слов «найти причину по разбору по таблицам и последней ошибке синка».
+  //
+  // Инцидент 04.12.2026 (промт КАРМАНА #1164, машина `DESKTOP-MIPD4TH`): клиент
+  // 3.157.0 прислал `lastError: null` (отказа он не записал) — и строка про ошибку не
+  // печаталась ВОВСЕ, хотя очередь стояла. Отчёт без строки об ошибке — это отчёт без
+  // причины, а разбор по нему начать нечем.
   const lastError = String(stuck.lastError ?? '').trim();
   if (stuck.lastError === undefined) {
     lines.push('Ошибка синка: неизвестно (машина не прислала причину)');
   } else if (lastError) {
     lines.push(`Ошибка синка: ${lastError}`);
+  } else {
+    lines.push('Ошибка синка: отказа не было (машина не записала причину) — очередь стоит без записанной причины');
   }
   // Время последнего успешного синка: `0` — не было ни разу (известно), поля нет —
   // неизвестно. Раньше строка печаталась БЕЗУСЛОВНО и врала: авто-аларм собирается из
@@ -379,18 +386,43 @@ export function formatStuckPendingReport(args: {
   const facts = stuck.serverFacts ?? null;
   const lastPushAt = Number(facts?.lastPushAt ?? 0);
   const clientLastSyncAt = Number(stuck.lastSyncAt ?? 0);
+  // Время последнего успешного синка ИЗВЕСТНО или нет — это разные вещи, а сравнение
+  // «push позже синка» с неизвестным синком даёт ложный вердикт «машина на связи».
+  // Инцидент 04.12.2026 (промт КАРМАНА #1164, машина `COMPUTER`): клиент 3.152.0
+  // время синка не присылает ⇒ неизвестно превращалось в 0 ⇒ машина, молчавшая 25
+  // часов, была объявлена «на связи», а владельцу сказано, что «offline» — устаревшая
+  // причина. Тот же класс лжи, что #631 закрыл для соседней строки.
+  const syncAtKnown = stuck.lastSyncAt !== undefined && stuck.lastSyncAt !== null;
   if (lastPushAt > 0) {
-    const online = lastPushAt > clientLastSyncAt;
-    lines.push(
-      online
-        ? `Машина на связи: последний push на сервер — ${moscowReportDateTime(lastPushAt)} (после последнего успешного синка машины ⇒ «offline» — устаревшая причина)`
-        : `Последний push на сервер: ${moscowReportDateTime(lastPushAt)}`,
-    );
+    if (syncAtKnown && lastPushAt > clientLastSyncAt) {
+      lines.push(
+        `Машина на связи: последний push на сервер — ${moscowReportDateTime(lastPushAt)} (после последнего успешного синка машины ⇒ «offline» — устаревшая причина)`,
+      );
+    } else {
+      // Молчание считаем от последнего контакта с сервером: push сервера известен
+      // точно, а время синка машины — её собственное утверждение.
+      const lastContactAt = syncAtKnown ? Math.max(lastPushAt, clientLastSyncAt) : lastPushAt;
+      const silentMin = Math.max(0, Math.round((now - lastContactAt) / 60_000));
+      lines.push(
+        `Последний push на сервер: ${moscowReportDateTime(lastPushAt)} — машина молчит уже ${silentMin} мин` +
+          (syncAtKnown ? '' : ' (время последнего успешного синка машина не прислала ⇒ связь не подтверждена)'),
+      );
+    }
   }
   const refusal = facts?.refusal ?? null;
   if (refusal && refusal.count > 0) {
+    // Отказ соотносим с таблицей застрявших строк: разбор «по таблицам» без этой
+    // связи уводит владельца чинить не ту таблицу (инцидент 04.12.2026, машина
+    // `COMPUTER`: отказ был по `erp_contract_payment_slots`, а застряла `audit_log`).
+    const stuckTables = (stuck.byTable ?? []).map((row) => String(row.table)).filter(Boolean);
+    const sameTable = stuckTables.includes(String(refusal.table));
+    const beforeLastPush = lastPushAt > 0 && Number(refusal.at) > 0 && Number(refusal.at) < lastPushAt;
     lines.push(
-      `Сервер отверг строки: ${refusal.reason} (${refusal.table}, ${refusal.count} шт., ${moscowReportDateTime(refusal.at)})`,
+      `Последний отказ сервера: ${refusal.reason} (${refusal.table}, ${refusal.count} шт., ${moscowReportDateTime(refusal.at)})` +
+        (sameTable
+          ? ''
+          : ` — по другой таблице, не по застрявшей${stuckTables.length ? ` (застряла: ${stuckTables.join(', ')})` : ''}`) +
+        (beforeLastPush ? ' — отказ был до последнего push машины, может быть уже неактуален' : ''),
     );
   }
   const version = String(args.appVersion ?? '').trim();

@@ -134,7 +134,16 @@ export async function listPendingProbeTables(exec: SqlExecutor): Promise<string[
   }
 }
 
-async function listStuckProbeTables(exec: SqlExecutor): Promise<string[]> {
+/**
+ * Таблицы реплики, в которых считают «застряло».
+ *
+ * Список — по факту (интроспекция локальной БД), и он **один на клиенте**: и проба
+ * очереди, и снимок диагностики берут его отсюда. Перечисление таблиц руками — это
+ * ровно тот класс, из-за которого сервер не видел застрявшую очередь в
+ * `erp_contract_payment_slots` (промт КАРМАНА #1164, машина `COMPUTER`): таблица
+ * была вне снимка, и тревога показывала только `audit_log`.
+ */
+export async function listStuckProbeTables(exec: SqlExecutor): Promise<string[]> {
   if (cachedStuckTables) return cachedStuckTables;
   const read = async (sql: string) =>
     (await exec.all<{ name: string }>(sql)).map((r) => String(r.name)).filter((name) => !DEFERRED_TABLES.has(name));

@@ -5632,6 +5632,10 @@ export async function sendDiagnosticsSnapshotNow(
         timeoutMs: Number(optsArg.timeoutMs ?? 60_000),
         label: optsArg.label === 'push' ? 'push' : 'pull',
       }),
+    // Исполнитель сырого SQL: снимок должен видеть ВСЮ очередь машины, а не семь
+    // перечисленных таблиц (промт КАРМАНА #1164, машина `COMPUTER`: застрявшие
+    // строки `erp_contract_payment_slots` сервер не видел вообще).
+    getSqlExecutor(),
   ).catch((e) => {
     logSync(`diagnostics snapshot failed err=${formatError(e)}`);
   });

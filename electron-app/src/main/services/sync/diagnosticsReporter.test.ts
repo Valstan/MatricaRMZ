@@ -8,6 +8,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
+import type { SqlExecutor } from '../../database/sqlExecutor.js';
 import { buildDiagnosticsSnapshot, sendDiagnosticsSnapshot } from './diagnosticsReporter.js';
 
 // Факты о машине: без них отчёт администратору врёт (инцидент 02.12.2026, PC51 —
@@ -65,6 +66,37 @@ function makeDb() {
   } as never;
 }
 
+/**
+ * Исполнитель сырого SQL по локальной реплике: отдаёт список таблиц очереди и счёт
+ * застрявших строк по каждой.
+ */
+function makeExec(opts: { tables: string[]; stuck?: Record<string, number> }): SqlExecutor {
+  return {
+    async all(_sql: string) {
+      return opts.tables.map((name) => ({ name })) as never;
+    },
+    async get(sql: string) {
+      const table = /FROM "([^"]+)"/.exec(sql)?.[1] ?? '';
+      const stuck = opts.stuck?.[table] ?? 0;
+      return {
+        pendingCount: stuck,
+        errorCount: 0,
+        stuckCount: stuck,
+        oldestPendingAt: stuck > 0 ? 1_700_000_000_000 : null,
+      } as never;
+    },
+    async run() {
+      return { changes: 0 };
+    },
+    async exec() {
+      /* not used */
+    },
+    async transaction<T>(fn: () => Promise<T>) {
+      return await fn();
+    },
+  };
+}
+
 describe('снимок диагностики клиента', () => {
   it('в снимке есть таблица строк списка деталей — иначе класс не виден серверу', async () => {
     const snapshot = await buildDiagnosticsSnapshot(makeDb());
@@ -94,6 +126,27 @@ describe('снимок диагностики клиента', () => {
       pendingCount: expect.any(Number),
       stuckCount: expect.any(Number),
     });
+  });
+
+  // Промт КАРМАНА #1164 (04.12.2026, машина `COMPUTER`): сервер отверг этой машине
+  // 2 строки `erp_contract_payment_slots`, а тревога показала только `audit_log: 1` —
+  // таблицы отказа в снимке не было, и разбор уводил не туда. Снимок должен видеть
+  // ту же очередь, что и проба очереди на машине.
+  it('снимок видит застрявшие строки в таблицах, которых в нём раньше не было', async () => {
+    const snapshot = await buildDiagnosticsSnapshot(
+      makeDb(),
+      makeExec({ tables: ['audit_log', 'erp_contract_payment_slots', 'notes'], stuck: { erp_contract_payment_slots: 2 } }),
+    );
+    const tables = snapshot.tables as Record<string, any>;
+    expect(tables.erp_contract_payment_slots).toMatchObject({ stuckCount: 2, pendingCount: 2 });
+    // Таблица без застрявших строк лишней секцией не попадает — payload не растёт зря.
+    expect(tables.notes).toBeUndefined();
+  });
+
+  it('без исполнителя снимок остаётся с типизированными секциями — снимок не падает', async () => {
+    const snapshot = await buildDiagnosticsSnapshot(makeDb());
+    const tables = snapshot.tables as Record<string, any>;
+    expect(Object.keys(tables)).toContain('audit_log');
   });
 
   // Промт КАРМАНА #631: playbook по коду `client.sync.stuck_pending` начинается со
