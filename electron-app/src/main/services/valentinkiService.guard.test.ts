@@ -177,6 +177,16 @@ describe('поставка «Валентинок» едет вместе с к�
     expect(RELEASE_WORKFLOW).toContain('Verify Valentinki supply is current');
   });
 
+  it('шаг выкатки: бумага описывает обе проверки — как их и делает машина', () => {
+    // Гейт проверяет две вещи: свежесть поставки И возможности (знает ли опубликованная
+    // сборка режим «Автоматически»). Если инструкция упоминает только свежесть, человек
+    // увидит красный шаг с незнакомым сообщением и не поймёт, что делать.
+    expect(AGENTS).toContain('--allow-missing-auto-mode');
+    expect(RELIZ).toContain('--allow-missing-auto-mode');
+    expect(AGENTS).toContain('Автоматически (смена раз в минуту)');
+    expect(RELIZ).toContain('Автоматически (смена раз в минуту)');
+  });
+
   it('менеджер запускается так, чтобы его окно БЫЛО видно (грабля M214)', () => {
     const start = functionBody(SERVICE, 'startValentinki');
     expect(start, 'startValentinki не найдена').not.toBe('');
