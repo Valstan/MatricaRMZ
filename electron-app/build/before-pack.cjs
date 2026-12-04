@@ -11,6 +11,20 @@ const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 
+/**
+ * Релизная сборка — та, что уедет на парк.
+ *
+ * В CI это сборка с тега (`GITHUB_REF` → `refs/tags/…`); локально — по явному
+ * `MATRICA_VALENTINKI_GATE=1`. Для тестовых и PR-сборок гейт выключен: падать из-за
+ * чужого релиза там нельзя.
+ */
+function isReleaseBuild() {
+  const gate = process.env.MATRICA_VALENTINKI_GATE
+  if (gate === '1') return true
+  if (gate === '0') return false
+  return (process.env.GITHUB_REF || '').startsWith('refs/tags/')
+}
+
 exports.default = async function beforePack() {
   const script = path.join(__dirname, '..', 'scripts', 'build-kaspersky-zip.mjs')
   // Fail the build loudly if the archive cannot be produced: shipping an installer
@@ -22,6 +36,20 @@ exports.default = async function beforePack() {
   // установщик из релизов «Компик» и сверяет sha256 с манифестом.
   const valentinkiScript = path.join(__dirname, '..', 'scripts', 'build-valentinki-zip.mjs')
   execFileSync(process.execPath, [valentinkiScript], { stdio: 'inherit' })
+
+  // Гейт поставки — РОВНО на ту сборку, что сейчас уедет в resources.
+  //
+  // Почему проверка здесь, а не только отдельным шагом CI: сборщик при недоступной сети
+  // берёт прошлую копию, то есть в релиз могла бы уехать поставка, которую никто не
+  // проверял (отдельный шаг CI проверял бы копию, собранную ДО, а перед упаковкой сборщик
+  // пересобирает архив заново). Здесь проверяется ровно то, что пакуется.
+  //
+  // Только для сборок с тегом: тестовый прогон и PR-сборка не должны падать из-за чужого
+  // релиза (опубликованная сборка может не знать режима «Автоматически»).
+  if (isReleaseBuild()) {
+    const checkScript = path.join(__dirname, '..', 'scripts', 'check-valentinki-supply.mjs')
+    execFileSync(process.execPath, [checkScript], { stdio: 'inherit' })
+  }
 
   // Рантайм локального звена MiniMax (D-243/D-244): рантайм MiniMax Code с Node.js
   // и конфиг клиентской комнаты «Кармана». Настоящий пакет кладёт CI (в нём токен

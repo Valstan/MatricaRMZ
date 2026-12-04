@@ -51,8 +51,14 @@ const supplyPath = path.resolve(arg('--supply') || defaultSupply)
  * По умолчанию проверка **останавливает** релиз: парк без режима получил бы «Волны» и
  * выглядело бы как «не работает». Флаг снимает блокировку осознанно, с громким
  * предупреждением в логе сборки — молча такое пропускать нельзя.
+ *
+ * Два способа задать: флагом в командной строке или переменной окружения
+ * `MATRICA_VALENTINKI_ALLOW_MISSING_AUTO_MODE=1` (так её передаёт CI-сборка с тега —
+ * release workflow не умеет передавать аргументы в хук beforePack).
  */
-const allowMissingAutoMode = process.argv.includes('--allow-missing-auto-mode')
+const allowMissingAutoMode =
+  process.argv.includes('--allow-missing-auto-mode') ||
+  process.env.MATRICA_VALENTINKI_ALLOW_MISSING_AUTO_MODE === '1'
 
 /**
  * Провал проверки: понятный текст и ненулевой код выхода.

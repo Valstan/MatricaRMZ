@@ -206,7 +206,7 @@ export type ValentinkiLaunchResult =
 export type ValentinkiEnsureAction = 'no-supply' | 'already-installed' | 'installed' | 'updated';
 
 export type ValentinkiEnsureResult =
-  | { ok: true; action: ValentinkiEnsureAction }
+  | { ok: true; action: ValentinkiEnsureAction; warning?: string | undefined }
   | { ok: false; error: string; action: 'failed' };
 
 /** Прохождение этапа единого списка (B5): одна запись = один проход с датой. */
