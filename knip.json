@@ -4,7 +4,7 @@
   "ignoreBinaries": ["pg_dump", "electron-builder", "tsx"],
   "workspaces": {
     ".": {
-      "entry": ["scripts/*.mjs"]
+      "entry": ["scripts/*.mjs", "scripts/training-video/*.mjs"]
     },
     "backend-api": {
       "entry": ["src/scripts/*.ts", "src/tests/**/*.test.ts", "src/tests/fixtures/*.ts"]
