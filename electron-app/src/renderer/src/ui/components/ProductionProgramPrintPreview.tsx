@@ -1,9 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   PRODUCTION_PROGRAM_SIGNATURE_SLOTS,
-  PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT,
-  PRINT_TYPOGRAPHY_AUTO_FALLBACK_PT,
   resolveProductionProgramSignatureSlots,
   type PrintSignatureSlot,
   type ProductionProgramPrintInput,
@@ -14,6 +12,7 @@ import { Button } from './Button.js';
 import { PrintSignatureBlockEditor } from './PrintSignatureBlockEditor.js';
 import { useConfirm } from './ConfirmContext.js';
 import { productionProgramPrintHtml, productionProgramPrintPagination } from '../utils/productionProgramPrintHtml.js';
+import { productionProgramPrintBase } from '../utils/productionProgramPrintBase.js';
 import { getPrintTypography, loadPrintTypography } from '../utils/printTypographySettings.js';
 
 /**
@@ -105,26 +104,19 @@ export function ProductionProgramPrintPreview(props: {
 
   const typography = getPrintTypography();
   /**
-   * Кегль роли типографики или её запасной размер (роль «по ширине»).
+   * Базовые кегли и поля листа — из ОБЩЕГО помощника печати программы
+   * (`productionProgramPrintBase`): те же числа считает список программ и
+   * живой лист на вкладке «Как на печати», поэтому «листов: N» на экране и
+   * число листов на бумаге не расходятся (промт КАРМАНА #1059, п.5).
    *
-   * Для СТРОК запасной размер — базовый кегль программы (10 pt), а не общий
-   * запасной размер роли: подсчёт листов в списке программ считается тем же
-   * base-кеглем (`resolvePrintTypographySizes(…, PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT)`),
-   * иначе «листов: 1» на экране разошлось бы с двумя листами на бумаге
-   * (промт КАРМАНА #1059, п.5). Шапка и подвал — как в общей типографике.
+   * Ручные правки кегля оператором ложатся ПОВЕРХ базы: после них общая
+   * настройка печати их не перебивает (переключатель кегля в этом окне).
    */
-  const roleFontSize = useCallback(
-    (role: 'docHeader' | 'row' | 'footer'): number => {
-      const size = typography.roles[role].fontSizePt;
-      if (size != null) return size;
-      return role === 'row' ? PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT : PRINT_TYPOGRAPHY_AUTO_FALLBACK_PT[role];
-    },
-    [typography],
-  );
+  const baseOptions = useMemo(() => productionProgramPrintBase(typography), [typography]);
 
-  const [headerFontSize, setHeaderFontSize] = useState(() => roleFontSize('docHeader'));
-  const [tableFontSize, setTableFontSize] = useState(() => roleFontSize('row'));
-  const [signatureFontSize, setSignatureFontSize] = useState(() => roleFontSize('footer'));
+  const [headerFontSize, setHeaderFontSize] = useState(() => baseOptions.headerFontSize);
+  const [tableFontSize, setTableFontSize] = useState(() => baseOptions.tableFontSize);
+  const [signatureFontSize, setSignatureFontSize] = useState(() => baseOptions.signatureFontSize);
   /** Правил ли оператор кегль руками: после этого настройка печати его не перебивает. */
   const fontTouchedRef = useRef(false);
 
@@ -132,10 +124,10 @@ export function ProductionProgramPrintPreview(props: {
   // но только пока оператор их не правил руками.
   useEffect(() => {
     if (!typographyReady || fontTouchedRef.current) return;
-    setHeaderFontSize(roleFontSize('docHeader'));
-    setTableFontSize(roleFontSize('row'));
-    setSignatureFontSize(roleFontSize('footer'));
-  }, [typographyReady, roleFontSize]);
+    setHeaderFontSize(baseOptions.headerFontSize);
+    setTableFontSize(baseOptions.tableFontSize);
+    setSignatureFontSize(baseOptions.signatureFontSize);
+  }, [typographyReady, baseOptions]);
   /** Выбранный в списке шаблон подписей (применяется кнопкой). */
   const [templateId, setTemplateId] = useState<string>('');
 

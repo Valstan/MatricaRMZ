@@ -1033,6 +1033,20 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
     }
   }
 
+  // erp_production_programs.attachments — фото и документы программы (заказ
+  // владельца 04.12.2026): перечень файлов JSON-текстом. Nullable — ровно как на
+  // сервере, иначе checkReplicaStrictness уронит pull.
+  //
+  // Зеркало electron-app/src/main/database/migrate.ts: долгоживущая БД планшета создана
+  // без этой колонки, а CREATE TABLE IF NOT EXISTS на существующей таблице ничего не
+  // меняет. Шаг 19→20 версионной цепочки догоняет живых клиентов; здесь — страховка
+  // для тех, кто идёт мимо цепочки.
+  if (await hasTable(sqlite, 'erp_production_programs')) {
+    if (!(await columnNames('erp_production_programs')).has('attachments')) {
+      await sqlite.exec(`ALTER TABLE erp_production_programs ADD COLUMN attachments text;`);
+    }
+  }
+
   // erp_engine_reclamations.contract_id / customer_id — свой договор и контрагент у
   // каждого заезда по рекламации (миграция сервера 0136, промты КАРМАНА #42/#43).
   // Nullable — ровно как на сервере, иначе checkReplicaStrictness уронит pull.

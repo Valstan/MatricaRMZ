@@ -3324,6 +3324,10 @@ async function applyPulledChanges(
             // Ссылка на шаблон подписей (промт КАРМАНА #120): null — шаблон не
             // применялся.
             signatureTemplateId: payload.signature_template_id ?? null,
+            // Фото и документы программы: перечень файлов (JSON-текст). null —
+            // файлов нет. Без этой строки колонка реплики осталась бы пустой,
+            // а вкладка «Фото и документы» — пустой на чужом компьютере.
+            attachments: payload.attachments ?? null,
             createdAt: payload.created_at,
             updatedAt: payload.updated_at,
             lastServerSeq: payload.last_server_seq ?? null,
@@ -4791,6 +4795,10 @@ async function applyPulledChanges(
       status: sql`excluded.status`,
       signatureSlots: sql`excluded.signature_slots`,
       signatureTemplateId: sql`excluded.signature_template_id`,
+      // Фото и документы программы: перечень файлов едет в реплику вместе с
+      // шапкой — без него вкладка «Фото и документы» на чужом компьютере была
+      // бы пустой (класс M265: колонка есть, а pull её не заполняет).
+      attachments: sql`excluded.attachments`,
       updatedAt: sql`excluded.updated_at`,
       lastServerSeq: sql`excluded.last_server_seq`,
       deletedAt: sql`excluded.deleted_at`,

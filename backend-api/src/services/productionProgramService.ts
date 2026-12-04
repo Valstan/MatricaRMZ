@@ -4,9 +4,13 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 
 import {
   looksLikeIdentifier,
+  mergeProductionProgramAttachments,
   parseProductionProgramOperatorMark,
   parseProductionProgramState,
+  parseProductionProgramAttachments,
   serializePrintSignatureSlots,
+  serializeProductionProgramAttachments,
+  type FileRef,
 } from '@matricarmz/shared';
 
 import { db } from '../database/db.js';
@@ -43,6 +47,11 @@ export type ProductionProgramRow = {
   signatureSlots: string | null;
   /** Шаблон подписей, из которого взят состав; null — шаблон не применялся. */
   signatureTemplateId: string | null;
+  /**
+   * Фото и документы программы: перечень файлов (JSON-текст со ссылками
+   * `FileRef`). null — файлов нет.
+   */
+  attachments: string | null;
   createdAt: number;
   updatedAt: number;
   deletedAt: number | null;
@@ -101,6 +110,7 @@ function mapProgram(r: typeof erpProductionPrograms.$inferSelect): ProductionPro
     status: String(r.status),
     signatureSlots: r.signatureSlots == null ? null : String(r.signatureSlots),
     signatureTemplateId: r.signatureTemplateId == null ? null : String(r.signatureTemplateId),
+    attachments: r.attachments == null ? null : String(r.attachments),
     createdAt: Number(r.createdAt),
     updatedAt: Number(r.updatedAt),
     deletedAt: r.deletedAt == null ? null : Number(r.deletedAt),
@@ -208,6 +218,16 @@ export type ProductionProgramUpdateInput = {
   signatureSlots?: string | null | undefined;
   /** Ссылка на шаблон подписей (см. `ProductionProgramInput`). */
   signatureTemplateId?: string | null | undefined;
+  /**
+   * Фото и документы программы: что ПРИКРЕПИТЬ.
+   *
+   * Не «перечень целиком»: клиент знает только свой список, а сервер — полный.
+   * Замена целиком затирала бы файл, приложенный на другой машине (реплика
+   * отстаёт на минуту). Поэтому присылается дельта, а сервер сливает.
+   */
+  attachments?: FileRef[] | undefined;
+  /** Что СНЯТЬ с программы — по id файла. */
+  removeAttachmentIds?: string[] | undefined;
 };
 
 /** Текущая шапка программы — то, поверх чего ложится правка. */
@@ -263,6 +283,29 @@ export function mergeProductionProgramHeader(
           : String(current.signatureTemplateId)
         : patch.signatureTemplateId,
   };
+}
+
+/**
+ * Перечень файлов программы после правки: союз по id минус снятые.
+ *
+ * Правило слияния — в домене (`shared/src/domain/productionProgramAttachments.ts`),
+ * сервер только применяет его к своей колонке.
+ */
+export function mergeProductionProgramAttachmentsJson(args: {
+  /** Текущий перечень программы (JSON-текст колонки). */
+  current: string | null;
+  /** Что прикрепили (дельта от клиента). */
+  added: readonly FileRef[] | undefined;
+  /** Что сняли (id файлов). */
+  removedIds: readonly string[] | undefined;
+}): string | null {
+  return serializeProductionProgramAttachments(
+    mergeProductionProgramAttachments(
+      parseProductionProgramAttachments(args.current),
+      args.added,
+      args.removedIds,
+    ),
+  );
 }
 
 /** Черновик строки плана — как приходит от редактора (частично заполненная). */
@@ -480,6 +523,13 @@ export async function updateProductionProgram(
   );
   const checked = validateProgramInput(merged);
   if (!checked.ok) return checked;
+  // Файлы программы — дельта, а не замена списка: чужой файл (приложенный на
+  // другой машине) затираться не должен.
+  const attachments = mergeProductionProgramAttachmentsJson({
+    current: current.attachments == null ? null : String(current.attachments),
+    added: args.attachments,
+    removedIds: args.removeAttachmentIds,
+  });
   await db
     .update(erpProductionPrograms)
     .set({
@@ -491,6 +541,7 @@ export async function updateProductionProgram(
       status: checked.status,
       signatureSlots: checked.signatureSlots,
       signatureTemplateId: checked.signatureTemplateId as any,
+      attachments,
       updatedAt: Date.now(),
       syncStatus: 'pending',
     })

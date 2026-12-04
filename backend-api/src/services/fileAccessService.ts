@@ -9,6 +9,7 @@ import {
   directoryParts,
   entities,
   entityTypes,
+  erpProductionPrograms,
   noteShares,
   notes,
   operations,
@@ -303,6 +304,21 @@ async function computeFileAccess(actor: FileActor, file: FileRow): Promise<boole
       .limit(20);
     for (const dp of dpRows) {
       if (jsonContainsId(dp.meta, id)) return true;
+    }
+  }
+
+  // 7) Фото и документы производственной программы (заказ владельца 04.12.2026).
+  // Программа — СТРОГАЯ таблица, а не EAV-карточка: своей ветки у неё раньше
+  // не было, и файл программы читался бы только тем, кто его загрузил. Читает
+  // тот, кто видит сам план.
+  if (has(PermissionCode.ProductionProgramView)) {
+    const programRows = await db
+      .select({ attachments: erpProductionPrograms.attachments })
+      .from(erpProductionPrograms)
+      .where(and(isNull(erpProductionPrograms.deletedAt), like(erpProductionPrograms.attachments, likeArg)))
+      .limit(20);
+    for (const row of programRows) {
+      if (jsonContainsId(row.attachments, id)) return true;
     }
   }
 

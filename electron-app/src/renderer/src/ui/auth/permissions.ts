@@ -48,6 +48,7 @@ export type UiCaps = {
 
   canViewFiles: boolean;
   canUploadFiles: boolean;
+  canDeleteFiles: boolean;
   canViewParts: boolean;
   canCreateParts: boolean;
   canEditParts: boolean;
@@ -137,6 +138,9 @@ export function deriveUiCaps(perms: PermissionsMap | null | undefined): UiCaps {
 
   const canViewFiles = has(perms, 'files.view');
   const canUploadFiles = has(perms, 'files.upload');
+  // Удаление файла — отдельное право на сервере (`files.delete`): без него кнопка
+  // удаления обещает и не делает (сервер отвечает 403).
+  const canDeleteFiles = has(perms, 'files.delete');
 
   const canViewParts = has(perms, 'parts.view');
   const canCreateParts = has(perms, 'parts.create');
@@ -234,6 +238,7 @@ export function deriveUiCaps(perms: PermissionsMap | null | undefined): UiCaps {
 
     canViewFiles,
     canUploadFiles,
+    canDeleteFiles,
     canViewParts,
     canCreateParts,
     canEditParts,

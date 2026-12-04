@@ -727,6 +727,10 @@ const ERP_PRODUCTION_PROGRAM_FIELDS = withBase(
   // Ссылка на шаблон подписей ПП (промт КАРМАНА #120): по ней видно, что состав
   // пришёл из шаблона, а не правлен руками.
   { db: 'signatureTemplateId', dto: 'signature_template_id' },
+  // Фото и документы программы: перечень файлов (JSON-текст). Без этой строки
+  // колонка молча терялась бы по дороге в реплику — сервер её отдаёт, а клиент
+  // её не видит, и никакой тест не краснеет.
+  { db: 'attachments', dto: 'attachments' },
 );
 
 const ERP_PRODUCTION_PROGRAM_ROW_FIELDS = withBase(

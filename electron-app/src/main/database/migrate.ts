@@ -1280,6 +1280,18 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
     sqlite.exec(`ALTER TABLE erp_production_programs ADD COLUMN signature_template_id text;`);
   }
 
+  // erp_production_programs.attachments — фото и документы программы (заказ
+  // владельца 04.12.2026): перечень файлов JSON-текстом. Nullable — ровно как на
+  // сервере, иначе checkReplicaStrictness уронит pull.
+  //
+  // Почему ALTER, а не только CREATE TABLE выше: долгоживущая БД парка создана без
+  // этой колонки, а CREATE TABLE IF NOT EXISTS на существующей таблице ничего не
+  // меняет. Шаг 19→20 версионной цепочки (clientSchemaMigrations) догоняет живых
+  // клиентов; здесь — страховка для тех, кто идёт мимо цепочки.
+  if (hasTable('erp_production_programs') && !columnNames('erp_production_programs').has('attachments')) {
+    sqlite.exec(`ALTER TABLE erp_production_programs ADD COLUMN attachments text;`);
+  }
+
   // erp_engine_reclamations.contract_id / customer_id — свой договор и контрагент у
   // каждого заезда по рекламации (миграция сервера 0136, промты КАРМАНА #42/#43).
   // Nullable — ровно как на сервере, иначе checkReplicaStrictness уронит pull.

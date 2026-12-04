@@ -685,6 +685,7 @@ body {
    ListExportButtons) — поэтому на планшете их не показываем.
    Признак планшета — data-platform на :root (android-app/src/main.tsx). */
 :root[data-platform='android'] [data-pp-action='print'],
+:root[data-platform='android'] [data-pp-action='print-sheet'],
 :root[data-platform='android'] [data-pp-action='word'],
 :root[data-platform='android'] [data-pp-action='excel'] {
   display: none !important;

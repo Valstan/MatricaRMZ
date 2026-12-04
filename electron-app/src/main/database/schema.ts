@@ -840,6 +840,10 @@ export const erpProductionPrograms = sqliteTable('erp_production_programs', {
   // блок», [] — «снял всё»), и по этой ссылке видно, что состав пришёл из шаблона.
   // null — шаблон не применялся.
   signatureTemplateId: text('signature_template_id'),
+  // Фото и документы программы: перечень файлов (JSON-текст со ссылками FileRef).
+  // Заказ владельца 04.12.2026. Nullable — ровно как на сервере, иначе
+  // checkReplicaStrictness уронит pull.
+  attachments: text('attachments'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
   lastServerSeq: integer('last_server_seq'),
