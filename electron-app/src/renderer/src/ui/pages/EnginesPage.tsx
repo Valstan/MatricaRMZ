@@ -22,6 +22,7 @@ import {
   isEngineAtPlant,
   isFactoryStageActive,
   migrateEngineListFacetSelection,
+  retargetStageSelection,
   sanitizeEngineFacetSelection,
   stripStageDateWhenWhereNow,
   classifyEngineContractBinding,
@@ -42,7 +43,6 @@ import {
   engineScrapRowBackgroundPrint,
   engineScrapRowStyle,
   searchFieldOptionsForRows,
-  type FacetDescriptor,
   type FacetSelection,
 } from '@matricarmz/shared';
 import type { EngineFacetId, EngineFacetSelection, EngineListItem, EngineListGroupBy } from '@matricarmz/shared';
@@ -55,7 +55,6 @@ import {
 
 import { EngineFacetFilter } from '../components/EngineFacetFilter.js';
 import { FacetPanelToggle } from '../components/FacetPanelToggle.js';
-import { KindQuickFilter } from '../components/KindQuickFilter.js';
 import { EngineQrScanButton } from '../components/EngineQrScanButton.js';
 import { SearchModeToggle, searchModeOf } from '../components/SearchModeToggle.js';
 import { SEARCH_MODE_HINT, searchModeEmptyText } from '../components/SearchModeHint.js';
@@ -618,8 +617,12 @@ export function EnginesPage(props: {
     if (onlyReclamation && !engineFacetIsActive(base, 'reclamation')) out.reclamation = ['yes'];
     if (completenessFilter !== 'all' && !engineFacetIsActive(base, 'completenessAct')) out.completenessAct = [completenessFilter];
     // Старый сохранённый отбор мог держать период вместе с «Текущим состоянием» — чистим при чтении.
-    return stripStageDateWhenWhereNow(out);
-  }, [listState.facets, customerFilter, onlyReclamation, completenessFilter]);
+    // Смысл строки этапа зависит от режима (владелец 05.12.2026): в режиме «Сейчас на заводе»
+    // этап значит «стоит СЕЙЧАС» (`stageNow:`), иначе — «проходил когда-то» (`stage:`).
+    // Сохранённый выбор приводим к режиму — иначе список открылся бы пустым (значение `stage:`
+    // в режиме «сейчас» не ловит ни одной строки).
+    return retargetStageSelection(stripStageDateWhenWhereNow(out), atPlantOnly);
+  }, [listState.facets, customerFilter, onlyReclamation, completenessFilter, atPlantOnly]);
   const facetFields = useMemo<EngineFacetId[]>(() => {
     const raw = Array.isArray(listState.facetFields) ? listState.facetFields : [];
     const known = raw.filter((id): id is EngineFacetId => ENGINE_FACETS.some((f) => f.id === id));
@@ -632,6 +635,55 @@ export function EnginesPage(props: {
   // и период — разные вопросы. Ступень периода прячется из ряда кнопок и чистится из отбора.
   const whereNowActive = isFactoryStageActive(facets);
   const visibleFacetFields = whereNowActive ? facetFields.filter((id) => id !== 'stageDate') : facetFields;
+
+  /**
+   * Шапка ступени «Этапы и место» (владелец 05.12.2026): ОДИН большой переключатель
+   * «Сейчас на заводе» и переключатель повторных проходов.
+   *
+   * Переключатель «Сейчас на заводе» — ТОТ ЖЕ режим списка (`atPlantOnly`), что был
+   * кнопкой в тулбаре: своего состояния он не заводит и в шаблон фильтров едет тем же
+   * полем `mode`. Включён ⇒ этап значит «стоит СЕЙЧАС» (только последний этап), а
+   * выключен ⇒ «проходил когда-то»; выбранный этап при переключении остаётся тем же
+   * этапом, меняется смысл (`retargetStageSelection`).
+   *
+   * «Повторные проходы» — значение существующей ступени «Повторный заход»: отдельного
+   * флага в шаблонах нет, а состояние ступени едет в них само.
+   */
+  const renderStageStepHeader = (facetId: string) => {
+    if (facetId !== 'stage') return null;
+    const repeatsHidden = Array.isArray(facets.hasRepeatPass) && (facets.hasRepeatPass as string[]).includes('first');
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <Button
+          variant={atPlantOnly ? 'primary' : 'ghost'}
+          onClick={() => patchState({ atPlantOnly: !atPlantOnly, facets: retargetStageSelection(facets, !atPlantOnly), page: 0 })}
+          title="Показывать только двигатели, которые сейчас на заводе, и отбирать этап по текущему: «кто стоит на этом этапе», а не «кто проходил когда-то». Считается текущий заезд: этапы прошлого цикла и сброшенные шагом назад не действуют"
+          data-at-plant-mode={atPlantOnly ? 'on' : 'off'}
+          data-facet-at-plant-toggle="true"
+          style={{ width: '100%', justifyContent: 'center' }}
+        >
+          Сейчас на заводе
+        </Button>
+        <label
+          style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12 }}
+          title="Показывать двигатели, у которых один и тот же этап проходили дважды в одном заезде"
+        >
+          <input
+            type="checkbox"
+            checked={!repeatsHidden}
+            onChange={(e) => {
+              const next = { ...facets };
+              if (e.target.checked) delete next.hasRepeatPass;
+              else next.hasRepeatPass = ['first'];
+              patchState({ facets: next, page: 0 });
+            }}
+            data-facet-repeats-toggle="true"
+          />
+          Повторные проходы
+        </label>
+      </div>
+    );
+  };
 
   // ШАБЛОНЫ ФИЛЬТРОВ списка (промт КАРМАНА #181; кнопки и режим — промт КАРМАНА #493):
   // тот же механизм, что у отчётов по пресетам — именованные наборы в профиле оператора,
@@ -779,8 +831,8 @@ export function EnginesPage(props: {
   const sheetTypes = useWorkSheetTypeRefs();
   const stageTemplates = useRepairStageTemplateRefs();
   const facetFiltered = useMemo(
-    () => applyEngineFacets(facetRows, facets, sheetTypes, stageTemplates),
-    [facetRows, facets, sheetTypes, stageTemplates],
+    () => applyEngineFacets(facetRows, facets, sheetTypes, stageTemplates, { nowMode: atPlantOnly }),
+    [facetRows, facets, sheetTypes, stageTemplates, atPlantOnly],
   );
 
 
@@ -1841,17 +1893,9 @@ export function EnginesPage(props: {
         {/* Шаблоны фильтров и кнопка «Фильтры» уехали из ряда управляющих кнопок в ряд
             шапки (промт КАРМАНА #493): шапка сворачивается по частям и целиком, и кнопки
             шаблонов обязаны пережить сворачивание — из ряда они бы не пережили. */}
-        {/* Быстрый доступ к отбору по виду (промт КАРМАНА #163): панель фильтров свёрнута
-            за кнопку, и до ступени «Вид» в ней ещё надо дотянуться. Кнопка пишет в то же
-            состояние отбора, что и панель ступеней. */}
-        <ToolbarPin key="kind-quick">
-          <KindQuickFilter
-            facets={ENGINE_FACETS as readonly FacetDescriptor<EngineListItem>[]}
-            rows={facetRows}
-            selection={facets as FacetSelection}
-            onChangeSelection={(next) => patchState({ facets: stripStageDateWhenWhereNow(next), page: 0 })}
-          />
-        </ToolbarPin>
+        {/* Отбор по виду («ГОЗ / Гражд.») — ступень «Вид» панели фильтров (владелец
+            05.12.2026): быстрая кнопка в тулбаре была второй дверью в тот же отбор, и в
+            шаблонах фильтров состояние жило в ступени, а не в кнопке. */}
         <ToolbarPin key="qr">
           <EngineQrScanButton onEngineNumber={(n) => patchState({ query: n, page: 0 })} />
         </ToolbarPin>
@@ -1867,18 +1911,9 @@ export function EnginesPage(props: {
           </label>
         </ToolbarPin>
         {/* Режим «Сейчас на заводе» (владелец 13.11.2026): та же панель, что и в отчёте, —
-            только двигатели, которые сейчас на заводе, и срез ТЕКУЩЕГО заезда. Закреплён:
-            переключатель режима не должен уезжать в меню «⋯». */}
-        <ToolbarPin key="at-plant">
-          <Button
-            variant={atPlantOnly ? 'primary' : 'ghost'}
-            onClick={() => patchState({ atPlantOnly: !atPlantOnly, page: 0 })}
-            title="Показывать только двигатели, которые сейчас на заводе. Считается текущий заезд: этапы прошлого цикла и сброшенные шагом назад не действуют"
-            data-at-plant-mode={atPlantOnly ? 'on' : 'off'}
-          >
-            Сейчас на заводе
-          </Button>
-        </ToolbarPin>
+            только двигатели, которые сейчас на заводе, и срез ТЕКУЩЕГО заезда.
+            Кнопка переехала в панель фильтров (владелец 05.12.2026): это фильтр, и он
+            живёт вместе с остальными — в шапке ступени «Этапы и место». */}
         <Button key="duplicates" variant="ghost" onClick={() => setDedupeOpen(true)} title="Найти и склеить дубли двигателей">
           Поиск дублей
         </Button>
@@ -1945,6 +1980,8 @@ export function EnginesPage(props: {
           types={sheetTypes}
           stageTemplates={stageTemplates}
           {...(whereNowActive ? { hiddenFields: ['stageDate' as const] } : {})}
+          nowMode={atPlantOnly}
+          stepHeader={renderStageStepHeader}
           onChangeSelection={(next) => patchState({ facets: stripStageDateWhenWhereNow(next), page: 0 })}
           onChangeFields={(next) => patchState({ facetFields: next, page: 0 })}
           onReset={() => {

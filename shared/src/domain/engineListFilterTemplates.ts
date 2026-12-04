@@ -1,4 +1,4 @@
-import type { EngineFacetSelection } from './engineListFacets.js';
+import { retargetStageSelection, type EngineFacetSelection } from './engineListFacets.js';
 
 /**
  * Шаблон фильтров списка двигателей (промт КАРМАНА #181; режим списка — промт КАРМАНА #493).
@@ -130,5 +130,10 @@ export function applyEngineListTemplatePayload(payload: StoredEngineListTemplate
     if (value == null) continue;
     selection[facetId as keyof EngineFacetSelection] = value as Exclude<EngineFacetSelection[keyof EngineFacetSelection], undefined>;
   }
-  return { selection, mode: engineListTemplateModeOf(payload) };
+  const mode = engineListTemplateModeOf(payload);
+  // Смысл строки этапа зависит от режима (владелец 05.12.2026): в режиме «Сейчас на
+  // заводе» этап значит «стоит СЕЙЧАС» (`stageNow:`), иначе — «проходил когда-то»
+  // (`stage:`). Шаблон, сохранённый в одном режиме, применённый в другом, должен
+  // сохранять тот же ЭТАП — поэтому значения приводятся к режиму шаблона.
+  return { selection: retargetStageSelection(selection, mode === ENGINE_LIST_TEMPLATE_MODE_AT_PLANT), mode };
 }

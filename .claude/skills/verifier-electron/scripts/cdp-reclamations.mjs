@@ -135,7 +135,19 @@ const HELPERS = `
   };
   const fieldOpen = (root, id) =>
     vis('[data-facet-day="' + id + '"]', root).length > 0 ||
-    vis('[data-facet-value^="' + id + ':"]', root).length > 0;
+    vis('[data-facet-value^="' + id + ':"]', root).length > 0 ||
+    // Ступень «Этапы и место» в режиме «сейчас» пишет значения stageNow: (владелец
+    // 05.12.2026) — их тоже считаем открытой ступенью.
+    vis('[data-facet-value^="stageNow:"]', root).length > 0;
+  // Переключатель режима «Сейчас на заводе» — в шапке ступени «Этапы и место»
+  // (владелец 05.12.2026): открываем меню ступени и жмём его там.
+  const openStageMenu = async (root) => {
+    const f = vis('[data-facet-field="stage"]', root)[0];
+    if (!f) return false;
+    click(f); await wait(900);
+    return vis('[data-facet-at-plant-toggle]', root).length > 0;
+  };
+  const modeToggle = (root) => vis('[data-facet-at-plant-toggle]', root)[0] ?? null;
   const ensureField = async (root, id) => {
     if (fieldOpen(root, id)) return true;
     const b = vis('[data-facet-field="' + id + '"]', root)[0];
@@ -651,11 +663,12 @@ async function main() {
        : null;
      const root = activePane();
      await setQuery(root, ${JSON.stringify(NUMBER)});
-     const btn = [...document.querySelectorAll('button')].find((b) => b.getAttribute('data-at-plant-mode'));
-     if (!btn) return { ok: false, reason: 'переключатель режима не найден' };
-     const before = btn.getAttribute('data-at-plant-mode');
+     await openFacets(root);
+     if (!await openStageMenu(root)) return { ok: false, reason: 'переключатель режима не найден' };
+     const btn = modeToggle(root);
+     const before = btn?.getAttribute('data-at-plant-mode') ?? null;
      click(btn); await wait(1600);
-     const modeOn = btn.getAttribute('data-at-plant-mode') === 'on';
+     const modeOn = modeToggle(root)?.getAttribute('data-at-plant-mode') === 'on';
      // Поясняющей надписи под рядом больше нет (решение владельца 18.11.2026): признак
      // включённого режима — сама кнопка. Проверяем, что надпись не вернулась.
      const noteGone = !document.querySelector('[data-at-plant-mode-note]');
@@ -664,22 +677,24 @@ async function main() {
      let caughtInMode = null;
      if (prev?.code) {
        await openFacets(root);
-       const opened = await ensureField(root, 'hasStage');
+       const opened = await ensureField(root, 'stage');
        if (opened) {
-         const picked = await setPicked(root, 'hasStage', 'stage:' + prev.code, true);
+         // В режиме «сейчас» этап значит «стоит СЕЙЧАС» — значение stageNow:.
+         const picked = await setPicked(root, 'stage', 'stageNow:' + prev.code, true);
          caughtInMode = picked.ok ? listRows(root).some((r) => txt(r).includes(${JSON.stringify(NUMBER)})) : null;
          const reset = vis('[data-facet-reset]', root)[0];
          if (reset && !reset.disabled) { click(reset); await wait(900); }
        }
      }
      // Режим выключен — тот же отбор по истории ловит двигателя (все операции считаются).
-     click(btn); await wait(1600);
+     await openStageMenu(root);
+     click(modeToggle(root)); await wait(1600);
      let caughtOutMode = null;
      if (prev?.code) {
        await openFacets(root);
-       const opened = await ensureField(root, 'hasStage');
+       const opened = await ensureField(root, 'stage');
        if (opened) {
-         const picked = await setPicked(root, 'hasStage', 'stage:' + prev.code, true);
+         const picked = await setPicked(root, 'stage', 'stage:' + prev.code, true);
          caughtOutMode = picked.ok ? listRows(root).some((r) => txt(r).includes(${JSON.stringify(NUMBER)})) : null;
          const reset = vis('[data-facet-reset]', root)[0];
          if (reset && !reset.disabled) { click(reset); await wait(900); }

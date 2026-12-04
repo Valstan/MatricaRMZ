@@ -133,7 +133,36 @@ const HELPERS = `
       click(b); await wait(300);
     }
   };
-  // ── Вид: кнопка быстрого доступа, меню, строки списка ──────────────────────────
+  // ── Вид: в списке двигателей — ступень «Вид» панели фильтров; в остальных списках —
+  //    кнопка быстрого доступа в тулбаре (владелец 05.12.2026: в списке двигателей
+  //    быстрая кнопка убрана, отбор живёт в панели и едет в шаблоны фильтров).
+  const kindField = () => vis('[data-facet-field="kind"]')[0] ?? null;
+  const openKindMenu = async () => {
+    const b = kindField();
+    if (!b) return false;
+    click(b);
+    await wait(700);
+    return vis('[data-facet-value^="kind:"]').length > 0;
+  };
+  const kindOptions = () => vis('[data-facet-value^="kind:"]').map((el) => {
+    const spans = [...el.querySelectorAll('span')].map((s) => txt(s));
+    const raw = el.getAttribute('data-facet-value') ?? '';
+    return { value: raw.slice('kind:'.length), label: spans[0] ?? '', count: Number((spans[1] ?? '0').replace(/\D/g, '')) };
+  });
+  const pickKindOption = async (value) => {
+    const opt = vis('[data-facet-value="kind:' + value + '"]')[0];
+    if (!opt) return false;
+    click(opt);
+    await wait(1200);
+    return true;
+  };
+  const clearKind = async () => {
+    const b = vis('[data-facet-menu-reset="kind"]')[0];
+    if (!b) return false;
+    click(b);
+    await wait(900);
+    return true;
+  };
   const quickToggle = () => document.querySelector('[data-kind-quick-toggle]');
   const quickOptions = () => [...document.querySelectorAll('[data-kind-quick-option]')].map((el) => {
     const spans = [...el.querySelectorAll('span')].map((s) => txt(s));
@@ -282,25 +311,30 @@ async function main() {
   note(Boolean(page), 'страница «Двигатели» открыта', { page: Boolean(page) });
   if (!page) throw new Error('страница двигателей не открылась');
 
-  /* ── [1] быстрый доступ: кнопка в тулбаре ─────────────────────────────────────── */
+  /* ── [1] отбор по виду — ступень панели фильтров, быстрой кнопки в тулбаре нет ───── */
   const button = await evaluate(
     ws,
-    `const btn = quickToggle();
-     if (!btn) return { ok: false };
-     return { ok: true, text: txt(btn), title: btn.getAttribute('title') ?? '' };`,
+    `const quick = quickToggle();
+     const field = kindField();
+     return {
+       ok: Boolean(field),
+       quickInToolbar: Boolean(quick),
+       fieldLabel: field ? txt(field) : null,
+     };`,
   );
-  note(button.ok, 'в тулбаре есть кнопка быстрого доступа «ГОЗ / Гражд.»', button);
-  if (!button.ok) throw new Error('кнопки быстрого доступа по виду нет в тулбаре');
+  note(button.ok, 'в панели фильтров есть ступень «Вид»', button);
+  note(!button.quickInToolbar, 'быстрой кнопки «ГОЗ / Гражд.» в тулбаре больше нет (владелец 05.12.2026)', button);
+  if (!button.ok) throw new Error('ступени «Вид» в панели фильтров нет');
   await shot(ws, '1-toolbar');
 
-  /* ── [2] меню кнопки: все значения вида с числами ────────────────────────────── */
+  /* ── [2] меню ступени: все значения вида с числами ────────────────────────────── */
   const menu = await evaluate(
     ws,
-    `await openQuickMenu();
-     const opts = quickOptions();
-     return { ok: opts.length > 0, opts, button: txt(quickToggle()) };`,
+    `await openKindMenu();
+     const opts = kindOptions();
+     return { ok: opts.length > 0, opts, field: txt(kindField()) };`,
   );
-  note(menu.ok, 'меню кнопки открывается и показывает значения вида', menu.opts);
+  note(menu.ok, 'меню ступени «Вид» открывается и показывает значения вида', menu.opts);
   note(
     menu.opts.some((o) => o.value === 'military') &&
       menu.opts.some((o) => o.value === 'civil') &&
@@ -319,12 +353,11 @@ async function main() {
   const filtered = await evaluate(
     ws,
     `const before = { rows: listRows().length, kinds: rowKinds() };
-     const picked = await pickQuickOption('none');
+     const picked = await pickKindOption('none');
      if (!picked) return { ok: false, reason: 'нет варианта «Вид не задан»' };
      const after = { rows: listRows().length, kinds: rowKinds() };
-     const stated = quickOptions().find((o) => o.value === 'none')?.count ?? null;
-     await closeQuickMenu();
-     return { ok: true, before, after, stated, button: txt(quickToggle()) };`,
+     const stated = kindOptions().find((o) => o.value === 'none')?.count ?? null;
+     return { ok: true, before, after, stated };`,
   );
   note(filtered.ok, 'отбор «Вид не задан» применён', filtered);
   note(
@@ -342,13 +375,12 @@ async function main() {
   // Возврат отбора: снять значение и проверить, что список снова полный.
   const cleared = await evaluate(
     ws,
-    `await openQuickMenu();
-     const ok = await clearQuick();
-     await closeQuickMenu();
+    `await openKindMenu();
+     const ok = await clearKind();
      await wait(600);
      return { ok, rows: listRows().length, before: ${JSON.stringify(filtered.before?.rows ?? 0)} };`,
   );
-  note(cleared.ok, 'отбор по виду снят кнопкой «Все»', cleared);
+  note(cleared.ok, 'отбор по виду снят сбросом ступени', cleared);
   note(
     cleared.rows === cleared.before,
     'после снятия отбора список вернулся к прежнему числу строк',

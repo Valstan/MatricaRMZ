@@ -22,7 +22,7 @@ const SHARED_FACETS = src('../../../../../../shared/src/domain/listFacets.ts');
 
 describe('ступенчатый фильтр доезжает до строк списка', () => {
   it('таблица строится по отфильтрованному ступенями массиву', () => {
-    expect(PAGE).toContain('applyEngineFacets(facetRows, facets, sheetTypes, stageTemplates)');
+    expect(PAGE).toContain('applyEngineFacets(facetRows, facets, sheetTypes, stageTemplates, { nowMode: atPlantOnly })');
     expect(PAGE, 'сортировка снова берёт список до ступеней').toContain('const items = [...facetFiltered];');
     expect(PAGE).toContain("if (String(query ?? '').trim()) return facetFiltered;");
   });
@@ -152,7 +152,7 @@ describe('ступенчатый фильтр доезжает до строк �
       'facetPanelExpanded',
     );
     // Отбор живёт в `selection`, а не в раскрытости панели.
-    expect(PAGE).toContain('applyEngineFacets(facetRows, facets, sheetTypes, stageTemplates)');
+    expect(PAGE).toContain('applyEngineFacets(facetRows, facets, sheetTypes, stageTemplates, { nowMode: atPlantOnly })');
   });
 
   it('обёртка двигателей подставляет в общий фильтр именно свои ступени — со справочником видов работ', () => {
@@ -160,7 +160,9 @@ describe('ступенчатый фильтр доезжает до строк �
     // а не собираться из строк; справочник доезжает до ступеней и до отбора одним и тем же путём.
     // Промт КАРМАНА #277: у списка двигателей свой набор ступеней (`engineListFacets`) — одна
     // ступень по этапам вместо трёх, лишние под спойлером.
-    expect(WRAPPER).toContain('engineListFacets(types, stageTemplates, selection) as readonly FacetDescriptor<EngineListItem>[]');
+    // Владелец 05.12.2026: ступени ещё знают про режим «Сейчас на заводе» — он меняет смысл
+    // строки этапа («проходил» ⇄ «стоит сейчас»), и ступень об этом сказать должна.
+    expect(WRAPPER).toContain('engineListFacets(types, stageTemplates, selection, { nowMode }) as readonly FacetDescriptor<EngineListItem>[]');
     expect(WRAPPER).toContain('rows={props.engines}');
     expect(PAGE).toContain('const sheetTypes = useWorkSheetTypeRefs();');
     expect(PAGE).toContain('types={sheetTypes}');
