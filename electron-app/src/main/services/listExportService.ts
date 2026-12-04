@@ -28,18 +28,20 @@ import {
   type ListExportSpec,
 } from '@matricarmz/shared';
 
-import { APP_NAME, MARGIN_TWIPS, MM_TO_TWIPS, PAGE_TWIPS, xmlSafe } from './exportCommon.js';
+import { APP_NAME, DEFAULT_MARGIN_MM, MM_TO_TWIPS, PAGE_TWIPS, xmlSafe } from './exportCommon.js';
 
 const NUMBER_FORMAT = '#,##0.###';
+/** Счётчик строк («№»): число без разделителя разрядов (владелец 05.12.2026). */
+const COUNTER_FORMAT = '0';
 const DAY_FORMAT = 'dd.mm.yyyy';
 const MINUTE_FORMAT = 'dd.mm.yyyy hh:mm';
 
 /** Числа и даты — настоящими значениями, не разобралось — текстом: соврать дороже. */
 function typedCell(kind: ListExportCellKind, text: string): { value: string | number | Date; numFmt?: string } {
   const raw = xmlSafe(text);
-  if (kind === 'number') {
+  if (kind === 'number' || kind === 'counter') {
     const n = parseExportNumber(text);
-    if (n !== null) return { value: n, numFmt: NUMBER_FORMAT };
+    if (n !== null) return { value: n, numFmt: kind === 'counter' ? COUNTER_FORMAT : NUMBER_FORMAT };
   }
   if (kind === 'date') {
     const d = parseExportDate(text);
@@ -79,15 +81,16 @@ export async function buildListWorkbook(spec: ListExportSpec): Promise<Buffer> {
   const ws = wb.addWorksheet(sheetName(spec.title));
   const width = spec.columns.length;
 
-  const titleRow = ws.addRow([xmlSafe(spec.title)]);
-  titleRow.font = { bold: true, size: 14 };
-  if (width > 1) ws.mergeCells(titleRow.number, 1, titleRow.number, width);
-
-  for (const line of spec.filters) {
-    ws.addRow([xmlSafe(line)]).font = { color: { argb: 'FF666666' } };
+  // Блок «Название» — как на листе: пустое название значит «галочка снята в печатной
+  // форме» (владелец 05.12.2026: снятая галочка убирает блок и с листа, и из файла).
+  if (spec.title) {
+    const titleRow = ws.addRow([xmlSafe(spec.title)]);
+    titleRow.font = { bold: true, size: 14 };
+    if (width > 1) ws.mergeCells(titleRow.number, 1, titleRow.number, width);
   }
+
   if (spec.meta) ws.addRow([xmlSafe(spec.meta)]).font = { color: { argb: 'FF666666' } };
-  if (spec.filters.length > 0 || spec.meta) ws.addRow([]);
+  if (spec.meta) ws.addRow([]);
 
   const headerRow = ws.addRow(spec.columns.map((c) => xmlSafe(c.label)));
   headerRow.height = 28;
@@ -128,6 +131,15 @@ export async function buildListWorkbook(spec: ListExportSpec): Promise<Buffer> {
     }
     ws.getColumn(i + 1).width = Math.min(MAX_COL_WIDTH, Math.max(9, longest + 2));
   });
+
+  // ЛЕГЕНДА (описание отбора) — ПОД таблицей (владелец 05.12.2026): она длинная, и сверху
+  // съедала ровно то место, ради которого список печатают. На листе — так же.
+  for (const line of spec.filters) {
+    ws.addRow([xmlSafe(line)]).font = { color: { argb: 'FF666666' } };
+  }
+  if (spec.total) {
+    ws.addRow([`Итого: ${spec.total.rows}`]).font = { bold: true };
+  }
 
   // Блок подписей — как на печатном листе (промт КАРМАНА #876, п.5): две подписи
   // в ряд, должность над линией, расшифровка под линией.
@@ -192,24 +204,69 @@ function writeSignatureRows(ws: ExcelJS.Worksheet, spec: ListExportSpec, width: 
 
 const MIN_COLUMN_TWIPS = 300;
 
+/**
+ * Ширины колонок — твипы, сумма которых РОВНО равна полосе набора.
+ *
+ * Правило держит таблицу в полосе при любом плане:
+ *  - ширины берутся ПРОПОРЦИОНАЛЬНО (как `table-layout: fixed` в браузере), а не
+ *    поровну и не «в последнюю колонку»;
+ *  - сумма равна полосе набора, поэтому Word не растягивает колонку сам и края
+ *    таблицы не срезаются (владелец 05.12.2026);
+ *  - минимальная ширина колонки НЕ может сделать таблицу шире полосы: раньше
+ *    клампинг поднимал узкие колонки, сумма уезжала за полосу — и Word срезал
+ *    правый край именно там, где список и печатают.
+ */
+function fitColumnsToBand(widths: readonly number[], bandTwips: number): number[] {
+  const count = widths.length;
+  if (count === 0) return [];
+  // Минимум выбираем так, чтобы он влезал в полосу: `min * count ≤ band`.
+  const min = Math.max(1, Math.min(MIN_COLUMN_TWIPS, Math.floor(bandTwips / count)));
+  const spare = bandTwips - min * count;
+  const weightSum = widths.reduce((sum, w) => sum + Math.max(0, w), 0);
+  // Доли — целочисленные: сумма долей ≤ остатка, поэтому сумма ширин никогда
+  // не переполняет полосу (в отличие от округления «вверх»).
+  const shares = widths.map((w) =>
+    weightSum > 0 ? Math.floor((Math.max(0, w) * spare) / weightSum) : Math.floor(spare / count),
+  );
+  const columns = shares.map((share) => min + share);
+  // Остаток (меньше числа колонок) раздаём по одному твипу, начиная с самой
+  // широкой колонки — сумма становится ровно равной полосе.
+  let rest = bandTwips - columns.reduce((sum, w) => sum + w, 0);
+  const order = shares.map((share, index) => index).sort((a, b) => (shares[b] ?? 0) - (shares[a] ?? 0));
+  let cursor = 0;
+  while (rest > 0 && cursor < order.length) {
+    const index = order[cursor] ?? 0;
+    columns[index] = (columns[index] ?? 0) + 1;
+    rest -= 1;
+    cursor += 1;
+  }
+  return columns;
+}
+
 /** Word не понимает ширину таблицы в процентах (`w:tblW type="pct"`) — только твипы (M80). */
 export async function buildListDocument(spec: ListExportSpec): Promise<Buffer> {
   if (spec.columns.length === 0) throw new Error('в списке нет ни одной колонки');
 
   const widthsMm = spec.columnWidthsMm?.length === spec.columns.length ? spec.columnWidthsMm : null;
   const layoutMm = widthsMm ? widthsMm.reduce((sum, mm) => sum + mm, 0) : 186;
-  const landscape = layoutMm > 200;
-  const page = landscape ? PAGE_TWIPS.landscape : PAGE_TWIPS.portrait;
-  const contentTwips = page.width - MARGIN_TWIPS * 2;
+  // ГЕОМЕТРИЯ ЛИСТА — из плана печати (владелец 05.12.2026). Раньше документ собирался с
+  // жёсткими 12 мм, а ширины колонок считал планировщик по полям оператора: если поля были
+  // уже, сумма ширин оказывалась шире полосы набора и Word СРЕЗАЛ края таблицы. Теперь
+  // файл повторяет лист — те же поля и та же ориентация.
+  const orientation = spec.page?.orientation ?? (layoutMm > 200 ? 'landscape' : 'portrait');
+  const marginMm = spec.page?.marginMm ?? DEFAULT_MARGIN_MM;
+  // Лист A4. `docx` САМ меняет стороны при альбомной ориентации: ему отдают КНИЖНЫЕ
+  // размеры, а он пишет `w=16838 h=11906 orient=landscape`. Полосу набора считаем по
+  // той ширине, которая в документе окажется, — иначе таблица шире листа (владелец
+  // 05.12.2026: «в Word края обрезает»).
+  const pageTwips = orientation === 'landscape' ? PAGE_TWIPS.landscape : PAGE_TWIPS.portrait;
+  const marginTwips = Math.round(marginMm * MM_TO_TWIPS);
+  const contentTwips = pageTwips.width - marginTwips * 2;
 
-  const columnTwips = widthsMm
-    ? widthsMm.map((mm) => Math.max(MIN_COLUMN_TWIPS, Math.round(mm * MM_TO_TWIPS)))
+  const rawTwips = widthsMm
+    ? widthsMm.map((mm) => Math.max(1, Math.round(mm * MM_TO_TWIPS)))
     : spec.columns.map(() => Math.round(contentTwips / spec.columns.length));
-  // Сумма ширин колонок обязана совпасть с шириной таблицы: иначе Word растянет одну
-  // из них сам и раскладка разъедется с листом.
-  const drift = contentTwips - columnTwips.reduce((sum, w) => sum + w, 0);
-  const last = columnTwips.length - 1;
-  columnTwips[last] = Math.max(MIN_COLUMN_TWIPS, columnTwips[last]! + drift);
+  const columnTwips = fitColumnsToBand(rawTwips, contentTwips);
 
   const cell = (text: string, options: { bold?: boolean; shaded?: boolean } = {}) =>
     new TableCell({
@@ -244,12 +301,12 @@ export async function buildListDocument(spec: ListExportSpec): Promise<Buffer> {
     columnWidths: columnTwips,
     layout: TableLayoutType.FIXED,
     borders: {
-      top: { style: BorderStyle.SINGLE, size: 2, color: '999999' },
-      bottom: { style: BorderStyle.SINGLE, size: 2, color: '999999' },
-      left: { style: BorderStyle.SINGLE, size: 2, color: '999999' },
-      right: { style: BorderStyle.SINGLE, size: 2, color: '999999' },
-      insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: '999999' },
-      insideVertical: { style: BorderStyle.SINGLE, size: 2, color: '999999' },
+      top: { style: BorderStyle.SINGLE, size: 4, color: '000000' },
+      bottom: { style: BorderStyle.SINGLE, size: 4, color: '000000' },
+      left: { style: BorderStyle.SINGLE, size: 4, color: '000000' },
+      right: { style: BorderStyle.SINGLE, size: 4, color: '000000' },
+      insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: '000000' },
+      insideVertical: { style: BorderStyle.SINGLE, size: 4, color: '000000' },
     },
     rows: [
       new TableRow({ tableHeader: true, children: spec.columns.map((col) => cell(col.label, { bold: true, shaded: true })) }),
@@ -260,16 +317,24 @@ export async function buildListDocument(spec: ListExportSpec): Promise<Buffer> {
   const signatures = signatureBlock(spec, contentTwips);
 
   const children = [
-    new Paragraph({ children: [new TextRun({ text: xmlSafe(spec.title), bold: true, size: 28 })] }),
-    ...spec.filters.map(
-      (line) => new Paragraph({ children: [new TextRun({ text: xmlSafe(line), size: 18, color: '666666' })] }),
-    ),
+    // Название — блок печатной формы: снятая галочка убирает его и из файла.
+    ...(spec.title
+      ? [new Paragraph({ children: [new TextRun({ text: xmlSafe(spec.title), bold: true, size: 28 })] })]
+      : []),
     ...(spec.meta ? [new Paragraph({ children: [new TextRun({ text: xmlSafe(spec.meta), size: 18, color: '666666' })] })] : []),
     new Paragraph({ text: '' }),
     table,
     // Пустой абзац после таблицы обязателен: документ, кончающийся таблицей, Word 2007
     // тоже объявляет повреждённым (M80).
     new Paragraph({ text: '' }),
+    // ЛЕГЕНДА (описание отбора) — ПОД таблицей (владелец 05.12.2026): сверху она занимала
+    // место, ради которого список и выводится.
+    ...spec.filters.map(
+      (line) => new Paragraph({ children: [new TextRun({ text: xmlSafe(line), size: 18, color: '666666' })] }),
+    ),
+    ...(spec.total
+      ? [new Paragraph({ children: [new TextRun({ text: `Итого: ${spec.total.rows}`, bold: true, size: 18 })] })]
+      : []),
     ...(signatures ? [signatures] : []),
   ];
 
@@ -277,7 +342,13 @@ export async function buildListDocument(spec: ListExportSpec): Promise<Buffer> {
     creator: APP_NAME,
     sections: [
       {
-        properties: { page: { size: page, margin: { top: MARGIN_TWIPS, bottom: MARGIN_TWIPS, left: MARGIN_TWIPS, right: MARGIN_TWIPS } } },
+        properties: {
+          page: {
+            // Книжные размеры + ориентация: `docx` сам развернёт лист альбомным.
+            size: { width: PAGE_TWIPS.portrait.width, height: PAGE_TWIPS.portrait.height, orientation },
+            margin: { top: marginTwips, bottom: marginTwips, left: marginTwips, right: marginTwips },
+          },
+        },
         children,
       },
     ],

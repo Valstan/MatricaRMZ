@@ -1,3 +1,5 @@
+import type { ListExportSpec } from '@matricarmz/shared';
+
 import type { ListPrintColumn } from '../components/ListPrintDialog.js';
 
 /**
@@ -72,5 +74,26 @@ export function listToText<T>(fields: readonly ListPrintColumn<T>[], rows: reado
   const visible = rows.slice(0, limit);
   const lines = visible.map((row) => fields.map((field) => field.printValue(row)).join(' | '));
   if (rows.length > visible.length) lines.push(`… и ещё ${rows.length - visible.length} строк — полностью в приложенном файле`);
+  return lines.join('\n');
+}
+
+/**
+ * Текст письма из ГОТОВОЙ спецификации файла.
+ *
+ * Письмо идёт через печатную форму (владелец 05.12.2026: «перед любым выводом»), и
+ * оператор мог снять колонки, ограничить строки или выключить блок. Значит, текст
+ * письма строится из того, что РЕАЛЬНО уходит вложением, — иначе письмо и файл
+ * говорили бы разное.
+ *
+ * Колонки-нумераторы («№», «№ в группе») в текст не идут: в письме они шум, а в
+ * файле остаются.
+ */
+export function listSpecToText(spec: ListExportSpec, limit = 40): string {
+  const indexes = spec.columns.map((column, index) => (column.kind === 'counter' ? -1 : index)).filter((index) => index >= 0);
+  const visible = spec.rows.slice(0, limit);
+  const lines = visible.map((row) => indexes.map((index) => row[index] ?? '').join(' | '));
+  if (spec.rows.length > visible.length) {
+    lines.push(`… и ещё ${spec.rows.length - visible.length} строк — полностью в приложенном файле`);
+  }
   return lines.join('\n');
 }

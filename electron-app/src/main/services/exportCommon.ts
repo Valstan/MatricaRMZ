@@ -19,10 +19,17 @@ export function xmlSafe(text: string): string {
 }
 
 export const MM_TO_TWIPS = 56.6929;
+/**
+ * Поля листа по умолчанию, мм — как у печатного листа, когда план печати их не задал.
+ *
+ * Документ Word берёт поля из плана печати (`ListExportSpec.page.marginMm`): иначе файл
+ * повторял бы лист не по той раскладке, и края таблицы резались бы (владелец 05.12.2026).
+ */
+export const DEFAULT_MARGIN_MM = 12;
 /** A4 как её считает Word: портрет 11906×16838 твипов, альбом — те же стороны местами. */
 export const PAGE_TWIPS = {
   portrait: { width: 11906, height: 16838 },
   landscape: { width: 16838, height: 11906 },
 } as const;
 /** Поля 12 мм — те же, что у печатного листа (см. планировщик печати). */
-export const MARGIN_TWIPS = Math.round(12 * MM_TO_TWIPS);
+export const MARGIN_TWIPS = Math.round(DEFAULT_MARGIN_MM * MM_TO_TWIPS);

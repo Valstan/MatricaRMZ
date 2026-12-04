@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-import { DEFAULT_LIST_NUMBER_COLUMNS, type PrintTypography } from '@matricarmz/shared';
+import { DEFAULT_LIST_NUMBER_COLUMNS, type ListExportSpec, type PrintTypography } from '@matricarmz/shared';
 
 import { Button } from './Button.js';
 import { persistPrintColumnIds, resolvePrintColumnIds } from '../utils/listColumnSelection.js';
@@ -19,7 +19,8 @@ import {
   type ListPrintItem,
   type ListPrintNumberColumns,
 } from '../utils/listPrintTable.js';
-import { formatMomentLabel, openPrintPreview, type PrintPreviewState } from '../utils/printPreview.js';
+import { buildListExportSpec } from '../utils/listExportSpec.js';
+import { escapeHtml, formatMomentLabel, openPrintPreview, type PrintPreviewState } from '../utils/printPreview.js';
 import { getPrintTypography, loadPrintTypography } from '../utils/printTypographySettings.js';
 
 export type ListPrintColumn<T> = {
@@ -27,6 +28,30 @@ export type ListPrintColumn<T> = {
   label: string;
   /** Печатное представление ячейки. Печать берёт текст, а не разметку списка. */
   printValue: (row: T) => string;
+};
+
+/**
+ * Куда ведёт подтверждение печатной формы.
+ *
+ * `print` — предпросмотр и печать; `xlsx` / `docx` — файл; `mail` — письмо с вложением.
+ * Владелец 05.12.2026: перед ЛЮБЫМ выводом показывается печатная форма — состав колонок
+ * и блоков, — чтобы оценить результат до того, как он уйдёт.
+ */
+export type ListPrintTarget = 'print' | 'xlsx' | 'docx' | 'mail';
+
+/**
+ * Блоки печатной формы: что выводить, а что не выводить (владелец 05.12.2026).
+ *
+ * `legend` — описание отбора («легенда»): она длинная, сверху съедала место, ради которого
+ * список печатают, и потому стоит ПОД таблицей; галочка снимает её совсем.
+ */
+export type ListPrintBlocks = {
+  /** Название списка — шапка документа. */
+  title: boolean;
+  /** Описание отбора (легенда) — под таблицей. */
+  legend: boolean;
+  /** Итоговая строка «Итого: N строк». */
+  total: boolean;
 };
 
 /**
@@ -42,6 +67,12 @@ function rowsPerPage(plan: PrintLayoutPlan): number {
 
 /** Больше этого — спрашиваем подтверждение: дальше начинается лоток бумаги, а не список. */
 const PAGES_WARN_THRESHOLD = 10;
+
+/**
+ * Больше этого строк — спрашиваем подтверждение перед сборкой файла: список на десятки
+ * тысяч строк уходит в main целиком, и на слабой машине это заметная пауза.
+ */
+const BIG_EXPORT_ROWS = 10_000;
 
 /**
  * Сколько строк просматриваем, чтобы понять «сколько знаков в колонке». Список бывает в
@@ -80,6 +111,10 @@ function listPrintCss(plan: PrintLayoutPlan): string {
     table.list-print th { font-size: ${plan.columnHeaderFontSizePt}pt; white-space: normal; overflow-wrap: anywhere; }
     table.list-print td { font-size: ${plan.fontSizePt}pt; white-space: nowrap; }
     table.list-print th.print-num, table.list-print td.print-num { font-size: ${plan.rowNumberFontSizePt}pt; }
+    /* Сетка ЧЁРНАЯ (владелец 05.12.2026: «линии, таблицы нужно сделать чёрными, чтобы
+       их было видно»): общий стиль печати даёт бледную рамку, на принтере она пропадала.
+       Правка — здесь, а не в общем CSS: тот общий для всех форм программы. */
+    table.list-print th, table.list-print td { border-color: #000000; }
     ${clippedCss}`;
 }
 
@@ -137,10 +172,29 @@ export function ListPrintDialog<T>(props: {
    * которого строки пересобираются, отдаёт правило сам.
    */
   rowSelected?: (row: T) => boolean;
+  /**
+   * Куда ведёт кнопка подтверждения (владелец 05.12.2026): печать, Excel, Word или почта.
+   * По умолчанию — печать (предпросмотр).
+   */
+  target?: ListPrintTarget;
+  /**
+   * Выгрузка файла: окно печати САМО собирает спецификацию — один план на все выводы
+   * (лист, Excel, Word берут одну раскладку), иначе файл и лист разъезжаются.
+   */
+  onExport?: (args: { format: 'xlsx' | 'docx'; spec: ListExportSpec }) => Promise<void> | void;
+  /** Письмо с вложением — сборку делает страница (у неё свой почтовый диалог). */
+  onMail?: (args: { spec: ListExportSpec }) => Promise<void> | void;
+  /** Имя файла без расширения. */
+  fileBaseName?: string;
 }) {
   const [columnIds, setColumnIds] = useState<string[]>(() =>
     resolvePrintColumnIds({ storageKey: props.storageKey, columns: props.columns, visibleColumnIds: props.visibleColumnIds }),
   );
+  /**
+   * Блоки печатной формы (владелец 05.12.2026): что выводить, а что не выводить.
+   * По умолчанию всё включено — снятая галочка убирает блок совсем (и с листа, и из файла).
+   */
+  const [blocks, setBlocks] = useState<ListPrintBlocks>({ title: true, legend: true, total: true });
   const hasSelection = props.selectedRows.length > 0;
   const [scope, setScope] = useState<'selected' | 'all'>(hasSelection ? 'selected' : 'all');
   const [limitEnabled, setLimitEnabled] = useState(false);
@@ -265,7 +319,7 @@ export function ListPrintDialog<T>(props: {
     return limitEnabled && Number.isFinite(limit) ? limitPrintItems(source, limit) : source;
   };
 
-  const emit = () => {
+  const openPreview = () => {
     const summary = props.filtersSummary ?? [];
     const planFor = (state: PrintPreviewState): PrintLayoutPlan =>
       planListPrintLayout({
@@ -293,8 +347,15 @@ export function ListPrintDialog<T>(props: {
     const tableHtml = (plan: PrintLayoutPlan): string => {
       const colgroup = `<colgroup>${plan.widthsMm.map((w) => `<col style="width:${w}mm"/>`).join('')}</colgroup>`;
       return `<table class="list-print">${colgroup}<thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table>
-<div class="muted" style="margin-top:8px">Итого: ${rows.length}</div>`;
+${blocks.total ? `<div class="muted" style="margin-top:8px">Итого: ${rows.length}</div>` : ''}`;
     };
+    // Легенда (описание отбора) — ПОД таблицей (владелец 05.12.2026): сверху она длинная и
+    // съедала ровно то место, ради которого список печатают. В шапке остаются только
+    // предупреждения о не поместившихся колонках — их терять нельзя.
+    const legendHtml = (): string =>
+      blocks.legend && summary.length > 0
+        ? `<div class="muted" style="font-size:11pt;margin-top:8px">${summary.map((line) => escapeHtml(line)).join('<br/>')}</div>`
+        : '';
 
     openPrintPreview({
       title: props.title,
@@ -302,9 +363,8 @@ export function ListPrintDialog<T>(props: {
       printHeader: (state) => {
         const plan = planFor(state);
         return {
-          title: props.title,
+          title: blocks.title ? props.title : '',
           lines: [
-            ...summary,
             // Кегль в окне предпросмотра оператор может увеличить: тогда часть колонок
             // перестаёт помещаться, и шапка обязана назвать их — иначе лист обрежет молча.
             ...(plan.clippedLabels.length > 0
@@ -343,13 +403,95 @@ export function ListPrintDialog<T>(props: {
           hideTitle: true,
           html: tableHtml(planFor(state)),
         },
+        // Легенда — отдельной секцией ПОД таблицей (владелец 05.12.2026).
+        ...(legendHtml()
+          ? [{ id: 'legend', title: 'Отбор', hideTitle: true, html: legendHtml() }]
+          : []),
       ],
     });
+  };
+
+  /** Печать: предпросмотр и отправка на принтер — окно после этого закрывается. */
+  const emit = () => {
+    openPreview();
+    props.onClose();
+  };
+
+  /**
+   * Спецификация файла — из ТОГО ЖЕ плана, что и лист (владелец 05.12.2026: раньше
+   * выгрузка считала свою раскладку без типографики, и файл не совпадал с листом).
+   */
+  const buildSpec = (): ListExportSpec => {
+    const items = props.series
+      ? scope === 'selected' && hasSelection
+        ? filterPrintItemsBySelection(props.series, props.selectedRows, props.rowSelected)
+        : [...props.series]
+      : undefined;
+    const limited = items
+      ? limitEnabled && Number.isFinite(limit)
+        ? limitPrintItems(items, limit)
+        : items
+      : undefined;
+    return buildListExportSpec({
+      // Название — блок печатной формы: снятая галочка убирает его и из файла.
+      title: blocks.title ? props.title : '',
+      fields,
+      rows: scopeRows,
+      ...(limited ? { items: limited } : {}),
+      ...(props.numberColumns ? { numberColumns } : {}),
+      // Легенда — только если галочка включена; снятая галочка убирает её и из файла.
+      filters: blocks.legend ? (props.filtersSummary ?? []) : [],
+      columnWidthsMm: layout.widthsMm,
+      page: { orientation: layout.orientation, marginMm: layout.marginMm },
+      ...(blocks.total ? { total: { rows: rows.length } } : {}),
+      meta: `Выгружено: ${formatMomentLabel(new Date())}`,
+      ...(props.fileBaseName ? { fileBaseName: props.fileBaseName } : {}),
+    });
+  };
+
+  /** Подтверждение печатной формы: печать, файл или письмо — по цели окна. */
+  const target = props.target ?? 'print';
+  /**
+   * Почта без обработчика — окно честно печатает: отправлять письмо некому, и молча
+   * закрыть окно, ничего не сделав, — худший ответ.
+   */
+  const effectiveTarget: ListPrintTarget = target === 'mail' && !props.onMail ? 'print' : target;
+
+  const runExport = async (format: 'xlsx' | 'docx') => {
+    const spec = buildSpec();
+    if (props.onExport) {
+      await props.onExport({ format, spec });
+    } else {
+      // Обычный путь: файл собирает main-процесс (`exports.list`), окно печати отдаёт ему
+      // спецификацию, собранную из ТОГО ЖЕ плана, что и лист.
+      await window.matrica.exports.list({ format, spec });
+    }
+    props.onClose();
+  };
+
+  const runMail = async () => {
+    if (!props.onMail) return;
+    await props.onMail({ spec: buildSpec() });
     props.onClose();
   };
 
   const requestPrint = () => {
     if (!canPrint) return;
+    const isFile = effectiveTarget === 'xlsx' || effectiveTarget === 'docx';
+    if (isFile) {
+      // Большой файл спрашиваем ДО сборки: список на десятки тысяч строк уходит в main
+      // целиком, и на слабой машине это заметная пауза.
+      if (rows.length > BIG_EXPORT_ROWS) {
+        setPendingConfirm(pages);
+        return;
+      }
+      void runExport(effectiveTarget);
+      return;
+    }
+    if (effectiveTarget === 'mail') {
+      void runMail();
+      return;
+    }
     if (pages > PAGES_WARN_THRESHOLD) {
       setPendingConfirm(pages);
       return;
@@ -357,23 +499,64 @@ export function ListPrintDialog<T>(props: {
     emit();
   };
 
+  /** Подтверждение объёма: по цели окна — печать или файл. */
+  const confirmPending = () => {
+    if (effectiveTarget === 'xlsx' || effectiveTarget === 'docx') {
+      void runExport(effectiveTarget);
+      return;
+    }
+    if (effectiveTarget === 'mail') {
+      void runMail();
+      return;
+    }
+    emit();
+  };
+
+  /** Подпись кнопки подтверждения — по цели окна. */
+  const actionLabel =
+    effectiveTarget === 'xlsx'
+      ? 'В Excel'
+      : effectiveTarget === 'docx'
+        ? 'В Word'
+        : effectiveTarget === 'mail'
+          ? 'Отправить почтой'
+          : 'Печать…';
+
   if (pendingConfirm != null) {
+    const isFile = effectiveTarget === 'xlsx' || effectiveTarget === 'docx';
     return (
       <Backdrop onClose={props.onClose}>
         <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ fontWeight: 700, fontSize: 16 }}>Это примерно {pendingConfirm} {pluralPages(pendingConfirm)}</div>
+          <div style={{ fontWeight: 700, fontSize: 16 }}>
+            {isFile
+              ? `В файл уйдёт ${rows.length} строк`
+              : `Это примерно ${pendingConfirm} ${pluralPages(pendingConfirm)}`}
+          </div>
           <div style={{ fontSize: 13, lineHeight: 1.5 }}>
-            На печать уйдёт {rows.length} строк — это около {pendingConfirm} {pluralPages(pendingConfirm)} бумаги.
-            Уверены, что нужен такой объём?
-            <br />
-            <br />
-            Если нет — вернитесь и сократите: примените фильтр в списке, выделите нужные строки
-            или ограничьте число строк здесь же.
+            {isFile ? (
+              <>
+                Сборка файла на таком объёме занимает время, а Excel или Word на слабой машине будут
+                открывать его небыстро.
+                <br />
+                <br />
+                Если нужен не весь список — вернитесь и сократите: примените фильтр в списке,
+                выделите нужные строки или ограничьте число строк здесь же.
+              </>
+            ) : (
+              <>
+                На печать уйдёт {rows.length} строк — это около {pendingConfirm} {pluralPages(pendingConfirm)} бумаги.
+                Уверены, что нужен такой объём?
+                <br />
+                <br />
+                Если нет — вернитесь и сократите: примените фильтр в списке, выделите нужные строки
+                или ограничьте число строк здесь же.
+              </>
+            )}
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button onClick={() => setPendingConfirm(null)}>Вернуться и уточнить</Button>
-            <Button variant="ghost" onClick={emit}>
-              Всё равно печатать
+            <Button variant="ghost" onClick={confirmPending}>
+              {isFile ? 'Всё равно выгрузить' : 'Всё равно печатать'}
             </Button>
           </div>
         </div>
@@ -393,7 +576,15 @@ export function ListPrintDialog<T>(props: {
           borderBottom: '1px solid rgba(15,23,42,0.12)',
         }}
       >
-        <div style={{ fontWeight: 700, fontSize: 16 }}>Печать: {props.title.toLowerCase()}</div>
+        <div style={{ fontWeight: 700, fontSize: 16 }}>
+          {effectiveTarget === 'xlsx'
+            ? `Выгрузка в Excel: ${props.title.toLowerCase()}`
+            : effectiveTarget === 'docx'
+              ? `Выгрузка в Word: ${props.title.toLowerCase()}`
+              : effectiveTarget === 'mail'
+                ? `Письмо со списком: ${props.title.toLowerCase()}`
+                : `Печать: ${props.title.toLowerCase()}`}
+        </div>
         {/* Управляющие кнопки влево (владелец 24.11.2026, промт КАРМАНА #141):
             «Закрыть» — рядом с названием, не у правого края окна печати. */}
         <Button variant="ghost" onClick={props.onClose}>
@@ -474,6 +665,46 @@ export function ListPrintDialog<T>(props: {
               закончатся многоточием — снимите колонку или уменьшите кегль.
             </div>
           ) : null}
+        </div>
+
+        <div>
+          <div style={{ fontWeight: 600, marginBottom: 6 }}>Блоки (что выводить)</div>
+          <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>
+            Снятая галочка убирает блок и с листа, и из файла.
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
+              <input
+                type="checkbox"
+                checked={blocks.title}
+                onChange={(e) => setBlocks((prev) => ({ ...prev, title: e.target.checked }))}
+                data-print-block="title"
+              />
+              Название (шапка)
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
+              <input
+                type="checkbox"
+                checked={blocks.legend}
+                onChange={(e) => setBlocks((prev) => ({ ...prev, legend: e.target.checked }))}
+                data-print-block="legend"
+              />
+              Отбор (легенда)
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
+              <input
+                type="checkbox"
+                checked={blocks.total}
+                onChange={(e) => setBlocks((prev) => ({ ...prev, total: e.target.checked }))}
+                data-print-block="total"
+              />
+              Итого (строк)
+            </label>
+          </div>
+          <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
+            Легенда — описание отбора. Она печатается ПОД таблицей: сверху она длинная и
+            съедала место, ради которого список печатают.
+          </div>
         </div>
 
         <div>
@@ -563,11 +794,17 @@ export function ListPrintDialog<T>(props: {
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          {/* ПРЕДПРОСМОТР — для любой цели (владелец 05.12.2026: «оценить, как это будет
+              выглядеть в итоге»). Файл собирается из ТОГО ЖЕ плана, что и лист, поэтому
+              предпросмотр показывает ровно то, что уйдёт в Excel или Word. */}
+          <Button variant="ghost" onClick={openPreview} disabled={!canPrint} data-print-preview="1">
+            Предпросмотр
+          </Button>
           <Button variant="ghost" onClick={props.onClose}>
             Отмена
           </Button>
-          <Button onClick={requestPrint} disabled={!canPrint}>
-            Печать…
+          <Button onClick={requestPrint} disabled={!canPrint} data-print-confirm={effectiveTarget}>
+            {actionLabel}
           </Button>
         </div>
       </div>

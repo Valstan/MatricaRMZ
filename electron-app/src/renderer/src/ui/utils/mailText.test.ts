@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { htmlToPlainText, listToText, printSectionsToText } from './mailText.js';
+import type { ListExportSpec } from '@matricarmz/shared';
+
+import { htmlToPlainText, listSpecToText, listToText, printSectionsToText } from './mailText.js';
 
 describe('текст письма из формы печати', () => {
   it('строки таблицы разбираются по ячейкам, теги не протекают в письмо', () => {
@@ -34,5 +36,36 @@ describe('текст письма из формы печати', () => {
     const rows = [{ name: 'Иванов' }, { name: 'Петров' }];
     expect(listToText(fields, rows)).toBe('Иванов | 6\nПетров | 6');
     expect(listToText(fields, [...rows, ...rows], 3)).toContain('… и ещё 1 строк — полностью в приложенном файле');
+  });
+});
+
+/**
+ * Текст письма строится из ГОТОВОЙ спецификации файла: письмо идёт через печатную форму,
+ * и оператор мог снять колонки, ограничить строки или выключить блок. Тогда письмо и
+ * вложение должны говорить одно и то же (владелец 05.12.2026).
+ */
+describe('текст письма из спецификации файла', () => {
+  const spec: ListExportSpec = {
+    title: 'Список двигателей',
+    filters: ['Вид работ: Укладка вала'],
+    columns: [
+      { label: '№', kind: 'counter' },
+      { label: 'Двигатель', kind: 'text' },
+      { label: 'Сумма', kind: 'number' },
+    ],
+    rows: [
+      ['1', '41/26', '1 234,56'],
+      ['2', '42/26', '—'],
+    ],
+    fileBaseName: 'Список двигателей',
+  };
+
+  it('колонки-нумераторы в текст письма не идут: в письме они шум', () => {
+    expect(listSpecToText(spec)).toBe('41/26 | 1 234,56\n42/26 | —');
+  });
+
+  it('длинный список обрезается и честно говорит, где остальное', () => {
+    const many: ListExportSpec = { ...spec, rows: [...spec.rows, ...spec.rows, ...spec.rows] };
+    expect(listSpecToText(many, 2)).toContain('… и ещё 4 строк — полностью в приложенном файле');
   });
 });

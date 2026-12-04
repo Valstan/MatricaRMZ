@@ -261,6 +261,7 @@
 - [🟡 Подписи печатных форм: приёмка на живой печати ПП и перенос на наряд (нужен ли) 🗓 since:2026-11-23](pending/print-signature-slots-acceptance.md)
 - [Печатная форма ПП: колонки в одну строку и разрывы страниц — приёмка и решение по обрезанным значениям 🗓 since:2026-11-23](pending/pp-print-form-acceptance.md)
 - [🟡 Печать: типографика по ролям — приёмка и решения владельца (промт #271) 🗓 since:2026-11-30](pending/pechat-tipografiya-roli-priemka.md)
+- [🟡 Печатная форма списка: блоки, легенда под таблицей — приёмка и решения владельца 🗓 since:2026-12-05](pending/pechatnaya-forma-spiska-bloki-resheniya.md)
 - [🟡 ПП на ките: хвост шва — приёмка владельцем (код закрыт) 🗓 since:2026-11-23](pending/pp-seam-with-list-kit.md)
 - [Пакет владельца 12.09: отчёты, спецификации, два учёта 🗓 since:2026-09-12 🟢](pending/paket-vladeltsa-12-09-otchety-spetsifikatsii-dva-ucheta.md)
 - [Большой рефакторинг трёх клиентов — остаток программы 🗓 since:2026-08-08 🟡](pending/bolshoy-refaktoring-trekh-klientov-ostatok-programmy.md)
