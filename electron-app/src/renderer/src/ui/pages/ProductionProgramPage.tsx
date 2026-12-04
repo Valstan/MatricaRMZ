@@ -2308,13 +2308,22 @@ export function ProductionProgramPage(props: Props) {
       // Цех нового плана — из справочника (владелец 24.11.2026). По умолчанию —
       // первый активный цех, а оператор сразу переставит его в шапке. Справочник
       // пуст — legacy-текст, чтобы создание не падало (сервер требует непустой цех).
-      // Из узла каталога — цех узла: ищем его в справочнике по имени, связь
-      // (workshopId) тогда известна точно.
+      //
+      // Из узла каталога — цех УЗЛА (заказ владельца 04.12.2026): ищем его в
+      // справочнике по имени, тогда связь workshopId известна точно. Если в
+      // справочнике такого имени нет — оставляем ИМЯ УЗЛА, а НЕ первый цех
+      // справочника: иначе оператор, создавший программу из узла цеха № 2,
+      // получил бы программу цеха № 1 (цех всё равно правится в карточке).
       const wantedShop = String(prefill?.shop ?? '').trim();
+      const fromNode = wantedShop !== '';
+      /** Имя цеха без пробелов и знаков — «Цех № 1» и «Цех №1» — один цех. */
+      const normShop = (v: string): string => String(v ?? '').toLowerCase().replace(/[^0-9a-zа-яё№]/gi, '');
       const chosen =
-        (wantedShop ? workshops.find((w) => String(w.label ?? '').trim() === wantedShop) : undefined) ??
-        workshops[0] ??
-        null;
+        (fromNode
+          ? workshops.find((w) => String(w.label ?? '').trim() === wantedShop) ??
+            workshops.find((w) => normShop(w.label) === normShop(wantedShop))
+          : undefined) ??
+        (fromNode ? null : workshops[0] ?? null);
       const shopText = chosen ? chosen.label : wantedShop || 'Цех № 1';
       const res = await window.matrica.productionProgram.create({
         periodStart: periodStart.getTime(),
