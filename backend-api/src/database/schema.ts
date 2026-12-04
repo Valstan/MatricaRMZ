@@ -2705,6 +2705,17 @@ export const erpProductionPrograms = pgTable(
      * null — шаблон не применялся.
      */
     signatureTemplateId: uuid('signature_template_id'),
+    /**
+     * Фото и документы программы: перечень файлов (JSON-строка со ссылками
+     * `FileRef` — id, имя, размер, mime, sha256, дата).
+     *
+     * Те же ссылки и те же байты, что во вложениях карточек двигателя и
+     * договора; здесь — привязка к программе (заказ владельца 04.12.2026).
+     * Отдельной таблицы нет: перечень файлов у объекта живёт в самом объекте
+     * (у карточек — атрибут EAV, у строгих таблиц — текстовая колонка, как
+     * `signature_slots` рядом).
+     */
+    attachments: text('attachments'),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
     deletedAt: bigint('deleted_at', { mode: 'number' }),

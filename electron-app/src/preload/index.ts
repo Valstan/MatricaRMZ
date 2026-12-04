@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import type { CardExportSpec, ChatDeepLinkPayload, EngineBulkIntakeApplyInput, FileSearchFolderSearchScope, FileSearchFolderSource, FileSearchSource, FolderIndexProgress, ListExportFormat, ListExportSpec, PartMetadata, ScanProgressEvent, ScanSettings, SearchProgressEvent, ValentinkiProgress } from '@matricarmz/shared';
+import type { CardExportSpec, ChatDeepLinkPayload, EngineBulkIntakeApplyInput, FileRef, FileSearchFolderSearchScope, FileSearchFolderSource, FileSearchSource, FolderIndexProgress, ListExportFormat, ListExportSpec, PartMetadata, ScanProgressEvent, ScanSettings, SearchProgressEvent, ValentinkiProgress } from '@matricarmz/shared';
 import { normalizeValentinkiState } from '@matricarmz/shared';
 import type { MailAttachmentSpec } from '../main/services/mailService.js';
 
@@ -962,6 +962,10 @@ const matricaApi = {
       title?: string;
       status?: string;
       signatureSlots?: string | null;
+      /** Фото и документы программы: что ПРИКРЕПИТЬ (дельта, а не весь перечень). */
+      attachments?: FileRef[];
+      /** Что СНЯТЬ с программы — по id файла. */
+      removeAttachmentIds?: string[];
     }) => ipcRenderer.invoke('productionProgram:update', args),
     saveRows: async (args: {
       id: string;

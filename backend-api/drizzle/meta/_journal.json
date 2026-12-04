@@ -1037,6 +1037,13 @@
       "when": 1796302710000,
       "tag": "0143_production_program_nomenclature",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1796369237000,
+      "tag": "0145_production_program_attachments",
+      "breakpoints": true
     }
   ]
 }

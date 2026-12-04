@@ -58,6 +58,10 @@ export function toProductionProgramInput(r: DbRow): SyncWriteInput {
       signature_slots: r['signatureSlots'] == null ? null : String(r['signatureSlots']),
       // Ссылка на шаблон подписей (промт КАРМАНА #120): null — шаблон не применялся.
       signature_template_id: r['signatureTemplateId'] == null ? null : String(r['signatureTemplateId']),
+      // Фото и документы программы: перечень файлов (JSON-текст). Едет в зеркало,
+      // потому что открытая программа читается клиентом из реплики — без этого
+      // вкладка «Фото и документы» на чужой машине была бы пустой.
+      attachments: r['attachments'] == null ? null : String(r['attachments']),
       created_at: Number(r['createdAt']),
       updated_at: Number(r['updatedAt']),
       deleted_at: r['deletedAt'] == null ? null : Number(r['deletedAt']),

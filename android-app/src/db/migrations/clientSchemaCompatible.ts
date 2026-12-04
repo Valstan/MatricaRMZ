@@ -29,7 +29,12 @@ import { sha256Hex } from '../../core/hex.js';
 
 // Должна совпадать с electron-app (гейт — тест рядом). Не импортируем значение
 // напрямую: electron-файл тянет better-sqlite3/node:crypto и в браузерный бандл не годится.
-export const CURRENT_CLIENT_SCHEMA_VERSION = 18;
+//
+// 18 → 20: шаг 18→19 лежал в цепочке, но не выполнялся (версия стояла на 18).
+// Поднятие до 20 оживляет и его, и добавляет шаг 19→20 (колонка `attachments` —
+// фото и документы программы, заказ владельца 04.12.2026). Путь 18→19→20
+// непрерывный: разрыв обернулся бы пересборкой локальной БД у части парка.
+export const CURRENT_CLIENT_SCHEMA_VERSION = 20;
 
 type Migration = {
   from: number;
@@ -155,6 +160,23 @@ const MIGRATIONS: Migration[] = [
       }
       if (!cols.some((c) => c.name === 'nomenclature_name')) {
         await sqlite.exec(`ALTER TABLE erp_production_program_rows ADD COLUMN nomenclature_name text NOT NULL DEFAULT '';`);
+      }
+    },
+  },
+  {
+    from: 19,
+    to: 20,
+    name: 'erp_production_programs attachments (фото и документы программы)',
+    up: async (_db, sqlite) => {
+      // Зеркало одноимённого шага electron-файла: колонка аддитивная и nullable —
+      // перечень файлов программы (JSON-текст со ссылками FileRef). У программ,
+      // заведённых до миграции сервера 0145, файлов нет (NULL).
+      const cols = await sqlite.all<{ name: string }>(`PRAGMA table_info('erp_production_programs')`);
+      // Таблица реплики ПП приходит из безусловного DDL (migrate.ts); на клиенте без
+      // неё шаг не нужен.
+      if (cols.length === 0) return;
+      if (!cols.some((c) => c.name === 'attachments')) {
+        await sqlite.exec(`ALTER TABLE erp_production_programs ADD COLUMN attachments text;`);
       }
     },
   },

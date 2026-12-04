@@ -18,6 +18,8 @@ const PAGE = src('./ProductionProgramPage.tsx');
 const PREVIEW = src('../components/ProductionProgramPrintPreview.tsx');
 const SIGNATURE_EDITOR = src('../components/PrintSignatureBlockEditor.tsx');
 const PRINT_HTML = src('../utils/productionProgramPrintHtml.ts');
+// Общий помощник опций печати программы (заказ владельца 04.12.2026).
+const PRINT_OPTIONS = src('../utils/productionProgramPrintBase.ts');
 const ADD_BY_NUMBERS = src('../components/ProductionProgramAddEnginesByNumbersDialog.tsx');
 // Правила «Добавить списком» живут в домене (промт КАРМАНА #176, разрез 2): модалка
 // — экран, а правило (разбор номера, поиск карточки, дубль, «Требует данных») зовёт
@@ -27,6 +29,8 @@ const LIST_ACTIONS = src('../utils/listContextActions.ts');
 const APP = src('../App.tsx');
 const CSS = src('../global.css');
 const SHARED_DOMAIN = src('../../../../../../shared/src/domain/productionProgram.ts');
+// Общая типографика печати: запасной кегль роли живёт в ней, а не в странице.
+const TYPOGRAPHY = src('../../../../../../shared/src/domain/printTypography.ts');
 
 describe('производственная программа — экран после переверстки', () => {
   it('модуль во всю ширину области контента', () => {
@@ -663,10 +667,14 @@ describe('производственная программа — промт К�
     // («Печатные формы → Настройки печати») не читала: на бумаге выходило больше,
     // чем оператор выставил.
     expect(PAGE).toContain('getPrintTypography');
-    expect(PAGE).toContain('resolvePrintTypographySizes');
+    // Опции печати собраны в общем помощнике (заказ владельца 04.12.2026):
+    // страница и окно печати берут числа оттуда, а не собирают каждый свои.
+    expect(PAGE).toContain('productionProgramPrintBase');
     expect(PREVIEW).toContain('getPrintTypography');
     expect(PREVIEW).toContain('loadPrintTypography');
-    expect(PREVIEW).toContain('PRINT_TYPOGRAPHY_AUTO_FALLBACK_PT');
+    expect(PRINT_OPTIONS).toContain('resolvePrintTypographySizes');
+    // Запасной кегль роли — в общей типографике, а не зашитый в страницу.
+    expect(TYPOGRAPHY).toContain('PRINT_TYPOGRAPHY_AUTO_FALLBACK_PT');
   });
 
   it('разбивку по страницам считает программа, а не браузер', () => {
@@ -736,19 +744,29 @@ describe('производственная программа — промт К�
   });
 
   it('кегль программы по умолчанию — 10 pt, и он один на печать, превью и подсчёт листов', () => {
-    expect(PAGE).toContain('PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT');
-    expect(PAGE).toContain('resolvePrintTypographySizes(printTypography, PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT)');
+    // Опции печати собраны в ОДНОМ помощнике: список программ, живой лист и
+    // окно предпросмотра берут числа оттуда (иначе «листов: 1» на экране
+    // разошлось бы с двумя листами на бумаге).
+    expect(PAGE).toContain('productionProgramPrintBase');
+    expect(PREVIEW).toContain('productionProgramPrintBase');
+    expect(PRINT_OPTIONS).toContain('PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT');
+    expect(PRINT_OPTIONS).toContain('resolvePrintTypographySizes(typography, PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT)');
     // Прежний дефолт 14 больше не встречается ни в одном из трёх мест.
     expect(PAGE).not.toContain('resolvePrintTypographySizes(printTypography, 14)');
-    expect(PREVIEW).toContain('PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT');
     expect(PRINT_HTML).toContain('PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT');
   });
 
-  it('лист виден во время набора — рядом с полем поиска', () => {
+  it('счётчик листов виден при наборе, а сам лист — во вкладке «Как на печати»', () => {
+    // Заказ владельца 04.12.2026: счётчик остался в «Программе» («стало листов:
+    // 2»), а лист переехал во вторую вкладку — в «Программе» он занимал верх
+    // экрана, а лист на печати было не видно.
     expect(PAGE).toContain('data-pp-live-preview');
     expect(PAGE).toContain('productionProgramPrintHtml');
     // Число листов видно сразу при наборе — «стало листов: 2».
     expect(PAGE).toContain('data-pp-live-preview-pages');
+    // Лист — в своей вкладке, а не рядом с полем поиска.
+    expect(PAGE).toContain('data-pp-tab="print"');
+    expect(PAGE).toContain('LIVE_SHEET_TAB_SCALE');
   });
 
   it('печать по-прежнему только через предпросмотр', () => {
@@ -758,4 +776,66 @@ describe('производственная программа — промт К�
     expect(PAGE).toContain('ProductionProgramPrintPreview');
   });
 });
+
+/**
+ * Карточка производственной программы — с вкладками (заказ владельца 04.12.2026).
+ *
+ * Три вкладки: «Программа» (где набирается), «Как на печати» (лист) и «Фото и
+ * документы» (прикреплённые копии программы).
+ *
+ * Ломается молча:
+ *  · вкладка есть на экране, а её панель размонтирована при переключении —
+ *    пропадают несохранённые строки плана и iframe листа;
+ *  · файлы программы подключены своей копией модуля вместо ОБЩЕГО — набор
+ *    источников (файл, сканер, перетаскивание, фото с планшета) разъезжается
+ *    с остальными разделами программы;
+ *  · программа открыта с чужой вкладки — файлы прежней программы остаются на
+ *    экране (у каждой программы свои документы).
+ */
+describe('карточка производственной программы — вкладки и файлы', () => {
+  it('три вкладки: программа, печать, фото и документы', () => {
+    expect(PAGE).toContain('PRODUCTION_PROGRAM_TABS');
+    expect(PAGE).toContain("label: 'Программа'");
+    expect(PAGE).toContain("label: 'Как на печати'");
+    expect(PAGE).toContain("label: 'Фото и документы'");
+    // Полоса — общая `CardTabs`, а не своя кнопка на странице.
+    expect(PAGE).toContain('CardTabs');
+    expect(PAGE).toContain('<CardTabs');
+  });
+
+  it('панели вкладок смонтированы — скрытие через hidden, а не размонтирование', () => {
+    expect(PAGE).toContain('data-pp-tab="program"');
+    expect(PAGE).toContain('data-pp-tab="print"');
+    expect(PAGE).toContain('data-pp-tab="files"');
+    expect(PAGE).toMatch(/data-pp-tab="program"[\s\S]{0,200}hidden=\{programTab !== 'program'\}/);
+  });
+
+  it('файлы программы — общий модуль вложений, со своей привязкой', () => {
+    expect(PAGE).toContain('AttachmentsModule');
+    // Своей копии модуля у программы быть не должно: набор источников и
+    // действий один на все разделы.
+    expect(PAGE).not.toContain('FilesModule');
+    expect(PAGE).toContain("ownerType: 'production_program'");
+    expect(PAGE).toContain("category: 'attachments'");
+  });
+
+  it('прикрепить файл = право на файлы И право вести программу', () => {
+    expect(PAGE).toContain('canUpload={props.canUploadFiles === true && props.canEdit}');
+    // Удаление — отдельное право: сервер отвечает 403 без `files.delete`.
+    expect(PAGE).toContain('canDelete={props.canDeleteFiles === true && props.canEdit}');
+  });
+
+  it('правка файлов уходит ДЕЛЬТОЙ, а не перечнем целиком', () => {
+    // Перечень приезжает из реплики, а она отстаёт на минуту: замена целиком
+    // затирала бы файл, приложенный на другой машине.
+    expect(PAGE).toContain('diffProductionProgramAttachments');
+    expect(PAGE).toContain('removeAttachmentIds: removedIds');
+    expect(PAGE).toContain('mergeProductionProgramAttachments');
+  });
+
+  it('программа открывается на вкладке «Программа» — файлы прежней программы не остаются', () => {
+    expect(PAGE).toContain("setProgramTab('program')");
+  });
+});
+
 

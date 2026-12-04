@@ -586,6 +586,8 @@ export const erpProductionProgramRowSchema = z.object({
   signature_slots: z.string().nullable().optional(),
   /** Шаблон подписей, из которого взят состав; null — шаблон не применялся. */
   signature_template_id: z.string().nullable().optional(),
+  /** Фото и документы программы: перечень файлов (JSON-текст); null — файлов нет. */
+  attachments: z.string().nullable().optional(),
 });
 
 // Строка плана ПП. contract_kind — снимок вида договора на момент добавления

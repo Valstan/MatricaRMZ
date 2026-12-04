@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   DEFAULT_REPAIR_STAGE_TEMPLATES,
-  PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT,
   PRODUCTION_PROGRAM_ITEM_KIND_LABELS,
   PRODUCTION_PROGRAM_ITEM_KINDS,
   PRODUCTION_PROGRAM_ITEM_LIST_TITLE,
@@ -11,9 +10,12 @@ import {
   PRODUCTION_PROGRAM_STATE_LABELS,
   buildProductionProgramPeriod,
   buildProductionProgramPrintModel,
+  diffProductionProgramAttachments,
   formatProductionProgramPeriod,
   looksLikeIdentifier,
+  mergeProductionProgramAttachments,
   parseContractSections,
+  parseProductionProgramAttachments,
   parseProductionProgramSignatureSlots,
   productionProgramCounterpartyLabel,
   productionProgramEngineHint,
@@ -39,10 +41,11 @@ import {
   productionProgramSignatureTemplateSlots,
   productionProgramStageOptions,
   productionProgramTitle,
-  resolvePrintTypographySizes,
   resolveProductionProgramSignatureSlots,
   serializePrintSignatureSlots,
+  serializeProductionProgramAttachments,
   type EngineListItem,
+  type FileRef,
   type PrintSignatureSlot,
   type ProductionProgramDto,
   type ProductionProgramItemKind,
@@ -60,6 +63,11 @@ import {
 import { Button } from '../components/Button.js';
 // Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрезы 3–4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
+// Единый модуль вложений карточки — общий для всех разделов программы
+// (заказ владельца 04.12.2026: «фото и документы» программы).
+import { AttachmentsModule } from '../components/AttachmentsModule.js';
+// Общая полоса вкладок карточки.
+import { CardTabs } from '../components/CardTabs.js';
 import { ListContextMenu, type ListContextMenuItem } from '../components/ListContextMenu.js';
 import { ListLassoLayer } from '../components/ListLassoLayer.js';
 import { ListRowHandle } from '../components/ListRowHandle.js';
@@ -105,6 +113,7 @@ import {
   buildProductionProgramExportSpec,
 } from '../utils/productionProgramExport.js';
 import { productionProgramPrintHtml } from '../utils/productionProgramPrintHtml.js';
+import { productionProgramPrintBase } from '../utils/productionProgramPrintBase.js';
 import {
   productionProgramLayout,
   productionProgramPeriodLine,
@@ -125,6 +134,12 @@ import {
  *  · справа — настройка открытой программы: шапка (название → цех → период →
  *    статус), добор двигателей по договору и строки плана, сгруппированные по
  *    договорам.
+ *
+ * Открытая программа — КАРТОЧКА с тремя вкладками (заказ владельца 04.12.2026):
+ *  · «Программа» — где набирается: шапка, набор позиций и счётчик «листов: N»;
+ *  · «Как на печати» — тот же живой лист, что уйдёт на бумагу, и кнопка печати;
+ *  · «Фото и документы» — общий модуль вложений карточки: отсканированные и
+ *    подписанные копии программы, фото с планшета, файлы с диска и со сканера.
  *
  * Что показывает экран:
  *  · шапку: название, цех, период (вид + две даты), статус (черновик/утверждён);
@@ -159,6 +174,28 @@ type Props = {
    */
   canEditSignatureTemplates?: boolean;
   /**
+   * Право читать файлы (`files.view`).
+   *
+   * Вкладка «Фото и документы» показывает общий модуль вложений карточки —
+   * без этого права он не рисуется вовсе (файлы программы видны только тем,
+   * кому выдано право на файлы).
+   */
+  canViewFiles?: boolean;
+  /**
+   * Право загружать файлы (`files.upload`).
+   *
+   * Прикрепить файл к программе = право на файлы И право вести программу
+   * (`canEdit`): отдельного кода права на «прикрепить» не заводим.
+   */
+  canUploadFiles?: boolean;
+  /**
+   * Право удалять файлы (`files.delete`).
+   *
+   * Отдельное право от загрузки: сервер отвечает 403 на удаление без него,
+   * поэтому кнопка удаления без этого права и не показывается.
+   */
+  canDeleteFiles?: boolean;
+  /**
    * Открыть карточку двигателя из строки плана (промт КАРМАНА #64).
    *
    * Без этой двери номер двигателя в плане — просто текст: оператор должен был
@@ -184,8 +221,37 @@ type DraftRow = ProductionProgramLineDraftDto & { id: string; operatorNote: stri
  */
 const LIVE_SHEET_WIDTH_PX = 1123;
 const LIVE_SHEET_HEIGHT_PX = 794;
-/** Масштаб живого превью: лист в узкую панель рядом с набором. */
-const LIVE_SHEET_SCALE = 0.3;
+/**
+ * Масштаб листа во вкладке «Как на печати»: лист на всю ширину панели, а не
+ * в 340 пикселей рядом с набором позиций (заказ владельца 04.12.2026: раздел
+ * программы занимал весь верх экрана, а лист на печати был не виден).
+ */
+const LIVE_SHEET_TAB_SCALE = 0.62;
+
+/**
+ * Вкладки открытой производственной программы (заказ владельца 04.12.2026).
+ *
+ * Три РЕЖИМА работы, а не три блока: «программа» (где набирается), «как на
+ * печати» (лист) и «фото и документы» (прикреплённые скан-копии программы).
+ */
+type ProductionProgramTab = 'program' | 'print' | 'files';
+
+const PRODUCTION_PROGRAM_TABS: { key: ProductionProgramTab; label: string }[] = [
+  { key: 'program', label: 'Программа' },
+  { key: 'print', label: 'Как на печати' },
+  { key: 'files', label: 'Фото и документы' },
+];
+
+/**
+ * Один и тот же перечень файлов? — по id, в том же порядке.
+ *
+ * Порядок важен: перечень показывается оператору как есть, и «тот же список,
+ * но переставленный» — это другая правка, которую зеркало ещё не догнало.
+ */
+function sameFileList(a: readonly FileRef[], b: readonly FileRef[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((file, index) => file.id === b[index]?.id);
+}
 
 /**
  * Что выбрано в поле поиска позиции (промт КАРМАНА #876, п.12–13).
@@ -455,6 +521,15 @@ export function ProductionProgramPage(props: Props) {
   // Превью печати открыто? Данные для него — общая модель печати (`programPrintInput`),
   // из неё же собираются выгрузка в файл, письмо и буфер обмена.
   const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
+  /**
+   * Открытая вкладка программы.
+   *
+   * Живёт между программами: оператор, который привык смотреть лист, не должен
+   * каждый раз возвращаться к «Программе» — но и остаться на «Фото и
+   * документах» новой программы нельзя (список файлов другой), поэтому при
+   * смене программы вкладка возвращается к «Программе» (см. selectProgram).
+   */
+  const [programTab, setProgramTab] = useState<ProductionProgramTab>('program');
   /** Что собираем в файл прямо сейчас («В Word» / «В Excel»). */
   const [exportBusy, setExportBusy] = useState<'docx' | 'xlsx' | null>(null);
   // Вид периода: null — показываем вид, выведенный из самих дат.
@@ -549,6 +624,17 @@ export function ProductionProgramPage(props: Props) {
    * там, где оператор подписи не трогал.
    */
   const headerDirtyRef = useRef<Map<string, Set<ProgramHeaderField>>>(new Map());
+  /**
+   * Файлы программы, которые мы изменили, а зеркало ещё не догнало.
+   *
+   * Держим ДЕЛЬТУ (что приложили, что сняли), а не весь перечень: список
+   * приезжает из реплики, а она отстаёт на минуту. Полный перечень в оверрайде
+   * затёр бы файл, приложенный на другой машине (тот же класс, что «подписи
+   * то появляются, то исчезают»).
+   */
+  const attachmentsOverrideRef = useRef<
+    Map<string, { added: FileRef[]; removedIds: string[] }>
+  >(new Map());
   /** Строки на экране — снимок для автосохранения. */
   const rowsRef = useRef<DraftRow[]>([]);
   /** Строки, которые мы правили, — по программе: переключение программ не теряет правку. */
@@ -968,44 +1054,65 @@ export function ProductionProgramPage(props: Props) {
     // минуту, и без этого правка «Название/Цех/Период/Статус» исчезала бы сама.
     const nextPrograms = res.rows.map((p) => {
       const override = headerOverrideRef.current.get(p.id);
-      if (!override) return p;
-      // Зеркало догоняет правку ПО ПОЛЯМ: как только оно показало наше поле,
-      // поле отпускается и дальше ведёт сама реплика.
-      //
-      // Раньше сравнение перечисляло поля поимённо и подписей в списке не
-      // было: как только остальные поля совпали, оверрайд снимался целиком,
-      // и правка подписей пропадала с экрана до прихода зеркала — «подписи то
-      // появляются, то исчезают» (класс M118: сравнение «тот же список» по
-      // полям, в которые забыли добавить новое).
-      const pending: Partial<ProgramHeaderFields> = {};
-      if (override.title !== undefined && p.title !== override.title) pending.title = override.title;
-      if (override.shop !== undefined && p.shop !== override.shop) pending.shop = override.shop;
-      if (override.workshopId !== undefined && (p.workshopId ?? null) !== override.workshopId) {
-        pending.workshopId = override.workshopId;
+      let program = p;
+      if (override) {
+        // Зеркало догоняет правку ПО ПОЛЯМ: как только оно показало наше поле,
+        // поле отпускается и дальше ведёт сама реплика.
+        //
+        // Раньше сравнение перечисляло поля поимённо и подписей в списке не
+        // было: как только остальные поля совпали, оверрайд снимался целиком,
+        // и правка подписей пропадала с экрана до прихода зеркала — «подписи то
+        // появляются, то исчезают» (класс M118: сравнение «тот же список» по
+        // полям, в которые забыли добавить новое).
+        const pending: Partial<ProgramHeaderFields> = {};
+        if (override.title !== undefined && p.title !== override.title) pending.title = override.title;
+        if (override.shop !== undefined && p.shop !== override.shop) pending.shop = override.shop;
+        if (override.workshopId !== undefined && (p.workshopId ?? null) !== override.workshopId) {
+          pending.workshopId = override.workshopId;
+        }
+        if (override.periodStart !== undefined && p.periodStart !== override.periodStart) {
+          pending.periodStart = override.periodStart;
+        }
+        if (override.periodEnd !== undefined && p.periodEnd !== override.periodEnd) {
+          pending.periodEnd = override.periodEnd;
+        }
+        if (override.status !== undefined && p.status !== override.status) pending.status = override.status;
+        if (override.signatureSlots !== undefined && (p.signatureSlots ?? null) !== override.signatureSlots) {
+          pending.signatureSlots = override.signatureSlots;
+        }
+        if (
+          override.signatureTemplateId !== undefined &&
+          (p.signatureTemplateId ?? null) !== override.signatureTemplateId
+        ) {
+          pending.signatureTemplateId = override.signatureTemplateId;
+        }
+        if (Object.keys(pending).length === 0) {
+          // Зеркало показало нашу шапку — дальше реплика ведёт сама.
+          headerOverrideRef.current.delete(p.id);
+        } else {
+          headerOverrideRef.current.set(p.id, pending);
+          program = { ...p, ...pending };
+        }
       }
-      if (override.periodStart !== undefined && p.periodStart !== override.periodStart) {
-        pending.periodStart = override.periodStart;
+      // Файлы программы — тот же случай: зеркало отстаёт на минуту, и без
+      // оверрайда приложенный файл исчезал бы с экрана (а чужой файл с другой
+      // машины — пропадал бы с сервера, если бы мы слали перечень целиком).
+      const filesOverride = attachmentsOverrideRef.current.get(p.id);
+      if (filesOverride) {
+        const mirrorFiles = parseProductionProgramAttachments(program.attachments);
+        const effective = mergeProductionProgramAttachments(
+          mirrorFiles,
+          filesOverride.added,
+          filesOverride.removedIds,
+        );
+        if (sameFileList(effective, mirrorFiles)) {
+          // Зеркало показало наши файлы — дальше ведёт реплика.
+          attachmentsOverrideRef.current.delete(p.id);
+        } else {
+          program = { ...program, attachments: serializeProductionProgramAttachments(effective) };
+        }
       }
-      if (override.periodEnd !== undefined && p.periodEnd !== override.periodEnd) {
-        pending.periodEnd = override.periodEnd;
-      }
-      if (override.status !== undefined && p.status !== override.status) pending.status = override.status;
-      if (override.signatureSlots !== undefined && (p.signatureSlots ?? null) !== override.signatureSlots) {
-        pending.signatureSlots = override.signatureSlots;
-      }
-      if (
-        override.signatureTemplateId !== undefined &&
-        (p.signatureTemplateId ?? null) !== override.signatureTemplateId
-      ) {
-        pending.signatureTemplateId = override.signatureTemplateId;
-      }
-      if (Object.keys(pending).length === 0) {
-        // Зеркало показало нашу шапку — дальше реплика ведёт сама.
-        headerOverrideRef.current.delete(p.id);
-        return p;
-      }
-      headerOverrideRef.current.set(p.id, pending);
-      return { ...p, ...pending };
+      return program;
     });
     allProgramsRef.current = nextPrograms;
     setAllPrograms(nextPrograms);
@@ -1248,6 +1355,18 @@ export function ProductionProgramPage(props: Props) {
   );
 
   const selected = useMemo(() => programs.find((p) => p.id === selectedId) ?? null, [programs, selectedId]);
+
+  /**
+   * Файлы открытой программы («Фото и документы»).
+   *
+   * Перечень лежит в самой программе (колонка `attachments`) и едет в зеркало,
+   * поэтому на чужом компьютере видны те же файлы. Пока зеркало не догнало нашу
+   * правку, перечень уже содержит её (см. `attachmentsOverrideRef`).
+   */
+  const selectedAttachments = useMemo(
+    () => parseProductionProgramAttachments(selected?.attachments ?? null),
+    [selected],
+  );
 
   /**
    * Нейросеть подготовила список — открываем окно «Добавить двигатели списком».
@@ -1942,6 +2061,51 @@ export function ProductionProgramPage(props: Props) {
   };
 
   /**
+   * Файлы программы — вкладка «Фото и документы» (заказ владельца 04.12.2026).
+   *
+   * На сервер уходит ДЕЛЬТА (что приложили, что сняли), а не перечень целиком:
+   * перечень приезжает из реплики, а она отстаёт на минуту, и замена целиком
+   * затёрла бы файл, приложенный на другой машине. Снятие — явное по id.
+   *
+   * Пока сервер отвечает, на экране уже новый перечень: файл не должен
+   * моргать после «Сохранить все».
+   */
+  const saveProgramAttachments = useCallback(
+    async (
+      next: FileRef[],
+    ): Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }> => {
+      if (!selected) return { ok: false, error: 'Программа не выбрана' };
+      const known = parseProductionProgramAttachments(selected.attachments);
+      const { added, removedIds } = diffProductionProgramAttachments(known, next);
+      if (added.length === 0 && removedIds.length === 0) return { ok: true };
+      const programId = selected.id;
+      const previous = selected.attachments;
+      const serialized = serializeProductionProgramAttachments(next);
+      setAllPrograms((prev) =>
+        prev.map((p) => (p.id === programId ? { ...p, attachments: serialized } : p)),
+      );
+      attachmentsOverrideRef.current.set(programId, { added, removedIds });
+      const res = await window.matrica.productionProgram.update({
+        id: programId,
+        ...(added.length > 0 ? { attachments: added } : {}),
+        ...(removedIds.length > 0 ? { removeAttachmentIds: removedIds } : {}),
+      });
+      if (!res.ok) {
+        // Отказ сервера: возвращаем прежний перечень и говорим оператору словами.
+        attachmentsOverrideRef.current.delete(programId);
+        setAllPrograms((prev) =>
+          prev.map((p) => (p.id === programId ? { ...p, attachments: previous } : p)),
+        );
+        setError(res.error);
+        return { ok: false, error: res.error };
+      }
+      setError('');
+      return { ok: true };
+    },
+    [selected],
+  );
+
+  /**
    * Выбор цеха в шапке: связь по id справочника + снимок имени для печати.
    *
    * Сервер — единственный авторитет: имя цеха он возьмёт из справочника сам, а
@@ -1960,6 +2124,9 @@ export function ProductionProgramPage(props: Props) {
   /** Смена программы: вид периода — по её датам. */
   const selectProgram = (id: string) => {
     setSelectedId(id);
+    // Открыли другую программу — открываем её на вкладке «Программа»: файлы и
+    // лист прошлой программы к новой отношения не имеют.
+    setProgramTab('program');
     // Программа открывается на весь экран (промт КАРМАНА #179, п.2).
     setListMode(false);
     // Развёрнутый список (панель поверх программы) закрывается: оператор выбрал
@@ -2625,7 +2792,14 @@ export function ProductionProgramPage(props: Props) {
    * число листов в списке совпадает с числом листов в превью (промт КАРМАНА #1059, п.5).
    */
   const printTypography = getPrintTypography();
-  const paginationSizes = resolvePrintTypographySizes(printTypography, PRODUCTION_PROGRAM_DEFAULT_FONT_SIZE_PT);
+  /**
+   * Опции печати — из общего помощника (`productionProgramPrintBase`).
+   *
+   * Одни числа на три места: подсчёт листов в списке программ, живой лист на
+   * вкладке «Как на печати» и окно предпросмотра. Раньше они собирались в
+   * трёх местах по разному, и вкладка с листом могла разойтись с бумагой.
+   */
+  const printOptions = useMemo(() => productionProgramPrintBase(printTypography), [printTypography]);
   const pageCountByProgram = useMemo(() => {
     const map = new Map<string, number>();
     for (const p of programs) {
@@ -2651,15 +2825,15 @@ export function ProductionProgramPage(props: Props) {
         engines: props.engines,
       });
       const pagination = productionProgramPagination(model, {
-        tableFontSize: paginationSizes.roles.row.fontSizePt,
-        headerFontSize: paginationSizes.roles.docHeader.fontSizePt,
-        signatureFontSize: paginationSizes.roles.footer.fontSizePt,
-        marginMm: printTypography.marginMm,
+        tableFontSize: printOptions.tableFontSize,
+        headerFontSize: printOptions.headerFontSize,
+        signatureFontSize: printOptions.signatureFontSize,
+        marginMm: printOptions.marginMm,
       });
       map.set(p.id, pagination.pageCount);
     }
     return map;
-  }, [programs, lines, props.engines, paginationSizes, printTypography.marginMm]);
+  }, [programs, lines, props.engines, printOptions]);
 
   /**
    * Разбивка ОТКРЫТОЙ программы: какой блок на какой странице и где подписи.
@@ -2667,43 +2841,34 @@ export function ProductionProgramPage(props: Props) {
   const openPagination = useMemo(() => {
     if (!programPrintInput) return null;
     return productionProgramPagination(buildProductionProgramPrintModel(programPrintInput), {
-      tableFontSize: paginationSizes.roles.row.fontSizePt,
-      headerFontSize: paginationSizes.roles.docHeader.fontSizePt,
-      signatureFontSize: paginationSizes.roles.footer.fontSizePt,
-      marginMm: printTypography.marginMm,
+      tableFontSize: printOptions.tableFontSize,
+      headerFontSize: printOptions.headerFontSize,
+      signatureFontSize: printOptions.signatureFontSize,
+      marginMm: printOptions.marginMm,
     });
-  }, [programPrintInput, paginationSizes, printTypography.marginMm]);
+  }, [programPrintInput, printOptions]);
 
   /**
-   * ЖИВОЙ ЛИСТ РЯДОМ С НАБОРОМ (промт КАРМАНА #1059, п.7).
+   * ЖИВОЙ ЛИСТ — вкладка «Как на печати» (заказ владельца 04.12.2026).
    *
-   * Раньше лист был виден только после нажатия «Печать»: оператор набирал
-   * позиции вслепую и узнавал про второй лист уже на бумаге. Здесь рядом с полем
-   * поиска стоит ТОТ ЖЕ лист, что уйдёт на печать (тот же печатный HTML, те же
-   * кегли, та же разбивка), и после добавления двигателя сразу видно, что стало
-   * «листов: 2».
+   * Лист показывается ТОТ ЖЕ, что уйдёт на печать (тот же печатный HTML, те же
+   * кегли, та же разбивка) — но живёт в своей вкладке: раньше он стоял рядом с
+   * полем поиска в 340 пикселей, и раздел программы занимал весь верх экрана,
+   * а лист на печати было не видно (жалоба владельца 04.12.2026).
    *
-   * Превью — окно-в-окне на планшете места не занимает: на узком экране панель
-   * уходит под набор (флекс с переносом), а разбивка по листам остаётся в
-   * списке позиций.
+   * Число листов осталось в «Программе» — при наборе видно, стало ли «листов: 2».
    */
   const liveSheet = useMemo(() => {
     if (!programPrintInput) return null;
-    const sizes = {
-      headerFontSize: paginationSizes.roles.docHeader.fontSizePt,
-      tableFontSize: paginationSizes.roles.row.fontSizePt,
-      signatureFontSize: paginationSizes.roles.footer.fontSizePt,
-      marginMm: printTypography.marginMm,
-    };
-    const html = productionProgramPrintHtml(programPrintInput, sizes);
+    const html = productionProgramPrintHtml(programPrintInput, printOptions);
     const pagination = productionProgramPagination(buildProductionProgramPrintModel(programPrintInput), {
-      tableFontSize: sizes.tableFontSize,
-      headerFontSize: sizes.headerFontSize,
-      signatureFontSize: sizes.signatureFontSize,
-      marginMm: sizes.marginMm,
+      tableFontSize: printOptions.tableFontSize,
+      headerFontSize: printOptions.headerFontSize,
+      signatureFontSize: printOptions.signatureFontSize,
+      marginMm: printOptions.marginMm,
     });
     return { html, pageCount: pagination.pageCount };
-  }, [programPrintInput, paginationSizes, printTypography.marginMm]);
+  }, [programPrintInput, printOptions]);
 
   /**
    * Выгрузка плана в Word/Excel — общий экспортёр (`exports:list`): свой сборщик
@@ -3037,6 +3202,22 @@ export function ProductionProgramPage(props: Props) {
           </SectionCard>
         ) : (
           <>
+            {/* Полоса вкладок карточки программы (заказ владельца 04.12.2026):
+                «Программа» — где набирается, «Как на печати» — лист, «Фото и
+                документы» — прикреплённые копии программы. */}
+            <CardTabs
+              tabs={PRODUCTION_PROGRAM_TABS}
+              active={programTab}
+              onChange={(key) => setProgramTab(key)}
+            />
+            {/* Панели СМОНТИРОВАНЫ (скрытие через hidden): размонтирование
+                скрытой вкладки обнулило бы несохранённые строки плана и iframe
+                живого листа. */}
+            <div
+              data-pp-tab="program"
+              hidden={programTab !== 'program'}
+              style={{ display: programTab === 'program' ? 'grid' : 'none', gap: 12 }}
+            >
             <SectionCard title="Программа">
               {/* Шапка программы — крупной строкой (промт КАРМАНА #179, п.3):
                   полное название, как оно заведено, и период действия (вид
@@ -3251,6 +3432,26 @@ export function ProductionProgramPage(props: Props) {
                 )}
               </div>
 
+              {/* СЧЁТЧИК ЛИСТОВ — в «Программе» (заказ владельца 04.12.2026).
+                  Сам лист переехал во вкладку «Как на печати», но число листов
+                  оператору нужно ВО ВРЕМЯ набора: «стало листов: 2». */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 10,
+                  alignItems: 'center',
+                  marginTop: 10,
+                }}
+              >
+                <span style={{ fontSize: 12, color: 'var(--subtle)' }}>
+                  <strong data-pp-live-preview-pages>листов: {liveSheet ? liveSheet.pageCount : 0}</strong>
+                </span>
+                <span style={{ fontSize: 12, color: 'var(--subtle)' }}>
+                  Как ляжет на печать — вкладка «Как на печати».
+                </span>
+              </div>
+
               {props.canEdit ? (
                 <div
                   style={{
@@ -3261,8 +3462,8 @@ export function ProductionProgramPage(props: Props) {
                     marginTop: 12,
                   }}
                 >
-                  {/* Набор позиций — слева, живой лист — справа (промт КАРМАНА
-                      #1059, п.7). На узком экране лист уходит под набор. */}
+                  {/* Набор позиций — набор идёт в свою строку, а лист — во вкладке
+                      «Как на печати» (заказ владельца 04.12.2026). */}
                   <div
                     style={{
                       display: 'flex',
@@ -3359,42 +3560,6 @@ export function ProductionProgramPage(props: Props) {
                     <div style={{ fontSize: 12, color: 'var(--subtle)', flex: '1 1 100%' }}>{hint.text}</div>
                   ) : null}
                   </div>
-                  {/* ЖИВОЙ ЛИСТ (промт КАРМАНА #1059, п.7): тот же лист, что уйдёт
-                      на печать, — рядом с набором, без перехода в окно печати.
-                      После добавления двигателя сразу видно, что стало «листов: 2». */}
-                  {liveSheet ? (
-                    <div
-                      data-pp-live-preview="true"
-                      style={{ flex: '0 1 340px', minWidth: 0, display: 'grid', gap: 4 }}
-                    >
-                      <div style={{ fontSize: 12, color: 'var(--subtle)' }}>
-                        Как ляжет на печать — <strong data-pp-live-preview-pages>листов: {liveSheet.pageCount}</strong>
-                      </div>
-                      <div
-                        style={{
-                          width: LIVE_SHEET_WIDTH_PX * LIVE_SHEET_SCALE,
-                          maxWidth: '100%',
-                          height: LIVE_SHEET_HEIGHT_PX * LIVE_SHEET_SCALE * liveSheet.pageCount,
-                          overflow: 'hidden',
-                          background: '#fff',
-                          border: '1px solid var(--border)',
-                          borderRadius: 4,
-                        }}
-                      >
-                        <iframe
-                          title="Живой лист производственной программы"
-                          srcDoc={liveSheet.html}
-                          style={{
-                            width: LIVE_SHEET_WIDTH_PX,
-                            height: LIVE_SHEET_HEIGHT_PX * liveSheet.pageCount,
-                            border: 'none',
-                            transform: `scale(${LIVE_SHEET_SCALE})`,
-                            transformOrigin: 'top left',
-                          }}
-                        />
-                      </div>
-                    </div>
-                  ) : null}
                 </div>
               ) : null}
             </SectionCard>
@@ -3769,6 +3934,92 @@ export function ProductionProgramPage(props: Props) {
                 </table>
               </div>
             </SectionCard>
+            </div>
+
+            {/* ВКЛАДКА «КАК НА ПЕЧАТИ» — тот же живой лист, что уйдёт на бумагу
+                (заказ владельца 04.12.2026): раньше лист стоял рядом с набором в
+                340 пикселях и не был виден — раздел программы занимал весь верх
+                экрана. Здесь лист на всю ширину панели, а печать — та же
+                кнопка, что и раньше (через окно предпросмотра). */}
+            <div
+              data-pp-tab="print"
+              hidden={programTab !== 'print'}
+              style={{ display: programTab === 'print' ? 'block' : 'none' }}
+            >
+              <SectionCard title="Как на печати">
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                    alignItems: 'center',
+                    marginBottom: 10,
+                  }}
+                >
+                  <Button onClick={openPrintPreview} data-pp-action="print-sheet">
+                    Печать программы
+                  </Button>
+                  <span style={{ fontSize: 12, color: 'var(--subtle)' }}>
+                    Листов: {liveSheet ? liveSheet.pageCount : 0} — тот же лист, что уйдёт на печать.
+                  </span>
+                </div>
+                {liveSheet ? (
+                  <div
+                    data-pp-live-preview="true"
+                    style={{ display: 'grid', gap: 4, justifyItems: 'center' }}
+                  >
+                    <div
+                      style={{
+                        width: LIVE_SHEET_WIDTH_PX * LIVE_SHEET_TAB_SCALE,
+                        maxWidth: '100%',
+                        height: LIVE_SHEET_HEIGHT_PX * LIVE_SHEET_TAB_SCALE * liveSheet.pageCount,
+                        overflow: 'hidden',
+                        background: '#fff',
+                        border: '1px solid var(--border)',
+                        borderRadius: 4,
+                      }}
+                    >
+                      <iframe
+                        title="Живой лист производственной программы"
+                        srcDoc={liveSheet.html}
+                        style={{
+                          width: LIVE_SHEET_WIDTH_PX,
+                          height: LIVE_SHEET_HEIGHT_PX * liveSheet.pageCount,
+                          border: 'none',
+                          transform: `scale(${LIVE_SHEET_TAB_SCALE})`,
+                          transformOrigin: 'top left',
+                        }}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="ui-muted">Лист появится, когда в программе есть позиции.</div>
+                )}
+              </SectionCard>
+            </div>
+
+            {/* ВКЛАДКА «ФОТО И ДОКУМЕНТЫ» — общий модуль вложений карточки.
+                Своего сканера и своей логики файлов здесь нет: модуль общий для
+                всех разделов программы (файл с диска, со сканера, с планшета,
+                перетаскиванием), а перечень хранится у самой программы. */}
+            <div
+              data-pp-tab="files"
+              hidden={programTab !== 'files'}
+              style={{ display: programTab === 'files' ? 'block' : 'none' }}
+            >
+              <SectionCard title="Фото и документы">
+                <AttachmentsModule
+                  title="Фото и документы программы"
+                  objectLabel={`Производственная программа ${selected.title}`}
+                  value={selectedAttachments}
+                  canView={props.canViewFiles === true}
+                  canUpload={props.canUploadFiles === true && props.canEdit}
+                  canDelete={props.canDeleteFiles === true && props.canEdit}
+                  scope={{ ownerType: 'production_program', ownerId: selected.id, category: 'attachments' }}
+                  onChange={saveProgramAttachments}
+                />
+              </SectionCard>
+            </div>
           </>
         )}
 

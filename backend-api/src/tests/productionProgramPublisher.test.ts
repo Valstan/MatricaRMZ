@@ -32,6 +32,11 @@ describe('публикация зеркала производственной �
     // применялся. Поле есть в строке программы, иначе зеркало отдало бы на
     // одну колонку меньше, чем ждёт реестр.
     signatureTemplateId: null as string | null,
+    // Фото и документы программы: перечень файлов (JSON-текст). null — файлов
+    // нет. Поле есть в строке программы, иначе зеркало отдало бы на одну
+    // колонку меньше, чем ждёт реестр (а вкладка «Фото и документы» на чужом
+    // компьютере была бы пустой).
+    attachments: null as string | null,
   };
   const line = {
     ...BASE,
@@ -105,6 +110,24 @@ describe('публикация зеркала производственной �
     expect(row.nomenclature_name).toBe('Фильтр масляный 3301-15-30');
     // У строки-двигателя позиции нет — и в зеркале её тоже нет.
     expect(toProductionProgramLineInput({ ...line }).row.nomenclature_id).toBeNull();
+  });
+
+  it('перечень файлов программы едет в зеркало — иначе чужая машина увидит пустую вкладку', () => {
+    // Файлы программы (заказ владельца 04.12.2026): открытая программа
+    // читается клиентом ИЗ РЕПЛИКИ, поэтому перечень обязан ехать в зеркало.
+    const json = JSON.stringify([{ id: 'file-a', name: 'ПП скан.pdf', size: 10 }]);
+    expect(toProductionProgramInput({ ...program, attachments: json }).row.attachments).toBe(json);
+    expect(toProductionProgramInput({ ...program }).row.attachments).toBeNull();
+  });
+
+  it('карта полей синка знает про перечень файлов (иначе колонка молча теряется)', () => {
+    // Класс M265: колонка в Postgres есть, в карте полей — нет, и клиент её не
+    // видит; ни один тест не краснеет.
+    const row = SyncTableRegistry.toSyncRow(SyncTableName.ErpProductionPrograms, {
+      ...program,
+      attachments: JSON.stringify([]),
+    });
+    expect(Object.keys(row)).toContain('attachments');
   });
 
   it('поля в snake_case ровно как ждёт реестр (кроме ledger-owned)', () => {

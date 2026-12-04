@@ -20,6 +20,7 @@
 
 import type { EngineListItem } from '../ipc/types.js';
 import type { ContractKind } from './contract.js';
+import type { FileRef } from './fileStorage.js';
 import { parseContractKind, shortContractSuffix } from './contract.js';
 import { engineStateLabel } from './engineFactoryStage.js';
 import { resolveEngineTruthDates } from './engineReclamation.js';
@@ -1591,6 +1592,12 @@ export type ProductionProgramDto = {
    * всё»), и по этой ссылке видно, что состав пришёл из шаблона.
    */
   signatureTemplateId: string | null;
+  /**
+   * Фото и документы программы: перечень файлов (JSON-текст со ссылками
+   * `FileRef`); null — файлов нет. Разбор — в
+   * `productionProgramAttachments.ts` (правило одно для сервера и клиента).
+   */
+  attachments: string | null;
   createdAt: number;
   updatedAt: number;
   deletedAt: number | null;
@@ -1689,6 +1696,13 @@ export type ProductionProgramPatchDto = {
   signatureSlots?: string | null;
   /** Ссылка на шаблон подписей: `null` — снять ссылку (состав остаётся свой). */
   signatureTemplateId?: string | null;
+  /**
+   * Фото и документы программы: что ПРИКРЕПИТЬ (дельта, а не весь перечень —
+   * иначе файл, приложенный на другой машине, затёрся бы).
+   */
+  attachments?: FileRef[];
+  /** Что СНЯТЬ с программы — по id файла. */
+  removeAttachmentIds?: string[];
 };
 
 /**

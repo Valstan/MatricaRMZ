@@ -47,7 +47,13 @@ type Migration = {
 // ⚠️ Android-клиент держит порт этого механизма
 // (android-app/src/db/migrations/clientSchemaCompatible.ts): при добавлении шага
 // НОВЕЕ 12 зеркаль его туда (константу версии сверяет тест android-app).
-export const CURRENT_CLIENT_SCHEMA_VERSION = 18;
+//
+// 18 → 20: шаг 18→19 (колонки номенклатуры в строках плана) лежал в цепочке, но
+// не выполнялся — версия стояла на 18. Поднятие до 20 оживляет и его, и
+// добавляет шаг 19→20 (колонка `attachments` — фото и документы программы,
+// заказ владельца 04.12.2026). Путь 18→19→20 непрерывный: разрыв в цепочке
+// обернулся бы пересборкой локальной БД у части парка.
+export const CURRENT_CLIENT_SCHEMA_VERSION = 20;
 
 const MIGRATIONS: Migration[] = [
   {
@@ -600,6 +606,23 @@ const MIGRATIONS: Migration[] = [
       }
       if (!cols.some((c) => c.name === 'nomenclature_name')) {
         sqlite.exec(`ALTER TABLE erp_production_program_rows ADD COLUMN nomenclature_name text NOT NULL DEFAULT '';`);
+      }
+    },
+  },
+  {
+    from: 19,
+    to: 20,
+    name: 'erp_production_programs attachments (фото и документы программы)',
+    up: async (_db, sqlite) => {
+      // Колонка аддитивная и nullable: перечень файлов программы (JSON-текст со
+      // ссылками FileRef). У программ, заведённых до миграции сервера 0145,
+      // файлов нет (NULL).
+      const cols = sqlite.prepare(`PRAGMA table_info('erp_production_programs')`).all() as Array<{ name: string }>;
+      // Таблица реплики ПП приходит из безусловного DDL (migrate.ts); на клиенте без
+      // неё шаг не нужен.
+      if (cols.length === 0) return;
+      if (!cols.some((c) => c.name === 'attachments')) {
+        sqlite.exec(`ALTER TABLE erp_production_programs ADD COLUMN attachments text;`);
       }
     },
   },

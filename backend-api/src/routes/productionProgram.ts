@@ -24,7 +24,14 @@ import { logError } from '../utils/logger.js';
  */
 export const productionProgramRouter = Router();
 
-const programBody = z.object({
+/**
+ * Тело правки программы.
+ *
+ * Схема экспортируется ради сторожа: zod ОТБРАСЫВАЕТ неизвестные ключи, и
+ * без проверки «поле действительно доезжает до сервиса» новый ключ молча
+ * терялся бы на входе (класс M265 — та же беда, что и с картой полей синка).
+ */
+export const programBody = z.object({
   periodStart: z.number(),
   periodEnd: z.number(),
   shop: z.string().trim().min(1).max(120),
@@ -47,6 +54,29 @@ const programBody = z.object({
    * отбрасывает неизвестные ключи, и без него ссылка молча терялась бы.
    */
   signatureTemplateId: z.string().trim().max(64).nullable().optional(),
+  /**
+   * Фото и документы программы: что ПРИКРЕПИТЬ (заказ владельца 04.12.2026).
+   *
+   * Поле обязано быть в схеме: zod отбрасывает неизвестные ключи — без него
+   * файл молча потерялся бы по дороге на сервер.
+   */
+  attachments: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1).max(64),
+        name: z.string().trim().min(1).max(300),
+        size: z.number().int().min(0),
+        // Поля — ровно как `FileRef` (`shared/src/domain/fileStorage.ts`): ссылка
+        // на файл должна быть полной, иначе клиент пришлёт «полуфайл».
+        mime: z.string().trim().max(200).nullable(),
+        sha256: z.string().trim().max(128),
+        createdAt: z.number().int().min(0),
+      }),
+    )
+    .max(200)
+    .optional(),
+  /** Что СНЯТЬ с программы — по id файла. */
+  removeAttachmentIds: z.array(z.string().trim().min(1).max(64)).max(200).optional(),
 });
 
 const lineBody = z.object({

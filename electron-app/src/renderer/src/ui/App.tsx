@@ -6134,6 +6134,9 @@ export function App() {
             canEdit={caps.canEditProductionProgram}
             canEditStages={caps.canEditWorkSheets}
             canEditSignatureTemplates={caps.canEditProductionProgramSignatureTemplates}
+            canViewFiles={caps.canViewFiles}
+            canUploadFiles={caps.canUploadFiles}
+            canDeleteFiles={caps.canDeleteFiles}
             onOpenEngine={(id: string) => void openEngine(id)}
           />
         )}

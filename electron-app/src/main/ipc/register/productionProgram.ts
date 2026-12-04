@@ -1,7 +1,7 @@
 import { and, asc, inArray, isNull } from 'drizzle-orm';
 import { ipcMain } from 'electron';
 
-import type { ProductionProgramSignatureTemplate } from '@matricarmz/shared';
+import type { FileRef, ProductionProgramSignatureTemplate } from '@matricarmz/shared';
 
 import type { IpcContext } from '../ipcContext.js';
 import { isViewMode, viewModeWriteError } from '../ipcContext.js';
@@ -33,6 +33,11 @@ export type ProductionProgramDto = {
   signatureSlots: string | null;
   /** Шаблон подписей, из которого взят состав; null — шаблон не применялся. */
   signatureTemplateId: string | null;
+  /**
+   * Фото и документы программы: перечень файлов (JSON-текст со ссылками
+   * `FileRef`); null — файлов нет.
+   */
+  attachments: string | null;
   createdAt: number;
   updatedAt: number;
   deletedAt: number | null;
@@ -117,6 +122,7 @@ export function registerProductionProgramIpc(ctx: IpcContext) {
             status: String(p.status),
             signatureSlots: p.signatureSlots == null ? null : String(p.signatureSlots),
             signatureTemplateId: p.signatureTemplateId == null ? null : String(p.signatureTemplateId),
+            attachments: p.attachments == null ? null : String(p.attachments),
             createdAt: Number(p.createdAt),
             updatedAt: Number(p.updatedAt),
             deletedAt: p.deletedAt == null ? null : Number(p.deletedAt),
@@ -207,6 +213,13 @@ export function registerProductionProgramIpc(ctx: IpcContext) {
         status?: string;
         signatureSlots?: string | null;
         signatureTemplateId?: string | null;
+        /**
+         * Фото и документы программы: что ПРИКРЕПИТЬ (дельта, а не весь
+         * перечень — иначе чужой файл, приложенный на другой машине, затёрся бы).
+         */
+        attachments?: FileRef[];
+        /** Что СНЯТЬ с программы — по id файла. */
+        removeAttachmentIds?: string[];
       },
     ): Promise<Result<{ id: string }>> => {
       if (isViewMode(ctx)) return viewModeWriteError();
