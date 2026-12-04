@@ -356,7 +356,7 @@ async function main() {
         log('кадр не снят:', e.message);
       }
       const spent = Date.now() - startedAt;
-      await sleep(Math.max(0, 120 - spent));
+      await sleep(Math.max(0, 70 - spent));
     }
   };
   const captureTask = captureLoop();
