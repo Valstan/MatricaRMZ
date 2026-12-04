@@ -26,6 +26,7 @@ import {
   warehouseIncomingSourceLabel,
 } from '@matricarmz/shared';
 import { db } from '../database/db.js';
+import { likeContainsPattern } from '../database/likePattern.js';
 import {
   attributeDefs,
   attributeValues,
@@ -1380,11 +1381,14 @@ export async function deleteWarehouseNomenclatureTemplate(args: { id: string }):
  * ILIKE over code/sku/name/barcode, extended with RU<->EN keyboard layout
  * variants and a compact match (separators stripped on both sides, so
  * «2401» finds code «240-1»). Tier-3 fuzzy stays client/Ф3 (pg_trgm).
+ *
+ * Шаблон LIKE строится общим модулем (`database/likePattern`): правила экранирования
+ * `%`, `_` и `\` живут в одном месте, чтобы поиск по номенклатуре и фильтры
+ * конструктора отчётов понимали маски одинаково.
  */
 function nomenclatureSearchCondition(searchRaw: string) {
-  const escapeLike = (s: string) => s.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
   const conditions = [searchRaw, ...keyboardLayoutVariants(searchRaw)].map((variant) => {
-    const pat = `%${escapeLike(variant)}%`;
+    const pat = likeContainsPattern(variant);
     return sql`(
       COALESCE(${erpNomenclature.code}, '') ILIKE ${pat} ESCAPE '\\'
       OR COALESCE(${erpNomenclature.sku}, '') ILIKE ${pat} ESCAPE '\\'
@@ -1394,7 +1398,7 @@ function nomenclatureSearchCondition(searchRaw: string) {
   });
   const compact = normalizeLookupCompact(searchRaw);
   if (compact && compact !== searchRaw.toLowerCase()) {
-    const compactPat = `%${escapeLike(compact)}%`;
+    const compactPat = likeContainsPattern(compact);
     // Same normalization as normalizeLookupCompact: lower, ё->е, drop non-alphanumerics.
     conditions.push(
       sql`regexp_replace(replace(lower(COALESCE(${erpNomenclature.code}, '') || ' ' || COALESCE(${erpNomenclature.sku}, '') || ' ' || COALESCE(${erpNomenclature.barcode}, '')), 'ё', 'е'), '[^a-z0-9а-я]+', '', 'g') LIKE ${compactPat} ESCAPE '\\'`,
