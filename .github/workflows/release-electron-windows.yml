@@ -110,15 +110,23 @@ jobs:
       # Собираем её ОТДЕЛЬНЫМ шагом ДО публикации: так проверка свежести и возможностей
       # идёт до того, как релиз ляжет на GitHub (после публикации красный шаг оставил бы
       # парку релиз без оформления, и «починить» его уже нечем).
+      # Шаг — только для тегов: тестовый прогон (workflow_dispatch) не должен падать из-за
+      # чужого релиза; там поставку соберёт хук beforePack, как и раньше.
       - name: Build Valentinki supply
+        if: startsWith(github.ref, 'refs/tags/')
         run: pnpm -C electron-app build:valentinki
 
       # Гейт релиза: версия поставки в сборке == опубликованная у «Компик», и опубликованная
       # сборка знает режим «Автоматически (смена раз в минуту)» (номер версии угадывать не
       # надо — возможность проверяется прямо по опубликованному файлу). На PR-сборках шаг
       # пропускается: он про публикацию релиза, а не про сборку.
+      # ВНИМАНИЕ: тот же гейт отрабатывает внутри beforePack — на той поставке, что реально
+      # пакуется в ресурсы (здесь проверяется копия, собранная ДО упаковки).
       - name: Verify Valentinki supply is current
         if: startsWith(github.ref, 'refs/tags/')
+        env:
+          # Осознанный выпуск без режима «Автоматически»: переменная репозитория.
+          MATRICA_VALENTINKI_ALLOW_MISSING_AUTO_MODE: ${{ vars.MATRICA_VALENTINKI_ALLOW_MISSING_AUTO_MODE }}
         run: node electron-app/scripts/check-valentinki-supply.mjs
 
       # On a v* tag: publish the GitHub Release (electron-builder makes it as a
@@ -130,6 +138,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          # Тот же флаг осознанного выпуска — гейт отрабатывает в хуке beforePack.
+          MATRICA_VALENTINKI_ALLOW_MISSING_AUTO_MODE: ${{ vars.MATRICA_VALENTINKI_ALLOW_MISSING_AUTO_MODE }}
         run: pnpm -C electron-app exec electron-builder --win --x64 --publish ${{ startsWith(github.ref, 'refs/tags/') && 'always' || 'never' }}
 
       # Проверяем факт подписи собранного, а не намерение подписать: читаем таблицу

@@ -398,7 +398,20 @@ describe('«Валентинки»: постановка при старте к�
       onProgress: (p) => messages.push(p.message),
     });
     expect(res.ok).toBe(true);
-    expect(messages.join(' | ')).toContain('версию запомнить не удалось');
+    if (res.ok) expect(res.warning).toContain('версию запомнить не удалось');
+    // Рендер показывает только ПОСЛЕДНЕЕ сообщение — предупреждение обязано быть в нём,
+    // иначе следующая строка прогресса его перетрёт.
+    const last = messages[messages.length - 1] ?? '';
+    expect(last).toContain('версию запомнить не удалось');
+  });
+
+  it('без проблем с меткой финальное сообщение остаётся коротким', async () => {
+    const env = fakeEnv();
+    const messages: string[] = [];
+    const res = await ensureValentinkiInstalled({ env, supply, onProgress: (p) => messages.push(p.message) });
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.warning).toBeUndefined();
+    expect(messages[messages.length - 1]).toBe('Праздничное оформление установлено.');
   });
 });
 

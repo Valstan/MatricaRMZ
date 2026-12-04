@@ -726,7 +726,9 @@ export async function reinstallValentinki(opts: {
   supply: ValentinkiSupply;
   state: ValentinkiState;
   report: (p: ValentinkiProgress) => void;
-}): Promise<{ ok: true } | { ok: false; error: string; phase: ValentinkiPhase }> {
+}): Promise<
+  { ok: true; warning?: string | undefined } | { ok: false; error: string; phase: ValentinkiPhase }
+> {
   const { env, supply, state, report } = opts;
 
   report({ phase: 'preparing', message: 'Распаковываю поставку «Валентинок»…' });
@@ -768,25 +770,20 @@ export async function reinstallValentinki(opts: {
 
   // Метка — вспомогательная: сама установка уже состоялась. Но если метка не записалась,
   // клиент на следующем запуске решит, что программа «не наша», и поставит её заново —
-  // то есть «переустанавливается само по себе». Молчать об этом нельзя: говорим видимой строкой.
+  // то есть «переустанавливается само по себе». Молчать об этом нельзя: предупреждение
+  // уходит вызывающему, который допишет его к ПОСЛЕДНЕМУ сообщению (рендер показывает
+  // только последнее — иначе предупреждение перетёрлось бы следующей строкой прогресса).
   const markerWritten = await writeInstalledMarker(
     supply.workDir,
     prepared.manifest,
     defaultsApplied,
     readSupplyVersion(supply),
   );
-  if (!markerWritten) {
-    report({
-      phase: 'installing',
-      message:
-        'Программа установлена, но версию запомнить не удалось — установка повторится при следующем запуске.',
-    });
-  }
 
   report({ phase: 'launching', message: 'Запускаю программу…' });
   const started = await env.start(state.exePath);
   if (!started.ok) return { ok: false, error: started.error, phase: 'launching' };
-  return { ok: true };
+  return { ok: true, warning: markerWritten ? undefined : VALENTINKI_MARKER_WARNING };
 }
 
 /**
@@ -811,6 +808,7 @@ export async function launchValentinki(opts: {
   const state = await getValentinkiState({ env, supply: opts.supply });
 
   let installedNow = false;
+  let warning = '';
   const wasRunning = state.running;
   const exePath = state.exePath;
 
@@ -818,6 +816,7 @@ export async function launchValentinki(opts: {
     const reinstalled = await reinstallValentinki({ env, supply: opts.supply, state, report });
     if (!reinstalled.ok) return fail(reinstalled.error, reinstalled.phase);
     installedNow = true;
+    warning = reinstalled.warning ?? '';
   }
 
   report({ phase: 'launching', message: 'Открываю окно «Валентинок»…' });
@@ -837,8 +836,30 @@ export async function launchValentinki(opts: {
     running: true,
     installedVersion: state.installedVersion || readInstalledVersion(opts.supply.workDir),
   };
-  report({ phase: 'done', message: 'Программа запущена.' });
+  report({ phase: 'done', message: warning ? `Программа запущена. Внимание: ${warning}.` : 'Программа запущена.' });
   return { ok: true, outcome: installedNow ? 'installed-and-launched' : wasRunning ? 'already-running' : 'launched', state: finalState };
+}
+
+/**
+ * Предупреждение, которое должно **дожить до экрана**.
+ *
+ * Рендер показывает только последнее сообщение прогресса («Устанавливаю программу…»,
+ * «Запускаю программу…» перетирают всё, что было раньше). Поэтому предупреждение
+ * возвращается вызывающему и дописывается к ПОСЛЕДНЕМУ сообщению — иначе оператор
+ * его не увидит вовсе.
+ */
+const VALENTINKI_MARKER_WARNING =
+  'версию запомнить не удалось — установка повторится при следующем запуске';
+
+/**
+ * Последнее сообщение прогресса — с предупреждением, если оно есть.
+ *
+ * Рендер показывает только последнее сообщение («Запускаю программу…» перетирает всё,
+ * что было раньше), поэтому предупреждение дописывается именно сюда. Иначе оператор
+ * увидит «Праздничное оформление установлено.» и ничего не узнает.
+ */
+function doneMessage(base: string, warning?: string): string {
+  return warning ? `${base} Внимание: ${warning}.` : base;
 }
 
 /**
@@ -857,6 +878,8 @@ export async function launchValentinki(opts: {
  *    накладывается **один раз** (метка в `installed.json`).
  *
  * При неудаче возвращаем текст ошибки: клиент говорит об этом прямо, а не молчит.
+ * При успехе, но неудачной записи метки, возвращаем `warning` — установка состоялась,
+ * но без метки она повторится при следующем запуске, и оператор должен об этом знать.
  */
 export async function ensureValentinkiInstalled(opts: {
   env?: Partial<ValentinkiEnv>;
@@ -873,8 +896,8 @@ export async function ensureValentinkiInstalled(opts: {
   if (!state.installed) {
     const reinstalled = await reinstallValentinki({ env, supply: opts.supply, state, report });
     if (!reinstalled.ok) return { ok: false, error: reinstalled.error, action: 'failed' };
-    report({ phase: 'done', message: 'Праздничное оформление установлено.' });
-    return { ok: true, action: 'installed' };
+    report({ phase: 'done', message: doneMessage('Праздничное оформление установлено.', reinstalled.warning) });
+    return { ok: true, action: 'installed', warning: reinstalled.warning };
   }
 
   const supplyVersion = state.supplyVersion;
@@ -885,8 +908,8 @@ export async function ensureValentinkiInstalled(opts: {
     // известна, поэтому эта ветка сработает один раз на машину.
     const reinstalled = await reinstallValentinki({ env, supply: opts.supply, state, report });
     if (!reinstalled.ok) return { ok: false, error: reinstalled.error, action: 'failed' };
-    report({ phase: 'done', message: 'Праздничное оформление обновлено.' });
-    return { ok: true, action: 'updated' };
+    report({ phase: 'done', message: doneMessage('Праздничное оформление обновлено.', reinstalled.warning) });
+    return { ok: true, action: 'updated', warning: reinstalled.warning };
   }
   if (!supplyVersion || supplyVersion === installedVersion) {
     // Версия та же — настройки оператора не трогаем: программу не переустанавливаем.
@@ -895,6 +918,6 @@ export async function ensureValentinkiInstalled(opts: {
 
   const reinstalled = await reinstallValentinki({ env, supply: opts.supply, state, report });
   if (!reinstalled.ok) return { ok: false, error: reinstalled.error, action: 'failed' };
-  report({ phase: 'done', message: 'Праздничное оформление обновлено.' });
-  return { ok: true, action: 'updated' };
+  report({ phase: 'done', message: doneMessage('Праздничное оформление обновлено.', reinstalled.warning) });
+  return { ok: true, action: 'updated', warning: reinstalled.warning };
 }

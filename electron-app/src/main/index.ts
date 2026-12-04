@@ -457,6 +457,11 @@ async function ensureValentinkiOnBoot(): Promise<void> {
     const res = await ensureValentinkiInstalled({ supply });
     if (res.ok) {
       logToFile(`valentinki: ${res.action}`);
+      // Установка состоялась, но метку версии записать не удалось ⇒ без метки клиент
+      // на следующем запуске поставит программу заново. Прогресс-строку на старте никто
+      // не видит (окна ещё нет) — значит, предупреждение надо показать здесь. Показываем
+      // ОДИН раз на ту же причину: диалог на каждом входе — помеха, а молчать нельзя.
+      if (res.warning) await reportValentinkiWarning(supply, res.warning);
       return;
     }
     logToFile(`valentinki install failed: ${res.error}`);
@@ -485,6 +490,39 @@ async function ensureValentinkiOnBoot(): Promise<void> {
   } catch (e) {
     logToFile(`valentinki install error: ${String(e)}`);
   }
+}
+
+/**
+ * Предупреждение о праздничном оформлении при старте клиента — один раз на причину.
+ *
+ * Отдельный файл-метка: у неудачной установки своя метка (`install-failure.txt`), и
+ * смешивать их нельзя — иначе предупреждение переживёт неудачу и наоборот.
+ */
+async function reportValentinkiWarning(
+  supply: { workDir: string },
+  warning: string,
+): Promise<void> {
+  logToFile(`valentinki warning: ${warning}`);
+  const marker = join(supply.workDir, 'install-warning.txt');
+  try {
+    if ((await readFile(marker, 'utf8')).trim() === warning) return;
+  } catch {
+    // Метки нет — показываем.
+  }
+  try {
+    await mkdir(supply.workDir, { recursive: true });
+    await writeFile(marker, warning, 'utf8');
+  } catch {
+    // Метка — вспомогательная: без неё предупреждение просто покажется снова.
+  }
+  const options = {
+    type: 'warning' as const,
+    title: 'Праздничное оформление установлено с оговоркой',
+    message: '«Валентинки» поставлены, но клиент не запомнил их версию.',
+    detail: `${warning}.\n\nОформление можно переставить вручную: Настройки → Валентинки.\n\nЛог: ${getLogPath()}`,
+  };
+  if (mainWindow && !mainWindow.isDestroyed()) await dialog.showMessageBox(mainWindow, options);
+  else await dialog.showMessageBox(options);
 }
 
 function getUpdateHelperArgs(argv: string[]) {
