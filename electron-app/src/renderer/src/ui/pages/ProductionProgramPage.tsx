@@ -29,6 +29,8 @@ import {
   productionProgramPendingCandidates,
   productionProgramPeriodKind,
   productionProgramGroupKey,
+  productionProgramHalfKeyParts,
+  productionProgramHierarchy,
   productionProgramMoveGroup,
   productionProgramMoveRowWithinGroup,
   productionProgramNumberingPlan,
@@ -119,8 +121,15 @@ import {
   productionProgramPeriodLine,
   productionProgramStripLabel,
   sortProductionProgramsByFreshness,
+  sortProductionProgramsByPeriod,
   type ProductionProgramLocalEdit,
 } from '../utils/productionProgramLayout.js';
+// Каталог программ по периодам (год → месяц → половина → цех → программа) —
+// задание владельца 04.12.2026. Правила узлов — в домене, здесь отрисовка.
+import { ProductionProgramNavigator } from '../components/ProductionProgramNavigator.js';
+// Развёрнутый список «по периодам» и график план/факт по половинам месяца.
+import { ProductionProgramPlanFactTable } from '../components/ProductionProgramPlanFactTable.js';
+import { ProductionProgramPlanFactChart } from '../components/ProductionProgramPlanFactChart.js';
 
 /**
  * Производственная программа (ПП) — страница модуля.
@@ -463,14 +472,26 @@ export function ProductionProgramPage(props: Props) {
    *
    * Отдельный флаг, а не «пустой выбранный id»: возврат к списку не должен
    * выбрасывать правку (строки и пометка «не сохранено» живут в своих картах).
+   *
+   * Модум открывается **в списке** (каталогом по периодам): с него начинают
+   * искать «программу цеха 2 за ноябрь», а открытая программа по-прежнему
+   * занимает максимум экрана (задание владельца 04.12.2026).
    */
-  const [listMode, setListMode] = useState(false);
+  const [listMode, setListMode] = useState(true);
   /**
    * Список программ развёрнут карточками (в режиме списка) или сжат в полоски.
    *
    * Это выбор оператора: он переживает открытие программы (промт #179, п.6).
    */
   const [listExpanded, setListExpanded] = useState(true);
+  /**
+   * Каталог по периодам вместо плоского списка (задание владельца 04.12.2026).
+   *
+   * Каталог — основной вид: программы лежат по полмесяца и по цехам, и искать
+   * «программу цеха 2 за ноябрь» перебором больше не нужно. Плоский список остаётся
+   * вторым видом — тем же переключателем.
+   */
+  const [catalogMode, setCatalogMode] = useState(true);
   /**
    * Развёрнутый список плавает ПОВЕРХ открытой программы.
    *
@@ -479,6 +500,10 @@ export function ProductionProgramPage(props: Props) {
    * Панель открывает тот же переключатель, но только по явному действию.
    */
   const [listPanelOpen, setListPanelOpen] = useState(false);
+  /** График «план и выполнение» по половинам месяца — по кнопке в развёрнутом списке. */
+  const [chartOpen, setChartOpen] = useState(false);
+  /** Область графика: год или полгода. */
+  const [chartScope, setChartScope] = useState<'year' | 'half'>('year');
 
   /**
    * Клиентские метки правок: программа → когда её тронул оператор и какое
@@ -1369,6 +1394,86 @@ export function ProductionProgramPage(props: Props) {
   );
 
   /**
+   * Программы в **календарном** порядке — от старших к более новым.
+   *
+   * Решение владельца 04.12.2026: по рельсу открытой программы плашки идут
+   * «по календарному расположению, сверху вниз, от старших к более новым» — так
+   * по ним можно листать вперёд по времени и видеть, чья это программа.
+   */
+  const programsByCalendar = useMemo(() => sortProductionProgramsByPeriod(programs), [programs]);
+
+  /** Программы по id — карточка программы рисуется по id (из каталога). */
+  const programById = useMemo(() => {
+    const map = new Map<string, ProductionProgramDto>();
+    for (const p of programs) map.set(p.id, p);
+    return map;
+  }, [programs]);
+
+  /**
+   * Индекс двигателей — строим ОДИН раз на весь экран.
+   *
+   * Раньше сводка по каждой программе строила такую карту внутри себя: получалось
+   * «программы × двигатели» при каждом обновлении реплики. Теперь карта одна, и
+   * её передают и сводке, и каталогу.
+   */
+  const engineIndex = useMemo(() => {
+    const map = new Map<string, EngineListItem>();
+    for (const e of props.engines) {
+      const id = String(e.id ?? '').trim();
+      if (id) map.set(id, e);
+    }
+    return map;
+  }, [props.engines]);
+
+  /** Строки плана по программам — один проход, а не фильтр по каждой программе. */
+  const linesByProgram = useMemo(() => {
+    const map = new Map<string, ProductionProgramLineDto[]>();
+    for (const l of lines) {
+      const pid = String(l.programId ?? '');
+      if (!pid) continue;
+      const list = map.get(pid);
+      if (list) list.push(l);
+      else map.set(pid, [l]);
+    }
+    return map;
+  }, [lines]);
+
+  /**
+   * Каталог программ: **год → месяц → половина месяца → цех → программа**,
+   * со счётчиками «заложено / выполнено в периоде» и дедупом повторов.
+   *
+   * Правила узлов — в домене (`productionProgramHierarchy`), здесь только данные.
+   * Считается ОДИН раз на весь экран: счётчики узлов не считаются заново на каждый
+   * узел (это было бы «узлы × двигатели»).
+   */
+  const hierarchy = useMemo(
+    () =>
+      productionProgramHierarchy({
+        programs: programs.map((p) => ({
+          id: p.id,
+          shop: String(p.shop ?? ''),
+          periodStart: Number(p.periodStart ?? 0),
+          periodEnd: Number(p.periodEnd ?? 0),
+          updatedAt: Number(p.updatedAt ?? 0),
+        })),
+        lines: lines.map((l) => ({
+          programId: l.programId,
+          engineId: l.engineId,
+          nomenclatureId: l.nomenclatureId,
+          shippingPlanAt: l.shippingPlanAt,
+        })),
+        engineById: engineIndex,
+      }),
+    [programs, lines, engineIndex],
+  );
+
+  /** Год графика — год текущей половины месяца (тот, в котором мы находимся). */
+  const chartYear = useMemo(() => {
+    const parts = productionProgramHalfKeyParts(hierarchy.currentHalfKey);
+    return parts?.year ?? new Date().getFullYear();
+  }, [hierarchy.currentHalfKey]);
+
+  /**
    * Нейросеть подготовила список — открываем окно «Добавить двигатели списком».
    *
    * Само окно забирает готовый список при открытии (`takePreparedAdd`), поэтому здесь
@@ -1403,8 +1508,8 @@ export function ProductionProgramPage(props: Props) {
   const listCards = programOpen ? listPanelOpen : listExpanded;
   /** Раскладка экрана: программа открыта — занимает максимум ширины. */
   const layout = useMemo(
-    () => productionProgramLayout({ programOpen, listCards }),
-    [programOpen, listCards],
+    () => productionProgramLayout({ programOpen, listCards, catalog: catalogMode }),
+    [programOpen, listCards, catalogMode],
   );
 
   /**
@@ -1994,20 +2099,29 @@ export function ProductionProgramPage(props: Props) {
    *
    * Считается по ЖИВОЙ карточке двигателя: ОТК пройден — «готов к отгрузке»,
    * отгружен — «выполнено»; срок — плановая отгрузка строки.
+   *
+   * В знаменателе — **только двигатели**: у детали (номенклатуры) нет карточки
+   * двигателя, и в «Собрано» она не попадает никогда — из-за этого «Собрано 3
+   * из 10» на самом деле означало «3 из 6 двигателей и 4 детали». Детали видны
+   * отдельной строкой (совет 04.12.2026, Производственник).
+   *
+   * Индексы строятся ОДИН раз на весь экран: иначе сводка считалась бы
+   * «программы × двигатели» при каждом обновлении реплики.
    */
   const summaryByProgram = useMemo(() => {
     const map = new Map<string, ProductionProgramExecutionSummary>();
     for (const p of programs) {
+      const rows = (linesByProgram.get(p.id) ?? []).filter((l) => !!l.engineId);
       map.set(
         p.id,
         productionProgramExecutionSummary({
-          rows: lines.filter((l) => l.programId === p.id),
-          engines: props.engines,
+          rows,
+          engineById: engineIndex,
         }),
       );
     }
     return map;
-  }, [programs, lines, props.engines]);
+  }, [programs, linesByProgram, engineIndex]);
 
   /**
    * Правка шапки программы. Как и строки, шапка не должна пропадать сама:
@@ -2170,27 +2284,44 @@ export function ProductionProgramPage(props: Props) {
     setHeader({ periodStart: Math.min(start, end), periodEnd: Math.max(start, end) });
   };
 
-  async function createProgram() {
+  /**
+   * Создание программы.
+   *
+   * Из узла каталога (год → месяц → половина → цех) программа создаётся **с
+   * датами узла и цехом узла** — иначе «создать ПП» из половины ноября делала
+   * программу «сегодня + 13 дней» (задание владельца 04.12.2026). Без узла —
+   * прежнее поведение: период от сегодня и первый цех справочника.
+   */
+  async function createProgram(prefill?: {
+    periodStart: number;
+    periodEnd: number;
+    shop?: string | null;
+  }) {
     setBusy(true);
     setError('');
     try {
       const now = Date.now();
-      const periodStart = new Date(now);
-      periodStart.setHours(12, 0, 0, 0);
-      const periodEnd = new Date(periodStart);
-      periodEnd.setDate(periodEnd.getDate() + 13);
-      // Цех нового плана — из справочника (владелец 24.11.2026). Берём первый
-      // активный цех, а оператор сразу переставит его в шапке. Справочник пуст —
-      // legacy-текст, чтобы создание не падало (сервер требует непустой цех).
-      const firstWorkshop = workshops[0] ?? null;
+      const periodStart = prefill ? new Date(prefill.periodStart) : new Date(now);
+      if (!prefill) periodStart.setHours(12, 0, 0, 0);
+      const periodEnd = prefill ? new Date(prefill.periodEnd) : new Date(periodStart);
+      if (!prefill) periodEnd.setDate(periodEnd.getDate() + 13);
+      // Цех нового плана — из справочника (владелец 24.11.2026). По умолчанию —
+      // первый активный цех, а оператор сразу переставит его в шапке. Справочник
+      // пуст — legacy-текст, чтобы создание не падало (сервер требует непустой цех).
+      // Из узла каталога — цех узла: ищем его в справочнике по имени, связь
+      // (workshopId) тогда известна точно.
+      const wantedShop = String(prefill?.shop ?? '').trim();
+      const chosen =
+        (wantedShop ? workshops.find((w) => String(w.label ?? '').trim() === wantedShop) : undefined) ??
+        workshops[0] ??
+        null;
+      const shopText = chosen ? chosen.label : wantedShop || 'Цех № 1';
       const res = await window.matrica.productionProgram.create({
         periodStart: periodStart.getTime(),
         periodEnd: periodEnd.getTime(),
-        shop: firstWorkshop ? firstWorkshop.label : 'Цех № 1',
-        workshopId: firstWorkshop ? firstWorkshop.id : null,
-        title: productionProgramTitle({
-          shop: firstWorkshop ? firstWorkshop.label : 'Цех № 1',
-        }),
+        shop: shopText,
+        workshopId: chosen ? chosen.id : null,
+        title: productionProgramTitle({ shop: shopText }),
         status: 'draft',
         signatureSlots: null,
       });
@@ -2933,6 +3064,7 @@ export function ProductionProgramPage(props: Props) {
     const count = lines.filter((l) => l.programId === p.id).length;
     const active = p.id === selectedId;
     const summary = summaryByProgram.get(p.id);
+    const fact = hierarchy.facts.byProgram.get(p.id);
     const unsaved = unsavedProgramIds.includes(p.id);
     return (
       <button
@@ -2994,6 +3126,28 @@ export function ProductionProgramPage(props: Props) {
             ) : null}
           </div>
         ) : null}
+        {/* Счётчики каталога: «заложено» (по документам) и «выполнено в периоде»
+            (по факту отгрузки внутри периода программы). Это НЕ то же, что
+            «Собрано» и «В срок» выше: те — по карточке двигателя и по сроку
+            строки, эти — по периоду программы (совет 04.12.2026). */}
+        {fact ? (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 11 }}>
+            <span>Заложено {fact.planned}</span>
+            <span style={{ color: fact.done > 0 ? '#166534' : 'var(--muted)' }}>
+              Выполнено в периоде {fact.done}
+            </span>
+            {fact.plannedParts > 0 ? (
+              <span className="ui-muted" title="У деталей нет даты выполнения — срок по ним не судится">
+                деталей {fact.plannedParts}
+              </span>
+            ) : null}
+            {fact.repeats > 0 ? (
+              <span className="ui-muted" title="Объект уже стоял в более ранней программе">
+                повторов {fact.repeats}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
       </button>
     );
   };
@@ -3011,6 +3165,7 @@ export function ProductionProgramPage(props: Props) {
     const active = p.id === selectedId;
     const count = lines.filter((l) => l.programId === p.id).length;
     const summary = summaryByProgram.get(p.id);
+    const fact = hierarchy.facts.byProgram.get(p.id);
     const unsaved = unsavedProgramIds.includes(p.id);
     // Цех — из карточки цеха программы (снимок имени), не набирается руками.
     const stripLabel = productionProgramStripLabel({ start: p.periodStart, end: p.periodEnd }, p.shop);
@@ -3026,8 +3181,10 @@ export function ProductionProgramPage(props: Props) {
           periodText,
           PROGRAM_STATUS_LABELS[p.status] ?? p.status,
           p.shop,
-          `${count} двиг.`,
+          `${count} поз.`,
           summary && summary.total > 0 ? `Собрано ${summary.done} из ${summary.total}` : '',
+          fact ? `Заложено ${fact.planned} · выполнено в периоде ${fact.done}` : '',
+          fact && fact.plannedParts > 0 ? `деталей ${fact.plannedParts}` : '',
           unsaved ? 'правка не сохранена' : '',
         ]
           .filter(Boolean)
@@ -3085,8 +3242,54 @@ export function ProductionProgramPage(props: Props) {
         alignItems: 'start',
       }}
     >
-      {/* ЛЕВАЯ ЧАСТЬ — рельс плашек производственных программ */}
-      {layout.railView === 'cards' ? (
+      {/* ЛЕВАЯ ЧАСТЬ — каталог программ (год → месяц → половина → цех → программа)
+          либо рельс плашек. Каталог — основной вид: программы лежат по полмесяца
+          и по цехам, и искать «программу цеха 2 за ноябрь» перебором больше не
+          нужно (задание владельца 04.12.2026). */}
+      {layout.railView === 'catalog' ? (
+        <SectionCard
+          title="Производственные программы"
+          actions={
+            props.canEdit ? (
+              <Button onClick={() => void createProgram()} disabled={busy}>
+                Новый план
+              </Button>
+            ) : null
+          }
+        >
+          <div style={{ display: 'grid', gap: 8 }}>
+            {/* Переключатель вида списка — рядом с плашками, а не в шапке карточки:
+                в шапке он отбирал бы место у названия раздела. */}
+            <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setCatalogMode(false)}
+                data-pp-action="toggle-catalog"
+                title="Показать плоский список программ"
+              >
+                Плоский список
+              </Button>
+            </div>
+            {programs.length === 0 ? (
+              <div className="ui-muted" style={{ fontSize: 12 }}>
+                Планов пока нет
+              </div>
+            ) : null}
+            <ProductionProgramNavigator
+              hierarchy={hierarchy}
+              selectedId={selectedId}
+              canEdit={props.canEdit}
+              onSelectProgram={selectProgram}
+              onCreateInPeriod={(args) => void createProgram(args)}
+              renderProgramCard={(programId) => {
+                const p = programById.get(programId);
+                return p ? renderProgramCard(p) : null;
+              }}
+            />
+          </div>
+        </SectionCard>
+      ) : layout.railView === 'cards' ? (
         <SectionCard
           title="Производственные программы"
           actions={
@@ -3101,6 +3304,15 @@ export function ProductionProgramPage(props: Props) {
             {/* Переключатель списка — рядом с плашками, а не в шапке карточки:
                 в шапке он отбирал бы место у названия раздела. */}
             <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setCatalogMode(true)}
+                data-pp-action="toggle-catalog"
+                title="Показать каталог по периодам"
+              >
+                Каталог
+              </Button>
               <Button
                 variant="ghost"
                 size="sm"
@@ -3176,7 +3388,7 @@ export function ProductionProgramPage(props: Props) {
               Планов нет
             </div>
           ) : null}
-          {programs.map((p) => renderProgramStrip(p))}
+          {programsByCalendar.map((p) => renderProgramStrip(p))}
         </div>
       )}
 
@@ -3387,7 +3599,9 @@ export function ProductionProgramPage(props: Props) {
                     onChange={(e) => applyPeriodKind(e.target.value as ProductionProgramPeriodKind)}
                     style={{ padding: '4px 6px', width: '100%', minWidth: 0, boxSizing: 'border-box' }}
                   >
-                    {(['two_weeks', 'month', 'custom'] as ProductionProgramPeriodKind[]).map((kind) => (
+                    {(
+                      ['half_month', 'two_weeks', 'month', 'custom'] as ProductionProgramPeriodKind[]
+                    ).map((kind) => (
                       <option key={kind} value={kind}>
                         {PRODUCTION_PROGRAM_PERIOD_LABELS[kind]}
                       </option>
@@ -4042,11 +4256,85 @@ export function ProductionProgramPage(props: Props) {
             }}
           >
             <div style={{ display: 'grid', gap: 8 }}>
-              {programs.map((p) => renderProgramCard(p))}
+              {/* Шапка развёрнутого списка: график план/факт строится отсюда
+                  (задание владельца 04.12.2026 — кнопка «в этом же списке вверху»). */}
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: 13 }}>Производственные программы по периодам</strong>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setChartOpen(true)}
+                  data-pp-action="build-chart"
+                  title="График: сколько заложено и сколько выполнено в периоде, по половинам месяца"
+                >
+                  Построить график
+                </Button>
+                <span className="ui-muted" style={{ fontSize: 11 }}>
+                  Календарные узлы — от новых к старым; программы внутри узла — по периоду, от старых к новым.
+                </span>
+              </div>
+              <ProductionProgramPlanFactTable
+                hierarchy={hierarchy}
+                onSelectProgram={(id) => selectProgram(id)}
+              />
             </div>
           </div>
         ) : null}
       </div>
+
+      {/* График «план и выполнение» по половинам месяца — по кнопке в развёрнутом
+          списке (задание владельца 04.12.2026). */}
+      {chartOpen ? (
+        <div
+          data-pp-plan-fact-chart="true"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.6)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: 16,
+          }}
+        >
+          <div
+            style={{
+              width: 'min(1100px, 96vw)',
+              maxHeight: '92vh',
+              background: 'var(--surface)',
+              borderRadius: 12,
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                gap: 12,
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                padding: '10px 14px',
+                borderBottom: '1px solid var(--border)',
+              }}
+            >
+              <strong style={{ fontSize: 14 }}>План и выполнение по половинам месяца</strong>
+              <Button variant="ghost" onClick={() => setChartOpen(false)}>
+                Закрыть
+              </Button>
+            </div>
+            <div style={{ padding: 12, overflow: 'auto' }}>
+              <ProductionProgramPlanFactChart
+                facts={hierarchy.facts}
+                year={chartYear}
+                scope={chartScope}
+                onScopeChange={setChartScope}
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Превью печатной формы — промежуточный этап между «Печать» и принтером. */}
       {printPreviewOpen && programPrintInput ? (

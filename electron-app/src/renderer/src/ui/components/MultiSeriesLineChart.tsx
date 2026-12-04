@@ -18,6 +18,14 @@ interface Props {
   height?: number;
   /** Format a raw axis label (e.g. 'YYYY-MM-DD') for display on the X ticks/tooltip. */
   formatLabel?: (label: string) => string;
+  /**
+   * Формат подписи оси — отдельно от подсказки.
+   *
+   * Нужен, когда подпись на оси длинная («01.11–15.11»): на 24 точках такие
+   * подписи наезжают друг на друга, а в подсказке полный диапазон нужен.
+   * По умолчанию — то же, что и в подсказке.
+   */
+  formatTick?: (label: string) => string;
 }
 
 const VB_W = 1000;
@@ -31,7 +39,7 @@ function niceCeil(value: number): number {
   return step * pow;
 }
 
-export function MultiSeriesLineChart({ axis, series, height = 340, formatLabel }: Props): React.JSX.Element {
+export function MultiSeriesLineChart({ axis, series, height = 340, formatLabel, formatTick }: Props): React.JSX.Element {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
@@ -48,11 +56,31 @@ export function MultiSeriesLineChart({ axis, series, height = 340, formatLabel }
   const xAt = (i: number) => PAD.left + (n <= 1 ? plotW / 2 : (plotW * i) / (n - 1));
   const yAt = (v: number) => PAD.top + plotH - (maxY <= 0 ? 0 : (plotH * v) / maxY);
 
-  const yTicks = 4;
   const fmt = formatLabel ?? ((l: string) => l);
+  const fmtTick = formatTick ?? fmt;
 
   // X tick thinning: aim for ≤ ~12 labels.
-  const xStep = Math.max(1, Math.ceil(n / 12));
+  //
+  // Подписи распределяем РАВНОМЕРНО и обязательно включаем первый и последний
+  // пункт. Раньше сетка была «каждая N-я плюс последняя»: на правом краю две
+  // подписи вставали в одну (24 точки ⇒ 22-я и 23-я), и читать было нельзя.
+  const tickIdx = useMemo(() => {
+    const count = Math.min(n, 12);
+    if (count <= 1) return [0];
+    const idx = new Set<number>();
+    for (let k = 0; k < count; k++) idx.add(Math.round((k * (n - 1)) / (count - 1)));
+    return [...idx].sort((a, b) => a - b);
+  }, [n]);
+
+  // Шкала Y — целыми шагами: при максимуме 1 сетка из четырёх интервалов давала
+  // подписи «1, 1, 1, 0, 0» (одно и то же число трижды).
+  const yStep = maxY <= 5 ? 1 : maxY <= 10 ? 2 : niceCeil(maxY / 4);
+  const yVals = useMemo(() => {
+    const out: number[] = [];
+    for (let v = 0; v < maxY; v += yStep) out.push(v);
+    out.push(maxY);
+    return out;
+  }, [maxY, yStep]);
 
   function onMove(e: React.MouseEvent<SVGSVGElement>) {
     const svg = svgRef.current;
@@ -81,11 +109,10 @@ export function MultiSeriesLineChart({ axis, series, height = 340, formatLabel }
       onMouseLeave={() => setHoverIdx(null)}
     >
       {/* Y gridlines + labels */}
-      {Array.from({ length: yTicks + 1 }, (_, t) => {
-        const v = (maxY * t) / yTicks;
+      {yVals.map((v) => {
         const y = yAt(v);
         return (
-          <g key={`y${t}`}>
+          <g key={`y${v}`}>
             <line x1={PAD.left} y1={y} x2={VB_W - PAD.right} y2={y} stroke="#eee" strokeWidth={1} vectorEffect="non-scaling-stroke" />
             <text x={PAD.left - 6} y={y + 4} textAnchor="end" fontSize={11} fill="#888">
               {Math.round(v)}
@@ -95,13 +122,20 @@ export function MultiSeriesLineChart({ axis, series, height = 340, formatLabel }
       })}
 
       {/* X ticks */}
-      {axis.map((label, i) =>
-        i % xStep === 0 || i === n - 1 ? (
-          <text key={`x${i}`} x={xAt(i)} y={height - 8} textAnchor="middle" fontSize={11} fill="#888">
-            {fmt(label)}
-          </text>
-        ) : null,
-      )}
+      {tickIdx.map((i) => (
+        <text
+          key={`x${i}`}
+          x={xAt(i)}
+          y={height - 8}
+          // Крайние подписи прижимаем к краю: по центру они вылезали за
+          // viewBox и обрезались («16.12–31.» вместо «16.12–31.12»).
+          textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}
+          fontSize={11}
+          fill="#888"
+        >
+          {fmtTick(axis[i] ?? '')}
+        </text>
+      ))}
 
       {/* Hover guide */}
       {hoverIdx !== null && (

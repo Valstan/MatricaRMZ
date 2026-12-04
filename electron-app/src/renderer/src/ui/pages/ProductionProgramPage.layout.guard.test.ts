@@ -21,13 +21,46 @@ function src(rel: string): string {
 const PAGE = src('./ProductionProgramPage.tsx');
 
 describe('производственная программа — порядок плашек и раскладка (#179)', () => {
-  it('плашки сортируются по свежести правки, а не «как приехали из реплики»', () => {
+  it('карточки плоского списка — по свежести правки, а не «как приехали из реплики»', () => {
     expect(PAGE, 'плашки должны идти через правило свежести').toContain(
       'sortProductionProgramsByFreshness(allPrograms',
     );
     // Сырой список в разметку попадать не должен: это и есть «случайный порядок».
     expect(PAGE, 'на экран выводится несортированный список программ').not.toContain('allPrograms.map');
     expect(PAGE, 'плашки перечисляются отсортированным списком').toContain('programs.map');
+  });
+
+  it('рельс открытой программы — по календарю, от старших к более новым (04.12.2026)', () => {
+    // Решение владельца 04.12.2026: «по календарному расположению, сверху вниз, от
+    // старших к более новым». Правило живёт в макете, страница берёт его, а не
+    // пишет своё.
+    expect(PAGE, 'рельс должен идти через правило календарного порядка').toContain(
+      'sortProductionProgramsByPeriod(programs)',
+    );
+    expect(PAGE, 'полоски рельса перечисляются в календарном порядке').toContain(
+      'programsByCalendar.map',
+    );
+  });
+
+  it('каталог по периодам — на экране (год → месяц → половина → цех → программа)', () => {
+    expect(PAGE, 'на экране нет каталога программ по периодам').toContain('ProductionProgramNavigator');
+    expect(PAGE, 'каталог рисуется узлами иерархии').toContain('hierarchy={hierarchy}');
+    expect(PAGE, 'в каталоге есть переключатель на плоский список').toContain('data-pp-action="toggle-catalog"');
+  });
+
+  it('в каталоге программа создаётся из узла — с датами и цехом узла', () => {
+    expect(PAGE, 'создание программы должно принимать предзаполнение из узла').toContain(
+      'onCreateInPeriod={(args) => void createProgram(args)}',
+    );
+    expect(PAGE, 'создание из узла — с его датами').toContain('periodStart: periodStart.getTime(),');
+    expect(PAGE, 'создание из узла — с его датами').toContain('periodEnd: periodEnd.getTime(),');
+    expect(PAGE, 'создание из узла — с его цехом').toContain('shop: shopText,');
+  });
+
+  it('график план/факт по половинам месяца — по кнопке в развёрнутом списке', () => {
+    expect(PAGE, 'нет кнопки построения графика').toContain('data-pp-action="build-chart"');
+    expect(PAGE, 'график не построен').toContain('ProductionProgramPlanFactChart');
+    expect(PAGE, 'в развёрнутом списке нет таблицы по периодам').toContain('ProductionProgramPlanFactTable');
   });
 
   it('программа с несохранённой правкой берёт время с клиента', () => {

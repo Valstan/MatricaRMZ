@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   PRODUCTION_PROGRAM_LIST_CARD_COLUMN,
+  PRODUCTION_PROGRAM_LIST_CATALOG_COLUMN,
   PRODUCTION_PROGRAM_LIST_STRIP_COLUMN,
   PRODUCTION_PROGRAM_PROGRAM_COLUMN,
   productionProgramFreshnessAt,
@@ -9,17 +10,21 @@ import {
   productionProgramPeriodLine,
   productionProgramStripLabel,
   sortProductionProgramsByFreshness,
+  sortProductionProgramsByPeriod,
   type ProductionProgramLocalEdit,
 } from './productionProgramLayout.js';
 
-// Правила экрана производственной программы (промт КАРМАНА #179):
-// порядок плашек по свежести правки и раскладка «программа на весь экран».
+// Правила экрана производственной программы (промт КАРМАНА #179 + решение
+// владельца 04.12.2026):
+// - карточки плоского списка — по свежести правки;
+// - рельс открытой программы и каталог — по календарю, от старших к более новым;
+// - открытая программа занимает максимум экрана.
 //
 // Проверяем не картинку, а ПРАВИЛА: их откат к «порядку из реплики» или к
 // «программа занимает половину экрана» ломает ровно то, о чём просил владелец.
 
-function program(id: string, updatedAt: number) {
-  return { id, updatedAt };
+function program(id: string, updatedAt: number, periodStart = 0, periodEnd = 0) {
+  return { id, updatedAt, periodStart, periodEnd };
 }
 
 describe('плашки производственных программ — по свежести правки', () => {
@@ -67,9 +72,41 @@ describe('плашки производственных программ — п�
   });
 });
 
+describe('плашки по календарю (решение владельца 04.12.2026)', () => {
+  it('программы идут от старших к более новым — по периоду, а не по правке', () => {
+    // Раньше рельс открытой программы шёл по свежести правки; владелец попросил
+    // «по календарному расположению, сверху вниз, от старших к более новым».
+    const rows = [
+      program('новый-свежий', 300, 3000, 3100),
+      program('старый-несвежий', 100, 1000, 1100),
+      program('средний', 200, 2000, 2100),
+    ];
+    expect(sortProductionProgramsByPeriod(rows).map((p) => p.id)).toEqual([
+      'старый-несвежий',
+      'средний',
+      'новый-свежий',
+    ]);
+  });
+
+  it('порядок тотальный: равные периоды не прыгают при обновлении реплики', () => {
+    const rows = [program('a', 100, 1000, 1100), program('b', 100, 1000, 1100), program('c', 100, 1000, 1100)];
+    const first = sortProductionProgramsByPeriod(rows).map((p) => p.id);
+    const second = sortProductionProgramsByPeriod([...rows].reverse()).map((p) => p.id);
+    expect(first).toEqual(second);
+    expect(first).toEqual(['a', 'b', 'c']);
+  });
+
+  it('исходный массив не трогаем — сортировка возвращает копию', () => {
+    const rows = [program('позже', 100, 2000, 2100), program('раньше', 300, 1000, 1100)];
+    const sorted = sortProductionProgramsByPeriod(rows);
+    expect(rows.map((p) => p.id)).toEqual(['позже', 'раньше']);
+    expect(sorted).not.toBe(rows);
+  });
+});
+
 describe('раскладка экрана: открытая программа занимает максимум', () => {
   it('программа открыта — рельс узкий, программа забирает остаток', () => {
-    const layout = productionProgramLayout({ programOpen: true, listCards: false });
+    const layout = productionProgramLayout({ programOpen: true, listCards: false, catalog: false });
     expect(layout.listColumn).toBe(PRODUCTION_PROGRAM_LIST_STRIP_COLUMN);
     expect(layout.programColumn).toBe(PRODUCTION_PROGRAM_PROGRAM_COLUMN);
     expect(layout.railView).toBe('strip');
@@ -78,21 +115,29 @@ describe('раскладка экрана: открытая программа �
 
   it('развёрнутый список не отбирает ширину у программы', () => {
     // Список плавает ПОВЕРХ программы: колонка программы та же, рельс узкий.
-    const layout = productionProgramLayout({ programOpen: true, listCards: true });
+    const layout = productionProgramLayout({ programOpen: true, listCards: true, catalog: false });
     expect(layout.listColumn).toBe(PRODUCTION_PROGRAM_LIST_STRIP_COLUMN);
     expect(layout.programColumn).toBe(PRODUCTION_PROGRAM_PROGRAM_COLUMN);
     expect(layout.listPanelOpen).toBe(true);
   });
 
   it('в режиме списка левая колонка — карточки (как было)', () => {
-    const layout = productionProgramLayout({ programOpen: false, listCards: true });
+    const layout = productionProgramLayout({ programOpen: false, listCards: true, catalog: false });
     expect(layout.listColumn).toBe(PRODUCTION_PROGRAM_LIST_CARD_COLUMN);
     expect(layout.railView).toBe('cards');
     expect(layout.listPanelOpen).toBe(false);
   });
 
+  it('каталог по периодам — широкая колонка: четыре уровня в рельсе не читаются', () => {
+    const layout = productionProgramLayout({ programOpen: false, listCards: true, catalog: true });
+    expect(layout.railView).toBe('catalog');
+    expect(layout.listColumn).toBe(PRODUCTION_PROGRAM_LIST_CATALOG_COLUMN);
+    expect(layout.listColumn).not.toBe(PRODUCTION_PROGRAM_LIST_STRIP_COLUMN);
+    expect(layout.programColumn).toBe(PRODUCTION_PROGRAM_PROGRAM_COLUMN);
+  });
+
   it('сжатый список — узкий рельс с полосками', () => {
-    const layout = productionProgramLayout({ programOpen: false, listCards: false });
+    const layout = productionProgramLayout({ programOpen: false, listCards: false, catalog: false });
     expect(layout.listColumn).toBe(PRODUCTION_PROGRAM_LIST_STRIP_COLUMN);
     expect(layout.railView).toBe('strip');
   });
@@ -101,7 +146,7 @@ describe('раскладка экрана: открытая программа �
     // Старая раскладка была «minmax(260px, 340px) + 1fr» — программа занимала
     // половину. Теперь в режиме программы рельс узкий, а программа — 1fr.
     for (const listCards of [false, true]) {
-      const layout = productionProgramLayout({ programOpen: true, listCards });
+      const layout = productionProgramLayout({ programOpen: true, listCards, catalog: false });
       expect(layout.listColumn).not.toBe(PRODUCTION_PROGRAM_LIST_CARD_COLUMN);
       expect(layout.programColumn).toBe('minmax(0, 1fr)');
     }

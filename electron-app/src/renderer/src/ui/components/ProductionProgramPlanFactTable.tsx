@@ -1,0 +1,150 @@
+import React from 'react';
+
+import {
+  formatProductionProgramPeriod,
+  type ProductionProgramHierarchy,
+  type ProductionProgramPlanFact,
+} from '@matricarmz/shared';
+
+/**
+ * Развёрнутый список программ «по периодам» — широкая таблица.
+ *
+ * Задание владельца 04.12.2026: «в развёрнутом списке, где мы проваливаемся в
+ * месяцы, половинки месяцев и так далее, у каждой строки должно быть видно
+ * количество двигателей и деталей» и «сколько заложено, сколько выполнено в срок».
+ *
+ * Строки — уровни иерархии (год → месяц → половина → цех → программа) с отступом;
+ * первый столбец липкий, чтобы при прокрутке вбок было видно, **что** за строка.
+ *
+ * Числа — те же, что в каталоге (правила в домене
+ * `productionProgramHierarchy`): «заложено» по документам, «выполнено в периоде»
+ * по факту отгрузки, «по сроку строки» — существующее правило отдельно.
+ */
+
+export type ProductionProgramPlanFactTableProps = {
+  hierarchy: ProductionProgramHierarchy;
+  /** Клик по строке-программе — открыть программу. */
+  onSelectProgram?: (programId: string) => void;
+};
+
+const HEAD_STYLE: React.CSSProperties = {
+  position: 'sticky',
+  top: 0,
+  zIndex: 2,
+  background: 'var(--surface-2, #f8fafc)',
+  textAlign: 'left',
+  fontSize: 12,
+  fontWeight: 700,
+  padding: '6px 8px',
+  borderBottom: '1px solid var(--border)',
+  whiteSpace: 'nowrap',
+};
+
+const CELL_STYLE: React.CSSProperties = {
+  fontSize: 12,
+  padding: '4px 8px',
+  borderBottom: '1px solid var(--border, #e5e7eb)',
+  whiteSpace: 'nowrap',
+};
+
+function factCells(stats: ProductionProgramPlanFact): React.JSX.Element {
+  return (
+    <>
+      <td style={{ ...CELL_STYLE, textAlign: 'right' }} title="Строк плана: двигатели и детали">
+        {stats.planned}
+        {stats.plannedParts > 0 ? (
+          <span className="ui-muted"> ({stats.plannedEngines} дв. + {stats.plannedParts} дет.)</span>
+        ) : (
+          <span className="ui-muted"> ({stats.plannedEngines} дв.)</span>
+        )}
+      </td>
+      <td style={{ ...CELL_STYLE, textAlign: 'right', color: stats.done > 0 ? '#166534' : 'var(--muted)' }}>
+        {stats.done}
+      </td>
+      <td style={{ ...CELL_STYLE, textAlign: 'right', color: stats.repeats > 0 ? 'var(--muted)' : 'inherit' }}>
+        {stats.repeats > 0 ? stats.repeats : '—'}
+      </td>
+      <td style={{ ...CELL_STYLE, textAlign: 'right' }}>
+        {stats.onTimeByRow}
+        {stats.overdueByRow > 0 ? (
+          <span style={{ color: 'var(--danger)' }}> / просрочено {stats.overdueByRow}</span>
+        ) : null}
+      </td>
+    </>
+  );
+}
+
+export function ProductionProgramPlanFactTable(props: ProductionProgramPlanFactTableProps): React.JSX.Element {
+  const items = props.hierarchy.items;
+
+  return (
+    <div style={{ overflow: 'auto', maxHeight: 'calc(100vh - 260px)' }}>
+      <table className="list-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead>
+          <tr>
+            <th style={{ ...HEAD_STYLE, position: 'sticky', left: 0, zIndex: 3, minWidth: 220 }}>Период</th>
+            <th style={HEAD_STYLE}>Цех</th>
+            <th style={{ ...HEAD_STYLE, textAlign: 'right' }}>Заложено</th>
+            <th style={{ ...HEAD_STYLE, textAlign: 'right' }}>Выполнено в периоде</th>
+            <th style={{ ...HEAD_STYLE, textAlign: 'right' }}>Повторов</th>
+            <th style={{ ...HEAD_STYLE, textAlign: 'right' }}>По сроку строки</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => {
+            if (item.kind === 'group') {
+              return (
+                <tr key={item.key} data-pp-period-row={item.level}>
+                  <td
+                    style={{
+                      ...CELL_STYLE,
+                      position: 'sticky',
+                      left: 0,
+                      background: 'var(--surface)',
+                      fontWeight: 700,
+                      paddingLeft: 8 + item.depth * 14,
+                    }}
+                  >
+                    {item.label}
+                    <span className="ui-muted" style={{ fontWeight: 400, marginLeft: 6, fontSize: 11 }}>
+                      {item.programCount} прогр.
+                    </span>
+                  </td>
+                  <td style={CELL_STYLE}>{item.level === 'shop' ? item.shop ?? '' : ''}</td>
+                  {factCells(item.stats)}
+                </tr>
+              );
+            }
+            const period = formatProductionProgramPeriod({
+              start: item.program.periodStart,
+              end: item.program.periodEnd,
+            });
+            return (
+              <tr
+                key={item.key}
+                data-pp-period-row="program"
+                onClick={props.onSelectProgram ? () => props.onSelectProgram?.(item.program.id) : undefined}
+                style={{ cursor: props.onSelectProgram ? 'pointer' : 'default' }}
+              >
+                <td
+                  style={{
+                    ...CELL_STYLE,
+                    position: 'sticky',
+                    left: 0,
+                    background: 'var(--surface)',
+                    paddingLeft: 8 + item.depth * 14,
+                  }}
+                  title={`${item.program.shop} · ${period}`}
+                >
+                  {period}
+                </td>
+                <td style={CELL_STYLE}>{item.program.shop}</td>
+                {factCells(item.stats)}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
