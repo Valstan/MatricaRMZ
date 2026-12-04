@@ -216,12 +216,16 @@ describe('отчёт администратору о застрявшей оче
     expect(text).not.toContain('Последний успешный синк: не было');
   });
 
-  it('причина отказа: названа — печатаем; нет отказа — молчим; неизвестна — говорим «неизвестно»', () => {
+  // Инцидент 04.12.2026, машина `DESKTOP-MIPD4TH` (промт КАРМАНА #1164): клиент
+  // 3.157.0 прислал `lastError: null` — отказа он не записал, — и строка про ошибку
+  // не печаталась ВОВСЕ. Отчёт без строки об ошибке — отчёт без причины, а playbook
+  // по этому коду события требует «найти причину по последней ошибке синка».
+  it('причина отказа: названа — печатаем; нет отказа — говорим, что отказа не было; неизвестна — «неизвестно»', () => {
     const withError = formatStuckPendingReport({ clientId: 'c-1', stuck, detectedAt: NOW });
     expect(withError).toContain('Ошибка синка: sync failed: server rejected row');
 
     const noError = formatStuckPendingReport({ clientId: 'c-1', stuck: { ...stuck, lastError: null }, detectedAt: NOW });
-    expect(noError).not.toContain('Ошибка синка');
+    expect(noError).toContain('Ошибка синка: отказа не было');
 
     const { lastError: _omit, ...withoutReason } = stuck;
     const unknown = formatStuckPendingReport({ clientId: 'c-1', stuck: withoutReason, detectedAt: NOW });
@@ -354,7 +358,9 @@ describe('отчёт опирается на факты самого серве�
       detectedAt: NOW,
     });
 
-    expect(text).toContain('Сервер отверг строки: серверная копия строки новее (entities, 1 шт.');
+    expect(text).toContain('Последний отказ сервера: серверная копия строки новее (entities, 1 шт.');
+    // Отказ по той же таблице, что застряла, — «по другой таблице» не печатаем.
+    expect(text).not.toContain('по другой таблице');
   });
 
   it('без фактов сервера отчёт читается как раньше — лишних строк не появляется', () => {
@@ -374,5 +380,114 @@ describe('отчёт опирается на факты самого серве�
     expect(text).not.toContain('Машина на связи');
     expect(text).not.toContain('Сервер отверг строки');
     expect(text).toContain('Ошибка синка: offline');
+  });
+});
+
+// Промт КАРМАНА #1164 (04.12.2026): две автоматические записи
+// `client.sync.stuck_pending`, и обе говорили неправду.
+//
+//  - машина `COMPUTER` (клиент 3.152.0): время последнего успешного синка клиент не
+//    присылает ⇒ отчёт объявил машину «на связи», хотя она молчала 25 часов;
+//  - машина `DESKTOP-MIPD4TH` (клиент 3.157.0): время синка известно (03.12 20:09),
+//    последний push старше (03.12 17:42) ⇒ машина не разговаривает с сервером 11
+//    часов, а отчёт об этом молчал;
+//  - обе: отказ сервера называл таблицу, которой в разборе очереди нет.
+describe('отчёт врёт про связь и про отказ (промт КАРМАНА #1164)', () => {
+  // Живые числа из записей события (unix-мс).
+  const COMPUTER = {
+    alarmAt: 1_796_357_933_280,
+    lastPushAt: 1_796_267_957_836,
+    oldestPendingAt: 1_796_294_401_289,
+    refusalAt: 1_796_267_902_557,
+  };
+  const MIPD4TH = {
+    alarmAt: 1_796_358_693_187,
+    lastPushAt: 1_796_308_976_321,
+    lastSyncAt: 1_796_317_762_544,
+    oldestPendingAt: 1_796_355_281_700,
+  };
+
+  it('время синка неизвестно ⇒ «машина на связи» не говорим, а говорим, сколько молчит', () => {
+    const text = formatStuckPendingReport({
+      clientId: 'COMPUTER-6c8a2792-7dcc-4ef5-91c9-dff322f2a708',
+      clientName: 'COMPUTER',
+      stuck: {
+        count: 1,
+        oldestPendingAt: COMPUTER.oldestPendingAt,
+        thresholdMinutes: 15,
+        byTable: [{ table: 'audit_log', n: 1, oldestPendingAt: COMPUTER.oldestPendingAt }],
+        // Клиент 3.152.0 поля `lastSyncAt` не присылает — время НЕИЗВЕСТНО.
+        serverFacts: {
+          lastPushAt: COMPUTER.lastPushAt,
+          refusal: {
+            reason: 'серверная копия строки новее',
+            table: 'erp_contract_payment_slots',
+            count: 2,
+            at: COMPUTER.refusalAt,
+          },
+        },
+      },
+      detectedAt: COMPUTER.alarmAt,
+      trigger: 'auto',
+    });
+
+    // Машина молчала 25 часов — «на связи» было ложью.
+    expect(text).not.toContain('Машина на связи');
+    expect(text).toContain('Последний push на сервер:');
+    expect(text).toContain('машина молчит уже 1500 мин');
+    expect(text).toContain('связь не подтверждена');
+    expect(text).toContain('Последний успешный синк: неизвестно');
+  });
+
+  it('время синка известно и старше последнего push ⇒ машина не на связи, молчит с последнего контакта', () => {
+    const text = formatStuckPendingReport({
+      clientId: 'DESKTOP-MIPD4TH-8057aca3-e811-4e6d-a8f4-94b4f0cf6388',
+      clientName: 'DESKTOP-MIPD4TH',
+      stuck: {
+        count: 1,
+        oldestPendingAt: MIPD4TH.oldestPendingAt,
+        thresholdMinutes: 15,
+        byTable: [{ table: 'audit_log', n: 1, oldestPendingAt: MIPD4TH.oldestPendingAt }],
+        lastError: null,
+        lastSyncAt: MIPD4TH.lastSyncAt,
+        serverFacts: { lastPushAt: MIPD4TH.lastPushAt, refusal: null },
+      },
+      detectedAt: MIPD4TH.alarmAt,
+      trigger: 'auto',
+      appVersion: '3.157.0',
+    });
+
+    expect(text).not.toContain('Машина на связи');
+    expect(text).toContain('машина молчит уже 682 мин');
+    // Отказа клиент не записал — но молчать об этом нельзя: разбор по отчёту не начать.
+    expect(text).toContain('Ошибка синка: отказа не было');
+  });
+
+  it('отказ по другой таблице назван «по другой таблице» — и видна таблица, где застряло', () => {
+    const text = formatStuckPendingReport({
+      clientId: 'COMPUTER-6c8a2792-7dcc-4ef5-91c9-dff322f2a708',
+      stuck: {
+        count: 1,
+        oldestPendingAt: COMPUTER.oldestPendingAt,
+        thresholdMinutes: 15,
+        byTable: [{ table: 'audit_log', n: 1, oldestPendingAt: COMPUTER.oldestPendingAt }],
+        serverFacts: {
+          lastPushAt: COMPUTER.lastPushAt,
+          refusal: {
+            reason: 'серверная копия строки новее',
+            table: 'erp_contract_payment_slots',
+            count: 2,
+            at: COMPUTER.refusalAt,
+          },
+        },
+      },
+      detectedAt: COMPUTER.alarmAt,
+    });
+
+    expect(text).toContain('Последний отказ сервера: серверная копия строки новее (erp_contract_payment_slots, 2 шт.');
+    expect(text).toContain('по другой таблице');
+    expect(text).toContain('застряла: audit_log');
+    // Отказ был ДО последнего push машины — он мог уже не повторяться.
+    expect(text).toContain('отказ был до последнего push машины');
   });
 });

@@ -23,6 +23,8 @@ import { nowMs } from './progressEmitter.js';
 import { logMessage } from '../logService.js';
 import { readRebuildStartedAt } from './rebuildState.js';
 import { DEFERRED_AUDIT_ACTION_PREFIX } from './localPending.js';
+import { countQueueCoverage } from './queueCoverage.js';
+import type { SqlExecutor } from '../../database/sqlExecutor.js';
 
 const DIAGNOSTICS_SEND_INTERVAL_MS = 10 * 60_000;
 
@@ -228,7 +230,19 @@ async function listPendingEntities(db: BetterSQLite3Database, typeId: string, li
   });
 }
 
-export async function buildDiagnosticsSnapshot(db: BetterSQLite3Database) {
+/**
+ * Снимок диагностики: что сервер знает о машине.
+ *
+ * `exec` — исполнитель сырого SQL по локальной реплике. Он нужен для **полного**
+ * покрытия очереди: типизированные секции ниже описывают семь таблиц, а застрянуть
+ * может любая таблица контракта. Список берётся по факту (интроспекция локальной БД —
+ * тот же список, что у пробы очереди), иначе сервер видел бы только часть затора.
+ *
+ * Инцидент 04.12.2026 (промт КАРМАНА #1164, машина `COMPUTER`): сервер отверг этой
+ * машине 2 строки `erp_contract_payment_slots`, а тревога показала только
+ * `audit_log: 1` — таблицы отказа в снимке не было, и разбор уводил не туда.
+ */
+export async function buildDiagnosticsSnapshot(db: BetterSQLite3Database, exec?: SqlExecutor | null) {
   // Пока идёт пересборка реплики, push не идёт: строки, появившиеся после её
   // начала, ждут конца пересборки, а не застряли (инцидент 02.12.2026, PC78 —
   // промт КАРМАНА #675). Читаем метку один раз на весь снимок.
@@ -248,6 +262,31 @@ export async function buildDiagnosticsSnapshot(db: BetterSQLite3Database) {
     // оператор жал кнопку (инцидент 26.11.2026 — 3 строки на PC20 висели двое суток).
     audit_log: await snapshotTable(db, auditLog, rebuildStartedAt),
   };
+  // Остальные таблицы очереди — по факту, а не перечислением: застрявшая строка в
+  // `chat_messages`, `notes`, `erp_contract_payment_slots` или `erp_contract_payments`
+  // иначе серверу не видна вообще. Секция появляется только у таблиц с застрявшими
+  // строками — то есть ровно тогда, когда очередь машины разбирать надо.
+  if (exec) {
+    const coverage = await countQueueCoverage(exec, {
+      rebuildStartedAt,
+      skipTables: Object.keys(tables),
+    }).catch(() => null);
+    for (const [name, stat] of Object.entries(coverage ?? {})) {
+      if (stat.stuckCount <= 0) continue;
+      tables[name] = {
+        table: '',
+        count: 0,
+        maxUpdatedAt: null,
+        sumUpdatedAt: null,
+        hash: '',
+        checksum: '',
+        pendingCount: stat.pendingCount,
+        errorCount: stat.errorCount,
+        stuckCount: stat.stuckCount,
+        oldestPendingAt: stat.oldestPendingAt,
+      } as any;
+    }
+  }
   const types = await db
     .select({ id: entityTypes.id, code: entityTypes.code })
     .from(entityTypes)
@@ -328,11 +367,12 @@ export async function sendDiagnosticsSnapshot(
   serverSeq: number,
   syncRunId: string,
   fetchAuthed: (db: BetterSQLite3Database, apiBaseUrl: string, url: string, init: RequestInit, opts: Record<string, unknown>) => Promise<Response>,
+  exec?: SqlExecutor | null,
 ) {
   const lastSentAt = await settingsGetNumber(db, SettingsKey.DiagnosticsLastSentAt, 0);
   const now = nowMs();
   if (now - lastSentAt < DIAGNOSTICS_SEND_INTERVAL_MS) return;
-  const snapshot = await buildDiagnosticsSnapshot(db);
+  const snapshot = await buildDiagnosticsSnapshot(db, exec);
   const facts = await readClientSyncFacts(db);
   const url = `${apiBaseUrl}/diagnostics/consistency/report`;
   const r = await fetchAuthed(
