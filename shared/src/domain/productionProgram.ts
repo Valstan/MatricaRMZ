@@ -1054,12 +1054,24 @@ export function productionProgramExecutionSummary(args: {
     shippingPlanAt?: number | null | undefined;
   }[];
   engines?: readonly EngineListItem[] | null | undefined;
+  /**
+   * Готовый индекс двигателей — чтобы не строить карту на каждый вызов.
+   *
+   * Сводка считается по каждой программе, а карта строится внутри: без этого
+   * получалось «программы × двигатели». Экран строит индекс один раз и передаёт
+   * его сюда.
+   */
+  engineById?: ReadonlyMap<string, EngineListItem> | null | undefined;
   now?: number | undefined;
 }): ProductionProgramExecutionSummary {
   const engineById = new Map<string, EngineListItem>();
-  for (const e of args.engines ?? []) {
-    const id = String(e.id ?? '').trim();
-    if (id) engineById.set(id, e);
+  if (args.engineById) {
+    for (const [id, e] of args.engineById) engineById.set(id, e);
+  } else {
+    for (const e of args.engines ?? []) {
+      const id = String(e.id ?? '').trim();
+      if (id) engineById.set(id, e);
+    }
   }
   const summary: ProductionProgramExecutionSummary = {
     total: 0,
@@ -1092,14 +1104,100 @@ export function productionProgramExecutionSummary(args: {
 }
 
 // ────────────────────────────────────────────────────────────
+// Половина месяца
+// ────────────────────────────────────────────────────────────
+
+/**
+ * Половина месяца: 1 — первая (1..15), 2 — вторая (16..последний день).
+ *
+ * Деление заводское (задание владельца 04.12.2026: программы создаются на
+ * полмесяца). В домене-заводской модели такого деления не было — сетка
+ * «месяц → две половины» жила только в графике отпусков
+ * (`ppeVacationSchedule.ts`); здесь оно становится правилом ПП.
+ */
+export type ProductionProgramHalf = 1 | 2;
+
+/** Граница половины: 15-е число. */
+export const PRODUCTION_PROGRAM_HALF_BOUNDARY_DAY = 15;
+
+export const PRODUCTION_PROGRAM_HALF_LABELS: Record<ProductionProgramHalf, string> = {
+  1: '1-я половина',
+  2: '2-я половина',
+};
+
+/**
+ * Половина месяца по дате начала периода.
+ *
+ * По НАЧАЛУ, а не по середине: программа может быть заведена «не с 1-го» (например,
+ * 20.11–03.12) — тогда она принадлежит второй половине ноября по началу периода.
+ */
+export function productionProgramHalfOf(startMs: number): ProductionProgramHalf {
+  const day = new Date(startMs).getDate();
+  return day <= PRODUCTION_PROGRAM_HALF_BOUNDARY_DAY ? 1 : 2;
+}
+
+/**
+ * Даты половины месяца: 1-я — 1..15, 2-я — 16..последний день.
+ *
+ * Границы — начало суток (как у `buildProductionProgramPeriod`), но сравнение
+ * факта с периодом идёт **по дням** (`productionProgramDayNumber`), чтобы
+ * отгрузка 15-го числа не выпадала из окна из-за времени суток.
+ */
+export function productionProgramHalfPeriod(
+  year: number,
+  month: number,
+  half: ProductionProgramHalf,
+): { start: number; end: number } {
+  const lastDay = new Date(year, month, 0).getDate();
+  const startDay = half === 1 ? 1 : PRODUCTION_PROGRAM_HALF_BOUNDARY_DAY + 1;
+  const endDay = half === 1 ? PRODUCTION_PROGRAM_HALF_BOUNDARY_DAY : lastDay;
+  const start = new Date(year, month - 1, startDay, 0, 0, 0, 0).getTime();
+  const end = new Date(year, month - 1, endDay, 0, 0, 0, 0).getTime();
+  return { start, end };
+}
+
+/**
+ * Номер дня в локальном календаре (московский не учитываем — подписи ПП во всём
+ * разделе считаются в зоне машины, см. `productionProgramLayout.ts`).
+ *
+ * Число, а не метка времени: сравнение «факт внутри периода» должно идти по суткам.
+ */
+export function productionProgramDayNumber(ms: number): number {
+  const d = new Date(ms);
+  return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+}
+
+/** Ключ половины месяца: «2026-11-1». */
+export function productionProgramHalfKey(year: number, month: number, half: ProductionProgramHalf): string {
+  return `${year}-${month}-${half}`;
+}
+
+/** Разбор ключа половины обратно в части. */
+export function productionProgramHalfKeyParts(
+  key: string,
+): { year: number; month: number; half: ProductionProgramHalf } | null {
+  const m = /^(\d{4})-(\d{1,2})-(\d)$/.exec(String(key ?? '').trim());
+  if (!m) return null;
+  const half = Number(m[3]);
+  if (half !== 1 && half !== 2) return null;
+  return { year: Number(m[1]), month: Number(m[2]), half };
+}
+
+/** Подпись половины: «1-я половина». */
+export function productionProgramHalfLabel(half: ProductionProgramHalf): string {
+  return PRODUCTION_PROGRAM_HALF_LABELS[half];
+}
+
+// ────────────────────────────────────────────────────────────
 // Период
 // ────────────────────────────────────────────────────────────
 
-export type ProductionProgramPeriodKind = 'two_weeks' | 'month' | 'custom';
+export type ProductionProgramPeriodKind = 'two_weeks' | 'month' | 'half_month' | 'custom';
 
 export const PRODUCTION_PROGRAM_PERIOD_LABELS: Record<ProductionProgramPeriodKind, string> = {
   two_weeks: 'Две недели',
   month: 'Месяц',
+  half_month: 'Половина месяца',
   custom: 'Свои даты',
 };
 
@@ -1130,8 +1228,8 @@ function startOfDay(ms: number): number {
 }
 
 /**
- * Период программы по виду: две недели (14 дней подряд, 01–14) или календарный
- * месяц. «Свои даты» — как заданы.
+ * Период программы по виду: две недели (14 дней подряд, 01–14), календарный
+ * месяц, половина месяца (1..15 или 16..последний день) или «свои даты».
  */
 export function buildProductionProgramPeriod(
   kind: ProductionProgramPeriodKind,
@@ -1150,6 +1248,12 @@ export function buildProductionProgramPeriod(
     const end = new Date(d.getFullYear(), d.getMonth() + 1, 0).getTime();
     return { start: startOfDay(start), end: startOfDay(end) };
   }
+  if (kind === 'half_month') {
+    const d = new Date(base);
+    const half = productionProgramHalfOf(base);
+    const period = productionProgramHalfPeriod(d.getFullYear(), d.getMonth() + 1, half);
+    return period;
+  }
   const end = new Date(base);
   end.setDate(end.getDate() + 13);
   return { start: base, end: startOfDay(end.getTime()) };
@@ -1157,10 +1261,14 @@ export function buildProductionProgramPeriod(
 
 /**
  * Вид периода по самим датам: календарный месяц — «месяц», ровно 14 дней —
- * «две недели», остальное — «свои даты».
+ * «две недели», половина месяца (1..15 или 16..последний день) — «половина
+ * месяца», остальное — «свои даты».
  *
  * Нужен, чтобы выбор вида периода в шапке плана показывал правду: программа,
  * сохранённая с произвольными датами, не должна выглядеть как двухнедельная.
+ *
+ * Сравнение — **по дням**, а не по метке времени: программа, заведённая на
+ * 01.11–15.11 в полдень, — это половина месяца, а не «свои даты».
  */
 export function productionProgramPeriodKind(period: ProductionProgramPeriod): ProductionProgramPeriodKind {
   const start = startOfDay(period.start);
@@ -1172,6 +1280,19 @@ export function productionProgramPeriodKind(period: ProductionProgramPeriod): Pr
   const twoWeeksEnd = new Date(start);
   twoWeeksEnd.setDate(twoWeeksEnd.getDate() + 13);
   if (startOfDay(twoWeeksEnd.getTime()) === end) return 'two_weeks';
+  // Половина месяца: 1..15 или 16..последний день того же месяца.
+  const half = productionProgramHalfOf(start);
+  const halfPeriod = productionProgramHalfPeriod(
+    startDate.getFullYear(),
+    startDate.getMonth() + 1,
+    half,
+  );
+  if (
+    productionProgramDayNumber(halfPeriod.start) === productionProgramDayNumber(start) &&
+    productionProgramDayNumber(halfPeriod.end) === productionProgramDayNumber(end)
+  ) {
+    return 'half_month';
+  }
   return 'custom';
 }
 
@@ -1182,6 +1303,22 @@ function pad2(n: number): string {
 function dayMonth(ms: number): string {
   const d = new Date(ms);
   return `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}`;
+}
+
+/**
+ * Название месяца по номеру (1..12) — единый источник для подписей ПП.
+ *
+ * Раньше месяц был зашит в трёх местах (`productionProgram.ts`, `engineAtPlantGroups.ts`,
+ * `facetSummary.ts`); для ПП источник один — здесь, чтобы узел иерархии и подпись
+ * периода называли месяц одинаково.
+ */
+export function productionProgramMonthName(month: number): string {
+  return MONTH_NAMES[month - 1] ?? '';
+}
+
+/** Дата «дд.мм» — для диапазонов половины месяца (иерархия ПП). */
+export function productionProgramDayMonthLabel(ms: number): string {
+  return dayMonth(ms);
 }
 
 /**

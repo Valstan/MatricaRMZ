@@ -102,8 +102,8 @@ export const LIMITS = {
   PENDING_CHUNK_LIMIT_BYTES: 50 * 1024,
   /** Индекс грабель. */
   GOTCHAS_INDEX_LIMIT_BYTES: 100 * 1024,
-  /** Реестр глобальных модулей: байты (потолок поднят 30 → 32 КБ 04.12.2026 — четвёртый случай ряда, см. комментарий в `globalModules.guard.test.ts`). */
-  REGISTRY_BYTE_LIMIT: 32 * 1024,
+  /** Реестр глобальных модулей: байты (потолок поднят 32 → 36 КБ 04.12.2026 — пятый случай ряда, см. комментарий в `globalModules.guard.test.ts`). */
+  REGISTRY_BYTE_LIMIT: 36 * 1024,
   /** Реестр глобальных модулей: строки. */
   REGISTRY_LINE_LIMIT: 200,
 };
