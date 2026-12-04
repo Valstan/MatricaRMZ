@@ -127,6 +127,13 @@ jobs:
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
         run: pwsh -File scripts/signing/ci-sign-artifacts.ps1 -Mode Verify -ReleaseDir electron-app/release
 
+      # Поставка «Валентинок» едет в клиенте под паролем, и при недоступной сети сборщик
+      # берёт прошлую проверенную копию. Для релиза этого мало: релиз со старой сборкой
+      # уехал бы молча, а парк увидел бы «режим „Автоматически“ не работает» без причины.
+      # Проверяем факт: версия поставки в собранном клиенте == опубликованная у «Компик».
+      - name: Verify Valentinki supply is current
+        run: node electron-app/scripts/check-valentinki-supply.mjs
+
       - name: Upload test installer artifact (non-tag builds)
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/upload-artifact@v4

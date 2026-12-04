@@ -204,6 +204,13 @@ export function ClientOpsDialog(props: {
               {valentinkiStatus}
             </div>
           ) : null}
+          {/* Сборка без режима «Автоматически» — говорим прямо: иначе выглядит «не работает». */}
+          {valentinki?.installed && !valentinki.autoNeonSupported ? (
+            <div data-valentinki-auto-neon="1" style={{ color: 'var(--danger)', fontSize: 12 }}>
+              Эта сборка оформления не знает режима «Автоматически (смена раз в минуту)» — нужен свежий релиз
+              «Валентинок».
+            </div>
+          ) : null}
           {valentinkiError ? (
             <div data-valentinki-error="1" style={{ color: 'var(--danger)', fontSize: 13 }}>
               {valentinkiError}

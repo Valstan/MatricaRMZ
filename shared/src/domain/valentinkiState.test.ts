@@ -20,13 +20,29 @@ describe('состояние «Валентинок» приводится к ч
       supplyAvailable: true,
       supplyVersion: '1.7.1',
       installedVersion: '1.7.1',
+      autoNeonSupported: true,
     };
     const state = normalizeValentinkiState(raw);
     expect(state.installed).toBe(true);
     expect(state.running).toBe(true);
     expect(state.supplyVersion).toBe('1.7.1');
+    expect(state.autoNeonSupported).toBe(true);
     expect(state.unavailable).toBe(false);
     expect(state.unavailableReason).toBe('');
+  });
+
+  it('старая сборка без режима «Автоматически» — честный «не знает», а не молчок', () => {
+    // Ответ старого клиента поля не содержит: «не знает» — это и есть честный ответ.
+    const state = normalizeValentinkiState({
+      installed: true,
+      running: true,
+      exePath: '',
+      installDir: '',
+      supplyAvailable: true,
+      supplyVersion: '1.8.0',
+      installedVersion: '1.8.0',
+    });
+    expect(state.autoNeonSupported).toBe(false);
   });
 
   it('отказ моста планшета становится «недоступно» — с причиной, а не «не установлено»', () => {
@@ -62,6 +78,7 @@ describe('состояние «Валентинок» приводится к ч
     expect(state.running).toBe(false);
     expect(state.supplyAvailable).toBe(false);
     expect(state.supplyVersion).toBe('');
+    expect(state.autoNeonSupported).toBe(false);
     expect(state.unavailable).toBe(true);
   });
 });
