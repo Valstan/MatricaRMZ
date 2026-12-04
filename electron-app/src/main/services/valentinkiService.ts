@@ -273,17 +273,21 @@ export async function prepareValentinkiSupply(
  *
  * Заодно помнит, **накладывались ли дефолты владельца**: отметка переживает обновление
  * программы, поэтому дефолт не накладывается второй раз (выбор оператора не перебивается).
+ *
+ * Возвращает признак «записали». Метка — вспомогательная, и ошибку её записи глотать нельзя:
+ * без метки клиент считает установку «не нашей» и переустанавливает программу **при каждом
+ * запуске** — а это уже не «оформилось», а «переустанавливается само по себе».
  */
 async function writeInstalledMarker(
   workDir: string,
   manifest: ValentinkiSupplyManifest | null,
   defaultsApplied: boolean,
   fallbackVersion = '',
-): Promise<void> {
+): Promise<boolean> {
   // Версию знаем и без манифеста (по самой поставке в клиенте): без метки клиент считал бы
   // установку «не нашей» и переустанавливал бы программу при каждом запуске.
   const version = manifest?.version || fallbackVersion;
-  if (!version) return;
+  if (!version) return false;
   try {
     await mkdir(workDir, { recursive: true });
     const previous = readInstalledMarker(workDir);
@@ -300,8 +304,9 @@ async function writeInstalledMarker(
           : '',
     };
     await writeFile(join(workDir, VALENTINKI_INSTALLED_MARKER), JSON.stringify(marker, null, 2), 'utf8');
+    return true;
   } catch {
-    // Метка — вспомогательная: без неё клиент просто не заметит новую версию.
+    return false;
   }
 }
 
@@ -761,7 +766,22 @@ export async function reinstallValentinki(opts: {
     return { ok: false, error: 'установщик отработал, но программа не появилась', phase: 'installing' };
   }
 
-  await writeInstalledMarker(supply.workDir, prepared.manifest, defaultsApplied, readSupplyVersion(supply));
+  // Метка — вспомогательная: сама установка уже состоялась. Но если метка не записалась,
+  // клиент на следующем запуске решит, что программа «не наша», и поставит её заново —
+  // то есть «переустанавливается само по себе». Молчать об этом нельзя: говорим видимой строкой.
+  const markerWritten = await writeInstalledMarker(
+    supply.workDir,
+    prepared.manifest,
+    defaultsApplied,
+    readSupplyVersion(supply),
+  );
+  if (!markerWritten) {
+    report({
+      phase: 'installing',
+      message:
+        'Программа установлена, но версию запомнить не удалось — установка повторится при следующем запуске.',
+    });
+  }
 
   report({ phase: 'launching', message: 'Запускаю программу…' });
   const started = await env.start(state.exePath);

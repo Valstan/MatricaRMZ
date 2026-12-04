@@ -384,6 +384,22 @@ describe('«Валентинки»: постановка при старте к�
     expect(existsSync(join(dir, 'Obsolete.exe'))).toBe(false);
     expect(existsSync(join(dir, 'Валентинки.exe'))).toBe(true);
   });
+
+  it('метка не записалась — клиент говорит об этом прямо, а не молчит', async () => {
+    // Папка поставки занята файлом: запись метки падает. Сама установка при этом состоялась —
+    // и именно это клиент обязан сказать, иначе на следующем запуске программа переустановится
+    // «сама по себе», а оператор об этом не узнает.
+    writeFileSync(supply.workDir, 'это не папка', 'utf8');
+    const env = fakeEnv();
+    const messages: string[] = [];
+    const res = await ensureValentinkiInstalled({
+      env,
+      supply,
+      onProgress: (p) => messages.push(p.message),
+    });
+    expect(res.ok).toBe(true);
+    expect(messages.join(' | ')).toContain('версию запомнить не удалось');
+  });
 });
 
 /**
