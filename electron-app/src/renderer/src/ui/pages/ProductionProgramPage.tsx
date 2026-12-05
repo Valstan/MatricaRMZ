@@ -3205,7 +3205,12 @@ export function ProductionProgramPage(props: Props) {
           gap: 6,
           padding: '8px 4px',
           minHeight: 96,
-          width: '100%',
+          // Ширина — по тексту (владелец 05.12.2026): подпись полоски вертикальная, она
+          // занимает одну узкую колонку, а полоска была во всю ширину рельса (88 px) ⇒
+          // пустое место слева и справа. Теперь полоска жмётся к своей надписи, а рельс
+          // центрирует её (`justifyItems: 'center'` у рельса).
+          width: 'fit-content',
+          maxWidth: '100%',
           borderRadius: 8,
           border: `1px solid ${active ? tone.border : 'var(--border)'}`,
           background: active ? tone.bg : 'transparent',
