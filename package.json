@@ -25,6 +25,7 @@
     "dev": "corepack pnpm -r dev",
     "build": "corepack pnpm -r build",
     "lint": "corepack pnpm -r lint",
+    "lint:release": "eslint scripts/release --max-warnings 0",
     "deadcode": "knip",
     "deadcode:pages": "node scripts/check-dead-pages.mjs",
     "check:overrides": "node scripts/check-pnpm-overrides.mjs",
