@@ -1,30 +1,17 @@
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
 
-import type { ListExportFormat } from '@matricarmz/shared';
+import type { ListExportSpec } from '@matricarmz/shared';
 
 import { isAndroidPlatform } from '../platform.js';
-import { persistPrintColumnIds, resolvePrintColumnIds } from '../utils/listColumnSelection.js';
-import {
-  hasPrintColumnMismatch,
-  printColumnIdsWithMissing,
-  printColumnIdsWithoutExtra,
-  printColumnMismatch,
-} from '../utils/printColumnMismatch.js';
-import { planListPrintLayout } from '../utils/listPrintLayout.js';
-import { buildListExportSpec } from '../utils/listExportSpec.js';
-import { filterPrintItemsBySelection, type ListPrintItem, type ListPrintNumberColumns } from '../utils/listPrintTable.js';
-import { listToText } from '../utils/mailText.js';
-import { formatMomentLabel } from '../utils/printPreview.js';
+import { resolvePrintColumnIds } from '../utils/listColumnSelection.js';
+import { hasPrintColumnMismatch, printColumnMismatch } from '../utils/printColumnMismatch.js';
+import { listSpecToText } from '../utils/mailText.js';
+import type { ListPrintItem, ListPrintNumberColumns } from '../utils/listPrintTable.js';
 import { Button } from './Button.js';
-import type { ListPrintColumn } from './ListPrintDialog.js';
-import { MailSendButton } from './MailSendButton.js';
+import { ListPrintDialog, type ListPrintColumn, type ListPrintTarget } from './ListPrintDialog.js';
+import { MailComposeDialog } from './MailComposeDialog.js';
 
-/** Сколько строк меряем, чтобы предположить ширины колонок в Word: дальше значения не меняют картину. */
-const LAYOUT_SAMPLE_ROWS = 200;
-/** Порог, за которым спрашиваем подтверждение: файл такого объёма собирается и открывается небыстро. */
-const BIG_EXPORT_ROWS = 10_000;
-
+/** Правильное окончание: «1 строка», «2 строки», «5 строк». */
 function pluralRows(n: number): string {
   const mod10 = n % 10;
   const mod100 = n % 100;
@@ -36,12 +23,20 @@ function pluralRows(n: number): string {
 /**
  * Выгрузка списка в Excel и Word — рядом с «Печать списка», из того же модельного слоя:
  * колонки те же, что печатаются (общее хранение выбора — `listColumnSelection.ts`), строки —
- * текущий отбор, «№» первой. Файл собирает main-процесс (`listExportService.ts`); сюда
- * возвращается только путь — папку оператор выбирает в «Сохранить как», и она запоминается.
+ * текущий отбор, «№» первой.
+ *
+ * **Перед выгрузкой показывается ПЕЧАТНАЯ ФОРМА** (владелец 05.12.2026): оператор сначала
+ * выбирает состав колонок и блоков и оценивает результат в предпросмотре, потом файл уходит.
+ * Окно — то же, что у печати (`ListPrintDialog`), второй копии диалога нет: этот компонент
+ * монтирует его сам, а файл собирается из ТОГО ЖЕ плана, что и лист.
+ *
+ * **Почта идёт через ту же форму** («перед любым выводом»): сначала состав и блоки, потом
+ * окно письма. Текст письма строится из готовой спецификации — письмо и вложение говорят
+ * одно и то же.
  *
  * По умолчанию выгружается выделение, если оно есть, — как в печати. Подтверждение на
- * большой объём не ритуал: список на десятки тысяч строк рендерер передаёт в main целиком,
- * и на слабой машине это заметная пауза.
+ * большой объём не ритуал: список на десятки тысяч строк передаётся в main целиком, и на
+ * слабой машине это заметная пауза.
  */
 export function ListExportButtons<T>(props: {
   title: string;
@@ -64,11 +59,16 @@ export function ListExportButtons<T>(props: {
   numberColumns?: ListPrintNumberColumns;
   /** Отобрана ли строка (для ряда из `series`). */
   rowSelected?: (row: T) => boolean;
+  /**
+   * Печатную форму показывает страница (у неё своё окно печати) — тогда кнопка зовёт её.
+   * Не задана — форма монтируется здесь.
+   */
+  onOpenForm?: (target: ListPrintTarget) => void;
 }) {
-  const [busy, setBusy] = useState<ListExportFormat | null>(null);
-  const [pending, setPending] = useState<{ format: ListExportFormat; count: number } | null>(null);
-  /** Вопрос оператору: колонки в списке и в файле разошлись. */
-  const [columnQuestion, setColumnQuestion] = useState<{ format: ListExportFormat } | null>(null);
+  /** Цель открытой печатной формы: `null` — окно закрыто. */
+  const [formTarget, setFormTarget] = useState<ListPrintTarget | null>(null);
+  /** Спецификация вложения — из печатной формы: оператор выбрал состав ДО отправки. */
+  const [mailSpec, setMailSpec] = useState<ListExportSpec | null>(null);
 
   // На планшете выгрузка в Word/Excel не поддерживается: кнопки, которые не могут работать,
   // хуже их отсутствия.
@@ -79,9 +79,8 @@ export function ListExportButtons<T>(props: {
     columns: props.columns,
     visibleColumnIds: props.visibleColumnIds,
   });
-  const fields = props.columns.filter((c) => columnIds.includes(c.id));
   const scopeRows = props.selectedRows.length > 0 ? props.selectedRows : props.rows;
-  const canExport = fields.length > 0 && scopeRows.length > 0 && busy === null;
+  const canExport = columnIds.length > 0 && scopeRows.length > 0;
 
   /**
    * Расхождение между экраном и файлом (владелец 12.11.2026): выгрузка берёт тот же набор
@@ -100,66 +99,15 @@ export function ListExportButtons<T>(props: {
         .join(', ') || '—'}. В файле, но не в списке: ${mismatch.extra.map((c) => c.label).join(', ') || '—'}`
     : 'Те же колонки, что показаны в списке';
 
-  /** Один и тот же лист уходит и в файл, и в письмо: письмо не описывает список второй раз. */
-  const buildSpec = (ids: string[]) => {
-    const specFields = props.columns.filter((c) => ids.includes(c.id));
-    const sample = scopeRows.slice(0, LAYOUT_SAMPLE_ROWS);
-    const plan = planListPrintLayout({
-      // Колонки-номера считает раскладка печати сама (промт КАРМАНА #271): раньше они
-      // попадали в расчёт ещё и отдельной колонкой «№», и ширины уезжали на колонку
-      // вбок — сборщик разложил бы файл по своим ширинам.
-      columns: specFields.map((field) => ({
-        label: field.label,
-        valueChars: sample.reduce((max, row) => Math.max(max, field.printValue(row).length), 0),
-      })),
-      ...(props.numberColumns ? { numberColumns: props.numberColumns } : {}),
-    });
-    // Ряд для файла — тот же, что идёт на печать: сгруппированный, с теми же заголовками
-    // групп и тем же порядком строк (промт КАРМАНА #164).
-    const items = props.series
-      ? props.selectedRows.length > 0
-        ? filterPrintItemsBySelection(props.series, props.selectedRows, props.rowSelected)
-        : [...props.series]
-      : undefined;
-    return buildListExportSpec({
-      title: props.title,
-      fields: specFields,
-      rows: scopeRows,
-      ...(items ? { items } : {}),
-      ...(props.numberColumns ? { numberColumns: props.numberColumns } : {}),
-      filters: props.filtersSummary ?? [],
-      columnWidthsMm: plan.widthsMm,
-      meta: `Выгружено: ${formatMomentLabel(new Date())}`,
-      ...(props.fileBaseName ? { fileBaseName: props.fileBaseName } : {}),
-    });
-  };
-
-  const run = async (format: ListExportFormat, ids: string[]) => {
-    setPending(null);
-    setColumnQuestion(null);
-    setBusy(format);
-    try {
-      // Ошибку оператору показывает main: он единственный, кто видит причину целиком,
-      // и его окно не зависит от того, уехали ли кнопки в меню переполнения.
-      await window.matrica.exports.list({ format, spec: buildSpec(ids) });
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const start = (format: ListExportFormat) => {
+  const start = (target: ListPrintTarget) => {
     if (!canExport) return;
-    // Сначала вопрос о колонках: набор печати и набор экрана могут разойтись, и оператор
-    // должен увидеть это ДО того, как файл уйдёт в Excel или Word.
-    if (mismatchVisible) {
-      setColumnQuestion({ format });
+    // Печатная форма перед выгрузкой (владелец 05.12.2026): оператор сначала выбирает
+    // состав колонок и блоков и оценивает результат, потом файл уходит.
+    if (props.onOpenForm) {
+      props.onOpenForm(target);
       return;
     }
-    if (scopeRows.length > BIG_EXPORT_ROWS) {
-      setPending({ format, count: scopeRows.length });
-      return;
-    }
-    void run(format, columnIds);
+    setFormTarget(target);
   };
 
   return (
@@ -172,7 +120,7 @@ export function ListExportButtons<T>(props: {
         data-list-export-columns={mismatchVisible ? 'mismatch' : 'same'}
         title={mismatchHint}
       >
-        {busy === 'xlsx' ? 'Готовим…' : 'В Excel'}
+        В Excel
         {mismatchVisible ? ' ⚠' : ''}
       </Button>
       <Button
@@ -183,156 +131,54 @@ export function ListExportButtons<T>(props: {
         data-list-export-columns={mismatchVisible ? 'mismatch' : 'same'}
         title={mismatchHint}
       >
-        {busy === 'docx' ? 'Готовим…' : 'В Word'}
+        В Word
         {mismatchVisible ? ' ⚠' : ''}
       </Button>
-      <MailSendButton
-        subject={`${props.title} — Матрица`}
-        summary={[
-          props.title,
-          `${scopeRows.length} ${pluralRows(scopeRows.length)}`,
-          ...(props.filtersSummary ?? []),
-        ]}
-        body={listToText(fields, scopeRows)}
-        attachment={() => ({ kind: 'list', format: 'docx', spec: buildSpec(columnIds) })}
+      {/* Почта — тоже через печатную форму: «перед любым выводом» (владелец 05.12.2026). */}
+      <Button
+        variant="ghost"
         disabled={!canExport}
-        {...(mismatchVisible ? { label: 'Почта ⚠' } : {})}
-      />
-      {columnQuestion ? createPortal(
-          <div
-            onClick={() => setColumnQuestion(null)}
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(0,0,0,0.4)',
-              zIndex: 1200,
-              display: 'flex',
-              alignItems: 'flex-start',
-              justifyContent: 'center',
-              padding: 24,
-            }}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              data-list-export-column-question
-              style={{
-                background: 'var(--card-bg, #fff)',
-                color: 'var(--text)',
-                borderRadius: 12,
-                padding: 16,
-                width: 'min(520px, 96vw)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-                boxShadow: '0 10px 40px rgba(0,0,0,0.3)',
-              }}
-            >
-              <div style={{ fontWeight: 700, fontSize: 16 }}>
-                Колонки в списке и в файле расходятся
-              </div>
-              <div style={{ fontSize: 13, lineHeight: 1.5 }}>
-                В списке {props.visibleColumnIds.length} колонок, в файле {columnIds.length}. Набор печати
-                свой, и он мог разойтись с экраном, когда вы отключали колонки плашкой. Проверьте
-                состав — на печати и в выгрузке он один и тот же.
-              </div>
-              {mismatch.missing.length > 0 ? (
-                <div style={{ fontSize: 13, lineHeight: 1.5 }}>
-                  В списке, но не в файле: <b>{mismatch.missing.map((c) => c.label).join(', ')}</b>
-                </div>
-              ) : null}
-              {mismatch.extra.length > 0 ? (
-                <div style={{ fontSize: 13, lineHeight: 1.5 }}>
-                  В файле, но не в списке: <b>{mismatch.extra.map((c) => c.label).join(', ')}</b>
-                </div>
-              ) : null}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
-                {mismatch.missing.length > 0 ? (
-                  <Button
-                    variant="ghost"
-                    data-list-export-column-add
-                    onClick={() => {
-                      const next = printColumnIdsWithMissing(columnIds, mismatch.missing);
-                      persistPrintColumnIds(props.storageKey, next);
-                      void run(columnQuestion.format, next);
-                    }}
-                    title="Добавить в файл колонки, которые видны в списке"
-                  >
-                    Включить недостающие
-                  </Button>
-                ) : null}
-                {mismatch.extra.length > 0 ? (
-                  <Button
-                    variant="ghost"
-                    data-list-export-column-drop
-                    onClick={() => {
-                      const next = printColumnIdsWithoutExtra(columnIds, mismatch.extra);
-                      persistPrintColumnIds(props.storageKey, next);
-                      void run(columnQuestion.format, next);
-                    }}
-                    title="Убрать из файла колонки, которых нет в списке"
-                  >
-                    Отключить лишние
-                  </Button>
-                ) : null}
-                <Button variant="ghost" onClick={() => void run(columnQuestion.format, columnIds)}>
-                  Выгрузить как есть
-                </Button>
-                <Button variant="ghost" onClick={() => setColumnQuestion(null)}>
-                  Отмена
-                </Button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        ) : null}
-      {pending
-        ? createPortal(
-            <div
-              onClick={() => setPending(null)}
-              style={{
-                position: 'fixed',
-                inset: 0,
-                background: 'rgba(0,0,0,0.4)',
-                zIndex: 1200,
-                display: 'flex',
-                alignItems: 'flex-start',
-                justifyContent: 'center',
-                padding: 24,
-              }}
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                style={{
-                  background: 'var(--card-bg, #fff)',
-                  color: 'var(--text)',
-                  borderRadius: 12,
-                  padding: 16,
-                  width: 'min(460px, 96vw)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12,
-                  boxShadow: '0 10px 40px rgba(0,0,0,0.3)',
-                }}
-              >
-                <div style={{ fontWeight: 700, fontSize: 16 }}>
-                  {pending.count} {pluralRows(pending.count)} — это большой файл
-                </div>
-                <div style={{ fontSize: 13, lineHeight: 1.5 }}>
-                  Сборка займёт время, а Excel или Word на слабой машине будут открывать его небыстро.
-                  <br />
-                  Если нужен не весь список — закройте окно и примените фильтр в списке или выделите нужные строки.
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                  <Button variant="ghost" onClick={() => setPending(null)}>
-                    Вернуться и уточнить
-                  </Button>
-                  <Button onClick={() => void run(pending.format, columnIds)}>Всё равно выгрузить</Button>
-                </div>
-              </div>
-            </div>,
-            document.body,
-          )
-        : null}
+        onClick={() => start('mail')}
+        data-list-export="mail"
+        data-list-export-columns={mismatchVisible ? 'mismatch' : 'same'}
+        title={mismatchHint}
+      >
+        {mismatchVisible ? 'Почта ⚠' : 'Почта'}
+      </Button>
+      {formTarget ? (
+        <ListPrintDialog
+          title={props.title}
+          columns={props.columns}
+          visibleColumnIds={props.visibleColumnIds}
+          rows={props.rows}
+          selectedRows={props.selectedRows}
+          storageKey={props.storageKey}
+          {...(props.series ? { series: props.series } : {})}
+          {...(props.numberColumns ? { numberColumns: props.numberColumns } : {})}
+          {...(props.rowSelected ? { rowSelected: props.rowSelected } : {})}
+          {...(props.filtersSummary ? { filtersSummary: props.filtersSummary } : {})}
+          {...(props.fileBaseName ? { fileBaseName: props.fileBaseName } : {})}
+          target={formTarget}
+          onMail={({ spec }) => {
+            setMailSpec(spec);
+          }}
+          onClose={() => setFormTarget(null)}
+        />
+      ) : null}
+      {mailSpec ? (
+        <MailComposeDialog
+          subject={`${props.title} — Матрица`}
+          summary={[
+            props.title,
+            `${mailSpec.rows.length} ${pluralRows(mailSpec.rows.length)}`,
+            // Легенда — из спецификации: снятая в печатной форме галочка убирает её и из письма.
+            ...mailSpec.filters,
+          ]}
+          body={listSpecToText(mailSpec)}
+          attachment={{ kind: 'list', format: 'docx', spec: mailSpec }}
+          onClose={() => setMailSpec(null)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -34,6 +34,10 @@ export function buildListExportSpec<T>(args: {
   items?: readonly ListPrintItem<T>[];
   /** Колонки-номера в файле: по умолчанию — сквозная «№». */
   numberColumns?: ListPrintNumberColumns;
+  /** Итоговая строка («Итого: N») — блок печатной формы. */
+  total?: { rows: number };
+  /** Геометрия листа (ориентация и поля) — из плана печати: файл повторяет лист. */
+  page?: { orientation: 'portrait' | 'landscape'; marginMm: number };
 }): ListExportSpec {
   const cell = (field: ListPrintColumn<T>, row: T) => humanCellText(field.printValue(row));
   const numberColumns = args.numberColumns ?? DEFAULT_LIST_NUMBER_COLUMNS;
@@ -42,8 +46,10 @@ export function buildListExportSpec<T>(args: {
   const sample = dataItems.slice(0, KIND_SAMPLE_ROWS).map((item) => item.row);
 
   const columns = [
-    ...(numberColumns.number ? [{ label: '№', kind: 'number' as const }] : []),
-    ...(numberColumns.groupNumber ? [{ label: '№ в группе', kind: 'number' as const }] : []),
+    // Колонки-номера — счётчик: число БЕЗ разделителя разрядов (владелец 05.12.2026:
+    // «в таблицу выходят цифры с запятыми — запятые не нужно»).
+    ...(numberColumns.number ? [{ label: '№', kind: 'counter' as const }] : []),
+    ...(numberColumns.groupNumber ? [{ label: '№ в группе', kind: 'counter' as const }] : []),
     ...args.fields.map((field) => ({
       label: field.label,
       kind: inferListExportKind(
@@ -81,6 +87,8 @@ export function buildListExportSpec<T>(args: {
     ...(groups.length > 0 ? { groups } : {}),
     fileBaseName: args.fileBaseName ?? args.title,
     ...(args.meta ? { meta: args.meta } : {}),
+    ...(args.total ? { total: args.total } : {}),
+    ...(args.page ? { page: args.page } : {}),
     ...(args.columnWidthsMm ? { columnWidthsMm: [...args.columnWidthsMm] } : {}),
   };
 }

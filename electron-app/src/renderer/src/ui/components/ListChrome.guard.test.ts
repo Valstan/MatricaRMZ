@@ -568,13 +568,63 @@ describe('выгрузка списка в Word и Excel', () => {
 
   it('файл собирает main, а рендерер отдаёт только спецификацию', () => {
     // Сборщики (exceljs, docx) живут в main: их место у файловой системы, а не в окне.
-    expect(EXPORT_BUTTONS).toContain('window.matrica.exports.list');
-    expect(EXPORT_BUTTONS).toContain('buildListExportSpec');
+    // С выводом 05.12.2026 файл собирает ПЕЧАТНАЯ ФОРМА (окно печати) — она одна на печать,
+    // Excel и Word, и берёт тот же план, что и лист.
+    expect(PRINT_DIALOG).toContain('window.matrica.exports.list');
+    // Спецификацию собирает окно печати: кнопки выгрузки его только поднимают. Второй
+    // сборщик спеки разъехался бы с листом — это ровно то, что было сначала.
+    expect(PRINT_DIALOG).toContain('buildListExportSpec');
+    expect(EXPORT_BUTTONS).not.toContain('buildListExportSpec');
+  });
+
+  it('перед выгрузкой показывается печатная форма — состав колонок и блоков', () => {
+    // Владелец 05.12.2026: «перед любым выводом нужно показывать печатную форму с
+    // галочками, чтобы отключить лишний столбец».
+    expect(EXPORT_BUTTONS).toContain('<ListPrintDialog');
+    expect(PRINT_DIALOG).toContain('data-print-block="title"');
+    expect(PRINT_DIALOG).toContain('data-print-block="legend"');
+    expect(PRINT_DIALOG).toContain('data-print-block="total"');
   });
 
   it('о большом файле спрашивают до сборки', () => {
-    expect(EXPORT_BUTTONS).toContain('BIG_EXPORT_ROWS');
-    expect(EXPORT_BUTTONS).toContain('Всё равно выгрузить');
+    expect(PRINT_DIALOG).toContain('BIG_EXPORT_ROWS');
+    expect(PRINT_DIALOG).toContain('Всё равно');
+  });
+
+  it('почта идёт через ту же печатную форму', () => {
+    // Владелец 05.12.2026: «перед любым выводом». Почта — тоже вывод: сначала состав
+    // и блоки, потом окно письма.
+    expect(EXPORT_BUTTONS).toContain("start('mail')");
+    expect(EXPORT_BUTTONS).toContain('onMail={');
+    expect(PRINT_DIALOG).toContain('Отправить почтой');
+  });
+
+  it('результат можно оценить ДО вывода: предпросмотр доступен для любой цели', () => {
+    // «…чтобы это правки вносить, оценить, как это будет выглядеть в итоге». Файл
+    // собирается из того же плана, что и лист, — предпросмотр показывает ровно то,
+    // что уйдёт в Excel или Word.
+    expect(PRINT_DIALOG).toContain('data-print-preview="1"');
+    expect(PRINT_DIALOG).toContain('openPreview');
+  });
+
+  it('снятая галочка убирает блок и из файла, а не только с листа', () => {
+    // Галочка «Название» обязана убирать название и в Excel, и в Word — иначе окно
+    // обещает одно, а файл делает другое.
+    expect(PRINT_DIALOG).toContain("title: blocks.title ? props.title : ''");
+  });
+
+  it('легенда печатается под таблицей, а не над ней', () => {
+    // Владелец 05.12.2026: легенда длинная и сверху съедала ровно то место, ради
+    // которого список печатают.
+    expect(PRINT_DIALOG).toContain("id: 'legend'");
+    expect(PRINT_DIALOG.indexOf("id: 'legend'")).toBeGreaterThan(PRINT_DIALOG.indexOf("id: 'list'"));
+  });
+
+  it('сетка списка чёрная — правка в списке, а не в общем CSS печати', () => {
+    // Владелец 05.12.2026: «линии, таблицы нужно сделать чёрными, чтобы их было видно».
+    expect(PRINT_DIALOG).toContain('border-color: #000000');
+    // Общий CSS печати — для всех форм программы (карточки, бланки): его не трогаем.
+    expect(PRINT_PREVIEW).not.toContain('border-color: #000000');
   });
 });
 
@@ -599,15 +649,20 @@ describe('печать спрашивает оператора, когда ко�
     expect(PRINT_DIALOG, 'разница показывается словами').toContain('В печати, но не в списке');
   });
 
-  it('в выгрузке в файл — тот же вопрос, и кнопки помечены', () => {
-    expect(EXPORT_BUTTONS).toContain('data-list-export-column-question');
-    expect(EXPORT_BUTTONS).toContain('data-list-export-column-add');
-    expect(EXPORT_BUTTONS).toContain('data-list-export-column-drop');
+  it('вопрос задаёт печатная форма — она одна на печать, на файл и на почту', () => {
+    // С выводом 05.12.2026 перед ЛЮБЫМ выводом показывается печатная форма — значит,
+    // и вопрос о разнице колонок задаёт она, а не кнопки выгрузки.
+    expect(PRINT_DIALOG).toContain('data-print-column-mismatch');
+    expect(PRINT_DIALOG).toContain('data-print-column-mismatch-add');
+    expect(PRINT_DIALOG).toContain('data-print-column-mismatch-drop');
+    // Кнопки выгрузки по-прежнему помечают расхождение — оператор видит его на тулбаре.
     expect(EXPORT_BUTTONS).toContain("data-list-export-columns={mismatchVisible ? 'mismatch' : 'same'}");
   });
 
   it('выравнивание набора запоминается: печать и файл держат один и тот же список', () => {
     expect(PRINT_DIALOG).toContain('persistPrintColumnIds(props.storageKey, next)');
-    expect(EXPORT_BUTTONS).toContain('persistPrintColumnIds(props.storageKey, next)');
+    // Набор хранит печатная форма — одна на печать, на файл и на почту. Своего второго
+    // хранилища в кнопках выгрузки нет: иначе печать и файл разъедутся по колонкам.
+    expect(EXPORT_BUTTONS).not.toContain('persistPrintColumnIds(');
   });
 });

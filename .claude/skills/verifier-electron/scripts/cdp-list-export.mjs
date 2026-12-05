@@ -1,10 +1,13 @@
 // Смоук выгрузки списка в Excel и Word (владелец 19.10.2026, план batch-pain-print-and-filters-2026-10, P5a).
 // Что проверяем живьём — то, чего не видит ни один юнит:
 //  [1] кнопки «В Excel»/«В Word» стоят на списке рядом с печатью;
+//  [1б] ПЕРЕД выгрузкой открывается печатная форма с галочками блоков (владелец 05.12.2026):
+//      файл уходит только после подтверждения в ней;
 //  [2] клик доводит дело до файла НА ДИСКЕ (сборка в main + запись); при MATRICA_EXPORT_AUTOSAVE_DIR
 //      нативные диалоги не показываются — иначе «Сохранить как» из CDP не нажать;
 //  [3] в файле ровно те строки, что отобраны на экране: сужаем поиск и сверяем число строк файла
 //      с «Всего» из [data-list-count]; затем снимаем поиск и сверяем с полным списком;
+//      (легенда и «Итого» стоят под таблицей и строками данных не считаются);
 //  [4] Excel принимает числа числами (не текстом), даты — датами (numFmt), шапка закреплена, автофильтр включён;
 //  [5] Word: ширины в твипах (проценты Word 2007 не понимает — M80), sum(gridCol) == tblW, управляющих символов нет;
 //  [6] на странице отчёта кнопки стоят под тем же правом reports.export, что и печать отчёта.
@@ -143,6 +146,25 @@ const HELPERS = `
   };
   const exportButton = (format) => vis('[data-list-export="' + format + '"]', activePane())[0] ?? null;
   const searchInput = () => vis('input', activePane()).find((i) => /Поиск/i.test(i.placeholder ?? '')) ?? null;
+  // ПЕЧАТНАЯ ФОРМА перед выгрузкой (владелец 05.12.2026): кнопка выгрузки открывает её,
+  // и файл уходит только после подтверждения в форме. Ищем форму от её кнопки вверх.
+  const printFormRoot = () => {
+    const btn = document.querySelector('[data-print-confirm]');
+    if (!btn) return null;
+    let root = btn;
+    for (let i = 0; i < 8 && root; i++) {
+      if (txt(root).includes('Что печатать') && txt(root).includes('Колонки')) return root;
+      root = root.parentElement;
+    }
+    return null;
+  };
+  const confirmPrintForm = async (target) => {
+    const btn = document.querySelector('[data-print-confirm="' + target + '"]');
+    if (!btn) return { ok: false, reason: 'печатная форма не открылась' };
+    click(btn);
+    await wait(1500);
+    return { ok: true };
+  };
 `;
 
 async function evaluate(ws, expression) {
@@ -246,6 +268,10 @@ async function readSheet(path) {
     }
     if (header.row !== 0 && number > header.row) {
       const cells = values.map((v) => (v === null || v === undefined ? '' : String(v)));
+      // ЛЕГЕНДА и «Итого» стоят ПОД таблицей (владелец 05.12.2026) и занимают одну
+      // колонку: строкой данных они не являются, и в счёт не идут.
+      const filled = cells.filter((c) => c.trim() !== '').length;
+      if (filled <= 1) return;
       if (cells.some((c) => c.trim() !== '')) rows.push({ number, cells, raw: values });
     }
   });
@@ -337,8 +363,21 @@ async function main() {
 
   /* [2][3] Excel по отбору */
   const startedXlsx = Date.now();
-  const clickedXlsx = await evaluate(ws, `const b = exportButton('xlsx'); if (!b) return { ok: false }; click(b); return { ok: true };`);
+  const clickedXlsx = await evaluate(
+    ws,
+    `const b = exportButton('xlsx'); if (!b) return { ok: false };
+     click(b); await wait(1000);
+     const root = printFormRoot();
+     return { ok: Boolean(root), blocks: root ? [...root.querySelectorAll('[data-print-block]')].map((n) => n.getAttribute('data-print-block')) : [] };`,
+  );
   note(clickedXlsx.ok, 'нажата «В Excel»', clickedXlsx);
+  note(
+    clickedXlsx.ok && ['title', 'legend', 'total'].every((b) => clickedXlsx.blocks.includes(b)),
+    'перед выгрузкой открылась печатная форма с галочками блоков',
+    clickedXlsx,
+  );
+  const confirmedXlsx = await evaluate(ws, `return await confirmPrintForm('xlsx');`);
+  note(confirmedXlsx.ok, 'печатная форма подтверждена — файл уходит', confirmedXlsx);
   const xlsxFiltered = await waitForFile('.xlsx', startedXlsx);
   note(Boolean(xlsxFiltered), 'файл Excel записан на диск', xlsxFiltered ?? { dir: AUTO_DIR, файлов: readdirSync(AUTO_DIR) });
   if (!xlsxFiltered) throw new Error('файл Excel не появился');
@@ -365,7 +404,9 @@ async function main() {
 
   /* [2][5] Word по тому же отбору */
   const startedDocx = Date.now();
-  await evaluate(ws, `const b = exportButton('docx'); if (!b) return { ok: false }; click(b); return { ok: true };`);
+  await evaluate(ws, `const b = exportButton('docx'); if (!b) return { ok: false }; click(b); await wait(1000); return { ok: true };`);
+  const confirmedDocx = await evaluate(ws, `return await confirmPrintForm('docx');`);
+  note(confirmedDocx.ok, 'печатная форма подтверждена для Word', confirmedDocx);
   const docx = await waitForFile('.docx', startedDocx);
   note(Boolean(docx), 'файл Word записан на диск', docx ?? { dir: AUTO_DIR });
   if (!docx) throw new Error('файл Word не появился');
@@ -408,7 +449,8 @@ async function main() {
   const fullShown = cleared.counter?.shown;
   note(Boolean(fullShown) && fullShown >= 1, 'поиск снят — перед нами полный список', cleared);
   const startedFull = Date.now();
-  await evaluate(ws, `const b = exportButton('xlsx'); if (!b) return { ok: false }; click(b); return { ok: true };`);
+  await evaluate(ws, `const b = exportButton('xlsx'); if (!b) return { ok: false }; click(b); await wait(1000); return { ok: true };`);
+  await evaluate(ws, `return await confirmPrintForm('xlsx');`);
   const xlsxFull = await waitForFile('.xlsx', startedFull);
   if (xlsxFull) {
     const full = await readSheet(xlsxFull.path);
@@ -433,13 +475,38 @@ async function main() {
   }
 
   /* [6] Страница отчёта: кнопки под правом reports.export */
-  await openSection(ws, 'Производство', 'Сейчас на заводе');
-  const reportReady = await focusTab('Сейчас на заводе', '[data-report-group-by]');
+  // Отчёт «Сейчас на заводе» из системы убран 01.12.2026 (промт КАРМАНА #493): срез
+  // остался в списке двигателей. Проверяем на отчёте «Двигатели», который остался.
+  await openSection(ws, 'Контроль и аналитика', 'Отчёты');
+  const reportOpened = await evaluate(
+    ws,
+    `const pane = () => vis('.v3-tab-pane[data-pane-active="1"]')[0] ?? document;
+     // Каталог отчётов подгружает пресеты с сервера — поле поиска появляется не сразу.
+     let q = null;
+     for (let i = 0; i < 40 && !q; i += 1) {
+       q = vis('input', pane()).find((x) => (x.placeholder ?? '').startsWith('Поиск по названию'));
+       if (!q) await wait(500);
+     }
+     if (!q) return { ok: false, reason: 'в каталоге отчётов нет поля поиска' };
+     setVal(q, 'Двигатели'); await wait(800);
+     // Плитка — в АКТИВНОЙ панели: в DOM лежат и прошлые вкладки, и кнопка «Двигатели»
+     // из списка двигателей — по ней кликать нельзя.
+     const mine = vis('button', pane()).find((b) => txt(b).startsWith('Двигатели'));
+     if (!mine) return { ok: false, reason: 'плитки «Двигатели» нет' };
+     click(mine); await wait(2500);
+     return { ok: true };`,
+  );
+  note(reportOpened.ok, 'отчёт «Двигатели» открыт из каталога', reportOpened.ok ? undefined : reportOpened);
+  const reportReady = await waitVal(ws, `vis('[data-report-group-by]', activePane()).length > 0`, 'страница отчёта');
   const reportState = await evaluate(
     ws,
     `return { xlsx: Boolean(exportButton('xlsx')), docx: Boolean(exportButton('docx')), print: Boolean(document.querySelector('button[data-list-print]')), pane: txt(activePane()).slice(0, 80) };`,
   );
-  note(reportReady && reportState.xlsx && reportState.docx, 'на отчёте «Сейчас на заводе» выгрузка стоит рядом с печатью', reportState);
+  note(
+    Boolean(reportReady) && reportState.xlsx && reportState.docx,
+    'на отчёте «Двигатели» выгрузка стоит рядом с печатью',
+    reportState,
+  );
   await shot(ws, '2-report-buttons');
 
   const failed = steps.filter((s) => !s.ok);
