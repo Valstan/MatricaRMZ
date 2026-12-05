@@ -157,8 +157,11 @@ const HELPERS = `
   // (владелец 05.12.2026): кнопка из тулбара убрана, она стала фильтром. Смоук открывает
   // меню ступени и жмёт переключатель там.
   const openStageMenu = async () => {
-    const b = vis('[data-facet-field="stage"]')[0];
+    const b = vis('[data-facet-field="stage"]', activePane())[0];
     if (!b) return false;
+    // Меню ступени открывается ПЕРЕКЛЮЧАТЕЛЕМ: клик по уже открытому меню закрывает его.
+    // Поэтому сперва проверяем, открыто ли оно, и кликаем только когда закрыто.
+    if (vis('[data-facet-at-plant-toggle]').length > 0) return true;
     click(b); await wait(900);
     return vis('[data-facet-at-plant-toggle]').length > 0;
   };
@@ -486,13 +489,15 @@ async function main() {
      if (!header) return { ok: false, reason: 'шапки нет' };
      const toggle = vis('[data-engines-header-toggle="all"]', header)[0];
      if (!toggle) return { ok: false, reason: 'переключателя шапки нет' };
-     const toolbarBefore = vis('[data-page-toolbar]').length;
-     const facetsBefore = vis('[data-engine-facets]').length;
+     const toolbarBefore = vis('[data-page-toolbar]', activePane()).length;
+     const facetsBefore = vis('[data-engine-facets]', activePane()).length;
      click(toggle); await wait(1800);
      const header2 = enginesHeader();
-     const toolbarAfter = vis('[data-page-toolbar]').length;
-     const facetsAfter = vis('[data-engine-facets]').length;
-     const templates = vis('[data-engine-filter-template]').length;
+     // Замеры — в АКТИВНОЙ панели: закрытые вкладки живут в DOM (keep-alive), и ряд
+     // управляющих кнопок чужого списка выдавал себя за неубранный ряд шапки.
+     const toolbarAfter = vis('[data-page-toolbar]', activePane()).length;
+     const facetsAfter = vis('[data-engine-facets]', activePane()).length;
+     const templates = vis('[data-engine-filter-template]', activePane()).length;
      const collapsed = header2?.getAttribute('data-engines-header-collapsed') ?? null;
      const restore = header2 ? vis('[data-engines-header-toggle="all"]', header2)[0] : null;
      if (restore) { click(restore); await wait(1800); }

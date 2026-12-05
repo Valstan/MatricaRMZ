@@ -140,6 +140,9 @@ const HELPERS = `
   const openKindMenu = async () => {
     const b = kindField();
     if (!b) return false;
+    // Меню ступени открывается ПЕРЕКЛЮЧАТЕЛЕМ: клик по уже открытому меню закрывает его.
+    // Поэтому сперва проверяем, открыто ли оно, и кликаем только когда закрыто.
+    if (vis('[data-facet-value^="kind:"]').length > 0) return true;
     click(b);
     await wait(700);
     return vis('[data-facet-value^="kind:"]').length > 0;
@@ -163,7 +166,13 @@ const HELPERS = `
     await wait(900);
     return true;
   };
-  const quickToggle = () => document.querySelector('[data-kind-quick-toggle]');
+  // Кнопка быстрого доступа ищется В АКТИВНОЙ панели: закрытые вкладки живут в DOM
+  // (keep-alive), и кнопка «ГОЗ / Гражд.» из списка контрагентов выдавала себя за
+  // кнопку списка двигателей.
+  const quickToggle = () => {
+    const pane = vis('.v3-tab-pane[data-pane-active="1"]')[0] ?? document;
+    return pane.querySelector('[data-kind-quick-toggle]');
+  };
   const quickOptions = () => [...document.querySelectorAll('[data-kind-quick-option]')].map((el) => {
     const spans = [...el.querySelectorAll('span')].map((s) => txt(s));
     return { value: el.getAttribute('data-kind-quick-option'), label: spans[0] ?? '', count: Number((spans[1] ?? '0').replace(/\\D/g, '')) };
