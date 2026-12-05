@@ -143,6 +143,7 @@ import {
   stripStaleBaseSeq,
 } from './sync/clientAnswer.js';
 import { isOfflineSyncError } from './sync/syncErrorClassifier.js';
+import { collectAppliedSeqs, writeAppliedSeqs, type AppliedSeqRow } from './sync/appliedSeq.js';
 import { DEFERRED_AUDIT_ACTION_PREFIX, countPendingLocalRows, countPendingLocalRowsByTable, countStuckPendingLocalRows } from './sync/localPending.js';
 import { readRebuildStartedAtExec, markRebuildFinished, markRebuildStarted } from './sync/rebuildState.js';
 import { PENDING_EXPORT_PREFIX, PENDING_EXPORT_SUFFIX, markExportFileKept, readKeptExportFiles, unmarkExportFileKept } from './sync/pendingExportState.js';
@@ -434,7 +435,21 @@ type ServerSchemaSnapshot = {
 type LedgerPushSubmitResponse = {
   ok: boolean;
   applied?: number;
-  applied_rows?: Array<{ table?: SyncTableName; rowId?: string; row_id?: string }>;
+  /**
+   * Подтверждение сервера: какие строки он принял и под каким номером журнала.
+   *
+   * Номер (`serverSeq`) клиенту нужен, чтобы знать версию своей строки: без него
+   * база правки протухает (сервер принял правку и поставил строке свежий номер
+   * журнала, а клиент узнаёт его только с pull'а) ⇒ следующая правка той же
+   * строки уходит в отказ «серверная копия новее» (промт КАРМАНА #1080, п. F.4).
+   */
+  applied_rows?: Array<{
+    table?: SyncTableName;
+    rowId?: string;
+    row_id?: string;
+    serverSeq?: number;
+    server_seq?: number;
+  }>;
   id_remaps?: {
     entity_types?: Record<string, string>;
     attribute_defs?: Record<string, string>;
@@ -6564,6 +6579,17 @@ export async function runSync(
               // самолечение (`requeueUnconfirmedRows`) не вернуло их в очередь: у
               // no-op строки сервер не меняет номер, и pull её не привезёт.
               confirmedRows.remember(table, ids);
+            }
+            // Номер своей строки после успешного push'а (промт КАРМАНА #1080, п. F.4):
+            // без него база клиента протухает (сервер принял правку и поставил строке
+            // свежий номер журнала, а клиент узнаёт его только с pull'а) ⇒ следующая
+            // правка той же строки уходит в отказ «серверная копия новее», и клиент
+            // роняет её с очереди — правка оператора теряется.
+            const seqByTable = collectAppliedSeqs(appliedRows as AppliedSeqRow[]);
+            for (const [table, seqs] of seqByTable.entries()) {
+              if (seqs.size === 0) continue;
+              const written = await writeAppliedSeqs(db, table, seqs);
+              if (written > 0) logSync(`push applied server seq written table=${table} rows=${written}`);
             }
             // Строка, которую сервер принял, «разобранной» больше не считается.
             await forgetSettledRows(db, byTable);

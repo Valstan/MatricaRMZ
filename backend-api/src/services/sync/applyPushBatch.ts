@@ -170,6 +170,23 @@ export type AppliedSyncChange = {
   rowId: string;
   op: 'upsert' | 'delete';
   payloadJson: string;
+  /**
+   * Номер журнала, под которым строка лежит на сервере.
+   *
+   * Клиенту он нужен, чтобы знать версию своей строки: база правки — это
+   * `last_server_seq` строки (версия, которую клиент видел, когда правил), и
+   * сервер сверяет по ней («база старше серверной копии ⇒ отказ»). Без номера
+   * клиент знает свою строку только по pull'у, а до pull'а база протухает: сервер
+   * принял правку и поставил строке свежий номер журнала, а клиент об этом
+   * номере ещё не знает ⇒ следующая правка той же строки уходит в отказ
+   * «серверная копия новее», и клиент роняет её с очереди (правка оператора
+   * теряется).
+   *
+   * Номер приходит ТОЛЬКО для реально применённой строки: отвергнутая строка
+   * номер не двигает (промт КАРМАНА #1080) — иначе клиент записал бы себе
+   * номер, которого сервер ему не давал.
+   */
+  serverSeq?: number;
 };
 
 export type SyncIdRemaps = {
@@ -795,11 +812,15 @@ export async function applyPushBatch(
       if (pairs.length > 0) await applyLastServerSeq(table, pairs);
       if (collected) {
         for (const r of rows) {
+          // Номер, под которым строка лежит на сервере, — клиенту нужен, чтобы
+          // знать версию своей строки (см. `AppliedSyncChange.serverSeq`).
+          const seq = Number(r.last_server_seq ?? r.lastServerSeq ?? NaN);
           collected.push({
             table: tableName,
             rowId: String(r.id),
             op: normalizeOpFromRow(r),
             payloadJson: JSON.stringify(r),
+            ...(Number.isFinite(seq) ? { serverSeq: seq } : {}),
           });
         }
       }
