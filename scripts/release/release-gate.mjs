@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/* eslint-disable no-console */
 // Страховки перед релизом: собирает вердикт «можно выпускать / нельзя и почему».
 //
 // Каждая страховка возвращает честный результат: зелёная — с доказательством,
@@ -22,13 +21,12 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { loadPolicy, ruleOf, REPO_ROOT } from './release-policy.mjs';
+import { loadPolicy, REPO_ROOT } from './release-policy.mjs';
 import { collectMergedPrs, lastReleaseTag } from './critical-updates.mjs';
-import { buildSnapshot, diffSnapshots, materializeRef, sanctionedRemovals } from './capability-snapshot.mjs';
+import { buildSnapshot, diffSnapshots, sanctionedRemovals } from './capability-snapshot.mjs';
+import { createApi } from './github-api.mjs';
 
 const isMain = process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
-
-const GH_REPO = process.env.MATRICA_RELEASE_REPO ?? 'Valstan/MatricaRMZ';
 
 /**
  * Воркфлоу самого авто-релиза: его собственный прогон не считается проверкой CI
@@ -51,20 +49,6 @@ function git(args, { allowFail = false } = {}) {
   }
 }
 
-function gh(args, { allowFail = true } = {}) {
-  try {
-    return execFileSync('gh', args, {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-      maxBuffer: 16 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-  } catch (e) {
-    if (allowFail) return null;
-    throw e;
-  }
-}
-
 /** Текущий коммит ветки (head). */
 export function headSha() {
   return (git(['rev-parse', 'HEAD']) ?? '').trim();
@@ -83,24 +67,29 @@ export function releasesToday() {
     .filter((parts) => parts.length === 2 && parts[1] === today).length;
 }
 
-/** Страховка 1: CI на текущем head'е зелёный. */
-export function checkCiGreen({ excludeWorkflows = SELF_WORKFLOW_NAMES } = {}) {
+/**
+ * Страховка 1: CI на текущем head'е зелёный.
+ *
+ * Чтение — REST (`api`): GraphQL у fine-grained PAT авто-релиза не работает
+ * (HTTP 401), и страховка была всегда красной — то есть авто-релиз не мог
+ * выйти никогда (M272). В REST имя воркфлоу лежит в поле `name`.
+ */
+export function checkCiGreen({ excludeWorkflows = SELF_WORKFLOW_NAMES, api = createApi() } = {}) {
   const sha = headSha();
-  const raw = gh(['run', 'list', '--repo', GH_REPO, '--commit', sha, '--limit', '20', '--json', 'conclusion,status,workflowName,url']);
-  if (raw === null) {
-    return { id: 'ci-green', ok: false, detail: 'gh не отработал (нет сети или нет авторизации) — состояние CI неизвестно, считаем красным' };
+  const res = api.workflowRuns({ headSha: sha });
+  if (!res.ok) {
+    return {
+      id: 'ci-green',
+      ok: false,
+      detail: `прогоны CI не прочитаны (${res.status ?? 'ошибка'}): ${res.detail} — состояние CI неизвестно, считаем красным`,
+    };
   }
-  let runs = [];
-  try {
-    runs = JSON.parse(raw);
-  } catch {
-    return { id: 'ci-green', ok: false, detail: 'gh вернул нечитаемый ответ — состояние CI неизвестно, считаем красным' };
-  }
+  let runs = res.items;
   // Свой собственный прогон (воркфлоу «Auto release») из проверки исключается:
   // он идёт на том же коммите и в этот момент ещё не завершён — без исключения
   // страховка всегда была бы красной, и релиз не выходил бы НИКОГДА.
   const excluded = new Set(excludeWorkflows);
-  runs = runs.filter((r) => !excluded.has(r.workflowName));
+  runs = runs.filter((r) => !excluded.has(r.name));
   if (!runs.length) {
     return { id: 'ci-green', ok: false, detail: `для коммита ${sha.slice(0, 12)} проверки ещё не зарегистрированы (нет ни одного прогона CI)` };
   }
@@ -109,7 +98,7 @@ export function checkCiGreen({ excludeWorkflows = SELF_WORKFLOW_NAMES } = {}) {
     return {
       id: 'ci-green',
       ok: false,
-      detail: `проверки ещё идут: ${pending.map((r) => r.workflowName).join(', ')}`,
+      detail: `проверки ещё идут: ${pending.map((r) => r.name).join(', ')}`,
     };
   }
   const failed = runs.filter((r) => r.conclusion !== 'success');
@@ -117,10 +106,10 @@ export function checkCiGreen({ excludeWorkflows = SELF_WORKFLOW_NAMES } = {}) {
     return {
       id: 'ci-green',
       ok: false,
-      detail: `красные проверки: ${failed.map((r) => `${r.workflowName} (${r.conclusion})`).join(', ')}`,
+      detail: `красные проверки: ${failed.map((r) => `${r.name} (${r.conclusion})`).join(', ')}`,
     };
   }
-  return { id: 'ci-green', ok: true, detail: `зелёные проверки: ${runs.map((r) => r.workflowName).join(', ')}` };
+  return { id: 'ci-green', ok: true, detail: `зелёные проверки: ${runs.map((r) => r.name).join(', ')}` };
 }
 
 /**
@@ -166,7 +155,6 @@ export function checkInvariant(policy) {
 
 /** Страховка 3: накопилось ли достаточно критических обновлений. */
 export function checkThreshold(policy) {
-  const rule = ruleOf(policy);
   const threshold = policy.autoRelease.criticalUpdatesThreshold;
   const { base, entries } = collectMergedPrs({});
   const critical = entries.filter((e) => e.critical);

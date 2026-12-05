@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/* eslint-disable no-console */
 // Приёмка механики авто-релиза (промт КАРМАНА #512).
 //
 // Проверяем то, что должно быть правдой ВСЕГДА:
@@ -21,7 +20,9 @@ import { classifyFiles, cleanSubject, prNumberFromSubject } from './critical-upd
 import { loadPolicy, ruleOf } from './release-policy.mjs';
 import { diffSnapshots } from './capability-snapshot.mjs';
 import { clamp, composeEntry, highlightFromSubject, pickEpigraph, stripSubject } from './compose-release-welcome.mjs';
-import { dispatchBuilds, insertCompletedRow } from './auto-release.mjs';
+import { ensureBuilds, insertCompletedRow, isLiveRun, isWorkflowRun, waitForAssets } from './auto-release.mjs';
+import { checkCiGreen } from './release-gate.mjs';
+import { httpStatus, releaseByTag, workflowRuns } from './github-api.mjs';
 
 const RULE = {
   productRoots: ['electron-app/src/', 'backend-api/src/', 'shared/src/'],
@@ -182,42 +183,197 @@ test('РЕГРЕСС: свой прогон воркфлоу авто-релиз
   const source = readFileSync(new URL('./release-gate.mjs', import.meta.url), 'utf8');
   assert.match(source, /SELF_WORKFLOW_NAMES/, 'в гейте должно быть имя собственного воркфлоу');
   assert.match(source, /excludeWorkflows/, 'список исключаемых воркфлоу должен настраиваться');
-  assert.match(source, /runs\.filter\(\(r\) => !excluded\.has\(r\.workflowName\)\)/, 'свой воркфлоу должен исключаться из проверки CI');
+  assert.match(source, /runs\.filter\(\(r\) => !excluded\.has\(r\.name\)\)/, 'свой воркфлоу должен исключаться из проверки CI');
 
   // Поведение на живом списке прогонов: свой воркфлоу убран, чужие остались.
   const excluded = new Set(['Auto release (by threshold)']);
   const runs = [
-    { workflowName: 'Auto release (by threshold)', status: 'in_progress', conclusion: null },
-    { workflowName: 'Lint', status: 'completed', conclusion: 'success' },
+    { name: 'Auto release (by threshold)', status: 'in_progress', conclusion: null },
+    { name: 'Lint', status: 'completed', conclusion: 'success' },
   ];
-  const kept = runs.filter((r) => !excluded.has(r.workflowName));
+  const kept = runs.filter((r) => !excluded.has(r.name));
   assert.equal(kept.length, 1, 'остаться должен только чужой прогон');
-  assert.equal(kept[0].workflowName, 'Lint');
+  assert.equal(kept[0].name, 'Lint');
   assert.ok(kept.every((r) => r.status === 'completed'), 'оставшиеся прогоны должны быть завершены');
 });
 
-test('РЕГРЕСС: сборка артефактов запускается явно, когда токен — GITHUB_TOKEN', () => {
-  // По правилу GitHub события от GITHUB_TOKEN новых прогонов воркфлоу не создают:
-  // тег не запустил бы ни сборку инсталлятора, ни сборку APK — релиз остался бы
-  // без артефактов. Поэтому в режиме GITHUB_TOKEN сборка запускается явно
-  // (`gh workflow run` — workflow_dispatch, исключение из правила).
-  const saved = process.env.MATRICA_RELEASE_TOKEN_MODE;
-  process.env.MATRICA_RELEASE_TOKEN_MODE = 'github-token';
+test('РЕГРЕСС: гейт читает прогоны по имени воркфлоу, а не по файлу', () => {
+  // В REST у прогона `name` — отображаемое имя («Auto release (by threshold)»),
+  // а `path` — файл воркфлоу. Если бы исключение искало по файлу, собственный
+  // прогон не исключался бы — и страховка «CI зелёный» была бы красной всегда.
+  const source = readFileSync(new URL('./release-gate.mjs', import.meta.url), 'utf8');
+  assert.ok(!source.includes('r.workflowName'), 'в гейте не должно остаться поля GraphQL');
+  assert.match(source, /excluded\.has\(r\.name\)/, 'исключать надо по отображаемому имени');
+});
+
+// ── Фикс авто-релиза: REST вместо GraphQL, запуск сборок, fail-fast ──────────
+
+/** Подставной клиент GitHub: ответы задаются тестом, все вызовы записываются. */
+function fakeApi({ runs = [], afterDispatch = [], release = null, androidRelease = null, dispatchOk = true, status = 200 } = {}) {
   const calls = [];
-  try {
-    const res = dispatchBuilds('v3.153.0', 'android-v3.153.0', { runner: (args) => { calls.push(args); return ''; } });
-    assert.equal(res.ok, true, `сборку запустить не удалось: ${res.detail ?? ''}`);
-    assert.equal(res.started.length, 2, 'должны быть запущены обе сборки');
-    assert.ok(res.started.some((s) => s.includes('release-electron-windows.yml')), 'нет сборки инсталлятора');
-    assert.ok(res.started.some((s) => s.includes('android-apk-build.yml')), 'нет сборки APK');
-    assert.equal(calls.length, 2, 'к GitHub должно уйти ровно два вызова');
-    assert.ok(calls.every((a) => a[0] === 'workflow' && a[1] === 'run'), 'это должен быть gh workflow run');
-    assert.ok(calls.some((a) => a.includes('v3.153.0')), 'сборка инсталлятора — по тегу vX.Y.Z');
-    assert.ok(calls.some((a) => a.includes('android-v3.153.0')), 'сборка APK — по тегу android-vX.Y.Z');
-  } finally {
-    if (saved === undefined) delete process.env.MATRICA_RELEASE_TOKEN_MODE;
-    else process.env.MATRICA_RELEASE_TOKEN_MODE = saved;
+  const dispatched = new Set();
+  const fail = { ok: false, status, detail: `HTTP ${status}: Bad credentials`, items: [], assets: [], url: null };
+  return {
+    calls,
+    repo: 'Valstan/MatricaRMZ',
+    workflowRuns: ({ branch } = {}) => {
+      calls.push(['workflowRuns', branch]);
+      if (status !== 200) return fail;
+      const items = [...runs];
+      // После явного запуска сборки прогон появляется — но только для своего ref.
+      if (branch && dispatched.has(branch)) {
+        items.push(...afterDispatch.filter((r) => !r.headBranch || r.headBranch === branch));
+      }
+      return { ok: true, status: 200, detail: '', items };
+    },
+    releaseByTag: (tag) => {
+      calls.push(['releaseByTag', tag]);
+      if (status !== 200) return fail;
+      const doc = tag.startsWith('android-') ? androidRelease : release;
+      if (!doc) return { ok: false, status: 404, detail: 'HTTP 404: Not Found', assets: [], url: null };
+      return { ok: true, status: 200, detail: '', assets: doc.assets, url: doc.url ?? null };
+    },
+    dispatchWorkflow: (workflow, ref) => {
+      calls.push(['dispatchWorkflow', workflow, ref]);
+      if (!dispatchOk) return { ok: false, status: 403, detail: 'HTTP 403: Forbidden' };
+      dispatched.add(ref);
+      return { ok: true, status: 0, detail: `${workflow}@${ref}` };
+    },
+    pullRequests: () => ({ ok: true, status: 200, detail: '', items: [] }),
+  };
+}
+
+const RUN_ELECTRON = {
+  id: 111,
+  name: 'Release Electron (Windows)',
+  path: '.github/workflows/release-electron-windows.yml',
+  headBranch: 'v3.159.0',
+  status: 'completed',
+  conclusion: 'success',
+};
+const RUN_APK = {
+  id: 222,
+  name: 'Build Android APK (tablet)',
+  path: '.github/workflows/android-apk-build.yml',
+  headBranch: 'android-v3.159.0',
+  status: 'completed',
+  conclusion: 'success',
+};
+
+test('РЕГРЕСС: сборка по тегу запускается явно, если прогона по тегу нет', async () => {
+  // Push тега не всегда порождает прогон (M271) — релиз остался бы без
+  // инсталлятора и без APK. Поэтому сборка запускается явно.
+  const api = fakeApi({ afterDispatch: [RUN_ELECTRON, RUN_APK] });
+  const res = await ensureBuilds('v3.159.0', 'android-v3.159.0', { api, timeoutMs: 50, pollMs: 1 });
+  assert.equal(res.ok, true, `сборку запустить не удалось: ${res.problems.join('; ')}`);
+  assert.equal(res.started.length, 2, 'должны быть запущены обе сборки');
+  const dispatches = api.calls.filter((c) => c[0] === 'dispatchWorkflow');
+  assert.equal(dispatches.length, 2, 'к GitHub должно уйти ровно два запуска');
+  assert.ok(dispatches.some((c) => c[1] === 'release-electron-windows.yml' && c[2] === 'v3.159.0'), 'сборка инсталлятора — по тегу vX.Y.Z');
+  assert.ok(dispatches.some((c) => c[1] === 'android-apk-build.yml' && c[2] === 'android-v3.159.0'), 'сборка APK — по тегу android-vX.Y.Z');
+});
+
+test('РЕГРЕСС: если по тегу уже есть живой прогон — второй раз не запускаем', async () => {
+  // Две сборки одного тега перетирают ассеты релиза (M206): манифест и
+  // инсталлятор могут оказаться от разных сборок.
+  const api = fakeApi({ runs: [RUN_ELECTRON, RUN_APK] });
+  const res = await ensureBuilds('v3.159.0', 'android-v3.159.0', { api, timeoutMs: 50, pollMs: 1 });
+  assert.equal(res.ok, true, res.problems.join('; '));
+  assert.equal(res.started.length, 0, 'живой прогон уже есть — запускать второй раз нельзя');
+  assert.equal(api.calls.filter((c) => c[0] === 'dispatchWorkflow').length, 0, 'к GitHub не должно уйти ни одного запуска');
+});
+
+test('РЕГРЕСС: упавший или отменённый прогон живым не считается — сборка перезапускается', async () => {
+  const failed = { ...RUN_ELECTRON, status: 'completed', conclusion: 'failure' };
+  const cancelled = { ...RUN_APK, status: 'completed', conclusion: 'cancelled' };
+  assert.equal(isLiveRun(failed), false, 'упавший прогон не живой');
+  assert.equal(isLiveRun(cancelled), false, 'отменённый прогон не живой');
+  assert.equal(isLiveRun({ status: 'in_progress', conclusion: null }), true, 'идущий прогон живой');
+  assert.equal(isLiveRun({ status: 'completed', conclusion: 'success' }), true, 'успешный прогон живой');
+
+  const api = fakeApi({ runs: [failed, cancelled], afterDispatch: [RUN_ELECTRON, RUN_APK] });
+  const res = await ensureBuilds('v3.159.0', 'android-v3.159.0', { api, timeoutMs: 50, pollMs: 1 });
+  assert.equal(res.started.length, 2, 'упавшую и отменённую сборки надо перезапустить');
+});
+
+test('РЕГРЕСС: прогон нужного воркфлоу ищется по файлу, а не по отображаемому имени', () => {
+  assert.equal(isWorkflowRun(RUN_ELECTRON, 'release-electron-windows.yml'), true, 'по файлу — наш прогон');
+  assert.equal(isWorkflowRun(RUN_APK, 'release-electron-windows.yml'), false, 'чужой воркфлоу — не наш');
+  assert.equal(isWorkflowRun({ name: 'release-electron-windows.yml' }, 'release-electron-windows.yml'), true, 'без path — сверяем по имени');
+});
+
+test('РЕГРЕСС: отказ в доступе останавливает ожидание сразу и с причиной', async () => {
+  // Прежде 401 превращался в 30 минут молчания, а потом — в падение с кодом 1
+  // без объяснения (M272). Теперь причина называется сразу.
+  const api = fakeApi({ status: 401 });
+  const res = await waitForAssets('v3.159.0', 'android-v3.159.0', { api, timeoutMs: 60_000, pollMs: 1 });
+  assert.ok(res.error, 'ожидание должно прерваться с ошибкой');
+  assert.match(res.error, /401/, 'в причине должен быть код ответа');
+  assert.match(res.error, /доступ/, 'в причине должно быть сказано про доступ');
+});
+
+test('РЕГРЕСС: истёкшее время ожидания называет, чего не хватает', async () => {
+  // Путь таймаута — единственный, который раньше никто не проходил: в нём стояла
+  // не объявленная переменная `deadline`, и ожидание падало с ReferenceError вместо
+  // внятной причины. Релиз без ассетов обязан кончаться объяснением, а не стеком.
+  const api = fakeApi({ release: null, androidRelease: null });
+  const res = await waitForAssets('v3.159.0', 'android-v3.159.0', { api, timeoutMs: 30, pollMs: 1 });
+  assert.ok(res.error, 'по истечении времени должно быть объяснение');
+  assert.match(res.error, /истекло время ожидания/, 'в причине должно быть сказано про время');
+  assert.match(res.error, /инсталлятор/, 'в причине должно быть назван недостающий инсталлятор');
+  assert.match(res.error, /APK/, 'в причине должен быть назван недостающий APK');
+});
+
+test('РЕГРЕСС: ассеты найдены — ожидание заканчивается успехом', async () => {
+  const api = fakeApi({
+    release: { assets: ['MatricaRMZ-Setup-3.159.0.exe', 'latest.yml', 'MatricaRMZ-Setup-3.159.0.exe.blockmap'] },
+    androidRelease: { assets: ['app-release.apk'] },
+  });
+  const res = await waitForAssets('v3.159.0', 'android-v3.159.0', { api, timeoutMs: 1000, pollMs: 1 });
+  assert.equal(res.error, null, `ошибка ожидания: ${res.error ?? ''}`);
+  assert.equal(res.installer, 'MatricaRMZ-Setup-3.159.0.exe');
+  assert.equal(res.manifest, 'latest.yml');
+  assert.equal(res.apk, 'app-release.apk');
+});
+
+test('РЕГРЕСС: клиент ходит в REST, а не в GraphQL', () => {
+  // GraphQL у fine-grained PAT отвечает 401 (M272) — весь релизный контур
+  // обязан ходить в REST.
+  const calls = [];
+  const run = (args) => {
+    calls.push(args);
+    return { ok: true, out: JSON.stringify({ html_url: 'u', assets: [{ name: 'a.exe' }], workflow_runs: [] }), err: '' };
+  };
+  const rel = releaseByTag('v3.159.0', { run });
+  assert.equal(rel.ok, true);
+  assert.deepEqual(rel.assets, ['a.exe']);
+  const runs = workflowRuns({ run, headSha: 'abc' });
+  assert.equal(runs.ok, true);
+  for (const c of calls) {
+    assert.equal(c[0], 'api', `команда должна быть REST (gh api), а не «${c.join(' ')}»`);
   }
+  assert.ok(calls.every((c) => !c.includes('--json')), 'REST-клиент не должен ходить через --json (это GraphQL)');
+});
+
+test('РЕГРЕСС: код отказа читается из ответа gh', () => {
+  assert.equal(httpStatus({ err: 'gh: Not Found (HTTP 404)' }), 404);
+  assert.equal(httpStatus({ err: 'HTTP 401: Bad credentials' }), 401);
+  assert.equal(httpStatus({ err: 'что-то другое' }), null);
+});
+
+test('РЕГРЕСС: страховка «CI зелёный» читает прогоны и называет причину провала', () => {
+  const api = fakeApi({ runs: [{ ...RUN_ELECTRON, name: 'Lint', conclusion: 'success' }] });
+  const green = checkCiGreen({ api, excludeWorkflows: new Set() });
+  assert.equal(green.ok, true, green.detail);
+
+  const failedApi = fakeApi({ runs: [{ ...RUN_ELECTRON, name: 'Test', conclusion: 'failure' }] });
+  const failed = checkCiGreen({ api: failedApi, excludeWorkflows: new Set() });
+  assert.equal(failed.ok, false, 'красная проверка должна быть красной');
+  assert.match(failed.detail, /красные проверки/, 'причина должна называть провалы');
+
+  const denied = checkCiGreen({ api: fakeApi({ status: 401 }), excludeWorkflows: new Set() });
+  assert.equal(denied.ok, false, 'неизвестное состояние — считаем красным (fail-closed)');
+  assert.match(denied.detail, /401/, 'причина должна называть код отказа');
 });
 
 test('РЕГРЕСС: строка релиза в done-индекс вставляется СВЕРХУ (индекс — «свежие сверху»)', () => {
@@ -252,17 +408,21 @@ test('РЕГРЕСС: строка релиза в done-индекс не тер
   assert.ok(out.includes('v3.153.0'), 'строка не должна теряться');
 });
 
-test('РЕГРЕСС: в режиме PAT сборка по тегу НЕ запускается второй раз', () => {
-  // В режиме PAT тег сам запускает сборку. Повторный запуск = две сборки одного
-  // тега = перетёртые ассеты (ловушка M206: CDN отдаёт смесь сборок).
+test('РЕГРЕСС: решение о запуске сборки принимает не режим токена, а наличие прогона', async () => {
+  // Прежде режим PAT означал «тег сам запустит сборку» — и если он её не
+  // запускал (а он не запускал: push тега не всегда даёт триггер, M271),
+  // релиз оставался без инсталлятора. Теперь режим токена не решает ничего:
+  // решение принимается по факту — есть ли живой прогон по тегу.
   const saved = process.env.MATRICA_RELEASE_TOKEN_MODE;
   process.env.MATRICA_RELEASE_TOKEN_MODE = 'pat';
-  const calls = [];
   try {
-    const res = dispatchBuilds('v3.153.0', 'android-v3.153.0', { runner: (args) => { calls.push(args); return ''; } });
-    assert.equal(res.ok, true);
-    assert.equal(res.started.length, 0, 'в режиме PAT явный запуск не нужен');
-    assert.equal(calls.length, 0, 'в режиме PAT к GitHub обращаться не нужно');
+    const withoutRun = fakeApi({ afterDispatch: [RUN_ELECTRON, RUN_APK] });
+    const res = await ensureBuilds('v3.159.0', 'android-v3.159.0', { api: withoutRun, timeoutMs: 50, pollMs: 1 });
+    assert.equal(res.started.length, 2, 'в режиме PAT без прогона сборку надо запустить явно');
+
+    const withRun = fakeApi({ runs: [RUN_ELECTRON, RUN_APK] });
+    const res2 = await ensureBuilds('v3.159.0', 'android-v3.159.0', { api: withRun, timeoutMs: 50, pollMs: 1 });
+    assert.equal(res2.started.length, 0, 'в режиме PAT с живым прогоном второй запуск не нужен');
   } finally {
     if (saved === undefined) delete process.env.MATRICA_RELEASE_TOKEN_MODE;
     else process.env.MATRICA_RELEASE_TOKEN_MODE = saved;

@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 // Загрузка политики автоматического релиза: файл + переменные окружения.
 //
 // Файл — `scripts/release/release-policy.json` (одно место: порог, тормоз, правило).
@@ -42,7 +41,6 @@ export function loadPolicy(path = POLICY_PATH) {
   }
 
   const auto = policy.autoRelease ?? {};
-  const rule = policy.criticalUpdateRule ?? {};
 
   // Переопределения окружением (важнее файла: так «гасят» авто-релиз на одном прогоне).
   const envEnabled = readBoolEnv('MATRICA_RELEASE_AUTO_ENABLED');

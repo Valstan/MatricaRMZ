@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* eslint-disable no-console */
+
 // Снимок возможностей программы и проверка инварианта «функциональность не убывает».
 //
 // Что считается «функцией» — по протоколу ночной смены (Мозг, NIGHT_MODE.md §4.1):
@@ -16,7 +16,7 @@
 //   node scripts/release/capability-snapshot.mjs --print | head
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';

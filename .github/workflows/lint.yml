@@ -33,6 +33,14 @@ jobs:
       - name: Lint
         run: pnpm -r lint
 
+      # Релизные скрипты живут в корне (`scripts/release/`), вне пакетов, поэтому
+      # `pnpm -r lint` их не видит. А в них — ровно тот класс отказа, который
+      # глушит авто-релиз: не объявленная переменная (no-undef) превращалась в
+      # ReferenceError в середине ожидания ассетов (M272). Свой шаг CI — по
+      # правилу репозитория: новый гейт обязан иметь свой шаг в workflows.
+      - name: Lint release scripts
+        run: pnpm run lint:release
+
   # The encrypted backup is the only copy of the ledger, and its failure mode is silence —
   # so it gets a gate of its own. The smoke test runs the real script against a fixture
   # ledger with shimmed pg_dump/curl and `--no-upload` (no network, no Yandex.Disk).

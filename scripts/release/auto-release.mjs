@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/* eslint-disable no-console */
 // Автоматический релиз «Матрица РМЗ» по порогу накопленных критических обновлений.
 //
 // Решение владельца (D-273; промт КАРМАНА #512): релиз не должен ждать слова
@@ -24,12 +23,13 @@
 // Общий переключатель: `--dry-run` (ничего не меняет, только печатает план).
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadPolicy, REPO_ROOT } from './release-policy.mjs';
-import { collectMergedPrs, lastReleaseTag } from './critical-updates.mjs';
+import { createApi } from './github-api.mjs';
+import { collectMergedPrs } from './critical-updates.mjs';
 import { evaluate } from './release-gate.mjs';
 import { buildSnapshot } from './capability-snapshot.mjs';
 import { composeEntry, insertEntry, readHistoryText } from './compose-release-welcome.mjs';
@@ -87,15 +87,20 @@ export function nextVersion(current) {
   return `${m[1]}.${Number(m[2]) + 1}.0`;
 }
 
-/** Открытые PR на момент релиза — «что не вошло». */
-export function openPullRequests() {
-  const raw = gh(['pr', 'list', '--repo', GH_REPO, '--state', 'open', '--limit', '100', '--json', 'number,title']);
-  if (!raw) return [];
-  try {
-    return JSON.parse(raw);
-  } catch {
+/**
+ * Открытые PR на момент релиза — «что не вошло».
+ *
+ * Чтение — REST (`api`): GraphQL у fine-grained PAT не работает (HTTP 401).
+ * Отчёт справочный: его неудача НЕ должна ронять публикацию — пишем
+ * предупреждение и идём дальше.
+ */
+export function openPullRequests(api = createApi()) {
+  const res = api.pullRequests({ state: 'open' });
+  if (!res.ok) {
+    console.warn(`Открытые PR не прочитаны (${res.status ?? 'ошибка'}): ${res.detail}`);
     return [];
   }
+  return res.items;
 }
 
 /** Критические обновления, накопленные к текущему моменту (для отчёта). */
@@ -166,7 +171,7 @@ export function insertCompletedRow(text, row) {
 }
 
 /** Подготовка релизного PR (шаги 1–3 и 5 канона). */
-export async function prepare({ policy, dryRun = false }) {
+export async function prepare({ policy, dryRun = false, api = createApi() }) {
   const verdict = evaluate({ policy });
   if (!verdict.release) {
     return { ok: false, stage: 'prepare', verdict, reason: verdict.reasons.join('; ') || `вердикт: ${verdict.verdict}` };
@@ -180,16 +185,12 @@ export async function prepare({ policy, dryRun = false }) {
   const acc = accumulated();
 
   // Уже есть открытый релизный PR? Не плодим второй.
-  const existing = gh(['pr', 'list', '--repo', GH_REPO, '--state', 'open', '--head', branch, '--json', 'number,title'], { allowFail: true });
-  if (existing) {
-    try {
-      const list = JSON.parse(existing);
-      if (list.length) {
-        return { ok: false, stage: 'prepare', verdict, reason: `релизный PR уже открыт: #${list[0].number} ${list[0].title}` };
-      }
-    } catch {
-      /* не смогли разобрать — идём дальше, gh сам скажет */
-    }
+  const existing = api.pullRequests({ state: 'open', head: `${api.repo.split('/')[0]}:${branch}` });
+  if (existing.ok && existing.items.length) {
+    return { ok: false, stage: 'prepare', verdict, reason: `релизный PR уже открыт: #${existing.items[0].number} ${existing.items[0].title}` };
+  }
+  if (!existing.ok) {
+    console.warn(`открытые PR не прочитаны (${existing.status ?? 'ошибка'}): ${existing.detail} — риск второго релизного PR`);
   }
 
   // Текст «что нового» — машинный черновик из заголовков слитых PR.
@@ -279,7 +280,7 @@ export async function prepare({ policy, dryRun = false }) {
 }
 
 /** Публикация релиза: теги, ожидание артефактов, отчёт (шаги 6–7 и 15 канона). */
-export async function publish({ policy, dryRun = false }) {
+export async function publish({ policy, dryRun = false, api = createApi() }) {
   const version = currentVersion();
   const tag = `v${version}`;
   const androidTag = `android-v${version}`;
@@ -298,11 +299,17 @@ export async function publish({ policy, dryRun = false }) {
   if (!existingTag) {
     git(['tag', tag]);
     git(['push', 'origin', tag]);
+    console.log(`тег ${tag} поставлен и отправлен`);
+  } else {
+    console.log(`тег ${tag} уже есть — переставлять не будем`);
   }
   const existingAndroid = git(['rev-parse', '-q', '--verify', `refs/tags/${androidTag}`], { allowFail: true });
   if (!existingAndroid) {
     git(['tag', androidTag]);
     git(['push', 'origin', androidTag]);
+    console.log(`тег ${androidTag} поставлен и отправлен`);
+  } else {
+    console.log(`тег ${androidTag} уже есть — переставлять не будем`);
   }
 
   // Сборка артефактов — ЗАПУСКАЕМ ЯВНО, а не «тегом».
@@ -317,17 +324,21 @@ export async function publish({ policy, dryRun = false }) {
   // `gh workflow run` (workflow_dispatch — исключение из правила GitHub, оно
   // создаёт прогон всегда). Тот же приём, что и в ручном релизе: сборщик сам
   // берёт тег из `github.ref`.
-  const dispatch = dispatchBuilds(tag, androidTag);
-  if (!dispatch.ok) {
-    const reason = `сборку артефактов запустить не удалось: ${dispatch.detail}`;
+  const builds = await ensureBuilds(tag, androidTag, { api, log: (m) => console.log(m) });
+  if (!builds.ok) {
+    const reason = `сборку артефактов запустить не удалось: ${builds.problems.join('; ')}`;
     console.error(reason);
-    return { ok: false, stage: 'publish', version, tag, androidTag, reason, dispatch };
+    return { ok: false, stage: 'publish', version, tag, androidTag, reason, builds };
   }
 
   // Артефакты: ждём инсталлятор и APK (сборка GitHub Actions).
-  const assets = await waitForAssets(tag, androidTag);
-  const releaseUrl = gh(['release', 'view', tag, '--repo', GH_REPO, '--json', 'url'], { allowFail: true });
-  const url = releaseUrl ? JSON.parse(releaseUrl).url : null;
+  const assets = await waitForAssets(tag, androidTag, { api, log: (m) => console.log(m) });
+  if (assets.error) {
+    console.error(`ассеты не собраны: ${assets.error}`);
+    return { ok: false, stage: 'publish', version, tag, androidTag, reason: assets.error, builds, assets };
+  }
+  const rel = api.releaseByTag(tag);
+  const url = rel.ok ? rel.url : null;
 
   const acc = accumulated();
   const report = buildReport({
@@ -338,7 +349,7 @@ export async function publish({ policy, dryRun = false }) {
     threshold: policy.autoRelease.criticalUpdatesThreshold,
     plain: acc.plain,
     base: acc.base,
-    openPrs: openPullRequests(),
+    openPrs: openPullRequests(api),
     artifacts: {
       installer: assets.installer ?? 'не собран',
       apk: assets.apk ?? 'не собран',
@@ -363,78 +374,144 @@ export async function publish({ policy, dryRun = false }) {
 }
 
 /**
- * Явный запуск сборок артефактов по тегу.
+ * Живой прогон: идущий или успешный.
  *
- * Нужен только в режиме `GITHUB_TOKEN`: по правилу GitHub события от
- * GITHUB_TOKEN (кроме workflow_dispatch/repository_dispatch) новых прогонов
- * воркфлоу не создают — тег, push'нутый этим токеном, не запустил бы ни
- * «Release Electron (Windows)», ни «Build Android APK», и релиз остался бы
- * без инсталлятора и без APK.
- *
- * `gh workflow run` — это `workflow_dispatch`, исключение из правила: прогон
- * создаётся всегда. Тег при этом на месте: сборщик берёт версию из
- * `github.ref`, а `release-electron-windows.yml` публикует GitHub Release
- * только когда `github.ref` — тег (его шаг «Publish release»).
- *
- * В режиме PAT (`AUTO_RELEASE_TOKEN`) шаг НЕ вызывается: там тег сам запускает
- * сборку, и второй запуск был бы двойной сборкой одного тега (ассеты
- * перетираются — ловушка M206).
- *
- * Android-сборка требует подписи: на теге `android-v*` она падает намеренно,
- * если нет `ANDROID_KEYSTORE_*` (шаг «Require signing key for tag builds»).
- * Это правильное поведение: неподписанный APK планшету не встанет.
+ * Отменённый и упавший прогон «живым» не считаем — он артефактов не дал,
+ * сборку надо перезапустить.
  */
-export function dispatchBuilds(tag, androidTag, { runner = null } = {}) {
-  if (process.env.MATRICA_RELEASE_TOKEN_MODE === 'pat') {
-    return { ok: true, started: [], skipped: 'PAT: тег сам запускает сборку, второй запуск не нужен' };
-  }
-  const targets = [
-    { workflow: 'release-electron-windows.yml', ref: tag },
-    { workflow: 'android-apk-build.yml', ref: androidTag },
-  ];
-  const started = [];
-  for (const { workflow, ref } of targets) {
-    // `runner` подменяет вызов gh — так проверяется решение «запускать или нет»
-    // без обращения к GitHub (приёмка идёт в CI, где сети может не быть).
-    const out = runner
-      ? runner(['workflow', 'run', workflow, '--repo', GH_REPO, '--ref', ref])
-      : gh(['workflow', 'run', workflow, '--repo', GH_REPO, '--ref', ref], { allowFail: true });
-    if (out === null) {
-      return { ok: false, detail: `не удалось запустить ${workflow} (gh не отработал)`, started };
-    }
-    started.push(`${workflow}@${ref}`);
-  }
-  return { ok: true, started };
+export function isLiveRun(run) {
+  if (!run) return false;
+  if (run.status !== 'completed') return true;
+  return run.conclusion === 'success';
 }
 
-/** Ждём ассеты релиза: инсталлятор и APK. */
-async function waitForAssets(tag, androidTag, { timeoutMs = 30 * 60_000, pollMs = 20_000 } = {}) {
+/**
+ * Прогон нужного воркфлоу.
+ *
+ * В REST у прогона `name` — отображаемое имя («Release Electron (Windows)»),
+ * а файл воркфлоу лежит в `path` («.github/workflows/release-electron-windows.yml»).
+ * Сверяем по файлу, а по имени — только если `path` в ответе нет.
+ */
+export function isWorkflowRun(run, workflowFile) {
+  if (!run) return false;
+  if (run.path) return run.path.endsWith(`/${workflowFile}`);
+  return run.name === workflowFile;
+}
+
+/** Последний прогон по ref (тег или ветка) — с фильтром по воркфлоу. */
+export function findRun(ref, api, { workflow = null } = {}) {
+  const res = api.workflowRuns({ branch: ref });
+  if (!res.ok) return { ok: false, status: res.status, detail: res.detail, run: null };
+  const items = res.items.filter((r) => (workflow ? isWorkflowRun(r, workflow) : true));
+  return { ok: true, status: 200, detail: '', run: items[0] ?? null };
+}
+
+/** Ждём появления прогона по ref (после явного запуска сборки). */
+export async function waitForRun(ref, api, { workflow = null, timeoutMs = 120_000, pollMs = 10_000 } = {}) {
   const deadline = Date.now() + timeoutMs;
-  const out = { installer: null, apk: null };
-  while (Date.now() < deadline) {
-    const rel = gh(['release', 'view', tag, '--repo', GH_REPO, '--json', 'assets'], { allowFail: true });
-    if (rel) {
-      try {
-        const names = (JSON.parse(rel).assets ?? []).map((a) => a.name);
-        out.installer = names.find((n) => /\.exe$/i.test(n)) ?? null;
-        out.manifest = names.find((n) => n === 'latest.yml') ?? null;
-      } catch {
-        /* читаем заново */
-      }
+  for (;;) {
+    const res = api.workflowRuns({ branch: ref });
+    if (res.ok) {
+      const items = res.items.filter((r) => (workflow ? isWorkflowRun(r, workflow) : true));
+      if (items.length) return { ok: true, run: items[0] };
     }
-    const relAndroid = gh(['release', 'view', androidTag, '--repo', GH_REPO, '--json', 'assets'], { allowFail: true });
-    if (relAndroid) {
-      try {
-        const names = (JSON.parse(relAndroid).assets ?? []).map((a) => a.name);
-        out.apk = names.find((n) => /\.apk$/i.test(n)) ?? null;
-      } catch {
-        /* читаем заново */
-      }
-    }
-    if (out.installer && out.apk) return out;
+    if (Date.now() >= deadline) return { ok: res.ok, run: null, detail: res.ok ? '' : res.detail };
     await sleep(pollMs);
   }
-  return out;
+}
+
+/**
+ * Сборки по тегу: СНАЧАЛА смотрим, есть ли живой прогон, и только потом запускаем.
+ *
+ * Почему не «всегда запускаем»: две сборки одного тега перетирают ассеты релиза
+ * (ловушка M206) — манифест и инсталлятор могут оказаться от разных сборок.
+ * Почему не «никогда не запускаем»: push тега не всегда порождает прогон
+ * (M271) — релиз остаётся без инсталлятора и без APK.
+ *
+ * Режим токена здесь не решает ничего: право решает у GitHub, а не у нас.
+ */
+export async function ensureBuilds(tag, androidTag, { api = createApi(), timeoutMs = 120_000, pollMs = 10_000, log = () => {} } = {}) {
+  const targets = [
+    { workflow: 'release-electron-windows.yml', ref: tag, kind: 'инсталлятор' },
+    { workflow: 'android-apk-build.yml', ref: androidTag, kind: 'APK' },
+  ];
+  const started = [];
+  const skipped = [];
+  const problems = [];
+  for (const t of targets) {
+    const found = findRun(t.ref, api, { workflow: t.workflow });
+    if (!found.ok) {
+      problems.push(`прогоны по ${t.ref} не прочитаны (${found.status ?? 'ошибка'}): ${found.detail}`);
+      continue;
+    }
+    if (found.run && isLiveRun(found.run)) {
+      skipped.push(`${t.workflow}@${t.ref} — уже есть живой прогон #${found.run.id} (${found.run.status}/${found.run.conclusion ?? '—'})`);
+      log(`${t.kind}: живой прогон уже есть — #${found.run.id} (${found.run.status})`);
+      continue;
+    }
+    const res = api.dispatchWorkflow(t.workflow, t.ref);
+    if (!res.ok) {
+      problems.push(`запуск ${t.workflow}@${t.ref} не удался (${res.status ?? 'ошибка'}): ${res.detail}`);
+      continue;
+    }
+    started.push(`${t.workflow}@${t.ref}`);
+    log(`${t.kind}: сборка запущена по тегу ${t.ref}`);
+    const appeared = await waitForRun(t.ref, api, { workflow: t.workflow, timeoutMs, pollMs });
+    if (!appeared.run) {
+      problems.push(`после запуска прогон ${t.workflow}@${t.ref} не появился за ${Math.round(timeoutMs / 1000)} с — сборка не началась`);
+    } else {
+      log(`${t.kind}: прогон #${appeared.run.id} (${appeared.run.status})`);
+    }
+  }
+  return { ok: problems.length === 0, started, skipped, problems };
+}
+
+/**
+ * Ждём ассеты релиза: инсталлятор и APK.
+ *
+ * Отличие от прежней версии: отказ в доступе (401/403) останавливает ожидание
+ * СРАЗУ и с причиной. Прежде `allowFail` превращал отказ токена в 30 минут
+ * пустого ожидания, а потом — в падение с непонятным кодом (M272).
+ */
+export async function waitForAssets(tag, androidTag, { api = createApi(), timeoutMs = 30 * 60_000, pollMs = 20_000, log = () => {} } = {}) {
+  const out = { installer: null, manifest: null, apk: null, error: null };
+  const deadline = Date.now() + timeoutMs;
+  let lastProblem = '';
+  let lastLogAt = 0;
+  for (;;) {
+    const rel = api.releaseByTag(tag);
+    if (rel.ok) {
+      out.installer = rel.assets.find((n) => /\.exe$/i.test(n)) ?? null;
+      out.manifest = rel.assets.find((n) => n === 'latest.yml') ?? null;
+    } else if (rel.status === 401 || rel.status === 403) {
+      out.error = `токен не даёт доступ к API GitHub (HTTP ${rel.status}) — ждать сборку бессмысленно: ${rel.detail}`;
+      return out;
+    } else {
+      lastProblem = `релиз ${tag}: HTTP ${rel.status ?? 'ошибка'}`;
+    }
+    const relAndroid = api.releaseByTag(androidTag);
+    if (relAndroid.ok) {
+      out.apk = relAndroid.assets.find((n) => /\.apk$/i.test(n)) ?? null;
+    } else if (relAndroid.status === 401 || relAndroid.status === 403) {
+      out.error = `токен не даёт доступ к API GitHub (HTTP ${relAndroid.status}) — ждать сборку бессмысленно: ${relAndroid.detail}`;
+      return out;
+    } else if (!lastProblem) {
+      lastProblem = `релиз ${androidTag}: HTTP ${relAndroid.status ?? 'ошибка'}`;
+    }
+    if (out.installer && out.apk) return out;
+    if (Date.now() - lastLogAt > 60_000) {
+      lastLogAt = Date.now();
+      log(`жду ассеты: инсталлятор ${out.installer ? 'есть' : 'нет'}, APK ${out.apk ? 'есть' : 'нет'}${lastProblem ? ` (${lastProblem})` : ''}`);
+    }
+    if (Date.now() >= deadline) {
+      const missing = [];
+      if (!out.installer) missing.push('инсталлятор');
+      if (!out.apk) missing.push('APK');
+      out.error = `истекло время ожидания (${Math.round(timeoutMs / 60_000)} мин): не появилось — ${missing.join(', ') || 'ничего'}${lastProblem ? ` (${lastProblem})` : ''}`;
+      return out;
+    }
+    await sleep(pollMs);
+  }
 }
 
 async function main() {

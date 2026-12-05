@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/* eslint-disable no-console */
 // Критические обновления: правило и машинный счёт по истории слияний.
 //
 // Правило — одно предложение в `scripts/release/release-policy.json`

@@ -22,6 +22,9 @@ export default [
     rules: {
       // Базовые правила — дальше будем расширять по пакетам.
       'no-console': 'off',
+      // `({ lost, ...rest }) => rest` — идиома «свойство намеренно отбрасываем»:
+      // без `ignoreRestSiblings` линтер считает `lost` неиспользуемой переменной.
+      'no-unused-vars': ['error', { ignoreRestSiblings: true }],
     },
   },
   {

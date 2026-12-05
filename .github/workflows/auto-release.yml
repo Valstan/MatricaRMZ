@@ -45,6 +45,10 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  # Actions: чтение прогонов (страховка «CI зелёный») и явный запуск сборок по
+  # тегу (`gh workflow run` — workflow_dispatch). Без этого права авто-релиз не
+  # может ни узнать состояние CI, ни запустить сборку (M272).
+  actions: write
 
 # Один прогон за раз: два параллельных авто-релиза — два релиза.
 concurrency:
@@ -77,25 +81,32 @@ jobs:
           package-manager-cache: false
 
       # Токен: PAT — если заведён, иначе GITHUB_TOKEN (с честным ограничением
-      # ниже). Режим объявляется в MATRICA_RELEASE_TOKEN_MODE — по нему
-      # publish() решает, запускать ли сборку артефактов явно.
+      # ниже). Режим объявляется в MATRICA_RELEASE_TOKEN_MODE.
       #
       # ⚠️ Токен надо **экспортировать** в этом же шаге (`export`), а не только
       # записать в `$GITHUB_ENV`: `$GITHUB_ENV` достаётся **следующим** шагам, и
       # `gh auth setup-git` в этом же шаге токена ещё не видел ⇒ «You are not
       # logged into any GitHub hosts» (живой случай 02.12.2026).
+      #
+      # Второй токен — `MATRICA_RELEASE_ACTIONS_TOKEN` (GITHUB_TOKEN прогона):
+      # чтение прогонов и запуск сборок по тегу. Права Actions у PAT может не
+      # быть (fine-grained PAT их не имеет), а у токена прогона они есть —
+      # `permissions: actions: write` выше. Решения о токенах принимает не
+      # режим, а право: скрипт сам выбирает токен под операцию.
       - name: Настроить gh и git
         env:
           PAT: ${{ secrets.AUTO_RELEASE_TOKEN }}
         run: |
           set -euo pipefail
+          echo "MATRICA_RELEASE_ACTIONS_TOKEN=${GITHUB_TOKEN}" >> "$GITHUB_ENV"
+          export MATRICA_RELEASE_ACTIONS_TOKEN="${GITHUB_TOKEN}"
           if [ -n "${PAT:-}" ]; then
             echo "MATRICA_RELEASE_TOKEN_MODE=pat" >> "$GITHUB_ENV"
             echo "GH_TOKEN=$PAT" >> "$GITHUB_ENV"
             echo "TOKEN=$PAT" >> "$GITHUB_ENV"
             export GH_TOKEN="$PAT"
             export TOKEN="$PAT"
-            echo "Режим: PAT (AUTO_RELEASE_TOKEN) — CI на созданном PR и сборка по тегу запускаются сами."
+            echo "Режим: PAT (AUTO_RELEASE_TOKEN) — CI на созданном PR запускается сам."
           else
             echo "MATRICA_RELEASE_TOKEN_MODE=github-token" >> "$GITHUB_ENV"
             echo "GH_TOKEN=${GITHUB_TOKEN}" >> "$GITHUB_ENV"
@@ -107,6 +118,24 @@ jobs:
           gh auth setup-git
           git config user.name "matricarmz-auto-release"
           git config user.email "auto-release@users.noreply.github.com"
+
+      # Диагностика доступа: показывает в логе, какие API токен видит.
+      # Нужна, чтобы отказ был виден сразу: прежде 401 на GraphQL молчал 30
+      # минут и закончился падением без причины (M272).
+      - name: Проверка доступа (токен и API)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ env.GH_TOKEN }}
+          MATRICA_RELEASE_ACTIONS_TOKEN: ${{ env.MATRICA_RELEASE_ACTIONS_TOKEN }}
+        run: |
+          set +e
+          echo "режим токена: ${MATRICA_RELEASE_TOKEN_MODE:-github-token}"
+          echo -n "REST repo (PAT): "; gh api "repos/${{ github.repository }}" --jq '.full_name' 2>&1 | head -3
+          echo -n "REST releases (PAT): "; gh api "repos/${{ github.repository }}/releases?per_page=1" --jq '.[0].tag_name' 2>&1 | head -3
+          echo -n "REST pulls (PAT): "; gh api "repos/${{ github.repository }}/pulls?state=open&per_page=1" --jq 'length' 2>&1 | head -3
+          echo -n "REST actions/runs (токен прогона): "; GH_TOKEN="$MATRICA_RELEASE_ACTIONS_TOKEN" gh api "repos/${{ github.repository }}/actions/runs?per_page=1" --jq '.total_count' 2>&1 | head -3
+          echo -n "GraphQL pr list (ожидаем 401 у fine-grained PAT): "; gh pr list --limit 1 --json number 2>&1 | head -3
+          echo "(релизные скрипты ходят в REST — GraphQL им не нужен)"
 
       # ── Ветка «push в main»: приехавший мержа релизного PR → публикация ──
       - name: Проверить, что это мержа релизного PR
@@ -121,10 +150,16 @@ jobs:
             echo "Это не мержа релизного PR — публикация не требуется."
           fi
 
+      # Публикация: теги → сборки по тегам → ожидание ассетов → отчёт.
+      # Таймаут шага — 45 мин: ожидание ассетов внутри скрипта ограничено
+      # 30 минутами, а без потолка шага висящий прогон держал concurrency-группу
+      # `matricarmz-auto-release` на часы и блокировал следующий авто-релиз.
       - name: Публикация релиза (теги, артефакты, отчёт)
         if: steps.is_release_merge.outputs.changed == 'true'
+        timeout-minutes: 45
         env:
           GH_TOKEN: ${{ env.GH_TOKEN }}
+          MATRICA_RELEASE_ACTIONS_TOKEN: ${{ env.MATRICA_RELEASE_ACTIONS_TOKEN }}
         run: node scripts/release/auto-release.mjs publish
 
       # ── Ветка «по расписанию»: оценка накопленного и подготовка релиза ──
@@ -132,8 +167,10 @@ jobs:
         id: gate
         if: github.event_name != 'push'
         continue-on-error: true
+        timeout-minutes: 15
         env:
           GH_TOKEN: ${{ env.GH_TOKEN }}
+          MATRICA_RELEASE_ACTIONS_TOKEN: ${{ env.MATRICA_RELEASE_ACTIONS_TOKEN }}
         run: |
           set +e
           node scripts/release/release-gate.mjs --json | tee gate.json
