@@ -96,8 +96,18 @@ jobs:
       - name: Настроить gh и git
         env:
           PAT: ${{ secrets.AUTO_RELEASE_TOKEN }}
+          # Токен прогона. GitHub НЕ пробрасывает `GITHUB_TOKEN` в окружение
+          # шага сам: без явного `env:` ссылка на него под `set -u` роняет шаг
+          # («GITHUB_TOKEN: unbound variable» — живой случай 05.12.2026, прогон
+          # 47560448594). Старый код этого не замечал: `${GITHUB_TOKEN}` стоял
+          # только в ветке «PAT не заведён», а PAT заведён.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          if [ -z "${GITHUB_TOKEN:-}" ]; then
+            echo "::error::GITHUB_TOKEN прогона недоступен — чтение прогонов и запуск сборок невозможны"
+            exit 1
+          fi
           echo "MATRICA_RELEASE_ACTIONS_TOKEN=${GITHUB_TOKEN}" >> "$GITHUB_ENV"
           export MATRICA_RELEASE_ACTIONS_TOKEN="${GITHUB_TOKEN}"
           if [ -n "${PAT:-}" ]; then

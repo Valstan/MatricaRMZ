@@ -428,3 +428,134 @@ test('РЕГРЕСС: решение о запуске сборки приним
     else process.env.MATRICA_RELEASE_TOKEN_MODE = saved;
   }
 });
+
+// ── Сторож воркфлоу: под `set -u` нельзя ссылаться на переменную, которую
+// никто не пробросил (живой случай 05.12.2026, прогон 47560448594: шаг
+// настройки токенов упал с «GITHUB_TOKEN: unbound variable» — GitHub не
+// отдаёт GITHUB_TOKEN в окружение шага сам) ────────────────────────────────────
+
+/** Переменные, которые раннер отдаёт шагу сам (документация GitHub). */
+const RUNNER_DEFAULTS = new Set([
+  'CI', 'DEBIAN_FRONTEND', 'GITHUB_ACTION', 'GITHUB_ACTIONS', 'GITHUB_ACTOR',
+  'GITHUB_API_URL', 'GITHUB_BASE_REF', 'GITHUB_ENV', 'GITHUB_EVENT_NAME',
+  'GITHUB_EVENT_PATH', 'GITHUB_GRAPHQL_URL', 'GITHUB_HEAD_REF', 'GITHUB_JOB',
+  'GITHUB_OUTPUT', 'GITHUB_PATH', 'GITHUB_REF', 'GITHUB_REF_NAME',
+  'GITHUB_REF_PROTECTED', 'GITHUB_REF_TYPE', 'GITHUB_REPOSITORY',
+  'GITHUB_REPOSITORY_ID', 'GITHUB_REPOSITORY_OWNER', 'GITHUB_REPOSITORY_OWNER_ID',
+  'GITHUB_RETENTION_DAYS', 'GITHUB_RUN_ATTEMPT', 'GITHUB_RUN_ID', 'GITHUB_RUN_NUMBER',
+  'GITHUB_SERVER_URL', 'GITHUB_SHA', 'GITHUB_STEP_SUMMARY', 'GITHUB_TRIGGERING_ACTOR',
+  'GITHUB_WORKFLOW', 'GITHUB_WORKFLOW_REF', 'GITHUB_WORKSPACE',
+  'HOME', 'PATH', 'PWD', 'RUNNER_ARCH', 'RUNNER_DEBUG', 'RUNNER_OS', 'RUNNER_TEMP',
+  'RUNNER_TOOL_CACHE', 'TMPDIR',
+]);
+
+/**
+ * Отрезает YAML-комментарий от значения.
+ *
+ * `#` начинает комментарий, только если перед ним пробел (или он в начале
+ * строки) и он не внутри кавычек — иначе это часть значения.
+ */
+export function stripYamlComment(value) {
+  let quote = null;
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '#' && (i === 0 || /\s/.test(value[i - 1]))) return value.slice(0, i).trim();
+  }
+  return value.trim();
+}
+
+/**
+ * Разбор воркфлоу на шаги: имя, ключи `env:` и тело `run:`.
+ *
+ * YAML-парсера в корне репозитория нет, поэтому разбор текстовый — но по
+ * отступам, как их пишут в workflows этого репозитория.
+ */
+export function parseWorkflowSteps(source) {
+  const steps = [];
+  let cur = null;
+  let section = null;
+  for (const line of source.split(/\r?\n/)) {
+    const stepStart = line.match(/^ {6}- name: (.*)$/);
+    if (stepStart) {
+      cur = { name: stepStart[1].trim(), env: new Map(), run: [] };
+      steps.push(cur);
+      section = null;
+      continue;
+    }
+    if (!cur) continue;
+    if (/^ {8}env:\s*$/.test(line)) {
+      section = 'env';
+      continue;
+    }
+    const envKey = line.match(/^ {10}([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$/);
+    if (section === 'env' && envKey) {
+      cur.env.set(envKey[1], stripYamlComment(envKey[2]));
+      continue;
+    }
+    if (/^ {8}run: \|\s*$/.test(line)) {
+      section = 'run';
+      continue;
+    }
+    const inlineRun = line.match(/^ {8}run: (.+)$/);
+    if (inlineRun) {
+      cur.run.push(inlineRun[1]);
+      section = null;
+      continue;
+    }
+    if (section === 'run') {
+      if (line.trim() === '') {
+        cur.run.push('');
+        continue;
+      }
+      if (/^ {0,8}\S/.test(line)) {
+        section = null;
+        continue;
+      }
+      cur.run.push(line);
+    }
+  }
+  return steps;
+}
+
+/** Переменные, на которые тело шага ссылается БЕЗ значения по умолчанию. */
+export function referencedVars(runBody) {
+  const names = new Set();
+  for (const m of runBody.matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g)) names.add(m[1]);
+  for (const m of runBody.matchAll(/\$([A-Za-z_][A-Za-z0-9_]*)/g)) names.add(m[1]);
+  return names;
+}
+
+test('РЕГРЕСС: под set -u в workflow нет ссылки на непроброшенную переменную', () => {
+  const dir = new URL('../../.github/workflows/', import.meta.url);
+  const files = ['auto-release.yml', 'android-apk-build.yml', 'android-signing-check.yml'];
+  const problems = [];
+  for (const file of files) {
+    const source = readFileSync(new URL(file, dir), 'utf8');
+    for (const step of parseWorkflowSteps(source)) {
+      const body = step.run.join('\n');
+      if (!/set\s+-[a-z]*u/.test(body)) continue; // без -u unset не роняет шаг
+      const locals = new Set();
+      for (const line of step.run) {
+        const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=/);
+        if (m) locals.add(m[1]);
+      }
+      for (const name of referencedVars(body)) {
+        if (locals.has(name) || RUNNER_DEFAULTS.has(name)) continue;
+        // Проброшенной считаем переменную с НЕПУСТЫМ значением: пустое
+        // значение (`VAR: ""`) под `set -u` — та же мина, что и отсутствие ключа.
+        const value = step.env.get(name);
+        if (value !== undefined && value !== '' && value !== '""' && value !== "''") continue;
+        problems.push(`${file} → шаг «${step.name}»: \${${name}} не проброшен в env: шага (под set -u шаг упадёт)`);
+      }
+    }
+  }
+  assert.deepEqual(problems, [], problems.join('\n'));
+});
