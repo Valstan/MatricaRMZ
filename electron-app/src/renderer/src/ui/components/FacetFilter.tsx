@@ -213,6 +213,24 @@ export function FacetFilter<Row>(props: {
   onChangeSelection: (next: FacetSelection) => void;
   onChangeFields: (next: string[]) => void;
   onReset: () => void;
+  /**
+   * Шапка ступени — что рисуется ВВЕРХУ меню ступени (переключатель режима, счётчик).
+   *
+   * ЗАЧЕМ. Владелец 05.12.2026: «нужно просто сделать вверху этого списка один большой
+   * переключатель, сейчас на заводе» — переключатель режима живёт в шапке ступени, а не
+   * в ряду управляющих кнопок. Виджет про предметную область ничего не знает: узел
+   * даёт список, к какой ступени что показывать.
+   */
+  stepHeader?: (facetId: string) => React.ReactNode;
+  /**
+   * Как рисуется пометка «сейчас N» у значения: кнопкой (по умолчанию — выбор «сейчас
+   * на этом этапе») или подписью.
+   *
+   * Подпись — там, где выбор «сейчас» делает переключатель всей ступени (список
+   * двигателей, владелец 05.12.2026): кнопка у каждого этапа тогда лишняя, а счётчик
+   * «сейчас» оператору по-прежнему нужен.
+   */
+  nowBadge?: 'button' | 'label';
   // Пропа `open` больше нет: раскрытость панели живёт в общем сторе (`facetPanelStore.ts`) —
   // там же, откуда её читает кнопка «Фильтры» в тулбаре.
   // Кнопки колонок здесь тоже нет (владелец 16.09.2026): она жила в панели с 08.09, но панель
@@ -610,6 +628,7 @@ export function FacetFilter<Row>(props: {
     if (!openMenuTarget || openMenuTarget.facetId !== facet.id || openMenuTarget.anchor !== anchor) return null;
     const tone = tones[facet.id] ?? FALLBACK_FACET_TONE;
     const fieldId = facet.id;
+    const header = props.stepHeader?.(facet.id) ?? null;
     return (
       <div
         data-facet-menu={facet.id}
@@ -633,6 +652,13 @@ export function FacetFilter<Row>(props: {
           boxShadow: '0 8px 20px rgba(15, 23, 42, 0.18)',
         }}
       >
+        {/* Шапка ступени — переключатель режима (владелец 05.12.2026): он ВЫШЕ сброса, потому
+            что режим меняет смысл самой ступени, а сброс — только значения. */}
+        {header ? (
+          <div data-facet-step-header={facet.id} style={{ padding: '2px 4px 6px' }}>
+            {header}
+          </div>
+        ) : null}
         <button
           type="button"
           data-facet-menu-reset={facet.id}
@@ -778,36 +804,58 @@ export function FacetFilter<Row>(props: {
           </span>
         </button>
         {option.now && (option.now.count > 0 || option.now.selected) ? (
-          <button
-            type="button"
-            data-facet-now={`${fieldId}:${option.now.value}`}
-            onClick={() => {
-              const nowValue = option.now?.value;
-              if (!nowValue) return;
-              bumpFacet(fieldId, nowValue);
-              props.onChangeSelection(toggleFacetValue(props.selection, fieldId, nowValue));
-              rememberField(fieldId);
-            }}
-            title={
-              option.now.selected
-                ? 'Убрать «сейчас на этом этапе» из отбора'
-                : 'Оставить только тех, кто СЕЙЧАС на этом этапе'
-            }
-            style={{
-              flex: '0 0 auto',
-              padding: '1px 4px',
-              border: '1px solid var(--border)',
-              borderRadius: 3,
-              background: option.now.selected ? MENU_SELECTED : 'var(--surface)',
-              color: option.now.selected ? '#ffffff' : 'var(--subtle)',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-              fontSize: 11,
-              lineHeight: 1.25,
-            }}
-          >
-            сейчас {option.now.count}
-          </button>
+          props.nowBadge === 'label' ? (
+            // ПОМЕТКА, а не кнопка: выбор «сейчас» делает переключатель всей ступени
+            // (список двигателей, владелец 05.12.2026), и кнопка у каждого этапа лишняя.
+            // Счётчик «сейчас» оператору по-прежнему нужен — он показывает, скольких ждёт.
+            <span
+              data-facet-now-label={`${fieldId}:${option.now.value}`}
+              style={{
+                flex: '0 0 auto',
+                padding: '1px 4px',
+                border: '1px solid var(--border)',
+                borderRadius: 3,
+                background: 'var(--surface)',
+                color: 'var(--subtle)',
+                whiteSpace: 'nowrap',
+                fontSize: 11,
+                lineHeight: 1.25,
+              }}
+            >
+              сейчас {option.now.count}
+            </span>
+          ) : (
+            <button
+              type="button"
+              data-facet-now={`${fieldId}:${option.now.value}`}
+              onClick={() => {
+                const nowValue = option.now?.value;
+                if (!nowValue) return;
+                bumpFacet(fieldId, nowValue);
+                props.onChangeSelection(toggleFacetValue(props.selection, fieldId, nowValue));
+                rememberField(fieldId);
+              }}
+              title={
+                option.now.selected
+                  ? 'Убрать «сейчас на этом этапе» из отбора'
+                  : 'Оставить только тех, кто СЕЙЧАС на этом этапе'
+              }
+              style={{
+                flex: '0 0 auto',
+                padding: '1px 4px',
+                border: '1px solid var(--border)',
+                borderRadius: 3,
+                background: option.now.selected ? MENU_SELECTED : 'var(--surface)',
+                color: option.now.selected ? '#ffffff' : 'var(--subtle)',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                fontSize: 11,
+                lineHeight: 1.25,
+              }}
+            >
+              сейчас {option.now.count}
+            </button>
+          )
         ) : null}
         {option.note ? (
           <span
@@ -877,12 +925,23 @@ export function FacetFilter<Row>(props: {
             type="button"
             data-facet-field={facet.id}
             onClick={() => togglePin(facet.id, 'cell')}
-            title="Показать варианты фильтра"
+            title={facet.modeBadge ? `Показать варианты фильтра (режим: ${facet.modeBadge})` : 'Показать варианты фильтра'}
             {...emojiAttrs(facet.label)}
             style={facetCellStyle(tone, picked > 0)}
           >
             {facet.label}
             {picked > 0 ? ` (${picked})` : ''}
+            {/* Признак режима ступени — на самой кнопке: панель сворачивается за кнопку
+                «Фильтры», а список при этом укорочен (владелец 05.12.2026). Поясняющей
+                надписи под рядом кнопок быть не может (решение владельца 18.11.2026). */}
+            {facet.modeBadge ? (
+              <span
+                data-facet-mode-badge={facet.id}
+                style={{ color: 'var(--info)', fontWeight: 700, marginLeft: 4 }}
+              >
+                ●
+              </span>
+            ) : null}
           </button>
           {renderFacetMenu(facet, 'cell')}
         </div>

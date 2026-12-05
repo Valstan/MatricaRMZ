@@ -25,10 +25,12 @@ function useEngineFacetDescriptors(
   types: readonly EngineFactoryStageTypeRef[] | undefined,
   stageTemplates: readonly RepairStageTemplate[] | undefined,
   selection: EngineFacetSelection,
+  nowMode: boolean,
 ) {
   return useMemo(
-    () => engineListFacets(types, stageTemplates, selection) as readonly FacetDescriptor<EngineListItem>[],
-    [types, stageTemplates, selection],
+    () =>
+      engineListFacets(types, stageTemplates, selection, { nowMode }) as readonly FacetDescriptor<EngineListItem>[],
+    [types, stageTemplates, selection, nowMode],
   );
 }
 
@@ -51,11 +53,26 @@ export function EngineFacetFilter(props: {
   hiddenFields?: readonly EngineFacetId[];
   /** Ключ списка для рейтинга ступеней: ряд кнопок у каждого списка свой. */
   usageKey?: string;
+  /**
+   * Режим ступени «Этапы и место» (владелец 05.12.2026): включён ⇒ строка этапа значит
+   * «стоит СЕЙЧАС» (`stageNow:`), выключен ⇒ «проходил когда-то» (`stage:`).
+   */
+  nowMode?: boolean;
+  /**
+   * Шапка ступени — переключатель режима (владелец 05.12.2026: «нужно просто сделать
+   * вверху этого списка один большой переключатель, сейчас на заводе»).
+   */
+  stepHeader?: (facetId: string) => React.ReactNode;
   onChangeSelection: (next: EngineFacetSelection) => void;
   onChangeFields: (next: EngineFacetId[]) => void;
   onReset: () => void;
 }) {
-  const facets = useEngineFacetDescriptors(props.types, props.stageTemplates, props.selection);
+  const facets = useEngineFacetDescriptors(
+    props.types,
+    props.stageTemplates,
+    props.selection,
+    props.nowMode === true,
+  );
   const visible = React.useMemo(
     () => (props.hiddenFields && props.hiddenFields.length > 0 ? facets.filter((f) => !(props.hiddenFields as readonly string[]).includes(f.id)) : facets),
     [facets, props.hiddenFields],
@@ -67,6 +84,10 @@ export function EngineFacetFilter(props: {
       selection={props.selection as FacetSelection}
       fields={props.fields}
       {...(props.usageKey !== undefined ? { usageKey: props.usageKey } : {})}
+      // Пометка «сейчас N» у этапа — ПОДПИСЬ, а не кнопка: выбор «сейчас» делает
+      // переключатель ступени (владелец 05.12.2026).
+      nowBadge="label"
+      {...(props.stepHeader ? { stepHeader: props.stepHeader } : {})}
       onChangeSelection={(next) => props.onChangeSelection(next as EngineFacetSelection)}
       onChangeFields={(next) => props.onChangeFields(next as EngineFacetId[])}
       onReset={props.onReset}

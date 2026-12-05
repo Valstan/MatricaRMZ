@@ -116,6 +116,9 @@ const FACTS = `
   const bodyStyle = getComputedStyle(document.body);
   const tb = toolbar ? getComputedStyle(toolbar) : null;
   const note = document.querySelector('[data-at-plant-mode-note]');
+  // Режим «Сейчас на заводе» уехал из тулбара в панель фильтров (владелец 05.12.2026):
+  // в тулбаре кнопки больше нет, признак режима — метка на кнопке ступени «Этапы и место».
+  const stepBadge = document.querySelector('[data-facet-mode-badge="stage"]');
   const btn = [...document.querySelectorAll('button')].find((b) => b.getAttribute('data-at-plant-mode'));
   return {
     hasToolbar: !!toolbar,
@@ -125,8 +128,8 @@ const FACTS = `
     bodyBgImage: bodyStyle.backgroundImage,
     notePresent: !!note,
     noteText: note ? txt(note) : null,
-    modeButton: btn ? txt(btn) : null,
-    modeState: btn ? btn.getAttribute('data-at-plant-mode') : null,
+    modeButtonInToolbar: btn ? txt(btn) : null,
+    modeBadgeOnStep: !!stepBadge,
   };
 `;
 
@@ -212,16 +215,24 @@ async function main() {
   // 4. Режим «Сейчас на заводе»: надпись не появляется и после включения.
   const toggled = await evaluate(
     ws,
-    `const btn = [...document.querySelectorAll('button')].find((b) => b.getAttribute('data-at-plant-mode'));
+    `const openStage = async () => {
+       const f = [...document.querySelectorAll('[data-facet-field="stage"]')].filter(visible)[0];
+       if (!f) return false;
+       click(f); await wait(900);
+       return [...document.querySelectorAll('[data-facet-at-plant-toggle]')].filter(visible).length > 0;
+     };
+     const toggle = () => [...document.querySelectorAll('[data-facet-at-plant-toggle]')].filter(visible)[0] ?? null;
+     if (!await openStage()) return { ok: false, reason: 'переключатель режима не найден' };
+     const btn = toggle();
      if (!btn) return { ok: false, reason: 'переключатель режима не найден' };
      const was = btn.getAttribute('data-at-plant-mode');
      click(btn); await wait(1600);
-     const now = btn.getAttribute('data-at-plant-mode');
+     const now = toggle()?.getAttribute('data-at-plant-mode') ?? null;
      const note = document.querySelector('[data-at-plant-mode-note]');
-     const after = { state: now, notePresent: !!note };
      // Возврат в исходное состояние — прогон должен быть идемпотентным.
-     click(btn); await wait(1200);
-     const back = btn.getAttribute('data-at-plant-mode');
+     const btn2 = toggle();
+     if (btn2) { click(btn2); await wait(1200); }
+     const back = toggle()?.getAttribute('data-at-plant-mode') ?? null;
      return { ok: true, was, now, back, notePresent: !!note };`,
   );
   note(toggled.ok, 'переключатель «Сейчас на заводе» найден', toggled.ok ? undefined : toggled);

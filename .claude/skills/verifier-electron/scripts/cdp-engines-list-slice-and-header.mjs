@@ -153,7 +153,23 @@ const HELPERS = `
   };
   const enginesHeader = () => vis('[data-engines-header]')[0] ?? null;
   const templateBar = () => vis('[data-engine-filter-template]')[0] ?? null;
-  const modeButton = () => vis('[data-at-plant-mode]')[0] ?? null;
+  // Режим «Сейчас на заводе» живёт в панели фильтров, в шапке ступени «Этапы и место»
+  // (владелец 05.12.2026): кнопка из тулбара убрана, она стала фильтром. Смоук открывает
+  // меню ступени и жмёт переключатель там.
+  const openStageMenu = async () => {
+    const b = vis('[data-facet-field="stage"]', activePane())[0];
+    if (!b) return false;
+    // Меню ступени открывается ПЕРЕКЛЮЧАТЕЛЕМ: клик по уже открытому меню закрывает его.
+    // Поэтому сперва проверяем, открыто ли оно, и кликаем только когда закрыто.
+    if (vis('[data-facet-at-plant-toggle]').length > 0) return true;
+    click(b); await wait(900);
+    return vis('[data-facet-at-plant-toggle]').length > 0;
+  };
+  const modeButton = () => vis('[data-facet-at-plant-toggle]')[0] ?? null;
+  const modeState = async () => {
+    if (!await openStageMenu()) return null;
+    return modeButton()?.getAttribute('data-at-plant-mode') ?? null;
+  };
 `;
 
 async function evaluate(ws, expression) {
@@ -388,23 +404,22 @@ async function main() {
   const menu = await menuHasItem(ws, 'Производство', 'Сейчас на заводе');
   note(!menu.has, 'меню «Производство»: пункта «Сейчас на заводе» нет', { items: menu.items });
 
-  /* ── [4] Список двигателей: режим «Сейчас на заводе» кнопкой ──────────────────── */
+  /* ── [4] Список двигателей: режим «Сейчас на заводе» переключателем в панели ────── */
   await openSection(ws, 'Производство', 'Двигатели');
   await waitVal(ws, `vis('[data-engines-header]').length > 0`, 'список двигателей');
   await sleep(1400);
   const mode = await evaluate(
     ws,
-    `const b = modeButton();
-     if (!b) return { ok: false, reason: 'кнопки режима нет' };
-     const before = b.getAttribute('data-at-plant-mode');
+    `const before = await modeState();
      const rowsBefore = listRows(document).length;
+     const b = modeButton();
+     if (!b) return { ok: false, reason: 'переключателя режима нет' };
      click(b); await wait(2200);
-     const b2 = modeButton();
-     const after = b2?.getAttribute('data-at-plant-mode') ?? null;
+     const after = await modeState();
      const rowsAfter = listRows(document).length;
      return { ok: true, before, after, rowsBefore, rowsAfter };`,
   );
-  note(mode.ok && mode.before === 'off' && mode.after === 'on', 'список двигателей: режим «Сейчас на заводе» включается кнопкой', mode);
+  note(mode.ok && mode.before === 'off' && mode.after === 'on', 'список двигателей: режим «Сейчас на заводе» включается переключателем в панели фильтров', mode);
   note(mode.ok && mode.rowsAfter <= mode.rowsBefore, 'режим сузил список, а не расширил его', { rowsBefore: mode.rowsBefore, rowsAfter: mode.rowsAfter });
 
   /* ── [5] Шаблоны — ряд кнопок ─────────────────────────────────────────────────── */
@@ -447,11 +462,11 @@ async function main() {
      if (!b) return { ok: false, reason: 'ряда шаблонов нет' };
      const all = vis('[data-engine-filter-template-all]', b)[0];
      if (all) { click(all); await wait(1800); }
-     const before = modeButton()?.getAttribute('data-at-plant-mode') ?? null;
+     const before = await modeState();
      const mine = vis('[data-engine-filter-template-btn]', b).find((x) => txt(x) === '${TAG}');
      if (!mine) return { ok: false, reason: 'кнопки шаблона нет', before };
      click(mine); await wait(2600);
-     const after = modeButton()?.getAttribute('data-at-plant-mode') ?? null;
+     const after = await modeState();
      return { ok: true, before, after };`,
   );
   note(applied.ok && applied.before === 'off' && applied.after === 'on', 'шаблон, сохранённый в режиме «Сейчас на заводе», вернул срез целиком', applied);
@@ -463,7 +478,7 @@ async function main() {
      const all = vis('[data-engine-filter-template-all]', b)[0];
      if (!all) return { ok: false, reason: 'кнопки «Все» нет' };
      click(all); await wait(2000);
-     return { ok: true, mode: modeButton()?.getAttribute('data-at-plant-mode') ?? null };`,
+     return { ok: true, mode: await modeState() };`,
   );
   note(cleared.ok && cleared.mode === 'off', 'главный шаблон «Все» снял фильтры и сбросил режим', cleared);
 
@@ -474,13 +489,15 @@ async function main() {
      if (!header) return { ok: false, reason: 'шапки нет' };
      const toggle = vis('[data-engines-header-toggle="all"]', header)[0];
      if (!toggle) return { ok: false, reason: 'переключателя шапки нет' };
-     const toolbarBefore = vis('[data-page-toolbar]').length;
-     const facetsBefore = vis('[data-engine-facets]').length;
+     const toolbarBefore = vis('[data-page-toolbar]', activePane()).length;
+     const facetsBefore = vis('[data-engine-facets]', activePane()).length;
      click(toggle); await wait(1800);
      const header2 = enginesHeader();
-     const toolbarAfter = vis('[data-page-toolbar]').length;
-     const facetsAfter = vis('[data-engine-facets]').length;
-     const templates = vis('[data-engine-filter-template]').length;
+     // Замеры — в АКТИВНОЙ панели: закрытые вкладки живут в DOM (keep-alive), и ряд
+     // управляющих кнопок чужого списка выдавал себя за неубранный ряд шапки.
+     const toolbarAfter = vis('[data-page-toolbar]', activePane()).length;
+     const facetsAfter = vis('[data-engine-facets]', activePane()).length;
+     const templates = vis('[data-engine-filter-template]', activePane()).length;
      const collapsed = header2?.getAttribute('data-engines-header-collapsed') ?? null;
      const restore = header2 ? vis('[data-engines-header-toggle="all"]', header2)[0] : null;
      if (restore) { click(restore); await wait(1800); }

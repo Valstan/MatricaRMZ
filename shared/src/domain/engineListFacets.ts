@@ -27,6 +27,7 @@ import {
   REPAIR_STAGE_NOW_VALUE_PREFIX,
   REPAIR_STAGE_VALUE_PREFIX,
 } from './repairStageList.js';
+import { currentVisitStartAt } from './engineCurrentPass.js';
 import { COUNTDOWN_STALE_DAYS, countdownThresholds, isEngineDoneForCountdown } from './payments.js';
 import { timestampMs } from './dateTime.js';
 import {
@@ -235,13 +236,22 @@ function factoryStageFilterOptions(
  * Ряд ОДИН: этап не выводится вторым списком с другими цифрами (жалоба владельца:
  * «цифры по этапам не сходятся»). «Сейчас на этом этапе» — не вторая строка, а ПОМЕТКА
  * рядом с этапом (см. `nowValueOf` ступени).
+ *
+ * **Режим ступени (владелец 05.12.2026).** В режиме «сейчас» значения этапов — `stageNow:<код>`
+ * («стоит СЕЙЧАС»), а не `stage:<код>` («проходил когда-то»): переключатель в шапке ступени
+ * меняет смысл строки этапа, и кнопка «сейчас N» у каждого этапа становится лишней.
  */
 export function mergedStageFacetOptions(
   types?: readonly EngineFactoryStageTypeRef[],
   stageTemplates?: readonly RepairStageTemplate[],
+  opts?: { nowMode?: boolean },
 ): Array<{ value: string; label: string }> {
+  const nowMode = opts?.nowMode === true;
   return [
-    ...repairStageList(stageTemplates).map((s) => ({ value: s.historyValue, label: s.label })),
+    ...repairStageList(stageTemplates).map((s) => ({
+      value: nowMode ? `${REPAIR_STAGE_NOW_VALUE_PREFIX}${s.code}` : s.historyValue,
+      label: s.label,
+    })),
     ...factoryStageFilterOptions(types, stageTemplates),
     { value: 'none', label: 'этапов нет' },
   ];
@@ -264,21 +274,57 @@ function isStageNowValue(value: unknown): boolean {
  * должны остаться видны внутри ступеней СВОИХ этапов (владелец: «повторные проходы
  * по-прежнему отбираются вместе со своими этапами»). Считаем по строкам, прошедшим
  * остальные ступени, — как и сам счётчик этапа.
+ *
+ * Повтор — это **один и тот же этап, пройденный дважды в одном заезде** (владелец
+ * 05.12.2026), а не «двигатель второй раз на заводе»: см. `engineHasRepeatStagePass`.
  */
 function repeatPassNote(rows: readonly EngineListItem[], value: string): string | null {
-  if (!isStageValue(value)) return null;
-  const code = value.slice(REPAIR_STAGE_VALUE_PREFIX.length).trim().toLowerCase();
+  const code = stageCodeOfValue(value);
   if (!code) return null;
   let count = 0;
   for (const row of rows) {
-    const repeated = (row.stageEntries ?? []).some(
-      (entry) => String(entry?.code ?? '').trim().toLowerCase() === code && Number(entry?.pass ?? 1) > 1,
-    );
-    const lastCode = String(row.lastStageCode ?? '').trim().toLowerCase();
-    const lastRepeated = lastCode === code && returnsPass(row) >= 2;
-    if (repeated || lastRepeated) count += 1;
+    if (engineHasRepeatStagePass(row, code)) count += 1;
   }
   return count > 0 ? `повторов ${count}` : null;
+}
+
+/**
+ * Повторный проход этапа в ТЕКУЩЕМ заезде (владелец 05.12.2026: «повтор» — это когда один
+ * и тот же этап проходили дважды в одном заезде).
+ *
+ * **Счётчик — по `pass`, а не по `returnsPass`:** `returnsPass` смотрит только на ПОСЛЕДНИЙ
+ * этап двигателя (`engineFactoryStage.ts`), и двигатель «Сборка (возврат) → Обкатка» считался
+ * первым проходом. Повторный проход — это строка этапа с `pass ≥ 2`.
+ *
+ * **Граница заезда обязательна:** нумерация проходов на заезде НЕ сбрасывается, поэтому
+ * `pass ≥ 2` из прошлого заезда (двигатель вернулся по рекламации) повтором текущего
+ * заезда не считается — иначе один и тот же переключатель в двух режимах давал бы два
+ * разных ответа.
+ *
+ * `code` — конкретный этап; без него «повтор есть хоть какой-то».
+ */
+export function engineHasRepeatStagePass(e: EngineListItem, code?: string): boolean {
+  const entries = e.stageEntries ?? [];
+  const wanted = code ? String(code).trim().toLowerCase() : '';
+  if (entries.length > 0) {
+    // Точный путь: строка этапа с `pass ≥ 2` в границах ТЕКУЩЕГО заезда.
+    const visitStart = currentVisitStartAt(entries);
+    return entries.some((entry) => {
+      const pass = Number(entry?.pass ?? 1);
+      if (!Number.isFinite(pass) || pass < 2) return false;
+      if (wanted && String(entry?.code ?? '').trim().toLowerCase() !== wanted) return false;
+      const at = Number(entry?.at ?? 0);
+      if (visitStart != null && at > 0 && at < visitStart) return false;
+      return true;
+    });
+  }
+  // Истории этапов у строки нет (строка пришла без проходов) — судим по последнему
+  // этапу, как раньше: для таких строк это единственный доступный признак.
+  if (wanted) {
+    const lastCode = String(e.lastStageCode ?? '').trim().toLowerCase();
+    if (lastCode !== wanted) return false;
+  }
+  return returnsPass(e) >= 2;
 }
 
 /**
@@ -303,11 +349,16 @@ function repeatPassNote(rows: readonly EngineListItem[], value: string): string 
 export function mergedStageFacet(
   types?: readonly EngineFactoryStageTypeRef[],
   stageTemplates?: readonly RepairStageTemplate[],
+  opts?: { nowMode?: boolean },
 ): EngineFacetDescriptor {
+  const nowMode = opts?.nowMode === true;
   return {
     kind: 'values',
     id: 'stage',
     label: 'Этапы и место',
+    // Признак режима — на кнопке ступени: панель фильтров сворачивается за кнопку
+    // «Фильтры», а список при этом укорочен, и оператор должен видеть почему.
+    ...(nowMode ? { modeBadge: 'сейчас' } : {}),
     valueOf: (e) => {
       // Этапы, которые двигатель ПРОХОДИЛ (служебный этап заведения карточки — не этап
       // ремонта, в ряд он не попадает).
@@ -327,24 +378,36 @@ export function mergedStageFacet(
       const nowValues: string[] = [];
       // Этапов не было — «этапов нет» (как в прежней ступени «История»).
       if (passedCodes.length === 0) values.push('none');
-      for (const code of passedCodes) {
-        values.push(`${REPAIR_STAGE_VALUE_PREFIX}${code}`);
-        // Равные этапы (приёмка по рекламации = приёмка): отбор «приёмка» ловит и приезд
-        // по рекламации (владелец 11.11.2026).
-        for (const eq of stageAnsweringAliases(code)) values.push(`${REPAIR_STAGE_VALUE_PREFIX}${eq}`);
+      if (nowMode) {
+        // РЕЖИМ «СЕЙЧАС» (владелец 05.12.2026): в ряд идёт ТОЛЬКО текущий этап — «кто
+        // стоит на сборке», а не «кто дошёл до сборки». Прошлые этапы в этом режиме
+        // отсекаются, и выбранный этап пишется значением `stageNow:`.
+        if (hasCurrent) {
+          values.push(`${REPAIR_STAGE_NOW_VALUE_PREFIX}${currentCode}`);
+          for (const eq of stageAnsweringAliases(currentCode)) {
+            values.push(`${REPAIR_STAGE_NOW_VALUE_PREFIX}${eq}`);
+          }
+        }
+      } else {
+        for (const code of passedCodes) {
+          values.push(`${REPAIR_STAGE_VALUE_PREFIX}${code}`);
+          // Равные этапы (приёмка по рекламации = приёмка): отбор «приёмка» ловит и приезд
+          // по рекламации (владелец 11.11.2026).
+          for (const eq of stageAnsweringAliases(code)) values.push(`${REPAIR_STAGE_VALUE_PREFIX}${eq}`);
+        }
+        if (hasCurrent) {
+          nowValues.push(`${REPAIR_STAGE_NOW_VALUE_PREFIX}${currentCode}`);
+          for (const eq of stageAnsweringAliases(currentCode)) nowValues.push(`${REPAIR_STAGE_NOW_VALUE_PREFIX}${eq}`);
+        }
       }
       if (placeKey) values.push(placeKey);
-      if (hasCurrent) {
-        nowValues.push(`${REPAIR_STAGE_NOW_VALUE_PREFIX}${currentCode}`);
-        for (const eq of stageAnsweringAliases(currentCode)) nowValues.push(`${REPAIR_STAGE_NOW_VALUE_PREFIX}${eq}`);
-      }
 
       const main = values[0] ?? nowValues[0] ?? 'none';
       let label = main;
+      const mainCode = stageCodeOfValue(main);
       if (main === 'none') label = 'этапов нет';
-      else if (isStageValue(main)) {
-        const code = main.slice(REPAIR_STAGE_VALUE_PREFIX.length).trim();
-        label = stageByCode(code, stageTemplates)?.name ?? code;
+      else if (mainCode) {
+        label = stageByCode(mainCode, stageTemplates)?.name ?? mainCode;
       } else if (placeKey === main) label = place.label;
 
       return {
@@ -358,13 +421,51 @@ export function mergedStageFacet(
         ...(nowValues.length > 0 ? { nowValues } : {}),
       };
     },
-    options: mergedStageFacetOptions(types, stageTemplates),
+    options: mergedStageFacetOptions(types, stageTemplates, { nowMode }),
     // «Сейчас на этом этапе» — отдельное значение той же ступени, но НЕ вторая строка
     // ряда: этап остаётся один, у него просто есть пометка «сейчас» со своим счётчиком.
     nowValueOf: (value) =>
       isStageValue(value) ? `${REPAIR_STAGE_NOW_VALUE_PREFIX}${value.slice(REPAIR_STAGE_VALUE_PREFIX.length)}` : null,
     noteOf: (rows, value) => repeatPassNote(rows, value),
   };
+}
+
+/**
+ * Код этапа из значения ступени — любого из двух префиксов (`stage:` и `stageNow:`).
+ *
+ * Нужен подписи строки: в режиме «сейчас» главное значение — `stageNow:<код>`, и по
+ * одному префиксу код не вытащить.
+ */
+function stageCodeOfValue(value: string): string | null {
+  if (isStageValue(value)) return value.slice(REPAIR_STAGE_VALUE_PREFIX.length).trim();
+  if (isStageNowValue(value)) return value.slice(REPAIR_STAGE_NOW_VALUE_PREFIX.length).trim();
+  return null;
+}
+
+/**
+ * Перевести выбор ступени «Этапы и место» под смысл режима: `stage:` ⇄ `stageNow:`.
+ *
+ * Переключатель в шапке ступени меняет смысл строки этапа (владелец 05.12.2026), а
+ * выбор оператора при этом должен остаться тем же этапом: «Сборка» и в режиме «проходил»,
+ * и в режиме «стоит сейчас» — одна и та же ступень. Значения мест и «этапов нет» не
+ * трогаются: место — другой вопрос.
+ */
+export function retargetStageSelection(
+  selection: EngineFacetSelection,
+  nowMode: boolean,
+): EngineFacetSelection {
+  const raw = selection?.stage;
+  if (!Array.isArray(raw) || raw.length === 0) return selection;
+  const next = raw.map((value) => {
+    const text = String(value ?? '').trim();
+    if (nowMode) {
+      if (isStageValue(text)) return `${REPAIR_STAGE_NOW_VALUE_PREFIX}${text.slice(REPAIR_STAGE_VALUE_PREFIX.length)}`;
+      return text;
+    }
+    if (isStageNowValue(text)) return `${REPAIR_STAGE_VALUE_PREFIX}${text.slice(REPAIR_STAGE_NOW_VALUE_PREFIX.length)}`;
+    return text;
+  });
+  return { ...selection, stage: next };
 }
 
 /** Выбран ли фильтр «Текущее состояние»: тогда «Дата этапа» недоступна — смотрим текущее место, а не период. */
@@ -969,8 +1070,11 @@ export function engineFacets(
       // своих этапов (иначе этапный отбор их терял бы), а сколько их — отвечает эта ступень.
       id: 'hasRepeatPass',
       label: 'Повторный заход',
+      // Повтор — это этап, пройденный дважды в ОДНОМ заезде (владелец 05.12.2026), а не
+      // «двигатель второй раз на заводе»: счёт по `returnsPass` (только последний этап)
+      // недосчитывал — двигатель «Сборка (возврат) → Обкатка» считался первым проходом.
       valueOf: (e) =>
-        returnsPass(e) >= 2 ? { value: 'repeat', label: 'повторный' } : { value: 'first', label: 'первый проход' },
+        engineHasRepeatStagePass(e) ? { value: 'repeat', label: 'повторный' } : { value: 'first', label: 'первый проход' },
     },
   ];
 }
@@ -1012,6 +1116,7 @@ export function engineListFacets(
   types?: readonly EngineFactoryStageTypeRef[],
   stageTemplates?: readonly RepairStageTemplate[],
   selection?: EngineFacetSelection,
+  opts?: { nowMode?: boolean },
 ): readonly EngineFacetDescriptor[] {
   const base = engineFacets(types, stageTemplates, selection);
   const out: EngineFacetDescriptor[] = [];
@@ -1019,7 +1124,7 @@ export function engineListFacets(
     if (facet.id === 'hasStage') {
       // На месте «Истории» встаёт объединённая ступень — рядом с «Датой этапа», как
       // прежде стояли ступени этапов.
-      out.push(mergedStageFacet(types, stageTemplates));
+      out.push(mergedStageFacet(types, stageTemplates, opts));
       continue;
     }
     // «Этап ремонта» и «Текущее состояние» поглощены объединённой ступенью.
@@ -1051,8 +1156,9 @@ export function applyEngineFacets(
   selection: EngineFacetSelection,
   types?: readonly EngineFactoryStageTypeRef[],
   stageTemplates?: readonly RepairStageTemplate[],
+  opts?: { nowMode?: boolean },
 ): EngineListItem[] {
-  return applyFacets(engineListFacets(types, stageTemplates, selection), engines, SELECTION(selection));
+  return applyFacets(engineListFacets(types, stageTemplates, selection, opts), engines, SELECTION(selection));
 }
 
 export function engineFacetOptions(
@@ -1061,9 +1167,10 @@ export function engineFacetOptions(
   facetId: EngineFacetId,
   types?: readonly EngineFactoryStageTypeRef[],
   stageTemplates?: readonly RepairStageTemplate[],
+  opts?: { nowMode?: boolean },
 ): EngineFacetOption[] {
   return facetOptions(
-    engineListFacets(types, stageTemplates, selection),
+    engineListFacets(types, stageTemplates, selection, opts),
     engines,
     SELECTION(selection),
     facetId,
