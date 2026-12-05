@@ -56,7 +56,17 @@ export function isNotFoundSyncError(err: string): boolean {
 
 // ── Table -> drizzle mapping for error marking ─────────────
 
-const DRIZZLE_TABLE_MAP: Record<SyncTableName, any> = {
+/**
+ * Таблица синка → её drizzle-объект.
+ *
+ * `undefined` — таблица pull-only: клиент в неё не пишет (значит и чинить
+ * нечего). Карта объявлена `Record<SyncTableName, any>`, поэтому пропуск не
+ * собрался бы тихо — это решение, а не забывчивость.
+ *
+ * Экспортируется: тем же списком пользуется `sync/appliedSeq.ts` — он пишет в
+ * реплику номер строки, под которым сервер её принял.
+ */
+export const DRIZZLE_TABLE_MAP: Record<SyncTableName, any> = {
   [SyncTableName.EntityTypes]: entityTypes,
   [SyncTableName.Entities]: entities,
   [SyncTableName.AttributeDefs]: attributeDefs,
