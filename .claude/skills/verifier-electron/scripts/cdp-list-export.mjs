@@ -475,13 +475,38 @@ async function main() {
   }
 
   /* [6] Страница отчёта: кнопки под правом reports.export */
-  await openSection(ws, 'Производство', 'Сейчас на заводе');
-  const reportReady = await focusTab('Сейчас на заводе', '[data-report-group-by]');
+  // Отчёт «Сейчас на заводе» из системы убран 01.12.2026 (промт КАРМАНА #493): срез
+  // остался в списке двигателей. Проверяем на отчёте «Двигатели», который остался.
+  await openSection(ws, 'Контроль и аналитика', 'Отчёты');
+  const reportOpened = await evaluate(
+    ws,
+    `const pane = () => vis('.v3-tab-pane[data-pane-active="1"]')[0] ?? document;
+     // Каталог отчётов подгружает пресеты с сервера — поле поиска появляется не сразу.
+     let q = null;
+     for (let i = 0; i < 40 && !q; i += 1) {
+       q = vis('input', pane()).find((x) => (x.placeholder ?? '').startsWith('Поиск по названию'));
+       if (!q) await wait(500);
+     }
+     if (!q) return { ok: false, reason: 'в каталоге отчётов нет поля поиска' };
+     setVal(q, 'Двигатели'); await wait(800);
+     // Плитка — в АКТИВНОЙ панели: в DOM лежат и прошлые вкладки, и кнопка «Двигатели»
+     // из списка двигателей — по ней кликать нельзя.
+     const mine = vis('button', pane()).find((b) => txt(b).startsWith('Двигатели'));
+     if (!mine) return { ok: false, reason: 'плитки «Двигатели» нет' };
+     click(mine); await wait(2500);
+     return { ok: true };`,
+  );
+  note(reportOpened.ok, 'отчёт «Двигатели» открыт из каталога', reportOpened.ok ? undefined : reportOpened);
+  const reportReady = await waitVal(ws, `vis('[data-report-group-by]', activePane()).length > 0`, 'страница отчёта');
   const reportState = await evaluate(
     ws,
     `return { xlsx: Boolean(exportButton('xlsx')), docx: Boolean(exportButton('docx')), print: Boolean(document.querySelector('button[data-list-print]')), pane: txt(activePane()).slice(0, 80) };`,
   );
-  note(reportReady && reportState.xlsx && reportState.docx, 'на отчёте «Сейчас на заводе» выгрузка стоит рядом с печатью', reportState);
+  note(
+    Boolean(reportReady) && reportState.xlsx && reportState.docx,
+    'на отчёте «Двигатели» выгрузка стоит рядом с печатью',
+    reportState,
+  );
   await shot(ws, '2-report-buttons');
 
   const failed = steps.filter((s) => !s.ok);

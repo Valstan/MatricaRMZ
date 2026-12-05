@@ -6,8 +6,8 @@
 //      авто-вариант выбирает лист, на котором влезает всё;
 //  [2] когда на выбранный лист колонки не влезают, диалог называет их оператору поимённо;
 //  [3] кнопка «Печать…» открывает окно предпросмотра;
-//  [4] в шапке листа — название списка, строка отбора человеческим языком («Поиск: «TEST»»)
-//      и «Печать: дд.мм.гггг чч:мм · <кто печатал>»;
+//  [4] в шапке листа — название списка, а легенда (описание отбора) — ПОД таблицей
+//      (владелец 05.12.2026) и сетка чёрная; в подвале — «Печать: дд.мм.гггг чч:мм · <кто печатал>»;
 //  [5] колонки влезают: сумма ширин ячеек = ширине таблицы = печатной области листа
 //      (книжная 186мм, альбомная 273мм), число колонок на листе = обещанному в диалоге;
 //  [6] переключатель ориентации в окне предпросмотра ПЕРЕСЧИТЫВАЕТ раскладку на месте:
@@ -284,6 +284,24 @@ const MEASURE = `
     ok: true,
     header: txt(document.querySelector('.doc-head') ?? document.body),
     lines: [...document.querySelectorAll('.doc-filter')].map(txt),
+    // ЛЕГЕНДА (описание отбора) — ПОД таблицей (владелец 05.12.2026): сверху она длинная
+    // и съедала место, ради которого список печатают. В шапке остались только
+    // предупреждения о не поместившихся колонках.
+    legend: txt(document.querySelector('[data-print-section="legend"]') ?? document.body),
+    legendAfterTable: (() => {
+      const t = document.querySelector('table.list-print');
+      const l = document.querySelector('[data-print-section="legend"]');
+      if (!t || !l) return false;
+      return !!(t.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING);
+    })(),
+    // Цвет рамки таблицы: сетка списка чёрная (владелец 05.12.2026) — на принтере бледная
+    // рамка пропадала.
+    borderColor: (() => {
+      const th = table.querySelector('thead th');
+      if (!th) return '';
+      const cs = getComputedStyle(th);
+      return cs.borderTopColor + '|' + cs.borderLeftColor;
+    })(),
     meta: txt(document.querySelector('.doc-meta')),
     // «Кто и когда печатал» — подвал: у него своя роль типографики (промт КАРМАНА #271).
     footer: txt(document.querySelector('.doc-footer')),
@@ -351,7 +369,11 @@ async function main() {
   const searched = await evaluate(
     ws,
     `const pane = activePane();
-     const input = vis('input', pane).find((i) => (i.placeholder ?? '').startsWith('Поиск по всем данным двигателя'));
+     // Поле поиска списка — по обёртке [data-toolbar-search], а не по подсказке: подсказка
+     // в поле обрезается по месту («Поиск по всем…»), и поиск по её началу переставал
+     // находить поле после того, как ряд стал теснее.
+     const input = pane.querySelector('[data-toolbar-search] input')
+       ?? vis('input', pane).find((i) => (i.placeholder ?? '').startsWith('Поиск по всем данным двигателя'));
      if (!input) return { ok: false, reason: 'нет поля поиска' };
      setVal(input, 'TEST'); await wait(1500);
      const t = [...pane.querySelectorAll('div,span')].map(txt).find((x) => x.startsWith('Всего')) ?? '';
@@ -500,7 +522,16 @@ async function main() {
   note(sheet.ok, 'лист измерен', sheet.ok ? undefined : sheet);
   if (!sheet.ok) throw new Error(sheet.reason ?? 'лист не измерен');
   note(sheet.header.includes('Список двигателей'), 'в шапке листа — название списка', { header: sheet.header.slice(0, 140) });
-  note(sheet.lines.some((l) => l === 'Поиск: «TEST»'), 'в шапке листа — отбор поиском по-русски', { lines: sheet.lines });
+  note(
+    sheet.legend.includes('Поиск: «TEST»') && sheet.legendAfterTable,
+    'легенда (отбор) — ПОД таблицей (владелец 05.12.2026)',
+    { legend: sheet.legend.slice(0, 140), afterTable: sheet.legendAfterTable, headerLines: sheet.lines },
+  );
+  note(
+    sheet.borderColor.split('|').filter(Boolean).every((c) => c === 'rgb(0, 0, 0)'),
+    'сетка списка чёрная (владелец 05.12.2026)',
+    { borderColor: sheet.borderColor },
+  );
   note(/^Печать: \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}/.test(sheet.footer), 'в подвале — когда и кем печаталось', { footer: sheet.footer });
   note(
     Math.abs(sheet.sheetWidthPx - sheetPx('landscape')) <= 3,
@@ -636,9 +667,30 @@ async function main() {
   note(true, 'окно предпросмотра закрыто', undefined);
 
   /* ── [10] отчётный список (та же печать, другая страница) ───────────────── */
-  await openSection(ws, 'Производство', 'Сейчас на заводе');
-  const report = await waitVal(ws, `activePane() && printButton(activePane()) !== undefined`, 'отчёт открыт');
-  note(Boolean(report), 'отчёт «Сейчас на заводе» открыт', { page: Boolean(report) });
+  // Отчёт «Сейчас на заводе» из системы убран 01.12.2026 (промт КАРМАНА #493): срез
+  // остался в списке двигателей. Проверяем на отчёте «Двигатели», который остался.
+  await openSection(ws, 'Контроль и аналитика', 'Отчёты');
+  const tile = await evaluate(
+    ws,
+    `const pane = () => vis('.v3-tab-pane[data-pane-active="1"]')[0] ?? document;
+     // Каталог отчётов подгружает пресеты с сервера — поле поиска появляется не сразу.
+     let q = null;
+     for (let i = 0; i < 40 && !q; i += 1) {
+       q = vis('input', pane()).find((x) => (x.placeholder ?? '').startsWith('Поиск по названию'));
+       if (!q) await wait(500);
+     }
+     if (!q) return { ok: false, reason: 'в каталоге отчётов нет поля поиска' };
+     setVal(q, 'Двигатели'); await wait(800);
+     // Плитка — в АКТИВНОЙ панели: в DOM лежат и прошлые вкладки, и кнопка «Двигатели»
+     // из списка двигателей — по ней кликать нельзя.
+     const mine = vis('button', pane()).find((b) => txt(b).startsWith('Двигатели'));
+     if (!mine) return { ok: false, reason: 'плитки «Двигатели» нет' };
+     click(mine); await wait(2500);
+     return { ok: true };`,
+  );
+  note(tile.ok, 'отчёт «Двигатели» открыт из каталога', tile.ok ? undefined : tile);
+  const report = await waitVal(ws, `vis('[data-report-group-by]', activePane()).length > 0`, 'отчёт открыт');
+  note(Boolean(report), 'отчёт «Двигатели» открыт', { page: Boolean(report) });
   const reportDialog = await evaluate(
     ws,
     `const btn = printButton(activePane());
@@ -677,13 +729,20 @@ async function main() {
       })()
     : null;
   note(
-    reportPreview.ok && Boolean(reportSheet?.ok) && reportSheet.header.includes('Сейчас на заводе'),
+    reportPreview.ok && Boolean(reportSheet?.ok) && reportSheet.header.includes('Двигатели'),
     'печать отчёта рисует ту же шапку с названием отчёта',
     reportSheet ? { header: String(reportSheet.header).slice(0, 120), cols: reportSheet.cols } : reportPreview,
   );
+  // Отчёт «Двигатели» широк (16 колонок) — в отличие от снятого «Сейчас на заводе»
+  // он не влезает в лист целиком. Требуем не «всё влезло», а честности: что не влезло —
+  // названо в шапке (иначе лист молча обрезает значения).
   note(
-    Boolean(reportSheet?.ok) && reportSheet.cols > 1 && reportSheet.clippedCells === 0,
-    'колонки отчёта влезают в свой лист',
+    Boolean(reportSheet?.ok) &&
+      reportSheet.cols > 1 &&
+      (reportSheet.clippedCells === 0 ||
+        reportSheet.header.includes('Не поместились') ||
+        reportSheet.header.includes('Обрезаны значения')),
+    'лист отчёта честен: что не влезло — названо в шапке',
     reportSheet ? { cols: reportSheet.cols, clippedCells: reportSheet.clippedCells, tableWidth: reportSheet.tableWidth } : reportPreview,
   );
 
