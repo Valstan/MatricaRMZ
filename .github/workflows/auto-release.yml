@@ -156,12 +156,12 @@ jobs:
           MATRICA_RELEASE_ACTIONS_TOKEN: ${{ env.MATRICA_RELEASE_ACTIONS_TOKEN }}
         run: |
           set +e
-          echo "режим токена: ${MATRICA_RELEASE_TOKEN_MODE:-github-token}"
-          echo -n "REST repo (PAT): "; gh api "repos/${{ github.repository }}" --jq '.full_name' 2>&1 | head -3
-          echo -n "REST releases (PAT): "; gh api "repos/${{ github.repository }}/releases?per_page=1" --jq '.[0].tag_name' 2>&1 | head -3
-          echo -n "REST pulls (PAT): "; gh api "repos/${{ github.repository }}/pulls?state=open&per_page=1" --jq 'length' 2>&1 | head -3
+          echo "режим токена: ${MATRICA_RELEASE_TOKEN_MODE:-github-token} (GH_TOKEN — токен для операций от пользователя)"
+          echo -n "REST repo (текущий токен): "; gh api "repos/${{ github.repository }}" --jq '.full_name' 2>&1 | head -3
+          echo -n "REST releases (текущий токен): "; gh api "repos/${{ github.repository }}/releases?per_page=1" --jq '.[0].tag_name' 2>&1 | head -3
+          echo -n "REST pulls (текущий токен): "; gh api "repos/${{ github.repository }}/pulls?state=open&per_page=1" --jq 'length' 2>&1 | head -3
           echo -n "REST actions/runs (токен прогона): "; GH_TOKEN="$MATRICA_RELEASE_ACTIONS_TOKEN" gh api "repos/${{ github.repository }}/actions/runs?per_page=1" --jq '.total_count' 2>&1 | head -3
-          echo -n "GraphQL pr list (ожидаем 401 у fine-grained PAT): "; gh pr list --limit 1 --json number 2>&1 | head -3
+          echo -n "GraphQL pr list (справочно — 401 ожидается только в режиме pat): "; gh pr list --limit 1 --json number 2>&1 | head -3
           echo "(релизные скрипты ходят в REST — GraphQL им не нужен)"
 
       # ── Ветка «push в main»: приехавший мержа релизного PR → публикация ──

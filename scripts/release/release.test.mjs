@@ -533,6 +533,19 @@ export function referencedVars(runBody) {
   return names;
 }
 
+test('РЕГРЕСС: диагностика называет тот токен, который реально в работе', () => {
+  // Подпись «REST repo (PAT)» вводила в заблуждение: при откате PAT на токен
+  // прогона эти пробы отвечает уже токен прогона, а GraphQL отвечает успехом
+  // вместо «ожидаем 401». Лог, который врёт, отнимает у следующего часы.
+  const source = readFileSync(new URL('../../.github/workflows/auto-release.yml', import.meta.url), 'utf8');
+  const step = parseWorkflowSteps(source).find((s) => s.name === 'Проверка доступа (токен и API)');
+  assert.ok(step, 'шаг диагностики доступа должен быть в воркфлоу');
+  const body = step.run.join('\n');
+  assert.ok(!body.includes('(PAT)'), 'подписи проб не должны называть PAT: токен в работе может быть другим');
+  assert.ok(body.includes('текущий токен'), 'пробы REST должны называть токен, который реально отвечает');
+  assert.ok(body.includes('401 ожидается только в режиме pat'), 'GraphQL-проба должна говорить, когда 401 ожидаем, а когда нет');
+});
+
 test('РЕГРЕСС: PAT проверяется пробой до того, как на нём строится решение', () => {
   // Живой случай 05.12.2026: секрет `AUTO_RELEASE_TOKEN` заведён, но REST и
   // GraphQL отвечают «Bad credentials» — мёртвый PAT хуже отсутствующего: он
