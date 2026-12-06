@@ -110,7 +110,24 @@ jobs:
           fi
           echo "MATRICA_RELEASE_ACTIONS_TOKEN=${GITHUB_TOKEN}" >> "$GITHUB_ENV"
           export MATRICA_RELEASE_ACTIONS_TOKEN="${GITHUB_TOKEN}"
+
+          # Проба PAT. Секрет может быть заведён, но НЕ РАБОТАТЬ: отозван,
+          # истёк, скопирован с обрезкой. Живой случай 05.12.2026: секрет
+          # `AUTO_RELEASE_TOKEN` есть, но REST и GraphQL отвечают «Bad
+          # credentials» — мёртвый PAT хуже отсутствующего, он молча уводит
+          # релиз в 401. Поэтому токен проверяется ДО того, как на нём строится
+          # решение, а не «используется, потому что заведён».
+          use_pat=0
           if [ -n "${PAT:-}" ]; then
+            if GH_TOKEN="$PAT" gh api "repos/${GITHUB_REPOSITORY}" --jq '.full_name' >/dev/null 2>&1; then
+              use_pat=1
+              echo "Проба PAT: токен отвечает."
+            else
+              echo "::warning::AUTO_RELEASE_TOKEN заведён, но не отвечает (REST: Bad credentials) — работаем на GITHUB_TOKEN прогона. Сборка по тегу запускается явно, но CI на созданном релизном PR не запустится: PR придётся смержить владельцу. Заменить секрет — см. docs/pending/avto-reliz-po-porogu-odnakratnaya-ustanovka.md."
+            fi
+          fi
+
+          if [ "$use_pat" = "1" ]; then
             echo "MATRICA_RELEASE_TOKEN_MODE=pat" >> "$GITHUB_ENV"
             echo "GH_TOKEN=$PAT" >> "$GITHUB_ENV"
             echo "TOKEN=$PAT" >> "$GITHUB_ENV"
@@ -123,7 +140,7 @@ jobs:
             echo "TOKEN=${GITHUB_TOKEN}" >> "$GITHUB_ENV"
             export GH_TOKEN="${GITHUB_TOKEN}"
             export TOKEN="${GITHUB_TOKEN}"
-            echo "::warning::AUTO_RELEASE_TOKEN не задан — работаем на GITHUB_TOKEN. Сборка по тегу будет запущена явно, но CI на созданном PR потребует подтверждения (Approve workflows to run): авто-мерж не сработает, релизный PR придётся смержить вручную. Однократный шаг владельца — завести PAT (см. docs/pending/avto-reliz-po-porogu-odnakratnaya-ustanovka.md)."
+            echo "Режим: GITHUB_TOKEN прогона — сборка по тегу запускается явно, релизный PR ждёт ручного мержа владельцем. Однократный шаг владельца — завести рабочий PAT (см. docs/pending/avto-reliz-po-porogu-odnakratnaya-ustanovka.md)."
           fi
           gh auth setup-git
           git config user.name "matricarmz-auto-release"
