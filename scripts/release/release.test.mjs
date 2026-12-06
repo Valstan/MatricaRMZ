@@ -533,6 +533,24 @@ export function referencedVars(runBody) {
   return names;
 }
 
+test('РЕГРЕСС: PAT проверяется пробой до того, как на нём строится решение', () => {
+  // Живой случай 05.12.2026: секрет `AUTO_RELEASE_TOKEN` заведён, но REST и
+  // GraphQL отвечают «Bad credentials» — мёртвый PAT хуже отсутствующего: он
+  // молча уводит релиз в 401. Поэтому PAT сначала проверяется пробой, и если
+  // проба не прошла — воркфлоу честно переходит на токен прогона.
+  const source = readFileSync(new URL('../../.github/workflows/auto-release.yml', import.meta.url), 'utf8');
+  const step = parseWorkflowSteps(source).find((s) => s.name === 'Настроить gh и git');
+  assert.ok(step, 'шаг настройки токенов должен быть в воркфлоу');
+  const body = step.run.join('\n');
+  const probe = body.indexOf('GH_TOKEN="$PAT" gh api');
+  const use = body.indexOf('export GH_TOKEN="$PAT"');
+  assert.ok(probe >= 0, 'PAT должен проверяться пробой REST до использования');
+  assert.ok(use >= 0, 'PAT должен выдаваться как GH_TOKEN, когда проба прошла');
+  assert.ok(probe < use, 'проба PAT обязана идти РАНЬШЕ, чем решение строят на PAT');
+  assert.ok(body.includes('use_pat=1'), 'успешная проба обязана переключать режим на PAT');
+  assert.ok(body.includes('if [ "$use_pat" = "1" ]'), 'выбор режима должен зависеть от пробы, а не от наличия секрета');
+});
+
 test('РЕГРЕСС: под set -u в workflow нет ссылки на непроброшенную переменную', () => {
   const dir = new URL('../../.github/workflows/', import.meta.url);
   const files = ['auto-release.yml', 'android-apk-build.yml', 'android-signing-check.yml'];
