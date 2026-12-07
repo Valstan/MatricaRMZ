@@ -99,6 +99,7 @@ export const CRITICAL_EVENTS_TO_BASKET: readonly BasketRule[] = [
   { code: 'client.backup.failed', severity: 'error' },
   { code: 'client.sync.network_flapping', severity: 'error' },
   { code: 'client.sync.stuck_pending', severity: 'error' },
+  { code: 'client.diagnostics.snapshot_not_acknowledged', severity: 'error' },
   { code: 'client.critical.flagged', severity: 'error' },
   { code: 'server.', severity: 'error', prefix: true },
 ];
@@ -131,6 +132,8 @@ const PLAYBOOK: Record<string, string> = {
     'Ошибка резервного копирования или доступа к папке бэкапов на клиенте. Проверить свободное место и права на папку.',
   'client.sync.network_flapping':
     'Машина часто теряет связь с сервером (число обрывов — в подробностях). Проверить сеть и антивирус на этой машине.',
+  'client.diagnostics.snapshot_not_acknowledged':
+    'Сервер не ответил вовремя на снимок диагностики (обычно 504 шлюза). Сам снимок при этом, скорее всего, сохранён — не дошёл только ответ. Проверить время ответа маршрута POST /diagnostics/consistency/report и таймаут прокси для /diagnostics/.',
   'client.critical.flagged':
     'Клиент прислал событие с критичным флагом: разобрать текст сообщения и подробности.',
   'server.db.invalid_uuid':

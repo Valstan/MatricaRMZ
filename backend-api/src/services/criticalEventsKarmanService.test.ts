@@ -103,6 +103,23 @@ describe('перечень событий, которые уходят в кор
     expect(rule).toBeTruthy();
     expect(rule?.severity).toBe('error');
   });
+
+  // Промт КАРМАНА #1441: «снимок не подтверждён» — своя запись в корзине и свой
+  // playbook. По общему «критичному флагу» разбор уходил читать несуществующую
+  // потерю снимка (снимок в базе лежал — не дошёл ответ).
+  it('неподтверждённый снимок диагностики идёт в корзину со своим указанием что делать', () => {
+    expect(shouldSendEventToBasket({ eventCode: 'client.diagnostics.snapshot_not_acknowledged', severity: 'error' })).toBe(true);
+    const prompt = buildBasketPrompt(
+      event({
+        eventCode: 'client.diagnostics.snapshot_not_acknowledged',
+        title: 'Сервер не ответил вовремя на снимок диагностики',
+        humanMessage: 'Сервер не ответил вовремя на снимок диагностики: diagnostics snapshot not acknowledged',
+      }),
+      { name: 'PC79', version: '3.159.0', username: 'оператор' },
+    );
+    expect(prompt.body).toContain('client.diagnostics.snapshot_not_acknowledged');
+    expect(prompt.body).toContain('снимок диагностики');
+  });
 });
 
 describe('запись читается как заявка', () => {
