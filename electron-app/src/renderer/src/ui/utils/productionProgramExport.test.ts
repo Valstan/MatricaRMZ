@@ -206,23 +206,34 @@ describe('выгрузка плана производственной прог�
  * одно и то же число.
  */
 describe('лист, файл и экран считают номер по одному правилу', () => {
-  /** Номера из напечатанного листа: первая ячейка строки — «сквозной / в договоре». */
-  function printedNumbers(html: string): string[] {
-    return [
-      ...html.matchAll(/<td style="border:1px solid #111827;padding:3px 4px;text-align:center[^"]*">([^<]*)<\/td>/g),
-    ].map((m) => (m[1] ?? '').trim());
+  /**
+   * Номера напечатанного листа: у строки первая ячейка — сквозной номер,
+   * вторая — номер внутри договора (заказ 07.12.2026: номер разделён на две
+   * колонки; раньше это была одна ячейка «сквозной / в договоре»).
+   */
+  function printedNumbers(html: string): { global: string; inContract: string }[] {
+    return html
+      .split('</tr>')
+      .filter((row) => row.includes('padding:3px 4px'))
+      .map((row) => {
+        const cells = row.split('<td').slice(1);
+        const text = (cell: string): string =>
+          cell.replace(/^[^>]*>/, '').replace(/<\/td>[\s\S]*$/, '').trim();
+        return { global: text(cells[0] ?? ''), inContract: text(cells[1] ?? '') };
+      });
   }
 
   it('«№ в договоре» в файле совпадает с номером на листе — построчно', () => {
     const rows = buildProductionProgramExportRows(INPUT as never);
     const printed = printedNumbers(productionProgramPrintHtml(INPUT as never));
 
-    expect(printed).toEqual(['1 / 1', '2 / 2', '3 / 1']);
+    expect(printed.map((cell) => cell.global)).toEqual(['1', '2', '3']);
+    expect(printed.map((cell) => cell.inContract)).toEqual(['1', '2', '1']);
     expect(rows.map((row) => row.inContractNo)).toEqual([1, 2, 1]);
-    expect(printed.map((cell) => cell.split('/')[1]?.trim())).toEqual(
+    expect(printed.map((cell) => cell.inContract)).toEqual(
       rows.map((row) => String(row.inContractNo)),
     );
-    expect(printed.map((cell) => cell.split('/')[0]?.trim())).toEqual(rows.map((row) => String(row.orderNo)));
+    expect(printed.map((cell) => cell.global)).toEqual(rows.map((row) => String(row.orderNo)));
   });
 
   it('номер на экране совпадает с номером в файле и на листе', () => {
@@ -234,7 +245,10 @@ describe('лист, файл и экран считают номер по одн
       const screen = numbering.get(INPUT.rows[index]!.id);
       expect(row.orderNo, 'сквозной номер').toBe(screen?.global);
       expect(row.inContractNo, 'номер внутри договора').toBe(screen?.inContract);
-      expect(printed[index], 'число на листе').toBe(`${row.orderNo} / ${row.inContractNo}`);
+      expect(printed[index]?.global, 'сквозной номер на листе').toBe(String(row.orderNo));
+      expect(printed[index]?.inContract, 'номер внутри договора на листе').toBe(
+        String(row.inContractNo),
+      );
     });
   });
 
@@ -251,7 +265,8 @@ describe('лист, файл и экран считают номер по одн
 
     // Первой в договоре стала «r2» — её номер внутри договора — 1.
     expect(rows.map((row) => row.inContractNo)).toEqual([1, 2, 1]);
-    expect(printed).toEqual(['1 / 1', '2 / 2', '3 / 1']);
+    expect(printed.map((cell) => cell.global)).toEqual(['1', '2', '3']);
+    expect(printed.map((cell) => cell.inContract)).toEqual(['1', '2', '1']);
     expect(numbering.get('r2')?.inContract).toBe(1);
     expect(numbering.get('r1')?.inContract).toBe(2);
   });
@@ -320,11 +335,21 @@ describe('сквозной номер на разобранных договор
     })) as never[],
   };
 
-  /** Номера из напечатанного листа: первая ячейка строки — «сквозной / в договоре». */
-  function printedNumbers(html: string): string[] {
-    return [
-      ...html.matchAll(/<td style="border:1px solid #111827;padding:3px 4px;text-align:center[^"]*">([^<]*)<\/td>/g),
-    ].map((m) => (m[1] ?? '').trim());
+  /**
+   * Номера напечатанного листа: у строки первая ячейка — сквозной номер,
+   * вторая — номер внутри договора (заказ 07.12.2026: номер разделён на две
+   * колонки; раньше это была одна ячейка «сквозной / в договоре»).
+   */
+  function printedNumbers(html: string): { global: string; inContract: string }[] {
+    return html
+      .split('</tr>')
+      .filter((row) => row.includes('padding:3px 4px'))
+      .map((row) => {
+        const cells = row.split('<td').slice(1);
+        const text = (cell: string): string =>
+          cell.replace(/^[^>]*>/, '').replace(/<\/td>[\s\S]*$/, '').trim();
+        return { global: text(cells[0] ?? ''), inContract: text(cells[1] ?? '') };
+      });
   }
 
   it('экран: сквозной номер идёт подряд по порядку показа', () => {
@@ -343,7 +368,7 @@ describe('сквозной номер на разобранных договор
     expect(exportRows.map((row) => row.orderNo)).toEqual(
       plan.displayOrder.map((_, index) => index + 1),
     );
-    expect(printed.map((cell) => cell.split('/')[0]?.trim())).toEqual(
+    expect(printed.map((cell) => cell.global)).toEqual(
       exportRows.map((row) => String(row.orderNo)),
     );
     // Номер внутри договора — с единицы в каждом договоре.
@@ -362,10 +387,13 @@ describe('сквозной номер на разобранных договор
   it('колонка «№ п/п» в файле выгрузки — тот же сквозной номер', () => {
     const { spec, rows } = buildProductionProgramExportSpec(SCATTERED as never);
     expect(spec.columns[0]?.label).toBe('№ п/п');
-    // Составной номер — ровно тот, что на листе и на экране.
+    // Файл несёт составной номер («сквозной / в договоре»), лист — те же два
+    // числа в двух колонках. Числа обязаны совпадать.
     expect(spec.rows.map((row) => row[0])).toEqual(rows.map((row) => row.number));
     expect(rows.map((row) => row.number)).toEqual(
-      printedNumbers(productionProgramPrintHtml(SCATTERED as never)),
+      printedNumbers(productionProgramPrintHtml(SCATTERED as never)).map(
+        (cell) => `${cell.global} / ${cell.inContract}`,
+      ),
     );
   });
 
