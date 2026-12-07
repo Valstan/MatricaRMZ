@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, lt } from 'drizzle-orm';
 
 import { db } from '../database/db.js';
 import { diagnosticsSnapshots } from '../database/schema.js';
@@ -113,6 +113,14 @@ async function saveState(lastSeenAt: number) {
     payloadJson: JSON.stringify({ lastSeenAt }),
     createdAt: ts,
   });
+  // Метка состояния — не журнал: её читает только getLastSeenAt() (свежайшая строка, limit 1).
+  // Без этого каждый тик раз в 10 минут оставлял в таблице ещё одну строку, которую никто
+  // не читает, — а таких строк в `diagnostics_snapshots` копится десятками тысяч.
+  // Корпус чата (`ai_agent_chat_corpus`) при этом не трогаем: там решение владельца уже есть
+  // (docs/pending/dzhob-chat-learning-pishet-korpus-kotorogo-nikto-ne.md).
+  await db
+    .delete(diagnosticsSnapshots)
+    .where(and(eq(diagnosticsSnapshots.scope, STATE_SCOPE), lt(diagnosticsSnapshots.createdAt, ts)));
 }
 
 async function storeChatSnapshot(payload: unknown) {

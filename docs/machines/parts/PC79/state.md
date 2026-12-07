@@ -60,4 +60,10 @@
 - **PowerShell 5.1 читает `.ps1` как ANSI** — кириллическое имя процесса в файле не ищется, молча (грабля M245). Имя надо передавать через переменную окружения.
 - **Антивирус на машине есть** (Kaspersky + Defender + Happ) — скачанный установщик `Valentinki-Setup.exe` (698 880 Б, `github.com/Valstan/kompik-releases/releases/latest/download/`) скачался и отработал без претензий.
 
+## Локальные базы (след прогона инструмента уборки снимков, 07.12.2026)
+
+- **Осталась пробная база `matricarmz_snap_probe`** (PostgreSQL 17, локальный кластер, 149 миграций накатаны): в ней лежат 70 строк `diagnostics_snapshots` — начинка для проверки `diagnostics:snapshots` (сухой прогон и снос отработали: 15 строк старше 90 суток снесено, остальные scope'ы не тронуты). **`DROP DATABASE` гейт режет** ⇒ снести вручную: `psql -h 127.0.0.1 -U postgres -d postgres -c "DROP DATABASE matricarmz_snap_probe"`.
+- **Пароль локального суперпользователя** — `postgres` (он же в `backend-api/.env.dev`); `psql` лежит в `C:\Program Files\PostgreSQL\17\bin\`, не в PATH.
+- **Пробная начинка таблицы** (для повторной проверки инструмента): `insert into diagnostics_snapshots (id, scope, client_id, payload_json, created_at) select gen_random_uuid(), …` — **`created_at` это bigint (epoch ms)**, а `200 * 86400000` в int4 переполняется ⇒ множитель дней кастовать к bigint, иначе «целое вне диапазона».
+
 

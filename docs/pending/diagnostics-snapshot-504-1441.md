@@ -71,17 +71,36 @@ main thread stalled during sync: max=20216.5ms
 1. **Выкатка бэкенда** (релиз) — без неё серверная часть правки на проде не работает.
 2. **Выкатка конфигурации шлюза** — `deploy/nginx/install.sh` (нужен sudo). Источник истины — `deploy/nginx/matricarmz-backend.conf` в репо; на проде пока дефолтные 30 s.
 3. **Развилки из [`korzina-promtov-dyry-i-gotovnost-267.md`](korzina-promtov-dyry-i-gotovnost-267.md) §2 и §3 — не решены.** В этой нитке починен **конкретный** случай («снимок не подтверждён»): машина названа и формулировка честная. Общие развилки (ложные `critical: true` у успешных бэкапов; неназванная машина в остальных местах) — как были, так и остались: выбор варианта А/Б/В за владельцем.
-4. **Рост `diagnostics_snapshots`**: на 07.12 — 231 597 строк / 228 МБ, уборки старых снимков нет, а на боксе свободно ~1.9 ГБ. Регламент уборки (например, хранить N суток) — решение за владельцем; кодом это лучше сделать отдельным тиком, а не чисткой на горячем пути.
+4. **Рост `diagnostics_snapshots`**: на 07.12 — 231 597 строк / 228 МБ, а на боксе свободно ~1.9 ГБ. **Уточнение после разбора (отдельный тик нитки, 07.12): уборка по возрасту существует.** Решение владельца 04.09.2026 — 90 дней по scope'ам `server` / `client` / `ai_agent_event`; джоб `backend-api/src/services/diagnosticsRetentionService.ts` подключён и есть в прод-теге `v3.159.0`. То есть 228 МБ — это не «уборки нет», а остаток правила плюс те scope'ы, под которые правила нет. Что именно лежит в таблице, теперь снимается инструментом `diagnostics:snapshots`; решение по scope'ам без правила и сам прогон уборки на проде — за владельцем (см. §5).
 5. **Повтор запроса на 504** — клиент 504 не повторяет (`fetchWithRetry` повторяет только сетевые ошибки и статусы из `retryOnStatuses`). Повтор безопасен (снимок — upsert), но и не нужен: снимок и так уходит раз в 10 минут. Сделано намеренно не в этой нитке.
 
 ---
 
-## 5. Куда смотреть
+## 5. Хранение снимков: что сделано кодом и что осталось за владельцем
+
+План нитки — [`plans/diagnostics-snapshot-retention-1441.md`](../plans/diagnostics-snapshot-retention-1441.md).
+
+**Сделано кодом (отдельный тик нитки, этот PR):**
+
+- `backend-api/src/services/diagnosticsRetentionService.ts` — уборка **порциями** по 2000 строк (было: один `DELETE` на все подходящие строки и массив из сотен тысяч id в Node). Правило владельца — 90 дней, те же три scope'а — **не изменилось**.
+- Там же `summarizeDiagnosticsSnapshots()` — сводка по каждому scope'у (строки, байты payload'ов, самая старая и самая новая строка): «что в таблице» стало измеримым, а не «заметили по месту».
+- `backend-api/src/scripts/diagnosticsSnapshotCleanup.ts` — инструмент владельца: `pnpm -F @matricarmz/backend-api diagnostics:snapshots` (сухой прогон: сводка по scope'ам и «сколько строк попадёт под правило») и `… diagnostics:snapshots:apply` (снос порциями). `VACUUM FULL` — отдельный явный флаг: место на диске возвращает только он, и он переписывает таблицу под замком.
+- `backend-api/src/services/aiAgentChatLearningService.ts` — метка состояния `ai_agent_chat_state` больше не копит историю: её читает только свежайшая строка.
+
+**За владельцем:**
+
+- **Правило для scope'ов, под которые срока нет.** Сейчас без правила: `ai_agent_assist`, `ai_agent_assist_error`, `ai_agent_metrics`, `ai_agent_rag_fact`, `ai_log_analysis_metrics`, `ai_agent_chat_corpus`. Продлить ли на них 90 дней — решение владельца; отдельно: корпус чата `ai_agent_chat_corpus` **читателя в коде не имеет**, и решение по нему уже записано в [`dzhob-chat-learning-pishet-korpus-kotorogo-nikto-ne.md`](dzhob-chat-learning-pishet-korpus-kotorogo-nikto-ne.md) («сносить джоб или довести до потребителя») — я его не переигрываю.
+- **Сам прогон уборки на проде:** сначала сухой прогон (цифры), потом `--apply` по решению владельца; при необходимости — `--vacuum-full` в окно без снимков. Прод не трогаю: это шаг владельца.
+
+---
+
+## 6. Куда смотреть
 
 - Маршрут — `backend-api/src/routes/diagnostics.ts` (`/consistency/report`).
 - Отчёт — `backend-api/src/services/diagnosticsConsistencyService.ts` (`getConsistencyReportForClient`, `buildClientReport`).
 - Автолечение — `backend-api/src/services/diagnosticsAutohealService.ts` (`evaluateAutohealForClient`).
 - Клиент — `electron-app/src/main/services/sync/diagnosticsReporter.ts` (`sendDiagnosticsSnapshot`).
 - Классификация и корзина — `backend-api/src/services/criticalEventsService.ts`, `backend-api/src/services/criticalEventsKarmanService.ts`.
+- Хранение и уборка — `backend-api/src/services/diagnosticsRetentionService.ts`; инструмент замера/чистки — `backend-api/src/scripts/diagnosticsSnapshotCleanup.ts` (`diagnostics:snapshots` / `diagnostics:snapshots:apply`).
 - Шлюз — `deploy/nginx/matricarmz-backend.conf` (источник истины), выкат — `deploy/nginx/install.sh`.
 - Грабля по симптому — [M274](../gotchas/M274.md).
