@@ -92,6 +92,14 @@ export const SettingsKey = {
    * машине невалиден.
    */
   FileSearchFolders: 'fileSearch.folders',
+  /**
+   * Настройки съёмки сканера (JSON: разрешение, режим, размер).
+   *
+   * Локально и МАШИННО: сканер привязан к рабочему месту, а не к человеку.
+   * Хранятся, чтобы «Быстрое сканирование» шло с тем, что оператор выбрал в
+   * последний раз, а не каждый раз спрашивало (заказ владельца 07.12.2026).
+   */
+  ScanSettings: 'scan.settings',
 
   // Client identity (stable per workstation)
   ClientId: 'clientId',

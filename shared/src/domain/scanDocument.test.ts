@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  SCAN_DEFAULT_RESOLUTION_DPI,
   SCAN_DEFAULT_SETTINGS,
+  SCAN_DEVICE_ABSENT,
   SCAN_FILE_EXTENSION,
   SCAN_IMAGE_FORMAT,
   SCAN_IMAGE_QUALITY,
@@ -12,19 +14,23 @@ import {
   SCAN_RESOLUTION_CHOICES,
   SCAN_SIZE_CHOICES,
   applyScanModeToBgra,
+  buildNextScanFileName,
   buildScanFileName,
   buildScanFileStem,
   buildScanProgress,
+  describeScanDevice,
   describeScanSettings,
   formatScanStamp,
   resolveScanMaxResolution,
   resolveScanResolution,
   sanitizeScanLabel,
+  sanitizeScanSettings,
   scanMillimetersToPixels,
   scanModeNotice,
   scanResolutionNotice,
   scanTargetPixels,
   type ScanCapabilities,
+  type ScanDeviceState,
 } from './scanDocument.js';
 
 // Правила скана (промт КАРМАНА #148): формат JPG, качество 80 %, имя предлагается
@@ -87,15 +93,102 @@ describe('настройки съёмки (промт КАРМАНА #178)', () 
     expect([...SCAN_RESOLUTION_CHOICES]).toEqual([150, 300, 'max']);
   });
 
-  it('по умолчанию — цвет, максимум сканера и весь размер листа', () => {
-    // Ничего не теряем: кадр не обрезан листом A4 и разрешение не снижено.
-    expect(SCAN_DEFAULT_SETTINGS).toEqual({ resolution: 'max', mode: 'color', size: 'max' });
+  it('по умолчанию — цвет, 300 dpi и лист A4 (заказ владельца 07.12.2026)', () => {
+    // Раньше стояло «максимум сканера» (потолок 600 dpi) и «во всю доступную
+    // величину» — оператору приходилось каждый раз переключать. Теперь дефолт —
+    // то, что просит владелец: 300 dpi и A4.
+    expect(SCAN_DEFAULT_SETTINGS).toEqual({ resolution: 300, mode: 'color', size: 'a4' });
+    expect(SCAN_DEFAULT_RESOLUTION_DPI).toBe(300);
+  });
+
+  it('«максимум сканера» остался выбором оператора, но не умолчанием', () => {
+    // Потолок 600 dpi не тронут: он честная оптическая граница, а не умолчание.
+    expect(SCAN_MAX_RESOLUTION_DPI).toBe(600);
+    expect(SCAN_RESOLUTION_CHOICES).toContain('max');
+    expect(SCAN_DEFAULT_SETTINGS.resolution).not.toBe('max');
+    expect(SCAN_DEFAULT_SETTINGS.size).not.toBe('max');
   });
 
   it('названия режимов — словами оператора, а не буквами драйвера', () => {
     expect(SCAN_MODE_LABELS.color).toBe('Цветное');
     expect(SCAN_MODE_LABELS.grayscale).toBe('Серое');
     expect(SCAN_MODE_LABELS.blackwhite).toBe('Чёрно-белое');
+  });
+});
+
+describe('настройки извне чистятся (заказ владельца 07.12.2026)', () => {
+  it('знакомое значение принимается, незнакомое — заменяется умолчанием', () => {
+    expect(sanitizeScanSettings({ resolution: 150, mode: 'grayscale', size: 'a3' })).toEqual({
+      resolution: 150,
+      mode: 'grayscale',
+      size: 'a3',
+    });
+  });
+
+  it('пришедшая с порчи или из хранилища чепуха не ломает съёмку', () => {
+    expect(sanitizeScanSettings({ resolution: 'какая-то дичь', mode: 42, size: null })).toEqual(
+      SCAN_DEFAULT_SETTINGS,
+    );
+    expect(sanitizeScanSettings(null)).toEqual(SCAN_DEFAULT_SETTINGS);
+    expect(sanitizeScanSettings(undefined)).toEqual(SCAN_DEFAULT_SETTINGS);
+    expect(sanitizeScanSettings('не объект')).toEqual(SCAN_DEFAULT_SETTINGS);
+  });
+});
+
+describe('имя для следующего листа (несколько листов подряд)', () => {
+  it('первый лист — обычное имя по правилу', () => {
+    const at = new Date(2026, 11, 7, 15, 38, 22);
+    expect(buildNextScanFileName('Двигатель 41/26', at, [])).toBe('Двигатель 41-26 - скан 07.12.2026 15-38-22.jpg');
+  });
+
+  it('совпавшее имя не повторяется — второй лист не затёр бы первый', () => {
+    const at = new Date(2026, 11, 7, 15, 38, 22);
+    const first = buildNextScanFileName('Двигатель 41/26', at, []);
+    const second = buildNextScanFileName('Двигатель 41/26', at, [first]);
+    expect(second).not.toBe(first);
+    expect(second.endsWith('.jpg')).toBe(true);
+    // Счётчик — ДО расширения, а не после: иначе имя было бы «.jpg (2)».
+    expect(second).not.toContain('.jpg (2)');
+  });
+
+  it('имя не повторяется и после десятка листов подряд', () => {
+    const at = new Date(2026, 11, 7, 15, 38, 22);
+    const used: string[] = [];
+    for (let i = 0; i < 10; i += 1) {
+      const name = buildNextScanFileName('Карточка', at, used);
+      expect(used).not.toContain(name);
+      used.push(name);
+    }
+    expect(new Set(used).size).toBe(10);
+  });
+});
+
+describe('состояние устройства видно оператору', () => {
+  const CAPS: ScanCapabilities = {
+    maxResolution: 300,
+    supportedResolutions: [150, 300],
+    supportedModes: ['grayscale', 'color'],
+    bedMm: { width: 210, height: 297 },
+  };
+
+  it('подпись называет устройство и его настоящие параметры', () => {
+    const state: ScanDeviceState = {
+      present: true,
+      deviceId: '{6BDD1FC6}',
+      deviceName: 'HP LaserJet MFP M437-M443',
+      capabilities: CAPS,
+      probedAt: 1,
+      code: null,
+      error: '',
+    };
+    const caption = describeScanDevice(state);
+    expect(caption).toContain('HP LaserJet MFP M437-M443');
+    expect(caption).toContain('300 dpi');
+  });
+
+  it('устройства нет — подпись говорит об этом прямо, а не молчит', () => {
+    expect(describeScanDevice(null)).toContain('Сканер не найден');
+    expect(describeScanDevice(SCAN_DEVICE_ABSENT)).toContain('Сканер не найден');
   });
 });
 

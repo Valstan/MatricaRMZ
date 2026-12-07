@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { scanTargetPixels } from '@matricarmz/shared';
+import { scanTargetPixels, SCAN_DEFAULT_SETTINGS } from '@matricarmz/shared';
 
 import {
   SCAN_TIMEOUT_MS,
@@ -199,12 +199,46 @@ describe('папка объекта — своя у каждого объект�
   });
 });
 
-describe('настройки съёмки (промт КАРМАНА #178)', () => {
-  it('по умолчанию — цвет и максимум сканера', () => {
+describe('настройки съёмки (промт КАРМАНА #178; дефолты владельца 07.12.2026)', () => {
+  it('по умолчанию — цвет, 300 dpi и лист A4', () => {
+    // Заказ владельца: «По умолчанию 300 DPI и А4» — вместо максимума 600 dpi и
+    // максимальной области. Оператору не приходится ничего переключать.
+    const resolved = resolveScanSettings({ settings: SCAN_DEFAULT_SETTINGS, capabilities: CAPS });
+    expect(resolved.mode).toBe('color');
+    // Сканер умеет 200 — берётся то, что он сообщает: «если доступно меньше —
+    // пусть будет меньше».
+    expect(resolved.resolution).toBe(200);
+    // Лист A4: 210×297 мм при 200 dpi.
+    expect(resolved.width).toBe(1653);
+    expect(resolved.height).toBe(2338);
+  });
+
+  it('устройство, сообщающее 300 dpi, — идёт в 300, а не в потолок 600', () => {
+    const caps300: ScanCapabilities = {
+      maxResolution: 300,
+      supportedResolutions: [150, 300],
+      supportedModes: ['grayscale', 'color'],
+      bedMm: { width: 210, height: 297 },
+    };
+    const resolved = resolveScanSettings({ settings: SCAN_DEFAULT_SETTINGS, capabilities: caps300 });
+    expect(resolved.resolution).toBe(300);
+    expect(resolved.resChain[0]).toBe(300);
+  });
+
+  it('без устройства кадр считается по умолчанию: 300 dpi и A4, а не по чужому принтеру', () => {
+    // Прежний дефект: устройства нет, а программа брала параметры чужого
+    // устройства (200 dpi). Теперь без параметров устройства — объявленные
+    // умолчания владельца.
+    const resolved = resolveScanSettings({ settings: SCAN_DEFAULT_SETTINGS, capabilities: null });
+    expect(resolved.resolution).toBe(300);
+    expect(resolved.width).toBe(2480);
+    expect(resolved.height).toBe(3507);
+  });
+
+  it('«во всю доступную величину» — это всё стекло A3, а не лист A4', () => {
     const resolved = resolveScanSettings({ settings: { resolution: 'max', mode: 'color', size: 'max' }, capabilities: CAPS });
     expect(resolved.mode).toBe('color');
     expect(resolved.resolution).toBe(200);
-    // «Во всю доступную величину» — это всё стекло A3, а не лист A4.
     expect(resolved.width).toBe(2338);
     expect(resolved.height).toBe(3307);
   });
@@ -345,5 +379,24 @@ describe('съём идёт с параметрами, а полоса прог�
     // Фактическое разрешение оператору известно.
     expect(shot.actual?.resolution).toBe(200);
     expect(shot.actual?.width).toBe(1653);
+  });
+});
+
+describe('съём идёт с ТОГО устройства, параметры которого прочитаны', () => {
+  it('идентификатор устройства доходит до захвата', async () => {
+    // Иначе подпись показывала бы параметры одного устройства, а кадр снялся бы
+    // с другого (тот самый «200 dpi из чужого принтера»).
+    let seenDeviceId = '';
+    const shot = await captureScan({
+      label: 'Карточка',
+      deviceId: '{6BDD1FC6-810C-11D0-BEC7-08002BE2092F}\\0000',
+      capture: async ({ outPath, deviceId }) => {
+        seenDeviceId = deviceId ?? '';
+        await fsp.writeFile(outPath, JPEG_HEADER);
+        return { ok: true as const, kind: 'jpeg' as const, path: outPath };
+      },
+    });
+    expect(shot.ok).toBe(true);
+    expect(seenDeviceId).toBe('{6BDD1FC6-810C-11D0-BEC7-08002BE2092F}\\0000');
   });
 });
