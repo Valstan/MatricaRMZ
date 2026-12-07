@@ -93,6 +93,16 @@ export const SettingsKey = {
    */
   FileSearchFolders: 'fileSearch.folders',
 
+  /**
+   * Порог простоя оператора для автозакачки фотографий двигателей — в МИНУТАХ.
+   *
+   * Столько тишины в программе считается «оператор отошёл», и закачка идёт сама.
+   * По умолчанию 5 минут. Переменная окружения
+   * `MATRICA_ENGINE_PHOTO_COLLECT_IDLE_MINUTES` сильнее: её кладёт тот, кто ставит
+   * программу на машину. Настройка — машинно-локальная (у каждой машины своя).
+   */
+  EnginePhotoCollectIdleMinutes: 'enginePhotoCollect.idleMinutes',
+
   // Client identity (stable per workstation)
   ClientId: 'clientId',
 

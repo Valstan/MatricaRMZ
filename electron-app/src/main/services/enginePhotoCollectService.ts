@@ -32,8 +32,10 @@ import {
   attachmentAlreadyInCard,
   enginePhotoNumberTail,
   enginePhotoNumberTokens,
+  enginePhotoOperatorActivityKindText,
   emptyEnginePhotoCollectReport,
   folderForeignEngineNumbers,
+  isOperatorIdleSince,
   mergeEnginePhotoAttachments,
   resolveEnginePhotoCandidates,
   type EnginePhotoAiRequest,
@@ -41,6 +43,7 @@ import {
   type EnginePhotoCollectReport,
   type EnginePhotoCollectSkip,
   type EnginePhotoEngineCandidate,
+  type EnginePhotoOperatorActivity,
   type FileRef,
   type FileSearchFolderIndex,
   type FileSearchFolderSource,
@@ -93,6 +96,12 @@ export type EnginePhotoCollectOptions = {
   folders: readonly FileSearchFolderSource[];
   /** Карта дерева папки: есть свежая — идём по ней, нет — строим в фоне. */
   index: FolderIndexLookup | null;
+  /**
+   * Активность оператора — чтобы закачка вставала, пока он в программе работает.
+   *
+   * Не задана — закачка идёт без оглядки на оператора (как раньше).
+   */
+  activity?: EnginePhotoOperatorActivity;
   /** Журнал клиента. */
   log: (line: string) => void;
   /** Часы (для тестов). */
@@ -144,6 +153,58 @@ function ownerFolderOf(
 }
 
 /**
+ * Живой ли оператор? Пока он в программе работает — закачка встаёт.
+ *
+ * МЯГКО. Проверка стоит МЕЖДУ файлами: уже начатая передача доживает до конца,
+ * недозагруженных фотографий не остаётся. Дождавшись простоя, сбор продолжает
+ * с того же места — сам, без участия человека.
+ *
+ * `stop` — ждать простоя не удалось (перебили, часы ушли): дальше идти нельзя,
+ * файл не трогаем.
+ */
+async function pauseWhileOperatorWorks(
+  options: EnginePhotoCollectOptions,
+  report: EnginePhotoCollectReport,
+  context: string,
+): Promise<'go' | 'stop'> {
+  const activity = options.activity;
+  if (!activity) return 'go';
+
+  const now = options.now ? options.now() : Date.now();
+  const idleMs = activity.idleMs();
+  const lastActivityAt = activity.lastActivityAt();
+  if (isOperatorIdleSince({ lastActivityAt, now, idleMs })) return 'go';
+
+  const kind = activity.lastActivityKind();
+  const why = kind ? enginePhotoOperatorActivityKindText(kind) : 'работа в программе';
+  const since = lastActivityAt > 0 ? Math.max(0, now - lastActivityAt) : 0;
+  report.pauses.push({ kind: 'paused', at: now, idleMs: since, reason: why });
+  options.log(
+    `engine-photo-collect: пауза — оператор работает в программе (${why}; ${context}); ` +
+      `простой ${since} мс < порога ${idleMs} мс — ждём тишины`,
+  );
+
+  if (!activity.waitUntilIdle) return 'stop';
+  try {
+    const resumed = await activity.waitUntilIdle();
+    report.pauses.push({
+      kind: 'resumed',
+      at: resumed.at,
+      idleMs: resumed.idleMs,
+      reason: `тишина ${resumed.idleMs} мс — не меньше порога ${idleMs} мс`,
+    });
+    options.log(
+      `engine-photo-collect: возобновление — простой ${resumed.idleMs} мс (порог ${idleMs} мс)`,
+    );
+    return 'go';
+  } catch (e) {
+    report.notes.push(`Ожидание простоя оператора прервано — ${String(e)}`);
+    options.log(`engine-photo-collect: ожидание простоя прервано — ${String(e)}`);
+    return 'stop';
+  }
+}
+
+/**
  * Собрать фотографии двигателей из добавленных папок.
  *
  * Возвращает отчёт: сколько папок просмотрено, сколько фотографий добавлено,
@@ -160,8 +221,11 @@ export async function collectEnginePhotos(options: EnginePhotoCollectOptions): P
 
   const buckets = new Map<string, EngineBucket>();
   let uploads = 0;
+  /** Ждать простоя не удалось — проход останавливаем целиком. */
+  let halted = false;
 
   for (const source of folders) {
+    if (halted) break;
     const index: FileSearchFolderIndex | null = options.index ? await options.index.load(source) : null;
     if (!index) {
       // Карты нет — она строится в фоне. Своего обхода с нуля не делаем:
@@ -192,6 +256,7 @@ export async function collectEnginePhotos(options: EnginePhotoCollectOptions): P
     if (engineFolders.length === 0) continue;
 
     for (const folder of engineFolders) {
+      if (halted) break;
       if (report.engineFolders >= ENGINE_PHOTO_COLLECT_MAX_FOLDERS) {
         report.notes.push(`Папок двигателей больше ${ENGINE_PHOTO_COLLECT_MAX_FOLDERS} — остальные в этом проходе не смотрели`);
         break;
@@ -270,6 +335,11 @@ export async function collectEnginePhotos(options: EnginePhotoCollectOptions): P
             resolved.candidates.find((item) => item.engineId === chosenId)?.engineNumber ?? '';
         } else if (advice?.disposition === 'archive') {
           // Архив: файлы копируются в хранилище программы, но в карточку не идут.
+          const gate = await pauseWhileOperatorWorks(options, report, `архив папки «${folder.name}»`);
+          if (gate === 'stop') {
+            halted = true;
+            break;
+          }
           const archived = await uploadFolderPhotos(options, photos, source.path, {
             ownerType: 'engine-photo-archive',
             ownerId: folderPath,
@@ -331,6 +401,13 @@ export async function collectEnginePhotos(options: EnginePhotoCollectOptions): P
           duplicates += 1;
           continue;
         }
+        // Оператор в программе работает — закачка встаёт МЕЖДУ файлами: уже
+        // начатая передача доживает до конца, недозагруженных фото не остаётся.
+        const gate = await pauseWhileOperatorWorks(options, report, `файл «${photo.name}»`);
+        if (gate === 'stop') {
+          halted = true;
+          break;
+        }
         const uploaded = await uploadFolderPhotos(
           options,
           [photo],
@@ -388,7 +465,8 @@ export async function collectEnginePhotos(options: EnginePhotoCollectOptions): P
   report.finishedAt = now();
   options.log(
     `engine-photo-collect: папок ${report.sourcesScanned}, фото добавлено ${report.photosAdded}, ` +
-      `пропущено ${report.skipped.length}, нейросеть спрошена ${report.aiConsulted} раз`,
+      `пропущено ${report.skipped.length}, нейросеть спрошена ${report.aiConsulted} раз` +
+      (report.pauses.length > 0 ? `, пауз из-за оператора ${report.pauses.length}` : ''),
   );
   return report;
 }
