@@ -23,6 +23,7 @@ const IPC = src('../../../../main/ipc/register/files.ts');
 const SCANNER_IPC = src('../../../../main/ipc/register/scanner.ts');
 const SCANNER_SERVICE = src('../../../../main/services/scannerService.ts');
 const SCAN_DIALOG = src('./ScanSettingsDialog.tsx');
+const SCAN_MODULE = src('./ScanModule.tsx');
 const RENAME_DIALOG = src('./FileRenameUploadDialog.tsx');
 const UPLOAD_FLOW = src('../hooks/useFileUploadFlow.tsx');
 const ACTION_MENU = src('./FileActionsMenu.tsx');
@@ -204,37 +205,33 @@ describe('прикрепление выделенного с Верстака (�
   });
 });
 
-describe('сканирование документа в объект (промт КАРМАНА #148)', () => {
-  it('в панели есть действие «Со сканера»', () => {
-    expect(PANEL).toContain('Со сканера');
+describe('сканирование документа в объект (промт КАРМАНА #148; заказ владельца 07.12.2026)', () => {
+  it('в панели есть кнопка «Сканировать» — без спойлера', () => {
+    // Раньше кнопка скана пряталась под «Добавить файл» и была не видна сразу.
+    expect(PANEL).toContain('<ScanModule');
+    expect(PANEL).not.toContain('data-attachments-add-choice');
   });
 
-  it('выбор «с диска / со сканера» разруливает ОДНА кнопка', () => {
-    // Не двумя кнопками «Добавить файл» и «Со сканера»: оператор говорит «со
-    // сканера» и не знает, где сканер. Одна кнопка открывает выбор источника.
-    expect(PANEL).toContain('data-attachments-add-choice');
-    expect(PANEL).toContain('С диска');
-    expect(PANEL).toContain('🖨 Со сканера');
-    expect(PANEL).toContain('setAddChoiceOpen((v) => !v)');
-    // Файловый диалог зовётся из одного места: кнопка «Добавить файл» сначала
-    // спрашивает источник, и только потом открывает диалог выбора файла.
-    const picks = PANEL.match(/window\.matrica\.files\.pick\(\)/g) ?? [];
-    expect(picks.length, 'файловый диалог зовётся из одного места').toBe(1);
+  it('кнопки файлов видны сразу: «Добавить файл», «Вставить файл из буфера», «Сканировать»', () => {
+    expect(PANEL).toContain('Добавить файл');
+    expect(PANEL).toContain('Вставить файл из буфера');
+    expect(SCAN_MODULE).toContain('Сканировать');
+    expect(SCAN_MODULE).toContain('Быстрое сканирование');
   });
 
-  it('подсказка говорит оператору, что делать, и ждёт его', () => {
-    // Окно скана с настройками живёт отдельным компонентом (промт КАРМАНА #178),
-    // но открывает его именно панель вложений — она одна на все карточки.
-    expect(SCAN_DIALOG).toContain('положите документ в сканер и нажмите');
+  it('окно скана — модальное, с настройками, именем и кнопками', () => {
+    // Окно одно на все карточки: набор кнопок и поведение одинаковые везде.
+    expect(SCAN_DIALOG).toContain('role="dialog"');
+    expect(SCAN_DIALOG).toContain('aria-modal="true"');
+    expect(SCAN_DIALOG).toContain('Имя файла');
     expect(SCAN_DIALOG).toContain('Сканировать');
-    expect(PANEL).toContain('setScanDialogOpen(true)');
-    expect(PANEL).toContain('<ScanSettingsDialog');
+    expect(SCAN_DIALOG).toContain('Закрыть сканирование');
   });
 
   it('имя файла правится прямо в окне скана, а не в отдельном диалоге', () => {
     // Промт #178: «имя редактируется прямо в окне». Отдельного окна имени для скана
     // больше нет — оно было отдельным диалогом и путало оператора.
-    expect(SCAN_DIALOG).toContain('buildScanFileName');
+    expect(SCAN_DIALOG).toContain('buildNextScanFileName');
     expect(SCAN_DIALOG).toContain('Стереть резинку');
     expect(PANEL).not.toContain('uploadFlow.promptName(shot.fileName');
     // Окно имени осталось для файла с диска и для съёмки с камеры.
@@ -270,7 +267,6 @@ describe('сканирование документа в объект (пром�
     // Не «кнопка пропала» (оператор решит, что функцию забыли) и не «ошибка»,
     // а объяснение: сканера на планшете нет, сканировать надо на компьютере.
     expect(PANEL).toContain('Сканера на планшете нет');
-    expect(PANEL).toContain('void runScan()');
   });
 
   it('отменённый скан не оставляет мусора в папке объекта', () => {
@@ -521,13 +517,13 @@ describe('панель говорит правду о записи вложен�
   });
 
   it('набор операций панели прежний — исчезло только ложное обещание', () => {
-    // Снимок «до/после»: возможности панели не убавились.
+    // Снимок «до/после»: возможности панели не убавились. Спойлер «Добавить
+    // файл» ушёл (заказ владельца 07.12.2026: кнопки видны сразу), но сами
+    // операции остались — просто у каждой теперь своя кнопка.
     for (const operation of [
       'Добавить файл',
-      'С диска',
-      '🖨 Со сканера',
       '📷 Сделать фото',
-      'Вставить из буфера',
+      'Вставить файл из буфера',
       '🖥 Взять с Верстака',
       'Папка файлов',
       'Сменить папку загрузок…',

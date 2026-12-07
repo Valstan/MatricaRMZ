@@ -23,6 +23,7 @@ import type { ScrapCriterionPartInfo } from '../domain/scrapCriterion.js';
 import type {
   ScanActual,
   ScanCapabilities,
+  ScanDeviceState,
   ScanProgressEvent,
   ScanSettings,
 } from '../domain/scanDocument.js';
@@ -1479,8 +1480,34 @@ export type MatricaApi = {
      * обещание. Сканера нет — приходит отказ с названной причиной.
      */
     capabilities: () => Promise<
-      { ok: true; capabilities: ScanCapabilities } | { ok: false; error: string }
+      | { ok: true; capabilities: ScanCapabilities; device: { deviceId: string; deviceName: string } }
+      | { ok: false; error: string }
     >;
+    /**
+     * Состояние устройства — что программа знает о сканере ПРЯМО СЕЙЧАС:
+     * устройство, его параметры и когда их прочитали (метка времени).
+     *
+     * Отдельный канал от `capabilities`: первый отвечает «что умеет» и стоит
+     * разведки, второй отвечает «что известно сейчас» и стоит ничего — окно
+     * перерисовывается по событию `scan:device`, когда параметры изменились.
+     */
+    device: () => Promise<{ ok: true; device: ScanDeviceState } | { ok: false; error: string }>;
+    /**
+     * Следить за устройством, пока открыто окно скана.
+     *
+     * Пока окно открыто, программа перечитывает параметры сканера на лету:
+     * оператор включил сканер — через несколько секунд окно показывает его
+     * настоящие параметры, и следующий кадр идёт с ними (заказ владельца
+     * 07.12.2026: «когда сканер включается — автоматически пересканировать
+     * настройки и обновлять их на лету»).
+     */
+    watch: (args: { active?: boolean }) => Promise<{ ok: true; device?: ScanDeviceState } | { ok: false; error: string }>;
+    /**
+     * Настройки съёмки оператора — помнятся между съёмками (машинно: сканер
+     * привязан к рабочему месту). «Быстрое сканирование» идёт с ними.
+     */
+    settingsGet: () => Promise<{ ok: true; settings: ScanSettings } | { ok: false; error: string }>;
+    settingsSet: (args: { settings?: unknown }) => Promise<{ ok: true; settings: ScanSettings } | { ok: false; error: string }>;
     /**
      * Снять документ со сканера (промт КАРМАНА #148, настройки — #178). Способ
      * захвата — WIA (Windows Image Acquisition), поэтому сканер виден без настроек
@@ -1517,6 +1544,11 @@ export type MatricaApi = {
     >;
     /** Убрать кадр, который оператор не стал прикладывать. */
     discard: (args: { path: string }) => Promise<{ ok: true } | { ok: false; error: string }>;
+    /**
+     * Устройство или его параметры изменились (сканер включили, он появился или
+     * сменился) — показать оператору новое состояние.
+     */
+    onDevice: (handler: (state: ScanDeviceState) => void) => () => void;
     /**
      * Прогресс съёма: этапы «ищем сканер → снимаем → сохраняем».
      *

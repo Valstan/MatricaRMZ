@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import type { CardExportSpec, ChatDeepLinkPayload, EngineBulkIntakeApplyInput, FileRef, FileSearchFolderSearchScope, FileSearchFolderSource, FileSearchSource, FolderIndexProgress, ListExportFormat, ListExportSpec, PartMetadata, ScanProgressEvent, ScanSettings, SearchProgressEvent, ValentinkiProgress } from '@matricarmz/shared';
+import type { CardExportSpec, ChatDeepLinkPayload, EngineBulkIntakeApplyInput, FileRef, FileSearchFolderSearchScope, FileSearchFolderSource, FileSearchSource, FolderIndexProgress, ListExportFormat, ListExportSpec, PartMetadata, ScanDeviceState, ScanProgressEvent, ScanSettings, SearchProgressEvent, ValentinkiProgress } from '@matricarmz/shared';
 import { normalizeValentinkiState } from '@matricarmz/shared';
 import type { MailAttachmentSpec } from '../main/services/mailService.js';
 
@@ -64,8 +64,21 @@ const matricaApi = {
     },
     // Сканер документов: канал живёт в main (WIA — Windows), на планшете мост
     // отвечает отказом с названной причиной (см. android-app/src/core/tabletDomains.ts).
-    // Что умеет сканер — спрашивается при открытии окна настроек (промт #178).
+    // Что умеет сканер — спрашивается при открытии окна скана (промт #178).
     capabilities: async () => ipcRenderer.invoke('scan:capabilities'),
+    /**
+     * Состояние устройства — что программа знает о сканере ПРЯМО СЕЙЧАС:
+     * устройство, его параметры и когда их прочитали. Без новой разведки.
+     */
+    device: async () => ipcRenderer.invoke('scan:device'),
+    /**
+     * Следить за устройством, пока открыто окно скана: параметры перечитываются
+     * на лету, и сканер, который оператор включил, появляется в окне сам.
+     */
+    watch: async (args: { active?: boolean }) => ipcRenderer.invoke('scan:watch', args),
+    /** Настройки оператора — помнятся между съёмками. */
+    settingsGet: async () => ipcRenderer.invoke('scan:settings:get'),
+    settingsSet: async (args: { settings?: unknown }) => ipcRenderer.invoke('scan:settings:set', args),
     document: async (args: { label?: string; settings?: ScanSettings }) =>
       ipcRenderer.invoke('scan:document', args),
     place: async (args: { path: string; fileName: string; label?: string }) =>
@@ -76,6 +89,12 @@ const matricaApi = {
       const wrapped = (_e: unknown, payload: ScanProgressEvent) => handler(payload);
       ipcRenderer.on('scan:progress', wrapped);
       return () => ipcRenderer.removeListener('scan:progress', wrapped);
+    },
+    /** Устройство или его параметры изменились — показать оператору новое. */
+    onDevice: (handler: (state: ScanDeviceState) => void) => {
+      const wrapped = (_e: unknown, payload: ScanDeviceState) => handler(payload);
+      ipcRenderer.on('scan:device', wrapped);
+      return () => ipcRenderer.removeListener('scan:device', wrapped);
     },
   },
   activity: {
