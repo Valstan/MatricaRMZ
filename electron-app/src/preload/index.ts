@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import type { CardExportSpec, ChatDeepLinkPayload, EngineBulkIntakeApplyInput, FileRef, FileSearchFolderSearchScope, FileSearchFolderSource, FileSearchSource, FolderIndexProgress, ListExportFormat, ListExportSpec, PartMetadata, ScanProgressEvent, ScanSettings, SearchProgressEvent, ValentinkiProgress } from '@matricarmz/shared';
+import type { CardExportSpec, ChatDeepLinkPayload, EngineBulkIntakeApplyInput, FileRef, FileSearchFolderSearchScope, FileSearchFolderSource, FileSearchSource, FolderIndexProgress, ListExportFormat, ListExportSpec, PartMetadata, ScanProgressEvent, ScanSettings, SearchProgressEvent, ValentinkiProgress, ValentinkiSettings } from '@matricarmz/shared';
 import { normalizeValentinkiState } from '@matricarmz/shared';
 import type { MailAttachmentSpec } from '../main/services/mailService.js';
 
@@ -228,6 +228,12 @@ const matricaApi = {
       // отказом, и без приведения renderer обещал бы там установку, которой не будет.
       status: async () => normalizeValentinkiState(await ipcRenderer.invoke('clientOps:valentinki:status')),
       launch: async () => ipcRenderer.invoke('clientOps:valentinki:launch'),
+      // Настройки оформления — прямо в «Матрице РМЗ» (заказ владельца 07.12.2026).
+      settings: async () => ipcRenderer.invoke('clientOps:valentinki:settings'),
+      setSettings: async (patch: Partial<ValentinkiSettings>) =>
+        ipcRenderer.invoke('clientOps:valentinki:settings-set', patch),
+      // Проверка опубликованных релизов «Валентинок» — и внедрение нового, если он вышел.
+      checkRelease: async () => ipcRenderer.invoke('clientOps:valentinki:check-release'),
       onProgress: (handler: (progress: ValentinkiProgress) => void) => {
         const wrapped = (_e: Electron.IpcRendererEvent, payload: ValentinkiProgress) => handler(payload);
         ipcRenderer.on('clientOps:valentinki:progress', wrapped);

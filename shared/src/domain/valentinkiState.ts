@@ -1,4 +1,4 @@
-import type { ValentinkiState } from '../ipc/types.js';
+import type { ValentinkiReleaseInfo, ValentinkiSettings, ValentinkiState } from '../ipc/types.js';
 
 /**
  * Состояние «Валентинок» — приведение ответа канала к честному виду.
@@ -40,6 +40,38 @@ export function valentinkiRefusalReason(error: string): string {
   return text;
 }
 
+/**
+ * Интервалы запуска фейерверков, которые понимает программа «Валентинки».
+ *
+ * Список из её кода (`FireworkModes.IntervalNames`): 15, 30, 60, 90, 120 минут. Значение
+ * «выключено» — это 0 в настройках клиента («off» в файле программы).
+ */
+export const VALENTINKI_FIREWORK_INTERVALS = [15, 30, 60, 90, 120] as const;
+
+/**
+ * Настройки оформления по умолчанию — на случай ответа без них (планшет, старая сборка).
+ *
+ * Значения — дефолты программы «Валентинки» (`ValentinkiDefaults.cs`, `FireworkModes.cs`):
+ * «Календарь РМЗ» и неоновые нитки включены, фейерверки включены, интервал 15 минут,
+ * «рандомизировать всё» выключено.
+ */
+export const DEFAULT_VALENTINKI_SETTINGS: ValentinkiSettings = {
+  calendarWidget: true,
+  neonEdges: true,
+  fireworks: true,
+  fireworksIntervalMinutes: 15,
+  fireworksRandom: false,
+  fireworksRepeatSame: false,
+};
+
+/** Что известно о релизах «Валентинок», когда проверка не делалась. */
+export const EMPTY_VALENTINKI_RELEASE: ValentinkiReleaseInfo = {
+  publishedVersion: '',
+  updateAvailable: false,
+  checkedAt: '',
+  error: '',
+};
+
 /** Честное состояние «здесь украшать нечего». */
 export function unavailableValentinkiState(reason: string): ValentinkiState {
   return {
@@ -53,6 +85,8 @@ export function unavailableValentinkiState(reason: string): ValentinkiState {
     autoNeonSupported: false,
     unavailable: true,
     unavailableReason: reason,
+    settings: { ...DEFAULT_VALENTINKI_SETTINGS },
+    release: { ...EMPTY_VALENTINKI_RELEASE },
   };
 }
 
@@ -65,11 +99,17 @@ export function unavailableValentinkiState(reason: string): ValentinkiState {
  */
 export function normalizeValentinkiState(raw: unknown): ValentinkiState {
   if (isState(raw)) {
+    const settings = (raw as { settings?: Partial<ValentinkiSettings> }).settings ?? {};
+    const release = (raw as { release?: Partial<ValentinkiReleaseInfo> }).release ?? {};
     return {
       ...raw,
       autoNeonSupported: raw.autoNeonSupported === true,
       unavailable: raw.unavailable === true,
       unavailableReason: typeof raw.unavailableReason === 'string' ? raw.unavailableReason : '',
+      // Настройки и сведения о релизах могут не прийти (старая сборка, отказ моста) —
+      // тогда показываем честные умолчания, а не «undefined» в интерфейсе.
+      settings: { ...DEFAULT_VALENTINKI_SETTINGS, ...settings },
+      release: { ...EMPTY_VALENTINKI_RELEASE, ...release },
     };
   }
   if (isRefusal(raw)) {

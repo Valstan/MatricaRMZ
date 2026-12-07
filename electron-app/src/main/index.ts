@@ -33,7 +33,12 @@ import { setLanShareEnabled } from './services/lanUpdateService.js';
 import { readSidecarClientId, writeSidecarClientId } from './services/clientIdStore.js';
 import { isSameMigrationFailure } from './services/dbSelfHealLoopDetector.js';
 import { startClockChecks } from './services/clockSkewService.js';
-import { ensureValentinkiInstalled, valentinkiSupply } from './services/valentinkiService.js';
+import {
+  checkValentinkiRelease,
+  ensureValentinkiInstalled,
+  matricarmzInstallDir,
+  valentinkiSupply,
+} from './services/valentinkiService.js';
 import { tryEmergencyUpdate } from './services/emergencyUpdate.js';
 import {
   finishStartupStatus,
@@ -444,6 +449,16 @@ function restoreShortcutsHeadless(): boolean {
 }
 
 /**
+ * Каталог установки «Матрицы РМЗ» — «Валентинки» живут в нём (заказ владельца 07.12.2026).
+ *
+ * В собранной программе — папка, где лежит сам клиент; в запуске для разработки —
+ * стандартный каталог установки (`%LOCALAPPDATA%\Programs\MatricaRMZ`).
+ */
+function valentinkiAppDir(): string {
+  return matricarmzInstallDir({ packagedExePath: app.isPackaged ? app.getPath('exe') : undefined });
+}
+
+/**
  * «Валентинки» в поставке клиента (промт КАРМАНА #285): праздничное оформление едет внутри
  * клиента и ставится при первом запуске — тихо, без вопросов оператору и без интернета.
  *
@@ -454,7 +469,7 @@ function restoreShortcutsHeadless(): boolean {
 async function ensureValentinkiOnBoot(): Promise<void> {
   const supply = valentinkiSupply(app.getPath('userData'));
   try {
-    const res = await ensureValentinkiInstalled({ supply });
+    const res = await ensureValentinkiInstalled({ supply, appDir: valentinkiAppDir() });
     if (res.ok) {
       logToFile(`valentinki: ${res.action}`);
       // Установка состоялась, но метку версии записать не удалось ⇒ без метки клиент
@@ -489,6 +504,40 @@ async function ensureValentinkiOnBoot(): Promise<void> {
     else await dialog.showMessageBox(options);
   } catch (e) {
     logToFile(`valentinki install error: ${String(e)}`);
+  }
+}
+
+/**
+ * Как часто клиент проверяет опубликованные релизы «Валентинок».
+ *
+ * Раз в шесть часов — тот же ритм, что у самой программы («Компик» проверяет свои обновления
+ * раз в шесть часов). Чаще незачем: релиз «Валентинок» приезжает с обновлением «Матрицы РМЗ».
+ */
+const VALENTINKI_RELEASE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Проверка опубликованных релизов «Валентинок» — в фоне, без вопросов оператору.
+ *
+ * Заказ владельца 07.12.2026: «при релизе программы Матрицы РМЗ, чтобы она проверяла релизы
+ * Валентинок, если там обновления выходили, то она их забирала и внедряла в свою программу
+ * автоматически».
+ *
+ * Неудача — не повод для модального окна: оформление работает и на прежней версии. Пишем
+ * в журнал, а оператору показываем честную строку в настройках («Валентинки»).
+ */
+async function checkValentinkiReleaseInBackground(): Promise<void> {
+  try {
+    const supply = valentinkiSupply(app.getPath('userData'));
+    const res = await checkValentinkiRelease({ supply, appDir: valentinkiAppDir() });
+    if (res.ok) {
+      logToFile(
+        `valentinki release check: published ${res.status.publishedVersion || '?'}, updated=${res.updated}`,
+      );
+    } else {
+      logToFile(`valentinki release check failed: ${res.error}`);
+    }
+  } catch (e) {
+    logToFile(`valentinki release check error: ${String(e)}`);
   }
 }
 
@@ -949,7 +998,16 @@ app.whenReady().then(() => {
 
       // Праздничное оформление ставится в фоне: запуск клиента не ждёт установщик, а на чистой
       // машине оформление всё равно готово к первому входу оператора.
-      void ensureValentinkiOnBoot();
+      void ensureValentinkiOnBoot().then(() => {
+        // Релизы «Валентинок» (заказ владельца 07.12.2026): проверяем опубликованные
+        // релизы и, если вышел новый, забираем и внедряем его сами — отдельного действия
+        // оператора не требуется. Идёт в фоне, без вопросов и без модальных окон.
+        void checkValentinkiReleaseInBackground();
+        const timer = setInterval(() => {
+          void checkValentinkiReleaseInBackground();
+        }, VALENTINKI_RELEASE_CHECK_INTERVAL_MS);
+        timer.unref?.();
+      });
 
       if (!simUpdate && updatesEnabled) {
         void runAutoUpdateFlow({ reason: 'startup', parentWindow: null })
