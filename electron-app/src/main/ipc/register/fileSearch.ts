@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import {
   FILE_SEARCH_DIALOG_FILTERS,
   normalizeFileSearchFolderScope,
+  resolveEnginePhotoIdleMs,
   type EnginePhotoAiRequest,
   type EnginePhotoCollectAdvice,
   type EnginePhotoCollectReport,
@@ -40,6 +41,7 @@ import {
   readEnginePhotoCollectReports,
   saveEnginePhotoCollectReport,
 } from '../../services/enginePhotoCollectService.js';
+import { operatorActivity } from '../../services/operatorActivityService.js';
 import { getEngineDetails, setEngineAttribute } from '../../services/engineService.js';
 import { filesUpload, photosAssemblePdfLocalPaths } from '../../services/fileService.js';
 import { httpAuthed } from '../../services/httpClient.js';
@@ -59,7 +61,7 @@ import {
   rememberPickedSearchPath,
 } from '../fileSearchPathRegistry.js';
 import { appendMainLogLine } from '../../utils/logger.js';
-import { SettingsKey, settingsGetString, settingsSetString } from '../../services/settingsStore.js';
+import { SettingsKey, settingsGetNumber, settingsGetString, settingsSetString } from '../../services/settingsStore.js';
 
 type Err = { ok: false; error: string };
 
@@ -894,6 +896,19 @@ export function registerFileSearchIpc(
     const perms = await ctx.currentPermissions();
     const folders = await photoCollectFolders();
 
+    // Порог простоя оператора: переменная окружения → настройка этой машины →
+    // умолчание (5 минут). Задаётся в МИНУТАХ.
+    const idle = resolveEnginePhotoIdleMs({
+      envValue: process.env.MATRICA_ENGINE_PHOTO_COLLECT_IDLE_MINUTES ?? null,
+      settingsValue: await settingsGetNumber(
+        ctx.sysDb,
+        SettingsKey.EnginePhotoCollectIdleMinutes,
+        Number.NaN,
+      ),
+    });
+    operatorActivity.setIdleMs(idle.idleMs);
+    appendMainLogLine(app, `engine-photo-collect: порог простоя оператора ${Math.round(idle.idleMs / 1000)} с (${idle.source})`);
+
     const report = await collectEnginePhotos({
       ports: {
         suggestEngines: async (q: string) => suggestEnginesByNumberFragment(db, { q }),
@@ -940,6 +955,14 @@ export function registerFileSearchIpc(
       },
       folders,
       index: indexLookup ?? null,
+      // Пока оператор в программе работает — закачка встаёт. Порог простоя и
+      // сигналы активности — из детектора оператора (сигналы самой программы).
+      activity: {
+        lastActivityAt: () => operatorActivity.snapshot().lastActivityAt,
+        lastActivityKind: () => operatorActivity.snapshot().lastActivityKind,
+        idleMs: () => operatorActivity.idleMs,
+        waitUntilIdle: () => operatorActivity.waitUntilIdle(),
+      },
       log: (line: string) => {
         try {
           appendMainLogLine(app, line);

@@ -29,6 +29,7 @@ import {
   startBackgroundUpdatePolling,
 } from './services/updateService.js';
 import { applyRemoteClientSettings, getCachedClientSettings, setReportedActivity } from './services/clientAdminService.js';
+import { installOperatorActivityWatch } from './services/operatorActivityService.js';
 import { setLanShareEnabled } from './services/lanUpdateService.js';
 import { readSidecarClientId, writeSidecarClientId } from './services/clientIdStore.js';
 import { isSameMigrationFailure } from './services/dbSelfHealLoopDetector.js';
@@ -554,6 +555,12 @@ app.whenReady().then(() => {
   // Замер пауз главного потока — до тяжёлого старта базы: иначе первые замирания
   // (миграции, ANALYZE, первый pull) не попадут в гистограмму.
   void import('./services/eventLoopLag.js').then((m) => m.startEventLoopLagMonitor());
+
+  // Детектор активности оператора: сигналы САМОЙ программы (ввод в окне, фокус
+  // окна). По нему автозакачка фотографий двигателей встаёт, пока оператор в
+  // программе работает, и идёт сама, когда тот отошёл. Ставим ДО создания
+  // окна: событие `web-contents-created` иначе прошло бы мимо.
+  installOperatorActivityWatch();
 
   // Временные копии снимков (промт КАРМАНА #158): папки прошлой смены убираем на
   // старте — копиться не должны. Оригиналы остаются у оператора в своих папках.
