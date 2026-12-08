@@ -139,8 +139,35 @@ killDoneUninstall:
   !endif
 !macroend
 
+; Снять процессы праздничного оформления — и менеджера, и утилиты.
+;
+; Объявлено здесь, а не в разделе оформления: NSIS раскрывает !insertmacro на месте, и
+; макрос обязан быть объявлен выше по файлу (см. customInit).
+;
+; Зачем при установке И при обновлении: программа оформления живёт теперь внутри каталога
+; установки клиента ($INSTDIR\Валентинки), а каталог при обновлении переписывается — работающие
+; утилиты держат файлы и остановили бы замену. Порядок тот же, что у клиента в
+; valentinkiService.ts (`stopValentinkiProcesses`): у работающей утилиты заняты файлы.
+; Фейерверки — отдельный виджет (30.11.2026): в списке их не было, а процесс на живой машине
+; работает, папку установки держал, и RMDir её не сносил ⇒ на парке копились мусор и две копии.
+!macro StopValentinkiProcesses
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "FestiveBorder.exe" /F'
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "TreeWidget.exe" /F'
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "WindowFrames.exe" /F'
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "Blizzard.exe" /F'
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "Fireworks.exe" /F'
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "DateWidget.exe" /F'
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "TaskbarFocus.exe" /F'
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "Валентинки.exe" /F'
+  ; Прежнее имя менеджера — снять тоже, иначе новый упрётся в mutex.
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "WinTweaks.exe" /F'
+!macroend
+
 !macro customInit
   !insertmacro KillClientProcesses
+  ; Оформление живёт внутри каталога установки клиента, а каталог при обновлении
+  ; переписывается ⇒ работающие утилиты держат файлы и остановили бы замену.
+  !insertmacro StopValentinkiProcesses
   DetailPrint "Режим установки: Автоматическая переустановка"
   !insertmacro CleanupMatricaFiles
   ; Чистка аварийной кнопки у существующих машин (C9): customInit выполняется
@@ -347,7 +374,10 @@ killDoneUninstall:
 !macroend
 
 ; --- Праздничное оформление «Валентинки» ---------------------------------------
-; Отдельная программа в профиле пользователя (промт КАРМАНА #285), поставленная клиентом.
+; Отдельная программа агента «Компик», поставленная клиентом В КАТАЛОГ УСТАНОВКИ САМОГО
+; КЛИЕНТА: $INSTDIR\Валентинки (заказ владельца 07.12.2026 — «устанавливались и обновления
+; Валентинки, тоже в тот же каталог, где и сама программа, иначе Касперский ее блокирует»).
+;
 ; При честном удалении клиента её файлы и ярлыки убираем — иначе на парке накапливается
 ; мусор: десятки мегабайт неподписанных .exe на каждой машине. Настройки оформления
 ; (%LOCALAPPDATA%\Валентинки\settings.ini) НЕ трогаем — это выбор оператора, а не мусор.
@@ -355,23 +385,19 @@ killDoneUninstall:
 ; Сначала снимаем процессы: у работающей программы файлы заняты, и RMDir их не удалит.
 ; Имена утилит латинские, менеджер кириллический — команда уходит в CreateProcessW, NSIS
 ; Unicode, кириллица доезжает как есть.
+;
+; Процессы снимаем и при ОБНОВЛЕНИИ клиента (макрос StopValentinkiProcesses выше): программа
+; живёт теперь внутри $INSTDIR, а каталог установки при обновлении переписывается — занятые
+; файлы утилит оформления остановили бы замену. Саму папку при обновлении не трогаем: клиент
+; на старте сам поставит оформление заново из поставки новой сборки.
 !macro RemoveValentinki
   ${ifNot} ${isUpdated}
-    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "FestiveBorder.exe" /F'
-    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "TreeWidget.exe" /F'
-    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "WindowFrames.exe" /F'
-    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "Blizzard.exe" /F'
-    ; Фейерверки — отдельный виджет (30.11.2026). В списке их не было, а процесс на живой
-    ; машине работает: папку установки держал, и RMDir её не сносил ⇒ на парке копились
-    ; мусор и две копии программы.
-    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "Fireworks.exe" /F'
-    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "DateWidget.exe" /F'
-    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "TaskbarFocus.exe" /F'
-    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "Валентинки.exe" /F'
-    ; Прежнее имя менеджера — снять тоже, иначе новый упрётся в mutex.
-    nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /IM "WinTweaks.exe" /F'
+    !insertmacro StopValentinkiProcesses
     Delete "$SMSTARTUP\Валентинки.lnk"
     Delete "$DESKTOP\Валентинки.lnk"
+    ; Папка установки оформления — внутри каталога клиента ($INSTDIR\Валентинки): её сносит
+    ; сам деинсталлятор вместе с каталогом. Ниже — ПРЕЖНЯЯ раскладка (до 07.12.2026), когда
+    ; программа стояла рядом с клиентом: её убираем, чтобы на парке не осталось двух копий.
     RMDir /r "$LOCALAPPDATA\Programs\Валентинки"
     ; Кэш поставки в данных клиента: распакованный установщик и пометка версии.
     RMDir /r "$APPDATA\@matricarmz\electron-app\Валентинки"

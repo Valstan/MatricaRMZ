@@ -153,6 +153,54 @@ export type ClientOpsBundleInfo = {
 /** Вкладка окна обслуживания, с которой его открыть. Значения совпадают с -Tab у matrica-ops.ps1. */
 export type ClientOpsTab = 'kaspersky' | 'lan' | 'guide';
 
+/**
+ * Настройки праздничного оформления «Валентинки» — те, что оператор переключает прямо в
+ * «Матрице РМЗ» (заказ владельца 07.12.2026).
+ *
+ * Значения — из файла самой программы (`%LOCALAPPDATA%\Валентинки\settings.ini`): своего
+ * места настроек у клиента нет (ADR-0004, п.4). Клиент пишет в него **его** секциями и
+ * **его** ключами.
+ */
+export type ValentinkiSettings = {
+  /** Виджет «Календарь РМЗ» — дата и время в углу экрана. */
+  calendarWidget: boolean;
+  /** Неоновые нитки по краям экрана. */
+  neonEdges: boolean;
+  /** Фейерверки — вкл/выкл. */
+  fireworks: boolean;
+  /** Как часто запускать фейерверки, минут (0 — не запускать). */
+  fireworksIntervalMinutes: number;
+  /**
+   * «Рандомизировать всё»: каждый салют — с новой палитрой, формой вспышки, размером и
+   * яркостью. Именно это делает каждый запуск непохожим на предыдущий.
+   */
+  fireworksRandom: boolean;
+  /** Повторять один и тот же салют (противоположно «рандомизировать всё»). */
+  fireworksRepeatSame: boolean;
+};
+
+/**
+ * Что известно об опубликованных релизах «Валентинок» после проверки.
+ *
+ * Проверка идёт при выходе релиза «Матрицы РМЗ»: если вышел релиз новее — клиент забирает
+ * его и внедряет сам (заказ владельца 07.12.2026).
+ */
+export type ValentinkiReleaseInfo = {
+  /** Опубликованная версия ('' — неизвестно: проверить не удалось). */
+  publishedVersion: string;
+  /** Вышел ли релиз новее установленного. */
+  updateAvailable: boolean;
+  /** Когда проверяли (ISO). */
+  checkedAt: string;
+  /** Почему проверить не удалось ('' — проверили). */
+  error: string;
+};
+
+/** Что сделала проверка релизов «Валентинок». */
+export type ValentinkiReleaseCheckResult =
+  | { ok: true; status: ValentinkiReleaseInfo; /** Обновили ли оформление на месте. */ updated: boolean; version: string }
+  | { ok: false; error: string; status: ValentinkiReleaseInfo };
+
 /** Состояние программы «Валентинки» на машине оператора. */
 export type ValentinkiState = {
   /** Менеджер на месте (`Валентинки.exe` в папке установки). */
@@ -185,6 +233,10 @@ export type ValentinkiState = {
   unavailable: boolean;
   /** Почему недоступно — правда, а не отписка. */
   unavailableReason: string;
+  /** Настройки оформления — из файла самой программы. */
+  settings: ValentinkiSettings;
+  /** Что известно об опубликованных релизах «Валентинок». */
+  release: ValentinkiReleaseInfo;
 };
 
 /** Что сейчас происходит с «Валентинками» — оператор видит это в окне обслуживания. */
@@ -1939,6 +1991,14 @@ export type MatricaApi = {
       launch: () => Promise<ValentinkiLaunchResult>;
       /** Что происходит прямо сейчас: «проверяю…», «ставлю…», «запущено». */
       onProgress: (handler: (progress: ValentinkiProgress) => void) => () => void;
+      /** Настройки оформления — из файла самой программы. */
+      settings: () => Promise<ValentinkiSettings>;
+      /** Переключить настройки оформления прямо из «Матрицы РМЗ». */
+      setSettings: (
+        patch: Partial<ValentinkiSettings>,
+      ) => Promise<{ ok: true; settings: ValentinkiSettings } | { ok: false; error: string }>;
+      /** Проверить опубликованные релизы «Валентинок» и внедрить новый, если он вышел. */
+      checkRelease: () => Promise<ValentinkiReleaseCheckResult>;
     };
   };
   maintenance: {
