@@ -24,8 +24,9 @@
 - `corepack pnpm -F @matricarmz/electron-app typecheck` — PASS;
 - `corepack pnpm -F @matricarmz/electron-app typecheck:test` — PASS;
 - `corepack pnpm -F @matricarmz/electron-app lint` — PASS;
-- `corepack pnpm exec vitest run` в `electron-app` — **442 test files passed, 2 skipped, 0 failed**, в т.ч. новый сторож `shellV3/ownerUi2026_12_08.guard.test.ts` (21 тест по всем семи пунктам);
-- `corepack pnpm -r test` — упал в пакете `shared` на `src/domain/dateTime.guard.test.ts` (таймаут под нагрузкой; в одиночку тест зелёный). Код `shared/` этой ниткой не менялся.
+- `corepack pnpm exec vitest run` в `electron-app` — **442 test files passed, 2 skipped, 0 failed** (4161 тест), в т.ч. новый сторож `shellV3/ownerUi2026_12_08.guard.test.ts` (21 тест по всем семи пунктам) и сторож раскладки docs (26 тестов);
+- `corepack pnpm -r test` — упал в пакете `shared` на `src/domain/dateTime.guard.test.ts` (таймаут под нагрузкой; в одиночку тест зелёный). Код `shared/` этой ниткой не менялся;
+- ⚠️ прогон electron-app может упасть каскадом (56 файлов) из-за ABI better-sqlite3 — см. «Известные ограничения среды» ниже. Это не дефект кода.
 
 **Живой прогон клиента (CDP-стенд lane1, 21/21 PASS):**
 - плашки в рельсе: `engines, contracts, timesheets, ai_chat, chat` — плашки ПП в постоянном блоке нет;
