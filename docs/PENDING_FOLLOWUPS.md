@@ -264,6 +264,7 @@
 - [🟡 Отбор заказчиков по виду договора (промт #147): фильтр сделан, ждут приёмки и решения «равен/совместим» 🗓 since:2026-11-26](pending/otbor-zakazchikov-po-vidu-dogovora.md)
 - [Списки по одним правилам (промт #67): кит сделан, реестр заведён; ждут остальные 40 страниц 🗓 since:2026-11-23](pending/unified-list-rules-cards-and-reports.md)
 - [🟡 Подписи печатных форм: приёмка на живой печати ПП и перенос на наряд (нужен ли) 🗓 since:2026-11-23](pending/print-signature-slots-acceptance.md)
+- [🟡 Подписи печати ПП из базы сотрудников: решения владельца (двойная фамилия, возврат статуса) и приёмка на парке 🗓 since:2026-12-08](pending/print-signatures-employee-base-owner-decisions.md)
 - [Печатная форма ПП: колонки в одну строку и разрывы страниц — приёмка и решение по обрезанным значениям 🗓 since:2026-11-23](pending/pp-print-form-acceptance.md)
 - [🟡 Печать: типографика по ролям — приёмка и решения владельца (промт #271) 🗓 since:2026-11-30](pending/pechat-tipografiya-roli-priemka.md)
 - [🟡 Печатная форма списка: блоки, легенда под таблицей — приёмка и решения владельца 🗓 since:2026-12-05](pending/pechatnaya-forma-spiska-bloki-resheniya.md)
