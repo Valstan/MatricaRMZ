@@ -10,6 +10,7 @@ import {
   chatExport,
   chatList,
   chatMarkConversationRead,
+  chatMarkAllRead,
   chatMarkRead,
   chatRoomDelete,
   chatRoomSave,
@@ -132,6 +133,19 @@ export function registerChatIpc(ctx: IpcContext) {
   ipcMain.handle('chat:markConversationRead', async (_e, args: { mode: 'global' | 'private' | 'room'; withUserId?: string | null; roomId?: string | null }) => {
     if (ctx.mode().mode !== 'live') return { ok: false as const, error: 'chat disabled in backup mode' };
     return await chatMarkConversationRead(ctx.sysDb, args);
+  });
+
+  /**
+   * Пометить прочитанным всё, что оператор видел в чате (владелец 08.12.2026).
+   *
+   * Пока отметка ставилась только у ОТКРЫТОЙ беседы, колокольчик не мог погаснуть:
+   * сообщения бесед и комнат, куда оператор не заходил, оставались непрочитанными
+   * навсегда, и напоминание повторялось каждые 5 минут. Здесь область отметки — та
+   * же, что у счётчика, поэтому счётчик всегда может стать нулём.
+   */
+  ipcMain.handle('chat:markAllRead', async () => {
+    if (ctx.mode().mode !== 'live') return { ok: false as const, error: 'chat disabled in backup mode' };
+    return await chatMarkAllRead(ctx.sysDb);
   });
 
   // Гейт возвращает УСПЕХ при наличии права (`{ ok: true }`), а не `undefined`: читать его
