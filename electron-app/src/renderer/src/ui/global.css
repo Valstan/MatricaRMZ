@@ -65,6 +65,21 @@ body {
   /* Ряд управляющих кнопок вверху — на общем фоне он сливался: блок свой, и фон у
      него слегка сероватый, темнее общего. */
   --toolbar-bg: #c9d0da;
+  /* Левая (боковая) панель — тёмное «обожжённое/морёное дерево» (владелец 08.12.2026).
+     Фон панели задаётся ТОКЕНАМИ, а не «как получится»: своя палитра у каждой темы,
+     но во всех трёх это тёмное коричневое дерево, а не серый/белый фон интерфейса. */
+  --rail-bg-from: #5b3f2c;
+  --rail-bg-to: #3a2719;
+  --rail-grain: rgba(255, 226, 196, 0.05);
+  --rail-text: #f6ead9;
+  --rail-muted: #cdb092;
+  --rail-card-bg: rgba(255, 240, 220, 0.06);
+  --rail-card-hover: rgba(255, 240, 220, 0.12);
+  --rail-card-border: rgba(246, 234, 217, 0.22);
+  --rail-card-active-bg: #1d1108;
+  --rail-card-active-border: #e0a566;
+  --rail-card-active-text: #ffe9cf;
+  --rail-card-related-border: #c98f4e;
   --surface: #ffffff;
   --surface-2: #f8fafc;
   --border: rgba(15, 23, 42, 0.22);
@@ -173,6 +188,20 @@ body {
   --app-bg-via: #0b1f3a;
   --app-bg-to: #2f0b2a;
   --toolbar-bg: #131c30;
+  /* Тёмная тема: мореное дерево ещё глубже — на тёмном фоне программы панель должна
+     читаться как отдельная тёплая полоса, а не сливаться с интерфейсом. */
+  --rail-bg-from: #4a3222;
+  --rail-bg-to: #291a10;
+  --rail-grain: rgba(255, 226, 196, 0.04);
+  --rail-text: #f4e6d4;
+  --rail-muted: #c3a68c;
+  --rail-card-bg: rgba(255, 240, 220, 0.07);
+  --rail-card-hover: rgba(255, 240, 220, 0.14);
+  --rail-card-border: rgba(244, 230, 212, 0.24);
+  --rail-card-active-bg: #150c05;
+  --rail-card-active-border: #e0a566;
+  --rail-card-active-text: #ffe9cf;
+  --rail-card-related-border: #c98f4e;
   --surface: #0f172a;
   --surface-2: #111827;
   --border: rgba(148, 163, 184, 0.2);
@@ -273,6 +302,20 @@ body {
   --app-bg-via: #faf1dd;
   --app-bg-to: #f3e3c3;
   --toolbar-bg: #e9dcc0;
+  /* Тёплая «цеховая» тема: дерево темнее и с янтарным оттенком — панель остаётся
+     тёмно-коричневой, но в тон цеховой гамме. */
+  --rail-bg-from: #6b4a2c;
+  --rail-bg-to: #3d2712;
+  --rail-grain: rgba(255, 224, 186, 0.06);
+  --rail-text: #fdf1de;
+  --rail-muted: #d8bd97;
+  --rail-card-bg: rgba(255, 236, 210, 0.08);
+  --rail-card-hover: rgba(255, 236, 210, 0.15);
+  --rail-card-border: rgba(253, 241, 222, 0.26);
+  --rail-card-active-bg: #1e1004;
+  --rail-card-active-border: #e8ad66;
+  --rail-card-active-text: #fff0da;
+  --rail-card-related-border: #d19a56;
   --surface: #fffaf0;
   --surface-2: #f6ead2;
   --border: rgba(124, 74, 20, 0.34);

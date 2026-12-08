@@ -785,7 +785,7 @@ const SINGLETON_TAB_LABELS: Record<'chat' | 'ai_chat' | 'settings', string> = {
   // Этап 5 (19.08б): вкладка чата стала экраном «Верстак» — чат слева,
   // ярлыки/папки/корзина справа. Id 'chat' сохранён: восстановление сессий,
   // deep-link'и и бейдж непрочитанных продолжают работать без миграции.
-  chat: 'Верстак',
+  chat: 'Чат',
   ai_chat: 'ИИваныч',
   settings: 'Настройки',
 };
@@ -1110,8 +1110,6 @@ export function App() {
   const [userScreenEditMode, setUserScreenEditMode] = useState<boolean>(false);
   // Чат — обычная вкладка полосы, а не отдельный булев стейт (раньше их было два и они расходились).
   const chatOpen = hasTab(tabsState, 'chat');
-  // Автооткрытие Верстака неодобренному пользователю — один раз, иначе закрытие не держится.
-  const pendingChatAutoOpened = useRef(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState<boolean>(false);
   const [chatContext, setChatContext] = useState<{ selectedUserId: string | null; adminMode: boolean }>({
     selectedUserId: null,
@@ -2093,7 +2091,9 @@ export function App() {
           clearSyncSpinDelay();
           const pulled = Number(evt.pulled ?? 0);
           if (pulled > 0) {
-            setSyncIndicator({ state: 'done', progress: null, summary: `Обновилось ${pulled} док.` });
+            // Число обновлённых документов больше не показывается (владелец 08.12.2026):
+            // у кнопки синхронизации остаётся только вращающаяся стрелка.
+            setSyncIndicator({ state: 'done', progress: null, summary: null });
             if (syncPulledEngineTables(evt)) {
               requestEnginesRefresh('sync_done');
               if (tabRef.current === 'engine' && !isEditingAField()) void reloadEngineRef.current();
@@ -2891,7 +2891,7 @@ export function App() {
         // (исторически это была «Корзина кнопок» — скрытые кнопки МЕНЮ; фичу убрали,
         // а пункт остался). Оператор нажимал «Корзина» в меню и видел пустоту — отсюда
         // и «корзина не работает ни на одном клиенте».
-        dispatchTabs({ type: 'OPEN_SINGLETON', id: 'chat', label: 'Верстак', focus: true });
+        dispatchTabs({ type: 'OPEN_SINGLETON', id: 'chat', label: 'Чат', focus: true });
         openDesktopTrash();
         break;
       case 'column_mode':
@@ -2921,8 +2921,10 @@ export function App() {
         dispatchTabs({ type: 'OPEN_SINGLETON', id: 'ai_chat', label: 'ИИваныч', focus: true });
         break;
       case 'chat':
-        if (chatOpen) dispatchTabs({ type: 'CLOSE', id: 'chat' });
-        else dispatchTabs({ type: 'OPEN_SINGLETON', id: 'chat', label: 'Верстак', focus: true });
+        // Плашка «ЧАТ» слева ведёт в чат и ВИДНУЮ его открывает (владелец 08.12.2026):
+        // раньше она переключала вкладку, и второй клик по плашке закрывал чат.
+        // Закрыть чат можно крестиком на вкладке.
+        dispatchTabs({ type: 'OPEN_SINGLETON', id: 'chat', label: 'Чат', focus: true });
         break;
       case 'tablet_mode':
         toggleUiMode();
@@ -2965,8 +2967,6 @@ export function App() {
     // Чат и ИИваныч возвращаются открытыми (как прежний useState(true)), но БЕЗ фокуса —
     // иначе они перебивают восстановление сессии карточек.
     dispatchTabs({ type: 'RESET' });
-    chatTabSeededRef.current = '';
-    aiTabSeededRef.current = '';
   }
 
   // When user changes (logout or login as another user), reset state and sync.
@@ -3256,13 +3256,6 @@ export function App() {
     });
     return reason ? sectionGateReasonText(reason) : null;
   };
-  // Постоянные плашки-разделы левой полосы: их нельзя просто спрятать, когда раздел
-  // срезал гейт (промт КАРМАНА #84) — плашка остаётся на месте и объясняет.
-  const sectionGateNotes: Partial<Record<MenuTabId, string>> = {};
-  for (const t of ['production_program'] as const) {
-    const note = sectionGateNote(t);
-    if (note) sectionGateNotes[t] = note;
-  }
   const userTab: Exclude<
     TabId,
     | 'engine'
@@ -3294,46 +3287,20 @@ export function App() {
     if (authStatus.loggedIn && tab === 'auth') setTab('history');
   }, [authStatus.loggedIn, tab, setTab]);
 
-  // Вкладки Чат/ИИваныч: право есть — вкладка появляется один раз на пользователя (закрыл
-  // сам — не навязываем), права нет — вкладки нет. Раньше стартовый useState(true) гасился
-  // гейтом ещё до загрузки прав, и вкладка не возвращалась уже никогда.
-  const chatTabSeededRef = useRef('');
+  // Вкладки Чат и ИИваныч при старте НЕ открываются (владелец 08.12.2026): программа
+  // поднимается на МЕНЮ, а к Чату и ИИванычу оператор идёт плашками слева.
+  // Права при этом работают как раньше: права нет — вкладку закрываем.
   useEffect(() => {
-    const uid = String(authStatus.user?.id ?? '').trim();
     if (!authStatus.loggedIn || !canChat) {
       dispatchTabs({ type: 'CLOSE', id: 'chat' });
-      return;
     }
-    if (!uid || chatTabSeededRef.current === uid) return;
-    chatTabSeededRef.current = uid;
-    // «Верстак» — стартовый экран после входа (решение владельца, этап 5),
-    // поэтому focus: true. Восстановленная сессия может увести на другую вкладку
-    // своим фокусом — это ок, Верстак остаётся в полосе.
-    dispatchTabs({ type: 'OPEN_SINGLETON', id: 'chat', label: 'Верстак', focus: true });
-  }, [authStatus.loggedIn, canChat, authStatus.user?.id]);
+  }, [authStatus.loggedIn, canChat]);
 
-  const aiTabSeededRef = useRef('');
   useEffect(() => {
-    const uid = String(authStatus.user?.id ?? '').trim();
     if (!authStatus.loggedIn || !canAiAgent) {
       dispatchTabs({ type: 'CLOSE', id: 'ai_chat' });
-      return;
     }
-    if (!uid || aiTabSeededRef.current === uid) return;
-    aiTabSeededRef.current = uid;
-    dispatchTabs({ type: 'OPEN_SINGLETON', id: 'ai_chat', label: 'ИИваныч', focus: false });
-  }, [authStatus.loggedIn, canAiAgent, authStatus.user?.id]);
-
-
-  // For pending users: open chat automatically — ОДИН раз за сессию. Иначе закрытая вкладка
-  // Верстака возвращалась бы сама (с 21.10.2026 её можно закрыть, плашка в рельсе остаётся).
-  useEffect(() => {
-    const role = String(authStatus.user?.role ?? '').toLowerCase();
-    if (!authStatus.loggedIn || role !== 'pending' || !canChat || chatOpen) return;
-    if (pendingChatAutoOpened.current) return;
-    pendingChatAutoOpened.current = true;
-    dispatchTabs({ type: 'OPEN_SINGLETON', id: 'chat', label: 'Верстак', focus: true });
-  }, [authStatus.loggedIn, authStatus.user?.role, canChat, chatOpen]);
+  }, [authStatus.loggedIn, canAiAgent]);
 
   function resolveChatSoundUrl(fileName: string) {
     try {
@@ -4797,7 +4764,7 @@ export function App() {
   }
 
   function openChatFromHistory() {
-    dispatchTabs({ type: 'OPEN_SINGLETON', id: 'chat', label: 'Верстак', focus: true });
+    dispatchTabs({ type: 'OPEN_SINGLETON', id: 'chat', label: 'Чат', focus: true });
   }
 
   async function navigateToRoute(route: DeepLinkRoute) {
@@ -7544,7 +7511,6 @@ export function App() {
                   : null
               }
               availableTabs={sectionGatedTabs}
-              sectionGateNotes={sectionGateNotes}
               tabletOperatorMenu={operatorPresetOn}
               // Планшетный режим: левое меню уезжает за край после паузы
               // (владелец 23.11.2026). На десктопе полоса постоянна.
@@ -7594,8 +7560,9 @@ export function App() {
               onSyncClick={async () => {
                 setSyncIndicator({ state: "syncing", progress: null, summary: null });
                 try { await runSyncNow(); } catch { /* ignore */ }
-                const pulled = syncStatus?.lastResult?.pulled ?? 0;
-                setSyncIndicator({ state: "done", progress: null, summary: `Обновилось ${pulled} док.` });
+                // Сообщения о числе обновлённых документов нет (владелец 08.12.2026) —
+                // только стрелка кнопки.
+                setSyncIndicator({ state: "done", progress: null, summary: null });
                 setTimeout(() => setSyncIndicator({ state: "idle", progress: null, summary: null }), 4000);
               }}
             />

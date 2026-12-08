@@ -266,15 +266,26 @@ async function dismissOverlays(call) {
   }
 }
 
-/** Закрыть оверлей МЕНЮ и сфокусировать вкладку «Верстак» (по полосе вкладок, не по плишке рельса). */
+/** Закрыть оверлей МЕНЮ и открыть/сфокусировать вкладку «Чат» (бывший «Верстак»).
+ *
+ *  Вкладка с 08.12.2026 называется «Чат» и при старте программы НЕ открывается
+ *  (владелец 08.12.2026) — поэтому, если её нет в полосе, открываем плашкой слева
+ *  (`[data-fav-card="chat"]`). */
 async function focusWorkbench(call) {
   return evaluate(
     call,
     `(() => {
       const backdrop = document.querySelector('.v3-menu-overlay-backdrop');
       if (backdrop) backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
-      const tab = Array.from(document.querySelectorAll('.v3-tab')).find((t) => (t.textContent || '').trim().startsWith('Верстак'));
-      if (!tab) return 'нет-вкладки';
+      const find = () => Array.from(document.querySelectorAll('.v3-tab'))
+        .find((t) => /^(Чат|Верстак)/.test((t.textContent || '').trim()));
+      let tab = find();
+      if (!tab) {
+        const card = document.querySelector('[data-fav-card="chat"]');
+        if (!card) return 'нет-вкладки-и-плашки';
+        card.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+        return 'открыта-плашкой';
+      }
       // Обработчик выбора вкладки — на кнопке подписи, а не на самом блоке вкладки.
       const label = tab.querySelector('.v3-tab-label') || tab;
       label.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));

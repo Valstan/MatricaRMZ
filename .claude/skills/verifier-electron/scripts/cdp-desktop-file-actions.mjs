@@ -306,13 +306,23 @@ async function closeMenuOverlay(call) {
   await sleep(400);
 }
 
-/** Сфокусировать вкладку «Верстак» по полосе вкладок (не по плишке рельса). */
+/** Открыть/сфокусировать вкладку «Чат» (бывший «Верстак»).
+ *
+ *  С 08.12.2026 вкладка называется «Чат» и при старте программы НЕ открывается
+ *  (владелец 08.12.2026) — если её нет в полосе, открываем плашкой слева. */
 async function focusWorkbench(call) {
   return evaluate(
     call,
     `(() => {
-      const tab = Array.from(document.querySelectorAll('.v3-tab')).find((t) => (t.textContent || '').trim().startsWith('Верстак'));
-      if (!tab) return 'нет-вкладки';
+      const find = () => Array.from(document.querySelectorAll('.v3-tab'))
+        .find((t) => /^(Чат|Верстак)/.test((t.textContent || '').trim()));
+      let tab = find();
+      if (!tab) {
+        const card = document.querySelector('[data-fav-card="chat"]');
+        if (!card) return 'нет-вкладки-и-плашки';
+        card.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+        return 'открыта-плашкой';
+      }
       const label = tab.querySelector('.v3-tab-label') || tab;
       label.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
       return 'нажата';
