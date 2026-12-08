@@ -5,6 +5,7 @@ import {
   CHAT_ARCHIVE_AGE_MS,
   chatArchiveCutoffMs,
   chatMessagesToMarkRead,
+  computeChatMessageReadStates,
   computeChatUnreadCounts,
   isArchivedChatMessage,
 } from './chat.js';
@@ -152,5 +153,56 @@ describe('правило пометки: открыл беседу — проч�
       nowMs: NOW,
     });
     expect(toMark).toEqual([]);
+  });
+});
+
+/**
+ * Статус «прочитано» у СВОИХ сообщений (владелец 08.12.2026).
+ *
+ * Раньше галочка «✓ прочитано» стояла у ВХОДЯЩИХ сообщений — то есть у сообщения,
+ * которое оператор сам и прочитал. Владелец: «мне нужно знать именно „прочитано“,
+ * когда я отсылаю сообщение… прочитано во столько-то».
+ */
+describe('прочтение своих сообщений', () => {
+  it('у своего сообщения — время прочтения и число читателей', () => {
+    const states = computeChatMessageReadStates({
+      messages: [msg({ id: 'mine', senderUserId: ME })],
+      receipts: [
+        { messageId: 'mine', userId: OTHER, readAt: NOW - 1000 },
+        { messageId: 'mine', userId: 'u-third', readAt: NOW - 500 },
+      ],
+      meUserId: ME,
+    });
+    expect(states.mine).toBeTruthy();
+    // Время — ПЕРВОЕ прочтение (когда сообщение прочитали), а не последнее.
+    expect(states.mine.readAt).toBe(NOW - 1000);
+    expect(states.mine.readBy).toBe(2);
+  });
+
+  it('у чужого сообщения прочтения нет — это не моё сообщение', () => {
+    const states = computeChatMessageReadStates({
+      messages: [msg({ id: 'theirs', senderUserId: OTHER })],
+      receipts: [{ messageId: 'theirs', userId: ME, readAt: NOW - 1000 }],
+      meUserId: ME,
+    });
+    expect(states.theirs).toBeUndefined();
+  });
+
+  it('своя отметка о прочтении не считается прочтением другим человеком', () => {
+    const states = computeChatMessageReadStates({
+      messages: [msg({ id: 'mine', senderUserId: ME })],
+      receipts: [{ messageId: 'mine', userId: ME, readAt: NOW - 1000 }],
+      meUserId: ME,
+    });
+    expect(states.mine).toBeUndefined();
+  });
+
+  it('непрочитанное своё сообщение — без времени прочтения', () => {
+    const states = computeChatMessageReadStates({
+      messages: [msg({ id: 'mine', senderUserId: ME })],
+      receipts: [],
+      meUserId: ME,
+    });
+    expect(states.mine).toBeUndefined();
   });
 });

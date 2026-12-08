@@ -19,6 +19,7 @@ import { pollWhenVisible } from '../utils/pollWhenVisible.js';
 import { useTabVisible } from '../shell/TabVisibilityContext.js';
 import { useFileTransfers } from '../hooks/useFileTransfers.js';
 import { isAndroidPlatform } from '../platform.js';
+import './chat.css';
 
 function onlineDot(online: boolean | null | undefined, size = 9) {
   if (online == null) return null;
@@ -133,6 +134,14 @@ export function ChatPanel(props: {
     message: null,
     title: '',
   });
+  /**
+   * Контекстное меню сообщения (владелец 08.12.2026).
+   *
+   * Действия из-под сообщения убраны: владелец попросил «⋯» справа от сообщения и
+   * то же меню по правой кнопке мыши. В меню: Ответить, Ответить лично, Отправить
+   * в заметки, Удалить, Копировать.
+   */
+  const [messageMenu, setMessageMenu] = useState<{ message: ChatMessageItem; x: number; y: number } | null>(null);
 
   const byUserUnread = useMemo(() => {
     if (!unread || (unread as any).ok !== true) return {} as Record<string, number>;
@@ -422,6 +431,16 @@ export function ChatPanel(props: {
       if (!alive) return;
       await refreshUsers();
       await refreshRooms();
+      // Оператор смотрит чат → всё, что пришло к нему, прочитано (владелец 08.12.2026).
+      //
+      // Раньше отметка ставилась ТОЛЬКО у открытой беседы: сообщения личных бесед и
+      // комнат, куда оператор не заходил, оставались непрочитанными навсегда — и
+      // колокольчик на вкладке не мог погаснуть ни при каком чтении («заходишь в чат, а
+      // непрочитанных нету», владелец 08.12.2026). Напоминание повторялось каждые 5
+      // минут — это и была надоедливая мелодия.
+      if (!props.viewMode && !adminMode) {
+        await window.matrica.chat.markAllRead().catch(() => null);
+      }
       await refreshUnread();
       await refreshMessages();
     };
@@ -433,6 +452,20 @@ export function ChatPanel(props: {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the poll is keyed to the chat selection only; refreshMessages is re-created on every render, so depending on it would tear down and restart the poll (refetching messages and marking them read) on every render
   }, [selectedUserId, selectedRoomId, adminMode, adminPair.aId, adminPair.bId, tabVisible, props.meUserId, props.meRole, props.canAdminViewAll]);
+
+  // Контекстное меню сообщения: закрывается по Escape и при смене беседы.
+  useEffect(() => {
+    if (!messageMenu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMessageMenu(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [messageMenu]);
+
+  useEffect(() => {
+    setMessageMenu(null);
+  }, [selectedUserId, selectedRoomId, adminMode]);
 
   // Комната, из которой оператора исключили, перестаёт приходить с сервера: если она была
   // открыта — уводим на общий чат, иначе на экране осталась бы мёртвая переписка.
@@ -571,6 +604,44 @@ export function ChatPanel(props: {
 
   function openNoteDialog(message: ChatMessageItem) {
     setNoteDialog({ open: true, message, title: 'Заметка из чата' });
+  }
+
+  /**
+   * Открыть контекстное меню сообщения (владелец 08.12.2026).
+   *
+   * Меню открывается и по «⋯» справа от сообщения, и по правой кнопке мыши.
+   * Позицию прижимаем к краю окна, иначе меню уезжает за границу экрана.
+   */
+  function openMessageMenu(message: ChatMessageItem, x: number, y: number) {
+    const menuW = 210;
+    const menuH = 210;
+    const left = Math.max(8, Math.min(x, (window.innerWidth || 1200) - menuW - 8));
+    const top = Math.max(8, Math.min(y, (window.innerHeight || 800) - menuH - 8));
+    setMessageMenu({ message, x: left, y: top });
+  }
+
+  /** Текст сообщения целиком — для «Копировать» (владелец 08.12.2026). */
+  function messageText(message: ChatMessageItem): string {
+    if (message.messageType === 'file') {
+      const name = String((message.payload as any)?.name ?? '').trim();
+      return name ? `Файл: ${name}` : String(message.bodyText ?? '').trim() || 'Файл';
+    }
+    if (message.messageType === 'deep_link') {
+      return String(message.bodyText ?? '').trim() || 'Ссылка на раздел';
+    }
+    return String(message.bodyText ?? '');
+  }
+
+  /** Скопировать сообщение целиком в буфер обмена. */
+  async function copyMessageText(message: ChatMessageItem) {
+    const text = messageText(message);
+    try {
+      await navigator.clipboard.writeText(text);
+      setBusyNote('Сообщение скопировано');
+    } catch {
+      setBusyNote('Не удалось скопировать сообщение');
+    }
+    setTimeout(() => setBusyNote(''), 2000);
   }
 
   function closeNoteDialog() {
@@ -867,10 +938,12 @@ export function ChatPanel(props: {
             {conversations.map((c) => {
               const isRoom = c.kind === 'room';
               const active = isRoom ? selectedRoomId === c.id : !selectedRoomId && selectedUserId === c.id;
+              const initial = (c.title || '?').trim().charAt(0).toUpperCase();
               return (
                 <button
                   key={`${c.kind}:${c.id ?? '__global__'}`}
                   type="button"
+                  className={`chatPersonRow${active ? ' chatPersonRowActive' : ''}`}
                   data-chat-person={c.id ?? 'global'}
                   data-chat-room={isRoom ? c.id : undefined}
                   data-active={active ? '1' : undefined}
@@ -884,31 +957,14 @@ export function ChatPanel(props: {
                     setSelectedUserId(c.id);
                   }}
                   title={isRoom ? 'Комната: видят только приглашённые' : c.online == null ? 'Общий чат' : c.online ? 'В сети' : 'Не в сети'}
-                  style={{
-                    width: '100%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '8px 10px',
-                    marginBottom: 4,
-                    textAlign: 'left',
-                    borderRadius: 8,
-                    cursor: 'pointer',
-                    border: `1px solid ${active ? theme.colors.chatOtherBorder : 'transparent'}`,
-                    background: active ? theme.colors.chatOtherBg : 'transparent',
-                    color: theme.colors.text,
-                    fontWeight: c.unread > 0 ? 800 : 500,
-                  }}
                 >
-                  {isRoom ? (
-                    <span style={{ fontSize: 14 }} aria-hidden>
-                      👥
-                    </span>
-                  ) : c.id == null ? (
-                    <span style={{ fontSize: 14 }}>#</span>
-                  ) : (
-                    onlineDot(c.online)
-                  )}
+                  {/* Аватар: у человека — буква, у комнаты — значок, у общего чата — «#».
+                      Зелёный огонёк — в углу аватара (как в WhatsApp): «кто в сети» видно
+                      сразу, не читая ни одной подписи. */}
+                  <span className="chatAvatar" aria-hidden>
+                    {isRoom ? '👥' : c.id == null ? '#' : initial}
+                    {c.online === true ? <span className="chatOnlineDot" title="В сети" /> : null}
+                  </span>
                   <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {c.title}
                   </span>
@@ -944,6 +1000,12 @@ export function ChatPanel(props: {
                       ⚙
                     </span>
                   ) : null}
+                  {/* Время последнего обращения — вторым ключом порядка списка. */}
+                  {c.lastMessageAt > 0 ? (
+                    <span className="chatPersonTime" title={new Date(c.lastMessageAt).toISOString()}>
+                      {formatMoscowTime(c.lastMessageAt)}
+                    </span>
+                  ) : null}
                   {c.unread > 0 ? (
                     <span
                       className="chatBlink"
@@ -959,6 +1021,7 @@ export function ChatPanel(props: {
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
+                        flexShrink: 0,
                       }}
                       title="Непрочитанные сообщения"
                     >
@@ -1233,6 +1296,7 @@ export function ChatPanel(props: {
           ref={feedRef}
           onScroll={handleFeedScroll}
           data-chat-feed
+          className="chatFeedWallpaper"
           style={{
             flex: '1 1 auto',
             minHeight: 0,
@@ -1280,7 +1344,6 @@ export function ChatPanel(props: {
             const m = item.message;
             const mine = m.senderUserId === props.meUserId;
             const info = getMessageUser(m);
-            const canDelete = (mine || isAdmin) && !props.viewMode;
             const linkPayload = m.messageType === 'deep_link' ? (m.payload as any) : null;
             const breadcrumbs = (Array.isArray(linkPayload?.breadcrumbs) ? linkPayload.breadcrumbs : [])
               .map((x: any) => String(x ?? '').trim())
@@ -1292,108 +1355,162 @@ export function ChatPanel(props: {
                 key={m.id}
                 data-chat-message={mine ? 'mine' : 'other'}
                 data-chat-message-id={m.id}
-                style={{ display: 'flex', flexDirection: 'column', alignItems: mine ? 'flex-end' : 'flex-start', marginBottom: 10 }}
+                // Правая кнопка мыши — то же контекстное меню, что и «⋯» (владелец 08.12.2026).
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  openMessageMenu(m, e.clientX, e.clientY);
+                }}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: mine ? 'flex-end' : 'flex-start',
+                  marginBottom: 10,
+                }}
               >
                 <div
                   style={{
-                    maxWidth: 'min(78%, 640px)',
-                    minWidth: 120,
-                    padding: '8px 10px',
-                    borderRadius: 12,
-                    // Свои — на белом, собеседника — на голубоватом: различие
-                    // видно даже боковым зрением, не вчитываясь в имя.
-                    background: mine ? theme.colors.chatMineBg : theme.colors.chatOtherBg,
-                    border: `1px solid ${mine ? theme.colors.chatMineBorder : theme.colors.chatOtherBorder}`,
+                    display: 'flex',
+                    alignItems: 'flex-end',
+                    gap: 4,
+                    maxWidth: 'min(86%, 700px)',
+                    // «⋯» — ВСЕГДА справа от сообщения (владелец 08.12.2026), в том
+                    // числе у своих сообщений.
+                    flexDirection: 'row',
                   }}
                 >
-                  {!mine && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                      {onlineDot(info.online, 8)}
-                      <span style={{ fontWeight: 800, fontSize: 12, color: theme.colors.text }}>{info.name}</span>
-                      {info.role ? <span style={{ fontSize: 11, color: theme.colors.muted }}>({info.role})</span> : null}
-                    </div>
-                  )}
                   <div
-                    onClick={() => {
-                      if (m.messageType === 'file') {
-                        const fileId = (m.payload as any)?.id ? String((m.payload as any).id) : '';
-                        if (fileId) {
-                          // Уже качается — второй клик игнорируем (оператор жаловался,
-                          // что жмёт по файлу десять раз, не видя прогресса).
-                          const running = openingFiles[fileId];
-                          if (running && transferById(running)) return;
-                          const transferId = crypto.randomUUID();
-                          setOpeningFiles((prev) => ({ ...prev, [fileId]: transferId }));
-                          void window.matrica.files
-                            .open({ fileId, transferId })
-                            .catch(() => null)
-                            .finally(() => {
-                              setOpeningFiles((prev) => {
-                                const next = { ...prev };
-                                delete next[fileId];
-                                return next;
-                              });
-                            });
-                        }
-                      }
-                      if (m.messageType === 'deep_link') {
-                        const link = m.payload as any;
-                        if (link && link.kind === 'app_link') props.onNavigate(link as ChatDeepLinkPayload);
-                      }
-                    }}
+                    className="chatBubble"
+                    data-chat-bubble={mine ? 'mine' : 'other'}
                     style={{
-                      color: theme.colors.text,
-                      whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-word',
-                      cursor: isClickable ? 'pointer' : 'text',
-                      textDecoration: isClickable ? 'underline' : 'none',
+                      minWidth: 120,
+                      padding: '7px 11px',
+                      // Свои — на своём цвете, собеседника — на чужом: различие видно
+                      // даже боковым зрением, не вчитываясь в имя.
+                      background: mine ? theme.colors.chatMineBg : theme.colors.chatOtherBg,
+                      border: `1px solid ${mine ? theme.colors.chatMineBorder : theme.colors.chatOtherBorder}`,
+                      borderRadius: mine ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
+                      boxShadow: '0 1px 2px rgba(15, 23, 42, 0.08)',
                     }}
                   >
-                    {(m.messageType === 'text' || m.messageType === 'text_notify') && (m.bodyText || '')}
-                    {m.messageType === 'file' && `📎 ${m.bodyText || 'Файл'}`}
-                    {m.messageType === 'file' && fileDownloadText(m) && (
-                      <div style={{ fontSize: 11, color: theme.colors.muted, marginTop: 2 }}>{fileDownloadText(m)}</div>
-                    )}
-                    {m.messageType === 'deep_link' && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                        {/* Подпись к ссылке (например, «Правка программы») — текст и
-                            переход на экран приходят одним сообщением. */}
-                        <span>{m.bodyText?.trim() || 'Ссылка на раздел'}</span>
-                        {breadcrumbText ? <span style={{ fontSize: 12, color: theme.colors.muted }}>{breadcrumbText}</span> : null}
+                    {!mine && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                        {onlineDot(info.online, 8)}
+                        <span style={{ fontWeight: 800, fontSize: 12, color: theme.colors.text }}>{info.name}</span>
+                        {info.role ? <span style={{ fontSize: 11, color: theme.colors.muted }}>({info.role})</span> : null}
                       </div>
                     )}
+                    <div
+                      onClick={() => {
+                        if (m.messageType === 'file') {
+                          const fileId = (m.payload as any)?.id ? String((m.payload as any).id) : '';
+                          if (fileId) {
+                            // Уже качается — второй клик игнорируем (оператор жаловался,
+                            // что жмёт по файлу десять раз, не видя прогресса).
+                            const running = openingFiles[fileId];
+                            if (running && transferById(running)) return;
+                            const transferId = crypto.randomUUID();
+                            setOpeningFiles((prev) => ({ ...prev, [fileId]: transferId }));
+                            void window.matrica.files
+                              .open({ fileId, transferId })
+                              .catch(() => null)
+                              .finally(() => {
+                                setOpeningFiles((prev) => {
+                                  const next = { ...prev };
+                                  delete next[fileId];
+                                  return next;
+                                });
+                              });
+                          }
+                        }
+                        if (m.messageType === 'deep_link') {
+                          const link = m.payload as any;
+                          if (link && link.kind === 'app_link') props.onNavigate(link as ChatDeepLinkPayload);
+                        }
+                      }}
+                      style={{
+                        color: theme.colors.text,
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                        cursor: isClickable ? 'pointer' : 'text',
+                        textDecoration: isClickable ? 'underline' : 'none',
+                      }}
+                    >
+                      {(m.messageType === 'text' || m.messageType === 'text_notify') && (m.bodyText || '')}
+                      {m.messageType === 'file' && `📎 ${m.bodyText || 'Файл'}`}
+                      {m.messageType === 'file' && fileDownloadText(m) && (
+                        <div style={{ fontSize: 11, color: theme.colors.muted, marginTop: 2 }}>{fileDownloadText(m)}</div>
+                      )}
+                      {m.messageType === 'deep_link' && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          {/* Подпись к ссылке (например, «Правка программы») — текст и
+                            переход на экран приходят одним сообщением. */}
+                          <span>{m.bodyText?.trim() || 'Ссылка на раздел'}</span>
+                          {breadcrumbText ? <span style={{ fontSize: 12, color: theme.colors.muted }}>{breadcrumbText}</span> : null}
+                        </div>
+                      )}
+                    </div>
                   </div>
+                  {/* «⋯» — вход в контекстное меню сообщения (владелец 08.12.2026).
+                      Кнопок действий под сообщением больше нет. */}
+                  <button
+                    type="button"
+                    data-chat-message-menu-btn={m.id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const rect = (e.currentTarget as HTMLButtonElement).getBoundingClientRect();
+                      openMessageMenu(m, rect.left - 200, rect.bottom + 4);
+                    }}
+                    title="Действия с сообщением"
+                    aria-label="Действия с сообщением"
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      color: theme.colors.muted,
+                      fontSize: 16,
+                      lineHeight: 1,
+                      padding: '4px 6px',
+                      borderRadius: 8,
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    ⋯
+                  </button>
                 </div>
-                {/* Действия — сразу под сообщением, без разворачивания: раньше они
-                    прятались за кнопкой «i», и оператор о них не знал. */}
+                {/* Под сообщением — время отправки и время прочтения (владелец 08.12.2026).
+                    Статус «прочитано» — только у СВОИХ сообщений: раньше он стоял у
+                    входящих, то есть у сообщения, которое оператор и так прочитал. */}
                 <div
-                  data-chat-actions
+                  data-chat-message-meta
+                  className="chatMessageMeta"
                   style={{
                     display: 'flex',
                     flexWrap: 'wrap',
                     alignItems: 'center',
-                    gap: 8,
-                    marginTop: 3,
-                    padding: mine ? '0 4px 0 0' : '0 0 0 4px',
-                    fontSize: 11,
-                    color: theme.colors.muted,
+                    gap: 6,
+                    marginTop: 2,
+                    padding: mine ? '0 2px 0 0' : '0 0 0 2px',
+                    justifyContent: mine ? 'flex-end' : 'flex-start',
                   }}
                 >
-                  {/* Прочтение у сообщения видно явно: «прочитано» — я его видел. */}
-                  {!mine && !adminMode ? (
-                    <span data-chat-message-read title="Прочитано" style={{ opacity: 0.8 }}>
-                      ✓ прочитано
+                  <span title={new Date(m.createdAt).toISOString()}>
+                    {mine ? `Отправлено в ${formatMoscowTime(m.createdAt)}` : formatMoscowTime(m.createdAt)}
+                  </span>
+                  {mine && m.readAt ? (
+                    <span
+                      data-chat-message-read
+                      className="chatMessageMetaRead"
+                      title="Прочитано"
+                    >
+                      ✓ прочитано в {formatMoscowTime(Number(m.readAt))}
+                      {m.readByCount && m.readByCount > 1 ? ` (${m.readByCount} чел.)` : ''}
                     </span>
                   ) : null}
-                  <span title={new Date(m.createdAt).toISOString()}>{formatMoscowTime(m.createdAt)}</span>
-                  {!props.viewMode && !adminMode ? (
-                    <>
-                      <ChatActionLink onClick={() => handleReply(m)}>Ответить</ChatActionLink>
-                      <ChatActionLink onClick={() => handleReplyPrivate(m)}>Ответить лично</ChatActionLink>
-                      <ChatActionLink onClick={() => openNoteDialog(m)}>В заметки</ChatActionLink>
-                    </>
+                  {mine && !m.readAt ? (
+                    <span data-chat-message-read title="Ещё не прочитано" style={{ opacity: 0.7 }}>
+                      ✓ отправлено
+                    </span>
                   ) : null}
-                  {canDelete ? <ChatActionLink onClick={() => void handleDeleteMessage(m)}>Удалить</ChatActionLink> : null}
                 </div>
               </div>
             );
@@ -1622,6 +1739,85 @@ export function ChatPanel(props: {
         </div>
       )}
 
+      {messageMenu ? (
+        <>
+          {/* Затемнение под меню: клик мимо закрывает меню. */}
+          <div
+            data-chat-message-menu-backdrop
+            onClick={() => setMessageMenu(null)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setMessageMenu(null);
+            }}
+            style={{ position: 'fixed', inset: 0, zIndex: 3000 }}
+          />
+          <div
+            data-chat-message-menu
+            className="chatMessageMenu"
+            style={{
+              left: messageMenu.x,
+              top: messageMenu.y,
+              background: theme.colors.chatMenuBg,
+              border: `1px solid ${theme.colors.chatMenuBorder}`,
+              boxShadow: theme.colors.chatMenuShadow,
+            }}
+          >
+            {!props.viewMode && !adminMode ? (
+              <>
+                <ChatMenuItem
+                  onClick={() => {
+                    const target = messageMenu.message;
+                    setMessageMenu(null);
+                    handleReply(target);
+                  }}
+                >
+                  Ответить
+                </ChatMenuItem>
+                <ChatMenuItem
+                  onClick={() => {
+                    const target = messageMenu.message;
+                    setMessageMenu(null);
+                    handleReplyPrivate(target);
+                  }}
+                >
+                  Ответить лично
+                </ChatMenuItem>
+                <ChatMenuItem
+                  onClick={() => {
+                    const target = messageMenu.message;
+                    setMessageMenu(null);
+                    openNoteDialog(target);
+                  }}
+                >
+                  Отправить в заметки
+                </ChatMenuItem>
+              </>
+            ) : null}
+            <ChatMenuItem
+              onClick={() => {
+                const target = messageMenu.message;
+                setMessageMenu(null);
+                void copyMessageText(target);
+              }}
+            >
+              Копировать
+            </ChatMenuItem>
+            {(messageMenu.message.senderUserId === props.meUserId || isAdmin) && !props.viewMode ? (
+              <ChatMenuItem
+                danger
+                onClick={() => {
+                  const target = messageMenu.message;
+                  setMessageMenu(null);
+                  void handleDeleteMessage(target);
+                }}
+              >
+                Удалить
+              </ChatMenuItem>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+
       {noteDialog.open && (
         <div
           style={{
@@ -1662,21 +1858,20 @@ export function ChatPanel(props: {
   );
 }
 
-/** Мелкая текстовая кнопка-действие под сообщением. */
-function ChatActionLink(props: { onClick: () => void; children: React.ReactNode }) {
+/**
+ * Пункт контекстного меню сообщения (владелец 08.12.2026).
+ *
+ * Раньше те же действия висели кнопками под каждым сообщением — владелец попросил
+ * собрать их в меню «⋯» справа от сообщения (и то же — по правой кнопке мыши).
+ */
+function ChatMenuItem(props: { onClick: () => void; danger?: boolean; children: React.ReactNode }) {
   return (
     <button
       type="button"
+      className={`chatMessageMenuItem${props.danger ? ' chatMessageMenuItemDanger' : ''}`}
+      data-chat-menu-item={String(props.children ?? '')}
       onClick={props.onClick}
-      style={{
-        border: 'none',
-        background: 'transparent',
-        padding: 0,
-        color: theme.colors.muted,
-        fontSize: 11,
-        cursor: 'pointer',
-        textDecoration: 'underline',
-      }}
+      style={{ color: props.danger ? theme.colors.danger : theme.colors.text }}
     >
       {props.children}
     </button>
