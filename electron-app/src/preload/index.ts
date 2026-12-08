@@ -1523,6 +1523,8 @@ const matricaApi = {
     /** Пометить прочитанным беседу целиком (правило «открыл — прочитал»). */
     markConversationRead: async (args: { mode: 'global' | 'private' | 'room'; withUserId?: string | null; roomId?: string | null }) =>
       ipcRenderer.invoke('chat:markConversationRead', args),
+    /** Пометить прочитанным всё, что оператор видел в чате (владелец 08.12.2026). */
+    markAllRead: async () => ipcRenderer.invoke('chat:markAllRead'),
     unreadCount: async () => ipcRenderer.invoke('chat:unreadCount'),
     roomsList: async () => ipcRenderer.invoke('chat:roomsList'),
     roomSave: async (args: any) => ipcRenderer.invoke('chat:roomSave', args),

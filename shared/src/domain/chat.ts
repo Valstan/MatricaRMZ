@@ -190,6 +190,71 @@ export function computeChatUnreadCounts(args: {
 }
 
 /**
+ * Отметка о прочтении: кто прочитал сообщение и когда.
+ *
+ * Отметка лежит в таблице `chat_reads` по паре «сообщение + читатель», поэтому у
+ * ОДНОГО сообщения может быть несколько отметок — в комнате и в общем чате читают
+ * несколько человек.
+ */
+export type ChatReadReceipt = {
+  messageId: string;
+  userId: string;
+  readAt: number;
+};
+
+/** Состояние прочтения СВОЕГО сообщения: когда прочитали и сколько человек прочитало. */
+export type ChatMessageReadState = {
+  /** Когда прочитали (первый прочитавший), 0 — не прочитано. */
+  readAt: number;
+  /** Сколько человек прочитало. */
+  readBy: number;
+};
+
+/**
+ * Статус «прочитано» для ИСХОДЯЩИХ сообщений (владелец 08.12.2026).
+ *
+ * Раньше галочка «✓ прочитано» стояла у ВХОДЯЩИХ сообщений — то есть у сообщения,
+ * которое оператор сам и прочитал. Это бессмыслица: «прочитано» нужно отправителю,
+ * чтобы знать, прочитали его сообщение или нет, и когда.
+ *
+ * Правило: у своих сообщений смотрим отметки ЧИТАТЕЛЕЙ (чужие `chat_reads` по моим
+ * сообщениям); время — первое прочтение, счётчик — сколько человек прочитало.
+ * Своя собственная отметка о прочтении в счёт не идёт: я знаю, что прочитал.
+ */
+export function computeChatMessageReadStates(args: {
+  /** Сообщения беседы (те, что сейчас на экране). */
+  messages: ChatCounterMessage[];
+  /** Отметки о прочтении (строки `chat_reads`). */
+  receipts: Iterable<ChatReadReceipt>;
+  /** Кто смотрит. */
+  meUserId: string;
+}): Record<string, ChatMessageReadState> {
+  const me = String(args.meUserId ?? '').trim();
+  const mine = new Set<string>();
+  for (const m of args.messages ?? []) {
+    const id = String(m.id ?? '');
+    if (!id) continue;
+    if (String(m.senderUserId ?? '') === me) mine.add(id);
+  }
+  const out: Record<string, ChatMessageReadState> = {};
+  for (const r of args.receipts ?? []) {
+    const messageId = String(r.messageId ?? '');
+    if (!messageId || !mine.has(messageId)) continue;
+    const readerId = String(r.userId ?? '').trim();
+    if (!readerId || readerId === me) continue;
+    const readAt = Number(r.readAt ?? 0) || 0;
+    const prev = out[messageId];
+    if (!prev) {
+      out[messageId] = { readAt, readBy: 1 };
+      continue;
+    }
+    prev.readBy += 1;
+    if (readAt > 0 && (prev.readAt === 0 || readAt < prev.readAt)) prev.readAt = readAt;
+  }
+  return out;
+}
+
+/**
  * Правило пометки: какие сообщения беседы помечать прочитанными, когда
  * оператор её открыл.
  *

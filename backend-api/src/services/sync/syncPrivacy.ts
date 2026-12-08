@@ -16,12 +16,12 @@
  * `user_presence` is intentionally NOT private — it is a shared online indicator,
  * broadcast on every path including `/state/changes`.
  */
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import { SyncTableName, canSeeChatRoom } from '@matricarmz/shared';
 
 import { db } from '../../database/db.js';
-import { chatRooms, notes, noteShares } from '../../database/schema.js';
+import { chatMessages, chatRooms, notes, noteShares } from '../../database/schema.js';
 
 /** Privacy-sensitive table names that need per-user filtering. */
 export const PRIVACY_TABLES = new Set<string>([
@@ -79,7 +79,18 @@ export function privacyFilterForTable(
       return or(eq(pgTable.ownerUserId, actorId), sql`${pgTable.membersJson} LIKE ${'%' + actorId + '%'}`);
     }
     case SyncTableName.ChatReads:
-      return eq(pgTable.userId, actorId);
+      // Свои отметки — и отметки читателей МОИХ сообщений (владелец 08.12.2026:
+      // «мне нужно знать именно „прочитано“, когда я отсылаю сообщение… прочитано во
+      // столько-то»). Раньше вторую половину видел только администратор (ему
+      // доставались ВСЕ строки `chat_reads`), и это была та же асимметрия, что и с
+      // колокольчиком: у суперадмина статус был, у остальных — нет.
+      return or(
+        eq(pgTable.userId, actorId),
+        inArray(
+          pgTable.messageId,
+          db.select({ id: chatMessages.id }).from(chatMessages).where(eq(chatMessages.senderUserId, actorId)),
+        ),
+      );
     case SyncTableName.Notes:
       return eq(pgTable.ownerUserId, actorId);
     case SyncTableName.NoteShares:
@@ -109,6 +120,23 @@ export async function getSharedNoteIds(actorId: string): Promise<Set<string>> {
     .where(and(eq(noteShares.recipientUserId, actorId), isNull(noteShares.deletedAt), eq(noteShares.hidden, false)))
     .limit(50_000);
   return new Set(rows.map((r) => String(r.noteId)));
+}
+
+/**
+ * Мои сообщения — чтобы видеть отметки читателей своих сообщений («прочитано в
+ * HH:MM», владелец 08.12.2026).
+ *
+ * Окно ограничено окном чата (90 дней): всё, что старше, в ленте не показывается и
+ * статуса прочтения не несёт — держать в памяти всю историю переписки не нужно.
+ */
+export async function getOwnChatMessageIds(actorId: string): Promise<Set<string>> {
+  const sinceMs = Date.now() - 90 * 24 * 60 * 60 * 1000;
+  const rows = await db
+    .select({ id: chatMessages.id })
+    .from(chatMessages)
+    .where(and(eq(chatMessages.senderUserId, actorId), gte(chatMessages.createdAt, sinceMs)))
+    .limit(50_000);
+  return new Set(rows.map((r) => String(r.id)));
 }
 
 /**
@@ -171,7 +199,13 @@ export type PrivacyActor = {
   isSuperadmin?: boolean;
   username?: string | null;
 };
-export type PrivacyCtx = { sharedNoteIds: Set<string>; ownedNoteIds: Set<string>; visibleRoomIds: Set<string> };
+export type PrivacyCtx = {
+  sharedNoteIds: Set<string>;
+  ownedNoteIds: Set<string>;
+  visibleRoomIds: Set<string>;
+  /** Мои сообщения: по ним видны отметки читателей («прочитано в HH:MM»). */
+  ownMessageIds?: Set<string> | undefined;
+};
 
 /**
  * Наборы приватности для актора по таблице — те же, что на /state/snapshot и /state/changes.
@@ -185,7 +219,8 @@ export async function buildPrivacyContext(actorId: string, table: string): Promi
     table === SyncTableName.ChatRooms || table === SyncTableName.ChatMessages
       ? await getVisibleChatRoomIds(actorId)
       : new Set<string>();
-  return { sharedNoteIds, ownedNoteIds, visibleRoomIds };
+  const ownMessageIds = table === SyncTableName.ChatReads ? await getOwnChatMessageIds(actorId) : undefined;
+  return { sharedNoteIds, ownedNoteIds, visibleRoomIds, ownMessageIds };
 }
 
 /**
@@ -225,7 +260,12 @@ export function makePrivacyRowFilter(
       case SyncTableName.ChatRooms:
         return ctx.visibleRoomIds.has(String(row['id'] ?? ''));
       case SyncTableName.ChatReads:
-        return String(row['user_id'] ?? '') === actor.id;
+        // Своя отметка — и отметка читателя МОЕГО сообщения (владелец 08.12.2026:
+        // «прочитано во столько-то» у отправленного мной сообщения). Раньше вторую
+        // половину видел только администратор — отсюда и было «у суперадмина есть, у
+        // остальных нет».
+        if (String(row['user_id'] ?? '') === actor.id) return true;
+        return ctx.ownMessageIds?.has(String(row['message_id'] ?? '')) === true;
       case SyncTableName.Notes:
         return String(row['owner_user_id'] ?? '') === actor.id || ctx.sharedNoteIds.has(String(row['id'] ?? ''));
       case SyncTableName.NoteShares:

@@ -89,4 +89,38 @@ describe('порядок списка бесед', () => {
     ];
     expect([...items].sort(compareChatConversations).map((x) => x.title)).toEqual(['Ждёт ответа', 'Тихий']);
   });
+
+  /**
+   * Владелец 08.12.2026: «те, которые в сети, наверху отображались… они должны все на
+   * самом верху быть. Вне зависимости от того, писал ты им последний раз или не писал».
+   * Первичный ключ — «в сети», вторичный — последнее обращение.
+   */
+  it('в сети — строго наверху, независимо от свежести переписки', () => {
+    const items = [
+      { title: 'Давно общались', lastMessageAt: 100, online: true },
+      { title: 'Свежая переписка, но офлайн', lastMessageAt: 900, online: false },
+      { title: 'Общий чат', lastMessageAt: 800, online: null },
+    ];
+    expect([...items].sort(compareChatConversations).map((x) => x.title)).toEqual([
+      'Давно общались',
+      'Свежая переписка, но офлайн',
+      'Общий чат',
+    ]);
+  });
+
+  it('среди «в сети» порядок — по последнему обращению', () => {
+    const items = [
+      { title: 'Был давно', lastMessageAt: 10, online: true },
+      { title: 'Был недавно', lastMessageAt: 900, online: true },
+    ];
+    expect([...items].sort(compareChatConversations).map((x) => x.title)).toEqual(['Был недавно', 'Был давно']);
+  });
+
+  it('офлайн и «не человек» (общий чат, комната) в одном классе — дальше по свежести', () => {
+    const items = [
+      { title: 'Комната', lastMessageAt: 50, online: null },
+      { title: 'Собеседник', lastMessageAt: 500, online: false },
+    ];
+    expect([...items].sort(compareChatConversations).map((x) => x.title)).toEqual(['Собеседник', 'Комната']);
+  });
 });

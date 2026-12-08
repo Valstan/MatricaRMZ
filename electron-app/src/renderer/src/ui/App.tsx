@@ -3327,11 +3327,12 @@ export function App() {
     chatPendingSoundTimerRef.current = null;
   }
 
-  function playChatAudioElement(audio: HTMLAudioElement | null) {
+  function playChatAudioElement(audio: HTMLAudioElement | null, volume = 1) {
     if (!audio) return;
     try {
       audio.pause();
       audio.currentTime = 0;
+      audio.volume = Math.max(0, Math.min(1, volume));
       const result = audio.play();
       if (result && typeof result.catch === 'function') {
         void result.catch(() => {
@@ -3348,9 +3349,15 @@ export function App() {
     playChatAudioElement(chatNewMessageAudioRef.current);
   }
 
+  /**
+   * Напоминание о непрочитанных — приглушённое (владелец 08.12.2026: «надоедливая
+   * мелодия брякает всё время»). Громкость прежняя, повтор — раз в 5 минут и только
+   * когда чат закрыт; но главное теперь — счётчик умеет стать нулём, поэтому напоминание
+   * гаснет вместе с колокольчиком.
+   */
   function playChatPendingSound() {
     ensureChatAudioElements();
-    playChatAudioElement(chatPendingAudioRef.current);
+    playChatAudioElement(chatPendingAudioRef.current, 0.3);
   }
 
   useEffect(() => {
@@ -3440,7 +3447,9 @@ export function App() {
     if (chatUnreadTotal > 0) {
       // Новое сообщение — звук один раз.
       if (chatUnreadTotal > previousUnread) {
-        playChatNewMessageSound();
+        // Если чат открыт, сообщение и так перед глазами — сигнал не нужен
+        // (владелец 08.12.2026: лишнего шума в чате быть не должно).
+        if (!chatTabOpenRef.current) playChatNewMessageSound();
       }
 
       // Напоминание: раз в 5 минут, пока непрочитанные есть и чат не открыт.
