@@ -27,8 +27,7 @@
 - `corepack pnpm exec vitest run` в `electron-app` — **442 test files passed, 2 skipped, 0 failed**, в т.ч. новый сторож `shellV3/ownerUi2026_12_08.guard.test.ts` (21 тест по всем семи пунктам);
 - `corepack pnpm -r test` — упал в пакете `shared` на `src/domain/dateTime.guard.test.ts` (таймаут под нагрузкой; в одиночку тест зелёный). Код `shared/` этой ниткой не менялся.
 
-**Живой прогон клиента (CDP-стенд lane1, 21/21 PASS):**
-- плашки в рельсе: `engines, contracts, timesheets, ai_chat, chat` — плашки ПП в постоянном блоке нет;
+**Живой прогон клиента (CDP-стенд lane1, 21/21 PASS):**- плашки в рельсе: `engines, contracts, timesheets, ai_chat, chat` — плашки ПП в постоянном блоке нет;
 - фон панели `rgb(58,39,25)` (коричневый, lum 43), текст `rgb(246,234,217)` (lum 235);
 - активная плашка `rgb(29,17,8)` (lum 19.6) против обычной lum 242;
 - `data-fav-related="1"` на плашке «Двигатели» при открытой вкладке «Двигатели»;
@@ -37,6 +36,16 @@
 - «Перезапуск» (rect 1672–1785) и аккаунт «👤verify» (1793–1873) — в правом блоке, у правого края;
 - у кнопки синка: `pct=0`, `doneText=0`, текст «↻», чисел нет; класс `.v3-sync-spinning` даёт анимацию `v3-sync-spin` на стрелке;
 - снимки: `.verifier-electron/owner-ui/01-panel.png … 07-sync-button.png`, отчёт `report.json`, лог `run.log`.
+
+**Снимки пересняты 08.12.2026 17:45–17:57** (первая съёмка попала в экран приветствия «Что нового», а не в панель; переснято с закрытым оверлеем и корректными клипами):
+- `11-rail-panel.png` / `06-rail.png` — левая панель: тёмно-коричневый фон, активная плашка «Двигатели» заметно темнее обычных, постоянные плашки «ИИваныч» и «ЧАТ» внизу, плашки «ПРОГРАММА» нет;
+- `12-tab-strip.png` / `05-tabs.png` — полоса вкладок: «МЕНЮ» крайняя слева, обычные вкладки в середине, «Перезапуск» и аккаунт «verify» справа у края окна, кнопка обновления — только стрелка;
+- `15-top-right.png` — правый верхний угол крупно: «Перезапуск», «verify» и кнопка обновления — только вращающаяся стрелка «↻», ни процента, ни числа документов;
+- `14-full-window.png` / `04-full.png` — окно целиком (старт: только «МЕНЮ» открыт, «Чат»/«Иваныч» закрыты).
+
+**Приёмочный смоук перенесён в репозиторий:** `.claude/skills/verifier-electron/scripts/cdp-owner-ui-2026-12-08.mjs` (запись в `SKILL.md`) — 21/21 PASS на живом клиенте; повторный прогон:
+`$env:MATRICA_CDP_PORT='9231'; node .claude\skills\verifier-electron\scripts\cdp-owner-ui-2026-12-08.mjs`
+Смоук сам закрывает оверлей «Что нового», закрывает вкладки «Чат»/«ИИваныч» и перезагружает renderer перед проверкой «при старте не открыто» — иначе проверка ловит прошлую сессию, а не старт.
 
 **Сторожи:** новый `ownerUi2026_12_08.guard.test.ts` (21 тест); переписаны `shellV3/railBuiltinCards.guard.test.ts` и `ui/tabletProductionProgram.guard.test.ts` (плашки ПП нет, раздел доступен через «МЕНЮ»).
 
@@ -59,3 +68,6 @@
 - GitHub недоступен из машины (мёртвый прокси `127.0.0.1`) ⇒ push/PR технически невозможны; коммит локальный.
 - Сборка `better-sqlite3` под Electron из исходников невозможна (нет Visual Studio C++) — обойдено копированием сохранённой Electron-ABI сборки; для прогона vitest возвращается Node-ABI через `corepack pnpm rebuild better-sqlite3`.
 - Порт CDP 9223 на машине занят «зомби»-сокетом (процесс мёртв, сокет жив, `taskkill` не помогает) — стенд переведён на 9231.
+- **ABI better-sqlite3 (грабля для следующих ниток):** сборка `better_sqlite3.node` в воркауте одна на обе среды — Node (ABI 137) для vitest и Electron (ABI 148) для живого клиента. Пока идёт живой прогон, копируется Electron-сборка ⇒ **vitest падает каскадом (56 файлов, 409 тестов) с `NODE_MODULE_VERSION 148 ... requires 137`** — это не дефект кода. Перед прогоном тестов вернуть Node-сборку:
+  `Copy-Item "D:\valstan\REPO\MatricaRMZ\.verifier-electron\abi-node-20261019\better_sqlite3.node" "<worktree>\node_modules\.pnpm\better-sqlite3@12.11.1\node_modules\better-sqlite3\build\Release\better_sqlite3.node" -Force`
+  (`corepack pnpm rebuild better-sqlite3` в этом окружении отрабатывает вхолостую.)
