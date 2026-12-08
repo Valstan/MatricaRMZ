@@ -1,16 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
-  PRODUCTION_PROGRAM_SIGNATURE_SLOTS,
+  productionProgramSignaturesFrozen,
   resolveProductionProgramSignatureSlots,
   type PrintSignatureSlot,
   type ProductionProgramPrintInput,
-  type ProductionProgramSignatureTemplate,
 } from '@matricarmz/shared';
 
 import { Button } from './Button.js';
 import { PrintSignatureBlockEditor } from './PrintSignatureBlockEditor.js';
-import { useConfirm } from './ConfirmContext.js';
 import { productionProgramPrintHtml, productionProgramPrintPagination } from '../utils/productionProgramPrintHtml.js';
 import { productionProgramPrintBase } from '../utils/productionProgramPrintBase.js';
 import { getPrintTypography, loadPrintTypography } from '../utils/printTypographySettings.js';
@@ -48,9 +46,9 @@ function printSlotKey(slot: PrintSignatureSlot): string {
  * жила своими тремя кеглями и общую настройку не читала).
  *
  * Настройки кеглей и снятые подписи живут в состоянии окна: это вид печати, а не
- * данные плана. А вот **состав подписей** — данные программы: правка уходит в
- * документ (`onSignatureSlotsChange`), иначе добавленная подпись не печаталась бы
- * в следующий раз.
+ * данные плана. **Состав подписей и их порядок — данные программы**: их задают в
+ * разделе «Подписи» производственной программы (заказ владельца 07.12.2026), а
+ * здесь окно только показывает, что уйдёт на бумагу.
  */
 
 /** A4 landscape в пикселях при 96 dpi — размер iframe с документом. */
@@ -65,29 +63,8 @@ const MAX_FONT_SIZE = 24;
 export function ProductionProgramPrintPreview(props: {
   input: ProductionProgramPrintInput;
   onClose: () => void;
-  /**
-   * Правка состава подписей. Уходит в документ (программу), а не остаётся в окне:
-   * иначе добавленная подпись не печаталась бы в следующий раз.
-   */
-  onSignatureSlotsChange?: (slots: readonly PrintSignatureSlot[]) => void;
-  /**
-   * Шаблон подписей ПП (промт КАРМАНА #120): общий для завода набор подписей.
-   *
-   * Блок показывается ТОЛЬКО при праве `production_program.signature_templates.edit`:
-   * без права оператор не видит ни списка шаблонов, ни кнопок их применения.
-   */
-  signatureTemplates?: readonly ProductionProgramSignatureTemplate[];
-  /** Шаблон, из которого взят текущий состав программы. */
-  signatureTemplateId?: string | null;
-  /** Есть ли право вести шаблон подписей. */
-  canEditTemplates?: boolean;
-  /** Применить шаблон к программе (состав + ссылка на шаблон). */
-  onApplyTemplate?: (id: string) => void;
-  /** Сохранить текущий состав программы как шаблон по умолчанию. */
-  onSaveAsTemplate?: (name: string) => void;
 }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const { promptText } = useConfirm();
 
   // Кегли — из общей типографики печати: к первому открытию окна она уже в памяти
   // (`main.tsx` грузит её заранее), но подстрахуемся явной загрузкой.
@@ -128,14 +105,17 @@ export function ProductionProgramPrintPreview(props: {
     setTableFontSize(baseOptions.tableFontSize);
     setSignatureFontSize(baseOptions.signatureFontSize);
   }, [typographyReady, baseOptions]);
-  /** Выбранный в списке шаблон подписей (применяется кнопкой). */
-  const [templateId, setTemplateId] = useState<string>('');
 
   // Слоты подписей документа: сохранённые оператором, иначе роли по умолчанию.
   const slots = useMemo(
     () => resolveProductionProgramSignatureSlots(props.input.signatureSlots ?? null),
     [props.input.signatureSlots],
   );
+  /**
+   * Программа УТВЕРЖДЕНА — подписи зафиксированы: печатаем снимок и править блок
+   * не даём (иначе утверждённый документ поехал бы задним числом).
+   */
+  const frozen = productionProgramSignaturesFrozen(props.input.status);
   // Снятые подписи — по СОДЕРЖАНИЮ слота, а не по индексу. Индекс сдвигается при
   // любой правке блока (правка соседней строки, добавление строки, перестановка),
   // и снятая подпись возвращалась бы сама. По содержимому она переживает всё это:
@@ -189,28 +169,6 @@ export function ProductionProgramPrintPreview(props: {
       </span>
     </div>
   );
-
-  /**
-   * Имя шаблона спрашиваем СВОИМ диалогом программы (промт КАРМАНА #876, п.1).
-   *
-   * Системный `window.prompt` в окне Electron не работает: обработчик выходил по
-   * «пустое имя — и всё», и кнопка «Сохранить как шаблон по умолчанию» молча
-   * ничего не делала. Общий механизм подтверждений (`ConfirmContext`) работает
-   * везде — как в `promptNomenclatureArticle`.
-   */
-  const saveAsTemplate = async () => {
-    const name = await promptText({
-      title: 'Название шаблона подписей',
-      detail:
-        'Шаблон сохранится под этим именем и появится в списке выбора. Имя можно поменять позже.',
-      placeholder: 'Подписи ПП',
-      confirmLabel: 'Сохранить',
-    });
-    if (name == null) return;
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    props.onSaveAsTemplate?.(trimmed);
-  };
 
   const pageCount = Math.max(1, pagination.pageCount);
   const framesHeight = PAGE_HEIGHT_PX * pageCount;
@@ -291,67 +249,21 @@ export function ProductionProgramPrintPreview(props: {
             <div style={{ display: 'grid', gap: 6 }}>
               <strong style={{ fontSize: 13 }}>Подписи</strong>
               <span style={{ fontSize: 12, color: 'var(--subtle)' }}>
-                Добавьте, измените или уберите подпись — состав уходит в программу и печатается на
-                бумаге. Галочка снимает подпись только с этой печати.
+                {frozen
+                  ? 'Программа утверждена — подписи зафиксированы: печатаются как есть, изменить их нельзя.'
+                  : 'Состав и порядок задаются в программе (раздел «Подписи»). Здесь — только галочка: снять подпись с этой печати.'}
               </span>
               <PrintSignatureBlockEditor
                 slots={slots}
                 employees={props.input.employees ?? []}
-                onChange={(next) => props.onSignatureSlotsChange?.(next)}
-                suggestions={PRODUCTION_PROGRAM_SIGNATURE_SLOTS.map((def) => def.caption)}
-                disabled={!props.onSignatureSlotsChange}
+                onChange={() => undefined}
+                mode="list"
+                disabled
+                frozen={frozen}
                 printedIndexes={printedIndexes}
                 onTogglePrinted={togglePrinted}
-                rankKey="employee:production-program-signature"
               />
             </div>
-
-            {props.canEditTemplates ? (
-              <div style={{ display: 'grid', gap: 6 }}>
-                <strong style={{ fontSize: 13 }}>Шаблон подписей</strong>
-                <span style={{ fontSize: 12, color: 'var(--subtle)' }}>
-                  Общий для завода набор подписей: применяется к программе одним движением и
-                  подставляется в новые планы.
-                </span>
-                <select
-                  data-pp-signature-template-select
-                  value={templateId || props.signatureTemplateId || ''}
-                  onChange={(e) => setTemplateId(String(e.target.value ?? ''))}
-                  style={{ fontSize: 13, padding: 6, borderRadius: 6, border: '1px solid var(--border)' }}
-                >
-                  <option value="">— выберите шаблон —</option>
-                  {(props.signatureTemplates ?? []).map((tpl) => (
-                    <option key={tpl.id} value={tpl.id}>
-                      {tpl.name}
-                      {tpl.isDefault ? ' (по умолчанию)' : ''}
-                    </option>
-                  ))}
-                </select>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <Button
-                    variant="ghost"
-                    data-pp-signature-template-apply
-                    disabled={!(templateId || props.signatureTemplateId)}
-                    onClick={() => {
-                      const id = templateId || props.signatureTemplateId || '';
-                      if (!id) return;
-                      props.onApplyTemplate?.(id);
-                    }}
-                  >
-                    Применить шаблон
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    data-pp-signature-template-save-default
-                    onClick={() => {
-                      void saveAsTemplate();
-                    }}
-                  >
-                    Сохранить как шаблон по умолчанию
-                  </Button>
-                </div>
-              </div>
-            ) : null}
           </div>
 
           <div style={{ overflow: 'auto', padding: 12, background: 'var(--surface-sunken, #f8fafc)' }}>

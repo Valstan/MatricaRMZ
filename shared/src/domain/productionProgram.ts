@@ -378,6 +378,82 @@ export function productionProgramSignatureEmployeeName(
   return formatEmployeeInitialsSurname(employee);
 }
 
+/**
+ * Статус программы: «черновик» или «Утверждено».
+ *
+ * Только два статуса — так и в серверной проверке (`productionProgramService`).
+ * Любой другой статус читается как черновик: подписи в нём живые.
+ */
+export type ProductionProgramStatus = 'draft' | 'approved';
+
+/**
+ * Зафиксированы ли подписи программы.
+ *
+ * ПРАВИЛО ВЛАДЕЛЬЦА (07.12.2026): у программы в статусе «Утверждено» подписи
+ * НЕ переобновляются никогда — ни при печати, ни при изменении данных
+ * сотрудника. Утверждённая программа — документ для истории, её подписи
+ * замораживаются снимком в момент утверждения.
+ *
+ * Черновик — живой: подписи собираются из текущей базы сотрудников, поэтому
+ * смена должности сотрудника меняет подпись сама, без участия оператора.
+ */
+export function productionProgramSignaturesFrozen(status: string | null | undefined): boolean {
+  return String(status ?? '').trim().toLowerCase() === 'approved';
+}
+
+/**
+ * Подписи слота — какие в печать (редактор блока и модель печати берут одни и
+ * те же значения).
+ *
+ * Правило одно на оба случая:
+ *  · **черновик** — слот с сотрудником печатается по ЖИВОЙ карточке: должность
+ *    и расшифровка «И.О. Фамилия» из неё. Должность, вписанная руками
+ *    (`captionManual`), остаётся как введена — её не перебивает карточка;
+ *  · **утверждённая программа** — слот печатается КАК ЕСТЬ: снимок, который
+ *    зафиксирован при утверждении.
+ *
+ * Слот без сотрудника (подпись от руки) печатается как есть в обоих случаях:
+ * там нет источника данных, который можно было бы перечитать.
+ */
+export function productionProgramSignatureEffectiveSlots(args: {
+  slots: readonly ProductionProgramSignatureSlot[] | null | undefined;
+  employees: readonly WorkOrderSignatureEmployee[] | null | undefined;
+  /** true — подписи зафиксированы (утверждённая программа): берём как есть. */
+  frozen?: boolean | undefined;
+}): ProductionProgramSignatureSlot[] {
+  const slots = args.slots ?? [];
+  if (args.frozen === true) return slots.map((slot) => ({ ...slot }));
+  const employees = args.employees ?? [];
+  return slots.map((slot) => {
+    const employeeId = String(slot.employeeId ?? '').trim();
+    if (!employeeId) return { ...slot };
+    const employee = employees.find((e) => String(e.id ?? '').trim() === employeeId);
+    if (!employee) return { ...slot };
+    const name = formatEmployeeInitialsSurname(employee);
+    const position = String(employee.position ?? '').trim();
+    const caption = slot.captionManual === true ? String(slot.caption ?? '').trim() : position;
+    return {
+      ...slot,
+      caption: caption || String(slot.caption ?? '').trim(),
+      fullName: name || String(slot.fullName ?? '').trim(),
+    };
+  });
+}
+
+/**
+ * Снимок подписей в момент утверждения программы.
+ *
+ * Это то, что уходит в документ вместе со статусом «Утверждено»: значения,
+ * актуальные на момент утверждения. После этого снимка подписи программы не
+ * переобновляются никогда — смена должности сотрудника их не тронет.
+ */
+export function productionProgramSignatureSnapshot(
+  slots: readonly ProductionProgramSignatureSlot[] | null | undefined,
+  employees: readonly WorkOrderSignatureEmployee[] | null | undefined,
+): ProductionProgramSignatureSlot[] {
+  return productionProgramSignatureEffectiveSlots({ slots, employees, frozen: false });
+}
+
 // ────────────────────────────────────────────────────────────
 // Подсказка по двигателю
 // ────────────────────────────────────────────────────────────
@@ -1484,6 +1560,13 @@ export type ProductionProgramPrintRow = {
   stageCode: string;
   stageName: string;
   stageAt: number | null;
+  /**
+   * Дата этапа подписью: «12.11.2026» — для ОТДЕЛЬНОЙ колонки печати
+   * «Дата этапа» (заказ владельца 07.12.2026, 17:06).
+   *
+   * Пусто, если этапа не было (у новой строки) или этап без даты.
+   */
+  stageDateLabel: string;
   /** Подпись этапа для печати: «Сборка двигателя · 12.11.2026». */
   stageLabel: string;
   /**
@@ -1573,6 +1656,13 @@ export type ProductionProgramPrintInput = {
   engines?: readonly EngineListItem[] | null;
   signatureSlots?: readonly ProductionProgramSignatureSlot[] | null;
   employees?: readonly WorkOrderSignatureEmployee[] | null;
+  /**
+   * Статус программы: «черновик» или «Утверждено».
+   *
+   * От статуса зависит подпись на листе: у черновика она живая (собирается из
+   * текущей базы сотрудников), у утверждённой — зафиксированный снимок.
+   */
+  status?: ProductionProgramStatus | string | null;
 };
 
 /**
@@ -1651,6 +1741,7 @@ export function buildProductionProgramPrintModel(input: ProductionProgramPrintIn
       stageCode: stage?.code ?? '',
       stageName: stage?.name ?? '',
       stageAt: stage?.at ?? null,
+      stageDateLabel: stage?.dateLabel ?? '',
       stageLabel: stage?.label ?? '',
       note: String(raw.note ?? '').trim(),
       organizationLabel:
@@ -1664,7 +1755,15 @@ export function buildProductionProgramPrintModel(input: ProductionProgramPrintIn
 
   const slots = resolveProductionProgramSignatureSlots(input.signatureSlots ?? null);
   const employees = input.employees ?? [];
-  const signatures = slots.map((slot) => {
+  // Подписи печати: у черновика — живые (из текущей базы сотрудников), у
+  // утверждённой программы — зафиксированный снимок (обновлять их нельзя).
+  const frozen = productionProgramSignaturesFrozen(input.status);
+  const effectiveSlots = productionProgramSignatureEffectiveSlots({ slots, employees, frozen });
+  const signatures = effectiveSlots.map((slot) => {
+    if (frozen) {
+      // Утверждённая программа печатается ровно тем, что зафиксировано.
+      return { caption: slot.caption, name: String(slot.fullName ?? '').trim(), source: 'document' as const };
+    }
     const resolved = resolveProductionProgramSignatureName(slot, employees);
     return { caption: slot.caption, name: resolved.name, source: resolved.source };
   });
@@ -1697,6 +1796,25 @@ export function productionProgramStageText(row: {
 }): string {
   const label = String(row.stageLabel ?? '').trim();
   if (label) return label;
+  return row.highlight === 'shipped' ? 'Отгружен' : '';
+}
+
+/**
+ * Название этапа для ОТДЕЛЬНОЙ колонки печати — без даты.
+ *
+ * Заказ владельца 07.12.2026, 17:06: этап разделён на две части — «Этап»
+ * (на какой стадии двигатель сейчас) и «Дата этапа» (когда этот этап
+ * произведён в последний раз). Значит, в колонке «Этап» — только название.
+ *
+ * Подпись «Отгружен» — тот же запасной случай, что и в `productionProgramStageText`:
+ * у отгруженного двигателя может не быть строки этапа.
+ */
+export function productionProgramStageNameText(row: {
+  stageName?: string | null;
+  highlight?: ProductionProgramHighlight | null;
+}): string {
+  const name = String(row.stageName ?? '').trim();
+  if (name) return name;
   return row.highlight === 'shipped' ? 'Отгружен' : '';
 }
 

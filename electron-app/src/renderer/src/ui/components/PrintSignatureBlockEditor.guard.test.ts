@@ -48,11 +48,15 @@ describe('подписи печатных форм — общий слой', () 
     expect(EDITOR, 'ФИО можно вписать от руки').toContain('ФИО');
   });
 
-  it('ПП печатает через общий редактор, а правка уходит в документ', () => {
-    expect(PREVIEW).toContain('PrintSignatureBlockEditor');
-    expect(PREVIEW).toContain('onSignatureSlotsChange');
+  it('состав подписей задаётся в ПРОГРАММЕ, а печать только показывает его', () => {
+    // Заказ владельца 07.12.2026: «перенос выбора подписантов в саму производственную
+    // программу». Значит: редактор состава — в разделе «Подписи» программы, а окно
+    // печати состава НЕ правит (иначе на бумаге окажется не то, что выбрал оператор).
+    expect(PAGE, 'в программе есть раздел «Подписи»').toContain('title="Подписи"');
+    expect(PAGE, 'программа правит состав подписей').toContain('PrintSignatureBlockEditor');
     expect(PAGE, 'состав подписей — данные программы').toContain('serializePrintSignatureSlots');
-    expect(PAGE).toContain('onSignatureSlotsChange=');
+    expect(PREVIEW, 'окно печати только показывает состав').toContain('mode="list"');
+    expect(PREVIEW, 'окно печати не правит состав').not.toContain('onSignatureSlotsChange');
     // Слоты программы достаются в печатный вход — иначе правка не дошла бы до печати.
     expect(PAGE).toContain('parseProductionProgramSignatureSlots(selected.signatureSlots)');
   });
@@ -95,10 +99,12 @@ describe('подписи производственной программы —
     // по «пустое имя — и всё», и кнопка «Сохранить как шаблон по умолчанию»
     // молча ничего не делала. Общий механизм подтверждений работает везде.
     // Проверяем ВЫЗОВ, а не слово в комментарии.
-    expect(PREVIEW, 'системный prompt в окне Electron не работает').not.toContain('window.prompt(');
-    expect(PREVIEW).toContain('useConfirm');
-    expect(PREVIEW).toContain('promptText');
-    expect(PREVIEW).toContain('Название шаблона подписей');
+    // Шаблон подписей — это тоже состав подписантов, поэтому он живёт в разделе
+    // «Подписи» программы (заказ владельца 07.12.2026).
+    expect(PAGE, 'системный prompt в окне Electron не работает').not.toContain('window.prompt(');
+    expect(PAGE).toContain('useConfirm');
+    expect(PAGE).toContain('promptText');
+    expect(PAGE).toContain('Название шаблона подписей');
   });
 
   it('выбор сотрудника подставляет должность и ФИО из его карточки', () => {
@@ -122,5 +128,46 @@ describe('подписи производственной программы —
     // «Фамилия И.И.» не трогаем: их печатает другой слой.
     expect(PP_DOMAIN).toContain('formatEmployeeInitialsSurname');
     expect(PP_DOMAIN).toContain('const formatted = employee ? formatEmployeeInitialsSurname(employee) : \'\';');
+  });
+});
+
+/**
+ * Подписи программы — из базы сотрудников (заказ владельца 07.12.2026):
+ * у черновика они живые, у утверждённой — зафиксированы снимком.
+ */
+describe('подписи программы — из базы сотрудников (заказ 07.12.2026)', () => {
+  it('редактор показывает ту должность, что уйдёт на бумагу', () => {
+    // Иначе оператор сверяет одно, а подписывает другое: карточка дала новую
+    // должность — значит, печататься будет она.
+    expect(EDITOR).toContain('const effectiveCaption =');
+    expect(EDITOR).toContain('livePosition');
+    expect(EDITOR, 'должность, вписанная руками, печатается как введена').toContain('slot.captionManual === true');
+  });
+
+  it('должность, вписанная руками, помечается — её не переобновляет карточка', () => {
+    expect(EDITOR).toContain('captionManual: true');
+    expect(EDITOR).toContain('patch.captionManual = !isTemplate;');
+  });
+
+  it('утверждённая программа — подписи зафиксированы, блок не правится', () => {
+    expect(EDITOR).toContain('frozen?: boolean;');
+    expect(PREVIEW).toContain('productionProgramSignaturesFrozen');
+    // Раздел «Подписи» программы при утверждённой программе — тоже только показать.
+    expect(PAGE).toContain('productionProgramSignaturesFrozen');
+    expect(PAGE).toContain('frozen={signatureFrozen}');
+  });
+
+  it('страница замораживает подписи в момент утверждения программы', () => {
+    // Без снимка утверждённая программа поехала бы задним числом: смена
+    // должности сотрудника переписала бы подпись уже утверждённого документа.
+    expect(PAGE).toContain('productionProgramSignatureSnapshot');
+    expect(PAGE).toContain('applyProgramStatus');
+    expect(PAGE).toContain('setHeader({ status, signatureSlots: serializePrintSignatureSlots(snapshot) });');
+  });
+
+  it('печатный вход программы несёт статус — по нему решается, живые подписи или снимок', () => {
+    expect(PAGE).toContain('status: selected.status');
+    expect(PP_DOMAIN).toContain('export function productionProgramSignaturesFrozen');
+    expect(PP_DOMAIN).toContain('export function productionProgramSignatureEffectiveSlots');
   });
 });
