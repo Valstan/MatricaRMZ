@@ -172,17 +172,32 @@ TAG="$LATEST_TAG" bash "$REPO_DIR/scripts/prod-ops/fetch-client-artifacts.sh"
 log "Шаг 5: кладу APK планшета"
 mkdir -p "$STAGE" "$ANDROID_DIR"
 APK_NAME="MatricaRMZ-${LATEST_VERSION}.apk"
-if (cd "$REPO_DIR" && gh release download "android-v${LATEST_VERSION}" --repo "$GITHUB_REPO" --pattern "*.apk" -D "$STAGE" --clobber); then
-  src_apk="$(ls -1 "$STAGE"/*.apk 2>/dev/null | head -n1 || true)"
+# Качаем в ОТДЕЛЬНУЮ папку прогона: общий $STAGE копит старые APK, а выбор
+# «первого по ls» в C-локали берёт заглавный файл — на выкатке 3.160.0 под
+# именем свежего релиза уехал APK трёхнедельной давности (21.11).
+APK_STAGE="$(mktemp -d "$STAGE/apk.XXXXXX")"
+if (cd "$REPO_DIR" && gh release download "android-v${LATEST_VERSION}" --repo "$GITHUB_REPO" --pattern "*.apk" -D "$APK_STAGE" --clobber); then
+  src_apk="$(find "$APK_STAGE" -maxdepth 1 -type f -name '*.apk' | sort | head -n1)"
   if [ -n "$src_apk" ]; then
-    mv -f "$src_apk" "$ANDROID_DIR/$APK_NAME"
-    log "  APK на месте: $ANDROID_DIR/$APK_NAME"
+    # Хэш сверяем с digest'ом ассета на GitHub: файл, скачанный не тем
+    # прогоном или обрезанный сетью, не должен уйти планшетам под именем
+    # свежего релиза. Не сошёлся — НЕ кладём, а продолжаем с прошлым.
+    want_sha="$(cd "$REPO_DIR" && gh api "repos/$GITHUB_REPO/releases/tags/android-v${LATEST_VERSION}" --jq '.assets[] | select(.name | endswith(".apk")) | .digest' 2>/dev/null | head -n1 || true)"
+    want_sha="${want_sha#sha256:}"
+    got_sha="$(sha256sum "$src_apk" | cut -d' ' -f1)"
+    if [ -n "$want_sha" ] && [ "$want_sha" != "$got_sha" ]; then
+      log "  APK НЕ совпал с digest'ом релиза (ожидали ${want_sha}, получили ${got_sha}) — НЕ КЛАДУ, шаг 5 пропущен"
+    else
+      mv -f "$src_apk" "$ANDROID_DIR/$APK_NAME"
+      log "  APK на месте: $ANDROID_DIR/$APK_NAME (sha256 совпал с digest'ом релиза)"
+    fi
   else
     log "  APK не найден после скачивания — шаг 5 пропущен"
   fi
 else
   log "  APK не скачался — шаг 5 пропущен"
 fi
+rm -rf "$APK_STAGE"
 bash "$REPO_DIR/scripts/prod-ops/cleanup-old-apks.sh" --dry-run || true
 bash "$REPO_DIR/scripts/prod-ops/cleanup-old-apks.sh"
 
