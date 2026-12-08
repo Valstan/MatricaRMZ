@@ -6,6 +6,7 @@ import { basename, dirname, join } from 'node:path';
 
 import {
   SCAN_DEFAULT_SETTINGS,
+  SCAN_DEVICE_ABSENT,
   SCAN_IMAGE_QUALITY,
   SCAN_MAX_RESOLUTION_DPI,
   applyScanModeToBgra,
@@ -16,6 +17,7 @@ import {
   scanTargetPixels,
   type ScanActual,
   type ScanCapabilities,
+  type ScanDeviceState,
   type ScanMode,
   type ScanProgressEvent,
   type ScanSettings,
@@ -188,22 +190,68 @@ function Chain($raw) {
 `;
 
 /**
+ * Выбор устройства-сканера — ОДИН кусок скрипта на разведку и на съёмку.
+ *
+ * Правило, из-за которого параметры перестали быть чужими (заказ владельца
+ * 07.12.2026): устройство, на которое НЕЛЬЗЯ подключиться, — это не наш
+ * сканер. Раньше разведка брала ПЕРВОЕ устройство типа «сканер» из списка WIA
+ * и снимала с него параметры — в том числе с выключенного МФУ или с чужого
+ * принтера, у которого в драйвере написано 200 dpi. Оператор потом получал файл
+ * на 200 dpi вместо настоящих 300/600.
+ *
+ * Теперь: перебираем все устройства-сканеры, подключаемся к тем, к которым
+ * можно подключиться, и берём ПЕРВОЕ ЖИВОЕ. Параметры и съёмка идут от одного
+ * и того же устройства — иначе подпись показывала бы одно, а кадр снялся бы
+ * с другого.
+ *
+ * `$wantedId` — устройство, параметры которого уже прочитаны: съёмка идёт
+ * ровно с него. Если оно исчезло (оператор выключил сканер между разведкой и
+ * съёмкой) — берём другое живое, но тогда параметры перечитаются заново.
+ */
+const PS_DEVICE_PICK = `
+function SelectWiaScanner($dm, $wantedId) {
+  $fallback = $null
+  foreach ($di in $dm.DeviceInfos) {
+    if ($di.Type -ne 1) { continue }
+    $id = [string]$di.DeviceID
+    $name = ''
+    try {
+      $np = FindProp $di.Properties 4096
+      if ($null -ne $np) { $name = [string]$np.Value }
+    } catch { }
+    $dev = $null
+    try { $dev = $di.Connect() } catch { $dev = $null }
+    if ($null -eq $dev) { continue }
+    $pick = @{ id = $id; name = $name; dev = $dev }
+    if ($wantedId -and $id -eq $wantedId) { return $pick }
+    if ($null -eq $fallback) { $fallback = $pick }
+  }
+  if ($null -ne $fallback) { return $fallback }
+  return $null
+}
+`;
+
+/**
  * Скрипт разведки: что умеет сканер.
  *
  * Отдаёт: какие разрешения принимает драйвер, какие типы данных, и размер стекла.
  * Размер стекла берём из области съёмки ПЕРЕД перебором разрешений: перебор меняет
  * разрешение, а с ним и область, и стекло «поехало» бы.
+ *
+ * Разрешение считается ПО ПРОВЕРКЕ ЧТЕНИЕМ ОБРАТНО: драйвер может принять
+ * значение, а отдать другое (например, попросили 600 — отдал 200). Такое
+ * значение — не честные 600 dpi, а потолок устройства, и программа обязана
+ * знать про это ДО съёмки, а не удивляться после.
  */
 const WIA_CAPS_SCRIPT = `
 $ErrorActionPreference = 'Stop'
 ${PS_HELPERS}
+${PS_DEVICE_PICK}
 try {
   $dm = New-Object -ComObject WIA.DeviceManager
-  $dev = $null
-  foreach ($di in $dm.DeviceInfos) {
-    if ($di.Type -eq 1) { $dev = $di.Connect(); break }
-  }
-  if ($null -eq $dev) { Emit 'SCAN_NO_DEVICE'; exit 2 }
+  $pick = SelectWiaScanner $dm ''
+  if ($null -eq $pick) { Emit 'SCAN_NO_DEVICE'; exit 2 }
+  $dev = $pick.dev
   $item = $dev.Items.Item(1)
   $xres = FindProp $item.Properties 6147
   $yres = FindProp $item.Properties 6148
@@ -223,13 +271,41 @@ try {
 
   $res = @()
   foreach ($t in (Chain $env:MATRICA_SCAN_RES_CANDIDATES)) {
-    if (TrySet $xres $t) { if (TrySet $yres $t) { $res += $t } }
+    if (-not (TrySet $xres $t)) { continue }
+    if (-not (TrySet $yres $t)) { continue }
+    $got = 0
+    try { $got = [int]$xres.Value } catch { $got = 0 }
+    if ($got -gt 0 -and ($res -notcontains $got)) { $res += $got }
   }
   $dts = @()
   foreach ($t in @(1,2,3,100,101,102)) { if (TrySet $dt $t) { $dts += $t } }
 
-  $caps = @{ resolutions = $res; dataTypes = $dts; bedWidthMm = $bedW; bedHeightMm = $bedH } | ConvertTo-Json -Compress
+  $caps = @{ deviceId = $pick.id; deviceName = $pick.name; resolutions = $res; dataTypes = $dts; bedWidthMm = $bedW; bedHeightMm = $bedH } | ConvertTo-Json -Compress
   Emit ('SCAN_CAPS|' + (B64 $caps))
+  exit 0
+} catch {
+  Emit ('SCAN_ERROR|' + (B64 ([string]$_.Exception.Message)))
+  exit 1
+}
+`;
+
+/**
+ * Скрипт лёгкой разведки: есть ли ЖИВОЕ устройство и кто это.
+ *
+ * Разрешения он не перебирает (это долго и это трогает устройство) — отвечает
+ * только на вопрос «устройство появилось или пропало». Сторож устройства
+ * спрашивает его часто, а полную разведку запускает только когда ответ изменился.
+ */
+const WIA_DEVICE_PROBE_SCRIPT = `
+$ErrorActionPreference = 'Stop'
+${PS_HELPERS}
+${PS_DEVICE_PICK}
+try {
+  $dm = New-Object -ComObject WIA.DeviceManager
+  $pick = SelectWiaScanner $dm ''
+  if ($null -eq $pick) { Emit 'SCAN_NO_DEVICE'; exit 2 }
+  $info = @{ deviceId = $pick.id; deviceName = $pick.name } | ConvertTo-Json -Compress
+  Emit ('SCAN_DEVICE|' + (B64 $info))
   exit 0
 } catch {
   Emit ('SCAN_ERROR|' + (B64 ([string]$_.Exception.Message)))
@@ -251,6 +327,7 @@ try {
 const WIA_CAPTURE_SCRIPT = `
 $ErrorActionPreference = 'Stop'
 ${PS_HELPERS}
+${PS_DEVICE_PICK}
 $out = $env:MATRICA_SCAN_OUT
 $rawBase = $env:MATRICA_SCAN_RAW_BASE
 $resChain = Chain $env:MATRICA_SCAN_RES_CHAIN
@@ -260,12 +337,11 @@ $targetH = [int]$env:MATRICA_SCAN_HEIGHT
 try {
   Emit 'SCAN_STAGE|searching'
   $dm = New-Object -ComObject WIA.DeviceManager
-  $dev = $null
-  foreach ($di in $dm.DeviceInfos) {
-    if ($di.Type -eq 1) { $dev = $di.Connect(); break }
-  }
-  if ($null -eq $dev) { Emit 'SCAN_NO_DEVICE'; exit 2 }
-  $item = $dev.Items.Item(1)
+  # Ровно то устройство, параметры которого мы прочитали: иначе подпись показывала бы
+  # одно, а кадр снялся бы с другого.
+  $pick = SelectWiaScanner $dm ([string]$env:MATRICA_SCAN_DEVICE_ID)
+  if ($null -eq $pick) { Emit 'SCAN_NO_DEVICE'; exit 2 }
+  $item = $pick.dev.Items.Item(1)
   $xres = FindProp $item.Properties 6147
   $yres = FindProp $item.Properties 6148
   $xe = FindProp $item.Properties 6151
@@ -471,6 +547,8 @@ async function rawToJpeg(bytes: Buffer, mode: ScanMode): Promise<Buffer | null> 
 /** Что разобрали из маркеров PowerShell. */
 interface WiaMarkers {
   caps?: ScanCapabilities;
+  /** Кто устройство — id и имя (нужно, чтобы параметры и съёмка были про одно устройство). */
+  device?: { deviceId: string; deviceName: string };
   info?: { dpi: number; dataType: number; width: number; height: number };
   /** Сырой кадр драйвера: GDI+ на машине не сработал, разбираем сами. */
   rawPath?: string;
@@ -489,6 +567,18 @@ function parseMarkers(stdout: string): WiaMarkers {
       out.error = decodeDriverMessage(trimmed.slice('SCAN_ERROR|'.length));
     } else if (trimmed.startsWith('SCAN_RAW|')) {
       out.rawPath = decodeDriverMessage(trimmed.slice('SCAN_RAW|'.length));
+    } else if (trimmed.startsWith('SCAN_DEVICE|')) {
+      // Лёгкая разведка: кто устройство — без перебора разрешений.
+      try {
+        const json = decodeDriverMessage(trimmed.slice('SCAN_DEVICE|'.length));
+        const parsed = JSON.parse(json) as { deviceId?: string; deviceName?: string };
+        out.device = {
+          deviceId: String(parsed.deviceId ?? ''),
+          deviceName: String(parsed.deviceName ?? ''),
+        };
+      } catch {
+        // Маркер битый — разбирать нечего.
+      }
     } else if (trimmed.startsWith('SCAN_INFO|')) {
       try {
         const json = decodeDriverMessage(trimmed.slice('SCAN_INFO|'.length));
@@ -506,6 +596,8 @@ function parseMarkers(stdout: string): WiaMarkers {
       try {
         const json = decodeDriverMessage(trimmed.slice('SCAN_CAPS|'.length));
         const parsed = JSON.parse(json) as {
+          deviceId?: string;
+          deviceName?: string;
           resolutions?: number[];
           dataTypes?: number[];
           bedWidthMm?: number;
@@ -518,6 +610,10 @@ function parseMarkers(stdout: string): WiaMarkers {
           supportedResolutions: resolutions,
           supportedModes: dataTypes.map((t) => SCAN_DATA_TYPE_MODES[t]).filter((m): m is ScanMode => Boolean(m)),
           bedMm: { width: Number(parsed.bedWidthMm) || 0, height: Number(parsed.bedHeightMm) || 0 },
+        };
+        out.device = {
+          deviceId: String(parsed.deviceId ?? ''),
+          deviceName: String(parsed.deviceName ?? ''),
         };
       } catch {
         // Маркер битый — разбирать нечего, разведка вернёт честный отказ.
@@ -581,11 +677,15 @@ async function runPowerShell(args: {
 /**
  * Спросить у сканера, что он умеет.
  *
- * Зовётся при открытии окна скана: окно показывает оператору настоящие числа
- * («максимум сканера: 200 dpi»), а не обещания.
+ * Зовётся при открытии окна скана и — главное — ПЕРЕД КАЖДОЙ СЪЁМКОЙ: окно
+ * показывает оператору настоящие числа («максимум сканера: 300 dpi»), а съёмка
+ * идёт с теми же числами, что показаны. Разведка в момент съёмки — это и есть
+ * «перечитывать параметры на лету»: между разведкой окна и съёмкой сканер
+ * могли включить, и параметры у него другие.
  */
 export async function probeScanCapabilities(): Promise<
-  { ok: true; capabilities: ScanCapabilities } | { ok: false; code: ScanErrorCode; error: string }
+  | { ok: true; capabilities: ScanCapabilities; device: { deviceId: string; deviceName: string } }
+  | { ok: false; code: ScanErrorCode; error: string }
 > {
   if (process.platform !== 'win32') {
     return {
@@ -600,7 +700,7 @@ export async function probeScanCapabilities(): Promise<
     env: { MATRICA_SCAN_RES_CANDIDATES: SCAN_RESOLUTION_CANDIDATES.join(',') },
   });
   if (timedOut) {
-    return { ok: false, code: 'failed', error: 'Сканер не ответил за 3 минуты.' };
+    return { ok: false, code: 'failed', error: 'Сканер не ответил за 5 минут.' };
   }
 
   const markers = parseMarkers(stdout);
@@ -620,7 +720,189 @@ export async function probeScanCapabilities(): Promise<
       error: detail ? `Сканер не ответил: ${detail}` : 'Сканер не ответил. Проверьте подключение сканера и повторите.',
     };
   }
-  return { ok: true, capabilities: markers.caps };
+  return {
+    ok: true,
+    capabilities: markers.caps,
+    device: markers.device ?? { deviceId: '', deviceName: '' },
+  };
+}
+
+/**
+ * Лёгкая разведка: есть ли живое устройство-сканер и кто это.
+ *
+ * Разрешения не перебираются (это долго и это трогает устройство) — вопрос
+ * только один: «устройство появилось или пропало». Сторож устройства спрашивает
+ * часто, полную разведку запускает только когда ответ изменился.
+ */
+export async function probeScanDevice(): Promise<
+  | { ok: true; device: { deviceId: string; deviceName: string } }
+  | { ok: false; code: ScanErrorCode; error: string }
+> {
+  if (process.platform !== 'win32') {
+    return {
+      ok: false,
+      code: 'unsupported',
+      error: 'Сканирование доступно только на компьютере с Windows: там работает драйвер WIA.',
+    };
+  }
+  const { stdout, stderr, timedOut } = await runPowerShell({ script: WIA_DEVICE_PROBE_SCRIPT, env: {} });
+  if (timedOut) {
+    return { ok: false, code: 'failed', error: 'Сканер не ответил за 5 минут.' };
+  }
+  const markers = parseMarkers(stdout);
+  if (markers.noDevice) {
+    return { ok: false, code: 'no-device', error: NO_DEVICE_MESSAGE };
+  }
+  if (!markers.device) {
+    const detail = markers.error || stderr.trim().slice(0, 400);
+    return {
+      ok: false,
+      code: 'failed',
+      error: detail ? `Сканер не ответил: ${detail}` : 'Сканер не ответил. Проверьте подключение сканера и повторите.',
+    };
+  }
+  return { ok: true, device: markers.device };
+}
+
+/** Одно сообщение об отсутствии устройства — на все места, где скан не выйдет. */
+export const NO_DEVICE_MESSAGE =
+  'Сканер не найден: в системе нет устройства-сканера. Подключите сканер (или включите его и МФУ) и повторите — программа сама его увидит.';
+
+/**
+ * Состояние устройства — что программа знает о сканере ПРЯМО СЕЙЧАС.
+ *
+ * Лежит в памяти главного процесса: это состояние МАШИНЫ, а не пользователя.
+ * Параметры устаревают (сканер выключили/включили), поэтому состояние всегда
+ * с меткой времени, а «свежесть» проверяется по часам, а не на глаз.
+ */
+let deviceState: ScanDeviceState = { ...SCAN_DEVICE_ABSENT };
+
+/** Слушатели состояния: окно скана и панель вложений. */
+const deviceListeners = new Set<(state: ScanDeviceState) => void>();
+
+/** Подписаться на изменения состояния устройства. Возвращает отписку. */
+export function subscribeScanDevice(listener: (state: ScanDeviceState) => void): () => void {
+  deviceListeners.add(listener);
+  return () => {
+    deviceListeners.delete(listener);
+  };
+}
+
+/** Текущее состояние устройства (без новой разведки). */
+export function getScanDeviceState(): ScanDeviceState {
+  return deviceState;
+}
+
+/** Отдать новое состояние всем, кто слушает, — окну скана и панели вложений. */
+function publishScanDeviceState(next: ScanDeviceState): void {
+  deviceState = next;
+  for (const listener of deviceListeners) {
+    try {
+      listener(next);
+    } catch {
+      // Слушатель упал — остальные должны получить состояние.
+    }
+  }
+}
+
+/** Отпечаток состояния: изменилось ли что-то, что видит оператор. */
+function scanDeviceFingerprint(state: ScanDeviceState): string {
+  const caps = state.capabilities;
+  const resolutions = caps?.supportedResolutions ?? [];
+  const modes = caps?.supportedModes ?? [];
+  return [
+    state.present ? '1' : '0',
+    state.deviceId,
+    state.deviceName,
+    resolutions.join('/'),
+    modes.join('/'),
+    caps ? `${caps.bedMm.width}x${caps.bedMm.height}` : '',
+  ].join('|');
+}
+
+/**
+ * Перечитать состояние устройства и разослать его подписчикам, если оно изменилось.
+ *
+ * Возвращает состояние всегда — и новое, и прежнее (если не изменилось).
+ */
+export async function refreshScanDeviceState(force = false): Promise<ScanDeviceState> {
+  const previous = deviceState;
+  const probe = await probeScanDevice();
+  if (!probe.ok) {
+    const next: ScanDeviceState = {
+      ...SCAN_DEVICE_ABSENT,
+      probedAt: Date.now(),
+      code: probe.code,
+      error: probe.error,
+    };
+    if (scanDeviceFingerprint(next) !== scanDeviceFingerprint(previous)) publishScanDeviceState(next);
+    else deviceState = next;
+    return deviceState;
+  }
+
+  // Устройство то же самое — параметры перечитывать незачем: они не меняются сами.
+  const sameDevice = previous.present && previous.deviceId === probe.device.deviceId;
+  if (sameDevice && !force && previous.capabilities) {
+    return previous;
+  }
+
+  const caps = await probeScanCapabilities();
+  const next: ScanDeviceState = caps.ok
+    ? {
+        present: true,
+        deviceId: caps.device.deviceId || probe.device.deviceId,
+        deviceName: caps.device.deviceName || probe.device.deviceName,
+        capabilities: caps.capabilities,
+        probedAt: Date.now(),
+        code: null,
+        error: '',
+      }
+    : {
+        ...SCAN_DEVICE_ABSENT,
+        probedAt: Date.now(),
+        code: caps.code,
+        error: caps.error,
+      };
+  publishScanDeviceState(next);
+  return next;
+}
+
+/**
+ * Параметры устройства ДЛЯ СЪЁМКИ — всегда свежие.
+ *
+ * Перед съёмкой устройство спрашивается заново: иначе кадр уйдёт со старыми
+ * числами (прежний дефект: сканер выключен — программа взяла 200 dpi из
+ * параметров чужого принтера; включили сканер — а файл уже отсканирован на 200).
+ *
+ * Если спросить не удалось — параметры НЕ подставляются: съёмка идёт с
+ * объявленными умолчаниями (300 dpi, A4), а не с чужими.
+ */
+export async function freshScanCapabilities(): Promise<{
+  capabilities: ScanCapabilities | null;
+  deviceId: string;
+}> {
+  const probe = await probeScanCapabilities();
+  if (!probe.ok) {
+    publishScanDeviceState({
+      ...SCAN_DEVICE_ABSENT,
+      probedAt: Date.now(),
+      code: probe.code,
+      error: probe.error,
+    });
+    return { capabilities: null, deviceId: '' };
+  }
+  const next: ScanDeviceState = {
+    present: true,
+    deviceId: probe.device.deviceId,
+    deviceName: probe.device.deviceName,
+    capabilities: probe.capabilities,
+    probedAt: Date.now(),
+    code: null,
+    error: '',
+  };
+  if (scanDeviceFingerprint(next) !== scanDeviceFingerprint(deviceState)) publishScanDeviceState(next);
+  else deviceState = next;
+  return { capabilities: probe.capabilities, deviceId: probe.device.deviceId };
 }
 
 /**
@@ -632,6 +914,8 @@ export async function probeScanCapabilities(): Promise<
 export async function captureViaWia(args: {
   outPath: string;
   settings: ResolvedScanSettings;
+  /** Устройство, параметры которого мы прочитали (с него и снимаем). */
+  deviceId?: string;
   onProgress?: (event: ScanProgressEvent) => void;
 }): Promise<ScanCaptureResult> {
   if (process.platform !== 'win32') {
@@ -658,6 +942,7 @@ export async function captureViaWia(args: {
       MATRICA_SCAN_RES_CANDIDATES: SCAN_RESOLUTION_CANDIDATES.join(','),
       MATRICA_SCAN_RES_CHAIN: args.settings.resChain.join(','),
       MATRICA_SCAN_DT_CHAIN: args.settings.dtChain.join(','),
+      MATRICA_SCAN_DEVICE_ID: args.deviceId ?? '',
       MATRICA_SCAN_WIDTH: String(args.settings.width),
       MATRICA_SCAN_HEIGHT: String(args.settings.height),
     },
@@ -770,12 +1055,15 @@ export async function captureScan(args: {
   settings?: ScanSettings;
   /** Что умеет сканер — нужно, чтобы выбрать разрешение и режим по правде. */
   capabilities?: ScanCapabilities | null;
+  /** Устройство, параметры которого мы прочитали (с него и снимаем). */
+  deviceId?: string;
   /** Полоса прогресса: «ищем сканер → снимаем → сохраняем». */
   onProgress?: (event: ScanProgressEvent) => void;
   /** Подмена шага захвата — для тестов (заглушка сканирования). */
   capture?: (a: {
     outPath: string;
     settings: ResolvedScanSettings;
+    deviceId?: string;
     onProgress?: (event: ScanProgressEvent) => void;
   }) => Promise<ScanCaptureResult>;
 }): Promise<ScanOutcome> {
@@ -800,6 +1088,7 @@ export async function captureScan(args: {
   const captured = await capture({
     outPath,
     settings: resolved,
+    ...(args.deviceId ? { deviceId: args.deviceId } : {}),
     ...(args.onProgress ? { onProgress: args.onProgress } : {}),
   }).catch((e) => ({
     ok: false as const,
@@ -881,4 +1170,77 @@ export async function discardScan(args: { path: string }): Promise<{ ok: true } 
   } catch (e) {
     return { ok: false, error: String(e) };
   }
+}
+
+/**
+ * Сторож устройства: ловит момент, когда сканер включили или он появился.
+ *
+ * Заказ владельца (07.12.2026): «Когда сканер включается — автоматически
+ * пересканировать настройки и обновлять их на лету». Прежний дефект был ровно
+ * в этом: сканер выключен — программа взяла параметры чужого устройства (200
+ * dpi), оператор прочитал это как «у сканера 200 dpi» и сканировал не с тем
+ * разрешением, которое у сканера есть на самом деле.
+ *
+ * Как работает: раз в несколько секунд спрашиваем у WIA, есть ли ЖИВОЕ
+ * устройство-сканер. Ответ изменился — перечитываем параметры полностью и
+ * рассылаем новое состояние окну скана и панели вложений.
+ *
+ * Сторож работает, ТОЛЬКО когда за ним кто-то смотрит (открыто окно скана):
+ * постоянный опрос дергал бы PowerShell на машине без нужды. Перед каждой
+ * съёмкой параметры и так перечитываются заново — это гарантирует, что кадр
+ * уйдёт с актуальными числами, даже если сторож промежутал момент.
+ */
+
+/** Устройства нет — ждём включения чаще: это и есть сценарий владельца. */
+export const SCAN_DEVICE_POLL_FAST_MS = 6_000;
+
+/** Устройство есть — следим за его параметрами реже. */
+export const SCAN_DEVICE_POLL_SLOW_MS = 30_000;
+
+let watcherTimer: NodeJS.Timeout | null = null;
+let watcherBusy = false;
+let watcherWatchers = 0;
+
+/** Один шаг сторожа: лёгкая разведка, а при изменении — полная. */
+async function scanDeviceWatchTick(): Promise<void> {
+  if (watcherBusy) return;
+  watcherBusy = true;
+  try {
+    await refreshScanDeviceState();
+  } catch {
+    // Сторож не должен падать из-за одной неудачной разведки: в следующий раз
+    // он попробует снова.
+  } finally {
+    watcherBusy = false;
+  }
+}
+
+function scheduleScanDeviceWatch(): void {
+  const delay = deviceState.present ? SCAN_DEVICE_POLL_SLOW_MS : SCAN_DEVICE_POLL_FAST_MS;
+  watcherTimer = setTimeout(() => {
+    void scanDeviceWatchTick().finally(scheduleScanDeviceWatch);
+  }, delay);
+  // Сторож не должен удерживать процесс главного окна.
+  watcherTimer.unref?.();
+}
+
+/**
+ * Начать следить за устройством.
+ *
+ * Зовёт окно скана: пока оно открыто, параметры перечитываются на лету и
+ * оператор видит, что сканер появился.
+ */
+export function startScanDeviceWatch(): void {
+  watcherWatchers += 1;
+  if (watcherTimer) return;
+  scheduleScanDeviceWatch();
+}
+
+/** Перестать следить (окно скана закрыли). */
+export function stopScanDeviceWatch(): void {
+  watcherWatchers = Math.max(0, watcherWatchers - 1);
+  if (watcherWatchers > 0) return;
+  if (!watcherTimer) return;
+  clearTimeout(watcherTimer);
+  watcherTimer = null;
 }

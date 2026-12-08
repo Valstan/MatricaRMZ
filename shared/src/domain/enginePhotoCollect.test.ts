@@ -8,13 +8,17 @@ import { describe, expect, it } from 'vitest';
 
 import {
   attachmentAlreadyInCard,
+  ENGINE_PHOTO_COLLECT_IDLE_MS_DEFAULT,
   enginePhotoNumberTail,
   enginePhotoNumberTokens,
+  enginePhotoOperatorActivityKindText,
   enginePhotoSkipReasonText,
   folderForeignEngineNumbers,
   folderNameContainsEngineNumber,
+  isOperatorIdleSince,
   mergeEnginePhotoAttachments,
   resolveEnginePhotoCandidates,
+  resolveEnginePhotoIdleMs,
 } from './enginePhotoCollect.js';
 import type { FileRef } from './fileStorage.js';
 
@@ -152,6 +156,66 @@ describe('тексты причин пропуска', () => {
       enginePhotoSkipReasonText('not_engine_photo'),
       enginePhotoSkipReasonText('duplicate'),
       enginePhotoSkipReasonText('ai_undecided'),
+    ];
+    expect(new Set(texts).size).toBe(5);
+  });
+});
+
+describe('порог простоя оператора', () => {
+  it('по умолчанию — пять минут', () => {
+    expect(ENGINE_PHOTO_COLLECT_IDLE_MS_DEFAULT).toBe(5 * 60_000);
+    expect(resolveEnginePhotoIdleMs({}).idleMs).toBe(5 * 60_000);
+    expect(resolveEnginePhotoIdleMs({}).source).toBe('default');
+  });
+
+  it('переменная окружения сильнее настройки машины', () => {
+    const resolved = resolveEnginePhotoIdleMs({ envValue: '2', settingsValue: 9 });
+    expect(resolved.idleMs).toBe(2 * 60_000);
+    expect(resolved.source).toBe('env');
+  });
+
+  it('настройка машины — когда переменной окружения нет', () => {
+    const resolved = resolveEnginePhotoIdleMs({ envValue: null, settingsValue: 9 });
+    expect(resolved.idleMs).toBe(9 * 60_000);
+    expect(resolved.source).toBe('settings');
+  });
+
+  it('ерунда в настройке не ломает умолчание', () => {
+    expect(resolveEnginePhotoIdleMs({ envValue: 'не число', settingsValue: Number.NaN }).source).toBe('default');
+    expect(resolveEnginePhotoIdleMs({ envValue: '0', settingsValue: -3 }).source).toBe('default');
+  });
+
+  it('порог зажат в разумные границы: не меньше минуты и не больше суток', () => {
+    expect(resolveEnginePhotoIdleMs({ envValue: '0.001' }).idleMs).toBe(60_000);
+    expect(resolveEnginePhotoIdleMs({ envValue: '100000' }).idleMs).toBe(24 * 60 * 60_000);
+  });
+});
+
+describe('простой оператора', () => {
+  const idleMs = 5 * 60_000;
+
+  it('активности не было ни разу — оператор в программе не работал', () => {
+    expect(isOperatorIdleSince({ lastActivityAt: 0, now: 1_000, idleMs })).toBe(true);
+  });
+
+  it('только что работал — простоя нет', () => {
+    expect(isOperatorIdleSince({ lastActivityAt: 1_000, now: 1_000 + 60_000, idleMs })).toBe(false);
+  });
+
+  it('простоя ровно в порог — уже простой', () => {
+    expect(isOperatorIdleSince({ lastActivityAt: 1_000, now: 1_000 + idleMs, idleMs })).toBe(true);
+    expect(isOperatorIdleSince({ lastActivityAt: 1_000, now: 1_000 + idleMs - 1, idleMs })).toBe(false);
+  });
+});
+
+describe('виды активности оператора', () => {
+  it('у каждого вида свой текст — журнал читается человеком', () => {
+    const texts = [
+      enginePhotoOperatorActivityKindText('keyboard'),
+      enginePhotoOperatorActivityKindText('pointer'),
+      enginePhotoOperatorActivityKindText('wheel'),
+      enginePhotoOperatorActivityKindText('focus'),
+      enginePhotoOperatorActivityKindText('navigation'),
     ];
     expect(new Set(texts).size).toBe(5);
   });

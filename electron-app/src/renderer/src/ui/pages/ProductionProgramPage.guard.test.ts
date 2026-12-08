@@ -133,8 +133,10 @@ describe('производственная программа — экран п�
     // Прямая печать мимо превью — значит, оператор снова увидит только окно принтера.
     expect(PAGE).not.toContain('openProductionProgramPrint');
     expect(PREVIEW).toContain('data-pp-print-preview');
-    // Галочка «снять подпись» теперь в общем редакторе подписей (23.11.2026).
-    expect(PREVIEW).toContain('PrintSignatureBlockEditor');
+    // Состав подписей задаётся в разделе «Подписи» программы (заказ владельца
+    // 07.12.2026), окно печати только показывает его.
+    expect(PREVIEW).toContain('mode="list"');
+    expect(PAGE).toContain('title="Подписи"');
     expect(SIGNATURE_EDITOR).toContain('type="checkbox"');
     expect(PREVIEW).toContain('Подписи');
     expect(PREVIEW).toContain('Размеры шрифта');
@@ -342,14 +344,17 @@ describe('порядок в производственной программе'
     expect(PAGE).toContain("...(isSelected ? { background: 'rgba(37, 99, 235, 0.14)' } : {}),");
   });
 
-  it('печатная форма остаётся по образцу: шесть колонок, вторая нумерация — на бумаге', () => {
-    // Промт КАРМАНА #104 (24.11.2026): «нумерация по контрактам пропадает при печати».
-    // Решение владельца от ноября 2026 («вторую нумерацию в печать не добавляем») —
-    // ПЕРЕВЁРНУТО: номер внутри договора печатается составным в той же колонке
-    // «№ п/п» («сквозной / внутри договора»), без седьмой колонки — образец и
-    // полоса набора (271 мм) те же.
-    expect(PRINT_HTML, 'в колонке «№ п/п» — составной номер').toContain('${row.orderNo} / ${row.inContractNo}');
-    expect(PRINT_HTML, 'пара чисел объяснена в шапке формы').toContain('сквозной / внутри договора');
+  it('печатная форма: номер на две колонки, этап на две части (заказ 07.12.2026)', () => {
+    // Заказ владельца 07.12.2026, 17:06: сквозной номер и номер внутри договора
+    // печатаются ДВУМЯ колонками (было одна ячейка через дробь «34 / 10»), и этап
+    // тоже разделён: название стадии и дата её произведения.
+    expect(PRINT_HTML, 'сквозной номер — своей ячейкой').toContain('${row.orderNo}</td>');
+    expect(PRINT_HTML, 'номер внутри договора — своей ячейкой').toContain('${row.inContractNo}</td>');
+    expect(PRINT_HTML, 'дробь-номера на листе больше нет').not.toContain(
+      '${row.orderNo} / ${row.inContractNo}',
+    );
+    expect(PRINT_HTML, 'пара чисел объяснена в шапке формы').toContain('по программе');
+    expect(PRINT_HTML, 'дата этапа — своей колонкой').toContain("'Дата этапа'");
     expect(SHARED_DOMAIN, 'модель печати несёт номер внутри договора').toContain('inContractNo: number;');
     expect(SHARED_DOMAIN, 'нумерация считается одной считалкой на все места').toContain(
       'productionProgramNumberingCounters',
