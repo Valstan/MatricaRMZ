@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyPrintTemplate,
+  applyPrintTemplateColumns,
+  applyPrintTemplateRows,
   buildPrintTemplateLayout,
   parsePrintTemplateLayout,
   resolvePrintTemplate,
@@ -153,5 +155,86 @@ describe('resolvePrintTemplate', () => {
     const first = row({ id: 'first' });
     const second = row({ id: 'second' });
     expect(resolvePrintTemplate([first, second])?.id).toBe('first');
+  });
+});
+
+describe('applyPrintTemplateColumns', () => {
+  const columns = [
+    { id: 'number', width: 8 },
+    { id: 'mark', width: 40 },
+    { id: 'state', width: 30 },
+  ];
+
+  it('без шаблона колонки не трогаются', () => {
+    expect(applyPrintTemplateColumns(columns, {})).toEqual(columns);
+  });
+
+  it('выключенная колонка не печатается', () => {
+    const result = applyPrintTemplateColumns(columns, { columns: [{ id: 'mark', enabled: false }] });
+    expect(result.map((c) => c.id)).toEqual(['number', 'state']);
+  });
+
+  it('порядок из шаблона применяется, без порядка — в исходном', () => {
+    const result = applyPrintTemplateColumns(columns, {
+      columns: [{ id: 'state', order: 1 }, { id: 'number', order: 2 }],
+    });
+    expect(result.map((c) => c.id)).toEqual(['state', 'number', 'mark']);
+  });
+
+  it('ширина из шаблона перекрывает ширину раскладки', () => {
+    const result = applyPrintTemplateColumns(columns, { columns: [{ id: 'mark', width: 55 }] });
+    expect(result.find((c) => c.id === 'mark')?.width).toBe(55);
+  });
+
+  it('колонка без ширины в шаблоне сохраняет ширину раскладки', () => {
+    const result = applyPrintTemplateColumns(columns, { columns: [{ id: 'mark', order: 1 }] });
+    expect(result.find((c) => c.id === 'mark')?.width).toBe(40);
+  });
+
+  it('неизвестный id колонки игнорируется, форма не ломается', () => {
+    const result = applyPrintTemplateColumns(columns, { columns: [{ id: 'нет-такой', enabled: false }] });
+    expect(result.map((c) => c.id)).toEqual(['number', 'mark', 'state']);
+  });
+});
+
+describe('applyPrintTemplateRows', () => {
+  const rows = [{ id: 'r1' }, { id: 'r2' }, { id: 'r3' }];
+
+  it('без шаблона строки не трогаются', () => {
+    expect(applyPrintTemplateRows(rows, {})).toEqual(rows);
+  });
+
+  it('снятая строка не печатается', () => {
+    const result = applyPrintTemplateRows(rows, { rows: [{ id: 'r2', enabled: false }] });
+    expect(result.map((r) => r.id)).toEqual(['r1', 'r3']);
+  });
+
+  it('строка, которой нет в шаблоне, печатается как есть', () => {
+    const result = applyPrintTemplateRows(rows, { rows: [{ id: 'нет-такой', enabled: false }] });
+    expect(result).toHaveLength(3);
+  });
+});
+
+describe('разбор новых полей шаблона', () => {
+  it('строки и лист разбираются', () => {
+    const layout = parsePrintTemplateLayout(
+      JSON.stringify({
+        rows: [{ id: 'r1', enabled: false }],
+        sheet: { orientation: 'landscape', marginMm: 12.7 },
+      }),
+    );
+    expect(layout.rows?.[0]).toEqual({ id: 'r1', enabled: false });
+    expect(layout.sheet).toEqual({ orientation: 'landscape', marginMm: 12.7 });
+  });
+
+  it('битые строки и лист отбрасываются, а не ломают шаблон', () => {
+    const layout = parsePrintTemplateLayout(
+      JSON.stringify({
+        rows: [{ enabled: false }, { id: 'r1' }],
+        sheet: { orientation: 'книжная', marginMm: -3 },
+      }),
+    );
+    expect(layout.rows).toEqual([{ id: 'r1' }]);
+    expect(layout.sheet).toBeUndefined();
   });
 });

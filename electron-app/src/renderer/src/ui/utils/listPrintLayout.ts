@@ -29,6 +29,8 @@ export type { PrintOrientation, PrintOrientationChoice };
 export { PRINT_MARGIN_MM } from '@matricarmz/shared';
 
 export type PrintColumnSpec = {
+  /** Идентификатор колонки — по нему шаблон находит колонку и её ширину. */
+  id?: string;
   /** Заголовок колонки: по его самому длинному слову считается минимум ширины. */
   label: string;
   /** Самое длинное значение колонки в символах (0 — значений нет). */
@@ -40,6 +42,17 @@ export type PrintColumnSpec = {
    * Перенос разрешают явно и только там, где он нужен (длинное примечание, описание).
    */
   allowWrap?: boolean;
+  /**
+   * Ширина колонки, ЗАДАННАЯ ОПЕРАТОРОМ (из шаблона печатной формы), мм.
+   *
+   * Задана — раскладка уступает оператору: ширина такая, какую он вывел мышью, даже
+   * если содержимое в неё не влезает (тогда колонка попадёт в «обрезанные» и
+   * оператор увидит это в списке). Не задана — ширину считает раскладка, как раньше.
+   *
+   * Это и есть «универсальный редактор»: правило одно для всех форм, а то, что
+   * ширины из шаблона едут в печать, — в одном месте (`applyPrintTemplateColumns`).
+   */
+  widthMm?: number;
 };
 
 /** Колонки-номера на листе: сквозная «№» и «№ в группе». */
@@ -63,6 +76,13 @@ export type PrintLayoutPlan = {
   clippedLabels: string[];
   /** Колонки, значение которых не поместилось целиком (на листе будет многоточие). */
   truncatedLabels: string[];
+  /**
+   * На сколько миллиметров ширины НЕ помещаются в полосу набора, мм.
+   *
+   * Появляется, когда оператор задал ширины колонок сам (из шаблона) и они не
+   * влезают: на бумаге таблица уедет под обрез. Ноль — всё помещается.
+   */
+  overflowMm: number;
   /** Ширина таблицы в мм — ровно печатная область листа. */
   tableWidthMm: number;
   /** Поля листа, мм. */
@@ -182,7 +202,7 @@ function weightFactor(weight: PrintFontWeight): number {
  * не влезло — отдаём свободное место пропорционально недостающему, но не ниже минимума по
  * заголовку; не влезли даже минимумы — сжимаем всё и называем урезанные колонки.
  */
-function fitColumns(
+function fitColumnsCore(
   columns: readonly PrintColumnSpec[],
   sizes: RoleSizes,
   availableMm: number,
@@ -217,6 +237,65 @@ function fitColumns(
   return { widths, clippedLabels, truncatedLabels: truncatedBy(columns, widths, sizes) };
 }
 
+/**
+ * Разложить колонки по доступной ширине, УЧИТЫВАЯ ширины, заданные оператором.
+ *
+ * Ширина оператора (из шаблона) — главная: раскладка не может её тихо урезать,
+ * иначе «перетащил мышью — а на бумаге опять не то». Остальные колонки получают
+ * оставшееся место по обычному правилу.
+ *
+ * Если заданные ширины в полосу не помещаются — честно возвращаем `overflowMm`:
+ * на бумаге таблица уедет под обрез, и оператор должен это увидеть ДО печати.
+ */
+function fitColumns(
+  columns: readonly PrintColumnSpec[],
+  sizes: RoleSizes,
+  availableMm: number,
+): { widths: number[]; clippedLabels: string[]; truncatedLabels: string[]; overflowMm: number; hasManual: boolean } {
+  const manualIndexes: number[] = [];
+  columns.forEach((c, i) => {
+    if (typeof c.widthMm === 'number' && Number.isFinite(c.widthMm) && c.widthMm > 0) manualIndexes.push(i);
+  });
+
+  if (manualIndexes.length === 0) {
+    const fit = fitColumnsCore(columns, sizes, availableMm);
+    return { ...fit, overflowMm: 0, hasManual: false };
+  }
+
+  const manualSet = new Set(manualIndexes);
+  const autoIndexes = columns.map((_, i) => i).filter((i) => !manualSet.has(i));
+  const manualTotal = manualIndexes.reduce((sum, i) => sum + (columns[i]!.widthMm ?? 0), 0);
+  const autoAvailableMm = Math.max(0, availableMm - manualTotal);
+  const autoSpecs = autoIndexes.map((i) => columns[i]!);
+  const autoFit = fitColumnsCore(autoSpecs, sizes, autoAvailableMm);
+  // Остаток места (если колонки-автоматики не забрали всё) раздаём им же — таблица
+  // должна занимать всю полосу набора, иначе справа останется пустое поле.
+  const autoWidths = [...autoFit.widths];
+  const autoSum = sum(autoWidths);
+  if (autoWidths.length > 0 && autoSum < autoAvailableMm - 0.01) {
+    const extra = autoAvailableMm - autoSum;
+    autoWidths.forEach((w, i) => {
+      autoWidths[i] = w + (extra * w) / autoSum;
+    });
+  }
+
+  const widths = new Array<number>(columns.length).fill(0);
+  manualIndexes.forEach((i) => {
+    widths[i] = columns[i]!.widthMm ?? 0;
+  });
+  autoIndexes.forEach((i, k) => {
+    widths[i] = autoWidths[k] ?? 0;
+  });
+
+  const total = sum(widths);
+  return {
+    widths,
+    clippedLabels: autoFit.clippedLabels,
+    truncatedLabels: truncatedBy(columns, widths, sizes),
+    overflowMm: Math.max(0, Math.round((total - availableMm) * 100) / 100),
+    hasManual: true,
+  };
+}
 /**
  * Колонки, значение которых не влезло целиком: на листе будет многоточие.
  *
@@ -264,15 +343,27 @@ function planFor(
     numberChars: number;
     docHeaderFontSizePt: number;
     footerFontSizePt: number;
+    /** Ширины колонок-номеров, заданные оператором (из шаблона), мм. */
+    numberWidths?: { number?: number; groupNumber?: number };
   },
 ): PrintLayoutPlan {
   const tableWidthMm = printableWidthMm(orientation, args.marginMm);
   const numberWidths = [
-    ...(args.numberColumns.number ? [numberColumnWidthMm(args.numberChars, sizes.numberPt, sizes.numberFactor)] : []),
-    ...(args.numberColumns.groupNumber ? [groupNumberColumnWidthMm(sizes.numberPt, sizes.numberFactor)] : []),
+    ...(args.numberColumns.number
+      ? [
+          args.numberWidths?.number ??
+            numberColumnWidthMm(args.numberChars, sizes.numberPt, sizes.numberFactor),
+        ]
+      : []),
+    ...(args.numberColumns.groupNumber
+      ? [args.numberWidths?.groupNumber ?? groupNumberColumnWidthMm(sizes.numberPt, sizes.numberFactor)]
+      : []),
   ];
   const availableMm = tableWidthMm - sum(numberWidths);
   const fit = fitColumns(columns, sizes, availableMm);
+  // Ширины, заданные оператором, не ужимаем: он вывел их мышью — значит, так и должно
+  // быть на бумаге (а если не влезает — об этом говорит `overflowMm`).
+  const fieldWidths = fit.hasManual ? fit.widths : roundWidths(fitToWidth(fit.widths, availableMm));
   return {
     orientation,
     fontSizePt: sizes.rowPt,
@@ -280,9 +371,10 @@ function planFor(
     docHeaderFontSizePt: args.docHeaderFontSizePt,
     rowNumberFontSizePt: sizes.numberPt,
     footerFontSizePt: args.footerFontSizePt,
-    widthsMm: [...numberWidths, ...roundWidths(fitToWidth(fit.widths, availableMm))],
+    widthsMm: [...numberWidths, ...fieldWidths],
     clippedLabels: fit.clippedLabels,
     truncatedLabels: fit.truncatedLabels,
+    overflowMm: fit.overflowMm,
     tableWidthMm,
     marginMm: args.marginMm,
   };
@@ -324,6 +416,13 @@ export function planListPrintLayout(opts: {
   numberColumns?: PrintNumberColumns;
   /** Сколько знаков в номере строки — по нему считается ширина колонки «№». */
   numberChars?: number;
+  /**
+   * Ширины колонок-номеров, заданные оператором (из шаблона печатной формы), мм.
+   *
+   * Нужны для редактора ширин: колонка «№» — та, на которой оператор чаще всего
+   * видит «цифры превратились в многоточие», и подвинуть её он должен сам.
+   */
+  numberWidths?: { number?: number; groupNumber?: number };
   orientation?: PrintOrientationChoice;
   /** Зафиксированный кегль строк, pt (переключатель окна предпросмотра). */
   fontSizePt?: number;
@@ -362,6 +461,7 @@ export function planListPrintLayout(opts: {
     numberChars,
     docHeaderFontSizePt: typography.roles.docHeader.fontSizePt ?? PRINT_TYPOGRAPHY_AUTO_FALLBACK_PT.docHeader,
     footerFontSizePt: typography.roles.footer.fontSizePt ?? PRINT_TYPOGRAPHY_AUTO_FALLBACK_PT.footer,
+    ...(opts.numberWidths ? { numberWidths: opts.numberWidths } : {}),
   };
   const orientations: PrintOrientation[] = choice === 'auto' ? ['portrait', 'landscape'] : [choice];
   const candidates = orientations.flatMap((orientation) =>

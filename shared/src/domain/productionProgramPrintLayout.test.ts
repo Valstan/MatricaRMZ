@@ -4,7 +4,11 @@ import {
   PRODUCTION_PROGRAM_PRINT_COLUMN_WIDTHS_MM,
   PRODUCTION_PROGRAM_PRINT_NOTE_COLUMN_INDEX,
   PRODUCTION_PROGRAM_PRINT_SIGNATURE_RULE_MIN_MM,
+  PRODUCTION_PROGRAM_PRINT_STRIP_WIDTH_MM,
   productionProgramNoteCellUsableMm,
+  productionProgramNumberColumnWidthMm,
+  productionProgramPrintColumnWidthsMm,
+  productionProgramPrintNumberDigits,
   productionProgramSignatureCellUsableMm,
   productionProgramSignatureLayout,
   productionProgramTextWidthMm,
@@ -91,5 +95,83 @@ describe('раскладка печатной формы ПП', () => {
     expect(productionProgramTextWidthMm('ООО', 10)).toBeGreaterThan(
       productionProgramTextWidthMm('ООО', 10) * 0.45,
     );
+  });
+});
+
+/**
+ * Ширины колонок под конкретную полосу набора и конкретные номера.
+ *
+ * Это починка жалобы владельца: «колонка нумерации не помещается и цифры
+ * заменяются точками/многоточиями». Причина — ширина колонки была константой
+ * (16 мм), а номер и кегль живые.
+ */
+describe('ширины колонок под полосу набора и под номер', () => {
+  const base = {
+    stripWidthMm: PRODUCTION_PROGRAM_PRINT_STRIP_WIDTH_MM,
+    fontSizePt: 10,
+    orderNoDigits: 3,
+    inContractNoDigits: 3,
+  };
+
+  it('сумма ширин равна полосе набора', () => {
+    const widths = productionProgramPrintColumnWidthsMm(base);
+    expect(widths).toHaveLength(7);
+    expect(widths.reduce((s, w) => s + w, 0)).toBeCloseTo(base.stripWidthMm, 5);
+  });
+
+  it('колонка номера растёт вместе с числом знаков', () => {
+    // На 10 pt базовых 16 мм хватает на шесть знаков — дальше колонка растёт.
+    const short = productionProgramPrintColumnWidthsMm({ ...base, orderNoDigits: 2 });
+    const long = productionProgramPrintColumnWidthsMm({ ...base, orderNoDigits: 8 });
+    expect(long[0]!).toBeGreaterThan(short[0]!);
+  });
+
+  it('колонка номера растёт вместе с кеглем', () => {
+    const small = productionProgramPrintColumnWidthsMm({ ...base, fontSizePt: 8 });
+    const big = productionProgramPrintColumnWidthsMm({ ...base, fontSizePt: 24 });
+    expect(big[0]!).toBeGreaterThan(small[0]!);
+  });
+
+  it('колонка номера всегда не меньше базовой', () => {
+    const widths = productionProgramPrintColumnWidthsMm({ ...base, orderNoDigits: 1, fontSizePt: 8 });
+    expect(widths[0]!).toBeGreaterThanOrEqual(PRODUCTION_PROGRAM_PRINT_COLUMN_WIDTHS_MM[0]);
+  });
+
+  it('полоса уже — сумма всё равно равна полосе', () => {
+    const widths = productionProgramPrintColumnWidthsMm({ ...base, stripWidthMm: 247 });
+    expect(widths.reduce((s, w) => s + w, 0)).toBeCloseTo(247, 5);
+  });
+
+  it('полоса шире — «Примечание» тоже шире (перенос считается по этой колонке)', () => {
+    const narrow = productionProgramPrintColumnWidthsMm({ ...base, stripWidthMm: 247 });
+    const wide = productionProgramPrintColumnWidthsMm({ ...base, stripWidthMm: 271.6 });
+    expect(wide[PRODUCTION_PROGRAM_PRINT_NOTE_COLUMN_INDEX]!).toBeGreaterThan(
+      narrow[PRODUCTION_PROGRAM_PRINT_NOTE_COLUMN_INDEX]!,
+    );
+  });
+
+  it('ширина под номер считается от текста, а не от константы', () => {
+    const one = productionProgramNumberColumnWidthMm(1, 10);
+    const five = productionProgramNumberColumnWidthMm(5, 10);
+    expect(five).toBeGreaterThan(one * 2);
+    // Прибавка за четыре лишних знака — не меньше ширины этих знаков.
+    expect(five - one).toBeGreaterThan(productionProgramTextWidthMm('0000', 10));
+  });
+});
+
+describe('сколько знаков в номерах программы', () => {
+  it('берётся самый длинный номер', () => {
+    const digits = productionProgramPrintNumberDigits({
+      groups: [
+        { rows: [{ orderNo: '1', inContractNo: '7' }] },
+        { rows: [{ orderNo: '128', inContractNo: '2' }] },
+      ],
+    });
+    expect(digits.orderNoDigits).toBe(3);
+    expect(digits.inContractNoDigits).toBe(1);
+  });
+
+  it('пустая программа — один знак (колонка не схлопывается)', () => {
+    expect(productionProgramPrintNumberDigits({})).toEqual({ orderNoDigits: 1, inContractNoDigits: 1 });
   });
 });
