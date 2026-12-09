@@ -72,6 +72,7 @@
 ---
 
 ## 🟡 Техдолг и отложенное
+- [🟡 Авто-выкатка: артефакты клиента не кладутся, если бэкенд уже новой версии 🗓 since:2026-12-10](pending/avto-vykatka-propuskaet-artifakty-klienta.md)
 - [🟡 Планшет: единый «кап» ширины вместо сворачивания колонок — решение за владельцем 🗓 since:2026-12-09](pending/spiski-planshet-edinyy-kap-reshenie-vladeltsa.md)
 - [🟡 Снимок диагностики: 504 на маршруте снимков — «снимок не отправлен» (промт КАРМАНА #1441) 🗓 since:2026-12-07](pending/diagnostics-snapshot-504-1441.md)
 - [🟡 deadcode-сканер: конфигурация не знает новые оболочки — 50 ложных «неиспользуемых файлов» (промт КАРМАНА #1178) 🗓 since:2026-12-04](pending/deadcode-skaner-novye-obolochki-v-konfig-1178.md)
