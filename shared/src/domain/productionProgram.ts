@@ -25,6 +25,7 @@ import { parseContractKind, shortContractSuffix } from './contract.js';
 import { engineStateLabel } from './engineFactoryStage.js';
 import { resolveEngineTruthDates } from './engineReclamation.js';
 import { DEFAULT_REPAIR_STAGE_TEMPLATES, repairStageRank, type RepairStageTemplate } from './repairStages.js';
+import { productItemLabel } from './productItems.js';
 import { moscowDayKey } from './dateTime.js';
 import {
   findEmployeeByPositionGroups,
@@ -378,6 +379,82 @@ export function productionProgramSignatureEmployeeName(
   return formatEmployeeInitialsSurname(employee);
 }
 
+/**
+ * Статус программы: «черновик» или «Утверждено».
+ *
+ * Только два статуса — так и в серверной проверке (`productionProgramService`).
+ * Любой другой статус читается как черновик: подписи в нём живые.
+ */
+export type ProductionProgramStatus = 'draft' | 'approved';
+
+/**
+ * Зафиксированы ли подписи программы.
+ *
+ * ПРАВИЛО ВЛАДЕЛЬЦА (07.12.2026): у программы в статусе «Утверждено» подписи
+ * НЕ переобновляются никогда — ни при печати, ни при изменении данных
+ * сотрудника. Утверждённая программа — документ для истории, её подписи
+ * замораживаются снимком в момент утверждения.
+ *
+ * Черновик — живой: подписи собираются из текущей базы сотрудников, поэтому
+ * смена должности сотрудника меняет подпись сама, без участия оператора.
+ */
+export function productionProgramSignaturesFrozen(status: string | null | undefined): boolean {
+  return String(status ?? '').trim().toLowerCase() === 'approved';
+}
+
+/**
+ * Подписи слота — какие в печать (редактор блока и модель печати берут одни и
+ * те же значения).
+ *
+ * Правило одно на оба случая:
+ *  · **черновик** — слот с сотрудником печатается по ЖИВОЙ карточке: должность
+ *    и расшифровка «И.О. Фамилия» из неё. Должность, вписанная руками
+ *    (`captionManual`), остаётся как введена — её не перебивает карточка;
+ *  · **утверждённая программа** — слот печатается КАК ЕСТЬ: снимок, который
+ *    зафиксирован при утверждении.
+ *
+ * Слот без сотрудника (подпись от руки) печатается как есть в обоих случаях:
+ * там нет источника данных, который можно было бы перечитать.
+ */
+export function productionProgramSignatureEffectiveSlots(args: {
+  slots: readonly ProductionProgramSignatureSlot[] | null | undefined;
+  employees: readonly WorkOrderSignatureEmployee[] | null | undefined;
+  /** true — подписи зафиксированы (утверждённая программа): берём как есть. */
+  frozen?: boolean | undefined;
+}): ProductionProgramSignatureSlot[] {
+  const slots = args.slots ?? [];
+  if (args.frozen === true) return slots.map((slot) => ({ ...slot }));
+  const employees = args.employees ?? [];
+  return slots.map((slot) => {
+    const employeeId = String(slot.employeeId ?? '').trim();
+    if (!employeeId) return { ...slot };
+    const employee = employees.find((e) => String(e.id ?? '').trim() === employeeId);
+    if (!employee) return { ...slot };
+    const name = formatEmployeeInitialsSurname(employee);
+    const position = String(employee.position ?? '').trim();
+    const caption = slot.captionManual === true ? String(slot.caption ?? '').trim() : position;
+    return {
+      ...slot,
+      caption: caption || String(slot.caption ?? '').trim(),
+      fullName: name || String(slot.fullName ?? '').trim(),
+    };
+  });
+}
+
+/**
+ * Снимок подписей в момент утверждения программы.
+ *
+ * Это то, что уходит в документ вместе со статусом «Утверждено»: значения,
+ * актуальные на момент утверждения. После этого снимка подписи программы не
+ * переобновляются никогда — смена должности сотрудника их не тронет.
+ */
+export function productionProgramSignatureSnapshot(
+  slots: readonly ProductionProgramSignatureSlot[] | null | undefined,
+  employees: readonly WorkOrderSignatureEmployee[] | null | undefined,
+): ProductionProgramSignatureSlot[] {
+  return productionProgramSignatureEffectiveSlots({ slots, employees, frozen: false });
+}
+
 // ────────────────────────────────────────────────────────────
 // Подсказка по двигателю
 // ────────────────────────────────────────────────────────────
@@ -627,6 +704,54 @@ export function productionProgramRowFromNomenclature(input: {
     engineNumber: '',
     nomenclatureId: String(input.nomenclatureId),
     nomenclatureName: String(input.nomenclatureName ?? '').trim(),
+    state: suggested[0] ?? null,
+    shippingPlanAt: null,
+    factors: '',
+    note: '',
+  };
+}
+
+/**
+ * Строка плана из карточки изделия — заказ владельца 09.12.2026.
+ *
+ * Строка-изделие устроена как строка-деталь, только вместо позиции номенклатуры
+ * у неё **карточка изделия**: `engineId` и `nomenclatureId` пуст, а наименование и
+ * номер изделия лежат в `productName`/`productNumber`. Вид строки выводится из
+ * `productId` (`productionProgramItemKind`), поэтому отдельного поля «вид» в базе
+ * нет — как и для деталей.
+ *
+ * Группа (договор) указывается явно: изделие может входить в заказ, а может
+ * числиться на ремфонде (без договора) — тогда группа пустая.
+ */
+export function productionProgramRowFromProduct(input: {
+  id: string;
+  productId: string;
+  productName: string;
+  productNumber?: string | null;
+  /** Договор заказа; пусто — изделие числится на ремфонде. */
+  contractId?: string | null;
+  /** Подпись группы: контрагент и номер договора. */
+  groupLabel: string;
+  /** Вид договора — по нему подставляется состояние строки. */
+  contractKind?: ContractKind | null;
+}): ProductionProgramLineDraftDto & { id: string } {
+  const kind = input.contractKind ?? null;
+  const suggested = suggestedProductionProgramStates(kind);
+  const contractId = String(input.contractId ?? '').trim();
+  return {
+    id: input.id,
+    orderNo: 0,
+    contractId: contractId || null,
+    groupLabel: input.groupLabel,
+    contractKind: kind,
+    engineId: null,
+    engineMark: '',
+    engineNumber: '',
+    nomenclatureId: null,
+    nomenclatureName: '',
+    productId: String(input.productId),
+    productName: String(input.productName ?? '').trim(),
+    productNumber: String(input.productNumber ?? '').trim(),
     state: suggested[0] ?? null,
     shippingPlanAt: null,
     factors: '',
@@ -1466,8 +1591,19 @@ export type ProductionProgramPrintRow = {
   itemKind: ProductionProgramItemKind;
   /** id позиции номенклатуры — null у двигателя. */
   nomenclatureId: string | null;
-  /** Наименование позиции номенклатуры (снимок на момент добавления). */
+  /**
+   * Наименование позиции номенклатуры (снимок на момент добавления).
+   */
   nomenclatureName: string;
+  /**
+   * id карточки изделия — null у двигателя и у детали (заказ владельца
+   * 09.12.2026). Изделие — третий вид позиции готовой продукции.
+   */
+  productId: string | null;
+  /** Наименование изделия (снимок на момент добавления в план). */
+  productName: string;
+  /** Номер изделия (снимок на момент добавления в план). */
+  productNumber: string;
   /**
    * Наименование позиции для печати: «Д-245 001» у двигателя, наименование
    * детали — у номенклатуры.
@@ -1484,6 +1620,13 @@ export type ProductionProgramPrintRow = {
   stageCode: string;
   stageName: string;
   stageAt: number | null;
+  /**
+   * Дата этапа подписью: «12.11.2026» — для ОТДЕЛЬНОЙ колонки печати
+   * «Дата этапа» (заказ владельца 07.12.2026, 17:06).
+   *
+   * Пусто, если этапа не было (у новой строки) или этап без даты.
+   */
+  stageDateLabel: string;
   /** Подпись этапа для печати: «Сборка двигателя · 12.11.2026». */
   stageLabel: string;
   /**
@@ -1498,11 +1641,19 @@ export type ProductionProgramPrintRow = {
 /**
  * Вид позиции готовой продукции в строке плана.
  *
- * `engine` — двигатель (марка и номер), `nomenclature` — деталь (номенклатура).
+ * `engine` — двигатель (марка и номер), `nomenclature` — деталь (номенклатура),
+ * `product` — изделие (редуктор, каркас и прочая продукция; заказ владельца
+ * 09.12.2026).
+ *
  * Вид выводится из данных строки, а не хранится: деталь — это строка с
- * `nomenclatureId`, двигатель — без него.
+ * `nomenclatureId`, изделие — строка с `productId`, двигатель — без обоих.
+ *
+ * ⚠️ Порядок проверки важен: строка-позиция — это ОДНО из трёх, и вид
+ * определяется по тому, какая ссылка в строке есть. Новое хранимое поле
+ * «item_kind» по-прежнему НЕ появляется: два указателя на одном виде дали бы
+ * два источника правды и рассинхрон (строки старых планов читались бы иначе).
  */
-export type ProductionProgramItemKind = 'engine' | 'nomenclature';
+export type ProductionProgramItemKind = 'engine' | 'nomenclature' | 'product';
 
 /** Название списка позиций программы — «готовая продукция» (промт КАРМАНА #876, п.15). */
 export const PRODUCTION_PROGRAM_ITEM_LIST_TITLE = 'Готовая продукция';
@@ -1511,22 +1662,34 @@ export const PRODUCTION_PROGRAM_ITEM_LIST_TITLE = 'Готовая продукц
 export const PRODUCTION_PROGRAM_ITEM_KIND_LABELS: Record<ProductionProgramItemKind, string> = {
   engine: 'Двигатели',
   nomenclature: 'Детали',
+  product: 'Изделия',
 };
 
 /** Все виды позиций — для фильтра списка. */
-export const PRODUCTION_PROGRAM_ITEM_KINDS: readonly ProductionProgramItemKind[] = ['engine', 'nomenclature'];
+export const PRODUCTION_PROGRAM_ITEM_KINDS: readonly ProductionProgramItemKind[] = [
+  'engine',
+  'nomenclature',
+  'product',
+];
 
 /**
  * Вид позиции строки плана — по её данным.
  *
- * Деталь — это строка с `nomenclatureId`; всё остальное — двигатель. Поле
- * `item_kind` в базе для этого НЕ нужно: вид выводится, а не хранится, и старые
- * строки (двигатели) читаются как прежде.
+ * Деталь — это строка с `nomenclatureId`, изделие — строка с `productId`,
+ * всё остальное — двигатель. Поле `item_kind` в базе для этого НЕ нужно: вид
+ * выводится, а не хранится, и старые строки (двигатели) читаются как прежде.
+ *
+ * ⚠️ Изделие проверяется ПЕРЕД деталью: у строки-изделия может быть и своя
+ * номенклатура (например, «Редуктор Р-100» в справочнике), и тогда вид был бы
+ * неоднозначен. Приоритет — у изделия: это карточка, а номенклатура — её
+ * складская позиция.
  */
 export function productionProgramItemKind(row: {
   nomenclatureId?: string | null;
+  productId?: string | null;
   engineId?: string | null;
 }): ProductionProgramItemKind {
+  if (String(row.productId ?? '').trim()) return 'product';
   return String(row.nomenclatureId ?? '').trim() ? 'nomenclature' : 'engine';
 }
 
@@ -1547,6 +1710,8 @@ export type ProductionProgramPrintModel = {
   engineCount: number;
   /** Сколько из них деталей (номенклатуры). */
   nomenclatureCount: number;
+  /** Сколько из них изделий (редукторы, каркасы и прочая продукция). */
+  productCount: number;
   approver: typeof PRODUCTION_PROGRAM_APPROVER;
   signatures: Array<{ caption: string; name: string; source: 'document' | 'employee' }>;
 };
@@ -1566,6 +1731,10 @@ export type ProductionProgramPrintInput = {
     /** Позиция номенклатуры: строка-деталь плана (промт КАРМАНА #876, п.13). */
     nomenclatureId?: string | null;
     nomenclatureName?: string | null;
+    /** Карточка изделия: строка-изделие плана (заказ владельца 09.12.2026). */
+    productId?: string | null;
+    productName?: string | null;
+    productNumber?: string | null;
     state?: string | null;
     note?: string | null;
   }[];
@@ -1573,6 +1742,13 @@ export type ProductionProgramPrintInput = {
   engines?: readonly EngineListItem[] | null;
   signatureSlots?: readonly ProductionProgramSignatureSlot[] | null;
   employees?: readonly WorkOrderSignatureEmployee[] | null;
+  /**
+   * Статус программы: «черновик» или «Утверждено».
+   *
+   * От статуса зависит подпись на листе: у черновика она живая (собирается из
+   * текущей базы сотрудников), у утверждённой — зафиксированный снимок.
+   */
+  status?: ProductionProgramStatus | string | null;
 };
 
 /**
@@ -1617,18 +1793,24 @@ export function buildProductionProgramPrintModel(input: ProductionProgramPrintIn
     const engine = engineId ? engineById.get(engineId) ?? null : null;
     // Этап — из живой карточки двигателя: на бумаге видно, где он сейчас.
     const stage = productionProgramEngineStage(engine);
-    // Вид позиции — по данным строки: деталь (номенклатура) или двигатель.
+    // Вид позиции — по данным строки: изделие, деталь (номенклатура) или двигатель.
     const itemKind = productionProgramItemKind(raw);
     const nomenclatureId = String(raw.nomenclatureId ?? '').trim() || null;
     const nomenclatureName = String(raw.nomenclatureName ?? '').trim();
+    const productId = String(raw.productId ?? '').trim() || null;
+    const productName = String(raw.productName ?? '').trim();
+    const productNumber = String(raw.productNumber ?? '').trim();
     const engineMark = String(engine?.engineBrand || raw.engineMark || '').trim();
     const engineNumber = String(engine?.engineNumber || raw.engineNumber || '').trim();
     // Наименование позиции на листе: у двигателя — марка и номер, у детали —
-    // наименование номенклатуры (с артикулом, если он есть).
+    // наименование номенклатуры (с артикулом, если он есть), у изделия —
+    // наименование и номер изделия.
     const itemTitle =
       itemKind === 'nomenclature'
         ? nomenclatureName
-        : [engineMark, engineNumber].filter(Boolean).join(' ');
+        : itemKind === 'product'
+          ? productItemLabel({ productName, productNumber })
+          : [engineMark, engineNumber].filter(Boolean).join(' ');
     group.rows.push({
       id: String(raw.id ?? ''),
       orderNo,
@@ -1646,11 +1828,15 @@ export function buildProductionProgramPrintModel(input: ProductionProgramPrintIn
       itemKind,
       nomenclatureId,
       nomenclatureName,
+      productId,
+      productName,
+      productNumber,
       itemTitle,
       state: parseProductionProgramState(raw.state),
       stageCode: stage?.code ?? '',
       stageName: stage?.name ?? '',
       stageAt: stage?.at ?? null,
+      stageDateLabel: stage?.dateLabel ?? '',
       stageLabel: stage?.label ?? '',
       note: String(raw.note ?? '').trim(),
       organizationLabel:
@@ -1664,13 +1850,26 @@ export function buildProductionProgramPrintModel(input: ProductionProgramPrintIn
 
   const slots = resolveProductionProgramSignatureSlots(input.signatureSlots ?? null);
   const employees = input.employees ?? [];
-  const signatures = slots.map((slot) => {
+  // Подписи печати: у черновика — живые (из текущей базы сотрудников), у
+  // утверждённой программы — зафиксированный снимок (обновлять их нельзя).
+  const frozen = productionProgramSignaturesFrozen(input.status);
+  const effectiveSlots = productionProgramSignatureEffectiveSlots({ slots, employees, frozen });
+  const signatures = effectiveSlots.map((slot) => {
+    if (frozen) {
+      // Утверждённая программа печатается ровно тем, что зафиксировано.
+      return { caption: slot.caption, name: String(slot.fullName ?? '').trim(), source: 'document' as const };
+    }
     const resolved = resolveProductionProgramSignatureName(slot, employees);
     return { caption: slot.caption, name: resolved.name, source: resolved.source };
   });
 
   const allRows = groups.flatMap((group) => group.rows);
   const engineCount = allRows.filter((row) => row.itemKind === 'engine').length;
+  // Счётчики — по видам, а не вычитанием: вычитание перестало работать, когда
+  // появился третий вид (изделие) — «всё минус двигатели» включило бы изделия в
+  // счётчик деталей, и подпись на листе («деталей: N») врала бы.
+  const nomenclatureCount = allRows.filter((row) => row.itemKind === 'nomenclature').length;
+  const productCount = allRows.filter((row) => row.itemKind === 'product').length;
 
   return {
     title: String(input.title ?? '').trim(),
@@ -1679,7 +1878,8 @@ export function buildProductionProgramPrintModel(input: ProductionProgramPrintIn
     groups,
     itemCount: plan.displayOrder.length,
     engineCount,
-    nomenclatureCount: plan.displayOrder.length - engineCount,
+    nomenclatureCount,
+    productCount,
     approver: PRODUCTION_PROGRAM_APPROVER,
     signatures,
   };
@@ -1697,6 +1897,25 @@ export function productionProgramStageText(row: {
 }): string {
   const label = String(row.stageLabel ?? '').trim();
   if (label) return label;
+  return row.highlight === 'shipped' ? 'Отгружен' : '';
+}
+
+/**
+ * Название этапа для ОТДЕЛЬНОЙ колонки печати — без даты.
+ *
+ * Заказ владельца 07.12.2026, 17:06: этап разделён на две части — «Этап»
+ * (на какой стадии двигатель сейчас) и «Дата этапа» (когда этот этап
+ * произведён в последний раз). Значит, в колонке «Этап» — только название.
+ *
+ * Подпись «Отгружен» — тот же запасной случай, что и в `productionProgramStageText`:
+ * у отгруженного двигателя может не быть строки этапа.
+ */
+export function productionProgramStageNameText(row: {
+  stageName?: string | null;
+  highlight?: ProductionProgramHighlight | null;
+}): string {
+  const name = String(row.stageName ?? '').trim();
+  if (name) return name;
   return row.highlight === 'shipped' ? 'Отгружен' : '';
 }
 
@@ -1786,6 +2005,10 @@ export type ProductionProgramLineDraftDto = {
   /** Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13. */
   nomenclatureId?: string | null;
   nomenclatureName?: string;
+  /** Карточка изделия — заказ владельца 09.12.2026. */
+  productId?: string | null;
+  productName?: string;
+  productNumber?: string;
   state?: string | null;
   shippingPlanAt?: number | null;
   factors?: string;

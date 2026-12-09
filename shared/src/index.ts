@@ -15,6 +15,7 @@ export * from './domain/fileSearchFolders.js';
 export * from './domain/fileSearchFolderIndex.js';
 export * from './domain/fileSearchEngineSuggest.js';
 export * from './domain/enginePhotoCollect.js';
+export * from './domain/engineDataImport.js';
 export * from './domain/clientMaterials.js';
 export * from './domain/searchProgress.js';
 export * from './domain/repairChecklist.js';
@@ -29,6 +30,7 @@ export * from './domain/engineCustomer.js';
 export * from './domain/engineKind.js';
 export * from './domain/engineKindList.js';
 export * from './domain/listFacets.js';
+export * from './domain/listColumnWidths.js';
 export * from './domain/objectCapabilities.js';
 export * from './domain/facetUsage.js';
 export * from './domain/facetSummary.js';
@@ -102,16 +104,29 @@ export * from './domain/linkFieldRules.js';
 export * from './domain/contract.js';
 // Производственная программа (ПП): состояния строк, подписи, модель печати.
 export * from './domain/productionProgram.js';
+// Новая доменная сущность «Изделие» (редукторы, каркасы и прочая продукция) —
+// заказ владельца 09.12.2026: тип карточки, принадлежность (ремфонд/заказ),
+// этапы изделия.
+export * from './domain/productItems.js';
 // Каталог производственных программ: иерархия «год → месяц → половина → цех →
 // программа» и счётчики «заложено / выполнено в периоде» без двойного счёта
 // повторов (задание владельца 04.12.2026, совет того же дня).
 export * from './domain/productionProgramHierarchy.js';
+// Палитра каталога ПП: гаммы уровней (год/месяц/половина/цех), градации и контраст
+// текста на заливке. Правило одно и в домене — клиент и веб-оболочка считают одно
+// и то же (заказ владельца 09.12.2026).
+export * from './domain/productionProgramPalette.js';
 // «Добавить двигатели списком»: разбор номера → отчёт → строки и причины отказов
 // (промт КАРМАНА #176, разрез 2: правило одно — и для модалки, и для агента).
 export * from './domain/productionProgramAddByNumbers.js';
 // Разбивка плана по листам: программа считает её сама (кегль, высота строки,
 // поля) и вставляет в документ явные разрывы — предпросмотр и бумага совпадают.
 export * from './domain/productionProgramPagination.js';
+export * from './domain/productionProgramPrintFixtures.js';
+// Раскладка печатной формы ПП: ширины колонок и метрики текста — общие для
+// модели разбивки и рендера (иначе перенос «Примечаний» считается разными
+// числами и предпросмотр расходится с бумагой).
+export * from './domain/productionProgramPrintLayout.js';
 // Клиентские инструменты агента: контракт подготовленного списка и тексты отказов.
 export * from './domain/agentTools.js';
 // Контекст раздела для нейросети: вопрос кнопки «Нейросеть» (промт КАРМАНА #176, разрез 4).
@@ -201,6 +216,7 @@ export * from './domain/cardDraftSyncRules.js';
 export * from './domain/repairHistoryWriteGate.js';
 export * from './domain/syncTableDomains.js';
 export * from './domain/printTemplate.js';
+export * from './domain/printSheet.js';
 export * from './domain/printTypography.js';
 export * from './domain/printForms.js';
 export * from './domain/printDocuments.js';

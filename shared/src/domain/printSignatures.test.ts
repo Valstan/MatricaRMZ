@@ -81,4 +81,23 @@ describe('подписи печатных форм', () => {
     expect(round[0]?.employeeId).toBe('emp-1');
     expect(round[1]?.caption).toBe('');
   });
+
+  it('пометка «должность вручную» переживает сохранение и разбор', () => {
+    // Признак отличает должность, вписанную руками, от взятой из карточки:
+    // карточную меняет смена должности в базе, ручную — никто.
+    const slots: PrintSignatureSlot[] = [
+      { caption: 'Мастер смены', employeeId: 'emp-1', fullName: 'П.П. Петров', captionManual: true },
+      { caption: 'Мастер участка', employeeId: 'emp-1', fullName: 'П.П. Петров' },
+    ];
+    const round = parsePrintSignatureSlots(serializePrintSignatureSlots(slots));
+    expect(round[0]?.captionManual).toBe(true);
+    // Карточная должность признака не несёт — в JSON лишнего поля нет.
+    expect(round[1]?.captionManual).toBeUndefined();
+    expect(serializePrintSignatureSlots(slots)).not.toContain('captionManual":false');
+  });
+
+  it('мусорный тип пометки не превращается в «написано руками»', () => {
+    const parsed = parsePrintSignatureSlots('[{"caption":"X","employeeId":null,"fullName":"Y","captionManual":"да"}]');
+    expect(parsed[0]?.captionManual).toBeUndefined();
+  });
 });

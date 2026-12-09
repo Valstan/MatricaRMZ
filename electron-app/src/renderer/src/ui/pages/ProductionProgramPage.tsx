@@ -40,6 +40,9 @@ import {
   productionProgramRowFromEngine,
   productionProgramRowFromNomenclature,
   productionProgramRowTone,
+  PRODUCTION_PROGRAM_SIGNATURE_SLOTS,
+  productionProgramSignatureSnapshot,
+  productionProgramSignaturesFrozen,
   productionProgramSignatureTemplateSlots,
   productionProgramStageOptions,
   productionProgramTitle,
@@ -48,7 +51,6 @@ import {
   serializeProductionProgramAttachments,
   type EngineListItem,
   type FileRef,
-  type PrintSignatureSlot,
   type ProductionProgramDto,
   type ProductionProgramItemKind,
   type ProductionProgramSignatureTemplate,
@@ -63,6 +65,7 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
+import { useConfirm } from '../components/ConfirmContext.js';
 // Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрезы 3–4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 // Единый модуль вложений карточки — общий для всех разделов программы
@@ -76,6 +79,7 @@ import { ListRowHandle } from '../components/ListRowHandle.js';
 import { MailSendButton } from '../components/MailSendButton.js';
 import { MailComposeDialog } from '../components/MailComposeDialog.js';
 import { PageToolbar } from '../components/PageToolbar.js';
+import { PrintSignatureBlockEditor } from '../components/PrintSignatureBlockEditor.js';
 import {
   ProductionProgramAddEnginesByNumbersDialog,
   type ProductionProgramAddByNumbersResult,
@@ -458,6 +462,9 @@ function programStateLabel(state: string | null | undefined): string {
 }
 
 export function ProductionProgramPage(props: Props) {
+  /** Диалоги программы (подтверждение, ввод строки) — свои, не системный prompt. */
+  const { promptText } = useConfirm();
+
   /**
    * Программы как приехали из реплики (в том порядке, в каком отдал сервер).
    *
@@ -555,6 +562,15 @@ export function ProductionProgramPage(props: Props) {
    * смене программы вкладка возвращается к «Программе» (см. selectProgram).
    */
   const [programTab, setProgramTab] = useState<ProductionProgramTab>('program');
+  /**
+   * Запрос «открыть окно скана» — счётчик (каждый новый запрос = новое открытие).
+   *
+   * Съёмку делает общий модуль вложений (`AttachmentsPanel` → `ScanSettingsDialog` →
+   * `scannerService` в main). Кнопка «Сканировать» в управляющих кнопках программы
+   * не заводит свой сканер: она переключает на вкладку «Фото и документы» и
+   * поднимает счётчик, а панель открывает окно скана у себя.
+   */
+  const [scanRequest, setScanRequest] = useState(0);
   /** Что собираем в файл прямо сейчас («В Word» / «В Excel»). */
   const [exportBusy, setExportBusy] = useState<'docx' | 'xlsx' | null>(null);
   // Вид периода: null — показываем вид, выведенный из самих дат.
@@ -1209,8 +1225,7 @@ export function ProductionProgramPage(props: Props) {
    *
    * Имя спрашивает вызывающий (окно печати): без названия шаблон не найти.
    */
-  const saveSignatureTemplateAsDefault = async (name: string) => {
-    if (!selected) return;
+  const saveSignatureTemplateAsDefault = async (name: string) => {    if (!selected) return;
     // Состав программы: сохранённый — как есть; null («не трогал») — роли по
     // умолчанию, иначе в шаблон ушёл бы ПУСТОЙ набор.
     const saved = selected.signatureSlots
@@ -1237,6 +1252,27 @@ export function ProductionProgramPage(props: Props) {
     } finally {
       setBusy(false);
     }
+  };
+
+  /**
+   * Имя шаблона спрашиваем СВОИМ диалогом программы.
+   *
+   * Системный `window.prompt` в окне Electron не работает: обработчик выходил по
+   * «пустое имя — и всё», и кнопка молча ничего не делала (промт КАРМАНА #876,
+   * п.1). Поэтому диалог — тот же, что у программы (`ConfirmContext`).
+   */
+  const promptSignatureTemplateName = async () => {
+    const name = await promptText({
+      title: 'Название шаблона подписей',
+      detail:
+        'Шаблон сохранится под этим именем и появится в списке выбора. Имя можно поменять позже.',
+      placeholder: 'Подписи ПП',
+      confirmLabel: 'Сохранить',
+    });
+    if (!name) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    await saveSignatureTemplateAsDefault(trimmed);
   };
 
   // План ведёт сервер, клиент читает реплику: только что созданный план приедет
@@ -2175,6 +2211,31 @@ export function ProductionProgramPage(props: Props) {
   };
 
   /**
+   * Статус программы: при переводе в «Утверждено» подписи ЗАМОРАЖИВАЮТСЯ.
+   *
+   * Правило владельца (07.12.2026): у программы в статусе «Утверждено» подписи
+   * не переобновляются никогда — ни при печати, ни при изменении данных
+   * сотрудника. Чтобы это было правдой и после смены должности сотрудника, в
+   * момент утверждения подписи фиксируются СНИМКОМ: текущие должность и ФИО из
+   * карточек. Дальше утверждённая программа печатается ровно этот снимок.
+   *
+   * Черновик остаётся живым: его подписи пересобираются из текущей базы при
+   * каждой печати (смена должности сотрудника меняет подпись сама).
+   */
+  const applyProgramStatus = (next: string) => {
+    const status = next === 'approved' ? 'approved' : 'draft';
+    if (status === 'approved' && selected?.signatureSlots) {
+      const saved = parseProductionProgramSignatureSlots(selected.signatureSlots);
+      if (saved.length > 0) {
+        const snapshot = productionProgramSignatureSnapshot(saved, employees);
+        setHeader({ status, signatureSlots: serializePrintSignatureSlots(snapshot) });
+        return;
+      }
+    }
+    setHeader({ status });
+  };
+
+  /**
    * Файлы программы — вкладка «Фото и документы» (заказ владельца 04.12.2026).
    *
    * На сервер уходит ДЕЛЬТА (что приложили, что сняли), а не перечень целиком:
@@ -2904,8 +2965,34 @@ export function ProductionProgramPage(props: Props) {
       // Состав подписей — сохранённый оператором. `null` (не задан) — печатаются роли
       // по умолчанию; сохранённый набор заменяет их целиком.
       signatureSlots: selected.signatureSlots ? parseProductionProgramSignatureSlots(selected.signatureSlots) : null,
+      // Статус программы: у черновика подписи живые (собираются из текущей базы
+      // сотрудников), у утверждённой — зафиксированный снимок.
+      status: selected.status,
     };
   }, [selected, rows, props.engines, employees]);
+
+  /**
+   * Состав подписей программы — для раздела «Подписи».
+   *
+   * Тот же разбор, что уходит в печать: `null` (оператор блок не трогал) — роли
+   * по умолчанию, сохранённый набор — как есть. Раздел показывает ровно то, что
+   * уйдёт на бумагу, — и порядок списка = порядок печати.
+   */
+  const programSignatureSlots = useMemo(
+    () =>
+      resolveProductionProgramSignatureSlots(
+        selected?.signatureSlots ? parseProductionProgramSignatureSlots(selected.signatureSlots) : null,
+      ),
+    [selected?.signatureSlots],
+  );
+
+  /**
+   * Зафиксированы ли подписи (программа утверждена).
+   *
+   * У утверждённой программы подписи — снимок: их не переобновляет ни смена
+   * должности в карточке, ни правка состава (заказ владельца 07.12.2026).
+   */
+  const signatureFrozen = productionProgramSignaturesFrozen(selected?.status);
 
   /**
    * Кнопка «Печать» открывает ПРЕВЬЮ, а не принтер (владелец 10.11.2026):
@@ -2916,6 +3003,33 @@ export function ProductionProgramPage(props: Props) {
   function openPrintPreview() {
     if (!selected) return;
     setPrintPreviewOpen(true);
+  }
+
+  /**
+   * «Сканировать» в управляющих кнопках модуля (заказ владельца 09.12.2026):
+   * распечатанную программу с подписями оператор отсканирует и вернёт обратно
+   * в эту же программу — для истории и подтверждения выполнения.
+   *
+   * Съёмку делает общий модуль сканирования из «Фотодокументов» — тот же
+   * `AttachmentsPanel` с `ScanSettingsDialog` и `scannerService` в main. Своего
+   * сканера в программе не заводим: иначе съёмка, загрузка и привязка к карточке
+   * жили бы в двух местах и разошлись бы.
+   *
+   * Поэтому кнопка делает две вещи: открывает вкладку «Фото и документы» (где
+   * скан и будет лежать — оператор видит, куда он попал) и поднимает счётчик
+   * запроса, по которому панель открывает окно скана у себя.
+   *
+   * Подписи программы при этом НЕ трогаются: правка перечня файлов уходит
+   * дельтой (`attachments` без полей шапки), поэтому слоты подписей у
+   * утверждённой программы остаются тем же снимком, что и до скана, а статус
+   * программы не меняется (вложение — доказательство, а не статус; решение
+   * совета 04.12.2026).
+   */
+  function openProgramScan() {
+    if (!selected) return;
+    if (!props.canViewFiles || !props.canUploadFiles || !props.canEdit) return;
+    setProgramTab('files');
+    setScanRequest((n) => n + 1);
   }
 
   /**
@@ -3501,6 +3615,32 @@ export function ProductionProgramPage(props: Props) {
                 <Button key="print" variant="ghost" onClick={openPrintPreview} data-pp-action="print">
                   Печать
                 </Button>
+                {/* Сканирование (заказ владельца 09.12.2026): распечатанную программу
+                    с подписями оператор отсканирует и вернёт в эту же программу —
+                    для истории и подтверждения выполнения.
+
+                    Съёмку делает общий модуль сканирования из «Фотодокументов»
+                    (`AttachmentsPanel` → `ScanSettingsDialog` → `scannerService` в
+                    main): своего сканера в программе не заводим. Поэтому кнопка
+                    открывает вкладку «Фото и документы» и просит панель открыть
+                    окно скана — скан уходит в перечень файлов ЭТОЙ программы
+                    (`scope: production_program`, дельта в `attachments`).
+
+                    Подписи программы сканирование не трогает: правка файлов уходит
+                    ДЕЛЬТОЙ (`attachments` без полей шапки), поэтому слоты подписей
+                    у утверждённой программы остаются тем же снимком, что и до
+                    скана, а статус не меняется (вложение — доказательство, а не
+                    статус; решение совета 04.12.2026). */}
+                <Button
+                  key="scan"
+                  variant="ghost"
+                  onClick={openProgramScan}
+                  disabled={!props.canViewFiles || !props.canUploadFiles || !props.canEdit}
+                  title="Отсканировать документ и вернуть его в эту производственную программу"
+                  data-pp-action="scan"
+                >
+                  Сканировать
+                </Button>
                 <Button
                   key="word"
                   variant="ghost"
@@ -3650,7 +3790,7 @@ export function ProductionProgramPage(props: Props) {
                   <select
                     value={selected.status}
                     disabled={!props.canEdit}
-                    onChange={(e) => setHeader({ status: e.target.value })}
+                    onChange={(e) => applyProgramStatus(e.target.value)}
                     style={{ padding: '4px 6px', width: '100%', minWidth: 0, boxSizing: 'border-box' }}
                   >
                     <option value="draft">Черновик</option>
@@ -4162,6 +4302,109 @@ export function ProductionProgramPage(props: Props) {
                 </table>
               </div>
             </SectionCard>
+
+            {/* РАЗДЕЛ «ПОДПИСИ» — выбор подписантов живёт здесь, в программе
+                (заказ владельца 07.12.2026): «давайте перенесём прямо в
+                производственную программу, прямо там, чтобы можно было выбрать,
+                кто будет подписываться, в какой очередности».
+
+                Что в разделе:
+                · список подписантов (слева — тот, кто подписывается, и его
+                  должность из карточки; порядок списка = порядок печати);
+                · выбор сотрудника из базы, добавление, замена, удаление, порядок;
+                · подпись от руки — пустая строка (её подписывают на бумаге).
+
+                ШАПКА (подпись директора вверху листа) в этот список НЕ входит: она
+                печатается отдельно, в грифе «УТВЕРЖДАЮ» (заказ владельца
+                24.11.2026) и к подписантам снизу не относится.
+
+                Правило прежнее: у ЧЕРНОВИКА подписи живые (должность и ФИО берутся
+                из текущей карточки сотрудника — смена должности в базе меняет
+                подпись сама), у УТВЕРЖДЁННОЙ программы — снимок, зафиксированный
+                при утверждении (см. `applyProgramStatus`). */}
+            <SectionCard title="Подписи">
+              <div
+                style={{
+                  display: 'grid',
+                  gap: 8,
+                  marginBottom: 8,
+                  fontSize: 12,
+                  color: 'var(--subtle)',
+                }}
+              >
+                <span>
+                  Кто подписывает лист и в каком порядке. Порядок здесь = порядок печати:
+                  первая строка — первая подпись на бумаге.
+                </span>
+                <span>
+                  Подпись сверху (гриф «УТВЕРЖДАЮ», директор) — в этот список не входит.
+                </span>
+                {signatureFrozen ? (
+                  <span style={{ color: 'var(--muted)' }}>
+                    Программа утверждена — подписи зафиксированы: изменить их нельзя.
+                  </span>
+                ) : null}
+              </div>
+              <PrintSignatureBlockEditor
+                slots={programSignatureSlots}
+                employees={employees}
+                onChange={(next) => {
+                  // Состав подписей — данные программы: правка уходит в документ,
+                  // иначе на бумаге оказалось бы не то, что оператор выбрал.
+                  setHeader({ signatureSlots: serializePrintSignatureSlots(next) });
+                }}
+                suggestions={PRODUCTION_PROGRAM_SIGNATURE_SLOTS.map((def) => def.caption)}
+                disabled={!props.canEdit}
+                frozen={signatureFrozen}
+                rankKey="employee:production-program-signature"
+              />
+
+              {/* ШАБЛОН ПОДПИСЕЙ — тоже состав подписантов, поэтому он живёт
+                  здесь, а не в окне печати (заказ владельца 07.12.2026: выбор
+                  подписантов — в производственной программе).
+
+                  Блок показывается ТОЛЬКО при праве
+                  `production_program.signature_templates.edit`: без права оператор не
+                  видит ни списка шаблонов, ни кнопок их применения. */}
+              {props.canEditSignatureTemplates ? (
+                <div style={{ display: 'grid', gap: 6, marginTop: 10 }}>
+                  <strong style={{ fontSize: 13 }}>Шаблон подписей</strong>
+                  <span style={{ fontSize: 12, color: 'var(--subtle)' }}>
+                    Общий для завода набор подписей: применяется к программе одним движением и
+                    подставляется в новые планы.
+                  </span>
+                  <select
+                    data-pp-signature-template-select
+                    value={selected.signatureTemplateId ?? ''}
+                    onChange={(e) => {
+                      const id = String(e.target.value ?? '');
+                      if (id) applySignatureTemplate(id);
+                    }}
+                    style={{ fontSize: 13, padding: 6, borderRadius: 6, border: '1px solid var(--border)' }}
+                  >
+                    <option value="">— выберите шаблон —</option>
+                    {signatureTemplates.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.name}
+                        {tpl.isDefault ? ' (по умолчанию)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <div>
+                    <Button
+                      variant="ghost"
+                      data-pp-signature-template-save-default
+                      disabled={busy}
+                      onClick={() => {
+                        void promptSignatureTemplateName();
+                      }}
+                    >
+                      Сохранить как шаблон по умолчанию
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+            </SectionCard>
             </div>
 
             {/* ВКЛАДКА «КАК НА ПЕЧАТИ» — тот же живой лист, что уйдёт на бумагу
@@ -4244,6 +4487,7 @@ export function ProductionProgramPage(props: Props) {
                   canUpload={props.canUploadFiles === true && props.canEdit}
                   canDelete={props.canDeleteFiles === true && props.canEdit}
                   scope={{ ownerType: 'production_program', ownerId: selected.id, category: 'attachments' }}
+                  scanRequest={scanRequest}
                   onChange={saveProgramAttachments}
                 />
               </SectionCard>
@@ -4350,21 +4594,13 @@ export function ProductionProgramPage(props: Props) {
         </div>
       ) : null}
 
-      {/* Превью печатной формы — промежуточный этап между «Печать» и принтером. */}
+      {/* Превью печатной формы — промежуточный этап между «Печать» и принтером.
+          Состав и порядок подписей здесь ТОЛЬКО показываются: их задают в разделе
+          «Подписи» программы (заказ владельца 07.12.2026). */}
       {printPreviewOpen && programPrintInput ? (
         <ProductionProgramPrintPreview
           input={programPrintInput}
           onClose={() => setPrintPreviewOpen(false)}
-          onSignatureSlotsChange={(slots: readonly PrintSignatureSlot[]) => {
-            // Состав подписей — данные программы, а не вид печати: правка уходит в
-            // документ, иначе добавленная подпись не печаталась бы в следующий раз.
-            setHeader({ signatureSlots: serializePrintSignatureSlots(slots) });
-          }}
-          signatureTemplates={signatureTemplates}
-          signatureTemplateId={selected?.signatureTemplateId ?? null}
-          canEditTemplates={!!props.canEditSignatureTemplates}
-          onApplyTemplate={(id) => applySignatureTemplate(id)}
-          onSaveAsTemplate={(name) => void saveSignatureTemplateAsDefault(name)}
         />
       ) : null}
 

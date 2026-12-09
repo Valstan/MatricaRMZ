@@ -23,6 +23,7 @@ import type { ScrapCriterionPartInfo } from '../domain/scrapCriterion.js';
 import type {
   ScanActual,
   ScanCapabilities,
+  ScanDeviceState,
   ScanProgressEvent,
   ScanSettings,
 } from '../domain/scanDocument.js';
@@ -49,6 +50,7 @@ import type { FileSearchFolderResult, FileSearchFolderSearchScope, FileSearchFol
 import type { FolderIndexProgress } from '../domain/fileSearchFolderIndex.js';
 import type { FileSearchEngineSuggestion } from '../domain/fileSearchEngineSuggest.js';
 import type { EnginePhotoCollectReport } from '../domain/enginePhotoCollect.js';
+import type { EngineDataImportQuestion, EngineDataImportReport } from '../domain/engineDataImport.js';
 import type { SearchProgressEvent } from '../domain/searchProgress.js';
 import type { PrintTemplateRow } from '../domain/printTemplate.js';
 import type { PrintDocumentDto } from '../domain/printDocuments.js';
@@ -117,6 +119,8 @@ export type ContractStrictListRow = ContractStrictRow & {
 import type { RepairStageRow, RepairStageTemplate, SaveRepairStageInput, SaveRepairStageResult } from '../domain/repairStages.js';
 import type { WorkSheetDuplicateRef } from '../domain/workSheetDuplicates.js';
 import type { ArrivalPlacement } from '../domain/repeatArrival.js';
+// Изделия (продукция) — форма строки списка и карточки (заказ владельца 09.12.2026).
+import type { ProductItemCard, ProductItemListRow } from '../domain/productItems.js';
 
 // Общие типы IPC (используются и в Electron main, и в renderer).
 
@@ -152,6 +156,54 @@ export type ClientOpsBundleInfo = {
 /** Вкладка окна обслуживания, с которой его открыть. Значения совпадают с -Tab у matrica-ops.ps1. */
 export type ClientOpsTab = 'kaspersky' | 'lan' | 'guide';
 
+/**
+ * Настройки праздничного оформления «Валентинки» — те, что оператор переключает прямо в
+ * «Матрице РМЗ» (заказ владельца 07.12.2026).
+ *
+ * Значения — из файла самой программы (`%LOCALAPPDATA%\Валентинки\settings.ini`): своего
+ * места настроек у клиента нет (ADR-0004, п.4). Клиент пишет в него **его** секциями и
+ * **его** ключами.
+ */
+export type ValentinkiSettings = {
+  /** Виджет «Календарь РМЗ» — дата и время в углу экрана. */
+  calendarWidget: boolean;
+  /** Неоновые нитки по краям экрана. */
+  neonEdges: boolean;
+  /** Фейерверки — вкл/выкл. */
+  fireworks: boolean;
+  /** Как часто запускать фейерверки, минут (0 — не запускать). */
+  fireworksIntervalMinutes: number;
+  /**
+   * «Рандомизировать всё»: каждый салют — с новой палитрой, формой вспышки, размером и
+   * яркостью. Именно это делает каждый запуск непохожим на предыдущий.
+   */
+  fireworksRandom: boolean;
+  /** Повторять один и тот же салют (противоположно «рандомизировать всё»). */
+  fireworksRepeatSame: boolean;
+};
+
+/**
+ * Что известно об опубликованных релизах «Валентинок» после проверки.
+ *
+ * Проверка идёт при выходе релиза «Матрицы РМЗ»: если вышел релиз новее — клиент забирает
+ * его и внедряет сам (заказ владельца 07.12.2026).
+ */
+export type ValentinkiReleaseInfo = {
+  /** Опубликованная версия ('' — неизвестно: проверить не удалось). */
+  publishedVersion: string;
+  /** Вышел ли релиз новее установленного. */
+  updateAvailable: boolean;
+  /** Когда проверяли (ISO). */
+  checkedAt: string;
+  /** Почему проверить не удалось ('' — проверили). */
+  error: string;
+};
+
+/** Что сделала проверка релизов «Валентинок». */
+export type ValentinkiReleaseCheckResult =
+  | { ok: true; status: ValentinkiReleaseInfo; /** Обновили ли оформление на месте. */ updated: boolean; version: string }
+  | { ok: false; error: string; status: ValentinkiReleaseInfo };
+
 /** Состояние программы «Валентинки» на машине оператора. */
 export type ValentinkiState = {
   /** Менеджер на месте (`Валентинки.exe` в папке установки). */
@@ -184,6 +236,10 @@ export type ValentinkiState = {
   unavailable: boolean;
   /** Почему недоступно — правда, а не отписка. */
   unavailableReason: string;
+  /** Настройки оформления — из файла самой программы. */
+  settings: ValentinkiSettings;
+  /** Что известно об опубликованных релизах «Валентинок». */
+  release: ValentinkiReleaseInfo;
 };
 
 /** Что сейчас происходит с «Валентинками» — оператор видит это в окне обслуживания. */
@@ -638,6 +694,20 @@ export type SyncRunResult = {
    * решает — чинить данные или отбросить. Пусто/нет — нечего показывать.
    */
   rejectedRows?: Array<{ table: string; rowId: string; reason: string }>;
+  /**
+   * Строки, отбитые сервером как устаревшие (`lww_rejected`, безымянный `conflict`
+   * старого сервера): на сервере лежит БОЛЕЕ НОВАЯ копия, поэтому клиент снимает
+   * `pending` — иначе строка крутится в очереди вечно (промт КАРМАНА #1033, PC76).
+   *
+   * ЗАЧЕМ ЭТО ПОКАЗЫВАТЬ. Правка оператора при этом ТИХО пропадает: серверная
+   * копия приедет pull'ом и затрёт офлайн-правку цеха, а оператор об этом не
+   * узнает — «правка теряется без ведоми» (совет веб-паритета, п. 6: «отказ
+   * должен быть виден»). Особенно опасно для браузера-писателя: там правка
+   * уходит в офлайн-реплику, и её затирание необратимо для пользователя.
+   *
+   * Пусто/нет — нечего показывать.
+   */
+  supersededRows?: Array<{ table: string; rowId: string; reason: string }>;
 };
 
 export type SyncStatus = {
@@ -1008,6 +1078,14 @@ export type ChatMessageItem = {
   payload: unknown | null;
   createdAt: number;
   updatedAt: number;
+  /**
+   * Когда сообщение прочитали (для СВОИХ сообщений — владелец 08.12.2026: «мне нужно
+   * знать именно „прочитано“, когда я отсылаю сообщение… прочитано во столько-то»).
+   * null — не прочитано (или прочтение неизвестно: получатель не отметил).
+   */
+  readAt?: number | null;
+  /** Сколько человек прочитало сообщение (комната, общий чат). */
+  readByCount?: number | null;
 };
 
 /**
@@ -1479,8 +1557,34 @@ export type MatricaApi = {
      * обещание. Сканера нет — приходит отказ с названной причиной.
      */
     capabilities: () => Promise<
-      { ok: true; capabilities: ScanCapabilities } | { ok: false; error: string }
+      | { ok: true; capabilities: ScanCapabilities; device: { deviceId: string; deviceName: string } }
+      | { ok: false; error: string }
     >;
+    /**
+     * Состояние устройства — что программа знает о сканере ПРЯМО СЕЙЧАС:
+     * устройство, его параметры и когда их прочитали (метка времени).
+     *
+     * Отдельный канал от `capabilities`: первый отвечает «что умеет» и стоит
+     * разведки, второй отвечает «что известно сейчас» и стоит ничего — окно
+     * перерисовывается по событию `scan:device`, когда параметры изменились.
+     */
+    device: () => Promise<{ ok: true; device: ScanDeviceState } | { ok: false; error: string }>;
+    /**
+     * Следить за устройством, пока открыто окно скана.
+     *
+     * Пока окно открыто, программа перечитывает параметры сканера на лету:
+     * оператор включил сканер — через несколько секунд окно показывает его
+     * настоящие параметры, и следующий кадр идёт с ними (заказ владельца
+     * 07.12.2026: «когда сканер включается — автоматически пересканировать
+     * настройки и обновлять их на лету»).
+     */
+    watch: (args: { active?: boolean }) => Promise<{ ok: true; device?: ScanDeviceState } | { ok: false; error: string }>;
+    /**
+     * Настройки съёмки оператора — помнятся между съёмками (машинно: сканер
+     * привязан к рабочему месту). «Быстрое сканирование» идёт с ними.
+     */
+    settingsGet: () => Promise<{ ok: true; settings: ScanSettings } | { ok: false; error: string }>;
+    settingsSet: (args: { settings?: unknown }) => Promise<{ ok: true; settings: ScanSettings } | { ok: false; error: string }>;
     /**
      * Снять документ со сканера (промт КАРМАНА #148, настройки — #178). Способ
      * захвата — WIA (Windows Image Acquisition), поэтому сканер виден без настроек
@@ -1517,6 +1621,11 @@ export type MatricaApi = {
     >;
     /** Убрать кадр, который оператор не стал прикладывать. */
     discard: (args: { path: string }) => Promise<{ ok: true } | { ok: false; error: string }>;
+    /**
+     * Устройство или его параметры изменились (сканер включили, он появился или
+     * сменился) — показать оператору новое состояние.
+     */
+    onDevice: (handler: (state: ScanDeviceState) => void) => () => void;
     /**
      * Прогресс съёма: этапы «ищем сканер → снимаем → сохраняем».
      *
@@ -1651,6 +1760,12 @@ export type MatricaApi = {
     register: (args: { login: string; password: string; fullName: string; position: string }) => Promise<AuthLoginResult>;
     logout: (args: { refreshToken?: string }) => Promise<AuthLogoutResult>;
     changePassword: (args: { currentPassword: string; newPassword: string }) => Promise<{ ok: boolean; error?: string }>;
+    /**
+     * Токен для публикации релиза (сервер выдаёт его только админу).
+     *
+     * Раньше веб-админ брал его прямым REST-запросом; теперь — через мост.
+     */
+    releaseToken: (ttlHours?: number) => Promise<{ ok: boolean; accessToken?: string; expiresAt?: number; error?: string }>;
     profileGet: () => Promise<{ ok: true; profile: AuthProfile } | { ok: false; error: string }>;
     profileUpdate: (args: {
       fullName?: string | null;
@@ -1743,6 +1858,27 @@ export type MatricaApi = {
       >;
       apply: (args: EngineBulkIntakeApplyInput) => Promise<EngineBulkIntakeApplyResult>;
     };
+  };
+  /**
+   * Изделия (продукция) — отдельная сущность рядом с двигателем (заказ владельца
+   * 09.12.2026): редукторы, каркасы и прочая продукция ведутся по своим этапам.
+   *
+   * Чтение — ИЗ ЛОКАЛЬНОЙ РЕПЛИКИ `erp_product_cards` (офлайн работает), этапы —
+   * из журнала `operations` по коду операции `product_stage`. Принадлежность
+   * («На ремфонде» / «По заказу») и текущий этап ВЫВОДЯТСЯ: из договора и из
+   * журнала — отдельного флага в карточке нет и быть не должно.
+   */
+  products: {
+    /** Список изделий из локальной реплики. */
+    list: () => Promise<{ ok: true; rows: ProductItemListRow[] } | { ok: false; error: string }>;
+    /** Карточка изделия с отметками этапов. */
+    get: (id: string) => Promise<
+      { ok: true; card: ProductItemCard | null } | { ok: false; error: string }
+    >;
+    /** Отметка этапа: строка в журнал (pending → уходит в push) + пересчёт этапа. */
+    markStage: (args: { id: string; code: string; at: number }) => Promise<
+      { ok: true; card: ProductItemCard } | { ok: false; error: string }
+    >;
   };
   /**
    * Модуль «Поиск по файлам»: источники оператора, поиск по ним и перенос
@@ -1884,6 +2020,38 @@ export type MatricaApi = {
       >;
       run: () => Promise<{ ok: true; report: EnginePhotoCollectReport } | { ok: false; error: string }>;
     };
+    /**
+     * Умный перенос данных двигателей из внешних файлов (голосовое владельца
+     * 09.12.2026).
+     *
+     * `report` — отчёт последнего прохода: что прочитано, что записано, что
+     * пропущено и почему, и какие вопросы ждут оператора;
+     * `run` — перенести сейчас (тот же проход, что идёт по расписанию);
+     * `status` — идёт ли перенос сейчас и когда был последний проход;
+     * `answer` — ответ оператора на вопрос («записать» / «не записывать»).
+     */
+    dataImport: {
+      report: () => Promise<
+        | {
+            ok: true;
+            report: EngineDataImportReport | null;
+            history: EngineDataImportReport[];
+            questions: EngineDataImportQuestion[];
+          }
+        | { ok: false; error: string }
+      >;
+      status: () => Promise<
+        { ok: true; running: boolean; lastStartedAt: number } | { ok: false; error: string }
+      >;
+      run: () => Promise<{ ok: true; report: EngineDataImportReport } | { ok: false; error: string }>;
+      answer: (args: {
+        questionId: string;
+        decision: 'write' | 'skip';
+        fieldCode?: string | undefined;
+        /** Вид двигателя — для вопроса о заведении карточки. */
+        kind?: 'military' | 'civil' | undefined;
+      }) => Promise<{ ok: true; applied: boolean; message: string } | { ok: false; error: string }>;
+    };
   };
   /** Передача файлов между Верстаками: отправка коллеге и разбор входящих. */
   desktopTransfer: {
@@ -1907,6 +2075,14 @@ export type MatricaApi = {
       launch: () => Promise<ValentinkiLaunchResult>;
       /** Что происходит прямо сейчас: «проверяю…», «ставлю…», «запущено». */
       onProgress: (handler: (progress: ValentinkiProgress) => void) => () => void;
+      /** Настройки оформления — из файла самой программы. */
+      settings: () => Promise<ValentinkiSettings>;
+      /** Переключить настройки оформления прямо из «Матрицы РМЗ». */
+      setSettings: (
+        patch: Partial<ValentinkiSettings>,
+      ) => Promise<{ ok: true; settings: ValentinkiSettings } | { ok: false; error: string }>;
+      /** Проверить опубликованные релизы «Валентинок» и внедрить новый, если он вышел. */
+      checkRelease: () => Promise<ValentinkiReleaseCheckResult>;
     };
   };
   maintenance: {
@@ -2336,6 +2512,47 @@ export type MatricaApi = {
       changeRequestsDecide: (args: { id: string; action: 'approve' | 'reject'; note?: string }) => Promise<
         { ok: true; mode: 'applied' | 'rejected' } | { ok: false; error: string }
       >;
+      /**
+       * Отчёт о доступах: кто каким разделом пользуется.
+       *
+       * Раньше читался REST-запросом из веб-админа; теперь веб-админ — оболочка
+       * над общим рендерером, и отчёт идёт через мост (этап 6 нити веб-паритета).
+       */
+      accessReport: () => Promise<{ ok: boolean; rows?: Array<Record<string, unknown>>; error?: string }>;
+      /** Пересинхронизация сотрудников со справочником (снимок на сервере). */
+      resyncEmployees: () => Promise<{ ok: boolean; count?: number; failed?: number; error?: string }>;
+    };
+    /**
+     * Публикация релиза клиента (экран «Админ»).
+     *
+     * Раньше веб-админ ходил за этими адресами напрямую; теперь — через мост:
+     * запрос летит из главного процесса, где сессия и токен.
+     */
+    releases: {
+      publish: (args: {
+        version: string;
+        notes?: string;
+        sha256?: string;
+        fileName?: string;
+        size?: number;
+        metadata?: Record<string, unknown>;
+      }) => Promise<{ ok: boolean; error?: string }>;
+      latest: () => Promise<{
+        ok: boolean;
+        release?: { version?: string; created_at?: number; created_by_username?: string } | null;
+        error?: string;
+      }>;
+    };
+    /** Метаданные последнего обновления (файл релиза: версия, размер, sha256). */
+    updates: {
+      latestMeta: () => Promise<{
+        ok: boolean;
+        version?: string;
+        fileName?: string;
+        size?: number;
+        sha256?: string;
+        error?: string;
+      }>;
     };
     audit: {
       list: (args?: { limit?: number; fromMs?: number; toMs?: number; actor?: string; actionType?: 'create' | 'update' | 'delete' | 'session' | 'other' }) => Promise<
@@ -4689,6 +4906,14 @@ export type MatricaApi = {
       withUserId?: string | null;
       roomId?: string | null;
     }) => Promise<{ ok: true; marked: number } | { ok: false; error: string }>;
+    /**
+     * Пометить прочитанным всё, что оператор видел в чате (владелец 08.12.2026).
+     *
+     * Пока отметка ставилась только у открытой беседы, колокольчик непрочитанных не
+     * мог погаснуть: сообщения бесед и комнат, куда оператор не заходил, оставались
+     * непрочитанными навсегда. Область отметки — та же, что у счётчика.
+     */
+    markAllRead: () => Promise<{ ok: true; marked: number } | { ok: false; error: string }>;
     /** Архив переписки беседы: сообщения старше отсечки (в ленте их нет). */
     archive: (args: {
       mode: 'global' | 'private' | 'room';

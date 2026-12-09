@@ -41,6 +41,7 @@ import {
   type EnginePhotoCollectReport,
   type EnginePhotoCollectSkip,
   type EnginePhotoEngineCandidate,
+  type EnginePhotoOperatorActivity,
   type FileRef,
   type FileSearchFolderIndex,
   type FileSearchFolderSource,
@@ -52,6 +53,7 @@ import {
   MAX_SCANNED_FOLDERS,
   type FolderIndexLookup,
 } from './fileSearchFolderService.js';
+import { pauseWhileOperatorIdle } from './operatorIdlePause.js';
 
 /** Потолок папок двигателей за один проход — как у поиска по папкам. */
 export const ENGINE_PHOTO_COLLECT_MAX_FOLDERS = MAX_FOLDER_MATCHES;
@@ -93,6 +95,12 @@ export type EnginePhotoCollectOptions = {
   folders: readonly FileSearchFolderSource[];
   /** Карта дерева папки: есть свежая — идём по ней, нет — строим в фоне. */
   index: FolderIndexLookup | null;
+  /**
+   * Активность оператора — чтобы закачка вставала, пока он в программе работает.
+   *
+   * Не задана — закачка идёт без оглядки на оператора (как раньше).
+   */
+  activity?: EnginePhotoOperatorActivity;
   /** Журнал клиента. */
   log: (line: string) => void;
   /** Часы (для тестов). */
@@ -144,6 +152,28 @@ function ownerFolderOf(
 }
 
 /**
+ * Живой ли оператор? Пока он в программе работает — закачка встаёт.
+ *
+ * Правило паузы — общее для фоновых задач клиента
+ * (`services/operatorIdlePause.ts`): здесь только подставляем отчёт и журнал.
+ */
+async function pauseWhileOperatorWorks(
+  options: EnginePhotoCollectOptions,
+  report: EnginePhotoCollectReport,
+  context: string,
+): Promise<'go' | 'stop'> {
+  return pauseWhileOperatorIdle({
+    activity: options.activity,
+    pauses: report.pauses,
+    notes: report.notes,
+    log: options.log,
+    context,
+    label: 'engine-photo-collect',
+    now: options.now,
+  });
+}
+
+/**
  * Собрать фотографии двигателей из добавленных папок.
  *
  * Возвращает отчёт: сколько папок просмотрено, сколько фотографий добавлено,
@@ -160,8 +190,11 @@ export async function collectEnginePhotos(options: EnginePhotoCollectOptions): P
 
   const buckets = new Map<string, EngineBucket>();
   let uploads = 0;
+  /** Ждать простоя не удалось — проход останавливаем целиком. */
+  let halted = false;
 
   for (const source of folders) {
+    if (halted) break;
     const index: FileSearchFolderIndex | null = options.index ? await options.index.load(source) : null;
     if (!index) {
       // Карты нет — она строится в фоне. Своего обхода с нуля не делаем:
@@ -192,6 +225,7 @@ export async function collectEnginePhotos(options: EnginePhotoCollectOptions): P
     if (engineFolders.length === 0) continue;
 
     for (const folder of engineFolders) {
+      if (halted) break;
       if (report.engineFolders >= ENGINE_PHOTO_COLLECT_MAX_FOLDERS) {
         report.notes.push(`Папок двигателей больше ${ENGINE_PHOTO_COLLECT_MAX_FOLDERS} — остальные в этом проходе не смотрели`);
         break;
@@ -270,6 +304,11 @@ export async function collectEnginePhotos(options: EnginePhotoCollectOptions): P
             resolved.candidates.find((item) => item.engineId === chosenId)?.engineNumber ?? '';
         } else if (advice?.disposition === 'archive') {
           // Архив: файлы копируются в хранилище программы, но в карточку не идут.
+          const gate = await pauseWhileOperatorWorks(options, report, `архив папки «${folder.name}»`);
+          if (gate === 'stop') {
+            halted = true;
+            break;
+          }
           const archived = await uploadFolderPhotos(options, photos, source.path, {
             ownerType: 'engine-photo-archive',
             ownerId: folderPath,
@@ -331,6 +370,13 @@ export async function collectEnginePhotos(options: EnginePhotoCollectOptions): P
           duplicates += 1;
           continue;
         }
+        // Оператор в программе работает — закачка встаёт МЕЖДУ файлами: уже
+        // начатая передача доживает до конца, недозагруженных фото не остаётся.
+        const gate = await pauseWhileOperatorWorks(options, report, `файл «${photo.name}»`);
+        if (gate === 'stop') {
+          halted = true;
+          break;
+        }
         const uploaded = await uploadFolderPhotos(
           options,
           [photo],
@@ -388,7 +434,8 @@ export async function collectEnginePhotos(options: EnginePhotoCollectOptions): P
   report.finishedAt = now();
   options.log(
     `engine-photo-collect: папок ${report.sourcesScanned}, фото добавлено ${report.photosAdded}, ` +
-      `пропущено ${report.skipped.length}, нейросеть спрошена ${report.aiConsulted} раз`,
+      `пропущено ${report.skipped.length}, нейросеть спрошена ${report.aiConsulted} раз` +
+      (report.pauses.length > 0 ? `, пауз из-за оператора ${report.pauses.length}` : ''),
   );
   return report;
 }

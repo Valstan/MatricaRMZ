@@ -1,5 +1,13 @@
 import { useEffect } from 'react';
 
+import {
+  fitColumnWidthsToWidth,
+  isNumericText,
+  screenColumnBounds,
+  type ListColumnWidthCandidate,
+  type ListColumnWidthKind,
+} from '@matricarmz/shared';
+
 import { perfTrace } from '../utils/perfTrace.js';
 import { planTabletFit, type FitColumn, type FitColumnKind } from '../utils/tabletListFit.js';
 import {
@@ -12,6 +20,15 @@ import {
 
 const LIST_COLUMNS_MODE_STORAGE_KEY = 'matrica:listColumnsMode';
 const LIST_COLUMNS_MODE_CHANGED_EVENT = 'matrica:list-columns-mode-changed';
+
+/** Сколько строк берём для замера содержимого колонки. */
+const MEASURE_ROW_SAMPLE = 60;
+/** Сколько строк читаем из таблицы всего (быстрее, чем весь список). */
+const MEASURE_ROW_LIMIT = 240;
+/** Сколько колонок правило описывает (стили глобальной таблицы — на двадцать). */
+const COLUMN_SLOTS = 20;
+/** Минимум для колонки с кнопками/полями: значение должно остаться кликабельным. */
+const INTERACTIVE_MIN_CH = 22;
 
 function clamp(n: number, min: number, max: number) {
   if (!Number.isFinite(n)) return min;
@@ -63,12 +80,20 @@ function isTabletLayout(): boolean {
 let chMeasureCtx: CanvasRenderingContext2D | null = null;
 
 /**
- * Ширина цифры «0» шрифтом таблицы — это и есть «ch» в CSS. Меряем canvas'ом:
- * `ch` из вычисленных стилей различается от реальной ширины глифа, а бюджет
- * экрана должен считаться в тех же единицах, что и `--ui-list-col-N-max-ch`.
+ * Ширина цифры «0» шрифтом ЯЧЕЙКИ — единица, в которой живут границы колонок
+ * (минимум/максимум заданы в «знаках» содержимого).
+ *
+ * Меряем canvas'ом по шрифту ячейки, а не по шрифту таблицы и не по шрифту
+ * заголовка: заголовок нарисован жирным, и его «ch» шире на 6-7% — если считать
+ * план в его единицах, а кап применять в единицах ячейки, сумма ширин разъезжается
+ * с шириной окна и список уезжает вбок (жалоба владельца 09.12.2026).
+ *
+ * Поэтому кап в CSS кладём в ПИКСЕЛЯХ (`--ui-list-col-N-max-px`): единица плана
+ * и единица, в которой CSS ограничивает ячейку, тогда совпадают всегда.
  */
 function measureChPx(table: HTMLTableElement): number {
-  const cs = getComputedStyle(table);
+  const cell = table.querySelector('tbody td') ?? table;
+  const cs = getComputedStyle(cell);
   const fontSize = Number.parseFloat(cs.fontSize) || 14;
   try {
     chMeasureCtx = chMeasureCtx ?? document.createElement('canvas').getContext('2d');
@@ -83,7 +108,121 @@ function measureChPx(table: HTMLTableElement): number {
   return Math.max(4, fontSize * 0.5);
 }
 
-function columnKindOf(headerCell: Element | undefined): FitColumnKind {
+/** Шрифт ячейки — по нему меряем текст содержимого. */
+function tableFont(table: HTMLTableElement): string {
+  const cell = table.querySelector('tbody td') ?? table;
+  const cs = getComputedStyle(cell);
+  return `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+}
+
+/** Шрифт заголовка — он жирнее, и подпись в нём шире, чем в ячейке. */
+function headerFontOf(table: HTMLTableElement): string {
+  const th = table.querySelector('thead th') ?? table;
+  const cs = getComputedStyle(th);
+  return `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+}
+
+/** Реальная ширина строки текста, px (canvas по шрифту таблицы). */
+function measureTextPx(text: string, font: string): number {
+  if (!text) return 0;
+  try {
+    chMeasureCtx = chMeasureCtx ?? document.createElement('canvas').getContext('2d');
+    if (!chMeasureCtx) return 0;
+    chMeasureCtx.font = font;
+    return chMeasureCtx.measureText(text).width;
+  } catch {
+    return 0;
+  }
+}
+
+/** Горизонтальные отступы ячейки, px — к ширине текста их надо прибавить. */
+function cellPaddingPx(table: HTMLTableElement): number {
+  const cell = table.querySelector('tbody td');
+  if (!cell) return 16;
+  const cs = getComputedStyle(cell);
+  const left = Number.parseFloat(cs.paddingLeft) || 0;
+  const right = Number.parseFloat(cs.paddingRight) || 0;
+  return left + right + 2;
+}
+
+/** Горизонтальные отступы заголовка, px. */
+function headerPaddingPx(table: HTMLTableElement): number {
+  const th = table.querySelector('thead th');
+  if (!th) return 16;
+  const cs = getComputedStyle(th);
+  const left = Number.parseFloat(cs.paddingLeft) || 0;
+  const right = Number.parseFloat(cs.paddingRight) || 0;
+  return left + right + 2;
+}
+
+/**
+ * Прокручиваемый бокс списка — тот, в котором живёт горизонтальная прокрутка.
+ * Его ширина — бюджет колонок: сумма ширин не должна превысить её, иначе список
+ * уедет вбок (жалоба владельца 09.12.2026).
+ */
+function scrollContainerOf(table: HTMLTableElement): HTMLElement | null {
+  let el = table.parentElement;
+  while (el && el !== document.body && el !== document.documentElement) {
+    const cs = getComputedStyle(el);
+    if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.clientWidth > 0) return el;
+    el = el.parentElement;
+  }
+  return null;
+}
+
+/**
+ * Минимальная ширина филлер-колонки (пустая хвостовая ячейка, забирает остаток
+ * места). В план она не входит, но место под неё в бюджете оставить надо: иначе
+ * сумма капов колонок съедает всю ширину окна, а филлер добавляет свои пиксели —
+ * и список снова уезжает вбок.
+ */
+function fillerReservePx(table: HTMLTableElement): number {
+  const filler = table.querySelector('thead th.list-col-filler');
+  if (!filler) return 0;
+  const cs = getComputedStyle(filler);
+  return (
+    (Number.parseFloat(cs.paddingLeft) || 0) +
+    (Number.parseFloat(cs.paddingRight) || 0) +
+    (Number.parseFloat(cs.borderLeftWidth) || 0) +
+    (Number.parseFloat(cs.borderRightWidth) || 0)
+  );
+}
+
+/** Ширина, доступная списку, в пикселях. */
+function availableWidthPx(table: HTMLTableElement): number {
+  const container = scrollContainerOf(table);
+  if (!container) return 0;
+  const cs = getComputedStyle(container);
+  const padding = (Number.parseFloat(cs.paddingLeft) || 0) + (Number.parseFloat(cs.paddingRight) || 0);
+  let available = container.clientWidth - padding;
+  // Обёртка между прокручиваемым боксом и таблицей: её рамки и отступы тоже съедают
+  // ширину. На планшете обёртка сама является прокручиваемым боксом — тогда её
+  // собственные рамки уже учтены в clientWidth, вычитать их второй раз нельзя.
+  const wrap = table.parentElement;
+  if (wrap && wrap !== container) {
+    const wcs = getComputedStyle(wrap);
+    const chrome =
+      (Number.parseFloat(wcs.borderLeftWidth) || 0) +
+      (Number.parseFloat(wcs.borderRightWidth) || 0) +
+      (Number.parseFloat(wcs.paddingLeft) || 0) +
+      (Number.parseFloat(wcs.paddingRight) || 0);
+    available -= chrome;
+  }
+  available -= fillerReservePx(table);
+  return Math.max(0, available);
+}
+
+/**
+ * Записать переменную ширины на таблицу. Значение, равное текущему, не пишем:
+ * каждая лишняя запись в `style` гасит раскладку таблицы целиком.
+ */
+function writeTableVar(table: HTMLTableElement, name: string, next: string) {
+  if (!shouldWriteValue(table.style.getPropertyValue(name), next)) return;
+  if (next) table.style.setProperty(name, next);
+  else table.style.removeProperty(name);
+}
+
+function columnKindOf(headerCell: Element | undefined): ListColumnWidthKind {
   const kind = headerCell?.getAttribute('data-col-kind');
   if (kind === 'flag' || kind === 'num' || kind === 'date' || kind === 'name' || kind === 'text' || kind === 'thumbs' || kind === 'rownum') {
     return kind;
@@ -91,23 +230,100 @@ function columnKindOf(headerCell: Element | undefined): FitColumnKind {
   return 'other';
 }
 
-function isMostlyNumeric(value: string) {
-  const text = normalizeText(value);
-  if (!text) return false;
-  const stripped = text.replace(/[\s.,:%/\\\-+()]/g, '');
-  if (!stripped) return false;
-  const digits = stripped.replace(/\D/g, '').length;
-  return digits / stripped.length >= 0.75;
+/** Замер одной колонки: типичная ширина содержимого в ch + признак «цифровая». */
+type MeasuredColumn = {
+  index: number;
+  kind: ListColumnWidthKind;
+  contentCh: number;
+  numeric: boolean;
+  headerText: string;
+  /** Тексты ячеек выборки — для подсказок при обрезке. */
+  texts: string[];
+  /** В колонке есть кнопка или поле — ей нужен больший минимум, чтобы не схлопнуться. */
+  interactive: boolean;
+};
+
+/**
+ * План ширин для одной таблицы под заданный бюджет (в ch).
+ *
+ * Две политики: экранная (колонки ужимаются, важные получают больше места) и
+ * планшетная (та же самая ужимка плюс сворачивание лишних колонок). Сжатие,
+ * минимумы и приоритет — общие, из доменного модуля.
+ */
+function planForTable(
+  table: HTMLTableElement,
+  availableCh: number,
+  textMaxCh: number,
+  tabletLayout: boolean,
+  measured: MeasuredColumn[],
+): Map<number, number> {
+  const plannedMaxCh = new Map<number, number>();
+  const fitColumns: FitColumn[] = measured.map((col) => ({
+    index: col.index,
+    kind: col.kind as FitColumnKind,
+    contentCh: col.contentCh,
+  }));
+
+  if (tabletLayout) {
+    // Планшетная укладка: колонки, которым не хватило места, ещё и СВОРАЧИВАЮТСЯ.
+    const plan = planTabletFit(fitColumns, availableCh);
+    for (let col = 1; col <= COLUMN_SLOTS; col += 1) {
+      plannedMaxCh.set(col, plan.widthsCh[col] ?? 0);
+    }
+    // Свёрнутые колонки прячет CSS по номеру (data-list-fit-hide): правило живёт
+    // в стилях, а не в разметке, — поэтому работает и с виртуализированными
+    // строками, которые перерисовываются на ходу.
+    if (plan.collapsed.length > 0) table.setAttribute('data-list-fit-hide', plan.collapsed.join(' '));
+    else table.removeAttribute('data-list-fit-hide');
+  } else {
+    // Экранный план (владелец 09.12.2026): ширина колонки — по содержимому, а
+    // сумма ширин не превышает ширину окна, поэтому горизонтальной прокрутки нет.
+    // Раньше на десктопе план НЕ считался вовсе (только на планшете) — отсюда был
+    // выезд списка за край окна.
+    const candidates: ListColumnWidthCandidate[] = measured.map((col) => {
+      const bounds = screenColumnBounds(col.kind, col.numeric);
+      return {
+        index: col.index,
+        natural: col.contentCh,
+        // Кнопка или поле в ячейке: минимум выше — иначе колонка схлопнется и
+        // оператор не нажмёт (владелец 09.12.2026: значение не должно исчезать).
+        min: col.interactive ? Math.max(bounds.min, INTERACTIVE_MIN_CH) : bounds.min,
+        max: bounds.max,
+        eagerness: bounds.eagerness,
+        surplusPriority: bounds.surplusPriority,
+      };
+    });
+    const plan = fitColumnWidthsToWidth(candidates, availableCh, {
+      // Экран: если по минимумам не влезает (узкое окно при многих колонках) —
+      // минимумы ужимаются пропорционально. Список должен помещаться в окно:
+      // горизонтальная прокрутка и есть жалоба владельца (09.12.2026).
+      scaleMinimums: true,
+    });
+    for (const [index, width] of Object.entries(plan.widths)) {
+      plannedMaxCh.set(Number(index), width);
+    }
+  }
+  // Метка: ширины посчитаны по содержимому — стили берут их из переменных таблицы.
+  table.setAttribute('data-list-width-plan', '1');
+  return plannedMaxCh;
 }
 
-function recalcAdaptiveTableColumns() {
+/**
+ * Пересчитать ширины колонок видимой панели.
+ *
+ * `observeBox` — подписка на размер прокручиваемого бокса: когда панель только
+ * открылась, ширины ещё нет, и план считать не по чему. В этом случае переменные
+ * НЕ трогаем (иначе таблица получит естественные ширины и уедет за край), а
+ * пересчёт придёт по сигналу наблюдателя, когда бокс получит свою ширину.
+ */
+function recalcAdaptiveTableColumns(observeBox?: (box: Element) => void) {
   const root = document.documentElement;
   const singleMode = isSingleListMode();
   const tabletLayout = isTabletLayout();
   const textMaxCh = clamp(readNumberCssVar(root, '--ui-list-text-max-ch', 100), 24, 100);
   const modeAttr = singleMode ? 'single' : 'multi';
   if (root.dataset.uiListColumnsMode !== modeAttr) root.dataset.uiListColumnsMode = modeAttr;
-  // Только видимая панель: замер 240 строк × колонки по каждой таблице слишком дорог,
+  // Только видимая панель: замер строк × колонки по каждой таблице слишком дорог,
   // чтобы гонять его ещё и по скрытым вкладкам keep-alive.
   const scope = document.querySelector('.v3-tab-pane[data-pane-active="1"]') ?? document;
   const tables = Array.from(scope.querySelectorAll('table.list-table')) as HTMLTableElement[];
@@ -119,51 +335,55 @@ function recalcAdaptiveTableColumns() {
     }
     table.classList.toggle('list-table--single-mode', singleMode);
 
-    // Ширины сводим в план и в конце сверяем с тем, что уже стоит на таблице: раньше все
-    // двадцать переменных снимались и ставились заново на каждый пересчёт, а каждая такая
-    // запись гасит раскладку таблицы целиком.
-    const plannedMaxCh = new Map<number, string>();
-    const fitColumns: FitColumn[] = [];
-    // Планшет: ширины считаются и в режиме 'single' — там ширины не считались
-    // вовсе, и таблица не знала своей ширины: она уезжала за край экрана
-    // (промт КАРМАНА #70, п.2). На десктопе режим 'single' не трогаем.
-    if (!singleMode || tabletLayout) recalcTableColumnPlan(table, textMaxCh, plannedMaxCh, fitColumns);
+    const box = scrollContainerOf(table);
+    if (box && observeBox) observeBox(box);
 
-    if (tabletLayout) {
-      // Доступная ширина — по обёртке: на планшете она растянута на всю панель
-      // (global.css), поэтому clientWidth — это ширина экрана для списка.
-      const availablePx = wrapper?.clientWidth ?? 0;
-      const chPx = measureChPx(table);
-      const plan = planTabletFit(fitColumns, availablePx > 0 && chPx > 0 ? availablePx / chPx : 0);
-      for (let col = 1; col <= 20; col += 1) {
-        const width = plan.widthsCh[col];
-        plannedMaxCh.set(col, width ? String(width) : '');
+    // Ширина бокса может устояться уже после расчёта (панель перерисовалась,
+    // появился скроллбар). Поэтому план считаем до двух раз: второй — под ту
+    // ширину, которая получилась после первой записи. Иначе список остаётся
+    // шире окна (жалоба владельца 09.12.2026).
+    const chPx = measureChPx(table);
+    if (!(chPx > 0)) continue;
+    const measured = measureTableColumns(table, textMaxCh);
+    for (let pass = 0; pass < 2; pass += 1) {
+      const availablePx = availableWidthPx(table);
+      // Ширина бокса ещё неизвестна — план не считаем (нечего подгонять) и
+      // переменные не трогаем: старый план лучше, чем никакого.
+      if (!(availablePx > 0)) break;
+      const plannedMaxCh = planForTable(table, availablePx / chPx, textMaxCh, tabletLayout, measured);
+      // Кладём ширины в переменные таблицы: в ch (для чтения и совместимости) и в px
+      // (авторитетная величина для CSS — кап в ch зависит от метрик шрифта заголовка,
+      // и сумма колонок разъезжалась с шириной окна).
+      for (let col = 1; col <= COLUMN_SLOTS; col += 1) {
+        const widthCh = plannedMaxCh.get(col) ?? 0;
+        writeTableVar(table, `--ui-list-col-${col}-max-ch`, widthCh > 0 ? String(widthCh) : '');
+        const widthPx = Math.round(widthCh * chPx * 10) / 10;
+        writeTableVar(table, `--ui-list-col-${col}-max-px`, widthPx > 0 ? `${widthPx}px` : '');
       }
-      // Свёрнутые колонки прячет CSS по номеру (data-list-fit-hide): правило живёт
-      // в стилях, а не в разметке, — поэтому работает и с виртуализированными
-      // строками, которые перерисовываются на ходу.
-      if (plan.collapsed.length > 0) table.setAttribute('data-list-fit-hide', plan.collapsed.join(' '));
-      else table.removeAttribute('data-list-fit-hide');
-    }
-
-    for (let col = 1; col <= 20; col += 1) {
-      const varName = `--ui-list-col-${col}-max-ch`;
-      const next = plannedMaxCh.get(col) ?? '';
-      if (!shouldWriteValue(table.style.getPropertyValue(varName), next)) continue;
-      if (next) table.style.setProperty(varName, next);
-      else table.style.removeProperty(varName);
+      applyTruncationTitles(table, measured, plannedMaxCh);
+      // Ширина бокса после записи плана могла измениться — тогда считаем заново.
+      if (Math.abs(availableWidthPx(table) - availablePx) <= 1) break;
     }
   }
 }
 
-function recalcTableColumnPlan(
-  table: HTMLTableElement,
-  textMaxCh: number,
-  plannedMaxCh: Map<number, string>,
-  fitColumns: FitColumn[],
-) {
+/**
+ * Замер колонок по содержимому строк.
+ *
+ * Ширина колонки — типичная ширина её ЗНАЧЕНИЙ, а не длина подписи в шапке
+ * (владелец 08.09.2026: «Дата поступления» раздувала колонку с датами вдвое против
+ * самих дат). Выборка строк ограничена: весь список мерять долго (владелец
+ * 09.12.2026: «по выборке строк, не по всему объёму»).
+ */
+function measureTableColumns(table: HTMLTableElement, textMaxCh: number): MeasuredColumn[] {
   const headerCells = Array.from(table.querySelectorAll('thead th'));
-  const bodyRows = Array.from(table.querySelectorAll('tbody tr')).slice(0, 240) as HTMLTableRowElement[];
+  const allRows = Array.from(table.querySelectorAll('tbody tr')) as HTMLTableRowElement[];
+  const bodyRows = allRows.slice(0, MEASURE_ROW_LIMIT);
+  const font = tableFont(table);
+  const paddingPx = cellPaddingPx(table);
+  const chPx = measureChPx(table);
+  if (chPx <= 0) return [];
+
   // Ячейки и их нормализованный текст — по одному разу на строку. Прежде на каждую ячейку
   // приходился свой querySelectorAll('td,th'), и дважды: в проходе замера и в проходе подсказок.
   const rowCells: HTMLTableCellElement[][] = [];
@@ -174,86 +394,127 @@ function recalcTableColumnPlan(
     rowTexts.push(cells.map((cell) => normalizeText(cell.textContent ?? '')));
   }
   const colCount = Math.max(headerCells.length, ...rowCells.map((cells) => cells.length));
-  if (colCount <= 0) return;
+  if (colCount <= 0) return [];
 
+  // Строки для замера — равномерная выборка: первые и последние видны, середина тоже.
+  const step = Math.max(1, Math.floor(bodyRows.length / MEASURE_ROW_SAMPLE));
+  const sampleRows = bodyRows.filter((_, i) => i % step === 0).slice(0, MEASURE_ROW_SAMPLE);
+
+  const measured: MeasuredColumn[] = [];
   for (let col = 0; col < colCount; col += 1) {
+    const headerCell = headerCells[col];
     // Колонка «№» (data-col-kind="rownum") сама схлопывается CSS; замер ей только вредит
     // (получила бы --ui-list-col-1-max-ch «имени» и title на каждой ячейке). В план
     // укладки она входит: свернуть служебную «№» нельзя.
-    const kind = columnKindOf(headerCells[col]);
-    if (headerCells[col]?.getAttribute('data-col-kind') === 'rownum') {
-      fitColumns.push({ index: col + 1, kind: 'rownum', contentCh: 4 });
+    const kind = columnKindOf(headerCell);
+    if (headerCell?.getAttribute('data-col-kind') === 'rownum') {
+      measured.push({
+        index: col + 1,
+        kind,
+        contentCh: 4,
+        numeric: false,
+        headerText: '',
+        texts: [],
+        interactive: false,
+      });
       continue;
     }
-    const headerText = normalizeText(headerCells[col]?.textContent ?? '');
-    const lengths: number[] = [];
+    // Филлер (пустая колонка-распорка в конце) места не занимает: его ширина — 100%.
+    if (headerCell?.classList.contains('list-col-filler')) continue;
+
+    const headerText = normalizeText(headerCell?.textContent ?? '');
+    const widthsPx: number[] = [];
+    const texts: string[] = [];
     let numericVotes = 0;
     let textVotes = 0;
-    let hasInteractiveContent = false;
+    let interactive = false;
 
-    // Длина подписи в ширину НЕ идёт (владелец 08.09.2026): колонку меряют данные строк,
-    // а заголовок обрезается в «…». Иначе «Дата поступления» раздувала колонку с датами
-    // вдвое против самих дат. Голос за характер колонки заголовок при этом сохраняет —
-    // по нему отличима числовая колонка, у которой все значения пусты.
-    if (headerText) {
-      if (isMostlyNumeric(headerText)) numericVotes += 1;
-      else textVotes += 1;
-    }
-
-    for (let r = 0; r < rowCells.length; r += 1) {
-      const cell = rowCells[r]?.[col];
+    for (const row of sampleRows) {
+      const cell = row.cells[col];
       if (!cell) continue;
       // Полноширинная ячейка (полка редактора, `colSpan` на всю строку) не принадлежит
       // ни одной колонке: её кнопки взводили чужой минимум, а текст уходил в чужую выборку.
       if (cell.colSpan > 1) continue;
+      const text = normalizeText(cell.textContent ?? '');
+      if (!text) continue;
+      texts.push(text);
+      if (isNumericText(text)) numericVotes += 1;
+      else textVotes += 1;
+      const widthPx = measureTextPx(text, font);
+      if (widthPx > 0) widthsPx.push(widthPx);
       // querySelector по ячейке дороже её текста, поэтому спрашиваем только пока интерактив
       // не найден и только у ячеек, внутри которых вообще есть элементы.
-      if (!hasInteractiveContent && cell.firstElementChild) {
-        hasInteractiveContent = cell.querySelector('button,input,select,textarea') !== null;
+      if (!interactive && cell.firstElementChild) {
+        interactive = cell.querySelector('button,input,select,textarea') !== null;
       }
-      const text = rowTexts[r]?.[col] ?? '';
-      if (!text) continue;
-      lengths.push(text.length);
-      if (isMostlyNumeric(text)) numericVotes += 1;
-      else textVotes += 1;
     }
 
-    if (lengths.length === 0) {
+    if (widthsPx.length === 0) {
       // Пустая колонка (в видимых строках данных нет) — узкая, но место в бюджете
       // экрана она занимает: без неё план посчитал бы ширину неверно.
-      fitColumns.push({ index: col + 1, kind, contentCh: 8 });
+      measured.push({
+        index: col + 1,
+        kind,
+        contentCh: 8,
+        numeric: false,
+        headerText,
+        texts: [],
+        interactive,
+      });
       continue;
     }
-    const sorted = lengths.slice().sort((a, b) => a - b);
-    // Quantile-based sizing keeps the majority width and ignores rare long outliers.
-    const p65 = quantile(sorted, 0.65);
-    const p80 = quantile(sorted, 0.8);
-    const p90 = quantile(sorted, 0.9);
-    const median = quantile(sorted, 0.5);
-    const mostlyNumeric = numericVotes > textVotes;
 
-    // Treat all textual columns as "name-like": prioritize readable width for typical text.
-    let maxCh = clamp(Math.round(p65 * 0.2 + p80 * 0.55 + p90 * 0.25) + 3, 18, textMaxCh);
-    if (mostlyNumeric) maxCh = clamp(Math.round(median + 2), 8, 16);
-    if (hasInteractiveContent) maxCh = Math.max(maxCh, 22);
+    widthsPx.sort((a, b) => a - b);
+    // Типичная ширина: восьмидесятый процентиль — длинные единичные значения
+    // (выбросы) не раздувают колонку, а обычные помещаются.
+    const typicalPx = quantile(widthsPx, 0.8);
+    // Потолок текстовой колонки (`--ui-list-text-max-ch`) — настройка программы: одна
+    // длинная колонка не должна забрать весь экран.
+    const contentCh = Math.min(textMaxCh, (typicalPx + paddingPx) / chPx);
+    const numeric = numericVotes > textVotes;
+    measured.push({ index: col + 1, kind, contentCh, numeric, headerText, texts, interactive });
+  }
+  return measured;
+}
 
-    plannedMaxCh.set(col + 1, String(maxCh));
-    fitColumns.push({ index: col + 1, kind, contentCh: maxCh });
-
-    // Заголовок теперь всегда однострочный, поэтому подсказка на нём нужна не «иногда»,
-    // а всегда, когда подпись длиннее колонки: иначе обрезанное имя нечем прочитать.
-    const headerCell = headerCells[col] as HTMLElement | undefined;
-    if (headerCell && headerText && headerText.length > maxCh && !headerCell.getAttribute('title')) {
-      headerCell.setAttribute('title', headerText);
+/**
+ * Подсказки на обрезанном: заголовок всегда однострочный, поэтому полная подпись
+ * нужна в title, если она длиннее колонки; значение — тоже, если оно не влезло.
+ */
+function applyTruncationTitles(
+  table: HTMLTableElement,
+  measured: MeasuredColumn[],
+  plannedMaxCh: Map<number, number>,
+) {
+  const headerCells = Array.from(table.querySelectorAll('thead th'));
+  const bodyCells = Array.from(table.querySelectorAll('tbody tr td')) as HTMLTableCellElement[];
+  const cellFont = tableFont(table);
+  const headerFont = headerFontOf(table);
+  const cellPadding = cellPaddingPx(table);
+  const headerPadding = headerPaddingPx(table);
+  for (const col of measured) {
+    const widthCh = Number(plannedMaxCh.get(col.index) ?? 0);
+    if (!Number.isFinite(widthCh) || widthCh <= 0) continue;
+    const widthPx = widthCh * measureChPx(table);
+    const headerText = col.headerText;
+    const headerCell = headerCells[col.index - 1] as HTMLElement | undefined;
+    // Подпись обрезана — вешаем полный текст в подсказку. Сравнение по пикселям,
+    // а не по числу знаков: «Превью» — шесть знаков, но в жирном шрифте заголовка
+    // оно шире своей колонки.
+    if (headerCell && headerText && !headerCell.getAttribute('title')) {
+      const headerPx = measureTextPx(headerText, headerFont) + headerPadding;
+      if (headerPx > widthPx) headerCell.setAttribute('title', headerText);
     }
-
-    // Keep full value available in hover tooltip when visual truncation is applied.
-    for (let r = 0; r < rowCells.length; r += 1) {
-      const cell = rowCells[r]?.[col];
-      const text = rowTexts[r]?.[col] ?? '';
-      if (!cell || !text) continue;
+    if (col.texts.length === 0) continue;
+    for (const cell of bodyCells) {
       if (cell.colSpan > 1) continue;
-      if (text.length > maxCh + 2 && !cell.getAttribute('title')) cell.setAttribute('title', text);
+      const text = normalizeText(cell.textContent ?? '');
+      if (!text) continue;
+      // Дешёвый отбор кандидатов по числу знаков, точная проверка — по пикселям.
+      if (text.length <= widthCh + 2) continue;
+      if (cell.getAttribute('title')) continue;
+      const textPx = measureTextPx(text, cellFont) + cellPadding;
+      if (textPx > widthPx) cell.setAttribute('title', text);
     }
   }
 }
@@ -283,6 +544,28 @@ export function useAdaptiveListTables() {
       schedule();
     });
 
+    // Смена масштаба интерфейса (пресет размера, владелец 24.11.2026) меняет шрифт
+    // списка — а с ним и ширины колонок. Признак — стиль на :root, где живёт
+    // --ui-scale и --ui-list-font-size.
+    const scaleObserver = new MutationObserver(() => {
+      schedule();
+    });
+
+    // Размер прокручиваемого бокса списка. Он меняется не только при изменении
+    // окна: панель может открыться позже (keep-alive), и тогда ширины ещё нет —
+    // без этого сигнала план остался бы «естественным», и список уехал бы вбок
+    // (жалоба владельца 09.12.2026).
+    const sizeObserver = new ResizeObserver(() => {
+      perfTrace.count('adaptiveListTables.boxResized');
+      schedule();
+    });
+    const observedBoxes = new WeakSet<Element>();
+    const observeBox = (box: Element) => {
+      if (observedBoxes.has(box)) return;
+      observedBoxes.add(box);
+      sizeObserver.observe(box);
+    };
+
     /** Переподключает наблюдателя содержимого на активную панель; true — панель сменилась. */
     const attachContentObserver = (): boolean => {
       const pane = document.querySelector('.v3-tab-pane[data-pane-active="1"]');
@@ -309,7 +592,7 @@ export function useAdaptiveListTables() {
         return;
       }
       attachContentObserver();
-      perfTrace.measure('adaptiveListTables.recalc', recalcAdaptiveTableColumns);
+      perfTrace.measure('adaptiveListTables.recalc', () => recalcAdaptiveTableColumns(observeBox));
     };
 
     // Trailing-задержка вместо rAF: при непрерывных мутациях rAF вырождался в пересчёт
@@ -325,6 +608,7 @@ export function useAdaptiveListTables() {
       attributes: true,
       attributeFilter: ['data-pane-active'],
     });
+    scaleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
     attachContentObserver();
     schedule();
 
@@ -350,7 +634,8 @@ export function useAdaptiveListTables() {
       window.removeEventListener(LIST_COLUMNS_MODE_CHANGED_EVENT, onModeChanged);
       contentObserver.disconnect();
       paneObserver.disconnect();
+      scaleObserver.disconnect();
+      sizeObserver.disconnect();
     };
   }, []);
 }
-

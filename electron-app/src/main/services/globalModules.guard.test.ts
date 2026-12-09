@@ -85,8 +85,9 @@ const KNOWN_COPIES: Array<{ id: string; marker: RegExp; files: string[] }> = [
       'electron-app/src/main/services/fileService.ts',
       'electron-app/src/main/services/photoPrint.ts',
       'electron-app/src/main/services/toolsService.ts',
-      'web-admin/src/ui/EngineDetailsPage.tsx',
-      'web-admin/src/ui/components/RepairChecklistPanel.tsx',
+      // Копии веб-админа (`web-admin/src/ui/…`) из списка убраны: экран веб-админа
+      // удалён при переключении на общий рендерер (этап 6 нити веб-паритета).
+      // Держать их в «известных дублях» было бы враньём: файлов уже нет.
     ],
   },
 ];

@@ -21,6 +21,7 @@ import {
   presenceMe,
 } from '../../services/authService.js';
 import { loginMruRecent, loginMruRecord } from '../../services/loginMruService.js';
+import { adminGenerateReleaseToken } from '../../services/adminReleaseService.js';
 import { softDeleteOperation } from '../../services/operationService.js';
 import { addAudit } from '../../services/auditService.js';
 import { SettingsKey, settingsGetNumber, settingsGetString, settingsSetString } from '../../services/settingsStore.js';
@@ -88,6 +89,11 @@ export function registerAuthAndSyncIpc(ctx: IpcContext) {
   ipcMain.handle('auth:uiProfileGet', async () => authUiProfileGet(ctx.sysDb, { apiBaseUrl: ctx.mgr.getApiBaseUrl() }));
   ipcMain.handle('auth:uiProfileSet', async (_e, args: { profile: unknown }) =>
     authUiProfileSet(ctx.sysDb, { apiBaseUrl: ctx.mgr.getApiBaseUrl(), profile: args?.profile }),
+  );
+  // Токен для публикации релиза. Сервер выдаёт его только админу — проверка
+  // роли там; здесь та же проверка прав, что у соседних каналов auth:*.
+  ipcMain.handle('auth:releaseToken', async (_e, args?: { ttlHours?: number }) =>
+    adminGenerateReleaseToken(ctx.sysDb, ctx.mgr.getApiBaseUrl(), args?.ttlHours),
   );
   ipcMain.handle('presence:me', async () => presenceMe(ctx.sysDb, { apiBaseUrl: ctx.mgr.getApiBaseUrl() }));
 

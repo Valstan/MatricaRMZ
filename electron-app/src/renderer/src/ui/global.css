@@ -65,6 +65,21 @@ body {
   /* Ряд управляющих кнопок вверху — на общем фоне он сливался: блок свой, и фон у
      него слегка сероватый, темнее общего. */
   --toolbar-bg: #c9d0da;
+  /* Левая (боковая) панель — тёмное «обожжённое/морёное дерево» (владелец 08.12.2026).
+     Фон панели задаётся ТОКЕНАМИ, а не «как получится»: своя палитра у каждой темы,
+     но во всех трёх это тёмное коричневое дерево, а не серый/белый фон интерфейса. */
+  --rail-bg-from: #5b3f2c;
+  --rail-bg-to: #3a2719;
+  --rail-grain: rgba(255, 226, 196, 0.05);
+  --rail-text: #f6ead9;
+  --rail-muted: #cdb092;
+  --rail-card-bg: rgba(255, 240, 220, 0.06);
+  --rail-card-hover: rgba(255, 240, 220, 0.12);
+  --rail-card-border: rgba(246, 234, 217, 0.22);
+  --rail-card-active-bg: #1d1108;
+  --rail-card-active-border: #e0a566;
+  --rail-card-active-text: #ffe9cf;
+  --rail-card-related-border: #c98f4e;
   --surface: #ffffff;
   --surface-2: #f8fafc;
   --border: rgba(15, 23, 42, 0.22);
@@ -146,6 +161,14 @@ body {
   --tone-neutral-border: #94a3b8;
   --tone-neutral-text: #0b1220;
 
+  /* Цвета уровней каталога производственных программ (владелец 09.12.2026:
+     «год, месяцы и половинки месяцев, а также цеха подсвечивались разным
+     цветом…») — **считаются в домене** (`productionProgramPaletteTone`): гаммы
+     уровней и градации внутри них (год, месяц по сезону, половина из двух
+     ступеней, цех по порядку 1..8). Здесь токенов нет намеренно: цвет уровня
+     означает период, а не оформление темы, — значит он не должен меняться от
+     темы к теме (тёмная и «цеховая» читают каталог одинаково). */
+
   /* Свои сообщения — на белом, собеседника — на голубоватом (просьба владельца
      2026-08-19): различие видно боковым зрением, не вчитываясь в имя. */
   --chat-mine-bg: #ffffff;
@@ -173,6 +196,20 @@ body {
   --app-bg-via: #0b1f3a;
   --app-bg-to: #2f0b2a;
   --toolbar-bg: #131c30;
+  /* Тёмная тема: мореное дерево ещё глубже — на тёмном фоне программы панель должна
+     читаться как отдельная тёплая полоса, а не сливаться с интерфейсом. */
+  --rail-bg-from: #4a3222;
+  --rail-bg-to: #291a10;
+  --rail-grain: rgba(255, 226, 196, 0.04);
+  --rail-text: #f4e6d4;
+  --rail-muted: #c3a68c;
+  --rail-card-bg: rgba(255, 240, 220, 0.07);
+  --rail-card-hover: rgba(255, 240, 220, 0.14);
+  --rail-card-border: rgba(244, 230, 212, 0.24);
+  --rail-card-active-bg: #150c05;
+  --rail-card-active-border: #e0a566;
+  --rail-card-active-text: #ffe9cf;
+  --rail-card-related-border: #c98f4e;
   --surface: #0f172a;
   --surface-2: #111827;
   --border: rgba(148, 163, 184, 0.2);
@@ -184,6 +221,9 @@ body {
   --tie-red: #f04438;
   --success: #22c55e;
   --warn: #f59e0b;
+
+  /* Уровни каталога ПП в тёмной теме — цветов здесь нет: палитра считается в
+     домене и от темы не зависит (цвет значит период, а не оформление). */
 
   --input-bg: rgba(15, 23, 42, 0.9);
   --input-bg-disabled: rgba(30, 41, 59, 0.75);
@@ -273,6 +313,20 @@ body {
   --app-bg-via: #faf1dd;
   --app-bg-to: #f3e3c3;
   --toolbar-bg: #e9dcc0;
+  /* Тёплая «цеховая» тема: дерево темнее и с янтарным оттенком — панель остаётся
+     тёмно-коричневой, но в тон цеховой гамме. */
+  --rail-bg-from: #6b4a2c;
+  --rail-bg-to: #3d2712;
+  --rail-grain: rgba(255, 224, 186, 0.06);
+  --rail-text: #fdf1de;
+  --rail-muted: #d8bd97;
+  --rail-card-bg: rgba(255, 236, 210, 0.08);
+  --rail-card-hover: rgba(255, 236, 210, 0.15);
+  --rail-card-border: rgba(253, 241, 222, 0.26);
+  --rail-card-active-bg: #1e1004;
+  --rail-card-active-border: #e8ad66;
+  --rail-card-active-text: #fff0da;
+  --rail-card-related-border: #d19a56;
   --surface: #fffaf0;
   --surface-2: #f6ead2;
   --border: rgba(124, 74, 20, 0.34);
@@ -284,6 +338,9 @@ body {
   --tie-red: #b02a1e;
   --success: #2f6d1f;
   --warn: #b45309;
+
+  /* Уровни каталога ПП в «цеховой» теме — цветов здесь нет: палитра считается в
+     домене и от темы не зависит (цвет значит период, а не оформление). */
 
   --input-bg: #fffdf6;
   --input-bg-disabled: rgba(240, 228, 205, 0.8);
@@ -1027,6 +1084,125 @@ table.list-table.list-table--single-mode td {
   max-width: 100ch;
 }
 
+/* ── Единое правило ширины колонок по содержимому (владелец 09.12.2026) ──
+   Ширина колонки — по её содержимому, а не по длине подписи в шапке, и сумма
+   ширин не превышает ширину окна: горизонтальной прокрутки у списков нет.
+   План считает общий доменный модуль (shared/src/domain/listColumnWidths.ts),
+   а хук useAdaptiveListTables кладёт результат в переменные таблицы.
+
+   Правило живёт под меткой data-list-width-plan: без неё таблица ведёт себя
+   как раньше (карточки, каталоги, печатные формы — у них своя раскладка).
+
+   Полноширинная ячейка (colspan — полка редактора) и колонка-филлер (пустая,
+   забирает остаток) правила не касаются: это не колонки данных. */
+table.list-table[data-list-width-plan] th,
+table.list-table[data-list-width-plan] td {
+  /* Ячейка обязана уметь стать уже своего содержимого — иначе потолок ширины
+     не действует и таблица всё равно уезжает за край. */
+  min-width: 0;
+}
+
+table.list-table[data-list-width-plan] th:nth-child(1):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(1):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-1-max-px, calc(var(--ui-list-col-1-max-ch, var(--ui-list-cell-name-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(2):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(2):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-2-max-px, calc(var(--ui-list-col-2-max-ch, var(--ui-list-cell-name-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(3):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(3):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-3-max-px, calc(var(--ui-list-col-3-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(4):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(4):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-4-max-px, calc(var(--ui-list-col-4-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(5):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(5):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-5-max-px, calc(var(--ui-list-col-5-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(6):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(6):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-6-max-px, calc(var(--ui-list-col-6-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(7):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(7):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-7-max-px, calc(var(--ui-list-col-7-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(8):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(8):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-8-max-px, calc(var(--ui-list-col-8-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(9):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(9):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-9-max-px, calc(var(--ui-list-col-9-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(10):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(10):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-10-max-px, calc(var(--ui-list-col-10-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(11):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(11):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-11-max-px, calc(var(--ui-list-col-11-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(12):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(12):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-12-max-px, calc(var(--ui-list-col-12-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(13):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(13):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-13-max-px, calc(var(--ui-list-col-13-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(14):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(14):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-14-max-px, calc(var(--ui-list-col-14-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(15):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(15):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-15-max-px, calc(var(--ui-list-col-15-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(16):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(16):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-16-max-px, calc(var(--ui-list-col-16-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(17):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(17):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-17-max-px, calc(var(--ui-list-col-17-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(18):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(18):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-18-max-px, calc(var(--ui-list-col-18-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(19):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(19):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-19-max-px, calc(var(--ui-list-col-19-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(20):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(20):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-20-max-px, calc(var(--ui-list-col-20-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+
 /* Column width policy (restyle stage 3): width follows the DATA, not the header.
    Pages opt a column in via `data-col-kind` (see ui/utils/listColumnKinds.ts).
    Narrow data kinds (flag/num/date) stay tight and their (possibly multi-word)
@@ -1112,6 +1288,15 @@ table.list-table td[data-col-kind='thumbs'] {
   overflow: visible;
 }
 
+/* Заголовок превью-колонки обрезается, как остальные: без этого подпись
+   «Превью» вылезала за ячейку (вместе с ручкой ресайза) и тянет за собой
+   горизонтальную прокрутку списка (владелец 09.12.2026). Сами миниатюры в
+   строках не клипаются — для ячеек `overflow: visible` остаётся. */
+table.list-table th[data-col-kind='thumbs'] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Филлер-колонка: пустая хвостовая ячейка, которая забирает всю слабину при
    `table width:100%`. Без неё текстовые колонки (name/text) растекаются — Chromium
    в table-layout:auto раздаёт лишнюю ширину пропорционально колонкам, ИГНОРИРУЯ их
@@ -1123,7 +1308,11 @@ table.list-table td.list-col-filler {
   width: 100%;
   max-width: none;
   min-width: 0;
-  padding: 0;
+  /* !important — правило шапки ниже задаёт отступы ячейки с !important, и без
+     этого филлер сохранял бы ~18px минимальной ширины: сумма капов колонок
+     плюс филлер не влезали в ширину окна, и список уезжал вбок
+     (владелец 09.12.2026). Филлер — пустая ячейка, отступы ей не нужны. */
+  padding: 0 !important;
   white-space: nowrap;
   overflow: hidden;
 }

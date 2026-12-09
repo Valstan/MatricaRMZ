@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyPrintTemplate,
+  applyPrintTemplateColumns,
+  applyPrintTemplateRows,
   buildPrintTemplateLayout,
   parsePrintTemplateLayout,
+  printSectionTypographyCss,
   resolvePrintTemplate,
   type PrintSection,
   type PrintTemplateRow,
@@ -153,5 +156,143 @@ describe('resolvePrintTemplate', () => {
     const first = row({ id: 'first' });
     const second = row({ id: 'second' });
     expect(resolvePrintTemplate([first, second])?.id).toBe('first');
+  });
+});
+
+describe('applyPrintTemplateColumns', () => {
+  const columns = [
+    { id: 'number', width: 8 },
+    { id: 'mark', width: 40 },
+    { id: 'state', width: 30 },
+  ];
+
+  it('без шаблона колонки не трогаются', () => {
+    expect(applyPrintTemplateColumns(columns, {})).toEqual(columns);
+  });
+
+  it('выключенная колонка не печатается', () => {
+    const result = applyPrintTemplateColumns(columns, { columns: [{ id: 'mark', enabled: false }] });
+    expect(result.map((c) => c.id)).toEqual(['number', 'state']);
+  });
+
+  it('порядок из шаблона применяется, без порядка — в исходном', () => {
+    const result = applyPrintTemplateColumns(columns, {
+      columns: [{ id: 'state', order: 1 }, { id: 'number', order: 2 }],
+    });
+    expect(result.map((c) => c.id)).toEqual(['state', 'number', 'mark']);
+  });
+
+  it('ширина из шаблона перекрывает ширину раскладки', () => {
+    const result = applyPrintTemplateColumns(columns, { columns: [{ id: 'mark', width: 55 }] });
+    expect(result.find((c) => c.id === 'mark')?.width).toBe(55);
+  });
+
+  it('колонка без ширины в шаблоне сохраняет ширину раскладки', () => {
+    const result = applyPrintTemplateColumns(columns, { columns: [{ id: 'mark', order: 1 }] });
+    expect(result.find((c) => c.id === 'mark')?.width).toBe(40);
+  });
+
+  it('неизвестный id колонки игнорируется, форма не ломается', () => {
+    const result = applyPrintTemplateColumns(columns, { columns: [{ id: 'нет-такой', enabled: false }] });
+    expect(result.map((c) => c.id)).toEqual(['number', 'mark', 'state']);
+  });
+});
+
+describe('applyPrintTemplateRows', () => {
+  const rows = [{ id: 'r1' }, { id: 'r2' }, { id: 'r3' }];
+
+  it('без шаблона строки не трогаются', () => {
+    expect(applyPrintTemplateRows(rows, {})).toEqual(rows);
+  });
+
+  it('снятая строка не печатается', () => {
+    const result = applyPrintTemplateRows(rows, { rows: [{ id: 'r2', enabled: false }] });
+    expect(result.map((r) => r.id)).toEqual(['r1', 'r3']);
+  });
+
+  it('строка, которой нет в шаблоне, печатается как есть', () => {
+    const result = applyPrintTemplateRows(rows, { rows: [{ id: 'нет-такой', enabled: false }] });
+    expect(result).toHaveLength(3);
+  });
+});
+
+describe('разбор новых полей шаблона', () => {
+  it('строки и лист разбираются', () => {
+    const layout = parsePrintTemplateLayout(
+      JSON.stringify({
+        rows: [{ id: 'r1', enabled: false }],
+        sheet: { orientation: 'landscape', marginMm: 12.7 },
+      }),
+    );
+    expect(layout.rows?.[0]).toEqual({ id: 'r1', enabled: false });
+    expect(layout.sheet).toEqual({ orientation: 'landscape', marginMm: 12.7 });
+  });
+
+  it('битые строки и лист отбрасываются, а не ломают шаблон', () => {
+    const layout = parsePrintTemplateLayout(
+      JSON.stringify({
+        rows: [{ enabled: false }, { id: 'r1' }],
+        sheet: { orientation: 'книжная', marginMm: -3 },
+      }),
+    );
+    expect(layout.rows).toEqual([{ id: 'r1' }]);
+    expect(layout.sheet).toBeUndefined();
+  });
+
+  it('типографика по разделам разбирается', () => {
+    const layout = parsePrintTemplateLayout(
+      JSON.stringify({
+        sectionTypography: {
+          list: { roles: { row: { fontSizePt: 8, fontWeight: 'bold' } } },
+        },
+      }),
+    );
+    expect(layout.sectionTypography?.list?.roles?.row?.fontSizePt).toBe(8);
+  });
+
+  it('битая типографика разделов отбрасывается', () => {
+    const layout = parsePrintTemplateLayout(
+      JSON.stringify({ sectionTypography: { list: 'не объект', other: {} } }),
+    );
+    expect(layout.sectionTypography).toBeUndefined();
+  });
+});
+
+describe('типографика по разделам — CSS', () => {
+  const base = {
+    orientation: 'auto' as const,
+    marginMm: 12,
+    roles: {
+      docHeader: { fontSizePt: 16, fontWeight: 'normal' as const },
+      columnHeader: { fontSizePt: 12, fontWeight: 'normal' as const },
+      row: { fontSizePt: 12, fontWeight: 'normal' as const },
+      rowNumber: { fontSizePt: 12, fontWeight: 'normal' as const },
+      footer: { fontSizePt: 9, fontWeight: 'normal' as const },
+    },
+  };
+
+  it('правило раздела ограничено своим блоком', () => {
+    const css = printSectionTypographyCss(
+      { sectionTypography: { list: { roles: { row: { fontSizePt: 8 } } } } },
+      base,
+    );
+    expect(css).toContain('[data-print-section="list"] table td');
+    expect(css).toContain('font-size: 8pt');
+    // Другие разделы не затронуты.
+    expect(css).not.toContain('[data-print-section="sign"]');
+  });
+
+  it('что не названо — остаётся от общей типографики', () => {
+    const css = printSectionTypographyCss(
+      { sectionTypography: { list: { roles: { row: { fontSizePt: 8 } } } } },
+      base,
+    );
+    // Начертание не задано в разделе — берётся от общей роли (обычное).
+    expect(css).toContain('font-weight: 400');
+  });
+
+  it('без типографики разделов CSS пустой', () => {
+    expect(printSectionTypographyCss({}, base)).toBe('');
+    expect(printSectionTypographyCss({ sectionTypography: {} }, base)).toBe('');
   });
 });

@@ -1,0 +1,218 @@
+﻿
+[1m[46m RUN [49m[22m [36mv4.0.17 [39m[90mD:/valstan/REPO/MatricaRMZ/.worktrees/web-admin-parity-stage3/electron-app[39m
+
+ [31m❯[39m src/renderer/src/ui/listKitRegistry.guard.test.ts [2m([22m[2m4 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[32m 119[2mms[22m[39m
+[31m     [31m×[31m ни одна страница со списком не заведена мимо реестра[39m[32m 104[2mms[22m[39m
+     [32m✓[39m в реестре нет страниц, которых нет на диске (список удалён — запись устарела)[32m 3[2mms[22m[39m
+     [32m✓[39m у списка вне объёма названа причина — иначе «вне объёма» значит «забыли»[32m 0[2mms[22m[39m
+     [32m✓[39m список на ките несёт маркеры кита: корень списка, контур, выделение[32m 10[2mms[22m[39m
+ [31m❯[39m src/renderer/src/ui/components/cardTable.guard.test.ts [2m([22m[2m5 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[32m 272[2mms[22m[39m
+     [32m✓[39m движок карточек не создаёт свою прокрутку[32m 1[2mms[22m[39m
+     [32m✓[39m в global.css есть все три режима обёртки и сброс смещения для своей прокрутки[32m 0[2mms[22m[39m
+     [32m✓[39m сквозное правило закреплённой шапки не разъехалось[32m 0[2mms[22m[39m
+     [32m✓[39m в карточках таблица не замкнута в свой прокручиваемый бокс[32m 196[2mms[22m[39m
+[31m     [31m×[31m в списках таблица не замкнута в свою обёртку со своей прокруткой[39m[32m 73[2mms[22m[39m
+ [31m❯[39m src/renderer/src/ui/components/buttonsLeft.guard.test.ts [2m([22m[2m3 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[32m 94[2mms[22m[39m
+[31m     [31m×[31m во всём renderer нет ни одной кнопки, уведённой вправо распоркой[39m[32m 92[2mms[22m[39m
+     [32m✓[39m в шапке ленты «История ремонта» кнопок, уведённых вправо, нет (заказ #141)[32m 1[2mms[22m[39m
+     [32m✓[39m метки, по которым смоуки находят кнопки ленты, на месте[32m 0[2mms[22m[39m
+ [31m❯[39m src/main/services/closeSessionCheck.guard.test.ts [2m([22m[2m3 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[33m 1164[2mms[22m[39m
+[31m     [31m×[31m проходит на живом репозитории — формы сейчас в порядке[39m[33m 1042[2mms[22m[39m
+     [32m✓[39m падает на заведомо плохой фикстуре и называет каждое нарушение[32m 66[2mms[22m[39m
+     [32m✓[39m потолки инструмента совпадают с потолками сторожа форм памяти[32m 55[2mms[22m[39m
+ [31m❯[39m src/main/services/webAdminSharedUi.guard.test.ts [2m([22m[2m11 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[32m 13[2mms[22m[39m
+     [32m✓[39m детектор кодов прав не пустой (иначе проверка 2 не значит ничего)[32m 1[2mms[22m[39m
+     [32m✓[39m в веб-админе нет НОВЫХ файлов интерфейса сверх известных[32m 1[2mms[22m[39m
+     [32m✓[39m в веб-админе нет НОВОЙ вёрстки (правило — как у планшета)[32m 0[2mms[22m[39m
+     [32m✓[39m второй HTTP-слой (web-admin/src/api) не растёт[32m 0[2mms[22m[39m
+     [32m✓[39m коды прав в веб-админе живут только в известных файлах и не растут[32m 0[2mms[22m[39m
+     [32m✓[39m свои страницы, компоненты и api-слой веб-админа удалены и не вернулись[32m 1[2mms[22m[39m
+     [32m✓[39m гейт ловит заведомую копию: новый файл интерфейса[32m 0[2mms[22m[39m
+     [32m✓[39m гейт ловит заведомую копию: своя вёрстка[32m 0[2mms[22m[39m
+     [32m✓[39m гейт ловит заведомую копию: новый api-модуль[32m 0[2mms[22m[39m
+     [32m✓[39m гейт ловит заведомую копию: код права в новом файле[32m 0[2mms[22m[39m
+[31m     [31m×[31m гейт ловит заведомую копию: рост числа кодов прав в известном файле[39m[32m 6[2mms[22m[39m
+ [31m❯[39m src/main/services/globalModules.guard.test.ts [2m([22m[2m10 tests[22m[2m | [22m[31m1 failed[39m[2m)[22m[32m 21[2mms[22m[39m
+     [32m✓[39m реестр живёт отдельным файлом и в бюджете[32m 2[2mms[22m[39m
+     [32m✓[39m в реестре есть обязательные разделы[32m 0[2mms[22m[39m
+[31m     [31m×[31m каждый путь, названный в реестре, существует на диске[39m[32m 9[2mms[22m[39m
+     [32m✓[39m реестр ссылается на карту приложения, а карта — на реестр[32m 3[2mms[22m[39m
+     [32m✓[39m таблица типов объектов совпадает с доменом (реестр ↔ OBJECT_CAPABILITIES)[32m 1[2mms[22m[39m
+     [32m✓[39m escapeHtml: копии — ровно те, что разобраны в реестре[32m 0[2mms[22m[39m
+     [32m✓[39m каждая известная копия названа в реестре (реестр ↔ аудит)[32m 0[2mms[22m[39m
+     [32m✓[39m лестницы «где двигатель сейчас» — все на месте и все названы в реестре[32m 4[2mms[22m[39m
+     [32m✓[39m детектор ловит лишнюю копию, если её подсунуть[32m 0[2mms[22m[39m
+     [32m✓[39m пустой реестр (обнулённый файл) ломает гейт, а не проходит молча[32m 0[2mms[22m[39m
+corepack : 
+строка:1 знак:67
++ ... ity-stage3; corepack pnpm -F @matricarmz/electron-app exec vitest run ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 6 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m src/main/services/closeSessionCheck.guard.test.ts[2m > [22mпред-полёт закрытия сессии[2m >
+ [22mпроходит на живом репозитории — формы сейчас в порядке
+[31m[1mAssertionError[22m: нарушения форм в рабочем дереве:
+
+НАРУШЕНИЯ ФОРМЫ (чинить ДО гейтов — иначе цикл «красный гейт → правка → полный прогон»):
+  ✘ docs/GLOBAL_MODULES.md
+      названы несуществующие файлы: web-admin/src/auth/permissions.ts
+
+проверено:
+  ✔ handoff: 15.9 КБ (стикер ≤ 16.0 КБ)
+  ✔ done-индекс: 172.1 КБ, строки в форме
+  ✔ индекс открытых пунктов: 77.6 КБ, пунктов в индексе — 235
+  ✔ индекс грабель: 54.8 КБ, записей — 274
+  ✔ реестр глобальных модулей: 34.9 КБ, строк 128
+: expected 1 to be +0 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 0[39m
+[31m+ 1[39m
+
+[36m [2m❯[22m src/main/services/closeSessionCheck.guard.test.ts:[2m113:76[22m[39m
+    [90m111| [39m  [34mit[39m([32m'проходит на живом репозитории — формы сейчас в порядке'[39m[33m,[39m () [33
+m=>[39m {
+    [90m112| [39m    [35mconst[39m result [33m=[39m [34mrunScript[39m([[32m'--forms'[39m])[33m;[39m
+    [90m113| [39m    expect(result.code, `нарушения форм в рабочем дереве:\n${result.ou…
+    [90m   | [39m                                                                           [31m^[39m
+    [90m114| [39m  })[33m;[39m
+    [90m115| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m src/main/services/globalModules.guard.test.ts[2m > [22mреестр глобальных модулей[2m > [22
+mкаждый путь, названный в реестре, существует на диске
+[31m[1mAssertionError[22m: в реестре названы несуществующие файлы: web-admin/src/auth/permissions.ts: expected [ 'we
+b-admin/src/auth/permissions.ts' ] to deeply equal [][39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- [][39m
+[31m+ [[39m
+[31m+   "web-admin/src/auth/permissions.ts",[39m
+[31m+ ][39m
+
+[36m [2m❯[22m src/main/services/globalModules.guard.test.ts:[2m204:86[22m[39m
+    [90m202| [39m  [34mit[39m([32m'каждый путь, названный в реестре, существует на диске'[39m[33m,[39m () [33m
+=>[39m {
+    [90m203| [39m    const missing = registryPaths(registry).filter((path) => !existsSy…
+    [90m204| [39m    expect(missing, `в реестре названы несуществующие файлы: ${missing…
+    [90m   | [39m                                                                                     [31m^[39m
+    [90m205| [39m  })[33m;[39m
+    [90m206| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m src/main/services/webAdminSharedUi.guard.test.ts[2m > [22mвеб-админ — оболочка над общим кл
+иентом[2m > [22mгейт ловит заведомую копию: рост числа кодов прав в известном файле
+[31m[1mAssertionError[22m: expected +0 to be 1 // Object.is equality[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- 1[39m
+[31m+ 0[39m
+
+[36m [2m❯[22m src/main/services/webAdminSharedUi.guard.test.ts:[2m274:25[22m[39m
+    [90m272| [39m    )[33m;[39m
+    [90m273| [39m    [35mconst[39m { grew } [33m=[39m [34mfindPermissionDrift[39m(synthetic[33m,[39m codes)[
+33m;[39m
+    [90m274| [39m    [34mexpect[39m(grew[33m.[39mlength)[33m.[39m[34mtoBe[39m([34m1[39m)[33m;[39m
+    [90m   | [39m                        [31m^[39m
+    [90m275| [39m  })[33m;[39m
+    [90m276| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m src/renderer/src/ui/listKitRegistry.guard.test.ts[2m > [22mреестр списков программы[2m > 
+[22mни одна страница со списком не заведена мимо реестра
+[31m[1mAssertionError[22m: страницы со списком вне реестра: новый список нельзя заводить мимо кита молча: expected [
+ './pages/AdminUsersPage.tsx' ] to deeply equal [][39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- [][39m
+[31m+ [[39m
+[31m+   "./pages/AdminUsersPage.tsx",[39m
+[31m+ ][39m
+
+[36m [2m❯[22m src/renderer/src/ui/listKitRegistry.guard.test.ts:[2m61:7[22m[39m
+    [90m 59| [39m      missing[33m,[39m
+    [90m 60| [39m      'страницы со списком вне реестра: новый список нельзя заводить м…
+    [90m 61| [39m    )[33m.[39m[34mtoEqual[39m([])[33m;[39m
+    [90m   | [39m      [31m^[39m
+    [90m 62| [39m  })[33m;[39m
+    [90m 63| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m src/renderer/src/ui/components/buttonsLeft.guard.test.ts[2m > [22mуправляющие кнопки влево 
+(владелец 24.11.2026, промты КАРМАНА #118 и #141)[2m > [22mво всём renderer нет ни одной кнопки, уведённой вправо рас
+поркой
+[31m[1mAssertionError[22m: кнопки уводятся вправо пустой распоркой или marginLeft:auto — на планшете они уезжают за 
+край экрана: expected [ …(3) ] to deeply equal [][39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- [][39m
+[31m+ [[39m
+[31m+   "pages/AdminUsersPage.tsx:523 — пустая распорка перед кнопкой",[39m
+[31m+   "pages/AdminUsersPage.tsx:716 — пустая распорка перед кнопкой",[39m
+[31m+   "pages/AdminUsersPage.tsx:995 — пустая распорка перед кнопкой",[39m
+[31m+ ][39m
+
+[36m [2m❯[22m src/renderer/src/ui/components/buttonsLeft.guard.test.ts:[2m100:7[22m[39m
+    [90m 98| [39m      hits[33m.[39m[34mmap[39m((h) [33m=>[39m [32m`[39m[36m${[39mh[33m.[39mfile[36m}[3
+9m[32m:[39m[36m${[39mh[33m.[39mline[36m}[39m[32m — [39m[36m${[39mh[33m.[39msnippet[36m}[39m[32m`[39m)
+[33m,[39m
+    [90m 99| [39m      'кнопки уводятся вправо пустой распоркой или marginLeft:auto — н…
+    [90m100| [39m    )[33m.[39m[34mtoEqual[39m([])[33m;[39m
+    [90m   | [39m      [31m^[39m
+    [90m101| [39m  })[33m;[39m
+    [90m102| [39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯[22m[39m
+
+[41m[1m FAIL [22m[49m src/renderer/src/ui/components/cardTable.guard.test.ts[2m > [22mЕдиный движок таблиц в карт
+очках (шапка не наезжает на первую строку)[2m > [22mв списках таблица не замкнута в свою обёртку со своей прокруткой
+[31m[1mAssertionError[22m: таблица списка замкнута в обёртку со своей прокруткой — шапка колонок уезжает вместе со с
+писком:
+pages/AdminUsersPage.tsx:1080: <div style={{ marginTop: 10, border: '1px solid var(--border)', borderRadius: 12, overfl
+ow: 'hidden' }}>: expected [ Array(1) ] to deeply equal [][39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[32m- [][39m
+[31m+ [[39m
+[31m+   "pages/AdminUsersPage.tsx:1080: <div style={{ marginTop: 10, border: '1px solid var(--border)', borderRadius: 
+12, overflow: 'hidden' }}>",[39m
+[31m+ ][39m
+
+
+[2m Test Files [22m [1m[31m6 failed[39m[22m[90m (6)[39m
+[2m      Tests [22m [1m[31m6 failed[39m[22m[2m | [22m[1m[32m30 passed[39m[22m[90m (36)[39m
+[2m   Start at [22m 16:44:25
+[2m   Duration [22m 5.70s[2m (transform 3.41s, setup 0ms, import 6.49s, tests 1.68s, environment 1ms)[22m
+
+[36m [2m❯[22m src/renderer/src/ui/components/cardTable.guard.test.ts:[2m154:7[22m[39m
+    [90m152| [39m      offenders[33m,[39m
+    [90m153| [39m      `таблица списка замкнута в обёртку со своей прокруткой — шапка к…
+    [90m154| [39m    )[33m.[39m[34mtoEqual[39m([])[33m;[39m
+    [90m   | [39m      [31m^[39m
+    [90m155| [39m  })[33m;[39m
+    [90m156| [39m})[33m;[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯[22m[39m
+
+undefined
+D:\valstan\REPO\MatricaRMZ\.worktrees\web-admin-parity-stage3\electron-app:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command "vitest" not found

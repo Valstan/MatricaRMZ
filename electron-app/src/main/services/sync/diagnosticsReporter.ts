@@ -408,11 +408,26 @@ export async function sendDiagnosticsSnapshot(
     // Троттлинг — по ПОПЫТКЕ, а не по успеху: при недоступном сервере иначе
     // снимок пробовался бы на каждой пробе сторожа (три попытки × тик).
     await settingsSetNumber(db, SettingsKey.DiagnosticsLastSentAt, now);
-    await logMessage(db, apiBaseUrl, 'error', 'diagnostics snapshot not sent', {
+    //
+    // Формулировка — честная: машина знает, что не пришёл ОТВЕТ, а не что снимок
+    // не дошёл. Старая надпись «снимок не отправлен» была неправдой: сервер
+    // сохраняет снимок первым действием маршрута, и при истёкшем таймауте шлюза
+    // (504) снимок в базе уже лежит — не дошёл только ответ (инцидент
+    // 07.12.2026, PC79 — промт КАРМАНА #1441: снимок сохранён в 00:00:21,
+    // 504 пришёл в 00:00:51). Ложь в журнале уводила и разбор, и владельца.
+    const gatewayTimeout = r.status === 504;
+    await logMessage(db, apiBaseUrl, 'error', 'diagnostics snapshot not acknowledged', {
       component: 'sync',
       action: 'diagnostics',
+      // Флаг оставляем: «сервер не ответил вовремя» — настоящий сбой, и он должен
+      // быть виден владельцу. Ложной делала его ФОРМУЛИРОВКА, а не сам факт.
       critical: true,
       status: r.status,
+      // Машина названа: без `clientId` запись в корзине промтов остаётся
+      // «машина неизвестна», а по ней нельзя ни найти машину, ни отличить две
+      // разные машины (см. `docs/pending/korzina-promtov-dyry-i-gotovnost-267.md` §3).
+      clientId,
+      ...(gatewayTimeout ? { gatewayTimeout: true } : {}),
     }).catch(() => {});
   }
 }

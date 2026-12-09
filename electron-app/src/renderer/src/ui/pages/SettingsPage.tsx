@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import type { ListBehaviorSettings, UiControlSettings, UiDisplayPrefs, UiPresetId, ValentinkiState } from '@matricarmz/shared';
-import { DEFAULT_LIST_BEHAVIOR_SETTINGS, UI_PRESET_IDS, UI_PRESET_LABELS, formatClientLabel } from '@matricarmz/shared';
+import type { ListBehaviorSettings, UiControlSettings, UiDisplayPrefs, UiPresetId, ValentinkiSettings, ValentinkiState } from '@matricarmz/shared';
+import { DEFAULT_LIST_BEHAVIOR_SETTINGS, UI_PRESET_IDS, UI_PRESET_LABELS, VALENTINKI_FIREWORK_INTERVALS, formatClientLabel } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
 import { AiSectionButton } from '../ai/AiSectionButton.js';
@@ -43,6 +43,26 @@ function valentinkiStateText(state: ValentinkiState | null): string {
   if (state.running) return 'Оформление установлено и работает.';
   return 'Оформление установлено, но программа не запущена.';
 }
+
+/**
+ * Переключатели праздничного оформления в настройках аккаунта клиента.
+ *
+ * Заказ владельца 07.12.2026: «все настройки Валентинок должны быть в настройке аккаунта
+ * клиента Матрицы РМЗ, чтобы он прямо в программе мог эти Валентинки настраивать».
+ *
+ * Список — ровно те возможности, которые реально есть у программы «Валентинки»:
+ * виджет «Календарь РМЗ», неоновые нитки по краям экрана, фейерверки и «рандомизировать всё»
+ * (палитра, форма вспышки, размер и яркость меняются от салюта к салюту).
+ */
+const VALENTINKI_TOGGLES: Array<{
+  key: 'calendarWidget' | 'neonEdges' | 'fireworks' | 'fireworksRandom';
+  label: string;
+}> = [
+  { key: 'calendarWidget', label: 'Виджет «Календарь РМЗ»' },
+  { key: 'neonEdges', label: 'Неоновые нитки по краям экрана' },
+  { key: 'fireworks', label: 'Фейерверки' },
+  { key: 'fireworksRandom', label: 'Фейерверки случайные — цвета, формы и скорости каждый раз разные' },
+];
 
 export function SettingsPage(props: {
   uiPrefs: { theme: 'auto' | 'light' | 'dark' | 'warm'; decor?: 'strict' | 'fancy'; palette?: string; chatSide: 'left' | 'right'; enterAsTab: boolean; displayPrefs: UiDisplayPrefs };
@@ -133,6 +153,9 @@ export function SettingsPage(props: {
   const [valentinkiBusy, setValentinkiBusy] = useState(false);
   const [valentinkiStatus, setValentinkiStatus] = useState('');
   const [valentinkiError, setValentinkiError] = useState('');
+  // Настройки оформления — из файла самой программы «Валентинки» (своего места настроек
+  // у клиента нет). Читаем их отдельным каналом: показ должен отражать файл, а не кэш.
+  const [valentinkiSettingsState, setValentinkiSettingsState] = useState<ValentinkiSettings | null>(null);
 
   function formatError(e: unknown): string {
     if (e == null) return 'unknown error';
@@ -484,6 +507,7 @@ export function SettingsPage(props: {
     void (async () => {
       try {
         setValentinki(await window.matrica.clientOps.valentinki.status());
+        setValentinkiSettingsState(await window.matrica.clientOps.valentinki.settings());
       } catch {
         setValentinki(null);
       }
@@ -515,6 +539,67 @@ export function SettingsPage(props: {
     } catch (e) {
       const text = `Не удалось открыть «Валентинки»: ${formatError(e)}`;
       setValentinkiError(text);
+      setValentinkiStatus('');
+    } finally {
+      setValentinkiBusy(false);
+    }
+  }
+
+  /**
+   * Переключить настройку оформления прямо здесь (заказ владельца 07.12.2026).
+   *
+   * Настройки пишутся в файл самой программы «Валентинки» — своего места настроек у клиента
+   * нет (ADR-0004, п.4). Утилиты перечитывают файл раз в секунду: переключение действует
+   * сразу, без перезапуска программы.
+   */
+  async function toggleValentinkiSetting(key: keyof ValentinkiSettings, value: boolean | number) {
+    setValentinkiBusy(true);
+    setValentinkiError('');
+    setValentinkiStatus('Сохраняю настройку оформления…');
+    try {
+      const res = await window.matrica.clientOps.valentinki.setSettings({
+        [key]: value,
+      } as Partial<ValentinkiSettings>);
+      if (!res.ok) {
+        setValentinkiError(res.error);
+        setValentinkiStatus('');
+        return;
+      }
+      setValentinkiSettingsState(res.settings);
+      setValentinkiStatus('Сохранено. Оформление применилось сразу.');
+    } catch (e) {
+      setValentinkiError(`Не удалось сохранить настройку: ${formatError(e)}`);
+      setValentinkiStatus('');
+    } finally {
+      setValentinkiBusy(false);
+    }
+  }
+
+  /**
+   * Проверить опубликованные релизы «Валентинок» и внедрить новый, если он вышел.
+   *
+   * Обычно это происходит само (при выходе релиза «Матрицы РМЗ»), но оператор может
+   * проверить и вручную — без вопросов и без отдельной установки.
+   */
+  async function checkValentinkiRelease() {
+    setValentinkiBusy(true);
+    setValentinkiError('');
+    setValentinkiStatus('Проверяю обновления оформления…');
+    try {
+      const res = await window.matrica.clientOps.valentinki.checkRelease();
+      if (!res.ok) {
+        setValentinkiError(res.error);
+        setValentinkiStatus('');
+        return;
+      }
+      setValentinkiStatus(
+        res.updated
+          ? `Оформление обновлено до версии ${res.version}.`
+          : `Установлена актуальная версия${res.version ? ` (${res.version})` : ''}.`,
+      );
+      setValentinki(await window.matrica.clientOps.valentinki.status());
+    } catch (e) {
+      setValentinkiError(`Не удалось проверить обновления оформления: ${formatError(e)}`);
       setValentinkiStatus('');
     } finally {
       setValentinkiBusy(false);
@@ -1038,14 +1123,79 @@ export function SettingsPage(props: {
                     «Валентинок».
                   </div>
                 ) : null}
+                {/* Настройки оформления — прямо здесь, в «Матрице РМЗ» (заказ владельца
+                    07.12.2026). Хранятся они в файле самой программы «Валентинки», и утилиты
+                    перечитывают его раз в секунду — переключение действует сразу. */}
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <div style={{ color: 'var(--muted)', fontSize: 12 }}>
+                    Настройки оформления — здесь, в «Матрице РМЗ». Переключение действует сразу.
+                  </div>
+                  {valentinkiSettingsState
+                    ? VALENTINKI_TOGGLES.map((item) => (
+                        <div key={item.key} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                          <Button
+                            variant={valentinkiSettingsState[item.key] ? 'primary' : 'ghost'}
+                            disabled={valentinkiBusy}
+                            onClick={() =>
+                              void toggleValentinkiSetting(item.key, !valentinkiSettingsState[item.key])
+                            }
+                          >
+                            {valentinkiSettingsState[item.key] ? 'Включено' : 'Выключено'}
+                          </Button>
+                          <span style={{ fontSize: 12 }}>{item.label}</span>
+                        </div>
+                      ))
+                    : null}
+                  {valentinkiSettingsState ? (
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <span style={{ fontSize: 12 }}>Фейерверки запускаются</span>
+                      <select
+                        value={valentinkiSettingsState.fireworksIntervalMinutes}
+                        disabled={valentinkiBusy}
+                        onChange={(e) =>
+                          void toggleValentinkiSetting(
+                            'fireworksIntervalMinutes',
+                            Number(e.target.value),
+                          )
+                        }
+                        style={{
+                          padding: '6px 10px',
+                          borderRadius: 10,
+                          border: '1px solid var(--input-border)',
+                          background: 'var(--input-bg)',
+                          color: 'var(--text)',
+                        }}
+                      >
+                        {VALENTINKI_FIREWORK_INTERVALS.map((minutes) => (
+                          <option key={minutes} value={minutes}>
+                            {minutes === 30 ? 'раз в полчаса' : `раз в ${minutes} минут`}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+                </div>
                 <div>
                   <Button variant="ghost" onClick={() => void openValentinkiSettings()} disabled={valentinkiBusy}>
                     Открыть настройки «Валентинок»
                   </Button>
                 </div>
+                <div>
+                  <Button variant="ghost" onClick={() => void checkValentinkiRelease()} disabled={valentinkiBusy}>
+                    Проверить обновления оформления
+                  </Button>
+                </div>
                 <div style={{ color: 'var(--muted)', fontSize: 12 }}>
                   В окне «Валентинки» — галочки каждого украшения. Переключение действует сразу.
                 </div>
+                {/* Честная строка о релизах: вышел новый «Валентинок» — клиент заберёт его сам
+                    (при выходе релиза «Матрицы РМЗ» и при проверке раз в шесть часов). */}
+                {valentinki?.release?.publishedVersion ? (
+                  <div style={{ color: 'var(--muted)', fontSize: 12 }}>
+                    Опубликованная версия оформления: {valentinki.release.publishedVersion}
+                    {valentinki.release.updateAvailable ? ' — обновление забирается автоматически.' : ' — установлена актуальная.'}
+                  </div>
+                ) : null}
               </>
             )}
             {valentinkiStatus ? <div style={{ fontSize: 13 }}>{valentinkiStatus}</div> : null}

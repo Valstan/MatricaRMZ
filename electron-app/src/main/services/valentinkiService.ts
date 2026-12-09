@@ -11,10 +11,27 @@ import type {
   ValentinkiOutcome,
   ValentinkiPhase,
   ValentinkiProgress,
+  ValentinkiReleaseCheckResult,
+  ValentinkiReleaseInfo,
   ValentinkiState,
 } from '@matricarmz/shared';
 
 import { readClientOpsArchive } from './clientOpsArchive.js';
+import {
+  readValentinkiSettingsFile,
+  setValentinkiEntries,
+  valentinkiDefaultEntries,
+  writeValentinkiSettingsFile,
+  type ValentinkiSettings,
+} from './valentinkiSettings.js';
+import {
+  downloadValentinkiInstaller,
+  fetchValentinkiReleaseManifest,
+  isNewerValentinkiVersion,
+  type FetchLike,
+  type ValentinkiReleaseManifest,
+  type ValentinkiReleaseStatus,
+} from './valentinkiRelease.js';
 
 /**
  * «Валентинки» — отдельная программа агента «Компик» (менеджер + утилиты) на машине оператора.
@@ -26,20 +43,33 @@ import { readClientOpsArchive } from './clientOpsArchive.js';
  * переживает автообновление, и она уже стоит в списке исключений). Скачивания из интернета
  * на машине парка больше нет: способ доставки один на весь клиент.
  *
+ * ГДЕ ЖИВЁТ ПРОГРАММА (заказ владельца 07.12.2026): **в каталоге установки самой «Матрицы
+ * РМЗ»** — `%LOCALAPPDATA%\Programs\MatricaRMZ\Валентинки`. Причина названа прямо: при
+ * установке в другой каталог Касперский её блокирует. Там, где живёт сама программа, лежит
+ * и весь её исполняемый контур, и этот каталог уже стоит в плане исключений антивируса
+ * (`Get-ExclusionPlan`: `AppDir`) — то есть причина блокировки устраняется **положением
+ * файла**, а не отключением или настройкой защиты. Прежний путь (`%LOCALAPPDATA%\Programs\
+ * Валентинки`) снимаем при переезде, чтобы на парке не осталось двух копий.
+ *
  * Настройки украшений живут в `%LOCALAPPDATA%\Валентинки\settings.ini` — их читают сами
  * утилиты и перечитывают раз в секунду. Клиент своего второго места настроек не заводит:
  * пункт в настройках открывает окно менеджера, где галочки каждого украшения.
  *
- * Что клиент делает с этим файлом (заказ владельца 04.12.2026):
+ * Что клиент делает с этим файлом:
  *  * **не стирает** — выбор оператора переживает выкатку (стирание ломало его потерями);
- *  * **пишет один ключ и один раз** — `[festive] neonmode=auto` («Автоматически (смена раз
- *    минуту)»). Остальные дефолты (Календарь РМЗ, три этажа, три цвета, автозапуск) —
- *    дефолты **самой программы**, клиент их не дублирует: дублирование сделало бы его
- *    вторым источником дефолтов и он тихо переписывал бы выбор оператора;
- *  * **не включает выключенное** — `neon`, `widget`, `autostart` клиент не пишет, поэтому
- *    выключенный оператором виджет останется выключенным;
+ *  * **накладывает свой набор ключей один раз** — при первой постановке (метка
+ *    `defaultsApplied`): режим неоновой ленты «Автоматически (смена раз минуту)» и состав
+ *    по умолчанию из заказа владельца 07.12.2026 — «Календарь РМЗ», неоновые нитки по краям
+ *    экрана и случайные фейерверки раз в полчаса;
+ *  * **не включает выключенное повторно** — после первого раза выбор оператора не трогаем,
+ *    пока он сам не переключит тумблер в настройках «Матрицы РМЗ»;
  *  * пишет в **файл самой программы**, её секцией и её ключом; своего места настроек
  *    у клиента по-прежнему нет.
+ *
+ * РЕЛИЗЫ «ВАЛЕНТИНОК» (заказ владельца 07.12.2026): при выходе релиза «Матрицы РМЗ» клиент
+ * проверяет опубликованные релизы «Валентинок» и, если вышел новый, **забирает его и
+ * внедряет сам** — без отдельного действия оператора. Проверка — по манифесту релизов, забор
+ * установщика — по sha256, и **в каталог установки «Матрицы РМЗ»** (см. `valentinkiRelease.ts`).
  */
 
 /** Папка установки программы — та же, что и по умолчанию у установщика «Компик». */
@@ -103,12 +133,47 @@ export function valentinkiLocalAppData(): string {
   return join(homedir(), 'AppData', 'Local');
 }
 
-export function valentinkiInstallDir(): string {
+/**
+ * Каталог установки «Матрицы РМЗ» — туда селяются «Валентинки».
+ *
+ * В собранной программе — папка, где лежит сам клиент (`dirname(app.getPath('exe'))`).
+ * В запуске для разработки — стандартный каталог установки
+ * (`%LOCALAPPDATA%\Programs\MatricaRMZ`): папку репозитория под установку не используем.
+ */
+export function matricarmzInstallDir(opts: {
+  packagedExePath?: string | undefined;
+  localAppData?: string | undefined;
+}): string {
+  if (opts.packagedExePath) return dirname(opts.packagedExePath);
+  return join(opts.localAppData ?? valentinkiLocalAppData(), 'Programs', 'MatricaRMZ');
+}
+
+/**
+ * Папка установки «Валентинок» — **внутри каталога установки «Матрицы РМЗ»**.
+ *
+ * Заказ владельца 07.12.2026: «устанавливались и обновления Валентинки, тоже в тот же
+ * каталог, где и сама программа, иначе Касперский ее блокирует».
+ *
+ * Подкаталог, а не корень каталога установки: там лежат файлы самой программы («Матрица РМЗ»),
+ * и сваливать туда десяток чужих неподписанных `.exe` — значит рисковать именами файлов и
+ * содержимым каталога, который переписывает автообновление.
+ */
+export function valentinkiInstallDir(appDir: string): string {
+  return join(appDir, VALENTINKI_FOLDER_NAME);
+}
+
+/**
+ * Прежний путь установки — до 07.12.2026 программа стояла рядом с клиентом, а не в нём.
+ *
+ * Снимается при переезде: иначе на парке остаются две копии (одна — под антивирусом, одна
+ * в теле клиента), и оператор не понимает, какая из них работает.
+ */
+export function valentinkiLegacyInstallDir(): string {
   return join(valentinkiLocalAppData(), 'Programs', VALENTINKI_FOLDER_NAME);
 }
 
-export function valentinkiExePath(): string {
-  return join(valentinkiInstallDir(), VALENTINKI_EXE_NAME);
+export function valentinkiExePath(appDir: string): string {
+  return join(valentinkiInstallDir(appDir), VALENTINKI_EXE_NAME);
 }
 
 /**
@@ -317,11 +382,20 @@ async function writeInstalledMarker(
  * от кодовой страницы консоли — на машине парка с CP866 имя превращается в мусор и процесс не
  * находится. Имя в переменной окружения доезжает как есть (Unicode), а на выходе PowerShell
  * отдаёт только PID — чистый ASCII, который одинаково читается везде.
+ *
+ * ⚠️ Команда заканчивается `exit 0` — и это не украшение, а необходимость (грабля, пойманная
+ * на живой машине 07.12.2026): PowerShell возвращает код 1, когда в конвейере отработал
+ * `Stop-Process` (убитый процесс даёт ненулевой код) или когда `Get-Process` не нашёл
+ * ничего, хотя `-ErrorAction SilentlyContinue` сообщение и подавил. Клиент читает код как
+ * «команда провалилась» — и объявлял неудачей снятие, которое на самом деле прошло успешно.
+ * С `exit 0` код означает одно: «PowerShell отработал». А правда ли снятие — покажет
+ * следующий шаг: снос папки установки не пройдёт, если файлы заняты.
  */
 const PS_PROCESS_LOOKUP = [
   '$name = $env:VALENTINKI_PROC_NAME',
   '$p = Get-Process -Name $name -ErrorAction SilentlyContinue',
   "if ($p) { $p | ForEach-Object { $_.Id } } else { 'NONE' }",
+  'exit 0',
 ].join('; ');
 
 export type ProcessProbe = { running: boolean; /** Не удалось спросить — значит, «не запущена» знать нельзя. */ error?: string };
@@ -378,10 +452,19 @@ async function waitForProcess(
  * а менеджер записал бы прежние настройки обратно поверх только что стёртых.
  *
  * Имя процесса кириллическое — как и в пробе, передаём его переменной окружения.
+ *
+ * ⚠️ `exit 0` в конце — обязателен (грабля, пойманная на живой машине 07.12.2026): после
+ * `Stop-Process` PowerShell возвращает код 1 (убитый процесс — ненулевой код конвейера),
+ * и клиент объявлял неудачей снятие, которое на самом деле прошло успешно: переустановка
+ * «новой вместо старой» на парке была невозможна. PID собираем списком и снимаем пачкой,
+ * а код выхода означает только «PowerShell отработал» — правду покажет снос папки: занятые
+ * файлы он не снесёт.
  */
 const PS_PROCESS_STOP = [
   '$name = $env:VALENTINKI_PROC_NAME',
-  'Get-Process -Name $name -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue',
+  '$ids = @(Get-Process -Name $name -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)',
+  'if ($ids.Count -gt 0) { Stop-Process -Id $ids -Force -ErrorAction SilentlyContinue }',
+  'exit 0',
 ].join('; ');
 
 export async function stopValentinki(processName: string): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -422,13 +505,23 @@ export async function stopValentinki(processName: string): Promise<{ ok: true } 
  * будущие.
  *
  * Имя папки кириллическое — как и в пробах, передаём его переменной окружения.
+ *
+ * ⚠️ Строки склеиваются **точкой с запятой**, а не пробелом (как в двух других командах
+ * выше). Пробелом получается `$dir = $env:VALENTINKI_INSTALL_DIR Get-CimInstance …`, и
+ * PowerShell считает `Get-CimInstance` продолжением присваивания: команда падает с
+ * «UnexpectedToken», код возврата 1 — и снятие процессов не работает ВООБЩЕ. Дефект был
+ * незаметен, пока снятие не понадобилось на живой машине (07.12.2026): переустановка
+ * «новой вместо старой» упиралась в «не удалось снять утилиты «Валентинок»».
+ *
+ * И `exit 0` в конце — обязателен по той же причине, что и в команде снятия по имени:
+ * `Stop-Process` в конвейере даёт код 1, и клиент принимал успешное снятие за провал.
  */
 const PS_STOP_IN_DIR = [
   '$dir = $env:VALENTINKI_INSTALL_DIR',
-  'Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |',
-  '  Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase) } |',
-  '  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }',
-].join(' ');
+  '$ids = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase) } | Select-Object -ExpandProperty ProcessId)',
+  'if ($ids.Count -gt 0) { Stop-Process -Id $ids -Force -ErrorAction SilentlyContinue }',
+  'exit 0',
+].join('; ');
 
 export async function stopValentinkiProcesses(installDir: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (process.platform !== 'win32') return { ok: true };
@@ -510,16 +603,19 @@ export function setValentinkiNeonMode(text: string, mode: string): string {
 }
 
 /**
- * Наложить дефолт владельца: режим неоновой ленты «Автоматически (смена раз в минуту)».
+ * Наложить дефолты владельца — один раз, при первой постановке.
  *
- * Ключ **один**, и он единственный, что отличается от дефолта программы: Календарь РМЗ
- * (трёхэтажный, разноцветный) и автозапуск — это дефолты самой «Валентинок»
- * (`ValentinkiDefaults.cs`, `WinTweaks.cs:640`), дублировать их у клиента нельзя.
+ * Состав (заказ владельца 07.12.2026): «По умолчанию при обновлении программы должен быть
+ * включён виджет календарь РМЗ, и неоновые нитки по краям экрана, и фейерверки рандомные»,
+ * а фейерверки — «раз в полчаса с каждый раз разными настройками».
+ *
+ * Ключи, которых в файле **нет**, пишем; ключи, которые в файле **есть**, не трогаем: там
+ * либо выбор оператора (выключил — принудительно включать нельзя, заказ владельца 04.12.2026),
+ * либо значение самой программы. Исключение — режим неоновой ленты: это наш ключ, и он
+ * отличается от дефолта программы («Волны» вместо «Автоматически (смена раз в минуту)»).
  *
  * Файл читается и пишется как latin1 — байт в байт: кодировку файла мы не угадываем, а
  * все прочие байты (значения, которые на машине выбрал оператор) остаются как были.
- *
- * Выключенное оператором мы не включаем: `neon`, `widget`, `autostart` не пишем.
  */
 export async function applyValentinkiDefaults(): Promise<
   { ok: true; applied: boolean } | { ok: false; error: string }
@@ -527,13 +623,35 @@ export async function applyValentinkiDefaults(): Promise<
   const path = valentinkiSettingsPath();
   try {
     const current = existsSync(path) ? readFileSync(path).toString('latin1') : '';
-    const updated = setValentinkiNeonMode(current, VALENTINKI_AUTO_NEON_MODE);
+    const entries = valentinkiDefaultEntries(current, { neonMode: VALENTINKI_AUTO_NEON_MODE });
+    const updated = setValentinkiEntries(current, entries);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, Buffer.from(updated, 'latin1'));
     return { ok: true, applied: true };
   } catch (e) {
     return { ok: false, error: `не удалось наложить дефолты оформления: ${String(e)}` };
   }
+}
+
+/**
+ * Настройки оформления на машине — из файла самой программы.
+ *
+ * Клиент своего места настроек не заводит: он читает и пишет файл программы (ADR-0004, п.4).
+ */
+export function readValentinkiSettings(): ValentinkiSettings {
+  return readValentinkiSettingsFile(valentinkiSettingsPath());
+}
+
+/**
+ * Переключить настройки оформления из «Матрицы РМЗ».
+ *
+ * Пишем в файл самой программы её секциями и её ключами. Утилиты перечитывают файл раз в
+ * секунду — значит, переключение действует сразу, без перезапуска программы.
+ */
+export async function writeValentinkiSettings(
+  patch: Partial<ValentinkiSettings>,
+): Promise<{ ok: true; settings: ValentinkiSettings } | { ok: false; error: string }> {
+  return writeValentinkiSettingsFile(valentinkiSettingsPath(), patch);
 }
 
 /**
@@ -677,11 +795,14 @@ const REAL_ENV: ValentinkiEnv = {
 export async function getValentinkiState(opts: {
   env?: Partial<ValentinkiEnv>;
   supply: ValentinkiSupply;
+  /** Каталог установки «Матрицы РМЗ» — «Валентинки» живут в нём (заказ владельца 07.12.2026). */
+  appDir: string;
 }): Promise<ValentinkiState> {
   const env: ValentinkiEnv = { ...REAL_ENV, ...opts.env };
-  const exePath = valentinkiExePath();
-  const installDir = valentinkiInstallDir();
+  const exePath = valentinkiExePath(opts.appDir);
+  const installDir = valentinkiInstallDir(opts.appDir);
   const probe = await env.probeProcess(VALENTINKI_PROCESS_NAME);
+  const installedVersion = readInstalledVersion(opts.supply.workDir);
   return {
     installed: existsSync(exePath),
     running: probe.running,
@@ -689,7 +810,7 @@ export async function getValentinkiState(opts: {
     installDir,
     supplyAvailable: Boolean(opts.supply.archivePath),
     supplyVersion: readSupplyVersion(opts.supply),
-    installedVersion: readInstalledVersion(opts.supply.workDir),
+    installedVersion,
     // Знает ли установленная сборка режим «Автоматически (смена раз в минуту)». Ответ
     // оператору нужен честный: на старой сборке режима нет, и молчаливый откат на
     // «Волны» выглядел бы как «не работает» (ADR-0004: либо стоит всё, либо говорим).
@@ -698,6 +819,15 @@ export async function getValentinkiState(opts: {
     // где украшать нечего (там канала нет, и мост отвечает отказом).
     unavailable: false,
     unavailableReason: '',
+    // Настройки — из файла самой программы: своего места настроек у клиента нет.
+    settings: readValentinkiSettings(),
+    // Что известно об опубликованных релизах «Валентинок» (заполняет проверка релизов).
+    release: {
+      publishedVersion: '',
+      updateAvailable: false,
+      checkedAt: '',
+      error: '',
+    },
   };
 }
 
@@ -726,14 +856,28 @@ export async function reinstallValentinki(opts: {
   supply: ValentinkiSupply;
   state: ValentinkiState;
   report: (p: ValentinkiProgress) => void;
+  /**
+   * Установщик, который уже лежит на диске (забран из опубликованного релиза).
+   *
+   * Пусто — берём установщик из поставки клиента (зашитый архив в ресурсах).
+   */
+  installerPath?: string;
+  /** Манифест забранного релиза — он же версия, которую запомним. */
+  manifest?: ValentinkiSupplyManifest | null;
 }): Promise<
   { ok: true; warning?: string | undefined } | { ok: false; error: string; phase: ValentinkiPhase }
 > {
   const { env, supply, state, report } = opts;
 
-  report({ phase: 'preparing', message: 'Распаковываю поставку «Валентинок»…' });
-  const prepared = await env.prepare(supply);
-  if (!prepared.ok) return { ok: false, error: prepared.error, phase: 'preparing' };
+  let setupPath = opts.installerPath ?? '';
+  let manifest = opts.manifest ?? null;
+  if (!setupPath) {
+    report({ phase: 'preparing', message: 'Распаковываю поставку «Валентинок»…' });
+    const prepared = await env.prepare(supply);
+    if (!prepared.ok) return { ok: false, error: prepared.error, phase: 'preparing' };
+    setupPath = prepared.setupPath;
+    manifest = prepared.manifest;
+  }
 
   report({ phase: 'installing', message: 'Останавливаю праздничное оформление…' });
   const stopped = await env.stop(VALENTINKI_PROCESS_NAME);
@@ -741,6 +885,18 @@ export async function reinstallValentinki(opts: {
 
   const stoppedAll = await env.stopProcesses(state.installDir);
   if (!stoppedAll.ok) return { ok: false, error: stoppedAll.error, phase: 'installing' };
+
+  // Прежняя раскладка — программа стояла рядом с клиентом, а не в нём (до 07.12.2026).
+  // Снимаем её тем же порядком: сначала процессы из той папки (они держат файлы), потом папку.
+  // Иначе на парке остаются две копии, и оператор не понимает, какая из них работает.
+  const legacyDir = valentinkiLegacyInstallDir();
+  if (legacyDir !== state.installDir && existsSync(legacyDir)) {
+    report({ phase: 'installing', message: 'Убираю прежнюю установку оформления…' });
+    const stoppedLegacy = await env.stopProcesses(legacyDir);
+    if (!stoppedLegacy.ok) return { ok: false, error: stoppedLegacy.error, phase: 'installing' };
+    const removedLegacy = await env.removeInstallDir(legacyDir);
+    if (!removedLegacy.ok) return { ok: false, error: removedLegacy.error, phase: 'installing' };
+  }
 
   report({ phase: 'installing', message: 'Сношу прежнюю установку…' });
   const removed = await env.removeInstallDir(state.installDir);
@@ -759,7 +915,7 @@ export async function reinstallValentinki(opts: {
   }
 
   report({ phase: 'installing', message: 'Устанавливаю программу…' });
-  const installed = await env.install(prepared.setupPath, state.installDir);
+  const installed = await env.install(setupPath, state.installDir);
   if (!installed.ok) return { ok: false, error: installed.error, phase: 'installing' };
 
   // Установщик отчитался «готово», а программы на месте нет — так бывает, когда установщик
@@ -775,9 +931,9 @@ export async function reinstallValentinki(opts: {
   // только последнее — иначе предупреждение перетёрлось бы следующей строкой прогресса).
   const markerWritten = await writeInstalledMarker(
     supply.workDir,
-    prepared.manifest,
+    manifest,
     defaultsApplied,
-    readSupplyVersion(supply),
+    manifest?.version || readSupplyVersion(supply),
   );
 
   report({ phase: 'launching', message: 'Запускаю программу…' });
@@ -795,6 +951,8 @@ export async function reinstallValentinki(opts: {
 export async function launchValentinki(opts: {
   env?: Partial<ValentinkiEnv>;
   supply: ValentinkiSupply;
+  /** Каталог установки «Матрицы РМЗ» — «Валентинки» ставятся в него. */
+  appDir: string;
   onProgress?: (p: ValentinkiProgress) => void;
 }): Promise<ValentinkiLaunchResult> {
   const env: ValentinkiEnv = { ...REAL_ENV, ...opts.env };
@@ -805,7 +963,7 @@ export async function launchValentinki(opts: {
   };
 
   report({ phase: 'checking', message: 'Проверяю, установлена ли программа…' });
-  const state = await getValentinkiState({ env, supply: opts.supply });
+  const state = await getValentinkiState({ env, supply: opts.supply, appDir: opts.appDir });
 
   let installedNow = false;
   let warning = '';
@@ -884,6 +1042,8 @@ function doneMessage(base: string, warning?: string): string {
 export async function ensureValentinkiInstalled(opts: {
   env?: Partial<ValentinkiEnv>;
   supply: ValentinkiSupply;
+  /** Каталог установки «Матрицы РМЗ» — «Валентинки» ставятся в него. */
+  appDir: string;
   onProgress?: (p: ValentinkiProgress) => void;
 }): Promise<ValentinkiEnsureResult> {
   const env: ValentinkiEnv = { ...REAL_ENV, ...opts.env };
@@ -891,7 +1051,7 @@ export async function ensureValentinkiInstalled(opts: {
   if (!opts.supply.archivePath) return { ok: true, action: 'no-supply' };
 
   report({ phase: 'checking', message: 'Проверяю праздничное оформление…' });
-  const state = await getValentinkiState({ env, supply: opts.supply });
+  const state = await getValentinkiState({ env, supply: opts.supply, appDir: opts.appDir });
 
   if (!state.installed) {
     const reinstalled = await reinstallValentinki({ env, supply: opts.supply, state, report });
@@ -920,4 +1080,145 @@ export async function ensureValentinkiInstalled(opts: {
   if (!reinstalled.ok) return { ok: false, error: reinstalled.error, action: 'failed' };
   report({ phase: 'done', message: doneMessage('Праздничное оформление обновлено.', reinstalled.warning) });
   return { ok: true, action: 'updated', warning: reinstalled.warning };
+}
+
+/**
+ * Проверить опубликованные релизы «Валентинок» и, если вышел новый, **внедрить его самому**.
+ *
+ * Заказ владельца 07.12.2026: «при релизе программы Матрицы РМЗ, чтобы она проверяла релизы
+ * Валентинок, если там обновления выходили, то она их забирала и внедряла в свою программу
+ * автоматически. То есть обновление Валентинок не требует отдельного действия оператора».
+ *
+ * Порядок:
+ *  1. взять манифест опубликованных релизов (маленький JSON — не бинарник);
+ *  2. сравнить с тем, что стоит на машине (а если версия неизвестна — с тем, что едет в клиенте);
+ *  3. если релиз новее — **забрать установщик** (по sha256 из манифеста) в папку данных клиента
+ *     (она уже стоит в списке исключений антивируса) и **поставить его в каталог установки
+ *     «Матрицы РМЗ»** — туда же, где живёт сама программа.
+ *
+ * Честность: любая неудача (нет сети, файл не совпал с манифестом, антивирус забрал файл)
+ * ⇒ остаётся рабочая версия, а оператору говорится, что именно не вышло. Молчаливый отказ
+ * здесь выглядел бы как «Валентинки перестали обновляться».
+ */
+export async function checkValentinkiRelease(opts: {
+  env?: Partial<ValentinkiEnv>;
+  supply: ValentinkiSupply;
+  /** Каталог установки «Матрицы РМЗ» — туда ставится обновлённая программа. */
+  appDir: string;
+  onProgress?: (p: ValentinkiProgress) => void;
+  fetchImpl?: FetchLike;
+}): Promise<ValentinkiReleaseCheckResult> {
+  const env: ValentinkiEnv = { ...REAL_ENV, ...opts.env };
+  const report = opts.onProgress ?? (() => {});
+  const checkedAt = new Date().toISOString();
+
+  const state = await getValentinkiState({ env, supply: opts.supply, appDir: opts.appDir });
+  const current = state.installedVersion || state.supplyVersion;
+
+  const status = (patch: Partial<ValentinkiReleaseInfo>): ValentinkiReleaseInfo => ({
+    publishedVersion: '',
+    updateAvailable: false,
+    checkedAt,
+    error: '',
+    ...patch,
+  });
+
+  const fetched = await fetchValentinkiReleaseManifest({ fetchImpl: opts.fetchImpl });
+  if (!fetched.ok) {
+    return {
+      ok: false,
+      error: fetched.error,
+      status: status({ error: fetched.error }),
+    };
+  }
+  const manifest = fetched.manifest;
+
+  if (!isNewerValentinkiVersion(manifest.version, current)) {
+    return {
+      ok: true,
+      updated: false,
+      version: manifest.version,
+      status: status({ publishedVersion: manifest.version }),
+    };
+  }
+
+  report({ phase: 'preparing', message: `Забираю обновление оформления ${manifest.version}…` });
+  // Установщик едет в папку данных клиента: она переживает автообновление и уже стоит в
+  // списке исключений антивируса (неподписанный .exe в сторонней папке Касперский забирает).
+  const downloaded = await downloadValentinkiInstaller(manifest, opts.supply.workDir, {
+    fetchImpl: opts.fetchImpl,
+  });
+  if (!downloaded.ok) {
+    return {
+      ok: false,
+      error: downloaded.error,
+      status: status({ publishedVersion: manifest.version, updateAvailable: true, error: downloaded.error }),
+    };
+  }
+
+  report({ phase: 'installing', message: 'Обновляю праздничное оформление…' });
+  const reinstalled = await reinstallValentinki({
+    env,
+    supply: opts.supply,
+    state,
+    report,
+    installerPath: downloaded.path,
+    manifest: {
+      version: manifest.version,
+      file: manifest.file,
+      sha256: manifest.sha256,
+      size: manifest.size,
+      source: manifest.url,
+    },
+  });
+  if (!reinstalled.ok) {
+    return {
+      ok: false,
+      error: reinstalled.error,
+      status: status({ publishedVersion: manifest.version, updateAvailable: true, error: reinstalled.error }),
+    };
+  }
+
+  report({ phase: 'done', message: `Праздничное оформление обновлено до ${manifest.version}.` });
+  return {
+    ok: true,
+    updated: true,
+    version: manifest.version,
+    status: status({ publishedVersion: manifest.version, updateAvailable: true }),
+  };
+}
+
+/**
+ * Что известно о релизах «Валентинок» — для показа в настройках (без сети и без забора).
+ */
+export function valentinkiReleaseStatus(
+  installedVersion: string,
+  supplyVersion: string,
+  published: ValentinkiReleaseStatus | null,
+): ValentinkiReleaseInfo {
+  if (!published) {
+    return {
+      publishedVersion: '',
+      updateAvailable: false,
+      checkedAt: '',
+      error: '',
+    };
+  }
+  return {
+    publishedVersion: published.publishedVersion,
+    updateAvailable: published.updateAvailable,
+    checkedAt: published.checkedAt,
+    error: published.error,
+  };
+}
+
+/** Манифест релиза, который едет в поставку клиента, — в том же виде, что и в файле. */
+export function valentinkiManifestFromRelease(manifest: ValentinkiReleaseManifest): ValentinkiSupplyManifest {
+  return {
+    version: manifest.version,
+    file: manifest.file,
+    sha256: manifest.sha256,
+    size: manifest.size,
+    source: manifest.url,
+  };
 }

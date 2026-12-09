@@ -1,0 +1,151 @@
+/*
+ * Чат: вид по образцу WhatsApp/Telegram (владелец 08.12.2026).
+ *
+ * Что здесь и почему:
+ *  - лента — с мягким «обоем» вместо плоской заливки: переписка читается спокойнее;
+ *  - пузырь сообщения — с «хвостиком» (скруглённый угол со стороны отправителя) и
+ *    мягкой тенью: свои и чужие сообщения различаются боковым зрением;
+ *  - строка собеседника — круглый аватар с буквой, зелёный огонёк в углу аватара
+ *    (как в WhatsApp), а не отдельной точкой слева;
+ *  - статус «прочитано» — приглушённый, чтобы не спорить с текстом сообщения.
+ *
+ * Цвета берутся из темы (--chat-*), поэтому тёмная и сепия-темы работают сами.
+ */
+
+.chatFeedWallpaper {
+  background-color: var(--chat-feed-bg);
+  background-image:
+    radial-gradient(circle at 18% 22%, rgba(37, 99, 235, 0.06), transparent 42%),
+    radial-gradient(circle at 78% 72%, rgba(16, 185, 129, 0.06), transparent 46%);
+  background-attachment: local;
+}
+
+.chatBubble {
+  word-break: break-word;
+  transition: box-shadow 120ms ease, filter 120ms ease;
+}
+
+.chatBubble:hover {
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
+}
+
+/* Аватар собеседника: круг с буквой. Он же — носитель зелёного огонька. */
+.chatAvatar {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 999;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(135deg, #64748b 0%, #94a3b8 100%);
+  user-select: none;
+}
+
+.chatAvatarOnline {
+  box-shadow: 0 0 0 2px var(--success);
+}
+
+.chatOnlineDot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 999;
+  background: var(--success);
+  border: 2px solid var(--surface, #fff);
+  box-sizing: content-box;
+}
+
+/* Строка списка собеседников: подсветка при наведении, спокойное состояние. */
+.chatPersonRow {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 2px;
+  text-align: left;
+  border-radius: 10px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  transition: background 120ms ease;
+}
+
+.chatPersonRow:hover {
+  background: var(--surface-hover, rgba(148, 163, 184, 0.14));
+}
+
+.chatPersonRowActive {
+  background: var(--chat-other-bg);
+  border-color: var(--chat-other-border);
+}
+
+.chatPersonTime {
+  font-size: 11px;
+  color: var(--muted);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Подпись под сообщением: время отправки и время прочтения. */
+.chatMessageMeta {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.chatMessageMetaRead {
+  color: var(--success);
+  opacity: 0.85;
+}
+
+/* Контекстное меню сообщения — как в WhatsApp/Telegram: без рамки-«кнопки». */
+.chatMessageMenu {
+  position: fixed;
+  z-index: 3001;
+  min-width: 200px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--chat-menu-bg);
+  border: 1px solid var(--chat-menu-border);
+  box-shadow: var(--chat-menu-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chatMessageMenuItem {
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+  width: 100%;
+}
+
+.chatMessageMenuItem:hover {
+  background: var(--surface-hover, rgba(148, 163, 184, 0.18));
+}
+
+.chatMessageMenuItemDanger {
+  color: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chatBubble,
+  .chatPersonRow {
+    transition: none;
+  }
+}

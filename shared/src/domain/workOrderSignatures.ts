@@ -178,6 +178,15 @@ export const WORK_ORDER_SIGNATURE_CAPTION_SUGGESTIONS: readonly string[] = [
  * Расшифровка подписи по ГОСТ Р 7.0.97-2016: «И.О. Фамилия» (инициалы перед фамилией).
  * При наличии lastName/firstName/middleName собирается из них, иначе — из ФИО одной
  * строкой (первое слово — фамилия). Пустой сотрудник → пустая строка.
+ *
+ * ФАМИЛИЯ — ЦЕЛИКОМ, какой бы она ни была:
+ *  · с дефисом («Петров-Водкин») — одно слово, печатается целиком: «П.П. Петров-Водкин»;
+ *  · двойная через пробел («Петров Водкин») — если в карточке заполнено поле
+ *    фамилии, печатается целиком («П.П. Петров Водкин»); если ФИО лежит одной
+ *    строкой, двойная фамилия узнаётся по двум первым словам (см. ниже).
+ *
+ * Правило выбрано владельцем 07.12.2026 для подписей печатных форм: фамилия —
+ * одна сущность, резать её на инициалы нельзя.
  */
 export function formatEmployeeInitialsSurname(employee: WorkOrderSignatureEmployee): string {
   const last = String(employee.lastName ?? '').trim();
@@ -190,8 +199,12 @@ export function formatEmployeeInitialsSurname(employee: WorkOrderSignatureEmploy
     .trim();
   if (!full) return '';
   const parts = full.split(' ').filter(Boolean);
-  const surname = parts[0] ?? '';
-  const initials = initialsFromParts(parts.slice(1));
+  // Двойная фамилия в ФИО одной строкой: «Петров Водкин Иван Иванович» — четыре
+  // слова, фамилия из двух. Три слова — обычные «фамилия имя отчество».
+  // Инициалов два: от имени и отчества (как в ветке с заполненными полями).
+  const surnameWords = parts.length >= 4 ? 2 : 1;
+  const surname = parts.slice(0, surnameWords).join(' ');
+  const initials = initialsFromParts(parts.slice(surnameWords, surnameWords + 2));
   return initials ? `${initials} ${surname}` : surname;
 }
 

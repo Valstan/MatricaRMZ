@@ -18,6 +18,8 @@ function src(rel: string): string {
 }
 
 const SERVICE = src('./valentinkiService.ts');
+const SETTINGS_MODULE = src('./valentinkiSettings.ts');
+const RELEASE_MODULE = src('./valentinkiRelease.ts');
 const DIALOG = src('../../renderer/src/ui/components/ClientOpsDialog.tsx');
 const SETTINGS = src('../../renderer/src/ui/pages/SettingsPage.tsx');
 const IPC = src('../ipc/register/clientOps.ts');
@@ -45,12 +47,21 @@ function functionBody(text: string, name: string): string {
 }
 
 describe('поставка «Валентинок» едет вместе с клиентом', () => {
-  it('установщик НЕ качается с GitHub на машине парка', () => {
+  it('поставка НЕ качается с GitHub на машине парка — она едет в ресурсах', () => {
     // Способ доставки один на весь клиент: запароленный архив в ресурсах. Возврат скачивания
-    // означает возврат блокировок Касперского на каждой машине парка.
+    // поставки означает возврат блокировок Касперского на каждой машине парка.
     expect(SERVICE).not.toContain('github.com/Valstan/kompik-releases');
     expect(SERVICE).not.toContain('downloadToFileWithProgress');
     expect(SERVICE).not.toContain('netFetch');
+  });
+
+  it('обновление оформления забирается по манифесту и проверяется по sha256', () => {
+    // Заказ владельца 07.12.2026: программа сама проверяет релизы «Валентинок» и внедряет
+    // их. Проверка файла по хэшу из манифеста — обязательна: файл из сети не запускают.
+    expect(RELEASE_MODULE).toContain('kompik-releases');
+    expect(RELEASE_MODULE).toContain('sha256');
+    expect(RELEASE_MODULE).toContain('createHash');
+    expect(RELEASE_MODULE).toContain('не совпал с манифестом');
   });
 
   it('архив поставки едет в ресурсах клиента', () => {
@@ -71,9 +82,13 @@ describe('поставка «Валентинок» едет вместе с к�
     expect(BUILDER).toContain('valentinki-supply.json');
   });
 
-  it('установка тихая ключом --install, в папку профиля пользователя', () => {
+  it('установка тихая ключом --install, в каталог установки самой «Матрицы РМЗ»', () => {
+    // Заказ владельца 07.12.2026: «устанавливались и обновления Валентинки, тоже в тот же
+    // каталог, где и сама программа, иначе Касперский ее блокирует».
     expect(SERVICE).toContain("VALENTINKI_INSTALL_KEY = '--install'");
     expect(SERVICE).toContain('[VALENTINKI_INSTALL_KEY, installDir]');
+    expect(SERVICE).toContain('join(appDir, VALENTINKI_FOLDER_NAME)');
+    // Прежний путь (рядом с клиентом) остаётся только как «снести при переезде».
     expect(SERVICE).toContain("join(valentinkiLocalAppData(), 'Programs', VALENTINKI_FOLDER_NAME)");
   });
 
@@ -97,20 +112,36 @@ describe('поставка «Валентинок» едет вместе с к�
     expect(SERVICE).not.toMatch(/writeFile[^)]*neonmode/i);
   });
 
-  it('клиент пишет в настройки программы только свой ключ и только один раз', () => {
+  it('клиент пишет в настройки программы только свои ключи, и только недостающие', () => {
     // Заказ владельца 04.12.2026: «только во время установки включать виджеты один раз, если
     // их пользователь выключил сам — принудительно включать не надо». Значит:
-    //  * пишем ОДИН ключ — режим неоновой ленты (остальное — дефолты самой программы);
-    //  * НЕ пишем `neon`/`widget`/`autostart`/`focus`/`variant` — иначе включаем то, что
-    //    оператор выключил, и клиент становится вторым источником дефолтов;
+    //  * пишем ТОЛЬКО недостающие ключи — те, которых в файле нет (там либо выбор
+    //    оператора, либо значение самой программы; оба переписывать нельзя);
+    //  * НЕ пишем `autostart`/`focus`/`variant`/`font` — это не наши настройки;
     //  * пишем ОДИН раз — метка в `installed.json`.
     expect(SERVICE).toContain("VALENTINKI_NEONMODE_KEY = 'neonmode'");
     expect(SERVICE).toContain("VALENTINKI_AUTO_NEON_MODE = 'auto'");
-    for (const forbidden of ["'neon='", '"neon="', "'widget='", '"widget="', "'autostart='", '"autostart="', "'focus='", '"focus="']) {
-      expect(SERVICE, `клиент не должен писать ключ ${forbidden}`).not.toContain(forbidden);
+    expect(SETTINGS_MODULE).toContain('hasValentinkiEntry');
+    expect(SETTINGS_MODULE).toContain('valentinkiDefaultEntries');
+    for (const forbidden of ["'autostart='", '"autostart="', "'focus='", '"focus="', "'variant='", '"variant="']) {
+      expect(SETTINGS_MODULE, `клиент не должен писать ключ ${forbidden}`).not.toContain(forbidden);
     }
     expect(SERVICE).toContain('defaultsApplied');
     expect(SERVICE).toContain('readInstalledMarker');
+  });
+
+  it('состав по умолчанию — календарь РМЗ, неоновые нитки и случайные фейерверки раз в полчаса', () => {
+    // Заказ владельца 07.12.2026: «По умолчанию при обновлении программы должен быть включён
+    // виджет календарь РМЗ, и неоновые нитки по краям экрана, и фейерверки рандомные… один раз
+    // в полчаса… с разными настройками».
+    expect(SETTINGS_MODULE).toContain('calendarWidget: true');
+    expect(SETTINGS_MODULE).toContain('neonEdges: true');
+    expect(SETTINGS_MODULE).toContain('fireworks: true');
+    expect(SETTINGS_MODULE).toContain('fireworksIntervalMinutes: 30');
+    expect(SETTINGS_MODULE).toContain('fireworksRandom: true');
+    // Интервал и рандом — ключи программы: без них парк получил бы «как есть», молча.
+    expect(SETTINGS_MODULE).toContain("'fwinterval'");
+    expect(SETTINGS_MODULE).toContain("'fwrandom'");
   });
 
   it('настройки оператора не стираются — выбор переживает выкатку', () => {
@@ -160,11 +191,28 @@ describe('поставка «Валентинок» едет вместе с к�
     expect(SERVICE).not.toMatch(/'(DateWidget|TreeWidget|WindowFrames|Blizzard|TaskbarFocus|Fireworks)\.exe'/);
   });
 
+  it('команды PowerShell склеены точкой с запятой — иначе они не разбираются', () => {
+    // Пробелом получается `$dir = $env:… Get-CimInstance …`: PowerShell считает команду
+    // продолжением присваивания и падает с «UnexpectedToken» (код 1). Дефект пойман на
+    // живой машине 07.12.2026: переустановка «новой вместо старой» упиралась в «не удалось
+    // снять утилиты «Валентинок»» — и на парке переустановка была невозможна вовсе.
+    expect(SERVICE).not.toContain(".join(' ');");
+    expect(SERVICE).toContain(".join('; ');");
+  });
+
   it('установщик NSIS снимает все процессы утилит, включая фейерверки', () => {
     // `Fireworks.exe` в списке не было, а процесс на живой машине работает: папку
     // установки держал, и RMDir её не сносил ⇒ на парке копились мусор и две копии.
-    const macro = INSTALLER.slice(INSTALLER.indexOf('!macro RemoveValentinki'));
+    const macro = INSTALLER.slice(INSTALLER.indexOf('!macro StopValentinkiProcesses'));
     expect(macro.slice(0, macro.indexOf('!macroend'))).toContain('/IM "Fireworks.exe"');
+  });
+
+  it('процессы оформления снимаются и при обновлении клиента — файлы не держат каталог', () => {
+    // Оформление живёт внутри каталога установки клиента, а этот каталог при обновлении
+    // переписывается. Работающая утилита держит свои файлы — без снятия процессов замена
+    // каталога сорвалась бы на каждой машине парка.
+    const init = INSTALLER.slice(INSTALLER.indexOf('!macro customInit'));
+    expect(init.slice(0, init.indexOf('!macroend'))).toContain('!insertmacro StopValentinkiProcesses');
   });
 
   it('шаг выкатки: поставка «Валентинок» проверяется на свежесть — и в инструкции, и в CI', () => {
@@ -243,6 +291,37 @@ describe('пункт «Валентинки» в настройках клиен
     expect(TYPES).toContain('ValentinkiEnsureResult');
   });
 
+  it('настройки оформления — переключателями прямо в настройках аккаунта клиента', () => {
+    // Заказ владельца 07.12.2026: «все настройки Валентинок должны быть в настройке аккаунта
+    // клиента Матрицы РМЗ, чтобы он прямо в программе мог эти Валентинки настраивать».
+    expect(SETTINGS).toContain('clientOps.valentinki.setSettings');
+    expect(SETTINGS).toContain('clientOps.valentinki.settings');
+    // Переключатели — ровно те возможности, что реально есть у программы.
+    expect(SETTINGS).toContain('Виджет «Календарь РМЗ»');
+    expect(SETTINGS).toContain('Неоновые нитки по краям экрана');
+    expect(SETTINGS).toContain('Фейерверки');
+    expect(SETTINGS).toContain('Фейерверки случайные');
+    // Интервал запуска — выбором, а не одной строкой.
+    expect(SETTINGS).toContain('VALENTINKI_FIREWORK_INTERVALS');
+    // Каналы — с обеих сторон.
+    expect(IPC).toContain('clientOps:valentinki:settings');
+    expect(IPC).toContain('clientOps:valentinki:settings-set');
+    expect(PRELOAD).toContain('clientOps:valentinki:settings');
+    expect(PRELOAD).toContain('clientOps:valentinki:settings-set');
+    expect(TYPES).toContain('ValentinkiSettings');
+  });
+
+  it('проверка релизов «Валентинок» — на месте и с обеих сторон', () => {
+    // Заказ владельца 07.12.2026: программа сама проверяет релизы «Валентинок» и внедряет
+    // обновления — без отдельного действия оператора.
+    expect(SERVICE).toContain('checkValentinkiRelease');
+    expect(IPC).toContain('clientOps:valentinki:check-release');
+    expect(PRELOAD).toContain('clientOps:valentinki:check-release');
+    expect(MAIN).toContain('checkValentinkiRelease');
+    // Проверка идёт на старте и дальше по таймеру — в фоне, без модальных окон.
+    expect(MAIN).toContain('VALENTINKI_RELEASE_CHECK_INTERVAL_MS');
+  });
+
   it('пункт доступен любому вошедшему — гейта по правам нет намеренно', () => {
     // Как и остальные клиентские операции: своя машина — не привилегия, а программа ставится
     // в профиль пользователя, а не в Program Files.
@@ -279,6 +358,20 @@ describe('«Валентинки» ставятся вместе с клиент
     // При обновлении uninstaller тоже выполняется — чистить оформление там нельзя.
     const macro = INSTALLER.slice(INSTALLER.indexOf('!macro RemoveValentinki'));
     expect(macro.slice(0, macro.indexOf('!macroend'))).toContain('${ifNot} ${isUpdated}');
+  });
+
+  it('программа оформления живёт в каталоге установки клиента — иначе её блокирует антивирус', () => {
+    // Заказ владельца 07.12.2026: «устанавливались и обновления Валентинки, тоже в тот же
+    // каталог, где и сама программа, иначе Касперский ее блокирует». Причина устраняется
+    // ПОЛОЖЕНИЕМ ФАЙЛА, а не настройками антивируса.
+    expect(SERVICE).toContain('matricarmzInstallDir');
+    expect(SERVICE).toContain('valentinkiInstallDir');
+    expect(SERVICE).toContain('join(appDir, VALENTINKI_FOLDER_NAME)');
+    // Прежний путь (рядом с клиентом) — только «снести при переезде», не место установки.
+    expect(SERVICE).toContain('valentinkiLegacyInstallDir');
+    // И в главном процессе, и в канале настроек каталог берётся один и тот же.
+    expect(MAIN).toContain('matricarmzInstallDir');
+    expect(IPC).toContain('matricarmzInstallDir');
   });
 });
 

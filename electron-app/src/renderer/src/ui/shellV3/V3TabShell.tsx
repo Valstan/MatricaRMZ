@@ -61,12 +61,6 @@ export interface OpenTab {
 
 export function V3TabShell(props: {
   availableTabs: MenuTabId[];
-  /**
-   * Почему раздел срезан гейтом — словами для оператора (промт КАРМАНА #84).
-   * Ключ — раздел, значение — причина. Раздел с причиной не исчезает из полосы:
-   * плашка остаётся и говорит, чем её срезали (нет права / не выдан / не в пресете).
-   */
-  sectionGateNotes?: Partial<Record<MenuTabId, string>>;
   tabletOperatorMenu: boolean;
   /**
    * Планшетный режим: левое меню уезжает за край после паузы (владелец 23.11.2026).
@@ -263,6 +257,20 @@ export function V3TabShell(props: {
     return out;
   }, [buttons, props.sectionFavorites]);
 
+  // Плашка левой панели подсвечивается, если в полосе открыта вкладка с тем же
+  // названием (владелец 08.12.2026: «если открыта правая вкладка — например “Двигатели” —
+  // и в левой панели есть плашка с таким же названием, она тоже подсвечивается»).
+  // Сравнение по названию, а не по id: у плашки раздела и у вкладки списка разные ключи,
+  // а имя у них одно и то же.
+  const openTabNames = useMemo(() => {
+    const names = new Set<string>();
+    for (const t of props.openTabs) {
+      const name = t.label.trim().toLowerCase();
+      if (name) names.add(name);
+    }
+    return names;
+  }, [props.openTabs]);
+
   const secondary = props.secondaryCard;
 
   const compareLayout: Layout = useMemo(
@@ -357,6 +365,10 @@ export function V3TabShell(props: {
     }
   };
 
+  // МЕНУ стоит отдельно от прокручиваемых вкладок (владелец 08.12.2026): он не должен
+  // уезжать за левый край, когда вкладок много и полосу прокручивают вправо.
+  const menuTab = props.openTabs.find((t) => t.kind === 'menu');
+  const restTabs = props.openTabs.filter((t) => t.kind !== 'menu');
   const activeTab = props.openTabs.find(t => t.id === props.activeTabId);
   const hasSecondary = secondary != null;
   const showCompare = hasSecondary && activeTab?.kind === 'card';
@@ -375,6 +387,138 @@ export function V3TabShell(props: {
   }
   const alivePanes = props.openTabs.filter((t) => aliveRef.current.has(t.id));
   const activeIsAlive = activeTab != null && aliveRef.current.has(activeTab.id);
+
+  /** Одна вкладка полосы: подпись, звёздочка, крестик. Общая для всех вкладок. */
+  const renderTab = (tab: OpenTab) => {
+    const isActive = tab.id === props.activeTabId;
+    const isMenu = tab.kind === 'menu';
+    const isSecondary = secondary != null && secondary.id === tab.id;
+    // ⑃ показываем, только когда клик действительно даст сравнение: рядом можно
+    // закрепить лишь карточку, и лишь когда активна ДРУГАЯ карточка (иначе панель
+    // сравнения не рендерится и кнопка была бы молча мёртвой).
+    const canSplit =
+      tab.kind === 'card' &&
+      !isActive &&
+      !isSecondary &&
+      activeTab?.kind === 'card' &&
+      props.onSplitCard != null &&
+      (props.canSplitCard?.(tab) ?? true);
+    return (
+      <div
+        key={tab.id}
+        className={`v3-tab ${isMenu ? 'v3-tab-menu' : ''}`}
+        data-active={isActive ? '1' : undefined}
+        onContextMenu={
+          (tab.kind === 'card' || tab.kind === 'list') && props.onToggleDesktop && !isAndroid
+            ? (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setTabMenu({ x: e.clientX, y: e.clientY, tabId: tab.id });
+              }
+            : undefined
+        }
+      >
+        <button
+          type="button"
+          className="v3-tab-label"
+          onClick={() => {
+            // МЕНЮ — переключатель оверлея, активную вкладку не трогает;
+            // выбор любой другой вкладки сворачивает открытый оверлей.
+            if (isMenu) {
+              setMenuOverlayOpen((v) => !v);
+              return;
+            }
+            setMenuOverlayOpen(false);
+            props.onSelectTab(tab.id);
+          }}
+          title={isSecondary ? `${tab.label} — открыта во второй панели` : tab.label}
+          {...(isMenu || isSecondary ? {} : emojiAttrs(tab.label))}
+        >
+          {/* Подпись вкладки — в своём элементе: сама кнопка тянется на всю
+              свободную ширину, а текст режется многоточием. Так крестик и звезда
+              стоят у правого края вкладки, а не висят по середине (владелец
+              13.11.2026: «кнопка закрытия смещена влево от края»). */}
+          <span className="v3-tab-text">
+            {isMenu ? `🧱 ${tab.label}` : isSecondary ? `▐ ${tab.label}` : tab.label}
+          </span>
+          {/* Непрочитанные сообщения видны, даже когда оператор в другой вкладке
+              (владелец 08.09.2026): раньше о письме узнавали, только зайдя в чат. */}
+          {tab.kind === 'chat' && Number(props.chatUnread ?? 0) > 0 && (
+            <span className="v3-tab-bell" data-chat-unread={String(props.chatUnread)} title={`Непрочитанных сообщений: ${props.chatUnread}`}>
+              🔔{props.chatUnread}
+            </span>
+          )}
+          {/* Черновики: красный бейдж со счётчиком (владелец 21.10.2026). */}
+          {tab.kind === 'list' && tab.tabId === 'drafts' && Number(props.draftsCount ?? 0) > 0 && (
+            <span className="v3-tab-drafts-badge" data-drafts-count={String(props.draftsCount)} title={`Черновиков: ${props.draftsCount} — вкладку нельзя закрыть, пока они есть`}>
+              ●{props.draftsCount}
+            </span>
+          )}
+        </button>
+        {/* Золотая звёздочка избранного — между названием и крестиком (владелец
+            13.11.2026: «на кнопки вкладок верни значок звездочки, чтобы вкладку
+            в левую колонку можно было добавлять»). У списка — звезда своего
+            раздела, у карточки — родительского (все карточки двигателей делят
+            звезду «Двигатели»). Закрепление осталось и в контекстном меню вкладки. */}
+        {(tab.kind === 'list' || tab.kind === 'card') &&
+          (tab.kind === 'list' ? tab.tabId : tab.cardKind) != null && (() => {
+            const menuId = resolveMenuTab(String(tab.kind === 'list' ? tab.tabId : tab.cardKind));
+            if (menuId == null) return null;
+            const fav = props.sectionFavorites.includes(menuId);
+            const sectionLabel = props.menuLabels[menuId] ?? MENU_TAB_LABELS[menuId];
+            return (
+              <span className="v3-tab-star">
+                <FavoriteStarButton
+                  favorite={fav}
+                  dataId={menuId}
+                  size={18}
+                  variant="plain"
+                  title={
+                    fav
+                      ? `Убрать «${sectionLabel}» из левой панели`
+                      : `Добавить «${sectionLabel}» в левую панель`
+                  }
+                  onToggle={() => props.onToggleSectionFavorite(menuId)}
+                />
+              </span>
+            );
+          })()}
+        {canSplit && (
+          <button
+            type="button"
+            className="v3-tab-split"
+            title="Открыть рядом для сравнения (пополам)"
+            onClick={(e) => { e.stopPropagation(); props.onSplitCard?.(tab); }}
+          >
+            ⑃
+          </button>
+        )}
+        {/* Крестик — последним, у самого края вкладки. */}
+        {tab.kind === 'list' && tab.tabId === 'drafts' && Number(props.draftsCount ?? 0) > 0 ? (
+          // Пока есть черновики, вкладку закрывать нельзя — но крестик показываем
+          // (иначе оператор не понимает, почему вкладка не закрывается).
+          <button
+            type="button"
+            className="v3-tab-close v3-tab-close-locked"
+            disabled
+            title="Пока есть черновики, вкладку закрыть нельзя — разберите черновики"
+          >
+            ✕
+          </button>
+        ) : null}
+        {tab.canClose && (
+          <button
+            type="button"
+            className="v3-tab-close"
+            title="Закрыть вкладку"
+            onClick={(e) => { e.stopPropagation(); props.onCloseTab(tab.id); }}
+          >
+            ✕
+          </button>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="v3-shell">
@@ -431,143 +575,26 @@ export function V3TabShell(props: {
         </div>
       ) : null}
       <div className="v3-tab-strip" role="tablist">
-        <img
-          src={RMZ_LOGO_SRC}
-          alt="RMZ"
-          className="v3-logo"
-          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
-        />
-        {props.openTabs.map((tab) => {
-          const isActive = tab.id === props.activeTabId;
-          const isMenu = tab.kind === 'menu';
-          const isSecondary = secondary != null && secondary.id === tab.id;
-          // ⑃ показываем, только когда клик действительно даст сравнение: рядом можно
-          // закрепить лишь карточку, и лишь когда активна ДРУГАЯ карточка (иначе панель
-          // сравнения не рендерится и кнопка была бы молча мёртвой).
-          const canSplit =
-            tab.kind === 'card' &&
-            !isActive &&
-            !isSecondary &&
-            activeTab?.kind === 'card' &&
-            props.onSplitCard != null &&
-            (props.canSplitCard?.(tab) ?? true);
-          return (
-            <div
-              key={tab.id}
-              className={`v3-tab ${isMenu ? 'v3-tab-menu' : ''}`}
-              data-active={isActive ? '1' : undefined}
-              onContextMenu={
-                (tab.kind === 'card' || tab.kind === 'list') && props.onToggleDesktop && !isAndroid
-                  ? (e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setTabMenu({ x: e.clientX, y: e.clientY, tabId: tab.id });
-                    }
-                  : undefined
-              }
-            >
-              <button
-                type="button"
-                className="v3-tab-label"
-                onClick={() => {
-                  // МЕНЮ — переключатель оверлея, активную вкладку не трогает;
-                  // выбор любой другой вкладки сворачивает открытый оверлей.
-                  if (isMenu) {
-                    setMenuOverlayOpen((v) => !v);
-                    return;
-                  }
-                  setMenuOverlayOpen(false);
-                  props.onSelectTab(tab.id);
-                }}
-                title={isSecondary ? `${tab.label} — открыта во второй панели` : tab.label}
-                {...(isMenu || isSecondary ? {} : emojiAttrs(tab.label))}
-              >
-                {/* Подпись вкладки — в своём элементе: сама кнопка тянется на всю
-                    свободную ширину, а текст режется многоточием. Так крестик и звезда
-                    стоят у правого края вкладки, а не висят по середине (владелец
-                    13.11.2026: «кнопка закрытия смещена влево от края»). */}
-                <span className="v3-tab-text">
-                  {isMenu ? `🧱 ${tab.label}` : isSecondary ? `▐ ${tab.label}` : tab.label}
-                </span>
-                {/* Непрочитанные сообщения видны, даже когда оператор в другой вкладке
-                    (владелец 08.09.2026): раньше о письме узнавали, только зайдя в чат. */}
-                {tab.kind === 'chat' && Number(props.chatUnread ?? 0) > 0 && (
-                  <span className="v3-tab-bell" data-chat-unread={String(props.chatUnread)} title={`Непрочитанных сообщений: ${props.chatUnread}`}>
-                    🔔{props.chatUnread}
-                  </span>
-                )}
-                {/* Черновики: красный бейдж со счётчиком (владелец 21.10.2026). */}
-                {tab.kind === 'list' && tab.tabId === 'drafts' && Number(props.draftsCount ?? 0) > 0 && (
-                  <span className="v3-tab-drafts-badge" data-drafts-count={String(props.draftsCount)} title={`Черновиков: ${props.draftsCount} — вкладку нельзя закрыть, пока они есть`}>
-                    ●{props.draftsCount}
-                  </span>
-                )}
-              </button>
-              {/* Золотая звёздочка избранного — между названием и крестиком (владелец
-                  13.11.2026: «на кнопки вкладок верни значок звездочки, чтобы вкладку
-                  в левую колонку можно было добавлять»). У списка — звезда своего
-                  раздела, у карточки — родительского (все карточки двигателей делят
-                  звезду «Двигатели»). Закрепление осталось и в контекстном меню вкладки. */}
-              {(tab.kind === 'list' || tab.kind === 'card') &&
-                (tab.kind === 'list' ? tab.tabId : tab.cardKind) != null && (() => {
-                  const menuId = resolveMenuTab(String(tab.kind === 'list' ? tab.tabId : tab.cardKind));
-                  if (menuId == null) return null;
-                  const fav = props.sectionFavorites.includes(menuId);
-                  const sectionLabel = props.menuLabels[menuId] ?? MENU_TAB_LABELS[menuId];
-                  return (
-                    <span className="v3-tab-star">
-                      <FavoriteStarButton
-                        favorite={fav}
-                        dataId={menuId}
-                        size={18}
-                        variant="plain"
-                        title={
-                          fav
-                            ? `Убрать «${sectionLabel}» из левой панели`
-                            : `Добавить «${sectionLabel}» в левую панель`
-                        }
-                        onToggle={() => props.onToggleSectionFavorite(menuId)}
-                      />
-                    </span>
-                  );
-                })()}
-              {canSplit && (
-                <button
-                  type="button"
-                  className="v3-tab-split"
-                  title="Открыть рядом для сравнения (пополам)"
-                  onClick={(e) => { e.stopPropagation(); props.onSplitCard?.(tab); }}
-                >
-                  ⑃
-                </button>
-              )}
-              {/* Крестик — последним, у самого края вкладки. */}
-              {tab.kind === 'list' && tab.tabId === 'drafts' && Number(props.draftsCount ?? 0) > 0 ? (
-                // Пока есть черновики, вкладку закрывать нельзя — но крестик показываем
-                // (иначе оператор не понимает, почему вкладка не закрывается).
-                <button
-                  type="button"
-                  className="v3-tab-close v3-tab-close-locked"
-                  disabled
-                  title="Пока есть черновики, вкладку закрыть нельзя — разберите черновики"
-                >
-                  ✕
-                </button>
-              ) : null}
-              {tab.canClose && (
-                <button
-                  type="button"
-                  className="v3-tab-close"
-                  title="Закрыть вкладку"
-                  onClick={(e) => { e.stopPropagation(); props.onCloseTab(tab.id); }}
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-          );
-        })}
-        {/* Перезапуск программы (владелец 21.10.2026): программа живёт в трее и сама
+        {/* МЕНЮ — крайняя слева и ВСЕГДА на виду (владелец 08.12.2026): обычные вкладки
+            прокручиваются, а МЕНЮ остаётся на месте. */}
+        <div className="v3-tab-strip-left">
+          <img
+            src={RMZ_LOGO_SRC}
+            alt="RMZ"
+            className="v3-logo"
+            onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+          />
+          {menuTab ? renderTab(menuTab) : null}
+        </div>
+        {/* Обычные вкладки — прокручиваются: при переполнении полосы они уезжают вбок,
+            а МЕНЮ и управляющие кнопки остаются на месте (владелец 08.12.2026). */}
+        <div className="v3-tab-strip-scroll">
+          {restTabs.map((tab) => renderTab(tab))}
+        </div>
+        {/* Управление — вправо и всегда видно (владелец 08.12.2026): «Перезапуск» и
+            «Валстан» вернулись вправо, на планшете и Android тоже.
+
+            Перезапуск программы (владелец 21.10.2026): программа живёт в трее и сама
             не выгружается — после правок или зависания оператору нужен свой restart
             без перезагрузки компьютера. Подпись короткая — «Перезапуск» (владелец
             26.10.2026): в шапке рядом с аккаунтом длинная фраза не помещалась.
@@ -577,57 +604,51 @@ export function V3TabShell(props: {
             признаком был тихий синий кружок рядом с подписью — оператор его не замечал,
             и программа оставалась на старой версии. Кружок убран: признак готовности
             один — сама кнопка. Условие прежнее (`downloaded`), меняется только вид. */}
-        {props.onRestartApp ? (
-          <button
-            type="button"
-            className={`v3-account-btn${props.updateReady ? ' v3-restart-btn--ready' : ''}`}
-            data-restart-app-btn
-            data-update-ready={props.updateReady ? '1' : undefined}
-            title={
-              props.updateReady
-                ? `Обновление ${props.updateVersionLabel ?? ''} скачано — нажмите, чтобы установить и перезапустить программу`.trim()
-                : 'Перезапуск: закрыть всё и открыть заново (компьютер перезагружать не нужно)'
-            }
-            onClick={() => props.onRestartApp?.()}
-          >
-            <span aria-hidden="true">⟳</span>
-            <span className="v3-account-name">Перезапуск</span>
-          </button>
-        ) : null}
-        {props.userLabel ? (
-          <button
-            type="button"
-            className="v3-account-btn"
-            title="Аккаунт: настройки, смена, выход"
-            onClick={(e) => props.onAccountClick?.({ x: e.clientX, y: e.clientY })}
-          >
-            <span aria-hidden="true">👤</span>
-            <span className="v3-account-name">{props.userLabel}</span>
-          </button>
-        ) : null}
-        <div className="v3-sync" title={props.syncSummary ?? 'Синхронизация'}>
-          <button
-            type="button"
-            className={`v3-sync-btn ${props.syncState === 'syncing' ? 'v3-sync-spinning' : ''} ${props.syncState === 'done' ? 'v3-sync-done' : ''}`}
-            onClick={props.onSyncClick}
-          >
-            {/* Стрелка — отдельным элементом: вращение вешается на неё, иначе крутилась
-                бы вся кнопка вместе с рамкой (владелец 18.09.2026). */}
-            <span className="v3-sync-glyph" aria-hidden="true">
-              ↻
-            </span>
-          </button>
-          {props.syncState === 'syncing' && props.syncProgress != null && (
-            <span className="v3-sync-pct">{props.syncProgress}%</span>
-          )}
-          {props.syncState === 'done' && props.syncSummary && (
-            <span className="v3-sync-done-text">{props.syncSummary}</span>
-          )}
+        <div className="v3-tab-strip-right">
+          {props.onRestartApp ? (
+            <button
+              type="button"
+              className={`v3-account-btn${props.updateReady ? ' v3-restart-btn--ready' : ''}`}
+              data-restart-app-btn
+              data-update-ready={props.updateReady ? '1' : undefined}
+              title={
+                props.updateReady
+                  ? `Обновление ${props.updateVersionLabel ?? ''} скачано — нажмите, чтобы установить и перезапустить программу`.trim()
+                  : 'Перезапуск: закрыть всё и открыть заново (компьютер перезагружать не нужно)'
+              }
+              onClick={() => props.onRestartApp?.()}
+            >
+              <span aria-hidden="true">⟳</span>
+              <span className="v3-account-name">Перезапуск</span>
+            </button>
+          ) : null}
+          {props.userLabel ? (
+            <button
+              type="button"
+              className="v3-account-btn"
+              title="Аккаунт: настройки, смена, выход"
+              onClick={(e) => props.onAccountClick?.({ x: e.clientX, y: e.clientY })}
+            >
+              <span aria-hidden="true">👤</span>
+              <span className="v3-account-name">{props.userLabel}</span>
+            </button>
+          ) : null}
+          <div className="v3-sync" title="Синхронизация">
+            <button
+              type="button"
+              className={`v3-sync-btn ${props.syncState === 'syncing' ? 'v3-sync-spinning' : ''} ${props.syncState === 'done' ? 'v3-sync-done' : ''}`}
+              onClick={props.onSyncClick}
+            >
+              {/* Стрелка — отдельным элементом: вращение вешается на неё, иначе крутилась
+                  бы вся кнопка вместе с рамкой (владелец 18.09.2026). */}
+              <span className="v3-sync-glyph" aria-hidden="true">
+                ↻
+              </span>
+            </button>
+            {/* Числа рядом со стрелкой убраны (владелец 08.12.2026): «обновилось N док.»
+                и процент больше не показываются — остаётся только вращающаяся стрелка. */}
+          </div>
         </div>
-        {/* Распорка — в конце шапки. Раньше она стояла между вкладками и кнопками и
-            разжимала «Перезапуск / Аккаунт / Синхронизация» к правому краю окна.
-            Владелец 24.11.2026 (промт КАРМАНА #118): управляющие кнопки — влево. */}
-        <div className="v3-tab-spacer" />
       </div>
       {tabMenu &&
         (() => {
@@ -718,6 +739,7 @@ export function V3TabShell(props: {
                 className="v3-fav-card"
                 data-fav-card={btn.id}
                 data-fav-active={activeMenuTab === btn.id ? '1' : undefined}
+                data-fav-related={openTabNames.has(btn.label.trim().toLowerCase()) ? '1' : undefined}
                 title={btn.label}
                 onClick={() => { setMenuOverlayOpen(false); props.onMenuTab(btn.id as MenuTabId); }}
                 onContextMenu={(e) => {
@@ -749,6 +771,7 @@ export function V3TabShell(props: {
               type="button"
               className="v3-fav-card v3-fav-card-ai"
               data-fav-card="ai_chat"
+              data-fav-related={openTabNames.has('иваныч') ? '1' : undefined}
               aria-label="ИИваныч — спроси меня про что угодно"
               onClick={() => { setMenuOverlayOpen(false); props.onAction('ai_chat'); }}
             >
@@ -761,44 +784,13 @@ export function V3TabShell(props: {
               type="button"
               className="v3-fav-card v3-fav-card-workshop"
               data-fav-card="chat"
-              aria-label="Верстак"
+              data-fav-related={openTabNames.has('чат') ? '1' : undefined}
+              aria-label="Чат"
               onClick={() => { setMenuOverlayOpen(false); props.onAction('chat'); }}
             >
               <span className="v3-fav-card-icon" aria-hidden="true">🛠️</span>
-              <span className="v3-fav-card-label">ВЕРСТАК</span>
+              <span className="v3-fav-card-label">ЧАТ</span>
             </button>
-            {/* Производственная программа (промт КАРМАНА #70, п.5: «в левую вертикальную
-                полосу меню добавить значок производственной программы»). Постоянная плашка,
-                не избранное: значок должен быть на месте всегда.
-                Промт КАРМАНА #84 (24.11.2026): плашка не исчезает молча — если раздел срезал
-                гейт (нет права / раздел не выдан / не в пресете клиента), плашка остаётся на
-                месте, но приглушена и говорит, чем её срезали. Раньше она просто пропадала,
-                и оператор не понимал, чего ему не хватает. */}
-            {(props.availableTabs.includes('production_program') || props.sectionGateNotes?.production_program) && (
-              <button
-                type="button"
-                className={
-                  props.sectionGateNotes?.production_program
-                    ? 'v3-fav-card v3-fav-card-program v3-fav-card-cut'
-                    : 'v3-fav-card v3-fav-card-program'
-                }
-                data-fav-card="production_program"
-                aria-label={
-                  props.sectionGateNotes?.production_program
-                    ? `Производственная программа — ${props.sectionGateNotes.production_program}`
-                    : 'Производственная программа'
-                }
-                title={
-                  props.sectionGateNotes?.production_program
-                    ? `Производственная программа — ${props.sectionGateNotes.production_program}`
-                    : 'Производственная программа'
-                }
-                onClick={() => { setMenuOverlayOpen(false); props.onMenuTab('production_program'); }}
-              >
-                <span className="v3-fav-card-icon" aria-hidden="true">📆</span>
-                <span className="v3-fav-card-label">ПРОГРАММА</span>
-              </button>
-            )}
           </div>
           {/* Свернуть меню руками (планшет): авто-уезд ждёт паузы, а оператору нужно
               убрать полосу сейчас — освободить экран под список. На десктопе кнопки нет:

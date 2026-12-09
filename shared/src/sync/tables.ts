@@ -101,6 +101,13 @@ export const SyncTableName = {
   // ведёт серверная дверь (REST), клиент читает реплику (офлайн-чтение плана).
   ErpProductionPrograms: 'erp_production_programs',
   ErpProductionProgramRows: 'erp_production_program_rows',
+  // Карточки изделий (заказ владельца 09.12.2026): редукторы, каркасы и прочая
+  // продукция — отдельная доменная сущность рядом с двигателем. Клиенты пишут
+  // push-ом (цех с планшета, офлайн), сервер публикует — как `erp_engine_cards`.
+  ErpProductCards: 'erp_product_cards',
+  // Реестр выданных номеров изделий: номер выдаёт сервер, клиент только читает.
+  // Без этой строки крафт «выдать себе номер» с клиента ушёл бы в журнал.
+  ErpProductCardNumbers: 'erp_product_card_numbers',
   // Рекламации двигателя (очередь заездов). Server-write / pull-only: ведёт серверная
   // дверь (engineReclamationService), клиент читает реплику и правит на вкладке
   // «Рекламация». Отдельная таблица, а не EAV-атрибут: EAV под заморозкой.

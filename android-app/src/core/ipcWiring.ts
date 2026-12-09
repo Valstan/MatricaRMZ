@@ -47,6 +47,7 @@ import { registerPartsIpc } from '../../../electron-app/src/main/ipc/register/pa
 import { registerPpeIpc } from '../../../electron-app/src/main/ipc/register/ppe.js';
 import { registerPrintFormsIpc } from '../../../electron-app/src/main/ipc/register/printForms.js';
 import { registerProductionProgramIpc } from '../../../electron-app/src/main/ipc/register/productionProgram.js';
+import { registerProductItemsIpc } from '../../../electron-app/src/main/ipc/register/productItems.js';
 import { registerReportsIpc } from '../../../electron-app/src/main/ipc/register/reports.js';
 import { registerScrapCriterionIpc } from '../../../electron-app/src/main/ipc/register/scrapCriterion.js';
 import { registerEngineScrapIpc } from '../../../electron-app/src/main/ipc/register/engineScrap.js';
@@ -68,7 +69,7 @@ import { registerWorkSheetsIpc } from '../../../electron-app/src/main/ipc/regist
 import { registerWorkshopsIpc } from '../../../electron-app/src/main/ipc/register/workshops.js';
 
 import { getAndroidPlatformHooks } from '../shims/platform.js';
-import { registerAndroidFilesIpc } from './filesBridge.js';
+import { registerFilesBridgeIpc } from '@matricarmz/client-core/ipc/filesBridge';
 import { TABLET_CHANNEL_RULES } from './tabletDomains.js';
 import type { AndroidCore } from './boot.js';
 
@@ -131,6 +132,10 @@ export function wireIpcForAndroid(core: AndroidCore): IpcContext {
   // доезжает до сервера при следующем синке.
   registerEngineCardsIpc(ctx);
   registerEngineBulkIntakeIpc(ctx);
+  // Изделия (заказ владельца 09.12.2026): свой домен и своя карточка, читается из
+  // локальной реплики — на планшете домен обязан быть подключён, иначе вкладка
+  // «Изделия» открывалась бы и молча не работала.
+  registerProductItemsIpc(ctx);
   registerDraftsIpc(ctx);
   registerEmployeesIpc(ctx);
   registerAdminIpc(ctx);
@@ -175,7 +180,7 @@ export function wireIpcForAndroid(core: AndroidCore): IpcContext {
   registerContractsIpc(ctx);
   // Вложения: свой узкий мост поверх REST (десктопный files.ts построен вокруг
   // путей на диске и на планшете неприменим).
-  registerAndroidFilesIpc(ctx);
+  registerFilesBridgeIpc(ctx);
 
   // ── Полнота планшетной версии (промт КАРМАНА #142) ────────────────────────
   //

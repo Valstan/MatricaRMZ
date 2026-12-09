@@ -56,6 +56,8 @@ import {
   erpContractPayments,
   erpEngineCards,
   erpEngineNumbers,
+  erpProductCards,
+  erpProductCardNumbers,
   erpEmployeeCards,
   directoryEngineBrands,
   ppeNormSets,
@@ -2262,6 +2264,16 @@ async function markAllSynced(db: BetterSQLite3Database, table: SyncTableName, id
       case SyncTableName.ErpEngineCards:
         await db.update(erpEngineCards).set({ syncStatus: 'synced' }).where(inArray(erpEngineCards.id, chunk));
         break;
+      // Карточки изделий и реестр их номеров — реплика едет своими строками.
+      case SyncTableName.ErpProductCards:
+        await db.update(erpProductCards).set({ syncStatus: 'synced' }).where(inArray(erpProductCards.id, chunk));
+        break;
+      case SyncTableName.ErpProductCardNumbers:
+        await db
+          .update(erpProductCardNumbers)
+          .set({ syncStatus: 'synced' })
+          .where(inArray(erpProductCardNumbers.id, chunk));
+        break;
     }
   }
 }
@@ -2418,6 +2430,8 @@ async function applyPulledChanges(
     [SyncTableName.ErpContractPaymentPayments]: [],
     [SyncTableName.ErpEngineCards]: [],
     [SyncTableName.ErpEngineNumbers]: [],
+    [SyncTableName.ErpProductCards]: [],
+    [SyncTableName.ErpProductCardNumbers]: [],
     [SyncTableName.PpeNormSets]: [],
     [SyncTableName.PpeNormLines]: [],
     [SyncTableName.PpeIssueCards]: [],
@@ -2940,6 +2954,57 @@ async function applyPulledChanges(
           });
         }
         break;
+      // Карточки изделий (заказ владельца 09.12.2026). Отдельная таблица от
+      // карточек двигателей: изделие не двигатель, и его реплика едет своей
+      // строкой — иначе изделие было бы неотличимо от двигателя в реплике.
+      case SyncTableName.ErpProductCards:
+        {
+          const payload = payloadRaw;
+          const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+          const txt = (v: unknown) => (typeof v === 'string' ? v : null);
+          groups.erp_product_cards.push({
+            id: payload.id,
+            productNumber: txt(payload.product_number),
+            productName: txt(payload.product_name),
+            productKind: txt(payload.product_kind),
+            nomenclatureId: txt(payload.nomenclature_id),
+            contractId: txt(payload.contract_id),
+            contractSectionNumber: txt(payload.contract_section_number),
+            customerId: txt(payload.customer_id),
+            workshopId: txt(payload.workshop_id),
+            arrivalDate: num(payload.arrival_date),
+            shippingDate: num(payload.shipping_date),
+            currentStageCode: txt(payload.current_stage_code),
+            currentStageAt: num(payload.current_stage_at),
+            productNote: txt(payload.product_note),
+            createdAt: payload.created_at,
+            updatedAt: payload.updated_at,
+            lastServerSeq: payload.last_server_seq ?? null,
+            deletedAt: payload.deleted_at ?? null,
+            syncStatus: 'synced',
+          });
+        }
+        break;
+      case SyncTableName.ErpProductCardNumbers:
+        {
+          const payload = payloadRaw;
+          const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+          const txt = (v: unknown) => (typeof v === 'string' ? v : null);
+          groups.erp_product_card_numbers.push({
+            id: payload.id,
+            productNumber: txt(payload.product_number) ?? '',
+            productId: txt(payload.product_id),
+            issuedYear: num(payload.issued_year),
+            issuedBy: txt(payload.issued_by),
+            issuedAt: num(payload.issued_at) ?? 0,
+            createdAt: payload.created_at,
+            updatedAt: payload.updated_at,
+            lastServerSeq: payload.last_server_seq ?? null,
+            deletedAt: payload.deleted_at ?? null,
+            syncStatus: 'synced',
+          });
+        }
+        break;
       case SyncTableName.ErpEngineNumbers:
         {
           const payload = payloadRaw;
@@ -3368,6 +3433,11 @@ async function applyPulledChanges(
             // строки-двигателя.
             nomenclatureId: payload.nomenclature_id ?? null,
             nomenclatureName: payload.nomenclature_name ?? '',
+            // Карточка изделия — заказ владельца 09.12.2026: третий вид позиции
+            // плана. null у строки-двигателя и строки-детали.
+            productId: payload.product_id ?? null,
+            productName: payload.product_name ?? '',
+            productNumber: payload.product_number ?? '',
             state: payload.state ?? null,
             shippingPlanAt: payload.shipping_plan_at ?? null,
             factors: payload.factors,
@@ -4501,6 +4571,53 @@ async function applyPulledChanges(
     });
   }
 
+  // Карточки изделий (заказ владельца 09.12.2026). Реплика едет своими строками:
+  // изделие не двигатель, и в реплике они лежат отдельно.
+  if (groups.erp_product_cards.length > 0) {
+    emitApply(SyncTableName.ErpProductCards, groups.erp_product_cards.length);
+    await upsertPulledRowsInChunks(db, erpProductCards, groups.erp_product_cards, erpProductCards.id, {
+      productNumber: sql`excluded.product_number`,
+      productName: sql`excluded.product_name`,
+      productKind: sql`excluded.product_kind`,
+      nomenclatureId: sql`excluded.nomenclature_id`,
+      contractId: sql`excluded.contract_id`,
+      contractSectionNumber: sql`excluded.contract_section_number`,
+      customerId: sql`excluded.customer_id`,
+      workshopId: sql`excluded.workshop_id`,
+      arrivalDate: sql`excluded.arrival_date`,
+      shippingDate: sql`excluded.shipping_date`,
+      currentStageCode: sql`excluded.current_stage_code`,
+      currentStageAt: sql`excluded.current_stage_at`,
+      productNote: sql`excluded.product_note`,
+      updatedAt: sql`excluded.updated_at`,
+      lastServerSeq: sql`excluded.last_server_seq`,
+      deletedAt: sql`excluded.deleted_at`,
+      syncStatus: 'synced',
+    });
+  }
+
+  // Реестр номеров изделий: строки не удаляются, поэтому и приезжают как есть — с историей.
+  if (groups.erp_product_card_numbers.length > 0) {
+    emitApply(SyncTableName.ErpProductCardNumbers, groups.erp_product_card_numbers.length);
+    await upsertPulledRowsInChunks(
+      db,
+      erpProductCardNumbers,
+      groups.erp_product_card_numbers,
+      erpProductCardNumbers.id,
+      {
+        productNumber: sql`excluded.product_number`,
+        productId: sql`excluded.product_id`,
+        issuedYear: sql`excluded.issued_year`,
+        issuedBy: sql`excluded.issued_by`,
+        issuedAt: sql`excluded.issued_at`,
+        updatedAt: sql`excluded.updated_at`,
+        lastServerSeq: sql`excluded.last_server_seq`,
+        deletedAt: sql`excluded.deleted_at`,
+        syncStatus: 'synced',
+      },
+    );
+  }
+
   // Кладовщик (СИЗ), MVP: наборы раньше строк, карточки раньше привязок и выдач.
   // Приказ о СИЗ: профессии и приказные строки — раньше наборов (набор ссылается на
   // профессию приказа, строка нормы — на набор). Эти таблицы приезжали в pull, но
@@ -4834,6 +4951,10 @@ async function applyPulledChanges(
       // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
       nomenclatureId: sql`excluded.nomenclature_id`,
       nomenclatureName: sql`excluded.nomenclature_name`,
+      // Карточка изделия — заказ владельца 09.12.2026.
+      productId: sql`excluded.product_id`,
+      productName: sql`excluded.product_name`,
+      productNumber: sql`excluded.product_number`,
       state: sql`excluded.state`,
       shippingPlanAt: sql`excluded.shipping_plan_at`,
       factors: sql`excluded.factors`,
@@ -6132,6 +6253,11 @@ export async function runSync(
       let dependencySkippedCount = 0;
       // Постоянно отбитые строки (09.10.2026): для баннера с разбором и кнопкой «Отбросить».
       const rejectedRows: Array<{ table: string; rowId: string; reason: string }> = [];
+      // Отбитые как устаревшие (`lww_rejected`): серверная копия новее, клиент снимает
+      // `pending`. Правка оператора при этом ТИХО пропадает — показываем её (совет
+      // веб-паритета, п. 6: «отказ должен быть виден»), иначе браузер-писатель
+      // затрёт офлайн-правку цеха, а оператор об этом не узнает.
+      const supersededRows: Array<{ table: string; rowId: string; reason: string }> = [];
 
       if (upserts.length > 0) {
         try {
@@ -6436,6 +6562,11 @@ export async function runSync(
                 if (reserved.holderLogin) reservedSkippedHolders.add(reserved.holderLogin);
               } else if (action === 'superseded') {
                 supersededCount += 1;
+                // Правку оператора видно: она не уехала (серверная копия новее),
+                // и без этого она бы тихо пропала под серверной версией.
+                if (table && rowId && supersededRows.length < 10) {
+                  supersededRows.push({ table, rowId, reason: reason.slice(0, 300) });
+                }
               } else if (action === 'permanent' && table && rowId) {
                 // Постоянный отказ (09.10.2026): ретрай не поможет — в error и карантин,
                 // оператор решает (баннер): чинить данные или отбросить строку.
@@ -6803,6 +6934,9 @@ export async function runSync(
           : {};
       // exactOptionalPropertyTypes: присваивать undefined опциональному полю нельзя — условный спред.
       const rejectedRowsField = rejectedRows.length > 0 ? { rejectedRows } : {};
+      // Правки, отбитые как устаревшие: серверная копия новее, клиент снимает
+      // `pending`. Показываем оператору — иначе правка тихо пропадает.
+      const supersededRowsField = supersededRows.length > 0 ? { supersededRows } : {};
       emitSyncProgress('done', { progress: 1, pulled, detail: 'синхронизация завершена', counts: { total: pulled, ...(pulledTables ? { tables: pulledTables } : {}) }, etaMs: 0 });
       logSync(`sync.run.done id=${syncRunId} ok=${finalError ? 0 : 1} pushed=${pushed} pulled=${pulled} cursor=${pullJson.server_cursor}`);
       const totalMs = nowMs() - startedAt;
@@ -6831,6 +6965,7 @@ export async function runSync(
           ...reservedSkippedField,
           ...dependencySkippedField,
           ...rejectedRowsField,
+          ...supersededRowsField,
         };
       }
       return {
@@ -6842,6 +6977,7 @@ export async function runSync(
         ...reservedSkippedField,
         ...dependencySkippedField,
         ...rejectedRowsField,
+        ...supersededRowsField,
       };
     } catch (e) {
       const err = formatError(e);

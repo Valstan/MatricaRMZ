@@ -372,6 +372,97 @@ aiAgentRouter.post('/photo-advice', async (req, res) => {
   }
 });
 
+/**
+ * Совет нейросети по сомнительному расхождению умного переноса данных
+ * двигателей (голосовое владельца 09.12.2026).
+ *
+ * Клиентский перенос не угадывает: если строка файла и карточка двигателя
+ * сошлись не однозначно, он спрашивает нейросеть через РЕЕСТР инструментов
+ * с проверкой прав. Право — как на запись в карточку двигателя
+ * (`engines.edit`), иначе инструмент отвечает отказом.
+ */
+const dataImportAdviceSchema = z.object({
+  engineNumber: z.string().min(1).max(120),
+  engineCandidates: z
+    .array(
+      z.object({
+        engineId: z.string().min(1).max(100),
+        engineNumber: z.string().min(1).max(120),
+      }),
+    )
+    .max(50)
+    .optional(),
+  columnHeader: z.string().max(300).optional(),
+  newValue: z.string().max(500),
+  rowCells: z
+    .array(
+      z.object({
+        header: z.string().max(300),
+        value: z.string().max(500),
+      }),
+    )
+    .max(80)
+    .optional(),
+  cardMissing: z.boolean().optional(),
+  currentValue: z.string().max(500).nullable().optional(),
+  doubt: z.string().max(60),
+  sourceName: z.string().min(1).max(400),
+  sheetName: z.string().max(200).optional(),
+  rowNumber: z.number().int().min(0).max(1_000_000).optional(),
+  knownFields: z
+    .array(
+      z.object({
+        code: z.string().min(1).max(80),
+        label: z.string().max(200),
+        kind: z.string().max(20),
+      }),
+    )
+    .max(60)
+    .optional(),
+});
+
+aiAgentRouter.post('/data-import-advice', async (req, res) => {
+  try {
+    const parsed = dataImportAdviceSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
+    const actor = (req as AuthenticatedRequest).user;
+    if (!actor?.id) return res.status(401).json({ ok: false, error: 'пользователь не найден' });
+
+    const permissions = await getEffectivePermissionsForUser(actor.id);
+    const toolCtx: ToolContext = { actorId: actor.id, permissions };
+    const result = await executeTool(
+      {
+        id: 'data-import-advice',
+        name: 'advise_engine_data_import',
+        input: {
+          ...parsed.data,
+          engineCandidates: parsed.data.engineCandidates ?? [],
+          columnHeader: parsed.data.columnHeader ?? '',
+          rowCells: parsed.data.rowCells ?? [],
+          cardMissing: parsed.data.cardMissing ?? false,
+          currentValue: parsed.data.currentValue ?? null,
+          sheetName: parsed.data.sheetName ?? '',
+          rowNumber: parsed.data.rowNumber ?? 0,
+          knownFields: parsed.data.knownFields ?? [],
+        },
+      },
+      toolCtx,
+    );
+    if (result.isError) return res.status(200).json({ ok: false, error: result.content });
+    let advice: unknown = null;
+    try {
+      advice = JSON.parse(result.content);
+    } catch {
+      advice = null;
+    }
+    if (!advice) return res.json({ ok: false, error: 'Нейросеть не ответила — решает человек.' });
+    await logSnapshot('ai_data_import_advice', { actorId: actor.id, request: parsed.data, advice }, actor.id);
+    return res.json({ ok: true, advice });
+  } catch (e) {
+    return res.status(500).json({ ok: false, error: String(e) });
+  }
+});
+
 const logSchema = z.object({
   context: contextSchema,
   event: z.object({

@@ -490,6 +490,55 @@ export const erpEngineCards = sqliteTable('erp_engine_cards', {
   contractIdx: index('erp_engine_cards_contract_idx').on(t.contractId),
 }));
 
+// Карточки изделий (заказ владельца 09.12.2026): реплика строгой таблицы.
+// Nullability — ровно как сервер (миграция 0146), иначе pull уронит
+// checkReplicaStrictness.
+//
+// Принадлежность «ремфонд или заказ» полем НЕ едет: она выводится из
+// `contract_id` (null ⇒ на ремфонде) — по домену `shared/src/domain/productItems.ts`.
+export const erpProductCards = sqliteTable('erp_product_cards', {
+  id: text('id').primaryKey(),
+  productNumber: text('product_number'),
+  productName: text('product_name'),
+  productKind: text('product_kind'),
+  nomenclatureId: text('nomenclature_id'),
+  contractId: text('contract_id'),
+  contractSectionNumber: text('contract_section_number'),
+  customerId: text('customer_id'),
+  workshopId: text('workshop_id'),
+  arrivalDate: integer('arrival_date'),
+  shippingDate: integer('shipping_date'),
+  currentStageCode: text('current_stage_code'),
+  currentStageAt: integer('current_stage_at'),
+  productNote: text('product_note'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  lastServerSeq: integer('last_server_seq'),
+  deletedAt: integer('deleted_at'),
+  syncStatus: text('sync_status').notNull().default('synced'),
+}, (t) => ({
+  numberIdx: index('erp_product_cards_number_idx').on(t.productNumber),
+  contractIdx: index('erp_product_cards_contract_idx').on(t.contractId),
+}));
+
+// Реестр выданных номеров изделий: server-write / pull-only, как реестр номеров
+// РМЗ. Строки не удаляются: локальная реплика — та же история номеров.
+export const erpProductCardNumbers = sqliteTable('erp_product_card_numbers', {
+  id: text('id').primaryKey(),
+  productNumber: text('product_number').notNull(),
+  productId: text('product_id'),
+  issuedYear: integer('issued_year'),
+  issuedBy: text('issued_by'),
+  issuedAt: integer('issued_at').notNull(),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  lastServerSeq: integer('last_server_seq'),
+  deletedAt: integer('deleted_at'),
+  syncStatus: text('sync_status').notNull().default('synced'),
+}, (t) => ({
+  numberIdx: index('erp_product_card_numbers_number_idx').on(t.productNumber),
+}));
+
 // Реестр сквозных номеров РМЗ (план engine-rmz-numbers-2026-10): server-write / pull-only.
 // Nullability — ровно как серверная erp_engine_numbers (миграция 0115), иначе pull уронит
 // checkReplicaStrictness. Строки не удаляются: локальная реплика — та же история номеров.
@@ -875,6 +924,16 @@ export const erpProductionProgramRows = sqliteTable('erp_production_program_rows
   nomenclatureId: text('nomenclature_id'),
   /** Наименование позиции номенклатуры — снимок на момент добавления в план. */
   nomenclatureName: text('nomenclature_name').notNull().default(''),
+  /**
+   * Карточка изделия — заказ владельца 09.12.2026 (третий вид позиции
+   * готовой продукции). Nullability — ровно как на сервере (миграция 0146),
+   * иначе checkReplicaStrictness уронит pull.
+   */
+  productId: text('product_id'),
+  /** Наименование изделия — снимок на момент добавления в план. */
+  productName: text('product_name').notNull().default(''),
+  /** Номер изделия — снимок на момент добавления в план. */
+  productNumber: text('product_number').notNull().default(''),
   state: text('state'),
   shippingPlanAt: integer('shipping_plan_at'),
   factors: text('factors').notNull(),
