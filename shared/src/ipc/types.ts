@@ -2047,7 +2047,9 @@ export type MatricaApi = {
       answer: (args: {
         questionId: string;
         decision: 'write' | 'skip';
-        fieldCode?: string;
+        fieldCode?: string | undefined;
+        /** Вид двигателя — для вопроса о заведении карточки. */
+        kind?: 'military' | 'civil' | undefined;
       }) => Promise<{ ok: true; applied: boolean; message: string } | { ok: false; error: string }>;
     };
   };

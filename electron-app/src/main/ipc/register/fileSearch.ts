@@ -1,4 +1,5 @@
 import { BrowserWindow, app, clipboard, dialog, ipcMain, shell } from 'electron';
+import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 
 import {
@@ -1196,6 +1197,25 @@ export function registerFileSearchIpc(
           return sheets;
         },
         findEngines: async (engineNumber) => findEnginesForDataImport(db, engineNumber),
+        createEngineCard: async ({ engineNumber, fields }) => {
+          // Заведение карточки — той же дверью, что и правка: гейты дублей,
+          // гейт вида двигателя и авто-этапы живут внутри неё.
+          const engineId = randomUUID();
+          const stageWritePerms = await ctx.currentPermissions();
+          const res = await saveEngineCardGated(
+            {
+              db,
+              actor,
+              canWriteStageRow:
+                stageWritePerms['work_sheets.edit'] === true || stageWritePerms['operations.edit'] === true,
+            },
+            engineId,
+            fields,
+          );
+          if (!res.ok) return { ok: false as const, error: res.error };
+          for (const warning of res.warnings ?? []) report.notes.push(warning);
+          return { ok: true as const, engineId };
+        },
         writeEngineFields: async (engineId, fields) => {
           // ЕДИНСТВЕННАЯ ДВЕРЬ записи в карточку: гейты дублей и авто-этапы
           // живут внутри неё.
@@ -1357,12 +1377,21 @@ export function registerFileSearchIpc(
    *
    * `write` — записать в названное поле карточки (только после подтверждения
    * оператора, как просил владелец); `skip` — не записывать.
+   *
+   * Вопрос о ЗАВЕДЕНИИ карточки (двигателя не было в программе) — ответ другой:
+   * оператор выбирает вид двигателя, и карточка заводится вместе с однозначными
+   * полями строки.
    */
   ipcMain.handle(
     'fileSearch:dataImport:answer',
     async (
       _e,
-      args: { questionId?: string; decision?: 'write' | 'skip'; fieldCode?: string },
+      args: {
+        questionId?: string;
+        decision?: 'write' | 'skip';
+        fieldCode?: string;
+        kind?: 'military' | 'civil';
+      },
     ): Promise<{ ok: true; applied: boolean; message: string } | Err> => {
       try {
         const gate = await requirePermOrResult(ctx, 'engines.edit');
@@ -1383,6 +1412,53 @@ export function registerFileSearchIpc(
           return { ok: true, applied: false, message: 'Записано не будем — вопрос снят' };
         }
 
+        const db = ctx.dataDb();
+        const actor = (await ctx.currentActor()) || 'local';
+        const stageWritePerms = await ctx.currentPermissions();
+
+        // ── Вопрос о заведении карточки ──────────────────────────────────────
+        if (question.createCard) {
+          const kind = args?.kind === 'civil' ? 'civil' : args?.kind === 'military' ? 'military' : null;
+          if (!kind) {
+            return { ok: false, error: 'выберите вид двигателя — без него карточку завести нельзя' };
+          }
+          const fields: Record<string, unknown> = {
+            engine_number: question.engineNumber,
+            engine_kind: kind,
+          };
+          for (const planned of question.plannedFields ?? []) {
+            const target = engineDataImportTarget(planned.code);
+            if (!target) continue;
+            const payload = engineDataImportPayload(target, planned.value);
+            if (payload == null) continue;
+            fields[target.code] = payload;
+            if (target.stageFlag) fields[target.stageFlag.code] = true;
+          }
+          const engineId = randomUUID();
+          const res = await saveEngineCardGated(
+            {
+              db,
+              actor,
+              canWriteStageRow:
+                stageWritePerms['work_sheets.edit'] === true || stageWritePerms['operations.edit'] === true,
+            },
+            engineId,
+            fields,
+          );
+          if (!res.ok) return { ok: false, error: res.error };
+          dataImportQuestions = dataImportQuestions.filter((item) => item.id !== questionId);
+          appendMainLogLine(
+            app,
+            `engine-data-import: оператор завёл карточку — ${question.engineNumber}, вид ${kind === 'military' ? 'ГОЗ' : 'гражданский'}, ` +
+              `полей ${Object.keys(fields).length - 2}; из «${question.sourceName}», строка ${question.rowNumber}`,
+          );
+          return {
+            ok: true,
+            applied: true,
+            message: `Карточка «${question.engineNumber}» заведена`,
+          };
+        }
+
         const fieldCode = String(args?.fieldCode ?? question.fieldCode ?? '').trim();
         const target = engineDataImportTarget(fieldCode);
         if (!target) {
@@ -1392,9 +1468,6 @@ export function registerFileSearchIpc(
           return { ok: false, error: 'двигатель не найден — записывать некуда' };
         }
 
-        const db = ctx.dataDb();
-        const actor = (await ctx.currentActor()) || 'local';
-        const stageWritePerms = await ctx.currentPermissions();
         const payload = engineDataImportPayload(target, question.newValue);
         if (payload == null) {
           return { ok: false, error: `значение «${question.newValue}» не подходит полю «${target.label}»` };
