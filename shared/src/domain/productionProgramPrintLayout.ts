@@ -49,6 +49,99 @@ import { PRINT_MM_PER_PX, PRINT_MM_PER_PT } from './printSheet.js';
 export const PRODUCTION_PROGRAM_PRINT_COLUMN_WIDTHS_MM = [16.0, 16.0, 68.0, 42.0, 52.0, 24.0, 53.0] as const;
 
 /**
+ * Индексы колонок-номеров: сквозной номер программы и номер внутри контракта.
+ *
+ * Их ширина — единственная, которая зависит от ДАННЫХ: номер может быть любым,
+ * а колонка была зашита на 16 мм. Отсюда и жалоба владельца: цифры номера не
+ * влезали в ячейку и превращались в многоточие.
+ */
+export const PRODUCTION_PROGRAM_PRINT_NUMBER_COLUMN_INDEXES = [0, 1] as const;
+
+/** Индекс колонки, из которой берётся место под ширину колонок-номеров. */
+export const PRODUCTION_PROGRAM_PRINT_WIDTH_DONOR_COLUMN_INDEX = 2;
+
+/**
+ * Запас ширины колонки-номера, мм → доля.
+ *
+ * Колонка считается под СВОЮ полосу набора, но принтер может сузить лист
+ * (другой формат бумаги, «вписать в печатную область», масштаб не 100 %).
+ * Запас — на 15 %: столько теряет колонка, если полоса сжалась на шестую часть.
+ */
+export const PRODUCTION_PROGRAM_PRINT_NUMBER_WIDTH_SAFETY = 1.15;
+
+/**
+ * Ширина колонки-номера под САМЫЙ ДЛИННЫЙ номер, мм.
+ *
+ * Считается по той же формуле ширины знака, что и остальной текст
+ * (`PRINT_TEXT_WIDTH_FACTOR`), плюс поля ячейки, рамка и запас на сжатие листа.
+ */
+export function productionProgramNumberColumnWidthMm(digits: number, fontSizePt: number): number {
+  const chars = Math.max(1, Math.min(8, Math.floor(digits) || 1));
+  const textMm = chars * PRINT_TEXT_WIDTH_FACTOR * fontSizePt * PRINT_MM_PER_PT;
+  const cellMm = 2 * 4 * PRINT_MM_PER_PX + PRODUCTION_PROGRAM_PRINT_BORDER_PX * PRINT_MM_PER_PX;
+  return textMm * PRODUCTION_PROGRAM_PRINT_NUMBER_WIDTH_SAFETY + cellMm;
+}
+
+/**
+ * Ширины колонок ПП под КОНКРЕТНУЮ полосу набора и конкретные номера.
+ *
+ * Зачем это вместо константы `PRODUCTION_PROGRAM_PRINT_COLUMN_WIDTHS_MM`:
+ *
+ *  1. **Поля листа меняет оператор** (типографика печати: 5…25 мм). Полоса
+ *     набора меняется — а ширины колонок были зашиты под 271 мм (поля 12,7 мм).
+ *     При бо́льших полях колонки сжимаются, и «Примечание» (единственная с
+ *     переносом) начинает занимать больше строк, чем считает модель разбивки,
+ *     ⇒ предпросмотр и бумага расходятся по числу листов.
+ *  2. **Номер бывает любым.** Колонка 16 мм — это константа, а кегль оператор
+ *     меняет в окне печати (8…24 pt). При 14 pt цифра шире, и номер не влезал
+ *     ⇒ `text-overflow: ellipsis` превращал цифры в многоточие.
+ *
+ * Правило: ширины колонок считаются ОДИН раз и из одного места — и рендер, и
+ * модель разбивки берут их отсюда. Иначе расхождение вернётся на другой машине.
+ *
+ * Сумма ширин всегда равна полосе набора: лишнее место колонок-номеров берётся
+ * из самой широкой ОДНОСТРОЧНОЙ колонки («Марка и номер») — на высоту строк
+ * она не влияет, поэтому разбивка по листам не меняется.
+ */
+export function productionProgramPrintColumnWidthsMm(opts: {
+  /** Полоса набора листа, мм (бумага минус поля). */
+  stripWidthMm: number;
+  /** Кегль строк таблицы, pt. */
+  fontSizePt: number;
+  /** Сколько знаков в самом длинном сквозном номере. */
+  orderNoDigits: number;
+  /** Сколько знаков в самом длинном номере внутри контракта. */
+  inContractNoDigits: number;
+}): number[] {
+  const strip = opts.stripWidthMm > 0 ? opts.stripWidthMm : PRODUCTION_PROGRAM_PRINT_STRIP_WIDTH_MM;
+  const scale = strip / PRODUCTION_PROGRAM_PRINT_STRIP_WIDTH_MM;
+  const widths = PRODUCTION_PROGRAM_PRINT_COLUMN_WIDTHS_MM.map((w) => w * scale);
+
+  // Колонки-номеров: столько, сколько нужно самому длинному номеру, но не меньше базовой.
+  const numberWidths = [
+    Math.max(widths[0]!, productionProgramNumberColumnWidthMm(opts.orderNoDigits, opts.fontSizePt)),
+    Math.max(widths[1]!, productionProgramNumberColumnWidthMm(opts.inContractNoDigits, opts.fontSizePt)),
+  ];
+  const numberDelta = numberWidths[0]! + numberWidths[1]! - (widths[0]! + widths[1]!);
+  widths[0] = numberWidths[0]!;
+  widths[1] = numberWidths[1]!;
+
+  // Место подросших номеров берём из широкой однострочной колонки.
+  const donor = PRODUCTION_PROGRAM_PRINT_WIDTH_DONOR_COLUMN_INDEX;
+  widths[donor] = Math.max(12, widths[donor]! - numberDelta);
+
+  // Сумма должна равняться полосе набора — лишнее добираем самой узкой колонкой.
+  const total = widths.reduce((sum, w) => sum + w, 0);
+  const diff = strip - total;
+  if (Math.abs(diff) > 0.001 && widths.length > 0) {
+    let index = 0;
+    for (let i = 1; i < widths.length; i += 1) if (widths[i]! < widths[index]!) index = i;
+    widths[index] = Math.max(6, widths[index]! + diff);
+  }
+  return widths;
+}
+
+/**
  * Номер колонки «Примечание» — единственная, которой перенос РАЗРЕШЁН.
  *
  * Остальные шесть структурные: одна строка + многоточие (обрезать причину ошибки
@@ -139,9 +232,16 @@ export function productionProgramWrappedLines(
  * Полезная ширина ячейки «Примечание» — колонка минус поля ячейки и рамка.
  *
  * Поля ячейки: `padding: 3px 4px` ⇒ по 4 px слева и справа; рамка 1 px.
+ *
+ * `widthsMm` — ширины колонок под КОНКРЕТНУЮ полосу набора (её считает
+ * `productionProgramPrintColumnWidthsMm`). Без них берётся базовая ширина —
+ * так ведут себя старые вызовы и тесты.
  */
-export function productionProgramNoteCellUsableMm(): number {
-  const columnMm = PRODUCTION_PROGRAM_PRINT_COLUMN_WIDTHS_MM[PRODUCTION_PROGRAM_PRINT_NOTE_COLUMN_INDEX] ?? 66;
+export function productionProgramNoteCellUsableMm(widthsMm?: readonly number[]): number {
+  const columnMm =
+    widthsMm?.[PRODUCTION_PROGRAM_PRINT_NOTE_COLUMN_INDEX] ??
+    PRODUCTION_PROGRAM_PRINT_COLUMN_WIDTHS_MM[PRODUCTION_PROGRAM_PRINT_NOTE_COLUMN_INDEX] ??
+    66;
   return (
     columnMm -
     2 * 4 * PRINT_MM_PER_PX -
@@ -150,15 +250,41 @@ export function productionProgramNoteCellUsableMm(): number {
 }
 
 /**
+ * Сколько знаков в самых длинных номерах программы.
+ *
+ * Нужно, чтобы колонка «№» была шириной под СВОЙ номер, а не под зашитые
+ * 16 мм. Модель печати — структурный тип: домен не тянет сюда ничего лишнего.
+ */
+export function productionProgramPrintNumberDigits(model: {
+  groups?: ReadonlyArray<{ rows?: ReadonlyArray<{ orderNo?: unknown; inContractNo?: unknown }> }>;
+}): { orderNoDigits: number; inContractNoDigits: number } {
+  let orderNo = 1;
+  let inContractNo = 1;
+  for (const group of model.groups ?? []) {
+    for (const row of group.rows ?? []) {
+      const a = String(row.orderNo ?? '').trim();
+      const b = String(row.inContractNo ?? '').trim();
+      if (a.length > orderNo) orderNo = a.length;
+      if (b.length > inContractNo) inContractNo = b.length;
+    }
+  }
+  return { orderNoDigits: orderNo, inContractNoDigits: inContractNo };
+}
+
+/**
  * Сколько строк займёт «Примечание» строки плана.
  *
  * Одна строка — обычное дело; перенос — когда примечание длинное (причина ошибки
  * строки едет в печать, обрезать нельзя ⇒ перенос разрешён).
  */
-export function productionProgramNoteLines(note: string | null | undefined, fontSizePt: number): number {
+export function productionProgramNoteLines(
+  note: string | null | undefined,
+  fontSizePt: number,
+  widthsMm?: readonly number[],
+): number {
   const text = String(note ?? '').trim();
   if (!text) return 1;
-  return productionProgramWrappedLines(text, fontSizePt, productionProgramNoteCellUsableMm());
+  return productionProgramWrappedLines(text, fontSizePt, productionProgramNoteCellUsableMm(widthsMm));
 }
 
 /**
