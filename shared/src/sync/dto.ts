@@ -641,6 +641,12 @@ export const erpProductionProgramLineRowSchema = z.object({
   // Мягкие: строка, заведённая до миграции 0143, приезжает как строка-двигатель.
   nomenclature_id: z.string().nullable().optional(),
   nomenclature_name: z.string().optional(),
+  // Карточка изделия в строке плана — заказ владельца 09.12.2026: третий вид
+  // позиции готовой продукции. Мягкие: строка, заведённая до миграции 0146,
+  // приезжает как строка-двигатель или строка-деталь.
+  product_id: z.string().nullable().optional(),
+  product_name: z.string().optional(),
+  product_number: z.string().optional(),
   state: z.string().nullable().optional(),
   shipping_plan_at: z.number().int().nullable().optional(),
   factors: z.string(),

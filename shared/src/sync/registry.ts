@@ -781,6 +781,11 @@ const ERP_PRODUCTION_PROGRAM_ROW_FIELDS = withBase(
   // null — строка про двигателя, как у всех строк, заведённых до миграции 0143.
   { db: 'nomenclatureId', dto: 'nomenclature_id' },
   { db: 'nomenclatureName', dto: 'nomenclature_name' },
+  // Карточка изделия в строке плана — заказ владельца 09.12.2026: третий вид
+  // позиции готовой продукции. null — строка про двигателя или деталь.
+  { db: 'productId', dto: 'product_id' },
+  { db: 'productName', dto: 'product_name' },
+  { db: 'productNumber', dto: 'product_number' },
   { db: 'state', dto: 'state' },
   { db: 'shippingPlanAt', dto: 'shipping_plan_at' },
   { db: 'factors', dto: 'factors' },

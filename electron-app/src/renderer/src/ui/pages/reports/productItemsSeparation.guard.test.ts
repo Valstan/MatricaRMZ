@@ -34,8 +34,8 @@ function src(rel: string): string {
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 }
 
-const ENGINES_PRESET = src('../../../main/services/reports/presets/engines.ts');
-const CONTEXT = src('../../../main/services/reports/context.ts');
+const ENGINES_PRESET = src('../../../../../main/services/reports/presets/engines.ts');
+const CONTEXT = src('../../../../../main/services/reports/context.ts');
 
 describe('разделение двигателей и изделий — по типу карточки', () => {
   it('тип изделия не совпадает с типом двигателя и не с занятым кодом номенклатуры', () => {
@@ -50,7 +50,11 @@ describe('разделение двигателей и изделий — по �
     // по двигателям без единой правки в самом отчёте.
     expect(ENGINES_PRESET).toContain('entity.typeId !== engineTypeId');
     expect(ENGINES_PRESET).toContain('e.typeId === engineTypeId');
-    expect(CONTEXT).toContain("getIdsByType(snapshot, 'engine')");
+    // Отбор по типу — общий механизм отчётов: функция берёт карточки по коду типа
+    // (`entity_types.code`), а не по имени таблицы.
+    expect(CONTEXT).toContain('export function getIdsByType');
+    expect(CONTEXT).toContain('snapshot.entityTypeIdByCode.get(typeCode)');
+    expect(CONTEXT).toContain('row.typeId === typeId');
   });
 
   it('в отчёте по двигателям нет выбора изделий — их там быть не должно вовсе', () => {

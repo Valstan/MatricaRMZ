@@ -680,9 +680,6 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
       engine_number text NOT NULL,
       nomenclature_id text,
       nomenclature_name text NOT NULL DEFAULT '',
-      -- Карточка изделия в строке плана (миграция сервера 0146, заказ владельца
-      -- 09.12.2026): третий вид позиции готовой продукции. null — строка про
-      -- двигателя или деталь, как у всех старых строк.
       product_id text,
       product_name text NOT NULL DEFAULT '',
       product_number text NOT NULL DEFAULT '',
