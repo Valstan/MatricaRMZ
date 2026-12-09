@@ -15,6 +15,7 @@ export * from './domain/fileSearchFolders.js';
 export * from './domain/fileSearchFolderIndex.js';
 export * from './domain/fileSearchEngineSuggest.js';
 export * from './domain/enginePhotoCollect.js';
+export * from './domain/engineDataImport.js';
 export * from './domain/clientMaterials.js';
 export * from './domain/searchProgress.js';
 export * from './domain/repairChecklist.js';
