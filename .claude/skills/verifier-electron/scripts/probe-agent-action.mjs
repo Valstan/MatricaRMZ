@@ -28,7 +28,13 @@ function argOf(name, fallback) {
 
 /** Где может лежать `.mcp.json` прогона (каталог модуля на машине оператора). */
 function mcpConfigPaths() {
+  const cdpPort = process.env.MATRICA_CDP_PORT || '';
   const roots = [
+    // Профиль агента живёт в userData клиента, изолированном по CDP-порту:
+    // %APPDATA%\@matricarmz\electron-app-cdp-<порт>\local-minimax\workspace
+    cdpPort && process.env.APPDATA
+      ? resolve(process.env.APPDATA, '@matricarmz', `electron-app-cdp-${cdpPort}`, 'local-minimax', 'workspace')
+      : null,
     process.env.MATRICA_LOCAL_MINIMAX_DIR,
     resolve('electron-app', 'build', 'local-minimax', 'workspace'),
     resolve('electron-app', 'build', 'local-minimax'),

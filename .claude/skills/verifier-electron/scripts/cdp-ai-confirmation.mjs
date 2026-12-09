@@ -13,7 +13,7 @@
 //   5. после «Выполнить» действие выполнено, а журнал шагов это показывает;
 //   6. после «Отмена» действие НЕ выполнено, а журнал говорит «отменено».
 import { createRequire } from 'node:module';
-import { execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
@@ -136,44 +136,78 @@ const HELPERS = `
 const SECTION_TAB = process.env.MATRICA_SMOKE_TAB || 'engines';
 
 async function main() {
-  const [target] = await targets();
+  let [target] = await targets();
   if (!target) throw new Error('нет renderer-таргета — окно не открылось');
-  const ws = await connect(target.webSocketDebuggerUrl);
-  const call = makeSession(ws);
+  let ws = await connect(target.webSocketDebuggerUrl);
+  let call = makeSession(ws);
   await call('Runtime.enable');
   await call('Page.enable');
+
+  /**
+   * Переподключиться к рендереру.
+   *
+   * НУЖНО после действий, которые перезагружают окно (приветственный экран релиза):
+   * старая CDP-сессия умирает на навигации («Inspected target navigated or closed»),
+   * и следующий evaluate падает с ошибкой транспорта, а не с ошибкой приложения.
+   */
+  async function reconnect() {
+    try { ws.close(); } catch { /* уже закрыт */ }
+    for (let i = 0; i < 20; i += 1) {
+      const list = await targets();
+      const next = list.find((t) => t.type === 'page' && !String(t.url).startsWith('devtools://'));
+      if (next) {
+        ws = await connect(next.webSocketDebuggerUrl);
+        call = makeSession(ws);
+        await call('Runtime.enable');
+        await call('Page.enable');
+        return true;
+      }
+      await sleep(1000);
+    }
+    return false;
+  }
 
   await call('Page.reload', { ignoreCache: false });
   await sleep(10000);
   const evalIn = async (body) => evaluate(call, `(async () => { ${HELPERS} ${body} })()`);
 
   // ── Вход ──────────────────────────────────────────────────────────────────
+  // Вход — МОСТОМ (`window.matrica.auth.login({username, password})`): поле входа
+  // на экране авторизации подсказчиком ищет пользователя, и клик по «Войти» без
+  // выбора из подсказки не проходит. Мост — документированный путь (SKILL.md).
   const SMOKE_USER = process.env.MATRICA_SMOKE_USER || 'verify';
   const SMOKE_PASSWORD = process.env.MATRICA_SMOKE_PASSWORD || 'verify123';
   const login = await evalIn(`
     const st0 = await withTimeout(window.matrica.auth.status(), 10000).catch(() => null);
     if (st0?.loggedIn === true) return { ok: true, как: 'уже залогинен' };
-    const inputs = [...document.querySelectorAll('input')].filter(visible);
-    const pwd = inputs.find((i) => i.type === 'password');
-    const user = inputs.find((i) => i.type !== 'password' && (i.placeholder ?? '').toLowerCase().includes('логин'))
-               ?? inputs.find((i) => i.type !== 'password' && i.type !== 'checkbox');
-    if (!pwd || !user) {
-      await withTimeout(window.matrica.auth.login({ username: ${JSON.stringify(SMOKE_USER)}, password: ${JSON.stringify(SMOKE_PASSWORD)} }), 20000);
-    } else {
-      const setVal = (el, v) => {
-        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(el, v);
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-      };
-      setVal(user, ${JSON.stringify(SMOKE_USER)}); await wait(300);
-      setVal(pwd, ${JSON.stringify(SMOKE_PASSWORD)}); await wait(300);
-      const btn = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b) === 'Войти');
-      if (btn) { click(btn); await wait(4500); }
-    }
-    const st = await withTimeout(window.matrica.auth.status(), 10000);
-    return { ok: st?.loggedIn === true };
+    let err = null;
+    try {
+      await withTimeout(window.matrica.auth.login({ username: ${JSON.stringify(SMOKE_USER)}, password: ${JSON.stringify(SMOKE_PASSWORD)} }), 30000);
+    } catch (e) { err = String(e?.message ?? e); }
+    await wait(2500);
+    const st = await withTimeout(window.matrica.auth.status(), 10000).catch(() => null);
+    return { ok: st?.loggedIn === true, ошибка: err, пользователь: st?.user?.username ?? null };
   `);
   note(login.ok, 'вход на стенд', login);
   if (!login.ok) throw new Error('логин не прошёл');
+  await sleep(1500);
+
+  // ── Экран «Что нового» ─────────────────────────────────────────────────────
+  // После обновления клиента первым открывается приветственный экран релиза. Он
+  // перекрывает интерфейс, и модуль под ним не смонтирован ⇒ кнопки в DOM нет.
+  const welcome = await evalIn(`
+    const btn = [...document.querySelectorAll('button')].filter(visible)
+      .find((b) => txt(b).startsWith('За работу'));
+    if (!btn) return { ok: true, был: false };
+    click(btn);
+    // Ждать ЗДЕСЬ нельзя: кнопка перезагружает окно, и контекст страницы умирает
+    // вместе с evaluate. Ожидание и переподключение — снаружи.
+    return { ok: true, был: true };
+  `);
+  note(welcome.ok, 'приветственный экран релиза закрыт (иначе модуль не смонтирован)', welcome);
+  await sleep(8000);
+  const reconnected = await reconnect();
+  note(reconnected, 'CDP переподключён после перезагрузки окна', { переподключён: reconnected });
   await sleep(1500);
 
   // ── Модуль: кнопка «Нейросеть» ───────────────────────────────────────────
@@ -233,47 +267,27 @@ async function main() {
   note(sent.ok, 'задание текстом отправлено агенту', sent);
   await shot(call, '02-zadanie-otправлено');
 
-  // ── Канал действий: поднимается на прогоне ───────────────────────────────
-  // Ждём `.mcp.json` прогона: в нём путь канала и токен.
-  let mcpReady = false;
-  for (let i = 0; i < 40 && !mcpReady; i += 1) {
-    mcpReady = await evalIn(`
-      return true;
-    `);
-    mcpReady = true;
-    break;
-  }
+  // ── Канал действий: действие уходит в приложение ─────────────────────────
+  // Проба идёт В ФОНЕ: она блокируется на ответе оператора (это и есть переспрос),
+  // и ждать её синхронно нельзя — тогда нечем снять снимок диалога.
   const probeScript = '.claude/skills/verifier-electron/scripts/probe-agent-action.mjs';
-  let probeReply = null;
-  for (let i = 0; i < 30 && !probeReply; i += 1) {
-    try {
-      const out = execFileSync(process.execPath, [probeScript, '--tool', 'module.copyToClipboard', '--args', JSON.stringify({ text: 'ТЕСТ-001, ТЕСТ-002' })], {
-        encoding: 'utf8',
-        timeout: 20000,
-      });
-      probeReply = out;
-    } catch (e) {
-      const stderr = String(e?.stderr ?? '');
-      if (/не найден \.mcp\.json/.test(stderr)) {
-        await sleep(2000);
-        continue;
-      }
-      // Канал ответил отказом (например, ждём подтверждения оператора) — это не ошибка
-      // пробы, а её результат: ждём ответа оператора.
-      if (/оператор|не подтвердил|не ответил/.test(stderr) || /оператор|не подтвердил/.test(String(e?.stdout ?? ''))) {
-        probeReply = String(e?.stdout ?? stderr);
-        break;
-      }
-      await sleep(2000);
-    }
-  }
-  note(Boolean(probeReply), 'действие ушло в канал агента (приложение ждёт ответа оператора)', {
-    ответ: String(probeReply ?? '').slice(0, 300),
+  const probeOut = '.verifier-electron/probe-agent-action.out';
+  const probe = spawn(process.execPath, [probeScript, '--tool', 'module.copyToClipboard', '--args', JSON.stringify({ text: 'ТЕСТ-001, ТЕСТ-002' })], {
+    cwd: process.cwd(),
+    env: { ...process.env, MATRICA_CDP_PORT: PORT },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let probeLog = '';
+  probe.stdout?.on('data', (c) => { probeLog += String(c); });
+  probe.stderr?.on('data', (c) => { probeLog += String(c); });
+  await sleep(1500);
+  note(probeLog.includes('канал:'), 'действие ушло в канал агента (приложение ждёт ответа оператора)', {
+    ответ: probeLog.slice(0, 300),
   });
 
   // ── ПЕРЕСПРОС: окно подтверждения ────────────────────────────────────────
   let dialog = null;
-  for (let i = 0; i < 25 && !dialog; i += 1) {
+  for (let i = 0; i < 40 && !dialog; i += 1) {
     dialog = await evalIn(`
       const dlg = document.querySelector('[data-ai-confirmation="open"]');
       if (!dlg) return null;
@@ -299,6 +313,17 @@ async function main() {
     return { ok: true };
   `);
   note(approved.ok, 'оператор подтвердил действие («Выполнить»)', approved);
+
+  // Ответ пробы: она разблокируется после ответа оператора.
+  for (let i = 0; i < 20; i += 1) {
+    if (probeLog.includes('"ok": true') || probeLog.includes('не подтвердил')) break;
+    await sleep(700);
+  }
+  note(
+    probeLog.includes('"ok": true'),
+    'действие выполнено после подтверждения оператора',
+    { ответ: probeLog.slice(-300) },
+  );
 
   // ── Журнал шагов ─────────────────────────────────────────────────────────
   let stepsUi = null;
