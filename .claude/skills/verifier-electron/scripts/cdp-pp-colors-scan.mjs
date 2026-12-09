@@ -14,7 +14,10 @@
  *  4) нажатие открывает ОБЩЕЕ модальное окно сканирования (`data-scan-dialog`)
  *     и переключает карточку на вкладку «Фото и документы» — скан уходит в
  *     перечень файлов ЭТОЙ программы;
- *  5) сканирование не трогает подписи и статус программы.
+ *  5) сканирование не трогает подписи и статус программы;
+ *  6) то же самое на УТВЕРЖДЁННОЙ программе: перевод в «Утверждён» — через UI,
+ *     как это делает оператор, — и снова скан (кнопка живая, окно общее,
+ *     подписи и статус не тронуты).
  *
  *   node .claude/skills/verifier-electron/scripts/cdp-pp-colors-scan.mjs
  */
@@ -120,6 +123,16 @@ const HELPERS = `
     const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
     el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  /**
+   * React-контролируемый <select>: значение ставим НАТИВНЫМ сеттером прототипа.
+   * Через присваивание el.value = ... React-трекер решит, что значение не
+   * менялось, и onChange не сработает — а через сеттер прототипа меняется само
+   * значение, трекер остаётся старым, и React видит расхождение ⇒ onChange.
+   */
+  const setSelectValue = (el, value) => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, value);
     el.dispatchEvent(new Event('change', { bubbles: true }));
   };
   const loginByForm = async (username, password) => {
@@ -513,6 +526,86 @@ async function main() {
   note(after.ok, 'после скана подписи и статус программы не изменились', after);
   note(after.status === 'draft', 'статус программы прежний (черновик)', { status: after.status });
   note(after.dialogClosed, 'окно скана закрылось', { dialogClosed: after.dialogClosed });
+
+  // 8b. СКАН НА УТВЕРЖДЁННОЙ ПРОГРАММЕ.
+  //     Пункт владельца за 09.12.2026: в прошлом прогоне программа была
+  //     ЧЕРНОВИКОМ, а оператор сканирует УТВЕРЖДЁННУЮ (у неё подписи
+  //     заморожены, статус другой). Утверждаем ту же программу через UI —
+  //     так, как это делает оператор, — и повторяем проверки скана.
+  const approve = await evaluate(
+    ws,
+    `const programId = ${JSON.stringify(fixture.programId)};
+     // Поле «Статус программы» — label с подписью и контролом внутри (fieldLabel).
+     const field = [...document.querySelectorAll('label')]
+       .find((l) => txt(l.querySelector('span')).includes('Статус программы'));
+     const sel = field ? field.querySelector('select') : null;
+     if (!sel) return { ok: false, reason: 'поле «Статус программы» не найдено' };
+     const before = sel.value;
+     setSelectValue(sel, 'approved');
+     await wait(2500);
+     // Статус доезжает до сервера автосохранением шапки — ждём его.
+     let status = null;
+     for (let i = 0; i < 30; i++) {
+       const st = await call(() => window.matrica.productionProgram.get(programId), 15000);
+       const row = st && st.ok ? st.row : (st && st.rows ? st.rows.find((r) => r.id === programId) : null);
+       status = row?.status ?? null;
+       if (status === 'approved') break;
+       await wait(1000);
+     }
+     return { ok: status === 'approved', before, status, selectValue: sel.value };`,
+    120000,
+  );
+  note(approve.ok, 'программа переведена в «Утверждён» через UI (путь оператора)', approve);
+
+  // 8c. Скан на УТВЕРЖДЁННОЙ программе: кнопка живая, окно общее, статус не тронут.
+  //     Кнопка «Сканировать» живёт на вкладке «Программа», а после скана карточка
+  //     стоит на «Фото и документы» ⇒ на вкладку возвращаемся (иначе кнопку не видно).
+  const approvedScanBtn = await evaluate(
+    ws,
+    `const tab = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b) === 'Программа');
+     if (tab) { click(tab); await wait(1500); }
+     const s = [...document.querySelectorAll('button')].filter(visible).find((x) => x.getAttribute('data-pp-action') === 'scan');
+     if (!s) return { ok: false, reason: 'кнопки «Сканировать» нет', backToProgramTab: !!tab, buttons: [...document.querySelectorAll('button')].filter(visible).map((b) => txt(b)).slice(0, 25) };
+     return { ok: true, label: txt(s), disabled: s.disabled === true, backToProgramTab: !!tab };`,
+    30000,
+  );
+  note(approvedScanBtn.ok, 'на утверждённой программе кнопка «Сканировать» есть', approvedScanBtn);
+  if (approvedScanBtn.ok) {
+    note(!approvedScanBtn.disabled, 'на утверждённой программе кнопка «Сканировать» активна', { disabled: approvedScanBtn.disabled });
+  }
+
+  const approvedOpened = await evaluate(
+    ws,
+    `const b = [...document.querySelectorAll('button')].filter(visible).find((x) => x.getAttribute('data-pp-action') === 'scan');
+     if (!b) return { ok: false, reason: 'кнопки нет' };
+     click(b);
+     for (let i = 0; i < 20; i++) {
+       if (document.querySelector('[data-scan-dialog]')) {
+         return { ok: true, onFilesTab: document.body.innerText.includes('Фото и документы') };
+       }
+       await wait(400);
+     }
+     return { ok: false, reason: 'общее окно сканирования не открылось' };`,
+    60000,
+  );
+  note(approvedOpened.ok, 'на утверждённой программе «Сканировать» открывает общее окно скана', approvedOpened);
+  if (approvedOpened.ok) {
+    note(!!approvedOpened.onFilesTab, 'утверждённая программа переключилась на вкладку «Фото и документы»', approvedOpened);
+  }
+  await shot(ws, 'scan-dialog-approved');
+
+  const afterApproved = await evaluate(
+    ws,
+    `const close = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b).includes('Закрыть сканирование'));
+     if (close) { click(close); await wait(800); }
+     const st = await call(() => window.matrica.productionProgram.get(${JSON.stringify(fixture.programId)}), 15000);
+     const row = st && st.ok ? st.row : (st && st.rows ? st.rows.find((r) => r.id === ${JSON.stringify(fixture.programId)}) : null);
+     return { ok: !!row, status: row?.status ?? null, hasSignatureSlots: row?.signatureSlots != null, dialogClosed: !document.querySelector('[data-scan-dialog]') };`,
+    30000,
+  );
+  note(afterApproved.ok, 'после скана утверждённой программы подписи и статус не изменились', afterApproved);
+  note(afterApproved.status === 'approved', 'статус программы прежний (утверждён)', { status: afterApproved.status });
+  note(afterApproved.dialogClosed, 'окно скана закрылось (утверждённая программа)', { dialogClosed: afterApproved.dialogClosed });
 
   // 9. Уборка за собой: программы — потом заводившиеся цехи (цех с программами
   //    не удалится: сначала программы).
