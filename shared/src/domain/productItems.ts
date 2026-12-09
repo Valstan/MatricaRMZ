@@ -391,6 +391,63 @@ export function productItemLabel(input: {
 }
 
 /**
+ * Направление складского движения по изделию.
+ *
+ * `in` — приход, `out` — расход (списание, выдача, отгрузка).
+ */
+export type ProductItemMovementDirection = 'in' | 'out';
+
+/**
+ * Договор складского движения по изделию.
+ *
+ * Правило — то же, что у позиций номенклатуры
+ * (`backend-api/src/services/warehouseService.ts`: приход пишет договор шапки,
+ * списание наследует договор последнего прихода позиции), но вынесено в домен:
+ * изделию нужен свой счёт по движениям, и правило обязано быть одно — иначе
+ * «по заказу» и «на ремфонде» разъедутся.
+ *
+ * · **приход** (`in`) — договор движения (шапки документа). Нет договора ⇒
+ *   движение ВНЕ договора: позиция пришла на склад сама по себе и числится
+ *   на ремфонде;
+ * · **расход** (`out`) — договор карточки изделия (оно привязано к заказу), а
+ *   если карточка без договора — договор последнего прихода позиции (списание
+ *   наследует договор поступившего). Нет и там — движение вне договора.
+ *
+ * Возвращает `null` = «вне договора» (ремфонд).
+ */
+export function productItemMovementContractId(args: {
+  /** Договор карточки изделия. */
+  cardContractId?: string | null | undefined;
+  /** Договор последнего прихода позиции (склад наследует его при списании). */
+  lastIncomingContractId?: string | null | undefined;
+  /** Договор шапки складского документа (при приходе). */
+  documentContractId?: string | null | undefined;
+  /** Направление движения. */
+  direction: ProductItemMovementDirection;
+}): string | null {
+  const card = String(args.cardContractId ?? '').trim();
+  const lastIncoming = String(args.lastIncomingContractId ?? '').trim();
+  const document = String(args.documentContractId ?? '').trim();
+  if (args.direction === 'in') return document || null;
+  return card || lastIncoming || null;
+}
+
+/**
+ * Принадлежность изделия ПОСЛЕ движения.
+ *
+ * Тот же источник правды, что и у карточки: **договор**. Приход по договору
+ * делает изделие «по заказу», движение вне договора оставляет его «на ремфонде».
+ * Хранимого флага нет — иначе он разошёлся бы с договором при первом же
+ * переносе изделия из фонда в заказ.
+ */
+export function productItemHoldingAfterMovement(args: {
+  /** Договор движения по изделию (см. `productItemMovementContractId`). */
+  movementContractId?: string | null | undefined;
+}): ProductItemHolding {
+  return String(args.movementContractId ?? '').trim() ? ProductItemHolding.Contract : ProductItemHolding.RepairFund;
+}
+
+/**
  * Строка списка изделий — то, что оператор видит в таблице «Изделия».
  *
  * Форма — общая для клиента и сервера: сервер отдаёт те же поля в

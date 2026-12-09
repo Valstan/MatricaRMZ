@@ -16,8 +16,10 @@ import {
   parseProductStagePayload,
   productItemHasContract,
   productItemHolding,
+  productItemHoldingAfterMovement,
   productItemHoldingLabel,
   productItemLabel,
+  productItemMovementContractId,
   productStageLabel,
   productStageRank,
 } from './productItems.js';
@@ -232,5 +234,72 @@ describe('подпись изделия', () => {
     expect(productItemLabel({ productName: 'Каркас', productNumber: '' })).toBe('Каркас');
     expect(productItemLabel({ productName: '', productNumber: 'ИЗ-12' })).toBe('ИЗ-12');
     expect(productItemLabel({})).toBe('');
+  });
+});
+
+describe('приходы и расходы по изделию', () => {
+  it('приход по договору — изделие становится «по заказу»', () => {
+    const contractId = productItemMovementContractId({
+      direction: 'in',
+      documentContractId: 'c-239',
+      cardContractId: null,
+    });
+    expect(contractId).toBe('c-239');
+    expect(productItemHoldingAfterMovement({ movementContractId: contractId })).toBe('contract');
+  });
+
+  it('приход без договора — движение вне договора, изделие на ремфонде', () => {
+    const contractId = productItemMovementContractId({
+      direction: 'in',
+      documentContractId: null,
+      cardContractId: null,
+    });
+    expect(contractId).toBeNull();
+    expect(productItemHoldingAfterMovement({ movementContractId: contractId })).toBe('repair_fund');
+  });
+
+  it('расход наследует договор карточки изделия', () => {
+    // Изделие привязано к заказу — списание идёт по этому договору, даже если
+    // в шапке документа договора не оказалось.
+    const contractId = productItemMovementContractId({
+      direction: 'out',
+      cardContractId: 'c-239',
+      documentContractId: null,
+      lastIncomingContractId: 'c-100',
+    });
+    expect(contractId).toBe('c-239');
+  });
+
+  it('расход изделия без договора наследует договор последнего прихода позиции', () => {
+    const contractId = productItemMovementContractId({
+      direction: 'out',
+      cardContractId: null,
+      documentContractId: null,
+      lastIncomingContractId: 'c-100',
+    });
+    expect(contractId).toBe('c-100');
+    expect(productItemHoldingAfterMovement({ movementContractId: contractId })).toBe('contract');
+  });
+
+  it('расход без договора вовсе — движение вне договора (ремфонд)', () => {
+    const contractId = productItemMovementContractId({
+      direction: 'out',
+      cardContractId: null,
+      documentContractId: null,
+      lastIncomingContractId: null,
+    });
+    expect(contractId).toBeNull();
+    expect(productItemHoldingAfterMovement({ movementContractId: contractId })).toBe('repair_fund');
+  });
+
+  it('принадлежность после движения совпадает с принадлежностью по договору', () => {
+    // Один источник правды: и карточка, и движение считают принадлежность
+    // по договору. Расхождение было бы «изделие на ремфонде, а движение по
+    // заказу» — состояние, которого быть не может.
+    for (const contractId of ['c-1', null]) {
+      expect(productItemHoldingAfterMovement({ movementContractId: contractId })).toBe(
+        productItemHolding({ contractId }),
+      );
+    }
   });
 });
