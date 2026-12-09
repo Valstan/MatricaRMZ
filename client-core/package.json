@@ -16,6 +16,7 @@
     "./db/migrations/drizzleChain": "./src/db/migrations/drizzleChain.ts",
     "./core/hex": "./src/core/hex.ts",
     "./core/boot": "./src/core/boot.ts",
+    "./core/syncWiring": "./src/core/syncWiring.ts",
     "./shims/fsStore": "./src/shims/fsStore.ts",
     "./shims/nodeCrypto": "./src/shims/nodeCrypto.ts",
     "./shims/nodePath": "./src/shims/nodePath.ts",
