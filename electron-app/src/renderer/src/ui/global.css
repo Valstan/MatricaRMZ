@@ -161,6 +161,26 @@ body {
   --tone-neutral-border: #94a3b8;
   --tone-neutral-text: #0b1220;
 
+  /* Подсветка уровней каталога производственных программ (владелец 09.12.2026:
+     «год, месяцы и половинки месяцев, а также цеха подсвечивались разным
+     цветом, чтобы на глаз было видно, где какая программа и где какой месяц»).
+     Четыре уровня — четыре оттенка: год синий, месяц бирюзовый, половина
+     янтарная, цех фиолетовый. Правило «какому уровню какой тон» живёт в домене
+     (`productionProgramHierarchyLevelTone`), здесь — сами цвета темы, чтобы
+     тёмная и «цеховая» темы читались так же. */
+  --pp-level-year-bg: #e0e7ff;
+  --pp-level-year-border: #c7d2fe;
+  --pp-level-year-text: #3730a3;
+  --pp-level-month-bg: #ccfbf1;
+  --pp-level-month-border: #99f6e4;
+  --pp-level-month-text: #115e59;
+  --pp-level-half-bg: #fef3c7;
+  --pp-level-half-border: #fcd34d;
+  --pp-level-half-text: #92400e;
+  --pp-level-shop-bg: #ede9fe;
+  --pp-level-shop-border: #d8b4fe;
+  --pp-level-shop-text: #6b21a8;
+
   /* Свои сообщения — на белом, собеседника — на голубоватом (просьба владельца
      2026-08-19): различие видно боковым зрением, не вчитываясь в имя. */
   --chat-mine-bg: #ffffff;
@@ -213,6 +233,21 @@ body {
   --tie-red: #f04438;
   --success: #22c55e;
   --warn: #f59e0b;
+
+  /* Уровни каталога ПП в тёмной теме: фон — приглушённый (узел не должен
+     «светиться» на тёмном), текст — светлый, рамка — в тон фону. */
+  --pp-level-year-bg: rgba(99, 102, 241, 0.22);
+  --pp-level-year-border: rgba(129, 140, 248, 0.65);
+  --pp-level-year-text: #c7d2fe;
+  --pp-level-month-bg: rgba(20, 184, 166, 0.2);
+  --pp-level-month-border: rgba(45, 212, 191, 0.6);
+  --pp-level-month-text: #99f6e4;
+  --pp-level-half-bg: rgba(245, 158, 11, 0.18);
+  --pp-level-half-border: rgba(251, 191, 36, 0.6);
+  --pp-level-half-text: #fde68a;
+  --pp-level-shop-bg: rgba(168, 85, 247, 0.2);
+  --pp-level-shop-border: rgba(192, 132, 252, 0.6);
+  --pp-level-shop-text: #e9d5ff;
 
   --input-bg: rgba(15, 23, 42, 0.9);
   --input-bg-disabled: rgba(30, 41, 59, 0.75);
@@ -327,6 +362,21 @@ body {
   --tie-red: #b02a1e;
   --success: #2f6d1f;
   --warn: #b45309;
+
+  /* Уровни каталога ПП в «цеховой» теме: те же четыре оттенка, но в тёплой
+     гамме — на кремовом фоне холодный синий выглядел бы чужеродно. */
+  --pp-level-year-bg: #e3e2f6;
+  --pp-level-year-border: #c4c2e4;
+  --pp-level-year-text: #433a7a;
+  --pp-level-month-bg: #d9eee4;
+  --pp-level-month-border: #aed6c2;
+  --pp-level-month-text: #1f5c42;
+  --pp-level-half-bg: #fae8c6;
+  --pp-level-half-border: #e8c489;
+  --pp-level-half-text: #7a4a12;
+  --pp-level-shop-bg: #f0e0f2;
+  --pp-level-shop-border: #d9b9de;
+  --pp-level-shop-text: #6d2f75;
 
   --input-bg: #fffdf6;
   --input-bg-disabled: rgba(240, 228, 205, 0.8);

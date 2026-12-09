@@ -12,6 +12,7 @@ import {
 import {
   productionProgramHalfTimeline,
   productionProgramHierarchy,
+  productionProgramHierarchyLevelTone,
   productionProgramPlanFacts,
 } from './productionProgramHierarchy.js';
 
@@ -82,6 +83,41 @@ describe('половина месяца', () => {
     expect(productionProgramDayNumber(ms(2026, 11, 15, 23))).toBe(
       productionProgramDayNumber(ms(2026, 11, 15, 0)),
     );
+  });
+});
+
+describe('подсветка уровней каталога', () => {
+  it('у каждого уровня — свой тон (год, месяц, половина, цех)', () => {
+    // Заказ владельца 09.12.2026: «год, месяцы и половинки месяцев, а также цеха
+    // подсвечивались разным цветом, чтобы на глаз было видно, где какая
+    // производственная программа и где какой месяц».
+    const levels = ['year', 'month', 'half', 'shop'] as const;
+    const tones = levels.map((level) => productionProgramHierarchyLevelTone(level));
+    // Фоны всех четырёх уровней РАЗНЫЕ — иначе «на глаз» не отличить.
+    expect(new Set(tones.map((t) => t.background)).size, 'уровни не отличаются по фону').toBe(4);
+    expect(new Set(tones.map((t) => t.text)).size, 'уровни не отличаются по цвету текста').toBe(4);
+    for (const tone of tones) {
+      expect(tone.background, 'нет фона уровня').toBeTruthy();
+      expect(tone.border, 'нет рамки уровня').toBeTruthy();
+      expect(tone.text, 'нет цвета текста уровня').toBeTruthy();
+    }
+  });
+
+  it('тон задан через токены темы — иначе тёмная и цеховая темы поедут', () => {
+    // Значения — CSS-переменные: программа работает на трёх темах, и жёсткий hex
+    // в домене сломал бы две из них.
+    const tone = productionProgramHierarchyLevelTone('month');
+    expect(tone.background).toContain('var(--pp-level-month-bg');
+    expect(tone.border).toContain('var(--pp-level-month-border');
+    expect(tone.text).toContain('var(--pp-level-month-text');
+  });
+
+  it('неизвестный уровень берёт тон года, а не остаётся без цвета', () => {
+    // Узел нового типа не должен остаться бесцветным.
+    expect(productionProgramHierarchyLevelTone('future-level')).toEqual(
+      productionProgramHierarchyLevelTone('year'),
+    );
+    expect(productionProgramHierarchyLevelTone(null)).toEqual(productionProgramHierarchyLevelTone('year'));
   });
 });
 

@@ -41,6 +41,12 @@ export function AttachmentsModule(props: {
    */
   onSelectionChange?: (selectedIds: string[]) => void;
   onChange: (next: FileRef[]) => Promise<{ ok: true; queued?: boolean } | { ok: false; error: string } | void> | void;
+  /**
+   * Внешний запрос «открыть окно скана» (счётчик) — кнопка «Сканировать» в
+   * управляющих кнопках модуля (заказ владельца 09.12.2026). Панель вложений
+   * открывает окно сама: свой сканер в разделе не заводим.
+   */
+  scanRequest?: number;
 }) {
   const { confirm } = useConfirm();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -208,6 +214,7 @@ export function AttachmentsModule(props: {
         canUpload={props.canUpload}
         {...(props.objectLabel ? { objectLabel: props.objectLabel } : {})}
         {...(props.scope ? { scope: props.scope } : {})}
+        {...(props.scanRequest ? { scanRequest: props.scanRequest } : {})}
         onChange={props.onChange}
         selected={selected}
         onSelectedChange={setSelected}

@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 
 import {
   formatProductionProgramPeriod,
+  productionProgramHierarchyLevelTone,
   productionProgramHalfPeriod,
   type ProductionProgramHierarchy,
   type ProductionProgramHierarchyItem,
@@ -99,6 +100,11 @@ export function ProductionProgramNavigator(props: ProductionProgramNavigatorProp
     const isCurrent = group.key === currentHalfKey;
     const period = group.period;
     const canCreate = props.canEdit && depth >= 2 && !!period;
+    // Подсветка уровня (владелец 09.12.2026): год, месяц, половина месяца и
+    // цех — разными цветами, чтобы на глаз было видно, где какой период и где
+    // какой цех. Тон — из домена (`productionProgramHierarchyLevelTone`): он
+    // общий и с широкой таблицей «по периодам», поэтому цвета не разъедутся.
+    const tone = productionProgramHierarchyLevelTone(group.level);
     return (
       <div style={{ marginLeft: depth === 0 ? 0 : 10, marginBottom: 6 }}>
         <CollapsibleSection
@@ -116,6 +122,8 @@ export function ProductionProgramNavigator(props: ProductionProgramNavigatorProp
           }
           count={group.programCount}
           defaultOpen={openKeys.has(group.key)}
+          tone={tone}
+          dataLevel={group.level}
         >
           <div style={{ display: 'grid', gap: 6 }}>
             {canCreate ? (
