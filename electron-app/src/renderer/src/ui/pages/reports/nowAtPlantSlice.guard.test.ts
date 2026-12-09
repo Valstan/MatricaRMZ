@@ -68,12 +68,13 @@ describe('срез «Сейчас на заводе» живёт в одном �
     expect(WORK_SHEETS).not.toContain('onOpenNowAtPlant');
   });
 
-  it('срез в списке двигателей ОСТАЛСЯ: кнопка режима на месте и работает', () => {
-    // Убиралась отчётная копия, а не сам срез: кнопка режима в списке двигателей — это и
-    // есть оставленный срез (промт КАРМАНА #493, пункт 10).
-    expect(ENGINES_LIST).toContain('data-at-plant-mode');
-    expect(ENGINES_LIST).toContain('patchState({ atPlantOnly: !atPlantOnly');
+  it('срез в списке двигателей ОСТАЛСЯ: он живёт в шаблоне, кнопка режима убрана', () => {
+    // Убиралась отчётная копия, а не сам срез (промт КАРМАНА #493, пункт 10).
+    // Владелец 09.12.2026 (голосовой): кнопку режима из панели фильтров убрали — она
+    // дублировала ступень «На заводе». Срез как шаблонный режим остался.
     expect(ENGINES_LIST, 'режим перестал быть источником строк').toContain('currentPassRows(props.engines).filter(isEngineAtPlant)');
+    expect(ENGINES_LIST, 'кнопка режима вернулась в панель фильтров').not.toContain('data-facet-at-plant-toggle');
+    expect(ENGINES_LIST, 'режим перестал ехать в шаблон').toContain('mode: atPlantOnly ? ENGINE_LIST_TEMPLATE_MODE_AT_PLANT');
   });
 
   it('старые id ведут на живое место, а не в «отчёт не найден»', () => {
