@@ -1957,6 +1957,7 @@ export function EnginesPage(props: {
           rows={displayRows}
           selectedRows={displayRows.filter((e) => selection.isSelected(String(e.id)))}
           storageKey="list:engines:printFields"
+          templateEntityKey="engine_list"
           series={groupedItems}
           numberColumns={numberColumnsVisible}
           rowSelected={(e) => selection.isSelected(String(e.id))}
@@ -2234,6 +2235,7 @@ export function EnginesPage(props: {
           rows={displayRows}
           selectedRows={displayRows.filter((e) => selection.isSelected(String(e.id)))}
           storageKey="list:engines:printFields"
+          templateEntityKey="engine_list"
           series={groupedItems}
           numberColumns={numberColumnsVisible}
           rowSelected={(e) => selection.isSelected(String(e.id))}

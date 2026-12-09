@@ -630,6 +630,7 @@ export function WorkOrdersPage(props: { onOpen: (id: string, opts?: { initialPay
           rows={displayRows}
           selectedRows={displayRows.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:work-orders:printFields"
+          templateEntityKey="work_order"
           filtersSummary={describeFacetSelection([], {}, {
             search: query,
             extra: [
@@ -650,6 +651,7 @@ export function WorkOrdersPage(props: { onOpen: (id: string, opts?: { initialPay
           rows={displayRows}
           selectedRows={displayRows.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:work-orders:printFields"
+          templateEntityKey="work_order"
           filtersSummary={describeFacetSelection([], {}, {
             search: query,
             extra: [
