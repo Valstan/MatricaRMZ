@@ -6,8 +6,11 @@ import {
   decideEngineDataImportGap,
   engineDataImportCardValueText,
   engineDataImportTarget,
+  engineDataImportTargetCodes,
   findEngineNumberInRow,
+  isEngineKindHeader,
   parseEngineDataImportRows,
+  parseEngineKindFromText,
   resolveEngineDataImportIntervalMs,
   type EngineDataImportEngineMatch,
 } from './engineDataImport.js';
@@ -162,14 +165,17 @@ describe('decideEngineDataImportGap', () => {
     expect(decideEngineDataImportGap(shipment)).toBe('auto');
   });
 
-  it('двигателя нет — решает человек (писать некуда)', () => {
+  it('двигателя нет — карточка заводится (решает сервис, не сомнение по полю)', () => {
     const { rows } = parseEngineDataImportRows({ sourceId: 's1', sourceName: 'книга.xlsx', sheet: SHEET });
     const gaps = buildEngineDataImportGaps({
       row: rows[0]!,
       match: { engineNumber: 'Э06АТ0889', candidates: [], card: null },
       sourcePath: 'D:\\книга.xlsx',
     });
-    expect(decideEngineDataImportGap(gaps[0]!)).toBe('operator');
+    // Поле однозначное — сомнения по нему нет; решение «завести карточку»
+    // принимает сервис (вид двигателя из файла или вопрос оператору).
+    expect(gaps.every((gap) => gap.cardMissing)).toBe(true);
+    expect(decideEngineDataImportGap(gaps[0]!)).toBe('auto');
   });
 });
 
@@ -213,5 +219,93 @@ describe('resolveEngineDataImportIntervalMs', () => {
     const result = resolveEngineDataImportIntervalMs({});
     expect(result.intervalMs).toBe(6 * 60 * 60_000);
     expect(result.source).toBe('default');
+  });
+});
+
+describe('вид двигателя из файла', () => {
+  it('«ГОЗ» и «гражданский» разбираются в вид карточки', () => {
+    expect(parseEngineKindFromText('ГОЗ')).toBe('military');
+    expect(parseEngineKindFromText('го оборонзаказ')).toBe('military');
+    expect(parseEngineKindFromText('военный')).toBe('military');
+    expect(parseEngineKindFromText('Гражданский')).toBe('civil');
+    expect(parseEngineKindFromText('гражд.')).toBe('civil');
+    expect(parseEngineKindFromText('military')).toBe('military');
+    expect(parseEngineKindFromText('civil')).toBe('civil');
+  });
+
+  it('неразобранное значение — не вид (вид не выдумывается)', () => {
+    expect(parseEngineKindFromText('?')) .toBeNull();
+    expect(parseEngineKindFromText('')).toBeNull();
+    expect(parseEngineKindFromText('ООО Ромашка')).toBeNull();
+  });
+
+  it('столбец вида узнаётся по заголовку', () => {
+    expect(isEngineKindHeader('Вид двигателя')).toBe(true);
+    expect(isEngineKindHeader('Вид')).toBe(true);
+    expect(isEngineKindHeader('ГОЗ')).toBe(true);
+    expect(isEngineKindHeader('Дата отгрузки')).toBe(false);
+  });
+
+  it('вид двигателя — поле карточки, и оно автоматическое', () => {
+    const target = engineDataImportTarget('engine_kind');
+    expect(target?.kind).toBe('text');
+    expect(target?.auto).toBe(true);
+    // В списке ручного переноса вида НЕТ: там значение пришло бы текстом.
+    expect(engineDataImportTargetCodes('Вид двигателя')).toEqual(['engine_kind']);
+  });
+});
+
+describe('карточки двигателя нет', () => {
+  const ROW = {
+    sourceId: 's1',
+    sourceName: 'книга.xlsx',
+    sheetName: 'Отгрузка',
+    rowNumber: 2,
+    engineNumber: 'Э06АТ0899',
+    engineColumnIndex: 0,
+    cells: [
+      { columnIndex: 0, header: 'Номер двигателя', value: 'Э06АТ0899' },
+      { columnIndex: 1, header: 'Дата отгрузки', value: '15.11.2026' },
+      { columnIndex: 2, header: 'Вид двигателя', value: 'ГОЗ' },
+    ],
+  };
+
+  it('расхождение помечено: карточки нет', () => {
+    const gaps = buildEngineDataImportGaps({
+      row: ROW,
+      match: { engineNumber: 'Э06АТ0899', candidates: [], card: null },
+      sourcePath: 'D:\\книга.xlsx',
+    });
+    expect(gaps.every((gap) => gap.cardMissing)).toBe(true);
+    const kind = gaps.find((gap) => gap.fieldCode === 'engine_kind');
+    expect(kind!.doubt).toBe('none');
+    expect(kind!.payload).toBe('military');
+    const shipment = gaps.find((gap) => gap.fieldCode === 'status_customer_sent_date');
+    expect(shipment!.doubt).toBe('none');
+  });
+
+  it('вид, которого нет в файле, — сомнение «нужен вид», решает человек', () => {
+    const gaps = buildEngineDataImportGaps({
+      row: { ...ROW, cells: ROW.cells.slice(0, 2) },
+      match: { engineNumber: 'Э06АТ0899', candidates: [], card: null },
+      sourcePath: 'D:\\книга.xlsx',
+    });
+    expect(gaps.every((gap) => gap.cardMissing)).toBe(true);
+    expect(gaps.every((gap) => gap.doubt === 'none')).toBe(true);
+  });
+
+  it('неразобранный вид — сомнение нейросети, а не вид', () => {
+    const gaps = buildEngineDataImportGaps({
+      row: {
+        ...ROW,
+        cells: [...ROW.cells.slice(0, 2), { columnIndex: 2, header: 'Вид двигателя', value: '?' }],
+      },
+      match: { engineNumber: 'Э06АТ0899', candidates: [], card: null },
+      sourcePath: 'D:\\книга.xlsx',
+    });
+    const kind = gaps.find((gap) => gap.fieldCode === 'engine_kind');
+    expect(kind!.doubt).toBe('kind_unparsed');
+    expect(kind!.payload).toBeNull();
+    expect(decideEngineDataImportGap(kind!)).toBe('ai');
   });
 });

@@ -394,6 +394,16 @@ const dataImportAdviceSchema = z.object({
     .optional(),
   columnHeader: z.string().max(300).optional(),
   newValue: z.string().max(500),
+  rowCells: z
+    .array(
+      z.object({
+        header: z.string().max(300),
+        value: z.string().max(500),
+      }),
+    )
+    .max(80)
+    .optional(),
+  cardMissing: z.boolean().optional(),
   currentValue: z.string().max(500).nullable().optional(),
   doubt: z.string().max(60),
   sourceName: z.string().min(1).max(400),
@@ -428,6 +438,8 @@ aiAgentRouter.post('/data-import-advice', async (req, res) => {
           ...parsed.data,
           engineCandidates: parsed.data.engineCandidates ?? [],
           columnHeader: parsed.data.columnHeader ?? '',
+          rowCells: parsed.data.rowCells ?? [],
+          cardMissing: parsed.data.cardMissing ?? false,
           currentValue: parsed.data.currentValue ?? null,
           sheetName: parsed.data.sheetName ?? '',
           rowNumber: parsed.data.rowNumber ?? 0,

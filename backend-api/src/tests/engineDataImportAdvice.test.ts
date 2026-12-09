@@ -9,6 +9,10 @@ const REQUEST: EngineDataImportAiRequest = {
   engineCandidates: [{ engineId: 'e1', engineNumber: 'Э06АТ0889' }],
   columnHeader: 'Дт. отгр.',
   newValue: '15.11.2026',
+  rowCells: [
+    { header: 'Номер двигателя', value: 'Э06АТ0889' },
+    { header: 'Дт. отгр.', value: '15.11.2026' },
+  ],
   currentValue: null,
   doubt: 'target_unknown',
   sourceName: 'книга.xlsx',
@@ -18,6 +22,7 @@ const REQUEST: EngineDataImportAiRequest = {
     { code: 'status_customer_sent_date', label: 'Дата отгрузки', kind: 'date' },
     { code: 'arrival_date', label: 'Дата прихода', kind: 'date' },
   ],
+  cardMissing: false,
 };
 
 describe('normalizeEngineDataImportAdvice', () => {
@@ -36,6 +41,32 @@ describe('normalizeEngineDataImportAdvice', () => {
     expect(advice.fieldCode).toBe('status_customer_sent_date');
     expect(advice.targetEngineId).toBe('e1');
     expect(advice.source).toBe('ai');
+  });
+
+  it('нейросеть отвечает на три вопроса: что это, в какое поле, вносить ли', () => {
+    const advice = normalizeEngineDataImportAdvice(
+      {
+        disposition: 'write',
+        whatItIs: 'дата отгрузки двигателя',
+        fieldCode: 'status_customer_sent_date',
+        shouldEnter: true,
+        reason: 'по заголовку и по строке видно',
+        confidence: 0.8,
+      },
+      REQUEST,
+    );
+    expect(advice.whatItIs).toBe('дата отгрузки двигателя');
+    expect(advice.shouldEnter).toBe(true);
+  });
+
+  it('«вносить не нужно» — это skip, а не запись', () => {
+    const advice = normalizeEngineDataImportAdvice(
+      { disposition: 'skip', shouldEnter: false, reason: 'к двигателю не относится' },
+      REQUEST,
+    );
+    expect(advice.disposition).toBe('skip');
+    expect(advice.shouldEnter).toBe(false);
+    expect(advice.fieldCode).toBeNull();
   });
 
   it('выдуманное поле — не решение: отправляем на разбор человеку', () => {
