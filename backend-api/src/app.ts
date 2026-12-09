@@ -250,6 +250,12 @@ export function createApp() {
     ].join('; ');
     app.use('/admin-ui', (_req, res, next) => {
       res.setHeader('Content-Security-Policy', adminUiCsp);
+      // COOP/COEP обязательны для веб-оболочки (этап 6 плана веб-паритета):
+      // реплика клиента в браузере живёт в OPFS через sqlite-wasm, а VFS `opfs`
+      // требует SharedArrayBuffer — он выдаётся только при этих заголовках.
+      // Без них оболочка не поднимет реплику и скажет «нет связи» вместо работы.
+      res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+      res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
       next();
     });
     // Хэшированные ассеты сборки (vite кладёт контент-хэш в имя) неизменяемы —

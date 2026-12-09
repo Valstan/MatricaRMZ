@@ -79,7 +79,14 @@ const forbidden: Array<{ id: string; pattern: RegExp; why: string }> = [
 
 describe('веб-оболочка: граница с общим клиентским слоем', () => {
   it('исходники веб-оболочки на месте (гейт проверяет, а не молчит)', () => {
-    expect(webFiles.length, 'web-admin/src пуст — гейт молчал бы вхолостую').toBeGreaterThan(5);
+    // После переключения (этап 6) в `web-admin/src` осталась оболочка: вход,
+    // ассеты сборки и html. Проверять «файлов больше 5» смысла нет — список
+    // стал меньше; проверяем, что оболочка вообще есть и её что-то смотрит.
+    expect(webFiles.length, 'в web-admin/src нет исходников оболочки — гейт молчал бы').toBeGreaterThan(0);
+    expect(
+      webFiles.some((f) => f.endsWith(`${join('web', 'main.tsx')}`)),
+      'в web-admin/src нет входа оболочки (web/main.tsx)',
+    ).toBe(true);
   });
 
   it('в вебе нет ни шва БД, ни шины Electron, ни миграций, ни карты отказов', () => {

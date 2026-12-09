@@ -1,4 +1,4 @@
-// Гейт «веб-админ — оболочка над общим клиентом» (этап 0 плана
+// Гейт «веб-админ — оболочка над общим клиентом» (этапы 0 и 6 плана
 // `docs/plans/web-admin-parity-2026-12.md`).
 //
 // Замысел нитки: web-admin становится ТРЕТЬЕЙ оболочкой над общим рендерером
@@ -6,34 +6,30 @@
 // Значит, в веб-админе не должно быть СВОЕГО интерфейса и СВОИХ правил прав:
 // всё, что там есть сегодня, — копии, которые миграция постепенно съедает.
 //
-// Гейт не «требует миграцию сейчас» — он запрещает расти копиям. Смысл тот же,
-// что у `globalModules.guard.test.ts` («новых копий не плодить, старые — видеть»)
-// и у `android-app/src/core/noUiCopy.guard.test.ts` (интерфейс общий).
-//
-// **Правило одно** — оно живёт в планшетном гейте (`android-app/src/core/noUiCopy.guard.test.ts`).
-// Здесь оно проверяется для веба, а не пересказывается: две формулировки одного
-// правила разъедутся, и веб снова станет «второй версией интерфейса».
+// ЭТАП 6 (09.12.2026) — ПЕРЕКЛЮЧЕНИЕ СДЕЛАНО: веб-админ больше не рисует
+// ничего сам. Списки «известных» выше пустые, а список `REMOVED_WEB_ADMIN_FILES`
+// запрещает копиям вернуться. Правило осталось тем же, что и у планшета
+// (`android-app/src/core/noUiCopy.guard.test.ts`), — здесь оно проверяется для
+// веба, а не пересказывается: две формулировки одного правила разъедутся, и веб
+// снова станет «второй версией интерфейса».
 //
 // Четыре проверки:
-//   1. **Новых файлов интерфейса в web-admin — нет.** Список известных исчерпывающий:
-//      новый `.tsx` в `web-admin/src/ui` роняет гейт (значит — новый экран мимо
-//      общего рендерера).
-//   2. **Своей вёрстки — нет.** Планшет запрещает CSS совсем; у веба он уже есть
-//      (`styles.css`), поэтому запрет такой же, но с baseline: новых CSS-файлов
-//      не появляется.
-//   3. **Второго HTTP-слоя не растёт.** `web-admin/src/api/*` — это нынешний
-//      «чужой» транспорт веб-админа; у планшета своего api-слоя нет (у него мост).
-//      Миграция заменяет его мостом — новых модулей api до этого быть не должно.
+//   1. **Новых файлов интерфейса в web-admin — нет.** Список известных
+//      исчерпывающий: новый `.tsx` в `web-admin/src` роняет гейт (значит —
+//      новый экран мимо общего рендерера).
+//   2. **Своей вёрстки — нет.** Планшет запрещает CSS совсем; у веба теперь
+//      тоже нет (оформление приходит из общего рендерера).
+//   3. **Второго HTTP-слоя не растёт.** `web-admin/src/api/*` удалён: транспортом
+//      веба стал мост над общим рендерером.
 //   4. **Коды прав — в одном месте и не растут.** Строковый код права в веб-админе
-//      допустим только в известных файлах и только в известном количестве: карта
-//      прав одна (`shared/src/domain/permissions.ts`), вторая копия — дрейф.
+//      недопустим: карта прав одна (`shared/src/domain/permissions.ts`).
 //   5. **Гейт проверяется на заведомой копии** — иначе он может молча ничего не
 //      ловить (детектор без кодов пропускает всё).
 //
-// Проверка 1 снимается сама, когда миграция удалит свои страницы: список известных
+// Проверка 1 снята сама, когда миграция удалит свои страницы: список известных
 // — это потолок, а не обязанность.
 
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 import { PermissionCode } from '@matricarmz/shared';
@@ -62,82 +58,73 @@ function readWebSrc(): SrcFile[] {
   }));
 }
 /**
- * Файлы интерфейса веб-админа, которые есть СЕЙЧАС. Исчерпывающий список: миграция
- * удаляет эти страницы по мере перевода доменов на общий рендерер, и тогда запись
- * уходит из списка вместе с файлом. Появление нового — красный гейт.
+ * Файлы интерфейса веб-админа, которые есть СЕЙЧАС. Список ИСЧЕРПЫВАЮЩИЙ, и
+ * после переключения (этап 6) он пустеет: веб-админ больше не рисует ничего
+ * сам — он оболочка над общим рендерером.
  *
- * `web/main.tsx` — вход веб-оболочки (этап 1): интерфейса своего у неё нет, она
- * ставит мост и загружает общий рендерер. `main.tsx` — вход нынешней
- * админ-консоли (её интерфейс — в `ui/`, копия, которую миграция съедает).
+ * `web/main.tsx` — вход веб-оболочки: он ставит мост и грузит общий рендерер,
+ * но НЕ содержит интерфейса (ни одного экрана, ни одной вёрстки).
  */
-const KNOWN_UI_FILES = new Set([
-  'main.tsx',
-  'ui/AdminPage.tsx',
-  'ui/AdminUsersPage.tsx',
-  'ui/App.tsx',
-  'ui/AuditPage.tsx',
-  'ui/ChatPanel.tsx',
-  'ui/ClientAdminPage.tsx',
-  'ui/ContractDetailsPage.tsx',
-  'ui/ContractsPage.tsx',
-  'ui/DiagnosticsPage.tsx',
-  'ui/EngineDetailsPage.tsx',
-  'ui/EnginesPage.tsx',
-  'ui/NotesPage.tsx',
-  'ui/StatisticsPage.tsx',
-  'ui/UserSettingsPage.tsx',
-  'ui/components/AttachmentsPanel.tsx',
-  'ui/components/Button.tsx',
-  'ui/components/ErrorBoundary.tsx',
-  'ui/components/GlobalInputAssist.tsx',
-  'ui/components/Input.tsx',
-  'ui/components/RepairChecklistPanel.tsx',
-  'ui/components/SearchSelect.tsx',
-  'ui/components/Tabs.tsx',
-  'web/main.tsx',
-]);
+const KNOWN_UI_FILES = new Set(['web/main.tsx']);
 
 /**
- * Своя вёрстка веб-админа. Планшетный гейт запрещает CSS совсем; здесь CSS уже
- * есть, поэтому запрет такой же, но с потолком: новых файлов вёрстки не появляется.
+ * Своя вёрстка веб-админа. Планшетный гейт запрещает CSS совсем; здесь CSS
+ * тоже больше нет — оформление приходит из общего рендерера.
  */
-const KNOWN_STYLE_FILES = new Set(['styles.css']);
+const KNOWN_STYLE_FILES = new Set<string>();
 
 /**
- * Второй HTTP-слой веб-админа (`web-admin/src/api/*`) — нынешний «чужой» транспорт.
- * У планшета своего api-слоя нет: там мост. Миграция заменяет api-слои мостом,
- * поэтому новых модулей api до этого быть не должно.
+ * Второй HTTP-слой веб-админа (`web-admin/src/api/*`) — нынешний «чужой»
+ * транспорт. Миграция заменила его мостом: своего HTTP-слоя больше нет.
  */
-const KNOWN_API_MODULES = new Set([
-  'api/adminUsers.ts',
-  'api/audit.ts',
-  'api/auth.ts',
-  'api/chat.ts',
-  'api/checklists.ts',
-  'api/client.ts',
-  'api/clients.ts',
-  'api/diagnostics.ts',
-  'api/ledger.ts',
-  'api/masterdata.ts',
-  'api/notes.ts',
-  'api/parts.ts',
-  'api/presence.ts',
-  'api/updates.ts',
-  'api/workshops.ts',
-]);
+const KNOWN_API_MODULES = new Set<string>();
 
 /**
  * Где в веб-админе живут строковые коды прав и сколько их. Потолок, не цель:
  * миграция переносит капсы в `shared/src/domain/` и код уезжает отсюда.
- *
- * `auth/permissions.ts` — своя карта капс веб-админа (16 кодов): заменяется общей
- * картой `deriveUiCaps` на этапе 2. `ui/AdminUsersPage.tsx` — один зашитый код
- * права (`supply_requests.sign`) как значение по умолчанию для делегации.
  */
-const KNOWN_PERMISSION_LITERALS: Record<string, number> = {
-  'auth/permissions.ts': 16,
-  'ui/AdminUsersPage.tsx': 1,
-};
+const KNOWN_PERMISSION_LITERALS: Record<string, number> = {};
+
+/**
+ * Файлы, которые переключение (этап 6) УДАЛИТ: свои страницы, свои
+ * компоненты и api-слой веб-админа.
+ *
+ * Зачем список в гейте: «списка известных» самого по себе мало — он разрешает
+ * копии жить. Этот список ЗАПРЕЩАЕТ им вернуться: если кто-то восстановит
+ * страницу веб-админа или его api-слой, гейт покраснеет и назовёт файл.
+ */
+const REMOVED_WEB_ADMIN_FILES = [
+  'src/main.tsx',
+  'src/shared-types.ts',
+  'src/styles.css',
+  'src/auth/permissions.ts',
+  'src/ui/AdminPage.tsx',
+  'src/ui/AdminUsersPage.tsx',
+  'src/ui/App.tsx',
+  'src/ui/AuditPage.tsx',
+  'src/ui/ChatPanel.tsx',
+  'src/ui/ClientAdminPage.tsx',
+  'src/ui/ContractDetailsPage.tsx',
+  'src/ui/ContractsPage.tsx',
+  'src/ui/DiagnosticsPage.tsx',
+  'src/ui/EngineDetailsPage.tsx',
+  'src/ui/EnginesPage.tsx',
+  'src/ui/NotesPage.tsx',
+  'src/ui/StatisticsPage.tsx',
+  'src/ui/UserSettingsPage.tsx',
+  'src/ui/components/AttachmentsPanel.tsx',
+  'src/ui/components/Button.tsx',
+  'src/ui/components/ErrorBoundary.tsx',
+  'src/ui/components/GlobalInputAssist.tsx',
+  'src/ui/components/Input.tsx',
+  'src/ui/components/RepairChecklistPanel.tsx',
+  'src/ui/components/SearchSelect.tsx',
+  'src/ui/components/Tabs.tsx',
+  'src/ui/hooks/useAutoGrowInputs.ts',
+  'src/ui/utils/dateUtils.ts',
+  'src/ui/utils/linkNavigation.ts',
+  'src/ui/utils/search.ts',
+];
 
 function permissionCodes(): Set<string> {
   return new Set<string>(Object.values(PermissionCode));
@@ -242,6 +229,17 @@ describe('веб-админ — оболочка над общим клиент�
     expect(
       grew,
       'число строковых кодов прав в web-admin выросло — карта прав разошлась с общей',
+    ).toEqual([]);
+  });
+
+  it('свои страницы, компоненты и api-слой веб-админа удалены и не вернулись', () => {
+    // Этап 6: веб-админ переключён на общий рендерер, его копии удалены.
+    // Список «известных» выше только разрешает жить — этот список ЗАПРЕЩАЕТ
+    // вернуться: восстановленный экран или api-слой = вторая программа.
+    const back = REMOVED_WEB_ADMIN_FILES.filter((rel) => existsSync(resolve(WEB_SRC, rel))).sort();
+    expect(
+      back,
+      'в веб-админе снова появился свой интерфейс или api-слой — интерфейс программы должен быть общим (electron-app/src/renderer)',
     ).toEqual([]);
   });
 
