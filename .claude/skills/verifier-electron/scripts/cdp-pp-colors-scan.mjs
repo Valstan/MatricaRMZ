@@ -392,6 +392,60 @@ async function main() {
       transparentHeaders: fill.transparentHeaderCount,
     },
   );
+  // 3a-3. ПРИГЛУШЕНИЕ (владелец 09.12.2026, голосовой): подсветка периодов —
+  //        бледная, и чёрный текст на ней читается. Проверяем на ЖИВОМ клиенте:
+  //        заливка плашки и её текст считаются из вычисленных стилей, контраст —
+  //        по WCAG 2.1 (как в домене).
+  const pale = await evaluate(
+    ws,
+    `const toRgb = (c) => {
+       const m = String(c ?? '').match(/rgba?\\(([^)]+)\\)/);
+       if (!m) return null;
+       const parts = m[1].split(',').map((x) => parseFloat(x));
+       return { r: parts[0], g: parts[1], b: parts[2] };
+     };
+     const lum = (c) => {
+       const ch = [c.r, c.g, c.b].map((v) => {
+         const x = v / 255;
+         return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+       });
+       return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+     };
+     const contrast = (a, b) => {
+       const la = lum(a), lb = lum(b);
+       const [hi, lo] = la >= lb ? [la, lb] : [lb, la];
+       return (hi + 0.05) / (lo + 0.05);
+     };
+     const items = [];
+     for (const el of [...document.querySelectorAll('[data-pp-level]')].filter(visible)) {
+       const tile = el.closest('[data-pp-tile]');
+       if (!tile) continue;
+       const bg = toRgb(getComputedStyle(tile).backgroundColor);
+       const fg = toRgb(getComputedStyle(tile).color);
+       if (!bg || !fg) continue;
+       items.push({
+         level: el.getAttribute('data-pp-level'),
+         label: txt(el).slice(0, 26),
+         bg: getComputedStyle(tile).backgroundColor,
+         fg: getComputedStyle(tile).color,
+         contrast: Math.round(contrast(bg, fg) * 100) / 100,
+       });
+     }
+     const dark = items.filter((i) => lum(toRgb(i.fg)) < 0.2).length;
+     return {
+       ok: items.length > 0,
+       count: items.length,
+       darkText: dark,
+       minContrast: items.length ? Math.min(...items.map((i) => i.contrast)) : 0,
+       worst: items.slice().sort((a, b) => a.contrast - b.contrast).slice(0, 4),
+     };`,
+    30000,
+  );
+  note(
+    pale.ok && pale.darkText === pale.count && pale.minContrast >= 4.5,
+    'подсветка бледная: тёмный текст на заливке читается (контраст ≥ 4.5:1)',
+    { count: pale.count, darkText: pale.darkText, minContrast: pale.minContrast },
+  );
   await shot(ws, 'catalog');
 
   // 3b. Выбираем наш план — программа открывается на весь экран.

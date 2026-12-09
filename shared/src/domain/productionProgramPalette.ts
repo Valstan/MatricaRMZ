@@ -14,6 +14,19 @@
  *     (1..8 по порядку) и в другой половине повторяется — то есть один и тот же цех
  *     в разных половинах получает одну и ту же градацию.
  *
+ * **Заказ владельца 09.12.2026 (позже, голосовой): «слишком яркие, слишком насыщенные…
+ * нужно сделать постельными, бледными, чтобы чёрный текст на них был виден».**
+ *
+ * Палитра осталась той же (те же четыре гаммы и тот же порядок градаций), но
+ * **приглушение одно на все четыре уровня**:
+ *
+ *   • **насыщенность** у всех гамм ограничена одним потолком (`SATURATION_CEILING`);
+ *   • **светлота** каждой гаммы растягивается в одну общую бледную полосу
+ *     (`PALE_BAND`) — порядок градаций внутри гаммы сохраняется, а «год»,
+ *     «месяц», «половина» и «цех» бледнеют ОДИНАКОВО;
+ *   • **текст на заливке** — тёмный: на бледном фоне контраст с белым ниже, чем с
+ *     тёмной краской, поэтому правило «по контрасту» выбирает тёмный текст сам.
+ *
  * **Где живёт правило.** Здесь, в общем слое домена (рядом с
  * `productionProgramHierarchy.ts` и `productionProgramPrintLayout.ts`). Компоненты не
  * знают ни одного цвета: они просят тон у домена. Клиент и веб-админ (веб — оболочка над
@@ -39,6 +52,13 @@ export type ProductionProgramPaletteTone = {
   border: string;
   /** Цвет текста на заливке: белый или тёмный — по контрасту. */
   text: string;
+  /**
+   * Подложка счётчика на плашке (полупрозрачная).
+   *
+   * На бледной заливке текст тёмный ⇒ подложка счётчика тоже тёмная, иначе
+   * белый кружок «съедает» бледный фон и счётчик перестаёт читаться.
+   */
+  badge: string;
 };
 
 /**
@@ -75,6 +95,22 @@ const MONTH_GAMMA = { hue: 152, saturation: 42 } as const;
 const HALF_GAMMA = { hue: 30, saturation: 82 } as const;
 /** Цех: фиолетовая гамма, восемь градаций. */
 const SHOP_GAMMA = { hue: 268, saturation: 46 } as const;
+
+/**
+ * Приглушение палитры (заказ владельца 09.12.2026, голосовой): «слишком яркие, слишком
+ * насыщенные… нужно постельные, бледные, чтобы чёрный текст на них был виден».
+ *
+ * **Приглушение ОДИНО на все четыре уровня** — иначе «год» стал бы бледным, а
+ * «половина месяца» (амбер, насыщенность 82 %) осталась бы кричащей, и владелец
+ * увидел бы ровно то, что описал.
+ *
+ * • `SATURATION_CEILING` — **потолок насыщенности для всех гамм**: цвет гаммы может
+ *   быть спокойнее потолка, но громче — никогда.
+ * • `PALE_BAND` — **общая бледная полоса по светлоте**: любая гамма целиком лежит в
+ *   ней, поэтому «год», «месяц», «половина» и «цех» бледнеют одинаково.
+ */
+const SATURATION_CEILING = 40;
+const PALE_BAND = { min: 64, max: 90 } as const;
 
 /**
  * Градации года: восемь ступеней светлоты. Год берёт ступень по кругу от 2020 года,
@@ -218,32 +254,80 @@ export function productionProgramPaletteTextContrast(background: string): number
 // Тон узла
 // ────────────────────────────────────────────────────────────
 
-/** Тон гаммы: заливка, рамка (темнее заливки) и текст (по контрасту). */
-function toneOf(gamut: { hue: number; saturation: number }, lightness: number): ProductionProgramPaletteTone {
-  const background = productionProgramPaletteHex(gamut.hue, gamut.saturation, lightness);
-  const border = productionProgramPaletteHex(gamut.hue, gamut.saturation + 6, Math.max(6, lightness - 9));
-  return { background, border, text: productionProgramPaletteTextColor(background) };
+/**
+ * Размах «сырой» светлоты набора значений — по нему гамма растягивается в бледную
+ * полосу. Считается из самих градаций, а не вписан руками: разъезд константы и
+ * диапазона тихо ломал бы правило приглушения.
+ */
+function rangeOf(values: readonly number[]): { min: number; max: number } {
+  const nums = values.filter((v) => Number.isFinite(v));
+  if (nums.length === 0) return { min: 0, max: 0 };
+  return { min: Math.min(...nums), max: Math.max(...nums) };
 }
+
+/**
+ * Тон гаммы: заливка, рамка (темнее заливки) и текст (по контрасту).
+ *
+ * **Приглушение — здесь и только здесь** (заказ владельца 09.12.2026):
+ * насыщенность ограничена общим потолком, а светлота растягивается в общую
+ * бледную полосу. Порядок градаций внутри гаммы при этом сохраняется — «год»,
+ * «месяц», «половина» и «цех» бледнеют ОДИНАКОВО.
+ *
+ * `rawRange` — размах «сырой» светлоты гаммы: по нему видно, где гамма начинается
+ * и где кончается, и в какую бледную полосу её надо растянуть.
+ */
+function toneOf(
+  gamut: { hue: number; saturation: number },
+  rawLightness: number,
+  rawRange: { min: number; max: number },
+): ProductionProgramPaletteTone {
+  const saturation = Math.min(SATURATION_CEILING, gamut.saturation);
+  const span = rawRange.max - rawRange.min;
+  const ratio = span > 0 ? (rawLightness - rawRange.min) / span : 0;
+  const lightness = PALE_BAND.min + ratio * (PALE_BAND.max - PALE_BAND.min);
+  const background = productionProgramPaletteHex(gamut.hue, saturation, lightness);
+  // Рамка — та же гамма, но заметно глубже: на бледной заливке она и есть то, что
+  // отделяет соседние плишки друг от друга.
+  const border = productionProgramPaletteHex(gamut.hue, saturation, Math.max(24, lightness - 18));
+  const text = productionProgramPaletteTextColor(background);
+  return { background, border, text, badge: badgeBackground(text) };
+}
+
+/**
+ * Подложка счётчика на плашке — по цвету текста.
+ *
+ * Тёмный текст (а на бледной заливке он тёмный) ⇒ тёмная полупрозрачная
+ * подложка: белый кружок на бледном фоне «съел» бы счётчик.
+ */
+function badgeBackground(text: string): string {
+  return text === INK ? 'rgba(4, 6, 8, 0.07)' : 'rgba(255, 255, 255, 0.22)';
+}
+
 
 /** Тон года: синяя гамма, градация по кругу от 2020 года. */
 export function productionProgramPaletteYearTone(year: number): ProductionProgramPaletteTone {
   const y = Number(year);
   const index = Number.isFinite(y) ? (((Math.trunc(y) - YEAR_PALETTE_BASE) % YEAR_LIGHTNESS.length) + YEAR_LIGHTNESS.length) % YEAR_LIGHTNESS.length : 0;
-  return toneOf(YEAR_GAMMA, YEAR_LIGHTNESS[index] ?? YEAR_LIGHTNESS[0]);
+  return toneOf(YEAR_GAMMA, YEAR_LIGHTNESS[index] ?? YEAR_LIGHTNESS[0], rangeOf(YEAR_LIGHTNESS));
+}
+
+/** «Сырая» светлота месяца: сезон и позиция месяца в сезоне. */
+function monthRawLightness(month: number): number {
+  const found = MONTH_SEASON_OF.find((s) => s.month === month) ?? { season: 'winter' as const, position: 0 };
+  const season = MONTH_SEASONS[found.season];
+  return season.base + season.step * found.position;
 }
 
 /** Тон месяца: зелёная гамма, темнота — по сезону, внутри сезона — по позиции месяца. */
 export function productionProgramPaletteMonthTone(month: number): ProductionProgramPaletteTone {
   const m = Math.min(12, Math.max(1, Math.trunc(Number(month) || 0)));
-  const found = MONTH_SEASON_OF.find((s) => s.month === m) ?? { season: 'winter' as const, position: 0 };
-  const season = MONTH_SEASONS[found.season];
-  return toneOf(MONTH_GAMMA, season.base + season.step * found.position);
+  return toneOf(MONTH_GAMMA, monthRawLightness(m), rangeOf(MONTH_SEASON_OF.map((s) => monthRawLightness(s.month))));
 }
 
 /** Тон половины месяца: янтарная гамма, две градации — первая темнее, вторая светлее. */
 export function productionProgramPaletteHalfTone(half: number): ProductionProgramPaletteTone {
   const h = Math.trunc(Number(half) || 1);
-  return toneOf(HALF_GAMMA, HALF_LIGHTNESS[h] ?? HALF_LIGHTNESS[1] ?? 32);
+  return toneOf(HALF_GAMMA, HALF_LIGHTNESS[h] ?? HALF_LIGHTNESS[1] ?? 32, rangeOf(Object.values(HALF_LIGHTNESS)));
 }
 
 /**
@@ -255,7 +339,7 @@ export function productionProgramPaletteHalfTone(half: number): ProductionProgra
 export function productionProgramPaletteShopTone(shopIndex: number): ProductionProgramPaletteTone {
   const i = Math.trunc(Number(shopIndex) || 0);
   const index = ((i - 1) % SHOP_LIGHTNESS.length + SHOP_LIGHTNESS.length) % SHOP_LIGHTNESS.length;
-  return toneOf(SHOP_GAMMA, SHOP_LIGHTNESS[index] ?? SHOP_LIGHTNESS[0]);
+  return toneOf(SHOP_GAMMA, SHOP_LIGHTNESS[index] ?? SHOP_LIGHTNESS[0], rangeOf(SHOP_LIGHTNESS));
 }
 
 /**

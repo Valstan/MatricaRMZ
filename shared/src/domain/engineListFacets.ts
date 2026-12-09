@@ -10,6 +10,7 @@ import {
   ENGINE_FACTORY_STAGE_LABELS,
   engineFactoryStage,
   engineStatusDate,
+  isEngineAtPlant,
   returnsPass,
   type EngineFactoryStageTypeRef,
 } from './engineFactoryStage.js';
@@ -608,6 +609,15 @@ export function migrateEngineListFacetSelection(selection: EngineFacetSelection 
     const current = Array.isArray(out.stage) ? out.stage : [];
     out.stage = [...current, ...moved.filter((v) => !current.includes(v))];
   }
+  // Ступень «Где двигатель» стала ступенью «На заводе» с ОДНИМ вариантом
+  // (владелец 09.12.2026). Старое значение «отгружен» в новой ступени не значит
+  // ничего: санитайзер его не выбросит (значения он не проверяет), и отбор стал бы
+  // пустым молча. Поэтому переезд явный: «на заводе» — остаётся, «отгружен» —
+  // снимается (отгрузку видно по ступени «Дата отгрузки» и по этапу отгрузки).
+  const presence = Array.isArray(out.presence) ? out.presence : [];
+  const presenceNext = presence.filter((value) => value === 'on_site');
+  if (presenceNext.length > 0) out.presence = presenceNext;
+  else delete out.presence;
   return out;
 }
 
@@ -829,12 +839,21 @@ export function engineFacets(
     {
       kind: 'values',
       id: 'presence',
-      label: 'Где двигатель',
-      // Отгрузка определяется датой отгрузки строки списка — тем же полем, что печатает колонка.
-      valueOf: (e) => {
-        const shipped = typeof e.shippingDate === 'number' && Number.isFinite(e.shippingDate) && e.shippingDate > 0;
-        return shipped ? { value: 'shipped', label: 'отгружен' } : { value: 'on_site', label: 'на заводе' };
-      },
+      label: 'На заводе',
+      // Владелец 09.12.2026 (голосовой): ступень «Где двигатель» переименована в
+      // «На заводе» и оставила ОДИН вариант — «на заводе» со счётчиком.
+      //
+      // Счётчик считает ДОМЕН (`isEngineAtPlant`) — по ИСТОРИИ этапов: заезд есть,
+      // отгрузки после заезда нет. Раньше ступень делила ВСЕ двигатели надвое
+      // («отгружен»/«на заводе») по одному признаку «есть ли дата отгрузки», и в
+      // «на заводе» попадали и те, кто на завод не приезжал, и те, кого уже
+      // отгрузили. Отдельного варианта «отгружен» больше нет: отгрузку видно по
+      // ступени «Дата отгрузки» и по этапу «Отгрузка двигателя заказчику» в
+      // ступени «Этапы и место» — это тот же вопрос, но названный прямо.
+      valueOf: (e) => (isEngineAtPlant(e) ? { value: 'on_site', label: 'на заводе' } : NO_VALUE),
+      // Ряд значений задан явно: плашка «на заводе» видна всегда, даже когда таких
+      // двигателей нет (счётчик 0), — иначе вариант исчезал бы из панели.
+      options: [{ value: 'on_site', label: 'на заводе' }],
     },
     {
       kind: 'values',
