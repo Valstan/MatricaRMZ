@@ -31,7 +31,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../../..');
 const preloadPath = resolve(repoRoot, 'electron-app/src/preload/index.ts');
 const wiringPath = resolve(here, 'ipcWiring.ts');
-const filesBridgePath = resolve(here, 'filesBridge.ts');
+// Тело узкого моста вложений живёт в общем ядре (перенос 09.12.2026): мост ОДИН
+// на планшет и веб — копия означала бы второе «узкое место» вложений.
+const filesBridgePath = resolve(repoRoot, 'client-core/src/ipc/filesBridge.ts');
 
 function read(path: string): string {
   return readFileSync(path, 'utf8');
@@ -147,7 +149,7 @@ const TABLET_SURFACE_EXCEPTIONS: readonly { match: string; reason: string }[] = 
   {
     match: 'files:*',
     reason:
-      'вложения на планшете идут через узкий мост android-app/src/core/filesBridge.ts: свой набор каналов (preview/original/upload/delete), десктопный домен построен вокруг путей на диске',
+      'вложения на планшете идут через узкий мост client-core/src/ipc/filesBridge.ts: свой набор каналов (preview/original/upload/delete), десктопный домен построен вокруг путей на диске',
   },
   {
     match: 'engine:findExactByNumber',

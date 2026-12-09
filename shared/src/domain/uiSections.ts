@@ -86,6 +86,10 @@ export type TabId =
   | 'warehouses_admin'
   | 'warehouse_locations'
   | 'admin'
+  // Управление пользователями (перенос экрана веб-админа в общий рендерер,
+  // этап 6 нити веб-паритета): поиск по людям вместо прокрутки списка —
+  // заказ владельца 23.11.2026.
+  | 'admin_users'
   | 'audit'
   // «Удалённое за 3 дня» (промт КАРМАНА #169): удалённые объекты с восстановлением.
   | 'deleted'
@@ -231,6 +235,7 @@ const menuTabSet = new Set<MenuTabId>([
   'custom_reports',
   'report_templates',
   'audit',
+  'admin_users',
   'deleted',
   // empty_cards/drafts отсутствовали в реестре renderer'а — их визиты оставались бы
   // непереведёнными ключами в статистике, хотя это обычные пункты меню «Контроль».
@@ -345,6 +350,7 @@ export const MENU_TAB_LABELS: Record<MenuTabId, string> = {
   custom_reports: 'Мои отчёты',
   report_templates: 'Готовые отчёты',
   audit: 'Журнал',
+  admin_users: 'Пользователи',
   deleted: 'Удалённое',
   empty_cards: 'Пустые карточки',
   drafts: 'Черновики',
@@ -366,7 +372,7 @@ export const DEFAULT_GROUP_TABS: Record<MenuGroupId, MenuTabId[]> = {
   warehouse: ['nomenclature', 'parts_dedupe', 'stock_balances', 'warehouse_locations', 'stock_documents', 'stock_receipts', 'stock_issues', 'stock_transfers', 'stock_inventory', 'repair_fund_audit', 'warehouse_analytics'],
   workwear: ['ppe_cards', 'ppe_norms', 'ppe_groups', 'ppe_collective', 'ppe_import', 'ppe_stock', 'ppe_reports', 'ppe_vacations'],
   business: ['contracts', 'counterparties'],
-  people: ['employees', 'children', 'organization', 'timesheets', 'access_sections'],
+  people: ['employees', 'children', 'organization', 'timesheets', 'access_sections', 'admin_users'],
   control: ['reports', 'custom_reports', 'report_templates', 'print_forms', 'print_documents', 'changes', 'audit', 'deleted', 'notes', 'masterdata', 'workshops', 'workshop_stats', 'warehouses_admin', 'empty_cards', 'drafts', 'admin'],
 };
 

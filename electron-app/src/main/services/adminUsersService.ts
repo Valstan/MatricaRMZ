@@ -185,8 +185,7 @@ export async function adminCancelUserDelete(db: BetterSQLite3Database, apiBaseUr
 }
 
 // RBAC #474 M4: user-change approval queue (admin proposes -> superadmin decides).
-export async function adminListUserChangeRequests(db: BetterSQLite3Database, apiBaseUrl: string) {
-  const r = await httpAuthed(db, apiBaseUrl, '/admin/users/change-requests', { method: 'GET' });
+export async function adminListUserChangeRequests(db: BetterSQLite3Database, apiBaseUrl: string) {  const r = await httpAuthed(db, apiBaseUrl, '/admin/users/change-requests', { method: 'GET' });
   if (!r.ok) return { ok: false as const, error: httpFailureLine(r) };
   return r.json ?? { ok: false as const, error: 'bad json' };
 }
@@ -203,6 +202,19 @@ export async function adminDecideUserChangeRequest(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action, ...(note ? { note } : {}) }),
   });
+  if (!r.ok) return { ok: false as const, error: httpFailureLine(r) };
+  return r.json ?? { ok: false as const, error: 'bad json' };
+}
+
+/**
+ * Отчёт о доступах: кто каким разделом пользуется.
+ *
+ * Раньше этот отчёт читался REST-запросом из веб-админа. Теперь веб-админ —
+ * оболочка над общим рендерером, и отчёт читается через мост: тело запроса
+ * то же, только идёт оно из главного процесса (там сессия и токен).
+ */
+export async function adminAccessReport(db: BetterSQLite3Database, apiBaseUrl: string) {
+  const r = await httpAuthed(db, apiBaseUrl, '/admin/users/access-report', { method: 'GET' });
   if (!r.ok) return { ok: false as const, error: httpFailureLine(r) };
   return r.json ?? { ok: false as const, error: 'bad json' };
 }
