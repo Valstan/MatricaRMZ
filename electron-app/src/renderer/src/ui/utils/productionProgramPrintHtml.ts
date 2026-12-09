@@ -6,11 +6,13 @@ import {
   formatProductionProgramPeriod,
   parseProductionProgramState,
   productionProgramPagination,
+  productionProgramPrintColumnWidthsMm,
+  productionProgramPrintNumberDigits,
   productionProgramStageNameText,
   PRODUCTION_PROGRAM_DEFAULT_MARGIN_MM,
-  PRODUCTION_PROGRAM_PRINT_COLUMN_WIDTHS_MM,
   PRODUCTION_PROGRAM_PRINT_NOTE_COLUMN_INDEX,
   PRODUCTION_PROGRAM_PRINT_SIGNATURE_GAP_PX,
+  PRODUCTION_PROGRAM_PAGE_WIDTH_MM,
   productionProgramSignatureCellUsableMm,
   productionProgramSignatureLayout,
   type ProductionProgramPrintInput,
@@ -55,12 +57,13 @@ import {
  * Сумма — ровно **271 мм** (полоса A4 landscape при полях 12,7 мм): не
  * «примерно», а точно ширина полосы, иначе таблица уезжает на второй лист.
  *
- * ⚠️ Числа берутся из общего слоя: модель разбивки считает перенос
- * «Примечаний» по ширине колонки — значит, ширина должна быть одна и та же и в
- * модели, и в рендере. Копия массива здесь была бы расхождением, ожидаемым на
- * другой машине.
+ * ⚠️ Ширины НЕ копируются здесь: их считает общий слой раскладки
+ * (`productionProgramPrintColumnWidthsMm`) — под реальную полосу набора листа
+ * (поля оператора могут отличаться от 12,7 мм) и под фактические номера
+ * программы. Копия массива здесь была бы расхождением, ожидаемым на другой
+ * машине. Модель разбивки берёт те же ширины — иначе перенос «Примечаний»
+ * посчитается по другой колонке, чем нарисуется.
  */
-const COL_WIDTHS_MM = PRODUCTION_PROGRAM_PRINT_COLUMN_WIDTHS_MM;
 
 const HEADERS = [
   '№ п/п',
@@ -252,7 +255,16 @@ export function productionProgramPrintHtml(
     typeof options?.marginMm === 'number' && Number.isFinite(options.marginMm)
       ? options.marginMm
       : PRODUCTION_PROGRAM_DEFAULT_MARGIN_MM;
-  const colgroup = `<colgroup>${COL_WIDTHS_MM.map((w) => `<col style="width:${w}mm"/>`).join('')}</colgroup>`;
+  // Ширины колонок — под РЕАЛЬНУЮ полосу набора этого листа и под фактические
+  // номера программы: колонка «№» получает столько миллиметров, сколько нужно
+  // её номеру, а не зашитые 16 (иначе цифры уезжали в многоточие).
+  // Те же ширины считает модель разбивки (`productionProgramPagination`).
+  const colWidthsMm = productionProgramPrintColumnWidthsMm({
+    stripWidthMm: PRODUCTION_PROGRAM_PAGE_WIDTH_MM - 2 * marginMm,
+    fontSizePt: tableSize,
+    ...productionProgramPrintNumberDigits(model),
+  });
+  const colgroup = `<colgroup>${colWidthsMm.map((w) => `<col style="width:${w}mm"/>`).join('')}</colgroup>`;
   const header = HEADERS.map(
     (h, i) =>
       // Заголовок — одна строка (промт #72): ширины колонок рассчитаны под него,
@@ -307,8 +319,11 @@ export function productionProgramPrintHtml(
           `<tr style="${[bg, 'break-inside:avoid'].filter(Boolean).join(';')}">` +
             // № п/п — сквозной по программе; № в договоре — внутри контракта.
             // Раньше это была одна ячейка через дробь («34 / 10»), теперь — две.
-            `<td style="${oneLineCellStyle('text-align:center')}">${row.orderNo}</td>` +
-            `<td style="${oneLineCellStyle('text-align:center')}">${row.inContractNo}</td>` +
+            // Класс `pp-num` — чтобы замер печати (скрипт `pp-print-measure.mjs`)
+            // умел отличить колонки номеров от остальных: именно они раньше
+            // превращались в многоточие.
+            `<td class="pp-num" style="${oneLineCellStyle('text-align:center')}">${row.orderNo}</td>` +
+            `<td class="pp-num" style="${oneLineCellStyle('text-align:center')}">${row.inContractNo}</td>` +
             `<td style="${oneLineCellStyle()}">${escapeHtml(row.itemTitle)}</td>` +
             `<td style="${oneLineCellStyle()}">${stateCell(row.state)}</td>` +
             `<td style="${oneLineCellStyle()}">${escapeHtml(stageName)}</td>` +
@@ -370,11 +385,13 @@ table.pp-table th { background: #f3f4f6; }
 /* Промт #74: шапка колонок повторяется на каждом листе, строка не рвётся пополам. */
 table.pp-table thead { display: table-header-group; }
 table.pp-table tr { break-inside: avoid; }
-/* На экране лист выглядит листом: белый прямоугольник с тенью. На печати полосы
-   задаёт @page (поля), поэтому эти отступы только для экрана. */
+/* На экране лист выглядит листом: белый прямоугольник с тенью. Поля — ТЕ ЖЕ, что
+   у @page: иначе предпросмотр рисует одну полосу набора, а печать — другую
+   (было: на экране 12,7 мм зашито, на печати — поля из настроек печати), и
+   колонки уезжали под обрез именно на бумаге. */
 @media screen {
   body { background: #f1f5f9; }
-  .pp-page { box-sizing: border-box; width: 297mm; min-height: 210mm; margin: 0 auto 12px; padding: 12.7mm; background: #fff; box-shadow: 0 2px 12px rgba(15, 23, 42, 0.18); }
+  .pp-page { box-sizing: border-box; width: 297mm; min-height: 210mm; margin: 0 auto 12px; padding: ${marginMm}mm; background: #fff; box-shadow: 0 2px 12px rgba(15, 23, 42, 0.18); }
 }
 </style>
 </head><body>

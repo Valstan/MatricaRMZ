@@ -274,3 +274,85 @@ describe('раскладка печати: строка в одну строку
     expect(plan.truncatedLabels).toEqual([]);
   });
 });
+
+/**
+ * Ширины, заданные оператором (из шаблона печатной формы).
+ *
+ * Это то, что владелец просил уметь двигать мышью (09.12.2026): ширина оператора
+ * — главная, раскладка её не тихо урезает. А если она не помещается в полосу —
+ * программа говорит об этом вслух (`overflowMm`), а не молча уезжает под обрез.
+ */
+describe('ширины колонок, заданные оператором', () => {
+  const columns = [
+    { id: 'mark', label: 'Марка', valueChars: 20 },
+    { id: 'state', label: 'Состояние', valueChars: 20 },
+    { id: 'note', label: 'Примечание', valueChars: 20, allowWrap: true },
+  ];
+  /** Без колонок-номеров: иначе «№» идёт первой и сдвигает индексы. */
+  const noNumbers = { number: false, groupNumber: false };
+
+  it('без ручных ширин поведение прежнее', () => {
+    const plan = planListPrintLayout({ columns, orientation: 'portrait', fontSizePt: 10 });
+    expect(plan.overflowMm).toBe(0);
+  });
+
+  it('заданная ширина выигрывает у ширины раскладки', () => {
+    const auto = planListPrintLayout({
+      columns,
+      numberColumns: noNumbers,
+      orientation: 'portrait',
+      fontSizePt: 10,
+    });
+    const manual = planListPrintLayout({
+      columns: columns.map((c) => (c.id === 'mark' ? { ...c, widthMm: 90 } : c)),
+      numberColumns: noNumbers,
+      orientation: 'portrait',
+      fontSizePt: 10,
+    });
+    expect(manual.widthsMm[0]).toBeCloseTo(90, 5);
+    expect(manual.widthsMm[0]).toBeGreaterThan(auto.widthsMm[0]!);
+  });
+
+  it('сумма ширин равна полосе набора', () => {
+    const plan = planListPrintLayout({
+      columns: columns.map((c) => (c.id === 'mark' ? { ...c, widthMm: 90 } : c)),
+      numberColumns: noNumbers,
+      orientation: 'portrait',
+      fontSizePt: 10,
+    });
+    const sum = plan.widthsMm.reduce((s, w) => s + w, 0);
+    expect(sum).toBeCloseTo(plan.tableWidthMm, 1);
+    expect(plan.overflowMm).toBe(0);
+  });
+
+  it('ширины не помещаются — программа говорит об этом вслух', () => {
+    const plan = planListPrintLayout({
+      columns: columns.map((c) => (c.id === 'mark' ? { ...c, widthMm: 400 } : c)),
+      numberColumns: noNumbers,
+      orientation: 'portrait',
+      fontSizePt: 10,
+    });
+    expect(plan.overflowMm).toBeGreaterThan(0);
+  });
+
+  it('узкая колонка попадает в «обрезанные» — на листе будет многоточие', () => {
+    const plan = planListPrintLayout({
+      columns: columns.map((c) => (c.id === 'state' ? { ...c, widthMm: 5 } : c)),
+      numberColumns: noNumbers,
+      orientation: 'portrait',
+      fontSizePt: 10,
+    });
+    expect(plan.truncatedLabels).toContain('Состояние');
+  });
+
+  it('колонка-номер тоже берёт ширину из шаблона', () => {
+    const plan = planListPrintLayout({
+      columns,
+      orientation: 'portrait',
+      fontSizePt: 10,
+      numberWidths: { number: 24 },
+    });
+    // Первая колонка листа — сквозной «№».
+    expect(plan.widthsMm[0]).toBeCloseTo(24, 5);
+  });
+});

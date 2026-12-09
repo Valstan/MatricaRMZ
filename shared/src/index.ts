@@ -120,6 +120,7 @@ export * from './domain/productionProgramAddByNumbers.js';
 // Разбивка плана по листам: программа считает её сама (кегль, высота строки,
 // поля) и вставляет в документ явные разрывы — предпросмотр и бумага совпадают.
 export * from './domain/productionProgramPagination.js';
+export * from './domain/productionProgramPrintFixtures.js';
 // Раскладка печатной формы ПП: ширины колонок и метрики текста — общие для
 // модели разбивки и рендера (иначе перенос «Примечаний» считается разными
 // числами и предпросмотр расходится с бумагой).
@@ -213,6 +214,7 @@ export * from './domain/cardDraftSyncRules.js';
 export * from './domain/repairHistoryWriteGate.js';
 export * from './domain/syncTableDomains.js';
 export * from './domain/printTemplate.js';
+export * from './domain/printSheet.js';
 export * from './domain/printTypography.js';
 export * from './domain/printForms.js';
 export * from './domain/printDocuments.js';

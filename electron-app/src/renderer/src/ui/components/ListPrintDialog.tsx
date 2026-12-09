@@ -1,8 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-import { DEFAULT_LIST_NUMBER_COLUMNS, type ListExportSpec, type PrintTypography } from '@matricarmz/shared';
+import {
+  DEFAULT_LIST_NUMBER_COLUMNS,
+  parsePrintTemplateLayout,
+  resolvePrintTemplate,
+  type ListExportSpec,
+  type PrintTemplateRow,
+  type PrintTypography,
+} from '@matricarmz/shared';
 
 import { Button } from './Button.js';
+import { PrintColumnWidthEditor, type PrintColumnWidthEditorColumn } from './PrintColumnWidthEditor.js';
 import { persistPrintColumnIds, resolvePrintColumnIds } from '../utils/listColumnSelection.js';
 import {
   hasPrintColumnMismatch,
@@ -11,6 +19,10 @@ import {
   printColumnMismatch,
 } from '../utils/printColumnMismatch.js';
 import { planListPrintLayout, printableHeightMm, type PrintColumnSpec, type PrintLayoutPlan, type PrintOrientationChoice } from '../utils/listPrintLayout.js';
+import {
+  PRINT_GROUP_NUMBER_COLUMN_ID,
+  PRINT_NUMBER_COLUMN_ID,
+} from '../utils/printColumnWidths.js';
 import {
   buildListPrintTableHtml,
   filterPrintItemsBySelection,
@@ -186,6 +198,14 @@ export function ListPrintDialog<T>(props: {
   onMail?: (args: { spec: ListExportSpec }) => Promise<void> | void;
   /** Имя файла без расширения. */
   fileBaseName?: string;
+  /**
+   * Вид объекта, к которому привязан шаблон печатной формы.
+   *
+   * Задан — окно умеет применять и сохранять шаблон: ширины колонок из шаблона
+   * едут в печать, а правку можно записать обратно («сохранить как шаблон»).
+   * Не задан — печать работает как раньше: ширины считает раскладка, без шаблона.
+   */
+  templateEntityKey?: string;
 }) {
   const [columnIds, setColumnIds] = useState<string[]>(() =>
     resolvePrintColumnIds({ storageKey: props.storageKey, columns: props.columns, visibleColumnIds: props.visibleColumnIds }),
@@ -208,6 +228,20 @@ export function ListPrintDialog<T>(props: {
    * ко всем печатным формам, а не только к одному отчёту.
    */
   const [typography, setTypography] = useState<PrintTypography>(() => getPrintTypography());
+  /**
+   * Ширины колонок, заданные оператором (из шаблона печатной формы), мм:
+   * идентификатор колонки → ширина.
+   *
+   * Это то, что владелец просил уметь двигать мышью (09.12.2026). Пусто — ширины
+   * считает раскладка, как раньше: без шаблона печать выглядит ровно так же.
+   */
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
+  /** Показан ли редактор ширин. */
+  const [columnEditorOpen, setColumnEditorOpen] = useState(false);
+  /** Шаблон применён (ширины приехали из базы) — показываем это оператору. */
+  const [templateApplied, setTemplateApplied] = useState(false);
+  const [templateSaving, setTemplateSaving] = useState(false);
+  const [templateError, setTemplateError] = useState('');
   /** Ориентацию оператор ещё не трогал — тогда её можно взять из настройки печати. */
   const orientationTouched = useRef(false);
 
@@ -240,6 +274,70 @@ export function ListPrintDialog<T>(props: {
     };
   }, []);
 
+  /**
+   * Шаблон печатной формы: ширины колонок из него едут в печать.
+   *
+   * Шаблон выбирается общим правилом (`resolvePrintTemplate`): личный перекрывает
+   * общий, внутри уровня — помеченный «по умолчанию». Без шаблона печать
+   * работает ровно как раньше (ширины считает раскладка) — обратная совместимость.
+   */
+  useEffect(() => {
+    const entityKey = props.templateEntityKey;
+    if (!entityKey) return;
+    let alive = true;
+    void window.matrica.printForms.templates
+      .list({ entityKey })
+      .then((result) => {
+        if (!alive || !result.ok) return;
+        const raw = result as unknown as { rows?: unknown[]; templates?: unknown[] };
+        const rows = (raw.rows ?? raw.templates ?? []) as PrintTemplateRow[];
+        const template = resolvePrintTemplate(rows);
+        if (!template) return;
+        const layout = parsePrintTemplateLayout(template.layoutJson);
+        const widths: Record<string, number> = {};
+        for (const column of layout.columns ?? []) {
+          if (typeof column.width === 'number' && column.width > 0) widths[String(column.id)] = column.width;
+        }
+        if (Object.keys(widths).length === 0) return;
+        setColumnWidths(widths);
+        setTemplateApplied(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [props.templateEntityKey]);
+
+  /** Сохранить текущие ширины как личный шаблон формы — «в следующий раз уже так». */
+  const saveColumnWidthsAsTemplate = async () => {
+    const entityKey = props.templateEntityKey;
+    if (!entityKey) return;
+    setTemplateSaving(true);
+    setTemplateError('');
+    try {
+      const columns = printedColumnIds
+        .map((id) => ({ id, enabled: true, width: Math.round((columnWidths[id] ?? 0) * 10) / 10 }))
+        .filter((c) => c.width > 0);
+      const result = await window.matrica.printForms.templates.save({
+        ownerId: 'personal',
+        entityKey,
+        formKey: entityKey,
+        name: 'Ширины колонок',
+        layoutJson: JSON.stringify({ columns }),
+        isDefault: true,
+      });
+      if (!result.ok) {
+        setTemplateError(result.error);
+        return;
+      }
+      setTemplateApplied(true);
+    } catch (e) {
+      setTemplateError(String(e));
+    } finally {
+      setTemplateSaving(false);
+    }
+  };
+
   const scopeRows = scope === 'selected' && hasSelection ? props.selectedRows : props.rows;
   const limit = Math.max(1, Math.trunc(Number(limitText) || 0));
   const rows = limitEnabled && Number.isFinite(limit) ? scopeRows.slice(0, limit) : scopeRows;
@@ -250,7 +348,9 @@ export function ListPrintDialog<T>(props: {
    * пор). Список может прислать свои: нумерация стала обычной колонкой, значит, её можно
    * отключить — и отключённая не печатается вовсе.
    */
-  const numberColumns: ListPrintNumberColumns = props.numberColumns ?? DEFAULT_LIST_NUMBER_COLUMNS;
+  const [numberColumns, setNumberColumns] = useState<ListPrintNumberColumns>(
+    () => props.numberColumns ?? DEFAULT_LIST_NUMBER_COLUMNS,
+  );
   /**
    * Раскладка листа считается по тем колонкам, что реально поедут на печать. Колонки-номера
    * раскладка считает сама (промт КАРМАНА #271): раньше они попадали в расчёт ещё и отдельной
@@ -261,7 +361,14 @@ export function ListPrintDialog<T>(props: {
     for (const row of rows.slice(0, PRINT_SAMPLE_ROWS)) {
       valueChars = Math.max(valueChars, field.printValue(row).length);
     }
-    return { label: field.label, valueChars };
+    // Ширина из шаблона (если оператор её задал) — раскладка уступает оператору.
+    const widthMm = columnWidths[field.id];
+    return {
+      id: field.id,
+      label: field.label,
+      valueChars,
+      ...(typeof widthMm === 'number' && widthMm > 0 ? { widthMm } : {}),
+    };
   });
   /** Сколько знаков в номере строки — по этому считается ширина колонки «№». */
   const numberChars = String(Math.max(rows.length, 1)).length;
@@ -271,9 +378,104 @@ export function ListPrintDialog<T>(props: {
     numberChars,
     orientation,
     typography,
+    // Колонки-номера: ширину тоже можно задать вручную — редактор видит и их.
+    numberWidths: {
+      ...(typeof columnWidths[PRINT_NUMBER_COLUMN_ID] === 'number'
+        ? { number: columnWidths[PRINT_NUMBER_COLUMN_ID] }
+        : {}),
+      ...(typeof columnWidths[PRINT_GROUP_NUMBER_COLUMN_ID] === 'number'
+        ? { groupNumber: columnWidths[PRINT_GROUP_NUMBER_COLUMN_ID] }
+        : {}),
+    },
   });
   const pages = Math.max(1, Math.ceil(rows.length / rowsPerPage(layout)));
   const canPrint = fields.length > 0 && rows.length > 0;
+
+  /**
+   * Раскладка БЕЗ правок оператора — основа, к которой он может вернуться.
+   *
+   * Нужна редактору ширин: «Вернуть ширины раскладки» должно снимать правку, а
+   * не ставить то же значение, что и сейчас.
+   */
+  const autoLayout = planListPrintLayout({
+    columns: columnSpecs.map((spec) => {
+      const clean: PrintColumnSpec = { label: spec.label, valueChars: spec.valueChars };
+      if (spec.id) clean.id = spec.id;
+      if (spec.allowWrap) clean.allowWrap = true;
+      return clean;
+    }),
+    numberColumns,
+    numberChars,
+    orientation,
+    typography,
+  });
+
+  /**
+   * Колонки для редактора ширин — в порядке печати: сначала колонки-номера,
+   * потом колонки списка. Идентификаторы совпадают с теми, что кладутся в шаблон,
+   * поэтому сохранённая ширина едет в печать, а не остаётся в окне.
+   */
+  const printedColumnIds: string[] = [
+    ...(numberColumns.number ? [PRINT_NUMBER_COLUMN_ID] : []),
+    ...(numberColumns.groupNumber ? [PRINT_GROUP_NUMBER_COLUMN_ID] : []),
+    ...fields.map((f) => f.id),
+  ];
+  const printedColumnLabels: Record<string, string> = {
+    [PRINT_NUMBER_COLUMN_ID]: '№',
+    [PRINT_GROUP_NUMBER_COLUMN_ID]: '№ в группе',
+    ...Object.fromEntries(fields.map((f) => [f.id, f.label])),
+  };
+  const editorColumns: PrintColumnWidthEditorColumn[] = printedColumnIds.map((id, index) => {
+    const label = printedColumnLabels[id] ?? id;
+    return {
+      id,
+      label,
+      widthMm: layout.widthsMm[index] ?? 0,
+      baseWidthMm: autoLayout.widthsMm[index] ?? 0,
+      enabled: true,
+      overflowing: layout.truncatedLabels.includes(label),
+    };
+  });
+
+  /** Правка ширин из редактора: меняем только те колонки, что действительно сдвинули. */
+  const applyEditorWidths = (next: PrintColumnWidthEditorColumn[]) => {
+    setColumnWidths((prev) => {
+      const out = { ...prev };
+      for (const column of next) {
+        const base = autoLayout.widthsMm[printedColumnIds.indexOf(column.id)] ?? column.widthMm;
+        if (Math.abs(base - column.widthMm) > 0.05) out[column.id] = column.widthMm;
+        else delete out[column.id];
+      }
+      return out;
+    });
+    // Галочка «печатать» в редакторе — это состав колонок листа: снятая колонка
+    // не печатается вовсе (и в шапке тоже). Колонки-номера — отдельные переключатели.
+    const disabledFields = next.filter((c) => !c.enabled && c.id !== PRINT_NUMBER_COLUMN_ID && c.id !== PRINT_GROUP_NUMBER_COLUMN_ID);
+    const enabledFields = next.filter((c) => c.enabled && c.id !== PRINT_NUMBER_COLUMN_ID && c.id !== PRINT_GROUP_NUMBER_COLUMN_ID);
+    if (disabledFields.length > 0 || enabledFields.length > 0) {
+      setColumnIds((prev) => {
+        const removed = new Set(disabledFields.map((c) => c.id));
+        const added = enabledFields.map((c) => c.id);
+        const nextIds = prev.filter((id) => !removed.has(id));
+        for (const id of added) if (!nextIds.includes(id)) nextIds.push(id);
+        if (nextIds.length === prev.length && nextIds.every((id, i) => id === prev[i])) return prev;
+        persistPrintColumnIds(props.storageKey, nextIds);
+        return nextIds;
+      });
+    }
+    if (next.some((c) => c.id === PRINT_NUMBER_COLUMN_ID && !c.enabled)) {
+      setNumberColumns((prev) => ({ ...prev, number: false }));
+    }
+    if (next.some((c) => c.id === PRINT_NUMBER_COLUMN_ID && c.enabled)) {
+      setNumberColumns((prev) => ({ ...prev, number: true }));
+    }
+    if (next.some((c) => c.id === PRINT_GROUP_NUMBER_COLUMN_ID && !c.enabled)) {
+      setNumberColumns((prev) => ({ ...prev, groupNumber: false }));
+    }
+    if (next.some((c) => c.id === PRINT_GROUP_NUMBER_COLUMN_ID && c.enabled)) {
+      setNumberColumns((prev) => ({ ...prev, groupNumber: true }));
+    }
+  };
 
   const toggleColumn = (id: string) => {
     setColumnIds((prev) => {
@@ -663,6 +865,48 @@ ${blocks.total ? `<div class="muted" style="margin-top:8px">Итого: ${rows.l
             <div style={{ fontSize: 12, color: '#b91c1c', lineHeight: 1.45 }}>
               Значения не помещаются целиком в колонках: {layout.truncatedLabels.join(', ')}. На листе они
               закончатся многоточием — снимите колонку или уменьшите кегль.
+            </div>
+          ) : null}
+          {layout.overflowMm > 0.5 ? (
+            <div style={{ fontSize: 12, color: '#b91c1c', lineHeight: 1.45 }}>
+              Ширины колонок выходят за полосу набора на {layout.overflowMm} мм — на бумаге таблица уедет под
+              обрез. Уменьшите колонку или снимите лишнюю.
+            </div>
+          ) : null}
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 6, flexWrap: 'wrap' }}>
+            <Button variant="ghost" onClick={() => setColumnEditorOpen((v) => !v)} data-print-column-editor="1">
+              {columnEditorOpen ? 'Скрыть ширины колонок' : 'Ширины колонок (тянуть мышью)'}
+            </Button>
+            {Object.keys(columnWidths).length > 0 ? (
+              <span style={{ fontSize: 12, color: 'var(--subtle)' }}>
+                Задано вручную: {Object.keys(columnWidths).length} колонок(и)
+              </span>
+            ) : null}
+            {props.templateEntityKey ? (
+              <Button
+                variant="ghost"
+                onClick={() => void saveColumnWidthsAsTemplate()}
+                disabled={templateSaving || Object.keys(columnWidths).length === 0}
+                data-print-column-template-save="1"
+                title="Сохранить ширины как шаблон — в следующий раз применятся сами"
+              >
+                {templateSaving ? 'Сохраняем…' : 'Сохранить как шаблон'}
+              </Button>
+            ) : null}
+            {templateApplied ? (
+              <span style={{ fontSize: 12, color: 'var(--subtle)' }}>ширины — из шаблона</span>
+            ) : null}
+          </div>
+          {templateError ? (
+            <div style={{ fontSize: 12, color: '#b91c1c' }}>{templateError}</div>
+          ) : null}
+          {columnEditorOpen ? (
+            <div data-print-column-editor-panel="1" style={{ marginTop: 8 }}>
+              <PrintColumnWidthEditor
+                columns={editorColumns}
+                stripWidthMm={layout.tableWidthMm}
+                onChange={applyEditorWidths}
+              />
             </div>
           ) : null}
         </div>
