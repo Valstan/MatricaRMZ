@@ -45,6 +45,9 @@ import {
   type FileSearchSource,
 } from '@matricarmz/shared';
 
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import { pauseWhileOperatorIdle } from './operatorIdlePause.js';
 
 /**
@@ -368,4 +371,63 @@ export async function runEngineDataImport(
       `нейросеть спрошена ${report.aiConsulted} раз, вопросов оператору ${report.questions.length}`,
   );
   return report;
+}
+
+/** Папка рядом с программой, где лежат отчёты проходов (машинно-локально). */
+export const ENGINE_DATA_IMPORT_DIR_NAME = 'engine-data-import';
+
+/** Сколько отчётов храним рядом с программой. */
+export const ENGINE_DATA_IMPORT_REPORT_HISTORY = 20;
+
+/**
+ * Сохранить отчёт прохода.
+ *
+ * Отчёт лежит рядом с программой, а не в базе: это машинно-локальная история
+ * фоновой задачи, и в синк она попадать не должна.
+ */
+export async function saveEngineDataImportReport(
+  storageDir: string,
+  report: EngineDataImportReport,
+): Promise<void> {
+  try {
+    await mkdir(storageDir, { recursive: true });
+    await writeFile(join(storageDir, 'last-report.json'), JSON.stringify(report), 'utf8');
+    await writeFile(
+      join(storageDir, `report-${report.startedAt}.json`),
+      JSON.stringify(report),
+      'utf8',
+    );
+    // История не растёт бесконечно: старые отчёты убираем.
+    const files = await readdir(storageDir).catch(() => [] as string[]);
+    const reports = files.filter((name) => /^report-\d+\.json$/.test(name)).sort();
+    for (const name of reports.slice(0, Math.max(0, reports.length - ENGINE_DATA_IMPORT_REPORT_HISTORY))) {
+      await rm(join(storageDir, name), { force: true }).catch(() => undefined);
+    }
+  } catch {
+    // Отчёт — не дело жизни и смерти: его не удалось сохранить — пишем в журнал.
+  }
+}
+
+/** Прочитать сохранённые отчёты (новые сверху). */
+export async function readEngineDataImportReports(
+  storageDir: string,
+  limit = ENGINE_DATA_IMPORT_REPORT_HISTORY,
+): Promise<EngineDataImportReport[]> {
+  try {
+    const files = await readdir(storageDir);
+    const names = files.filter((name) => /^report-\d+\.json$/.test(name)).sort().reverse().slice(0, limit);
+    const out: EngineDataImportReport[] = [];
+    for (const name of names) {
+      const raw = await readFile(join(storageDir, name), 'utf8').catch(() => '');
+      if (!raw) continue;
+      try {
+        out.push(JSON.parse(raw) as EngineDataImportReport);
+      } catch {
+        // битый отчёт — пропускаем
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
 }
