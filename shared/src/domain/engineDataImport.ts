@@ -270,6 +270,18 @@ export type EngineDataImportDoubt =
   | 'target_unknown'
   | 'field_not_auto';
 
+/** Допустимые сомнения — клиент и сервер читают один список. */
+export const ENGINE_DATA_IMPORT_DOUBTS: readonly EngineDataImportDoubt[] = [
+  'none',
+  'engine_ambiguous',
+  'engine_not_found',
+  'field_taken',
+  'type_mismatch',
+  'target_ambiguous',
+  'target_unknown',
+  'field_not_auto',
+];
+
 /** Человеческий текст сомнения — его видит оператор в вопросе. */
 export function engineDataImportDoubtText(doubt: EngineDataImportDoubt): string {
   switch (doubt) {
