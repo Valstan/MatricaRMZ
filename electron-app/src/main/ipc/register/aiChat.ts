@@ -1,5 +1,7 @@
 import { ipcMain } from 'electron';
 
+import { resolveAiSection } from '@matricarmz/shared';
+
 import type { IpcContext } from '../ipcContext.js';
 import { isViewMode, requirePermOrResult } from '../ipcContext.js';
 import { consumeIssuedPath } from '../pathOriginRegistry.js';
@@ -25,7 +27,7 @@ export function registerAiChatIpc(ctx: IpcContext) {
     return await aiChatList(ctx.dataDb());
   });
 
-  ipcMain.handle('aiChat:create', async (_e, args: { questionText: string; filePath?: string }) => {
+  ipcMain.handle('aiChat:create', async (_e, args: { questionText: string; filePath?: string; section?: string | null }) => {
     if (isViewMode(ctx)) return writeError;
     const gate = await requirePermOrResult(ctx, 'chat.use');
     if (!gate.ok) return gate;
@@ -41,12 +43,16 @@ export function registerAiChatIpc(ctx: IpcContext) {
     if (res.ok) void ctx.mgr.runOnce().catch(() => undefined);
     if (res.ok && claimLocal) {
       const questionText = String(args?.questionText ?? '');
+      // Раздел оператора: из кнопки раздела он приходит отдельным полем, а если его
+      // нет — берётся из текста вопроса (его собирает домен в том же формате).
+      const section = resolveAiSection(String(args?.section ?? ''), questionText);
       void runLocalAnswer({
         db: ctx.dataDb(),
         id: res.id,
         questionText,
         runSync: () => void ctx.mgr.runOnce().catch(() => undefined),
         ctx,
+        section,
       });
     }
     return res;

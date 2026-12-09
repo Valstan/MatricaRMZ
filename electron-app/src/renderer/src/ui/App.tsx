@@ -135,6 +135,7 @@ import { GlobalInputAssist } from './components/GlobalInputAssist.js';
 import { GlobalSearchOverlay } from './components/GlobalSearchOverlay.js';
 import { SearchProgressBar } from './components/SearchProgressBar.js';
 import { AiAgentChat, type AiAgentChatHandle } from './components/AiAgentChat.js';
+import { AiConfirmationDialog } from './components/AiConfirmationDialog.js';
 import { ScrapStageBlockHost } from './components/ScrapStageBlockHost.js';
 import { useAiAgentTracker } from './ai/useAiAgentTracker.js';
 import { useTabFocusSelectAll } from './hooks/useTabFocusSelectAll.js';
@@ -1171,6 +1172,9 @@ export function App() {
   // Текст, подложенный кнопкой раздела в панель ИИваныча (промт КАРМАНА #176,
   // разрез 3): контекст раздела едет в тексте вопроса.
   const [aiPrefill, setAiPrefill] = useState<string | null>(null);
+  // Раздел, из которого оператор открыл панель ИИваныча: по нему модель получает
+  // описание действий ИМЕННО ЭТОГО модуля (а не всех сразу).
+  const [aiPrefillSection, setAiPrefillSection] = useState<string | null>(null);
   const [uiPrefs, setUiPrefs] = useState<{
     theme: 'auto' | 'light' | 'dark' | 'warm';
     decor: 'strict' | 'fancy';
@@ -7298,10 +7302,11 @@ export function App() {
    * едет в тексте вопроса — единственном поле, которое доезжает и до сервера, и до
    * локального агента.
    */
-  const openAiChatWith = useCallback((question: string) => {
+  const openAiChatWith = useCallback((question: string, section?: string | null) => {
     const text = String(question ?? '').trim();
     if (!text) return;
     setAiPrefill(text);
+    setAiPrefillSection(section ?? null);
     dispatchTabs({ type: 'OPEN_SINGLETON', id: 'ai_chat', label: 'ИИваныч', focus: true });
   }, []);
 
@@ -7313,7 +7318,11 @@ export function App() {
       lastEvent={aiLastEvent}
       recentEvents={aiRecentEvents}
       prefillText={aiPrefill}
-      onPrefillConsumed={() => setAiPrefill(null)}
+      prefillSection={aiPrefillSection}
+      onPrefillConsumed={() => {
+        setAiPrefill(null);
+        setAiPrefillSection(null);
+      }}
       onOpenReport={(
         presetId,
         opts?: { filters?: Record<string, unknown> | null; disabled?: string[]; label?: string },
@@ -7359,6 +7368,9 @@ export function App() {
         {renderFullSyncModal()}
         {/* Общий прогресс поиска — одна полоса на всю программу (промт КАРМАНА #166). */}
         <SearchProgressBar />
+        {/* Переспрос нейросети: пока оператор не ответил, действие не выполняется
+            (владелец 09.12.2026). Окно — поверх всего: оператор может быть в другом разделе. */}
+        <AiConfirmationDialog />
         {renderFatalModal()}
         {renderCardCloseModal()}
         {renderRecoveryModal()}

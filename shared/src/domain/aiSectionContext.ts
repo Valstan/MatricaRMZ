@@ -239,6 +239,55 @@ export function aiSectionQuestion(section: string, input?: AiSectionQuestionInpu
   return sectionQuestion(aiSectionTitle(section), 'Помоги оператору по этому разделу.');
 }
 
+/**
+ * Раздел задания: из поля (кнопка раздела) или из текста вопроса.
+ *
+ * ДВА ПУТИ, ОДИН ПРАВИЛО. Раздел нужен, чтобы отдать модели действия ИМЕННО ЭТОГО модуля
+ * и проверить раздел общего действия. Он приходит двумя путями: кнопка раздела знает его
+ * точно, а вопрос, написанный руками, несёт раздел в тексте. Правило «как понять раздел»
+ * живёт здесь — в домене, а не в IPC-регистре (ADR-0011).
+ */
+export function resolveAiSection(
+  section: string | null | undefined,
+  question: string | null | undefined,
+): string | null {
+  const explicit = String(section ?? '').trim();
+  if (explicit) return aiSectionKey(explicit) ?? explicit;
+  return aiSectionFromQuestion(String(question ?? ''));
+}
+
+/**
+ * Название раздела → ключ раздела.
+ *
+ * ОБРАТНАЯ РАЗБОРКА. Названия в `MENU_TAB_LABELS` уникальны, поэтому раздел восстанавливается
+ * по названию из вопроса. Нужен там, где раздел не приехал отдельным полем: подсказка
+ * оператора «Двигатели» едет в тексте вопроса, а раздел нужен, чтобы отдать модели
+ * действия ИМЕННО ЭТОГО модуля.
+ */
+function menuTabByTitle(title: string): MenuTabId | null {
+  const key = String(title ?? '').trim();
+  if (!key) return null;
+  for (const [id, label] of Object.entries(MENU_TAB_LABELS)) {
+    if (label === key) return id as MenuTabId;
+  }
+  return null;
+}
+
+/**
+ * Раздел из текста вопроса — запасной путь, когда раздел не приехал полем.
+ *
+ * Формат вопроса строит домен сам (`sectionQuestion`): «Раздел «Двигатели». …». Значит,
+ * разбор живёт РЯДОМ с сборкой — одна копия правила, а не две (ADR-0011).
+ *
+ * null — раздел в тексте не назван (оператор написал вопрос руками, без кнопки раздела).
+ */
+export function aiSectionFromQuestion(question: string): MenuTabId | null {
+  const text = String(question ?? '');
+  const match = /Раздел\s+«([^»]*)»/.exec(text);
+  if (!match) return null;
+  return menuTabByTitle(match[1] ?? '');
+}
+
 /** Разделы, у которых в реестре есть своя формулировка. */
 export function aiSectionContextSections(): MenuTabId[] {
   return Object.keys(AI_SECTION_CONTEXT) as MenuTabId[];

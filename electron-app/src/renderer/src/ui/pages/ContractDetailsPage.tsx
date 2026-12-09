@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 
 import { Button } from '../components/Button.js';
+// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ContractNumberText } from '../components/ContractNumberText.js';
 import { EntityReferenceField } from '../components/EntityReferenceField.js';
 import { useConfirm } from '../components/ConfirmContext.js';
@@ -3581,6 +3583,9 @@ export function ContractDetailsPage(props: {
         <CardActionBar
           canEdit={props.canEdit}
           cardLabel="Контракт"
+          // Нейросеть в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке карточки,
+          // рядом с прочими действиями карточки.
+          extraActionsLeft={<AiSectionButton section="contracts" />}
           // Кнопки карточки — ИЗ КАТАЛОГА действий по объекту: набор задаёт домен
           // (OBJECT_CAPABILITIES), а не рукописный список пропсов; обработчики — карточка.
           // Кнопки, которой у объекта нет, не бывает ВООБЩЕ.

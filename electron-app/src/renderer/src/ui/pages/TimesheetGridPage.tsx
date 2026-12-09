@@ -13,6 +13,8 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
+// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { useConfirm } from '../components/ConfirmContext.js';
 import { MailComposeDialog } from '../components/MailComposeDialog.js';
 import { ListReorderHandle } from '../components/ListReorderHandle.js';
@@ -596,6 +598,9 @@ export function TimesheetGridPage(props: { timesheetId: string; canEdit: boolean
         {canEdit && rowSel.size > 0 && <Button variant="ghost" title="Убрать отмеченных сотрудников из табеля" onClick={() => void removeSelectedRows()}>🗑 Убрать отмеченных ({rowSel.size})</Button>}
         {canEdit && <Button variant="ghost" disabled={!sel} title="Комментарий к выбранной ячейке (где был / что делал)" onClick={() => sel && openComment(sel.rowId, sel.day)}>💬 Комментарий</Button>}
         <Button variant="ghost" onClick={() => setPrintDlg(true)}>Печать</Button>
+        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): кнопка в тулбаре табеля,
+            рядом с прочими действиями. */}
+        <AiSectionButton section="timesheets" />
       </div>
 
       {canEdit && (

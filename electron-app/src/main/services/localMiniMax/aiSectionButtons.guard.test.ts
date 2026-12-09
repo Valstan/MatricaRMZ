@@ -238,7 +238,9 @@ describe('кнопка нейросети в разделах — сторож',
   it('контекст раздела едет в тексте вопроса, а не в отдельном поле', () => {
     // Один композер, одна вкладка «ИИваныч»: префилл кладёт текст в поле ввода.
     expect(LAUNCHER).toContain('openAiChat');
-    expect(BUTTON).toContain('launcher.openAiChat(question)');
+    // Раздел едет рядом с вопросом — отдельным полем: по нему модель получает
+    // описание действий ИМЕННО ЭТОГО модуля (а не всех сразу).
+    expect(BUTTON).toContain('launcher.openAiChat(question, props.section)');
     // Формат вопроса — общий хвост «данные в любом виде».
     expect(DOMAIN).toContain('Excel');
     expect(DOMAIN).toContain('Word');

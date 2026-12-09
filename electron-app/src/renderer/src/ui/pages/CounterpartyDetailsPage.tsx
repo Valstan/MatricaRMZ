@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { CardActionBar } from '../components/CardActionBar.js';
+// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { buildCardActions } from '../utils/objectActions.js';
 import type { CardCloseActions } from '../cardCloseTypes.js';
 import { Input } from '../components/Input.js';
@@ -629,6 +631,9 @@ export function CounterpartyDetailsPage(props: {
       <div style={{ flexShrink: 0, borderBottom: '1px solid var(--border)', marginBottom: 4 }}>
         <CardActionBar
           canEdit={props.canEdit}
+          // Нейросеть в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке карточки,
+          // рядом с прочими действиями карточки.
+          extraActionsLeft={<AiSectionButton section="counterparties" />}
           // Кнопки карточки — ИЗ КАТАЛОГА действий по объекту (домен задаёт набор,
           // карточка — обработчики). Кнопки, которой у объекта нет, не бывает.
           actions={buildCardActions({

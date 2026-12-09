@@ -31,9 +31,13 @@ const TYPES = src('agentTools/types.ts');
 const AUDIT = src('agentTools/audit.ts');
 const PREPARED = src('agentTools/preparedAdd.ts');
 const TOOL = src('agentTools/prepareAddByNumbers.ts');
+const TOOL_OUTPUT = src('agentTools/prepareOutput.ts');
+const TOOL_CLIPBOARD = src('agentTools/copyToClipboard.ts');
+const CONFIRMATION = src('confirmation.ts');
 const RUNNER = src('agentRunner.ts');
 const ACTION_BRIDGE = src('actionBridge.ts');
 const DB_BRIDGE = src('dbBridge.ts');
+const ENGINE = src('localMiniMaxEngine.ts');
 const DB_MCP = src('../../../../resources/local-minimax/matrica-db-mcp.mjs');
 const ACTIONS_MCP = src('../../../../resources/local-minimax/matrica-actions-mcp.mjs');
 const SECTION_GATE = src('../../ipc/sectionGate.ts');
@@ -76,11 +80,46 @@ describe('граница «нейросеть на клиенте» — стор
 
   it('у каждого инструмента есть право и раздел', () => {
     expect(TYPES).toContain('requires: PermissionCode[]');
-    expect(TYPES).toContain('section: AccessSection');
+    expect(TYPES).toContain('section: AgentToolSection');
     expect(TYPES).toContain('level: AgentToolLevel');
     // Право агента = право сессии оператора: своих прав у агента нет.
     expect(REGISTRY).not.toMatch(/agent\.[a-z_]+\s*[:=]\s*'/);
     expect(TOOL).toContain('requires: [PermissionCode.ProductionProgramEdit]');
+  });
+
+  it('описание действий раздела — из реестра, а не из промпта руками', () => {
+    // Промпт прогона перечисляет действия РЕЕСТРА: список в промпте и список в MCP
+    // разошлись бы молча, и модель звала бы несуществующий инструмент.
+    expect(RUNNER).toContain('buildAgentSystemPrompt');
+    expect(RUNNER).not.toContain('productionProgram.prepareAddByNumbers');
+    expect(REGISTRY).toContain('agentToolsForSection');
+    expect(ENGINE).toContain('agentToolsForSection');
+  });
+
+  it('окно подтверждения — одно на программу, и ответ ведёт действие', () => {
+    // Правило «перед ответственным действием спросить оператора» живёт в ОДНОМ месте:
+    // в инструментах — только объявление «нужно подтверждение», а сама логика — в гейте.
+    expect(TYPES).toContain('confirm?: AgentToolConfirm');
+    expect(REGISTRY).toContain('confirmAgentTool');
+    expect(CONFIRMATION).toContain('requestOperatorConfirmation');
+    // Отказ оператора — отказ, а не «сделано».
+    expect(REGISTRY).toContain('AGENT_CONFIRMATION_DECLINED');
+    // Подтверждение объявляют те действия, которые ответственны перед оператором.
+    expect(TOOL_CLIPBOARD).toContain('confirm:');
+    expect(TOOL).toContain('confirm:');
+  });
+
+  it('в реестре и в инструментах нет ни одного собственного текста отказа', () => {
+    const files = { REGISTRY, GATE, TYPES, AUDIT, PREPARED, TOOL, TOOL_OUTPUT, TOOL_CLIPBOARD };
+    for (const [name, text] of Object.entries(files)) {
+      for (const phrase of GATE_REFUSAL_TEXTS) {
+        expect(text, `${name}: свой текст отказа «${phrase}»`).not.toContain(phrase);
+      }
+    }
+    // Отказы гейта — те же самые, что у дверей программы.
+    expect(GATE).toContain('requirePermOrResult');
+    expect(GATE).toContain('checkSectionAccess');
+    expect(GATE).toContain('viewModeWriteError');
   });
 
   it('агент не пишет в реплику мимо моста', () => {
@@ -103,19 +142,6 @@ describe('граница «нейросеть на клиенте» — стор
     // В конфиге MCP прогона — два сервера: чтение и действия отдельно.
     expect(RUNNER).toContain('matrica-actions');
     expect(RUNNER).toContain('buildMcpConfig(req.dbMcp, req.actionsMcp)');
-  });
-
-  it('в реестре нет ни одного собственного текста отказа', () => {
-    const files = { REGISTRY, GATE, TYPES, AUDIT, PREPARED, TOOL };
-    for (const [name, text] of Object.entries(files)) {
-      for (const phrase of GATE_REFUSAL_TEXTS) {
-        expect(text, `${name}: свой текст отказа «${phrase}»`).not.toContain(phrase);
-      }
-    }
-    // Отказы гейта — те же самые, что у дверей программы.
-    expect(GATE).toContain('requirePermOrResult');
-    expect(GATE).toContain('checkSectionAccess');
-    expect(GATE).toContain('viewModeWriteError');
   });
 
   it('действие оборачивается тем же гейтом раздела, что и дверь', () => {
