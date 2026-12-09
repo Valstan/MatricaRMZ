@@ -22,6 +22,7 @@ import {
   erpContractPaymentRowSchema,
   erpEngineCardRowSchema,
   erpEngineNumberRowSchema,
+  erpProductCardRowSchema,
   directoryEngineBrandRowSchema,
   erpEngineInventoryLineRowSchema,
   operationRowSchema,
@@ -59,6 +60,7 @@ import {
   erpContractPayments,
   erpEngineCards,
   erpEngineNumbers,
+  erpProductCards,
   directoryEngineBrands,
   erpEngineInventoryLines,
   notes,
@@ -2050,6 +2052,83 @@ export async function applyPushBatch(
             r as Record<string, unknown>,
           );
           if (entries.length > 0) engineTrails.push({ id: String(r.id), entries });
+        }
+      }
+    }
+
+    // Карточки изделий (заказ владельца 09.12.2026). Клиент пишет их push-ом
+    // (цех с планшета, офлайн) — ровно как карточки двигателей.
+    //
+    // Отдельная таблица от `erp_engine_cards` — изделие не двигатель; и правило
+    // LWW-отказа здесь то же: строка без номера журнала — не автор, её завели
+    // на сервере, и молча затирать её присланной нельзя.
+    {
+      const raw = grouped.get(SyncTableName.ErpProductCards) ?? [];
+      const parsed = parseRows(SyncTableName.ErpProductCards, raw, erpProductCardRowSchema);
+      const rows = await filterStaleBySeqOrUpdatedAt(erpProductCards, parsed, SyncTableName.ErpProductCards);
+      const t = (v: unknown): string | null => (v == null || v === '' ? null : String(v));
+      if (rows.length > 0) {
+        const written = await tx
+          .insert(erpProductCards)
+          .values(
+            rows.map((r) => ({
+              id: r.id as any,
+              productNumber: t(r.product_number),
+              productName: t(r.product_name),
+              productKind: t(r.product_kind),
+              nomenclatureId: (r.nomenclature_id ?? null) as any,
+              contractId: (r.contract_id ?? null) as any,
+              contractSectionNumber: t(r.contract_section_number),
+              customerId: (r.customer_id ?? null) as any,
+              workshopId: (r.workshop_id ?? null) as any,
+              arrivalDate: (r.arrival_date as number | null) ?? null,
+              shippingDate: (r.shipping_date as number | null) ?? null,
+              currentStageCode: t(r.current_stage_code),
+              currentStageAt: (r.current_stage_at as number | null) ?? null,
+              productNote: t(r.product_note),
+              createdAt: r.created_at,
+              updatedAt: r.updated_at,
+              deletedAt: r.deleted_at ?? null,
+              syncStatus: 'synced',
+            })),
+          )
+          .onConflictDoUpdate({
+            target: erpProductCards.id,
+            setWhere: sql`${erpProductCards.lastServerSeq} IS NULL OR ${erpProductCards.updatedAt} <= excluded.updated_at`,
+            set: {
+              productNumber: sql`excluded.product_number`,
+              productName: sql`excluded.product_name`,
+              productKind: sql`excluded.product_kind`,
+              nomenclatureId: sql`excluded.nomenclature_id`,
+              contractId: sql`excluded.contract_id`,
+              contractSectionNumber: sql`excluded.contract_section_number`,
+              customerId: sql`excluded.customer_id`,
+              workshopId: sql`excluded.workshop_id`,
+              arrivalDate: sql`excluded.arrival_date`,
+              shippingDate: sql`excluded.shipping_date`,
+              currentStageCode: sql`excluded.current_stage_code`,
+              currentStageAt: sql`excluded.current_stage_at`,
+              productNote: sql`excluded.product_note`,
+              updatedAt: sql`excluded.updated_at`,
+              deletedAt: sql`excluded.deleted_at`,
+              syncStatus: 'synced',
+            },
+          })
+          .returning({ id: erpProductCards.id });
+        const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
+        const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+        reportLwwRefusedRows(SyncTableName.ErpProductCards, rows, writtenIds);
+        await updateSeqAndCollect(erpProductCards, SyncTableName.ErpProductCards, stamped);
+        applied += stamped.length;
+        if (stamped.length < rows.length) {
+          const dropped = rows.filter((r) => !writtenIds.has(String(r.id))).map((r) => String(r.id));
+          addSkipMetric('conflict', SyncTableName.ErpProductCards, dropped.length);
+          logSkip('product card rows stale skipped (LWW guard)', {
+            rows: dropped.length,
+            sample: dropped.slice(0, 5).join(','),
+            client_id: req.client_id,
+            user: actor.username,
+          });
         }
       }
     }

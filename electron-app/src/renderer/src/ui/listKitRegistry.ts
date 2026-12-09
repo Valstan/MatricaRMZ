@@ -109,6 +109,11 @@ export const LIST_KIT_PAGES: ListKitPageEntry[] = [
   { file: './pages/PpeNormsPage.tsx', kind: 'list-page', status: 'pending' },
   { file: './pages/PpeStockPage.tsx', kind: 'list-page', status: 'pending' },
   { file: './pages/PpeVacationSchedulePage.tsx', kind: 'list-page', status: 'pending' },
+  // Изделия (заказ владельца 09.12.2026): список изделий и список этапов в карточке
+  // изделия. Вне кита — обычные таблицы; перевод на кит (общее поведение списка:
+  // выделение, перестановка, печать по колонкам) — следующий заход.
+  { file: './pages/ProductItemsPage.tsx', kind: 'list-page', status: 'pending', note: 'перевести на кит списков' },
+  { file: './pages/ProductItemDetailsPage.tsx', kind: 'card', status: 'pending', note: 'перевести на кит списков' },
   { file: './pages/PrintDocumentsPage.tsx', kind: 'list-page', status: 'pending' },
   { file: './pages/PrintFormsPage.tsx', kind: 'list-page', status: 'pending' },
   { file: './pages/RepairFundAuditPage.tsx', kind: 'list-page', status: 'pending' },

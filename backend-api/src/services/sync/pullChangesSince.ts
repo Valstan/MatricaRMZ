@@ -39,6 +39,8 @@ import {
   erpGiftRecords,
   erpEngineCards,
   erpEngineNumbers,
+  erpProductCards,
+  erpProductCardNumbers,
   directoryEngineBrands,
   erpEngineInstances,
   erpEngineInventoryLines,
@@ -169,6 +171,17 @@ const PG_SYNC_TABLES: Record<
   [SyncTableName.ErpEngineNumbers]: {
     drizzle: erpEngineNumbers,
     toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.ErpEngineNumbers, r),
+  },
+  // Карточки изделий и реестр номеров изделий (заказ владельца 09.12.2026).
+  // Отдельные таблицы от карточек двигателей: изделие не двигатель, и реплика
+  // изделий не должна ехать вместе с репликой двигателей.
+  [SyncTableName.ErpProductCards]: {
+    drizzle: erpProductCards,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.ErpProductCards, r),
+  },
+  [SyncTableName.ErpProductCardNumbers]: {
+    drizzle: erpProductCardNumbers,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.ErpProductCardNumbers, r),
   },
   // Зеркала Кладовщика (СИЗ), умолчаний подписей и сотрудников (PR-6). Строки ведут
   // серверные двери, а публикаторы зеркал доводят их до журнала. Без записей здесь

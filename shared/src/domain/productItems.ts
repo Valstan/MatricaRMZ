@@ -389,3 +389,67 @@ export function productItemLabel(input: {
   if (name && number) return `${name} (${number})`;
   return name || number;
 }
+
+/**
+ * Строка списка изделий — то, что оператор видит в таблице «Изделия».
+ *
+ * Форма — общая для клиента и сервера: сервер отдаёт те же поля в
+ * `listProductCards`, клиент собирает их из локальной реплики. Правда одна —
+ * принадлежность и текущий этап ВЫВОДЯТСЯ (из договора и из журнала), а не
+ * хранятся в строке.
+ */
+export type ProductItemListRow = {
+  id: string;
+  /** Номер изделия (человеческий ключ). */
+  productNumber: string;
+  /** Наименование изделия. */
+  productName: string;
+  /** Вид изделия; null — вид не задан. */
+  productKind: ProductItemKind | null;
+  /** Подпись вида («Ремонт» / «Изготовление»); пусто, если вид не задан. */
+  productKindLabel: string;
+  /** Договор заказа; null — изделие числится на ремфонде. */
+  contractId: string | null;
+  /** Номер раздела договора (позиция заказа). */
+  contractSectionNumber: string | null;
+  /** Заказчик. */
+  customerId: string | null;
+  /** Цех. */
+  workshopId: string | null;
+  /** Дата приёмки на завод (ms). */
+  arrivalDate: number | null;
+  /** Дата отгрузки заказчику (ms). */
+  shippingDate: number | null;
+  /** Текущий этап изделия (код). */
+  currentStageCode: string | null;
+  /** Подпись текущего этапа; пусто, если этапа нет. */
+  currentStageName: string;
+  /** Дата текущего этапа (ms). */
+  currentStageAt: number | null;
+  /** Принадлежность: выводится из договора. */
+  holding: ProductItemHolding;
+  /** Подпись принадлежности («На ремфонде» / «По заказу»). */
+  holdingLabel: string;
+  /** «наименование (номер)» — подпись строки в списках и печати. */
+  label: string;
+};
+
+/** Отметка этапа изделия в журнале (`operations`, код операции `product_stage`). */
+export type ProductItemStageMark = {
+  /** Код этапа изделия. */
+  code: string;
+  /** Название этапа (снимок на момент отметки). */
+  name: string;
+  /** Дата этапа (ms). */
+  at: number;
+  /** Кто отметил. */
+  by: string | null;
+};
+
+/** Карточка изделия: поля карточки + список этапов. */
+export type ProductItemCard = ProductItemListRow & {
+  /** Примечание к изделию. */
+  productNote: string | null;
+  /** Отметки этапов — по датам (новые сверху). */
+  stages: ProductItemStageMark[];
+};

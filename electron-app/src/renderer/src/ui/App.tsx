@@ -52,6 +52,7 @@ import {
   withUiControlPresetApplied,
   REPORT_PRESET_DEFINITIONS,
   MENU_TAB_ID,
+  sectionLabelForTabKey,
   activeCardTab,
   canOpenCardTab,
   cardTabId,
@@ -334,6 +335,10 @@ const RepairFundAuditPage = lazyPage('./pages/RepairFundAuditPage.tsx', 'RepairF
 const WarehouseAnalyticsPage = lazyPage('./pages/WarehouseAnalyticsPage.tsx', 'WarehouseAnalyticsPage');
 const WorkshopStatsPage = lazyPage('./pages/WorkshopStatsPage.tsx', 'WorkshopStatsPage');
 const EngineRmzNumbersPage = lazyPage('./pages/EngineRmzNumbersPage.tsx', 'EngineRmzNumbersPage');
+// Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
+// 09.12.2026): свой список и своя карточка с этапами изделия.
+const ProductItemsPage = lazyPage('./pages/ProductItemsPage.tsx', 'ProductItemsPage');
+const ProductItemDetailsPage = lazyPage('./pages/ProductItemDetailsPage.tsx', 'ProductItemDetailsPage');
 const FileSearchPage = lazyPage('./pages/FileSearchPage.tsx', 'FileSearchPage');
 const CustomReportsPage = lazyPage('./pages/CustomReportsPage.tsx', 'CustomReportsPage');
 const ReportTemplatesShowcasePage = lazyPage('./pages/ReportTemplatesShowcasePage.tsx', 'ReportTemplatesShowcasePage');
@@ -712,6 +717,9 @@ const MENU_LABELS: Record<MenuTabId, string> = {
   contracts: 'Контракты',
   changes: 'Изменения',
   engines: 'Двигатели',
+  // Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
+  // 09.12.2026): редукторы, каркасы и прочая продукция.
+  product_items: 'Изделия',
   file_search: 'Поиск по файлам',
   engine_rmz_numbers: 'Номера РМЗ',
   production_program: 'Производственная программа',
@@ -773,7 +781,9 @@ const MENU_LABELS: Record<MenuTabId, string> = {
 
 /** Подпись вкладки раздела: у карточных TabId подписи нет — там ярлык даёт v2CardTitle. */
 function sectionTabLabel(tabId: TabId): string {
-  return MENU_LABELS[tabId as MenuTabId] ?? String(tabId);
+  // Детальная вкладка без своей подписи (`product_item`) берёт название своего
+  // раздела из общего реестра — иначе на вкладке висел бы технический ключ.
+  return MENU_LABELS[tabId as MenuTabId] ?? sectionLabelForTabKey(String(tabId));
 }
 
 /** Раздел, который может жить вкладкой списка (у карточных видов подписи нет). */
@@ -1064,6 +1074,9 @@ export function App() {
   const [engineOpenError, setEngineOpenError] = useState<string>('');
   const [selectedEngineBrandId, setSelectedEngineBrandId] = useState<string | null>(null);
   const [selectedEngineBrandGroupId, setSelectedEngineBrandGroupId] = useState<string | null>(null);
+  // Карточка изделия (продукции) — отдельная вкладка рядом с двигателями
+  // (заказ владельца 09.12.2026).
+  const [selectedProductItemId, setSelectedProductItemId] = useState<string | null>(null);
 
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   // Phase 2 (deferred-create): seed for a freshly-created, not-yet-saved supply request (no DB
@@ -3188,6 +3201,10 @@ export function App() {
     // Реестр номеров РМЗ — тот же контур, что и двигатели (право `engines.view`): там
     // видно, куда делась карточка, и кто её удалил.
     ...(caps.canViewEngines ? (['engine_rmz_numbers'] as const) : []),
+    // Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
+    // 09.12.2026). Право отдельное (`products.view`), иначе граница «изделие ≠
+    // двигатель» протёкла бы обратно через права.
+    ...(caps.canViewProducts ? (['product_items'] as const) : []),
     // Производственная программа (ПП): план производства читает весь производственный
     // контур (право `production_program.view`), ведёт его — тот, кому выдано `.edit`.
     ...(caps.canViewProductionProgram ? (['production_program'] as const) : []),
@@ -4006,6 +4023,19 @@ export function App() {
       setSelectedEngineBrandGroupId(id);
       setTab('engine_brand_group');
     });
+  }
+
+  /**
+   * Карточка изделия (продукции) — заказ владельца 09.12.2026.
+   *
+   * Отдельная вкладка рядом с карточкой двигателя: изделие не двигатель, и
+   * карточка у него своя (свои этапы, своя принадлежность).
+   */
+  async function openProductItem(id: string) {
+    const productId = String(id ?? '').trim();
+    if (!productId) return;
+    setSelectedProductItemId(productId);
+    setTab('product_item');
   }
 
   /**
@@ -6141,6 +6171,22 @@ export function App() {
           <div style={{ color: 'var(--muted)' }}>Выберите этап работ из списка.</div>
         )}
         {t === 'engine_rmz_numbers' && <EngineRmzNumbersPage onOpenEngine={(x: string) => void openEngine(x)} />}
+
+        {/* Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
+            09.12.2026). Список читает локальную реплику карточек изделий, карточка —
+            свои этапы; принадлежность выводится из договора. */}
+        {t === 'product_items' && <ProductItemsPage onOpen={(id: string) => void openProductItem(id)} />}
+        {t === 'product_item' && selectedProductItemId && (
+          <ProductItemDetailsPage
+            key={cardKey(selectedProductItemId)}
+            productId={selectedProductItemId}
+            canEdit={caps.canEditProducts}
+            onClose={() => {
+              setSelectedProductItemId(null);
+              setTab('product_items');
+            }}
+          />
+        )}
 
         {t === 'file_search' && <FileSearchPage canEdit={caps.canEditEngines} />}
 

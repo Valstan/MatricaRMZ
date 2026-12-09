@@ -117,6 +117,8 @@ export type MenuTabId = Exclude<
   | 'engine_brand'
   | 'engine_brand_group'
   | 'product'
+  // Карточка изделия — детальная вкладка, пункт меню у неё — `product_items`.
+  | 'product_item'
   | 'service'  | 'nomenclature_item'
   | 'stock_document'
   | 'counterparty'
@@ -177,6 +179,10 @@ const menuTabSet = new Set<MenuTabId>([
   'engines',
   'file_search',
   'engine_rmz_numbers',
+  // Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
+  // 09.12.2026). Без записи в реестре раздел не разрешался бы: `resolveMenuTab`
+  // вернул бы null, и плитка «Изделия» не подсвечивалась бы активной.
+  'product_items',
   'production_program',
   'work_sheets',
   'assembly_forecast',

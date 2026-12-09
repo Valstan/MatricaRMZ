@@ -74,7 +74,11 @@ describe('этапы работ — экран', () => {
 
   it('вкладка заведена в реестре разделов, меню и приложении под правом на операции', () => {
     expect(SECTIONS).toContain("work_sheets: 'Этапы ремонта'");
-    expect(SECTIONS).toContain("production: ['engines', 'file_search', 'engine_rmz_numbers', 'production_program', 'work_sheets'");
+    // Изделия (заказ владельца 09.12.2026) встали в группу «Производство» рядом с
+    // двигателями — состав группы изменился, проверка «вкладка в группе» остаётся.
+    expect(SECTIONS).toContain(
+      "production: ['engines', 'product_items', 'file_search', 'engine_rmz_numbers', 'production_program', 'work_sheets'",
+    );
     expect(ACCESS).toContain("menuTabs: ['engines', 'file_search', 'engine_rmz_numbers', 'work_sheets'");
     expect(APP).toContain("...(caps.canViewOperations ? (['work_sheets'] as const) : [])");
     expect(APP).toContain("{t === 'work_sheets' && (");
