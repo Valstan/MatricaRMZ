@@ -107,6 +107,13 @@ async function shot(ws, name) {
 
 const HELPERS = `
   const visible = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  // В панели есть служебная копия таблицы, убранная за экран (x ≈ −100000): берём ту,
+  // которую видит оператор.
+  const onScreen = (el) => {
+    if (!visible(el)) return false;
+    const r = el.getBoundingClientRect();
+    return r.right > 0 && r.left < window.innerWidth && r.bottom > 0 && r.top < window.innerHeight;
+  };
   const txt = (el) => (el?.textContent ?? '').replace(/\\s+/g, ' ').trim();
   const click = (el) => { for (const t of ['mousedown', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(t, { bubbles: true })); };
   const setVal = (el, v) => {
@@ -123,7 +130,7 @@ const HELPERS = `
       click(b); await wait(300);
     }
   };
-  const listTables = () => [...PANE().querySelectorAll('table.list-table')].filter(visible);
+  const listTables = () => [...PANE().querySelectorAll('table.list-table')].filter(visible).filter(onScreen);
   const listTable = () => listTables()[0] ?? null;
   const scrollBox = (table) => {
     let el = table?.parentElement;
@@ -200,6 +207,11 @@ const HELPERS = `
   const shotShortColumn = () => {
     const table = listTable();
     if (!table) return null;
+    // Перед клипом возвращаем страницу и список в начало: после съёмки широкой таблицы
+    // окно оставалось прокрученным по горизонтали, и клип попадал в левую панель.
+    window.scrollTo(0, 0);
+    const box = scrollBox(table);
+    if (box) box.scrollLeft = 0;
     const ths = [...table.querySelectorAll('thead th')];
     const idx = ths.findIndex((h) => txt(h).includes('Сокращённый номер'));
     if (idx < 0) return null;
@@ -207,11 +219,13 @@ const HELPERS = `
     const rows = [...table.querySelectorAll('tbody tr')].filter(visible).slice(0, 4);
     const last = rows[rows.length - 1];
     const bottom = last ? last.getBoundingClientRect().bottom : r.bottom;
+    const x = Math.max(0, r.x - 6);
+    const y = Math.max(0, r.y - 6);
     return {
-      x: Math.max(0, r.x - 6),
-      y: Math.max(0, r.y - 6),
-      width: Math.min(r.width + 12, window.innerWidth),
-      height: Math.min(bottom - r.y + 12, window.innerHeight),
+      x,
+      y,
+      width: Math.min(r.width + 12, window.innerWidth - x),
+      height: Math.min(bottom - r.y + 12, window.innerHeight - y),
       scale: 2,
     };
   };

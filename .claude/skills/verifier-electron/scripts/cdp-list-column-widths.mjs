@@ -111,6 +111,13 @@ async function shot(ws, name) {
 
 const HELPERS = `
   const visible = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  // Таблица, которую видит оператор: в панели есть ещё служебная копия, убранная за экран
+  // (x ≈ −100000) — её нельзя брать для замеров и для снимков.
+  const onScreen = (el) => {
+    if (!visible(el)) return false;
+    const r = el.getBoundingClientRect();
+    return r.right > 0 && r.left < window.innerWidth && r.bottom > 0 && r.top < window.innerHeight;
+  };
   const txt = (el) => (el?.textContent ?? '').replace(/\\s+/g, ' ').trim();
   const click = (el) => { for (const t of ['mousedown', 'mouseup', 'click']) el.dispatchEvent(new MouseEvent(t, { bubbles: true })); };
   const setVal = (el, v) => {
@@ -127,7 +134,7 @@ const HELPERS = `
       click(b); await wait(300);
     }
   };
-  const listTable = () => [...PANE().querySelectorAll('table.list-table')].filter(visible)[0] ?? null;
+  const listTable = () => [...PANE().querySelectorAll('table.list-table')].filter(visible).filter(onScreen)[0] ?? null;
   // Прокручиваемый бокс списка — тот, в котором живёт горизонтальная прокрутка.
   const scrollBox = (table) => {
     let el = table?.parentElement;
