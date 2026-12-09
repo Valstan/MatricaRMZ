@@ -14,6 +14,11 @@
 //
 // ОБРАЗЕЦ: `android-app/src/main.tsx` (планшет) — тот же порядок, тот же
 // «общий рендерер, а не своя копия интерфейса».
+
+// Значения из сборки: их подставляет сборщик (`define` в `vite.shell.config.ts`).
+// Объявление нужно TypeScript — сами значения приходят при сборке.
+declare const __MATRICA_APP_VERSION__: string;
+declare const __MATRICA_DEFAULT_API_BASE_URL__: string;
 void (async () => {
   try {
     // Признак платформы — ДО загрузки renderer-бандла: его читает
@@ -25,6 +30,20 @@ void (async () => {
       // ignore — renderer всё равно читает признак через ui/platform.ts
     }
 
+    // Версия и адрес сервера — из сборки, а не из заглушки.
+    //
+    // ПОЧЕМУ ЧЕРЕЗ globalThis. `define` подставляет ГОЛЫЙ идентификатор
+    // (`__MATRICA_APP_VERSION__`), а не обращение к свойству
+    // (`globalThis.__MATRICA_APP_VERSION__`) — свойство он не трогает. Читая
+    // свойство, веб получал заглушку «0.0.0-web» вместо версии релиза, и
+    // оператор не видел, какая версия открыта. Образец — планшет
+    // (`android-app/src/main.tsx:30`): там тоже голый идентификатор.
+    //
+    // Значения кладём в globalThis ДО подъёма ядра: их читает и сам веб, и
+    // браузерная платформа ядра (`app.getVersion()`, канал `app:version`).
+    (globalThis as Record<string, unknown>).__MATRICA_APP_VERSION__ = __MATRICA_APP_VERSION__;
+    (globalThis as Record<string, unknown>).__MATRICA_DEFAULT_API_BASE_URL__ = __MATRICA_DEFAULT_API_BASE_URL__;
+
     // Настоящий мост: браузерная платформа общего ядра. Поднимает реплику в
     // OPFS, миграции, синк и ДОМЕНЫ (electron-app/src/main/ipc/register/*).
     const { bootWebClient } = await import('@matricarmz/client-core/platform/web/boot');
@@ -35,10 +54,8 @@ void (async () => {
       // vite-специфичного `?url` — по правилу §Этап 2 п. 1).
       workerUrl,
       wasmUrl: sqliteWasmUrl(),
-      defaultApiBaseUrl:
-        (globalThis as { __MATRICA_DEFAULT_API_BASE_URL__?: string }).__MATRICA_DEFAULT_API_BASE_URL__ ??
-        'https://a6fd55b8e0ae.vps.myjino.ru',
-      appVersion: (globalThis as { __MATRICA_APP_VERSION__?: string }).__MATRICA_APP_VERSION__ ?? '0.0.0-web',
+      defaultApiBaseUrl: __MATRICA_DEFAULT_API_BASE_URL__,
+      appVersion: __MATRICA_APP_VERSION__,
     });
 
     // Настоящий preload — ТОТ ЖЕ, что у десктопа и планшета: он кладёт
