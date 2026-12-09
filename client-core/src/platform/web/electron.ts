@@ -158,20 +158,153 @@ export const shell = {
   },
 };
 
-/** «Окно» браузера — единственное (как у планшета: WebView). */
-const fakeWindow = {
-  isDestroyed: () => false,
-  webContents: { send: (channel: string, ...args: unknown[]) => bus.ipcRenderer.send(channel, ...args) },
+/**
+ * «Окно» браузера — вкладка печати.
+ *
+ * ЗАЧЕМ ОНО НЕ ПУСТЫШКА. В Electron печать отчётов устроена так: скрытое
+ * окно (`new BrowserWindow({ show: false })`), в него кладут HTML и вызывают
+ * `webContents.print()` — так печатаются отчёты
+ * (`electron-app/src/main/services/reportService.ts:104`). В браузере такого
+ * окна нет, но есть РОВНО ТО ЖЕ, что нужно оператору: диалог печати браузера
+ * (решение владельца 03.12.2026: «печать отчётов в вебе — диалог печати
+ * браузера»).
+ *
+ * Поэтому окно здесь рабочее: `loadURL` помнит HTML из data:-адреса,
+ * `webContents.print` открывает вкладку, пишет в неё этот HTML и вызывает
+ * печать — тем же приёмом, что и рендерер (`ui/utils/printPreview.ts:376`:
+ * `window.open` → `document.write` → `print()` из opener'а).
+ *
+ * ЧЕГО В БРАУЗЕРЕ НЕТ — И ЧТО ГОВОРИТ ПРИЧИНУ, А НЕ МОЛЧИТ:
+ *   * `printToPDF` — PDF без диалога считается в скрытом окне Electron; в
+ *     браузере такого окна нет (такие каналы и так отказаны картой отказов —
+ *     `platform/web/failureMap.ts`);
+ *   * `loadFile` — файловой системы у вкладки нет;
+ *   * `getPrintersAsync` — список принтеров знает только машина оператора.
+ */
+type WebPrintWindow = {
+  isDestroyed(): boolean;
+  destroy(): void;
+  loadURL(url: string): Promise<void>;
+  loadFile(path: string): Promise<void>;
+  webContents: {
+    send(channel: string, ...args: unknown[]): void;
+    once(event: string, listener: (...args: unknown[]) => void): void;
+    print(options: unknown, callback?: (ok: boolean, errorType?: string) => void): void;
+    printToPDF(options: unknown): Promise<Uint8Array>;
+    getPrintersAsync(): Promise<unknown[]>;
+  };
 };
 
-export const BrowserWindow = {
-  getAllWindows(): Array<typeof fakeWindow> {
+/** HTML из data:-адреса — так его кладёт `renderHtmlWindow` (reportService.ts:112). */
+function htmlFromDataUrl(url: string): string | null {
+  const m = /^data:text\/html;charset=utf-8,([\s\S]*)$/.exec(url);
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1] as string);
+  } catch {
+    return null;
+  }
+}
+
+/** Открыть вкладку с HTML и вызвать в ней печать (приём — как в printPreview.ts). */
+function printHtmlInBrowserTab(html: string): { ok: boolean; error?: string } {
+  const opener = (globalThis as { open?: (u?: string, t?: string) => Window | null }).open;
+  const w = opener?.('', '_blank');
+  if (!w) return { ok: false, error: 'печать: браузер не открыл окно печати (заблокирован всплывающий диалог)' };
+  try {
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    w.focus();
+    w.print();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: `печать: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
+function createWebPrintWindow(_options?: { show?: boolean; webPreferences?: Record<string, unknown> }): WebPrintWindow {
+  let html: string | null = null;
+  let destroyed = false;
+  const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+
+  const win: WebPrintWindow = {
+    isDestroyed: () => destroyed,
+    destroy: () => {
+      destroyed = true;
+    },
+    async loadURL(url: string) {
+      const parsed = htmlFromDataUrl(url);
+      if (parsed == null) {
+        // Не data:-адрес ⇒ это не «отчёт в HTML», а попытка открыть внешний
+        // адрес. В браузере окно печати так не умеет — отказ с причиной.
+        throw new Error('в браузере окно печати умеет только HTML-отчёт (data:-адрес)');
+      }
+      html = parsed;
+      const set = listeners.get('did-finish-load');
+      if (set) for (const l of [...set]) l();
+    },
+    async loadFile(path: string) {
+      throw new Error(
+        `в браузере нет файловой системы: окно печати не может открыть файл ${String(path)} — печать картинок в вебе недоступна`,
+      );
+    },
+    webContents: {
+      send: (channel: string, ...args: unknown[]) => bus.ipcRenderer.send(channel, ...args),
+      once: (event: string, listener: (...args: unknown[]) => void) => {
+        let set = listeners.get(event);
+        if (!set) listeners.set(event, (set = new Set()));
+        set.add(listener);
+      },
+      print: (_options: unknown, callback?: (ok: boolean, errorType?: string) => void) => {
+        if (destroyed) {
+          callback?.(false, 'печать: окно закрыто');
+          return;
+        }
+        if (!html) {
+          callback?.(false, 'печать: в окно не загружен HTML отчёта');
+          return;
+        }
+        const res = printHtmlInBrowserTab(html);
+        callback?.(res.ok, res.ok ? undefined : res.error);
+      },
+      async printToPDF(): Promise<Uint8Array> {
+        throw new Error(
+          'PDF без диалога в браузере недоступен: он считается в скрытом окне Electron, которого у вкладки нет — печатайте через диалог браузера',
+        );
+      },
+      async getPrintersAsync(): Promise<unknown[]> {
+        throw new Error('в браузере список принтеров недоступен: принтеры знает только машина оператора');
+      },
+    },
+  };
+  return win;
+}
+
+/** Окно, которым управляют через `getAllWindows()` (события прогресса). */
+const fakeWindow: WebPrintWindow = createWebPrintWindow();
+
+/**
+ * Конструктор окна: и `new BrowserWindow(...)`, и `getAllWindows()`.
+ *
+ * Тип объявлен руками: `Object.assign` возвращает функцию без «сигнатуры
+ * конструктора», а код Electron пишет именно `new BrowserWindow({...})` —
+ * без явного типа такая строка не проходит проверку типов.
+ */
+type WebWindowConstructor = {
+  new (options?: { show?: boolean; webPreferences?: Record<string, unknown> }): WebPrintWindow;
+  getAllWindows(): Array<WebPrintWindow>;
+  getFocusedWindow(): null;
+};
+
+export const BrowserWindow = Object.assign(createWebPrintWindow, {
+  getAllWindows(): Array<WebPrintWindow> {
     return [fakeWindow];
   },
   getFocusedWindow(): null {
     return null;
   },
-};
+}) as unknown as WebWindowConstructor;
 
 /** Буфер обмена: у вкладки есть только текстовый (navigator.clipboard). */
 export const clipboard = {
