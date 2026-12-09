@@ -50,6 +50,7 @@ import type { FileSearchFolderResult, FileSearchFolderSearchScope, FileSearchFol
 import type { FolderIndexProgress } from '../domain/fileSearchFolderIndex.js';
 import type { FileSearchEngineSuggestion } from '../domain/fileSearchEngineSuggest.js';
 import type { EnginePhotoCollectReport } from '../domain/enginePhotoCollect.js';
+import type { EngineDataImportQuestion, EngineDataImportReport } from '../domain/engineDataImport.js';
 import type { SearchProgressEvent } from '../domain/searchProgress.js';
 import type { PrintTemplateRow } from '../domain/printTemplate.js';
 import type { PrintDocumentDto } from '../domain/printDocuments.js';
@@ -1998,6 +1999,36 @@ export type MatricaApi = {
         { ok: true; running: boolean; lastStartedAt: number } | { ok: false; error: string }
       >;
       run: () => Promise<{ ok: true; report: EnginePhotoCollectReport } | { ok: false; error: string }>;
+    };
+    /**
+     * Умный перенос данных двигателей из внешних файлов (голосовое владельца
+     * 09.12.2026).
+     *
+     * `report` — отчёт последнего прохода: что прочитано, что записано, что
+     * пропущено и почему, и какие вопросы ждут оператора;
+     * `run` — перенести сейчас (тот же проход, что идёт по расписанию);
+     * `status` — идёт ли перенос сейчас и когда был последний проход;
+     * `answer` — ответ оператора на вопрос («записать» / «не записывать»).
+     */
+    dataImport: {
+      report: () => Promise<
+        | {
+            ok: true;
+            report: EngineDataImportReport | null;
+            history: EngineDataImportReport[];
+            questions: EngineDataImportQuestion[];
+          }
+        | { ok: false; error: string }
+      >;
+      status: () => Promise<
+        { ok: true; running: boolean; lastStartedAt: number } | { ok: false; error: string }
+      >;
+      run: () => Promise<{ ok: true; report: EngineDataImportReport } | { ok: false; error: string }>;
+      answer: (args: {
+        questionId: string;
+        decision: 'write' | 'skip';
+        fieldCode?: string;
+      }) => Promise<{ ok: true; applied: boolean; message: string } | { ok: false; error: string }>;
     };
   };
   /** Передача файлов между Верстаками: отправка коллеге и разбор входящих. */

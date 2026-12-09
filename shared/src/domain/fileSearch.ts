@@ -201,6 +201,10 @@ export const ENGINE_CARD_TRANSFER_TARGETS: readonly EngineCardTransferTarget[] =
   { code: 'arrival_date', label: 'Дата прихода', kind: 'date' },
   { code: 'arrival_invoice', label: 'Номер накладной (приход)', kind: 'text' },
   { code: 'shipment_invoice', label: 'Номер накладной (отгрузка)', kind: 'text' },
+  // Дата отгрузки — это этап «отгружен заказчику» строгой карточки
+  // (`status_customer_sent_date`). Отдельного поля `shipping_date` в строгой
+  // карточке Electron нет: оно живёт только в web-admin и в импорте CSV.
+  { code: 'status_customer_sent_date', label: 'Дата отгрузки', kind: 'date' },
   { code: 'contract_section_number', label: 'ДС контракта', kind: 'text' },
   { code: 'engine_note', label: 'Примечание', kind: 'text' },
   { code: 'scrap_reason', label: 'Причина утиля', kind: 'text' },
@@ -317,28 +321,57 @@ export function buildEngineCardTransferPreview(args: {
 }
 
 /**
+ * Правила «заголовок столбца → код поля карточки».
+ *
+ * Один список на всех: и ручной перенос (первое совпадение), и умный перенос
+ * (все совпадения — чтобы увидеть, что заголовок подходит нескольким полям, и
+ * спросить нейронку, а не угадать). Копия правил здесь означала бы две разные
+ * разметки одних и тех же книг.
+ */
+const TRANSFER_TARGET_HEADER_RULES: readonly { re: RegExp; code: string }[] = [
+  { re: /внутренн(ий|его)\s+номер|клеймо/, code: 'engine_internal_number' },
+  { re: /год/, code: 'engine_internal_number_year' },
+  { re: /дата\s+при(хода|ёма|ема|емки)/, code: 'arrival_date' },
+  { re: /накладн(ая|ой).*приход|приход.*накладн/, code: 'arrival_invoice' },
+  { re: /накладн(ая|ой).*отгруз|отгруз.*накладн/, code: 'shipment_invoice' },
+  // Дата отгрузки. Правило идёт ПОСЛЕ правил накладных: «Номер накладной
+  // (отгрузка)» — это накладная, а не дата.
+  {
+    re: /дата\s+отгруз|отгружен|отгрузк\w*\s+дата|выдан\w*\s+заказчик|отправлен\w*\s+заказчик/,
+    code: 'status_customer_sent_date',
+  },
+  { re: /(^|\s)дс\s|секци(я|и) контракта|договор.*секци/, code: 'contract_section_number' },
+  { re: /номер\s+двигателя|№\s*двигателя|номер\s+двиг/, code: 'engine_number' },
+  { re: /причин(а|у)\s+утил/, code: 'scrap_reason' },
+  { re: /номер\s+акта|акт\s+исследован/, code: 'reclamation_act_number' },
+  { re: /примечание|комментарий|заметка/, code: 'engine_note' },
+];
+
+/**
+ * Все поля карточки, которым подходит заголовок столбца.
+ *
+ * Нужно умному переносу: один заголовок может подходить нескольким полям, и
+ * это сомнение — повод спросить нейронку, а не угадать.
+ */
+export function suggestTransferTargetCodes(header: string): string[] {
+  const h = String(header ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+  if (!h) return [];
+  const out: string[] = [];
+  for (const rule of TRANSFER_TARGET_HEADER_RULES) {
+    if (!rule.re.test(h)) continue;
+    if (out.includes(rule.code)) continue;
+    out.push(rule.code);
+  }
+  return out;
+}
+
+/**
  * Подсказка поля карточки по заголовку столбца файла. Только подсказка:
  * решение оператора, автоматической подстановки здесь нет.
  */
 export function suggestTransferTargetCode(header: string): string | null {
-  const h = String(header ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
-  if (!h) return null;
-  const rules: { re: RegExp; code: string }[] = [
-    { re: /внутренн(ий|его)\s+номер|клеймо/, code: 'engine_internal_number' },
-    { re: /год/, code: 'engine_internal_number_year' },
-    { re: /дата\s+при(хода|ёма|ема|емки)/, code: 'arrival_date' },
-    { re: /накладн(ая|ой).*приход|приход.*накладн/, code: 'arrival_invoice' },
-    { re: /накладн(ая|ой).*отгруз|отгруз.*накладн/, code: 'shipment_invoice' },
-    { re: /(^|\s)дс\s|секци(я|и) контракта|договор.*секци/, code: 'contract_section_number' },
-    { re: /номер\s+двигателя|№\s*двигателя|номер\s+двиг/, code: 'engine_number' },
-    { re: /причин(а|у)\s+утил/, code: 'scrap_reason' },
-    { re: /номер\s+акта|акт\s+исследован/, code: 'reclamation_act_number' },
-    { re: /примечание|комментарий|заметка/, code: 'engine_note' },
-  ];
-  for (const rule of rules) {
-    if (rule.re.test(h)) return rule.code;
-  }
-  return null;
+  const codes = suggestTransferTargetCodes(header);
+  return codes[0] ?? null;
 }
 
 export type EngineCardCharacteristic = {

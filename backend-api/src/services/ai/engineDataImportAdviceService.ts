@@ -1,0 +1,196 @@
+// Совет нейросети по сомнительному расхождению умного переноса данных
+// двигателей (голосовое владельца 09.12.2026 15:18).
+//
+// ЗАЧЕМ. Программа читает внешние файлы с данными по двигателям и сверяет их
+// с карточками. Однозначное она догадывается сама (пустое поле, подходящий
+// тип, ровно один двигатель). Сомнительное — нет: заголовок столбца подходит
+// нескольким полям, значение не приводится к виду поля, номер двигателя
+// подходит нескольким карточкам. Тогда она спрашивает нейронку: «вот строка
+// из файла и вот карточка — какое поле заполнить?».
+//
+// НЕЙРОСЕТЬ — СОВЕТЧИК, А НЕ СУДЬЯ. Совет не может назвать поле, которого нет
+// в списке полей карточки, и не может выбрать двигателя, которого не было
+// среди кандидатов: выдуманное значение — это запись в чужую карточку. Поэтому
+// ответ проверяется, а несоответствие downgrad'ится до «на разбор» (человеку).
+//
+// ПРОМПТ. System — константа (без даты и без живых чисел: иначе пропадает кэш
+// запроса, см. `aiPromptPrefix.guard.test.ts`). Все переменные величины — в
+// user-сообщении.
+
+import type { EngineDataImportAdvice, EngineDataImportAiRequest } from '@matricarmz/shared';
+
+import { AI_MODEL_CHAT, AI_TIMEOUT_MS, isAiEnabled } from './common.js';
+import { callLlmJson, isLlmConfigured } from './llmProvider.js';
+
+/** Имя инструмента, которым модель отвечает. */
+export const ENGINE_DATA_IMPORT_ADVICE_TOOL = 'advise_engine_data_import';
+
+/** Что можно ответить — тот же список, что и в домене. */
+const DISPOSITIONS = ['write', 'skip', 'review'] as const;
+
+/** Сколько символов оставляем от объяснения нейросети. */
+const REASON_MAX_CHARS = 500;
+
+/**
+ * System-промпт совета — КОНСТАНТА.
+ *
+ * Ни даты, ни номеров двигателей: всё переменное уходит в user-сообщение,
+ * иначе префикс запроса перестаёт быть кэшируемым.
+ */
+const ADVICE_SYSTEM = [
+  'Ты — советчик по умному переносу данных двигателей в программе «Матрица РМЗ».',
+  'Программа читает внешние файлы с данными по двигателям, сверяет их с карточками двигателей',
+  'и хочет донести недостающие сведения до карточек. Однозначное она решает сама; к тебе она',
+  'приходит с тем, в чём сама не уверена.',
+  'Отвечай ОДНИМ вызовом инструмента advise_engine_data_import и больше ничем.',
+  '',
+  'Правила ответа:',
+  '· disposition — что делать с найденным значением:',
+  '  · write — значение верное и его можно записать в названное поле карточки;',
+  '  · skip — значение к этой карточке не относится, записывать нечего;',
+  '  · review — сомнение осталось, решает человек.',
+  '· fieldCode — код поля карточки из списка knownFields, и только из него. Другого кода не бывает.',
+  '· targetEngineId — id двигателя из списка кандидатов, и только из него.',
+  '· reason — коротко по-русски, почему такое решение (это видит оператор).',
+  '· confidence — насколько уверен: от 0 до 1.',
+  '',
+  'Если сомневаешься — бери review: лишняя запись в карточке хуже, чем отсутствие записи.',
+].join('\n');
+
+/** Ответ модели в сыром виде. */
+type RawAdvice = {
+  disposition?: unknown;
+  fieldCode?: unknown;
+  targetEngineId?: unknown;
+  reason?: unknown;
+  confidence?: unknown;
+};
+
+function clampConfidence(value: unknown): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 0.5;
+  if (num < 0) return 0;
+  if (num > 1) return 1;
+  return num;
+}
+
+/**
+ * Привести ответ модели к совету.
+ *
+ * Всё, что модель ответила не по списку полей или не по кандидатам, — не
+ * решение: такой ответ превращается в «на разбор» (человеку), а не в запись
+ * в карточку.
+ */
+export function normalizeEngineDataImportAdvice(
+  raw: unknown,
+  request: EngineDataImportAiRequest,
+): EngineDataImportAdvice {
+  const input = (raw && typeof raw === 'object' ? raw : {}) as RawAdvice;
+  const askedAt = Date.now();
+
+  const dispositionRaw = String(input.disposition ?? '').trim();
+  const disposition = (DISPOSITIONS as readonly string[]).includes(dispositionRaw)
+    ? (dispositionRaw as EngineDataImportAdvice['disposition'])
+    : 'review';
+
+  const knownCodes = new Set((request.knownFields ?? []).map((item) => String(item.code ?? '').trim()));
+  const fieldRaw = String(input.fieldCode ?? '').trim();
+  const fieldCode = knownCodes.has(fieldRaw) ? fieldRaw : null;
+
+  const candidateIds = new Set((request.engineCandidates ?? []).map((item) => String(item.engineId ?? '').trim()));
+  const engineRaw = String(input.targetEngineId ?? '').trim();
+  const targetEngineId = candidateIds.has(engineRaw) ? engineRaw : null;
+
+  const reasonRaw = String(input.reason ?? '').trim();
+  const reason =
+    reasonRaw.length > REASON_MAX_CHARS ? `${reasonRaw.slice(0, REASON_MAX_CHARS)}…` : reasonRaw || 'решения нет';
+
+  // Совет «записать» без названного поля или с выдуманным полем — не совет, а
+  // шум: downgrad до «на разбор».
+  let finalDisposition = disposition;
+  let finalReason = reason;
+  if (disposition === 'write' && !fieldCode) {
+    finalDisposition = 'review';
+    finalReason = `${reason} (поле не названо — на разбор человеку)`;
+  }
+
+  return {
+    disposition: finalDisposition,
+    fieldCode: finalDisposition === 'write' ? fieldCode : null,
+    targetEngineId: finalDisposition === 'write' ? targetEngineId : null,
+    reason: finalReason,
+    confidence: clampConfidence(input.confidence),
+    source: 'ai',
+    askedAt,
+  };
+}
+
+/**
+ * Спросить нейросеть по сомнительному расхождению.
+ *
+ * null — ответа нет (ИИ выключен, не настроен или не ответил): тогда решает
+ * человек, и это видно в отчёте.
+ */
+export async function adviseEngineDataImport(
+  request: EngineDataImportAiRequest,
+): Promise<EngineDataImportAdvice | null> {
+  if (!isAiEnabled()) return null;
+  if (!isLlmConfigured()) return null;
+
+  const user = [
+    `Файл: ${request.sourceName}`,
+    `Лист: ${request.sheetName || '—'}`,
+    `Строка: ${request.rowNumber}`,
+    `Номер двигателя: ${request.engineNumber}`,
+    `Заголовок столбца: ${request.columnHeader || '—'}`,
+    `Значение из файла: ${request.newValue}`,
+    `Текущее значение в карточке: ${request.currentValue ?? '—'}`,
+    `В чём сомнение: ${request.doubt}`,
+    `Кандидаты двигателей: ${
+      (request.engineCandidates ?? []).map((item) => `${item.engineNumber} (${item.engineId})`).join(', ') || '—'
+    }`,
+    `Поля карточки: ${
+      (request.knownFields ?? []).map((item) => `${item.code} — ${item.label}`).join('; ') || '—'
+    }`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  try {
+    const raw = await callLlmJson<RawAdvice>({
+      model: AI_MODEL_CHAT,
+      system: ADVICE_SYSTEM,
+      user,
+      toolName: ENGINE_DATA_IMPORT_ADVICE_TOOL,
+      toolDescription:
+        'Совет по сомнительному расхождению умного переноса данных двигателей: какое поле карточки заполнить и можно ли записать.',
+      schema: {
+        properties: {
+          disposition: {
+            type: 'string',
+            enum: DISPOSITIONS,
+            description: 'Что делать со значением: write, skip или review.',
+          },
+          fieldCode: {
+            type: 'string',
+            description: 'Код поля карточки из списка knownFields (только из него).',
+          },
+          targetEngineId: {
+            type: 'string',
+            description: 'Id двигателя из списка кандидатов (только из него).',
+          },
+          reason: { type: 'string', description: 'Короткое объяснение решения по-русски.' },
+          confidence: { type: 'number', description: 'Уверенность от 0 до 1.' },
+        },
+        required: ['disposition', 'reason'],
+      },
+      scope: 'engine_data_import_advice',
+      options: { timeoutMs: AI_TIMEOUT_MS },
+    });
+    if (!raw) return null;
+    return normalizeEngineDataImportAdvice(raw, request);
+  } catch {
+    // Нейросеть промолчала — это не ошибка переноса: решает человек.
+    return null;
+  }
+}

@@ -240,6 +240,18 @@ const matricaApi = {
       /** Собрать сейчас — по кнопке оператора. */
       run: async () => ipcRenderer.invoke('fileSearch:photoCollect:run'),
     },
+    /** Умный перенос данных двигателей из внешних файлов (09.12.2026). */
+    dataImport: {
+      /** Отчёт последнего прохода и вопросы, ждущие оператора. */
+      report: async () => ipcRenderer.invoke('fileSearch:dataImport:report'),
+      /** Идёт ли перенос сейчас и когда был последний проход. */
+      status: async () => ipcRenderer.invoke('fileSearch:dataImport:status'),
+      /** Перенести сейчас — по кнопке оператора. */
+      run: async () => ipcRenderer.invoke('fileSearch:dataImport:run'),
+      /** Ответ оператора на вопрос: «записать» или «не записывать». */
+      answer: async (args: { questionId: string; decision: 'write' | 'skip'; fieldCode?: string }) =>
+        ipcRenderer.invoke('fileSearch:dataImport:answer', args),
+    },
   },
   desktopTransfer: {
     sendToColleague: async (args: { fileId: string; recipientUserId: string }) => ipcRenderer.invoke('desktopTransfer:send', args),

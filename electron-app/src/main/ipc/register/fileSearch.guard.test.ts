@@ -32,10 +32,16 @@ let storedSources = '{}';
 let storedFolders = '{}';
 
 vi.mock('../../services/settingsStore.js', () => ({
-  SettingsKey: { FileSearchSources: 'file_search_sources', FileSearchFolders: 'file_search_folders' },
+  SettingsKey: {
+    FileSearchSources: 'file_search_sources',
+    FileSearchFolders: 'file_search_folders',
+    EnginePhotoCollectIdleMinutes: 'engine_photo_collect_idle_minutes',
+    EngineDataImportIntervalMinutes: 'engine_data_import_interval_minutes',
+  },
   settingsGetString: vi.fn(async (db: unknown, key: string) =>
     key === 'file_search_sources' ? storedSources : storedFolders,
   ),
+  settingsGetNumber: vi.fn(async () => Number.NaN),
   settingsSetString: vi.fn(async () => {}),
 }));
 

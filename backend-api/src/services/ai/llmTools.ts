@@ -1,7 +1,9 @@
 import { REPORT_PRESET_DEFINITIONS, REPORT_PRESET_THEMES, resolveReportPresetId } from '@matricarmz/shared';
 import type { EnginePhotoAiRequest } from '@matricarmz/shared';
+import { ENGINE_DATA_IMPORT_DOUBTS, type EngineDataImportAiRequest } from '@matricarmz/shared';
 
 import { pool } from '../../database/db.js';
+import { adviseEngineDataImport } from './engineDataImportAdviceService.js';
 import { adviseEnginePhotoFolder } from './enginePhotoAdviceService.js';
 import { suggestReportsForTask } from './reportSuggestService.js';
 import { computeAssemblyForecastFromServer } from '../warehouseForecastService.js';
@@ -1283,6 +1285,90 @@ const TOOLS: Record<string, ToolEntry> = {
         duplicateNote: String(input.duplicateNote ?? '').trim() || null,
       };
       const advice = await adviseEnginePhotoFolder(request);
+      if (!advice) {
+        return { content: 'Нейросеть не ответила — решает человек.', isError: true };
+      }
+      return jsonResult(advice);
+    },
+  },
+  advise_engine_data_import: {
+    def: {
+      name: 'advise_engine_data_import',
+      description:
+        'Совет по сомнительному расхождению умного переноса данных двигателей (файлы Excel → карточки двигателей). ' +
+        'Программа нашла в строке файла значение, которое хочет донести до карточки двигателя, но не уверена: ' +
+        'заголовок столбца подходит нескольким полям, значение не приводится к виду поля, номер подходит нескольким ' +
+        'двигателям. Ответь, можно ли записать (write — да, в поле fieldCode из knownFields; skip — не относится; ' +
+        'review — решает человек), какого двигателя выбрать (targetEngineId только из кандидатов) и почему.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          engineNumber: { type: 'string', description: 'Номер двигателя из файла.' },
+          engineCandidates: {
+            type: 'array',
+            description: 'Двигатели-кандидаты: [{ engineId, engineNumber }].',
+            items: { type: 'object' },
+          },
+          columnHeader: { type: 'string', description: 'Заголовок столбца файла.' },
+          newValue: { type: 'string', description: 'Значение из файла.' },
+          currentValue: {
+            type: 'string',
+            description: 'Текущее значение поля карточки, если поле опознано.',
+          },
+          doubt: {
+            type: 'string',
+            description:
+              'В чём сомнение: engine_ambiguous, field_taken, type_mismatch, target_ambiguous, target_unknown или field_not_auto.',
+          },
+          sourceName: { type: 'string', description: 'Имя файла-источника.' },
+          sheetName: { type: 'string', description: 'Лист книги.' },
+          rowNumber: { type: 'integer', description: 'Номер строки в книге.' },
+          knownFields: {
+            type: 'array',
+            description: 'Поля карточки, которые можно заполнить: [{ code, label, kind }].',
+            items: { type: 'object' },
+          },
+        },
+        required: ['engineNumber', 'newValue'],
+      },
+    },
+    // Право — как на запись в карточку двигателя: совет «записать в карточку»
+    // без права её править и не имеет смысла.
+    requires: ['engines.edit'],
+    handler: async (input) => {
+      const candidates = Array.isArray(input.engineCandidates)
+        ? (input.engineCandidates as Array<Record<string, unknown>>)
+            .map((item) => ({
+              engineId: String(item?.engineId ?? '').trim(),
+              engineNumber: String(item?.engineNumber ?? '').trim(),
+            }))
+            .filter((item) => item.engineId && item.engineNumber)
+        : [];
+      const knownFields = Array.isArray(input.knownFields)
+        ? (input.knownFields as Array<Record<string, unknown>>)
+            .map((item) => ({
+              code: String(item?.code ?? '').trim(),
+              label: String(item?.label ?? '').trim(),
+              kind: String(item?.kind ?? '').trim(),
+            }))
+            .filter((item) => item.code)
+        : [];
+      const doubtRaw = String(input.doubt ?? '').trim();
+      const request: EngineDataImportAiRequest = {
+        engineNumber: String(input.engineNumber ?? '').trim(),
+        engineCandidates: candidates,
+        columnHeader: String(input.columnHeader ?? '').trim(),
+        newValue: String(input.newValue ?? '').trim(),
+        currentValue: String(input.currentValue ?? '').trim() || null,
+        doubt: (ENGINE_DATA_IMPORT_DOUBTS as readonly string[]).includes(doubtRaw)
+          ? (doubtRaw as EngineDataImportAiRequest['doubt'])
+          : 'target_unknown',
+        sourceName: String(input.sourceName ?? '').trim(),
+        sheetName: String(input.sheetName ?? '').trim(),
+        rowNumber: Math.max(0, Math.trunc(Number(input.rowNumber ?? 0)) || 0),
+        knownFields,
+      };
+      const advice = await adviseEngineDataImport(request);
       if (!advice) {
         return { content: 'Нейросеть не ответила — решает человек.', isError: true };
       }
