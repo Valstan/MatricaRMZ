@@ -46,6 +46,28 @@ const corePlatform = resolve(core, 'platform');
 const webPlatform = resolve(corePlatform, 'web');
 
 /**
+ * Путь для сборщика — ВСЕГДА в posix-виде (слеши вместо обратных).
+ *
+ * ПОЧЕМУ ЭТО НЕ КОСМЕТИКА. Vite нормализует свои идентификаторы модулей в
+ * posix (`\` → `/`), а плагин подмены возвращает id как есть. На Windows
+ * `path.resolve` даёт `D:\…\electron.ts`, а vite считает тот же файл как
+ * `D:/…/electron.ts` — это РАЗНЫЕ идентификаторы ⇒ модуль попадает в бандл
+ * ДВАЖДЫ.
+ *
+ * Последствие было тихим и коварным: две копии шима IPC ⇒ две шины ⇒ домены,
+ * зарегистрированные на одной шине, не видны рендереру, который говорит с
+ * другой («канал не заведён» для КАЖДОГО канала, включая `app:ping`).
+ * То же касается шимов с состоянием (E2E-ключи, localStorage-сессия): две
+ * копии — два независимых состояния.
+ *
+ * Правило: путь, который отдаёт плагин, должен совпадать с тем, что vite
+ * получит из своих резолверов, — значит, в posix-виде.
+ */
+function posix(p: string): string {
+  return p.replace(/\\/g, '/');
+}
+
+/**
  * Тип плагина — структурный, а не `Plugin` из vite.
  *
  * Намеренно НЕ типизируем через vite'овский Plugin: web-admin сидит на vite 5,
@@ -71,15 +93,15 @@ export type WebShimsPlugin = {
  * модуль), и оболочка падала в браузере с «e is not a function».
  */
 const RELATIVE_SHIMS: Record<string, string> = {
-  'netFetch.js': resolve(coreShims, 'netFetch.ts'),
-  'utils/logger.js': resolve(corePlatform, 'web/logger.ts'),
-  'database/db.js': resolve(webPlatform, 'dbHandle.ts'),
-  'sync/e2eCrypto.js': resolve(webPlatform, 'e2eCrypto.ts'),
-  'sessionSidecarStore.js': resolve(webPlatform, 'sessionSidecarStore.ts'),
-  'watchdogHandshakeService.js': resolve(webPlatform, 'watchdogHandshake.ts'),
-  'localMiniMaxService.js': resolve(webPlatform, 'localMiniMaxService.ts'),
-  'fileService.js': resolve(webPlatform, 'fileService.ts'),
-  'clientRemovalService.js': resolve(webPlatform, 'clientRemoval.ts'),
+  'netFetch.js': posix(resolve(coreShims, 'netFetch.ts')),
+  'utils/logger.js': posix(resolve(corePlatform, 'web/logger.ts')),
+  'database/db.js': posix(resolve(webPlatform, 'dbHandle.ts')),
+  'sync/e2eCrypto.js': posix(resolve(webPlatform, 'e2eCrypto.ts')),
+  'sessionSidecarStore.js': posix(resolve(webPlatform, 'sessionSidecarStore.ts')),
+  'watchdogHandshakeService.js': posix(resolve(webPlatform, 'watchdogHandshake.ts')),
+  'localMiniMaxService.js': posix(resolve(webPlatform, 'localMiniMaxService.ts')),
+  'fileService.js': posix(resolve(webPlatform, 'fileService.ts')),
+  'clientRemovalService.js': posix(resolve(webPlatform, 'clientRemoval.ts')),
 };
 
 export function webShims(): WebShimsPlugin {
@@ -87,24 +109,24 @@ export function webShims(): WebShimsPlugin {
     name: 'web-shims',
     enforce: 'pre',
     resolveId(source, importer) {
-      if (source === 'electron') return resolve(webPlatform, 'electron.ts');
-      if (source === 'node:crypto' || source === 'crypto') return resolve(coreShims, 'nodeCrypto.ts');
-      if (source === 'node:path' || source === 'path') return resolve(coreShims, 'nodePath.ts');
-      if (source === 'node:os' || source === 'os') return resolve(webPlatform, 'nodeOs.ts');
-      if (source === 'node:fs' || source === 'fs') return resolve(webPlatform, 'nodeFs.ts');
-      if (source === 'node:fs/promises') return resolve(webPlatform, 'nodeFsPromises.ts');
-      if (source === 'node:url' || source === 'url') return resolve(webPlatform, 'nodeUrl.ts');
-      if (source === 'node:child_process') return resolve(webPlatform, 'refusal.ts');
-      if (source === 'node:net') return resolve(webPlatform, 'refusal.ts');
-      if (source === 'node:http' || source === 'node:https') return resolve(webPlatform, 'refusal.ts');
-      if (source === 'node:zlib') return resolve(webPlatform, 'refusal.ts');
+      if (source === 'electron') return posix(resolve(webPlatform, 'electron.ts'));
+      if (source === 'node:crypto' || source === 'crypto') return posix(resolve(coreShims, 'nodeCrypto.ts'));
+      if (source === 'node:path' || source === 'path') return posix(resolve(coreShims, 'nodePath.ts'));
+      if (source === 'node:os' || source === 'os') return posix(resolve(webPlatform, 'nodeOs.ts'));
+      if (source === 'node:fs' || source === 'fs') return posix(resolve(webPlatform, 'nodeFs.ts'));
+      if (source === 'node:fs/promises') return posix(resolve(webPlatform, 'nodeFsPromises.ts'));
+      if (source === 'node:url' || source === 'url') return posix(resolve(webPlatform, 'nodeUrl.ts'));
+      if (source === 'node:child_process') return posix(resolve(webPlatform, 'refusal.ts'));
+      if (source === 'node:net') return posix(resolve(webPlatform, 'refusal.ts'));
+      if (source === 'node:http' || source === 'node:https') return posix(resolve(webPlatform, 'refusal.ts'));
+      if (source === 'node:zlib') return posix(resolve(webPlatform, 'refusal.ts'));
       if (source === 'node:stream' || source === 'node:stream/promises') {
-        return resolve(webPlatform, 'refusal.ts');
+        return posix(resolve(webPlatform, 'refusal.ts'));
       }
-      if (source === 'node:events') return resolve(webPlatform, 'refusal.ts');
-      if (source === 'node:dns') return resolve(webPlatform, 'refusal.ts');
-      if (source === 'node:util') return resolve(webPlatform, 'refusal.ts');
-      if (source === 'node:perf_hooks') return resolve(webPlatform, 'refusal.ts');
+      if (source === 'node:events') return posix(resolve(webPlatform, 'refusal.ts'));
+      if (source === 'node:dns') return posix(resolve(webPlatform, 'refusal.ts'));
+      if (source === 'node:util') return posix(resolve(webPlatform, 'refusal.ts'));
+      if (source === 'node:perf_hooks') return posix(resolve(webPlatform, 'refusal.ts'));
 
       // Относительные импорты портированных main-сервисов: без подмены они
       // резолвятся в electron-версии (node:fs / better-sqlite3 / cipher).
@@ -120,15 +142,15 @@ export function webShims(): WebShimsPlugin {
         // Мигратор клиентской схемы и раннер drizzle-цепочки — переносимые тела
         // из client-core (перенос 09.12.2026): в вебе они те же самые, что и на
         // планшете, — иначе реплики разойдутся по схеме молча.
-        if (source.endsWith('/db/asyncSqlite.js')) return resolve(core, 'db/asyncSqlite.ts');
-        if (source.endsWith('/db/drizzleAsync.js')) return resolve(core, 'db/drizzleAsync.ts');
-        if (source.endsWith('/db/migrate.js')) return resolve(core, 'db/migrate.ts');
+        if (source.endsWith('/db/asyncSqlite.js')) return posix(resolve(core, 'db/asyncSqlite.ts'));
+        if (source.endsWith('/db/drizzleAsync.js')) return posix(resolve(core, 'db/drizzleAsync.ts'));
+        if (source.endsWith('/db/migrate.js')) return posix(resolve(core, 'db/migrate.ts'));
         if (source.endsWith('/db/migrations/clientSchemaCompatible.js')) {
-          return resolve(core, 'db/migrations/clientSchemaCompatible.ts');
+          return posix(resolve(core, 'db/migrations/clientSchemaCompatible.ts'));
         }
-        if (source.endsWith('/db/migrations/drizzleChain.js')) return resolve(core, 'db/migrations/drizzleChain.ts');
-        if (source.endsWith('/db/selectAliasing.js')) return resolve(core, 'db/selectAliasing.ts');
-        if (source.endsWith('/core/hex.js')) return resolve(core, 'core/hex.ts');
+        if (source.endsWith('/db/migrations/drizzleChain.js')) return posix(resolve(core, 'db/migrations/drizzleChain.ts'));
+        if (source.endsWith('/db/selectAliasing.js')) return posix(resolve(core, 'db/selectAliasing.ts'));
+        if (source.endsWith('/core/hex.js')) return posix(resolve(core, 'core/hex.ts'));
       }
       return null;
     },

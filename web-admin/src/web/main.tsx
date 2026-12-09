@@ -44,6 +44,11 @@ void (async () => {
     // Настоящий preload — ТОТ ЖЕ, что у десктопа и планшета: он кладёт
     // `window.matrica` (1330 вызовов в 66 пространствах). Копия прелоада
     // означала бы второй контракт моста, который разошёлся бы молча.
+    //
+    // Диагностика: список каналов, которые рендерер дёрнул, а в шине их нет.
+    // Молчащий отказ запрещён, поэтому такой список — приёмка, а не деталь.
+    const { missedChannels } = await import('@matricarmz/client-core/platform/web/electron');
+    (globalThis as Record<string, unknown>).__MATRICA_MISSED_CHANNELS__ = missedChannels;
     await import('../../../electron-app/src/preload/index.js');
     await import('@renderer/main');
   } catch (e) {

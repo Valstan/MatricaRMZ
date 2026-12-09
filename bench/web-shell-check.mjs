@@ -92,6 +92,29 @@ const report = await evalJs(`(() => {
 })()`);
 
 console.log(JSON.stringify(report, null, 2));
+
+// Проба каналов: домены должны быть заведены в шине, а незаведённый канал —
+// это молчаливый отказ (запрещён правилом «отказ всегда с причиной»).
+const probe = await evalJs(`(async () => {
+  const m = window.matrica;
+  const out = {};
+  const missed = () => (globalThis.__MATRICA_MISSED_CHANNELS__ ? globalThis.__MATRICA_MISSED_CHANNELS__() : null);
+  out.missedBefore = missed();
+  const call = async (name, fn) => {
+    try { out[name] = await fn(); }
+    catch (e) { out[name] = 'БРОСОК: ' + (e && e.message ? e.message : String(e)); }
+  };
+  await call('ping', () => m.ping());
+  out.missedAfterPing = missed();
+  await call('appVersion', () => m.app.version());
+  await call('backupsStatus', () => m.backups.status());
+  await call('updateStatus', () => m.update.status());
+  out.missed = missed();
+  return out;
+})()`);
+console.log('--- ПРОБА КАНАЛОВ ---');
+console.log(JSON.stringify(probe, null, 2));
+
 console.log('--- КОНСОЛЬ ---');
 console.log(consoleLines.slice(0, 60).join('\n'));
 
