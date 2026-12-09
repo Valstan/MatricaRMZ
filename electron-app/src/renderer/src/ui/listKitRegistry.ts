@@ -130,6 +130,16 @@ export const LIST_KIT_PAGES: ListKitPageEntry[] = [
   { file: './pages/WorkOrderTemplatesPage.tsx', kind: 'list-page', status: 'pending' },
   { file: './pages/WorkSheetsPage.tsx', kind: 'list-page', status: 'pending' },
   { file: './pages/WorkshopStatsPage.tsx', kind: 'list-page', status: 'pending' },
+  // --- Экран пользователей: перенесён из веб-админа (этап 6 нити веб-паритета) ---
+  // Список людей и делегаций — в объёме, но ещё не на ките: перевод (корень списка,
+  // слой выделения контуром, маркеры строк) — отдельный заход, как и у соседних
+  // административных экранов. Пока он «pending», долг виден в реестре, а не молчит.
+  {
+    file: './pages/AdminUsersPage.tsx',
+    kind: 'list-page',
+    status: 'pending',
+    note: 'перенос из веб-админа (этап 6 нити веб-паритета): список людей и делегаций — на кит пока не переведён',
+  },
 ];
 
 /** Списки на ките — по ним приёмка читает состояние источника. */

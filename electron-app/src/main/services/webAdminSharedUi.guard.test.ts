@@ -265,12 +265,18 @@ describe('веб-админ — оболочка над общим клиент�
     expect(stray).toEqual(['ui/SomePage.tsx']);
   });
 
-  it('гейт ловит заведомую копию: рост числа кодов прав в известном файле', () => {
+  it('известных файлов с кодами прав не осталось — карта прав одна, в веб-админе её нет', () => {
+    // После переключения (этап 6) у веб-админа нет НИ своей карты капс, ни своих
+    // страниц: любой строковый код права в нём — уже дрейф, а не «рост с потолка».
+    expect(Object.keys(KNOWN_PERMISSION_LITERALS)).toEqual([]);
+  });
+
+  it('гейт ловит заведомую копию: код права в ЛЮБОМ файле веб-админа', () => {
+    // Потолка нет ⇒ «рост» невозможен, зато любой файл с кодом — уже чужой.
     const sample = [...codes][0];
-    const synthetic: SrcFile[] = files.map((f) =>
-      f.path === 'auth/permissions.ts' ? { ...f, text: `${f.text}\nconst x = '${sample}';` } : f,
-    );
-    const { grew } = findPermissionDrift(synthetic, codes);
-    expect(grew.length).toBe(1);
+    const synthetic: SrcFile[] = [...files, { path: 'web/main.tsx', text: `const x = '${sample}';` }];
+    const { stray, grew } = findPermissionDrift(synthetic, codes);
+    expect(stray).toEqual(['web/main.tsx']);
+    expect(grew).toEqual([]);
   });
 });

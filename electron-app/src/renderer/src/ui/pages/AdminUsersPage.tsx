@@ -520,7 +520,6 @@ export function AdminUsersPage(props?: {
           <div style={PANEL}>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
               <strong>Пользователи и права доступа</strong>
-              <span style={{ flex: 1 }} />
               <Button variant="ghost" onClick={() => void downloadAccessReport()}>
                 Отчёт по доступам
               </Button>
@@ -713,7 +712,6 @@ export function AdminUsersPage(props?: {
               <div style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 12 }}>
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                   <strong>Права</strong>
-                  <span style={{ flex: 1 }} />
                   <Button
                     variant="ghost"
                     onClick={() => {
@@ -992,7 +990,6 @@ export function AdminUsersPage(props?: {
                   <div style={{ marginTop: 18 }}>
                     <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                       <strong>Делегирование прав (временно)</strong>
-                      <span style={{ flex: 1 }} />
                       <Button
                         variant="ghost"
                         onClick={() => {
@@ -1077,7 +1074,10 @@ export function AdminUsersPage(props?: {
                       </div>
                     </div>
 
-                    <div style={{ marginTop: 10, border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden' }}>
+                    {/* Без своей прокрутки: обёртка с overflow перехватывает липкую
+                        шапку колонок — и она уезжает вместе со списком (гейт
+                        ui/components/cardTable.guard.test.ts). */}
+                    <div style={{ marginTop: 10, border: '1px solid var(--border)', borderRadius: 12 }}>
                       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                         <thead>
                           <tr style={{ background: 'linear-gradient(135deg, #0891b2 0%, #0e7490 120%)', color: '#fff' }}>
