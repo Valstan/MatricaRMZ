@@ -31,6 +31,9 @@ const DISPOSITIONS = ['write', 'skip', 'review'] as const;
 /** Сколько символов оставляем от объяснения нейросети. */
 const REASON_MAX_CHARS = 500;
 
+/** Сколько символов оставляем от «что это может быть». */
+const WHAT_IT_IS_MAX_CHARS = 200;
+
 /**
  * System-промпт совета — КОНСТАНТА.
  *
@@ -39,14 +42,19 @@ const REASON_MAX_CHARS = 500;
  */
 const ADVICE_SYSTEM = [
   'Ты — советчик по умному переносу данных двигателей в программе «Матрица РМЗ».',
-  'Программа читает внешние файлы с данными по двигателям, сверяет их с карточками двигателей',
+  'Программа читает внешние файлы (книги Excel) с данными по двигателям, сверяет их с карточками двигателей',
   'и хочет донести недостающие сведения до карточек. Однозначное она решает сама; к тебе она',
   'приходит с тем, в чём сама не уверена.',
   'Отвечай ОДНИМ вызовом инструмента advise_engine_data_import и больше ничем.',
   '',
+  'Ты отвечаешь на ТРИ вопроса:',
+  '· whatItIs — что это вообще может быть (например «дата отгрузки двигателя», «реквизит накладной»);',
+  '· fieldCode — в какое поле карточки это положить, код только из списка knownFields;',
+  '· shouldEnter — вносить ли это значение в программу вообще (true — да, false — нет, не нужно).',
+  '',
   'Правила ответа:',
-  '· disposition — что делать с найденным значением:',
-  '  · write — значение верное и его можно записать в названное поле карточки;',
+  '· disposition — итог решения:',
+  '  · write — значение верное, его можно записать в названное поле карточки;',
   '  · skip — значение к этой карточке не относится, записывать нечего;',
   '  · review — сомнение осталось, решает человек.',
   '· fieldCode — код поля карточки из списка knownFields, и только из него. Другого кода не бывает.',
@@ -60,7 +68,9 @@ const ADVICE_SYSTEM = [
 /** Ответ модели в сыром виде. */
 type RawAdvice = {
   disposition?: unknown;
+  whatItIs?: unknown;
   fieldCode?: unknown;
+  shouldEnter?: unknown;
   targetEngineId?: unknown;
   reason?: unknown;
   confidence?: unknown;
@@ -101,6 +111,15 @@ export function normalizeEngineDataImportAdvice(
   const engineRaw = String(input.targetEngineId ?? '').trim();
   const targetEngineId = candidateIds.has(engineRaw) ? engineRaw : null;
 
+  const whatItIsRaw = String(input.whatItIs ?? '').trim();
+  const whatItIs = whatItIsRaw ? (whatItIsRaw.length > WHAT_IT_IS_MAX_CHARS ? `${whatItIsRaw.slice(0, WHAT_IT_IS_MAX_CHARS)}…` : whatItIsRaw) : null;
+
+  // «Вносить ли вовсе»: ответ модели — если она ответила. Итоговый disposition
+  // и shouldEnter должны совпадать, иначе решение противоречиво — тогда
+  // сомнение остаётся и решает человек.
+  const shouldEnterRaw = input.shouldEnter;
+  let shouldEnter: boolean | null = null;
+  if (typeof shouldEnterRaw === 'boolean') shouldEnter = shouldEnterRaw;
   const reasonRaw = String(input.reason ?? '').trim();
   const reason =
     reasonRaw.length > REASON_MAX_CHARS ? `${reasonRaw.slice(0, REASON_MAX_CHARS)}…` : reasonRaw || 'решения нет';
@@ -113,10 +132,14 @@ export function normalizeEngineDataImportAdvice(
     finalDisposition = 'review';
     finalReason = `${reason} (поле не названо — на разбор человеку)`;
   }
+  if (finalDisposition === 'review') shouldEnter = null;
+  else if (shouldEnter == null) shouldEnter = finalDisposition === 'write';
 
   return {
     disposition: finalDisposition,
+    whatItIs,
     fieldCode: finalDisposition === 'write' ? fieldCode : null,
+    shouldEnter,
     targetEngineId: finalDisposition === 'write' ? targetEngineId : null,
     reason: finalReason,
     confidence: clampConfidence(input.confidence),
@@ -142,10 +165,16 @@ export async function adviseEngineDataImport(
     `Лист: ${request.sheetName || '—'}`,
     `Строка: ${request.rowNumber}`,
     `Номер двигателя: ${request.engineNumber}`,
+    request.cardMissing ? 'Карточки двигателя в программе нет — её предлагается завести.' : '',
     `Заголовок столбца: ${request.columnHeader || '—'}`,
     `Значение из файла: ${request.newValue}`,
     `Текущее значение в карточке: ${request.currentValue ?? '—'}`,
     `В чём сомнение: ${request.doubt}`,
+    `Вся строка файла: ${
+      (request.rowCells ?? [])
+        .map((cell) => `${cell.header || '—'}: ${cell.value}`)
+        .join('; ') || '—'
+    }`,
     `Кандидаты двигателей: ${
       (request.engineCandidates ?? []).map((item) => `${item.engineNumber} (${item.engineId})`).join(', ') || '—'
     }`,
@@ -171,9 +200,17 @@ export async function adviseEngineDataImport(
             enum: DISPOSITIONS,
             description: 'Что делать со значением: write, skip или review.',
           },
+          whatItIs: {
+            type: 'string',
+            description: 'Что это, по-твоему, может быть (например «дата отгрузки двигателя»).',
+          },
           fieldCode: {
             type: 'string',
             description: 'Код поля карточки из списка knownFields (только из него).',
+          },
+          shouldEnter: {
+            type: 'boolean',
+            description: 'Вносить ли это значение в программу вообще.',
           },
           targetEngineId: {
             type: 'string',

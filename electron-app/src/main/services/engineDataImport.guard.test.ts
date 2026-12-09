@@ -48,10 +48,29 @@ describe('умный перенос: порядок решений владел�
     expect(SERVICE).toContain("if (decision === 'auto'");
     expect(SERVICE).toContain("if (decision === 'ai')");
     expect(SERVICE).toContain('report.questions.push');
-    // Вопрос оператору — последний шаг, а не первый.
+    // Вопрос о ПОЛЕ оператору — после нейросети. (Вопрос о ЗАВЕДЕНИИ карточки —
+    // другой вопрос и стоит раньше: он не о поле.)
     expect(SERVICE.indexOf("if (decision === 'ai')")).toBeLessThan(
-      SERVICE.indexOf('report.questions.push'),
+      SERVICE.indexOf('buildQuestion({ gap, advice'),
     );
+  });
+
+  it('карточка заводится только через ту же дверь записи', () => {
+    expect(IPC).toContain('createEngineCard: async ({ engineNumber, fields }) =>');
+    // Заведение идёт через saveEngineCardGated — второй вход в карточку
+    // разошёлся бы с гейтами дублей, вида и авто-этапами.
+    const createAt = IPC.indexOf('createEngineCard: async');
+    const gateAt = IPC.indexOf('saveEngineCardGated(', createAt);
+    expect(gateAt).toBeGreaterThan(createAt);
+  });
+
+  it('без вида двигателя карточка не заводится — вид выбирает человек', () => {
+    expect(SERVICE).toContain("doubt: 'kind_required'");
+    expect(SERVICE).toContain('buildCreateCardQuestion');
+    // Правило разбора вида — в домене (своё: `parseContractKind` разбирает уже
+    // сохранённое значение, а в файле лежит слово).
+    expect(DOMAIN).toContain('parseEngineKindFromText');
+    expect(DOMAIN).toContain("'engine_kind'");
   });
 
   it('запись без вопроса — только в пустое поле автоматического списка', () => {

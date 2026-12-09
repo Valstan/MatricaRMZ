@@ -35,6 +35,8 @@ import {
   engineDataImportQuestionOptions,
   engineDataImportTarget,
   parseEngineDataImportRows,
+  parseEngineKindFromText,
+  type ContractKind,
   type EngineDataImportAdvice,
   type EngineDataImportAiRequest,
   type EngineDataImportEngineMatch,
@@ -63,6 +65,14 @@ export type EngineDataImportPorts = {
   findEngines: (engineNumber: string) => Promise<EngineDataImportEngineMatch>;
   /** Записать поля в карточку (единственная дверь — `saveEngineCardGated`). */
   writeEngineFields: (engineId: string, fields: Record<string, unknown>) => Promise<void>;
+  /**
+   * Завести карточку двигателя, которого нет в программе (заказ владельца
+   * 09.12.2026), и записать в неё поля — той же дверью `saveEngineCardGated`.
+   */
+  createEngineCard: (args: {
+    engineNumber: string;
+    fields: Record<string, unknown>;
+  }) => Promise<{ ok: true; engineId: string } | { ok: false; error: string }>;
   /** Совет нейросети по сомнительному расхождению (серверный реестр инструментов). */
   askAi: (request: EngineDataImportAiRequest) => Promise<EngineDataImportAdvice | null>;
 };
@@ -102,7 +112,12 @@ async function writeGap(
 ): Promise<void> {
   const target = engineDataImportTarget(fieldCode);
   if (!target) throw new Error(`поле карточки «${fieldCode}» неизвестно`);
-  const payload = engineDataImportPayload(target, value);
+  // Вид двигателя в карточке — 'military'/'civil', а в файле слово («ГОЗ»):
+  // приводим по правилу домена, иначе в поле попадёт «ГОЗ».
+  const payload =
+    target.code === 'engine_kind'
+      ? parseEngineKindFromText(value)
+      : engineDataImportPayload(target, value);
   if (payload == null) throw new Error(`значение «${value}» не приводится к виду поля «${target.label}»`);
   const fields: Record<string, unknown> = { [fieldCode]: payload };
   if (target.stageFlag) fields[target.stageFlag.code] = true;
@@ -114,11 +129,15 @@ function buildQuestion(args: {
   gap: EngineDataImportGap;
   advice: EngineDataImportAdvice | null;
   now: number;
+  engineId?: string | null;
+  createCard?: boolean;
+  kind?: ContractKind | null;
+  plannedFields?: { code: string; label: string; value: string }[];
 }): EngineDataImportQuestion {
   return {
     id: args.gap.id,
     gapId: args.gap.id,
-    engineId: args.gap.engineId,
+    engineId: args.engineId ?? args.gap.engineId,
     engineNumber: args.gap.engineNumber,
     sourceName: args.gap.sourceName,
     sourcePath: args.gap.sourcePath,
@@ -134,6 +153,47 @@ function buildQuestion(args: {
     aiAdvice: args.advice,
     options: engineDataImportQuestionOptions(),
     createdAt: args.now,
+    createCard: args.createCard === true,
+    kind: args.kind ?? null,
+    plannedFields: args.plannedFields ?? [],
+  };
+}
+
+/**
+ * Вопрос о заведении карточки.
+ *
+ * Отдельный вид вопроса: карточки двигателя нет, а завести её без вида нельзя
+ * (гейт владельца). Оператору показывают источник (файл, лист, строка), номер
+ * двигателя и перечень полей, которые поедут в новую карточку, и предлагают
+ * выбрать вид.
+ */
+function buildCreateCardQuestion(args: {
+  gap: EngineDataImportGap;
+  now: number;
+  plannedFields: { code: string; label: string; value: string }[];
+}): EngineDataImportQuestion {
+  return {
+    id: `create:${args.gap.id}`,
+    gapId: args.gap.id,
+    engineId: null,
+    engineNumber: args.gap.engineNumber,
+    sourceName: args.gap.sourceName,
+    sourcePath: args.gap.sourcePath,
+    sheetName: args.gap.sheetName,
+    rowNumber: args.gap.rowNumber,
+    columnHeader: args.gap.columnHeader,
+    newValue: args.gap.newValue,
+    fieldCode: null,
+    fieldLabel: null,
+    currentValue: null,
+    doubt: 'kind_required',
+    doubtText: engineDataImportDoubtText('kind_required'),
+    aiAdvice: null,
+    options: engineDataImportQuestionOptions(),
+    createdAt: args.now,
+    createCard: true,
+    kind: null,
+    plannedFields: args.plannedFields,
   };
 }
 
@@ -211,37 +271,167 @@ export async function runEngineDataImport(
           candidates: [],
           card: null,
         }));
-        if (match.candidates.length === 1) report.enginesMatched += 1;
 
         const gaps = buildEngineDataImportGaps({ row, match, sourcePath: source.path });
         report.gapsFound += gaps.length;
 
-        for (const gap of gaps) {
-          const decision = decideEngineDataImportGap(gap);
+        // КАРТОЧКИ НЕТ (заказ владельца 09.12.2026): её предлагается завести и
+        // заполнить теми данными из файла, которые однозначно соответствуют
+        // полям карточки.
+        let engineId = match.candidates.length === 1 ? match.candidates[0]!.engineId : null;
+        let card = match.card;
+        /** Расхождения, уже записанные вместе с заведением карточки. */
+        const writtenGapIds = new Set<string>();
 
-          // Двигателя нет — писать некуда: это не вопрос о поле, а находка в
-          // отчёт (карточку заводит человек).
-          if (gap.doubt === 'engine_not_found') {
+        if (match.candidates.length === 0) {
+          const kindGap = gaps.find((gap) => gap.fieldCode === 'engine_kind');
+          const kind = typeof kindGap?.payload === 'string' ? (kindGap.payload as ContractKind) : null;
+          const planned = gaps.filter(
+            (gap) =>
+              gap.doubt === 'none' &&
+              gap.fieldCode &&
+              gap.fieldCode !== 'engine_kind' &&
+              gap.payload != null,
+          );
+          const plannedFields = planned.map((gap) => ({
+            code: gap.fieldCode!,
+            label: gap.fieldLabel ?? gap.fieldCode!,
+            value: gap.newValue,
+          }));
+
+          if (!kind) {
+            // Вида двигателя в файле нет, а без него карточку завести нельзя
+            // (гейт владельца). Решает человек: вид выбирает он.
+            if (report.questions.length >= ENGINE_DATA_IMPORT_MAX_QUESTIONS) {
+              report.skipped.push({
+                engineNumber: row.engineNumber,
+                sourceName: source.name,
+                sheetName: row.sheetName,
+                rowNumber: row.rowNumber,
+                columnHeader: 'вид двигателя',
+                newValue: '—',
+                reason: 'over_limit',
+                detail: `вопросов уже ${ENGINE_DATA_IMPORT_MAX_QUESTIONS} за проход — карточка ждёт следующего`,
+              });
+              continue;
+            }
+            report.questions.push(
+              buildCreateCardQuestion({
+                gap: gaps[0] ?? {
+                  id: `create:${row.engineNumber}`,
+                  engineNumber: row.engineNumber,
+                  engineId: null,
+                  engineCandidates: [],
+                  sourceId: source.id,
+                  sourceName: source.name,
+                  sourcePath: source.path,
+                  sheetName: row.sheetName,
+                  rowNumber: row.rowNumber,
+                  columnIndex: -1,
+                  columnHeader: 'вид двигателя',
+                  fieldCode: null,
+                  fieldLabel: null,
+                  fieldKind: null,
+                  currentValue: null,
+                  newValue: '',
+                  payload: null,
+                  doubt: 'kind_required',
+                  cardMissing: true,
+                  rowCells: [],
+                },
+                now: now(),
+                plannedFields,
+              }),
+            );
             report.skipped.push({
-              engineNumber: gap.engineNumber,
-              sourceName: gap.sourceName,
-              sheetName: gap.sheetName,
-              rowNumber: gap.rowNumber,
-              columnHeader: gap.columnHeader,
-              newValue: gap.newValue,
-              reason: 'engine_not_found',
-              detail: 'двигателя нет в программе — переносить некуда',
+              engineNumber: row.engineNumber,
+              sourceName: source.name,
+              sheetName: row.sheetName,
+              rowNumber: row.rowNumber,
+              columnHeader: 'вид двигателя',
+              newValue: '—',
+              reason: 'kind_required',
+              detail: 'двигателя нет в программе, вида двигателя в файле нет — карточка ждёт решения оператора',
             });
             continue;
           }
 
+          // Вид из файла — карточка заводится сама, и в неё пишутся только
+          // однозначные поля (сомнительные — отдельно, через нейросеть и
+          // оператора).
+          const fields: Record<string, unknown> = {
+            engine_number: row.engineNumber,
+            engine_kind: kind,
+          };
+          for (const gap of planned) {
+            const target = engineDataImportTarget(gap.fieldCode!);
+            if (!target) continue;
+            fields[gap.fieldCode!] = gap.payload;
+            if (target.stageFlag) fields[target.stageFlag.code] = true;
+            writtenGapIds.add(gap.id);
+          }
+          // Вид ушёл в карточку вместе с заведением — второй раз не пишем.
+          if (kindGap) writtenGapIds.add(kindGap.id);
+          const created = await options.ports
+            .createEngineCard({ engineNumber: row.engineNumber, fields })
+            .catch((e) => ({ ok: false as const, error: String(e) }));
+          if (!created.ok) {
+            report.skipped.push({
+              engineNumber: row.engineNumber,
+              sourceName: source.name,
+              sheetName: row.sheetName,
+              rowNumber: row.rowNumber,
+              columnHeader: 'карточка двигателя',
+              newValue: row.engineNumber,
+              reason: 'write_failed',
+              detail: `карточку завести не удалось: ${created.error}`,
+            });
+            continue;
+          }
+          engineId = created.engineId;
+          card = {};
+          report.cardsCreated += 1;
+          report.createdList.push({
+            engineId,
+            engineNumber: row.engineNumber,
+            kind,
+            fields: plannedFields,
+            decidedBy: 'rule',
+            sourceName: source.name,
+            sheetName: row.sheetName,
+            rowNumber: row.rowNumber,
+          });
+          for (const gap of planned) {
+            report.applied += 1;
+            report.appliedList.push({
+              engineId,
+              engineNumber: gap.engineNumber,
+              fieldCode: gap.fieldCode!,
+              fieldLabel: gap.fieldLabel ?? gap.fieldCode!,
+              value: gap.newValue,
+              sourceName: gap.sourceName,
+              sheetName: gap.sheetName,
+              rowNumber: gap.rowNumber,
+              decidedBy: 'rule',
+            });
+          }
+        } else if (match.candidates.length === 1) {
+          report.enginesMatched += 1;
+        }
+
+        for (const gap of gaps) {
+          // Поле, уже записанное вместе с заведением карточки, — не трогаем.
+          if (writtenGapIds.has(gap.id)) continue;
+
+          const decision = decideEngineDataImportGap(gap);
+
           // Однозначное расхождение: поле известно, пустое, тип совпал.
-          if (decision === 'auto' && gap.engineId && gap.fieldCode) {
+          if (decision === 'auto' && engineId && gap.fieldCode) {
             try {
-              await writeGap(options, gap, gap.engineId, gap.fieldCode, gap.newValue);
+              await writeGap(options, gap, engineId, gap.fieldCode, gap.newValue);
               report.applied += 1;
               report.appliedList.push({
-                engineId: gap.engineId,
+                engineId,
                 engineNumber: gap.engineNumber,
                 fieldCode: gap.fieldCode,
                 fieldLabel: gap.fieldLabel ?? gap.fieldCode,
@@ -276,35 +466,37 @@ export async function runEngineDataImport(
               engineCandidates: gap.engineCandidates,
               columnHeader: gap.columnHeader,
               newValue: gap.newValue,
+              rowCells: gap.rowCells,
               currentValue: gap.currentValue,
               doubt: gap.doubt,
               sourceName: gap.sourceName,
               sheetName: gap.sheetName,
               rowNumber: gap.rowNumber,
               knownFields: engineDataImportKnownFields(),
+              cardMissing: gap.cardMissing,
             };
             advice = await options.ports.askAi(request).catch(() => null);
 
             if (advice?.disposition === 'write') {
               const fieldCode = advice.fieldCode ?? gap.fieldCode;
-              const engineId = advice.targetEngineId ?? gap.engineId;
+              const targetEngineId = advice.targetEngineId ?? engineId;
               const target = fieldCode ? engineDataImportTarget(fieldCode) : null;
-              const current = fieldCode ? cardValue(match.card, fieldCode) : null;
+              const current = fieldCode ? cardValue(card, fieldCode) : null;
               // Записать можно только в ПУСТОЕ поле и только по правилу
               // (поле из известных + автоматическое). Занятое поле — это
               // решение человека: нейросеть не имеет права затереть ввод.
               const canWrite =
                 !!target &&
-                !!engineId &&
+                !!targetEngineId &&
                 target.auto &&
                 current == null &&
                 engineDataImportPayload(target, gap.newValue) != null;
-              if (canWrite && fieldCode && engineId) {
+              if (canWrite && fieldCode && targetEngineId) {
                 try {
-                  await writeGap(options, gap, engineId, fieldCode, gap.newValue);
+                  await writeGap(options, gap, targetEngineId, fieldCode, gap.newValue);
                   report.applied += 1;
                   report.appliedList.push({
-                    engineId,
+                    engineId: targetEngineId,
                     engineNumber: gap.engineNumber,
                     fieldCode,
                     fieldLabel: target.label,
@@ -358,7 +550,7 @@ export async function runEngineDataImport(
             });
             continue;
           }
-          report.questions.push(buildQuestion({ gap, advice, now: now() }));
+          report.questions.push(buildQuestion({ gap, advice, now: now(), engineId }));
         }
       }
     }
@@ -367,8 +559,9 @@ export async function runEngineDataImport(
   report.finishedAt = now();
   options.log(
     `engine-data-import: источников ${report.sourcesScanned}, строк ${report.rowsParsed}, ` +
-      `расхождений ${report.gapsFound}, записано ${report.applied}, ` +
-      `нейросеть спрошена ${report.aiConsulted} раз, вопросов оператору ${report.questions.length}`,
+      `расхождений ${report.gapsFound}, карточек заведено ${report.cardsCreated}, ` +
+      `записано ${report.applied}, нейросеть спрошена ${report.aiConsulted} раз, ` +
+      `вопросов оператору ${report.questions.length}`,
   );
   return report;
 }

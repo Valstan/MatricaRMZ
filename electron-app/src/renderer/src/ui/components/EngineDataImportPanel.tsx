@@ -14,6 +14,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 
 import {
   ENGINE_DATA_IMPORT_TARGETS,
+  engineDataImportKindChoices,
+  type ContractKind,
   type EngineDataImportQuestion,
   type EngineDataImportReport,
 } from '@matricarmz/shared';
@@ -21,6 +23,86 @@ import {
 import { Button } from './Button.js';
 import { SectionCard } from './SectionCard.js';
 import { formatMoscowDateTime } from '../utils/dateUtils.js';
+
+/**
+ * Вопрос о ЗАВЕДЕНИИ карточки: двигателя в программе нет.
+ *
+ * Отдельный вид вопроса: показываем источник (файл, лист, строка), номер
+ * двигателя и перечень полей, которые поедут в новую карточку, и предлагаем
+ * выбрать вид — без вида карточку завести нельзя (гейт владельца).
+ */
+function CreateCardQuestion(props: {
+  question: EngineDataImportQuestion;
+  busy: boolean;
+  onAnswer: (
+    question: EngineDataImportQuestion,
+    decision: 'write' | 'skip',
+    fieldCode: string,
+    kind?: ContractKind,
+  ) => void;
+}) {
+  const { question, busy, onAnswer } = props;
+  const [kind, setKind] = useState<ContractKind | ''>('');
+
+  useEffect(() => {
+    setKind('');
+  }, [question.id]);
+
+  return (
+    <div
+      data-data-import-create=""
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 6,
+        padding: '10px 0',
+        borderTop: '1px solid var(--input-border)',
+      }}
+    >
+      <div style={{ fontSize: 13 }}>
+        Двигателя <strong>{question.engineNumber}</strong> в программе нет — карточка будет заведена.
+      </div>
+      <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+        Источник: <strong style={{ color: 'var(--text, inherit)' }}>{question.sourceName}</strong>
+        {question.sourcePath ? ` · ${question.sourcePath}` : ''}
+        {question.sheetName ? ` · лист «${question.sheetName}»` : ''} · строка {question.rowNumber}
+      </div>
+      {question.plannedFields.length > 0 ? (
+        <div style={{ fontSize: 12 }}>
+          Запишутся в карточку:{' '}
+          {question.plannedFields.map((field) => `${field.label} = ${field.value}`).join('; ')}
+        </div>
+      ) : (
+        <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+          Однозначных полей в строке нет — карточка будет заведена пустой.
+        </div>
+      )}
+      <div style={{ fontSize: 12 }}>Сомнение: {question.doubtText}</div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        {engineDataImportKindChoices().map((choice) => (
+          <Button
+            key={choice.id}
+            variant={kind === choice.id ? 'primary' : 'outline'}
+            disabled={busy}
+            onClick={() => setKind(choice.id)}
+          >
+            {choice.label}
+          </Button>
+        ))}
+        <Button
+          variant="outline"
+          disabled={busy || !kind}
+          onClick={() => onAnswer(question, 'write', '', kind || undefined)}
+        >
+          Завести карточку
+        </Button>
+        <Button variant="outline" disabled={busy} onClick={() => onAnswer(question, 'skip', '')}>
+          Не заводить
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 /** Один вопрос оператору: источник, цель и кнопки решения. */
 function QuestionCard(props: {
@@ -65,8 +147,10 @@ function QuestionCard(props: {
       <div style={{ fontSize: 12 }}>Сомнение: {question.doubtText}</div>
       {question.aiAdvice ? (
         <div style={{ fontSize: 12 }}>
-          Нейросеть: {question.aiAdvice.reason}
+          Нейросеть: {question.aiAdvice.whatItIs ? `${question.aiAdvice.whatItIs}. ` : ''}
+          {question.aiAdvice.reason}
           {question.aiAdvice.fieldCode ? ` (поле «${question.aiAdvice.fieldCode}»)` : ''}
+          {question.aiAdvice.shouldEnter === false ? ' · вносить не нужно' : ''}
         </div>
       ) : (
         <div style={{ fontSize: 12, color: 'var(--muted)' }}>
@@ -159,13 +243,18 @@ export function EngineDataImportPanel() {
     }
   }
 
-  async function answer(question: EngineDataImportQuestion, decision: 'write' | 'skip', fieldCode: string) {
+  async function answer(
+    question: EngineDataImportQuestion,
+    decision: 'write' | 'skip',
+    fieldCode: string,
+    kind?: ContractKind,
+  ) {
     setBusy(true);
     setError('');
     setNotice('');
     try {
       const res = await window.matrica.fileSearch.dataImport
-        .answer({ questionId: question.id, decision, fieldCode })
+        .answer({ questionId: question.id, decision, fieldCode, kind })
         .catch((e) => ({ ok: false as const, error: String(e) }));
       if (!res.ok) {
         setError(res.error);
@@ -210,9 +299,13 @@ export function EngineDataImportPanel() {
           <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>
             Ждут вашего решения: {questions.length}
           </div>
-          {questions.map((question) => (
-            <QuestionCard key={question.id} question={question} busy={busy} onAnswer={answer} />
-          ))}
+          {questions.map((question) =>
+            question.createCard ? (
+              <CreateCardQuestion key={question.id} question={question} busy={busy} onAnswer={answer} />
+            ) : (
+              <QuestionCard key={question.id} question={question} busy={busy} onAnswer={answer} />
+            ),
+          )}
         </div>
       ) : null}
 
@@ -220,13 +313,32 @@ export function EngineDataImportPanel() {
         <div data-data-import-report="">
           <div style={{ fontSize: 13, marginBottom: 6 }}>
             Источников прочитано: {report.sourcesScanned} · строк разобрано: {report.rowsParsed} ·
-            двигателей сопоставлено: {report.enginesMatched} · расхождений: {report.gapsFound} · перенесено:{' '}
-            {report.applied}
+            двигателей сопоставлено: {report.enginesMatched} · карточек заведено: {report.cardsCreated} ·
+            расхождений: {report.gapsFound} · перенесено: {report.applied}
             {report.aiConsulted > 0 ? ` · спросили нейросеть: ${report.aiConsulted}` : ''}
           </div>
           {report.notes.length > 0 ? (
             <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 6 }}>
               {report.notes.join('; ')}
+            </div>
+          ) : null}
+          {report.createdList.length > 0 ? (
+            <div style={{ marginBottom: 8 }}>
+              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>Заведены карточки</div>
+              {report.createdList.map((item, i) => (
+                <div
+                  key={`created-${i}`}
+                  data-data-import-created=""
+                  style={{ fontSize: 12, padding: '4px 0', borderTop: '1px solid var(--input-border)' }}
+                >
+                  {item.engineNumber} · вид {item.kind === 'military' ? 'ГОЗ' : 'гражданский'} ·{' '}
+                  {item.fields.length > 0
+                    ? item.fields.map((field) => `${field.label} = ${field.value}`).join('; ')
+                    : 'без полей'}{' '}
+                  · из «{item.sourceName}», строка {item.rowNumber} ·{' '}
+                  {item.decidedBy === 'rule' ? 'вид из файла' : 'вид выбрал оператор'}
+                </div>
+              ))}
             </div>
           ) : null}
           {report.appliedList.length > 0 ? (

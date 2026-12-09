@@ -1298,8 +1298,10 @@ const TOOLS: Record<string, ToolEntry> = {
         'Совет по сомнительному расхождению умного переноса данных двигателей (файлы Excel → карточки двигателей). ' +
         'Программа нашла в строке файла значение, которое хочет донести до карточки двигателя, но не уверена: ' +
         'заголовок столбца подходит нескольким полям, значение не приводится к виду поля, номер подходит нескольким ' +
-        'двигателям. Ответь, можно ли записать (write — да, в поле fieldCode из knownFields; skip — не относится; ' +
-        'review — решает человек), какого двигателя выбрать (targetEngineId только из кандидатов) и почему.',
+        'двигателям, карточки двигателя нет вовсе. Ответь на три вопроса: что это может быть (whatItIs), в какое ' +
+        'поле карточки это положить (fieldCode только из knownFields) и вносить ли его вовсе (shouldEnter); плюс ' +
+        'итог (write — да, в поле fieldCode; skip — не относится; review — решает человек), какого двигателя выбрать ' +
+        '(targetEngineId только из кандидатов) и почему.',
       input_schema: {
         type: 'object',
         properties: {
@@ -1311,6 +1313,15 @@ const TOOLS: Record<string, ToolEntry> = {
           },
           columnHeader: { type: 'string', description: 'Заголовок столбца файла.' },
           newValue: { type: 'string', description: 'Значение из файла.' },
+          rowCells: {
+            type: 'array',
+            description: 'ВСЯ строка файла (заголовок + значение) — чтобы понять, что это за столбец.',
+            items: { type: 'object' },
+          },
+          cardMissing: {
+            type: 'boolean',
+            description: 'Карточки двигателя в программе нет — её предлагается завести.',
+          },
           currentValue: {
             type: 'string',
             description: 'Текущее значение поля карточки, если поле опознано.',
@@ -1318,7 +1329,7 @@ const TOOLS: Record<string, ToolEntry> = {
           doubt: {
             type: 'string',
             description:
-              'В чём сомнение: engine_ambiguous, field_taken, type_mismatch, target_ambiguous, target_unknown или field_not_auto.',
+              'В чём сомнение: engine_ambiguous, field_taken, type_mismatch, target_ambiguous, target_unknown, field_not_auto, kind_unparsed.',
           },
           sourceName: { type: 'string', description: 'Имя файла-источника.' },
           sheetName: { type: 'string', description: 'Лист книги.' },
@@ -1327,6 +1338,11 @@ const TOOLS: Record<string, ToolEntry> = {
             type: 'array',
             description: 'Поля карточки, которые можно заполнить: [{ code, label, kind }].',
             items: { type: 'object' },
+          },
+          whatItIs: { type: 'string', description: 'Что это, по-твоему, может быть.' },
+          shouldEnter: {
+            type: 'boolean',
+            description: 'Вносить ли это значение в программу вообще.',
           },
         },
         required: ['engineNumber', 'newValue'],
@@ -1354,12 +1370,22 @@ const TOOLS: Record<string, ToolEntry> = {
             .filter((item) => item.code)
         : [];
       const doubtRaw = String(input.doubt ?? '').trim();
+      const rowCells = Array.isArray(input.rowCells)
+        ? (input.rowCells as Array<Record<string, unknown>>)
+            .map((item) => ({
+              header: String(item?.header ?? '').trim(),
+              value: String(item?.value ?? '').trim(),
+            }))
+            .filter((item) => item.value)
+        : [];
       const request: EngineDataImportAiRequest = {
         engineNumber: String(input.engineNumber ?? '').trim(),
         engineCandidates: candidates,
         columnHeader: String(input.columnHeader ?? '').trim(),
         newValue: String(input.newValue ?? '').trim(),
+        rowCells,
         currentValue: String(input.currentValue ?? '').trim() || null,
+        cardMissing: input.cardMissing === true,
         doubt: (ENGINE_DATA_IMPORT_DOUBTS as readonly string[]).includes(doubtRaw)
           ? (doubtRaw as EngineDataImportAiRequest['doubt'])
           : 'target_unknown',

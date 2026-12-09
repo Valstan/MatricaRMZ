@@ -251,8 +251,12 @@ const matricaApi = {
       /** Перенести сейчас — по кнопке оператора. */
       run: async () => ipcRenderer.invoke('fileSearch:dataImport:run'),
       /** Ответ оператора на вопрос: «записать» или «не записывать». */
-      answer: async (args: { questionId: string; decision: 'write' | 'skip'; fieldCode?: string }) =>
-        ipcRenderer.invoke('fileSearch:dataImport:answer', args),
+      answer: async (args: {
+        questionId: string;
+        decision: 'write' | 'skip';
+        fieldCode?: string | undefined;
+        kind?: 'military' | 'civil' | undefined;
+      }) => ipcRenderer.invoke('fileSearch:dataImport:answer', args),
     },
   },
   desktopTransfer: {
