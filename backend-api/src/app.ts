@@ -52,6 +52,7 @@ import { signatureDefaultsRouter } from './routes/signatureDefaults.js';
 import { productionProgramRouter } from './routes/productionProgram.js';
 import { productionProgramSignatureTemplatesRouter } from './routes/productionProgramSignatureTemplates.js';
 import { engineReclamationsRouter } from './routes/engineReclamations.js';
+import { productsRouter } from './routes/products.js';
 import { childrenRouter } from './routes/children.js';
 import { organizationRouter } from './routes/organization.js';
 import { repairStageTemplatesRouter } from './routes/repairStageTemplates.js';
@@ -211,6 +212,9 @@ export function createApp() {
   app.use('/production-program-signature-templates', requireAuth, productionProgramSignatureTemplatesRouter);
   // Рекламации двигателя: очередь заездов по рекламации (серверная дверь записи).
   app.use('/engine-reclamations', requireAuth, engineReclamationsRouter);
+  // Изделия (продукция): редукторы, каркасы и прочая продукция — отдельная
+  // доменная сущность рядом с двигателем (заказ владельца 09.12.2026).
+  app.use('/products', requireAuth, productsRouter);
   // Детский и организационный модуль: карточки детей, мероприятия и журнал выдачи
   // подарков (серверные двери записи).
   app.use('/children', requireAuth, childrenRouter);

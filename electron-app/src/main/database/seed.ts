@@ -75,6 +75,14 @@ export async function seedIfNeeded(db: BetterSQLite3Database) {
   const linkFieldRuleTypeId = await ensureEntityType(EntityTypeCode.LinkFieldRule, 'Подсказки link-полей');
   const engineBrandGroupTypeId = await ensureEntityType(EntityTypeCode.EngineBrandGroup, 'Группы марок двигателей');
   const uiScreenTypeId = await ensureEntityType(EntityTypeCode.UiScreen, 'Экраны оператора');
+  // Изделие (продукция) — заказ владельца 09.12.2026: отдельный тип карточки
+  // рядом с двигателем. Свой код `product_item`, а не `product` — тот занят
+  // номенклатурой/товарами.
+  //
+  // Тип регистрируется БЕЗ атрибутов: данные изделия лежат в строгой таблице
+  // `erp_product_cards` (EAV под заморожкой, AGENTS.md §EAV). Нужен только сам
+  // тип — по нему отчёты отделяют изделия от двигателей.
+  await ensureEntityType(EntityTypeCode.ProductItem, 'Изделие');
 
   async function ensureAttrDef(
     entityTypeId: string,

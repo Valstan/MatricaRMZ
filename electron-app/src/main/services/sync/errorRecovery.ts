@@ -17,6 +17,7 @@ import {
   erpContractPaymentSlots,
   erpContractPayments,
   erpEngineCards,
+  erpProductCards,
   noteShares,
   notes,
   cardDrafts,
@@ -108,6 +109,11 @@ export const DRIZZLE_TABLE_MAP: Record<SyncTableName, any> = {
   [SyncTableName.ErpEngineCards]: erpEngineCards,
   // Реестр номеров РМЗ — pull-only: клиент в него не пишет, чинить нечего.
   [SyncTableName.ErpEngineNumbers]: undefined,
+  // Карточки изделий (заказ владельца 09.12.2026): клиент пишет их push-ом, как
+  // карточки двигателей, — ошибочные pending-строки чинятся так же.
+  [SyncTableName.ErpProductCards]: erpProductCards,
+  // Реестр номеров изделий — pull-only: клиент в него не пишет, чинить нечего.
+  [SyncTableName.ErpProductCardNumbers]: undefined,
   // Кладовщик (СИЗ), MVP — pull-only: клиент в них не пишет, чинить нечего.
   [SyncTableName.PpeNormSets]: undefined,
   [SyncTableName.PpeNormLines]: undefined,

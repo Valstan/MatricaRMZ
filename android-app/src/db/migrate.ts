@@ -347,6 +347,48 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
     );
     CREATE INDEX IF NOT EXISTS erp_engine_numbers_status_idx ON erp_engine_numbers(status);
 
+    -- Карточки изделий (заказ владельца 09.12.2026, миграция сервера 0146).
+    -- Реплика не строже сервера: повторяем ровно серверную nullability.
+    -- Принадлежность «ремфонд или заказ» выводится из contract_id (null ⇒ ремфонд).
+    CREATE TABLE IF NOT EXISTS erp_product_cards (
+      id text PRIMARY KEY NOT NULL,
+      product_number text,
+      product_name text,
+      product_kind text,
+      nomenclature_id text,
+      contract_id text,
+      contract_section_number text,
+      customer_id text,
+      workshop_id text,
+      arrival_date integer,
+      shipping_date integer,
+      current_stage_code text,
+      current_stage_at integer,
+      product_note text,
+      created_at integer NOT NULL,
+      updated_at integer NOT NULL,
+      last_server_seq integer,
+      deleted_at integer,
+      sync_status text NOT NULL DEFAULT 'synced'
+    );
+    CREATE INDEX IF NOT EXISTS erp_product_cards_number_idx ON erp_product_cards(product_number);
+    CREATE INDEX IF NOT EXISTS erp_product_cards_contract_idx ON erp_product_cards(contract_id);
+
+    CREATE TABLE IF NOT EXISTS erp_product_card_numbers (
+      id text PRIMARY KEY NOT NULL,
+      product_number text NOT NULL,
+      product_id text,
+      issued_year integer,
+      issued_by text,
+      issued_at integer NOT NULL,
+      created_at integer NOT NULL,
+      updated_at integer NOT NULL,
+      last_server_seq integer,
+      deleted_at integer,
+      sync_status text NOT NULL DEFAULT 'synced'
+    );
+    CREATE INDEX IF NOT EXISTS erp_product_card_numbers_number_idx ON erp_product_card_numbers(product_number);
+
     CREATE TABLE IF NOT EXISTS ppe_norm_sets (
       id text PRIMARY KEY NOT NULL,
       name text NOT NULL,
@@ -638,6 +680,12 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
       engine_number text NOT NULL,
       nomenclature_id text,
       nomenclature_name text NOT NULL DEFAULT '',
+      -- Карточка изделия в строке плана (миграция сервера 0146, заказ владельца
+      -- 09.12.2026): третий вид позиции готовой продукции. null — строка про
+      -- двигателя или деталь, как у всех старых строк.
+      product_id text,
+      product_name text NOT NULL DEFAULT '',
+      product_number text NOT NULL DEFAULT '',
       state text,
       shipping_plan_at integer,
       factors text NOT NULL,
