@@ -256,10 +256,18 @@ async function main() {
     ws,
     `const ok = await openSection('Производственная программа', 'Производственные программы');
      if (!ok) return { ok: false, reason: 'раздел ПП не открылся' };
-     // Каталог — основной вид; если открыт плоский список — вернуть каталог.
+     // Каталог — основной вид; но РЕЖИМ ВИДА (каталог ↔ плоский список)
+     // персистится в клиенте, и на свежем стенде он может остаться плоским —
+     // тогда дерева «год → месяц → половина → цех» на экране нет вовсе.
+     // Возврат к дереву — кнопка «Каталог» (data-pp-action="toggle-catalog");
+     // кнопка «Плоский список» переключает В ОБРАТНУЮ сторону.
      for (let i = 0; i < 20; i++) {
        const nodes = document.querySelectorAll('[data-pp-level]');
        if (nodes.length > 0) return { ok: true, catalogNodes: nodes.length };
+       const toCatalog = [...document.querySelectorAll('button')]
+         .filter(visible)
+         .find((b) => b.getAttribute('data-pp-action') === 'toggle-catalog' && txt(b).includes('Каталог'));
+       if (toCatalog) { click(toCatalog); await wait(2000); continue; }
        const flat = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b).includes('Плоский список'));
        if (flat) { click(flat); await wait(1500); continue; }
        await wait(1000);
