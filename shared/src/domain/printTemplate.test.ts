@@ -6,6 +6,7 @@ import {
   applyPrintTemplateRows,
   buildPrintTemplateLayout,
   parsePrintTemplateLayout,
+  printSectionTypographyCss,
   resolvePrintTemplate,
   type PrintSection,
   type PrintTemplateRow,
@@ -236,5 +237,62 @@ describe('разбор новых полей шаблона', () => {
     );
     expect(layout.rows).toEqual([{ id: 'r1' }]);
     expect(layout.sheet).toBeUndefined();
+  });
+
+  it('типографика по разделам разбирается', () => {
+    const layout = parsePrintTemplateLayout(
+      JSON.stringify({
+        sectionTypography: {
+          list: { roles: { row: { fontSizePt: 8, fontWeight: 'bold' } } },
+        },
+      }),
+    );
+    expect(layout.sectionTypography?.list?.roles?.row?.fontSizePt).toBe(8);
+  });
+
+  it('битая типографика разделов отбрасывается', () => {
+    const layout = parsePrintTemplateLayout(
+      JSON.stringify({ sectionTypography: { list: 'не объект', other: {} } }),
+    );
+    expect(layout.sectionTypography).toBeUndefined();
+  });
+});
+
+describe('типографика по разделам — CSS', () => {
+  const base = {
+    orientation: 'auto' as const,
+    marginMm: 12,
+    roles: {
+      docHeader: { fontSizePt: 16, fontWeight: 'normal' as const },
+      columnHeader: { fontSizePt: 12, fontWeight: 'normal' as const },
+      row: { fontSizePt: 12, fontWeight: 'normal' as const },
+      rowNumber: { fontSizePt: 12, fontWeight: 'normal' as const },
+      footer: { fontSizePt: 9, fontWeight: 'normal' as const },
+    },
+  };
+
+  it('правило раздела ограничено своим блоком', () => {
+    const css = printSectionTypographyCss(
+      { sectionTypography: { list: { roles: { row: { fontSizePt: 8 } } } } },
+      base,
+    );
+    expect(css).toContain('[data-print-section="list"] table td');
+    expect(css).toContain('font-size: 8pt');
+    // Другие разделы не затронуты.
+    expect(css).not.toContain('[data-print-section="sign"]');
+  });
+
+  it('что не названо — остаётся от общей типографики', () => {
+    const css = printSectionTypographyCss(
+      { sectionTypography: { list: { roles: { row: { fontSizePt: 8 } } } } },
+      base,
+    );
+    // Начертание не задано в разделе — берётся от общей роли (обычное).
+    expect(css).toContain('font-weight: 400');
+  });
+
+  it('без типографики разделов CSS пустой', () => {
+    expect(printSectionTypographyCss({}, base)).toBe('');
+    expect(printSectionTypographyCss({ sectionTypography: {} }, base)).toBe('');
   });
 });
