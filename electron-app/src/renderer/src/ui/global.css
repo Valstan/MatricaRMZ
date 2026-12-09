@@ -1084,6 +1084,125 @@ table.list-table.list-table--single-mode td {
   max-width: 100ch;
 }
 
+/* ── Единое правило ширины колонок по содержимому (владелец 09.12.2026) ──
+   Ширина колонки — по её содержимому, а не по длине подписи в шапке, и сумма
+   ширин не превышает ширину окна: горизонтальной прокрутки у списков нет.
+   План считает общий доменный модуль (shared/src/domain/listColumnWidths.ts),
+   а хук useAdaptiveListTables кладёт результат в переменные таблицы.
+
+   Правило живёт под меткой data-list-width-plan: без неё таблица ведёт себя
+   как раньше (карточки, каталоги, печатные формы — у них своя раскладка).
+
+   Полноширинная ячейка (colspan — полка редактора) и колонка-филлер (пустая,
+   забирает остаток) правила не касаются: это не колонки данных. */
+table.list-table[data-list-width-plan] th,
+table.list-table[data-list-width-plan] td {
+  /* Ячейка обязана уметь стать уже своего содержимого — иначе потолок ширины
+     не действует и таблица всё равно уезжает за край. */
+  min-width: 0;
+}
+
+table.list-table[data-list-width-plan] th:nth-child(1):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(1):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-1-max-px, calc(var(--ui-list-col-1-max-ch, var(--ui-list-cell-name-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(2):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(2):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-2-max-px, calc(var(--ui-list-col-2-max-ch, var(--ui-list-cell-name-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(3):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(3):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-3-max-px, calc(var(--ui-list-col-3-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(4):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(4):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-4-max-px, calc(var(--ui-list-col-4-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(5):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(5):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-5-max-px, calc(var(--ui-list-col-5-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(6):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(6):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-6-max-px, calc(var(--ui-list-col-6-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(7):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(7):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-7-max-px, calc(var(--ui-list-col-7-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(8):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(8):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-8-max-px, calc(var(--ui-list-col-8-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(9):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(9):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-9-max-px, calc(var(--ui-list-col-9-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(10):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(10):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-10-max-px, calc(var(--ui-list-col-10-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(11):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(11):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-11-max-px, calc(var(--ui-list-col-11-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(12):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(12):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-12-max-px, calc(var(--ui-list-col-12-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(13):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(13):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-13-max-px, calc(var(--ui-list-col-13-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(14):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(14):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-14-max-px, calc(var(--ui-list-col-14-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(15):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(15):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-15-max-px, calc(var(--ui-list-col-15-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(16):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(16):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-16-max-px, calc(var(--ui-list-col-16-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(17):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(17):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-17-max-px, calc(var(--ui-list-col-17-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(18):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(18):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-18-max-px, calc(var(--ui-list-col-18-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(19):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(19):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-19-max-px, calc(var(--ui-list-col-19-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+table.list-table[data-list-width-plan] th:nth-child(20):not([colspan]):not(.list-col-filler),
+table.list-table[data-list-width-plan] td:nth-child(20):not([colspan]):not(.list-col-filler) {
+  max-width: var(--ui-list-col-20-max-px, calc(var(--ui-list-col-20-max-ch, var(--ui-list-cell-default-max-ch)) * 1ch));
+}
+
+
 /* Column width policy (restyle stage 3): width follows the DATA, not the header.
    Pages opt a column in via `data-col-kind` (see ui/utils/listColumnKinds.ts).
    Narrow data kinds (flag/num/date) stay tight and their (possibly multi-word)
@@ -1169,6 +1288,15 @@ table.list-table td[data-col-kind='thumbs'] {
   overflow: visible;
 }
 
+/* Заголовок превью-колонки обрезается, как остальные: без этого подпись
+   «Превью» вылезала за ячейку (вместе с ручкой ресайза) и тянет за собой
+   горизонтальную прокрутку списка (владелец 09.12.2026). Сами миниатюры в
+   строках не клипаются — для ячеек `overflow: visible` остаётся. */
+table.list-table th[data-col-kind='thumbs'] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Филлер-колонка: пустая хвостовая ячейка, которая забирает всю слабину при
    `table width:100%`. Без неё текстовые колонки (name/text) растекаются — Chromium
    в table-layout:auto раздаёт лишнюю ширину пропорционально колонкам, ИГНОРИРУЯ их
@@ -1180,7 +1308,11 @@ table.list-table td.list-col-filler {
   width: 100%;
   max-width: none;
   min-width: 0;
-  padding: 0;
+  /* !important — правило шапки ниже задаёт отступы ячейки с !important, и без
+     этого филлер сохранял бы ~18px минимальной ширины: сумма капов колонок
+     плюс филлер не влезали в ширину окна, и список уезжал вбок
+     (владелец 09.12.2026). Филлер — пустая ячейка, отступы ей не нужны. */
+  padding: 0 !important;
   white-space: nowrap;
   overflow: hidden;
 }

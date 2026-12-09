@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '../components/Button.js';
 import { ListColumnChips, type ColumnDescriptor } from '../components/ListColumnChips.js';
 import { ContractNumberText } from '../components/ContractNumberText.js';
+import { ContractShortNumberText } from '../components/ContractShortNumberText.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
 // Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
@@ -52,6 +53,7 @@ import {
   parseContractSections,
   searchFieldOptionsForRows,
   type SearchFieldOption,
+  shortContractDigits,
 } from '@matricarmz/shared';
 
 import { FacetFilter } from '../components/FacetFilter.js';
@@ -679,6 +681,23 @@ export function ContractsPage(props: {
         // оформление экрана, в бумаге и в файле его быть не должно.
         printValue: (row) => row.number || '',
         render: (row) => (row.number ? <ContractNumberText value={row.number} /> : '(без номера)'),
+      },
+      {
+        // Сокращённый номер контракта — отдельной колонкой (владелец 09.12.2026):
+        // «нужна отдельная колонка со сокращённым номером (эти три цифры), выделенным
+        // жирным, с полным номером контракта по наведению (tooltip), чтобы оператор мог
+        // быстро сверить, тот ли это контракт или другая ДС-ка».
+        //
+        // Номер ДС-ки здесь не нужен (владелец 09.12.2026): контракт один, ДС-ки внутри
+        // него. Правило сокращения — из домена (`shortContractDigits`), то же, что у
+        // печатной метки `*239` и у колонки «Договор» в списке двигателей.
+        id: 'shortNumber',
+        label: 'Сокращённый номер',
+        tabletLabel: 'Сокр. №',
+        sortable: false,
+        kind: 'name',
+        printValue: (row) => shortContractDigits(row.number) || row.number || '',
+        render: (row) => <ContractShortNumberText value={row.number} fallback="—" />,
       },
       {
         id: 'internalNumber',
