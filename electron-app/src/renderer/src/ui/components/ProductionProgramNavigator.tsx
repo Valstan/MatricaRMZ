@@ -2,7 +2,8 @@ import React, { useMemo } from 'react';
 
 import {
   formatProductionProgramPeriod,
-  productionProgramHierarchyLevelTone,
+  productionProgramHierarchyPaletteTarget,
+  productionProgramPaletteTone,
   productionProgramHalfPeriod,
   type ProductionProgramHierarchy,
   type ProductionProgramHierarchyItem,
@@ -100,11 +101,12 @@ export function ProductionProgramNavigator(props: ProductionProgramNavigatorProp
     const isCurrent = group.key === currentHalfKey;
     const period = group.period;
     const canCreate = props.canEdit && depth >= 2 && !!period;
-    // Подсветка уровня (владелец 09.12.2026): год, месяц, половина месяца и
-    // цех — разными цветами, чтобы на глаз было видно, где какой период и где
-    // какой цех. Тон — из домена (`productionProgramHierarchyLevelTone`): он
-    // общий и с широкой таблицей «по периодам», поэтому цвета не разъедутся.
-    const tone = productionProgramHierarchyLevelTone(group.level);
+    // Заливка плашки целиком (владелец 09.12.2026): тон считает **домен**
+    // (`productionProgramPaletteTone`) — тот же, что и в широкой таблице «по
+    // периодам», поэтому две отрисовки совпадают. Градация зависит от узла:
+    // свой оттенок у года, сезонный у месяца, две ступени у половины и номер
+    // по порядку у цеха.
+    const tone = productionProgramPaletteTone(productionProgramHierarchyPaletteTarget(group));
     return (
       <div style={{ marginLeft: depth === 0 ? 0 : 10, marginBottom: 6 }}>
         <CollapsibleSection

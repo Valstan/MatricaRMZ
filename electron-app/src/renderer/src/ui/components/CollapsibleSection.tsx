@@ -8,23 +8,23 @@ import React, { useState } from 'react';
  * состояние выше по дереву.
  */
 /**
- * Тон заголовка секции — необязательный.
+ * Тон плашки — необязательный.
  *
  * Зачем он: каталог производственных программ показывает уровни
  * (год → месяц → половина → цех) разными цветами (владелец 09.12.2026), и
  * аккордеон — общий компонент кита: без тона он красился бы в каждой карточке
  * отдельно, а цвета разъехались бы. Тон приходит из домена
- * (`productionProgramHierarchyLevelTone`) и одинаков во всех местах.
+ * (`productionProgramPaletteTone`) и одинаков во всех местах.
  *
  * Без тона секция выглядит как прежде — это правило по умолчанию, а не
  * отдельная ветка поведения.
  */
 export type CollapsibleSectionTone = {
-  /** Фон заголовка. */
+  /** Фон плашки. */
   background: string;
-  /** Рамка заголовка. */
+  /** Рамка плашки. */
   border: string;
-  /** Цвет текста заголовка. */
+  /** Цвет текста на плашке. */
   text: string;
 };
 
@@ -34,13 +34,14 @@ export function CollapsibleSection(props: {
   count?: number;
   defaultOpen?: boolean;
   children: React.ReactNode;
-  /** Тон заголовка (фон/рамка/текст). Не задан — обычный нейтральный вид. */
+  /** Тон плашки (заливка/рамка/текст). Не задан — обычный нейтральный вид. */
   tone?: CollapsibleSectionTone;
   /**
-   * Уровень узла — метка на кнопке заголовка (`data-pp-level`).
+   * Уровень узла — метка на кнопке заголовка (`data-pp-level`) и на самой плашке
+   * (`data-pp-tile`).
    *
-   * Нужна для проверки на живом клиенте: подсветка уровня видна глазом, но
-   * «какой фон у узла года» проверяется по МАРКЕРУ, а не по картинке.
+   * Нужна для проверки на живом клиенте: заливка видна глазом, но «какой фон у
+   * плашки года» проверяется по МАРКЕРУ, а не по картинке.
    */
   dataLevel?: string;
 }) {
@@ -48,11 +49,15 @@ export function CollapsibleSection(props: {
   const tone = props.tone;
   return (
     <div
+      // Заливка — на всей плашке, а не только на заголовке (заказ владельца
+      // 09.12.2026: «обводка плохо видна, нужна заливка всей плашки»). Заголовок
+      // внутри прозрачный — иначе плашка выглядела бы полосатой.
+      data-pp-tile={props.dataLevel}
       style={{
         border: '1px solid var(--border, #e5e7eb)',
         borderRadius: 10,
         overflow: 'hidden',
-        ...(tone ? { borderColor: tone.border } : {}),
+        ...(tone ? { borderColor: tone.border, background: tone.background, color: tone.text } : {}),
       }}
     >
       <button
@@ -66,7 +71,7 @@ export function CollapsibleSection(props: {
           gap: 8,
           width: '100%',
           padding: '6px 10px',
-          background: tone ? tone.background : 'var(--surface-2, #f8fafc)',
+          background: 'transparent',
           border: 'none',
           cursor: 'pointer',
           font: 'inherit',
@@ -84,7 +89,9 @@ export function CollapsibleSection(props: {
               padding: '1px 8px',
               borderRadius: 999,
               fontSize: 12,
-              background: tone ? tone.border : 'var(--card-panel-bg, #eff6ff)',
+              // На залитой плашке бейдж — полупрозрачная подложка того же текста:
+              // и на тёмной градации, и на светлой он остаётся читаемым.
+              background: tone ? 'rgba(255, 255, 255, 0.22)' : 'var(--card-panel-bg, #eff6ff)',
               color: tone ? tone.text : 'var(--muted, #64748b)',
             }}
           >
