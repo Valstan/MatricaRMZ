@@ -26,6 +26,14 @@ export type CollapsibleSectionTone = {
   border: string;
   /** Цвет текста на плашке. */
   text: string;
+  /**
+   * Подложка счётчика на плашке (полупрозрачная).
+   *
+   * Тон приносит домен (`productionProgramPaletteTone`) — компонент не решает, какого
+   * цвета подложка: на бледной заливке текст тёмный, и тёмная подложка даёт
+   * читаемый счётчик, а на тёмной — светлая.
+   */
+  badge?: string;
 };
 
 export function CollapsibleSection(props: {
@@ -91,7 +99,7 @@ export function CollapsibleSection(props: {
               fontSize: 12,
               // На залитой плашке бейдж — полупрозрачная подложка того же текста:
               // и на тёмной градации, и на светлой он остаётся читаемым.
-              background: tone ? 'rgba(255, 255, 255, 0.22)' : 'var(--card-panel-bg, #eff6ff)',
+              background: tone ? (tone.badge ?? 'rgba(255, 255, 255, 0.22)') : 'var(--card-panel-bg, #eff6ff)',
               color: tone ? tone.text : 'var(--muted, #64748b)',
             }}
           >

@@ -43,6 +43,18 @@ function lightness(hex: string): number {
   return ((max + min) / 2) * 100;
 }
 
+/** Насыщенность заливки в процентах — по тому же HSL, что и в домене. */
+function saturation(hex: string): number {
+  const raw = hex.replace('#', '');
+  const num = Number.parseInt(raw, 16);
+  const [r, g, b] = [(num >> 16) & 255, (num >> 8) & 255, num & 255].map((v) => v / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return 0;
+  return (max - min) / (1 - Math.abs(2 * l - 1)) * 100;
+}
+
 const ALL_SHADES: { label: string; background: string }[] = [
   ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({
     label: `год ${2020 + i}`,
@@ -92,6 +104,77 @@ describe('палитра каталога ПП: гаммы уровней', () =
     const year = productionProgramPaletteTone({ level: 'year', year: 0 });
     expect(productionProgramPaletteTone({ level: 'future-level' })).toEqual(year);
     expect(productionProgramPaletteTone({ level: null })).toEqual(year);
+  });
+});
+
+describe('палитра каталога ПП: приглушение (заказ владельца 09.12.2026)', () => {
+  // Заказ: «слишком яркие, слишком насыщенные… нужно постельными, бледными, чтобы
+  // чёрный текст на них был виден». Палитра (гаммы и порядок градаций) сохраняется,
+  // приглушение — одно на все четыре уровня.
+
+  it('каждая градация бледная: светлота лежит в общей полосе', () => {
+    for (const shade of ALL_SHADES) {
+      const value = lightness(shade.background);
+      expect(value, `${shade.label}: светлота ${value.toFixed(1)} вне бледной полосы`).toBeGreaterThanOrEqual(63);
+      expect(value, `${shade.label}: светлота ${value.toFixed(1)} вне бледной полосы`).toBeLessThanOrEqual(91);
+    }
+  });
+
+  it('насыщенность у всех четырёх уровней не выше одного потолка', () => {
+    for (const shade of ALL_SHADES) {
+      const s = saturation(shade.background);
+      expect(s, `${shade.label}: насыщенность ${s.toFixed(1)} выше потолка`).toBeLessThanOrEqual(42);
+    }
+  });
+
+  it('текст на бледной заливке — тёмный (чёрный), а не белый', () => {
+    for (const shade of ALL_SHADES) {
+      expect(productionProgramPaletteTextColor(shade.background), `${shade.label}: текст не тёмный`).toBe(INK);
+    }
+  });
+
+  it('чёрный текст на подложке читается (контраст ≥ 4.5:1, WCAG AA)', () => {
+    for (const shade of ALL_SHADES) {
+      const contrast = productionProgramPaletteContrast(shade.background, INK);
+      expect(contrast, `${shade.label}: контраст чёрного ${contrast.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('приглушение ОДИНАКОВО для года, месяца, половины и цеха', () => {
+    const levels: { label: string; shades: string[] }[] = [
+      { label: 'год', shades: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => productionProgramPaletteYearTone(2020 + i).background) },
+      { label: 'месяц', shades: Array.from({ length: 12 }, (_, i) => productionProgramPaletteMonthTone(i + 1).background) },
+      { label: 'половина', shades: [1, 2].map((h) => productionProgramPaletteHalfTone(h).background) },
+      {
+        label: 'цех',
+        shades: Array.from({ length: PRODUCTION_PROGRAM_SHOP_GRADATIONS }, (_, i) => productionProgramPaletteShopTone(i + 1).background),
+      },
+    ];
+    const spans = levels.map((l) => {
+      const ls = l.shades.map(lightness);
+      return { label: l.label, min: Math.min(...ls), max: Math.max(...ls) };
+    });
+    const minOfMin = Math.min(...spans.map((s) => s.min));
+    const maxOfMax = Math.max(...spans.map((s) => s.max));
+    for (const span of spans) {
+      // Уровень бледнеет в ту же полосу, что и остальные: его крайние градации не
+      // выходят за общий диапазон.
+      expect(span.min, `${span.label}: самая тёмная градация темнее общей полосы`).toBeGreaterThanOrEqual(minOfMin - 1);
+      expect(span.max, `${span.label}: самая светлая градация светлее общей полосы`).toBeLessThanOrEqual(maxOfMax + 1);
+      expect(span.min, `${span.label}: самая тёмная градация не бледная`).toBeGreaterThanOrEqual(63);
+    }
+    // Ни одна гамма не выходит за общий предел насыщенности.
+    for (const l of levels) {
+      for (const fill of l.shades) {
+        expect(saturation(fill), `${l.label}: насыщенность выше потолка`).toBeLessThanOrEqual(42);
+      }
+    }
+  });
+
+  it('подложка счётчика на бледной плашке — тёмная (белый кружок «съел» бы счётчик)', () => {
+    const tone = productionProgramPaletteTone({ level: 'year', year: 2026 });
+    expect(tone.text).toBe(INK);
+    expect(tone.badge).toContain('rgba(4, 6, 8');
   });
 });
 
