@@ -1760,6 +1760,12 @@ export type MatricaApi = {
     register: (args: { login: string; password: string; fullName: string; position: string }) => Promise<AuthLoginResult>;
     logout: (args: { refreshToken?: string }) => Promise<AuthLogoutResult>;
     changePassword: (args: { currentPassword: string; newPassword: string }) => Promise<{ ok: boolean; error?: string }>;
+    /**
+     * Токен для публикации релиза (сервер выдаёт его только админу).
+     *
+     * Раньше веб-админ брал его прямым REST-запросом; теперь — через мост.
+     */
+    releaseToken: (ttlHours?: number) => Promise<{ ok: boolean; accessToken?: string; expiresAt?: number; error?: string }>;
     profileGet: () => Promise<{ ok: true; profile: AuthProfile } | { ok: false; error: string }>;
     profileUpdate: (args: {
       fullName?: string | null;
@@ -2504,6 +2510,47 @@ export type MatricaApi = {
       changeRequestsDecide: (args: { id: string; action: 'approve' | 'reject'; note?: string }) => Promise<
         { ok: true; mode: 'applied' | 'rejected' } | { ok: false; error: string }
       >;
+      /**
+       * Отчёт о доступах: кто каким разделом пользуется.
+       *
+       * Раньше читался REST-запросом из веб-админа; теперь веб-админ — оболочка
+       * над общим рендерером, и отчёт идёт через мост (этап 6 нити веб-паритета).
+       */
+      accessReport: () => Promise<{ ok: boolean; rows?: Array<Record<string, unknown>>; error?: string }>;
+      /** Пересинхронизация сотрудников со справочником (снимок на сервере). */
+      resyncEmployees: () => Promise<{ ok: boolean; count?: number; failed?: number; error?: string }>;
+    };
+    /**
+     * Публикация релиза клиента (экран «Админ»).
+     *
+     * Раньше веб-админ ходил за этими адресами напрямую; теперь — через мост:
+     * запрос летит из главного процесса, где сессия и токен.
+     */
+    releases: {
+      publish: (args: {
+        version: string;
+        notes?: string;
+        sha256?: string;
+        fileName?: string;
+        size?: number;
+        metadata?: Record<string, unknown>;
+      }) => Promise<{ ok: boolean; error?: string }>;
+      latest: () => Promise<{
+        ok: boolean;
+        release?: { version?: string; created_at?: number; created_by_username?: string } | null;
+        error?: string;
+      }>;
+    };
+    /** Метаданные последнего обновления (файл релиза: версия, размер, sha256). */
+    updates: {
+      latestMeta: () => Promise<{
+        ok: boolean;
+        version?: string;
+        fileName?: string;
+        size?: number;
+        sha256?: string;
+        error?: string;
+      }>;
     };
     audit: {
       list: (args?: { limit?: number; fromMs?: number; toMs?: number; actor?: string; actionType?: 'create' | 'update' | 'delete' | 'session' | 'other' }) => Promise<

@@ -126,6 +126,8 @@ const matricaApi = {
       ipcRenderer.invoke('auth:profileUpdate', args),
     uiProfileGet: async () => ipcRenderer.invoke('auth:uiProfileGet'),
     uiProfileSet: async (args: { profile: unknown }) => ipcRenderer.invoke('auth:uiProfileSet', args),
+    /** Токен для публикации релиза (сервер выдаёт его только админу). */
+    releaseToken: async (ttlHours?: number) => ipcRenderer.invoke('auth:releaseToken', { ttlHours }),
   },
   presence: {
     me: async () => ipcRenderer.invoke('presence:me'),
@@ -560,6 +562,27 @@ const matricaApi = {
         note?: string;
       }) => ipcRenderer.invoke('admin:users:delegationCreate', args),
       delegationRevoke: async (args: { id: string; note?: string }) => ipcRenderer.invoke('admin:users:delegationRevoke', args),
+      // Отчёт о доступах и пересинхронизация сотрудников — экраны админ-консоли
+      // веба переезжают в общий рендерер, и мост должен дотянуть эти два вызова.
+      accessReport: async () => ipcRenderer.invoke('admin:users:accessReport'),
+      resyncEmployees: async () => ipcRenderer.invoke('admin:users:resyncEmployees'),
+    },
+    // Публикация релиза и метаданные обновления — блок «Ledger: публикация
+    // релиза» экрана «Админ». В вебе эти адреса звались напрямую, теперь идут
+    // через мост: тело то же, запрос летит из главного процесса.
+    releases: {
+      publish: async (args: {
+        version: string;
+        notes?: string;
+        sha256?: string;
+        fileName?: string;
+        size?: number;
+        metadata?: Record<string, unknown>;
+      }) => ipcRenderer.invoke('admin:releases:publish', args),
+      latest: async () => ipcRenderer.invoke('admin:releases:latest'),
+    },
+    updates: {
+      latestMeta: async () => ipcRenderer.invoke('admin:updates:latestMeta'),
     },
     audit: {
       list: async (args?: { limit?: number; fromMs?: number; toMs?: number; actor?: string; actionType?: string }) =>

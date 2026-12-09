@@ -351,6 +351,10 @@ const SettingsPage = lazyPage('./pages/SettingsPage.tsx', 'SettingsPage');
 const NotesPage = lazyPage('./pages/NotesPage.tsx', 'NotesPage');
 const HistoryPage = lazyPage('./pages/HistoryPage.tsx', 'HistoryPage');
 const SuperadminAuditPage = lazyPage('./pages/SuperadminAuditPage.tsx', 'SuperadminAuditPage');
+// Экран управления пользователями — перенесён из веб-админа (этап 6 нити
+// веб-паритета): веб-админ теперь оболочка над общим рендерером, и его
+// собственная копия экрана удалена.
+const AdminUsersPage = lazyPage('./pages/AdminUsersPage.tsx', 'AdminUsersPage');
 // «Удалённое за 3 дня» (промт КАРМАНА #169) — рядом с журналом действий.
 const DeletedObjectsPage = lazyPage('./pages/DeletedObjectsPage.tsx', 'DeletedObjectsPage');
 
@@ -711,6 +715,7 @@ const MENU_LABELS: Record<MenuTabId, string> = {
   organization: 'Организационное',
   print_forms: 'Печатные формы',
   print_documents: 'Документы и заявки',
+  admin_users: 'Пользователи',
   history: 'История',
   user_screens: 'Мои экраны',
   masterdata: 'Справочники',
@@ -3243,6 +3248,9 @@ export function App() {
     ...(canViewAudit ? (['audit'] as const) : []),
     ...(canViewDeleted ? (['deleted'] as const) : []),
     ...(String(authStatus.user?.role ?? '').toLowerCase() === 'superadmin' ? (['access_sections'] as const) : []),
+    // Управление пользователями (перенос экрана веб-админа в общий рендерер,
+    // этап 6 нити веб-паритета): право `admin.users.manage`.
+    ...(caps.canManageUsers ? (['admin_users'] as const) : []),
   ];
   const sectionGatedTabsFull = sectionMembership
     ? availableTabs.filter((t) => {
@@ -7044,6 +7052,7 @@ export function App() {
 
         {t === 'audit' && canViewAudit && <SuperadminAuditPage />}
 
+        {t === 'admin_users' && caps.canManageUsers && <AdminUsersPage canManageUsers={caps.canManageUsers} />}
         {t === 'deleted' && canViewDeleted && <DeletedObjectsPage />}
 
         {t === 'admin' && <div style={{ color: 'var(--muted)' }}>Раздел перемещён в карточку сотрудника.</div>}
