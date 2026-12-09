@@ -239,7 +239,12 @@ export function createApp() {
     // а глобальная CSP в helmet выключена именно из-за этой SPA (см. createApp выше).
     const adminUiCsp = [
       "default-src 'self'",
-      "script-src 'self'",
+      // `'wasm-unsafe-eval'` — для WebAssembly: реплика клиента в браузере живёт
+      // в OPFS через sqlite-wasm, а компиляция wasm без этого источника падает
+      // с «violates the following Content Security policy directive» — оболочка
+      // не стартует вовсе. Точечный источник вместо `'unsafe-eval'`: обычный
+      // eval в странице по-прежнему запрещён.
+      "script-src 'self' 'wasm-unsafe-eval'",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob:",
       "font-src 'self' data:",
