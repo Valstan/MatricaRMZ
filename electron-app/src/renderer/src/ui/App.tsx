@@ -164,7 +164,7 @@ import { coalesceCalls } from './utils/coalesceCalls.js';
 import { perfTrace } from './utils/perfTrace.js';
 import { resolveDeepLinkRoute, searchHitToRoute, type DeepLinkRoute } from './utils/deepLinkRouting.js';
 import { pollWhenVisible } from './utils/pollWhenVisible.js';
-import { describeRejectedRow } from './utils/syncRejected.js';
+import { describeRejectedRow, describeSupersededRow } from './utils/syncRejected.js';
 import { logUiUsage } from './utils/uiUsageLog.js';
 import { resolveQuickStartTile } from './utils/favoriteShortcut.js';
 import { sanitizeSectionFavoriteIds, toggleSectionFavoriteId } from './utils/sectionFavorites.js';
@@ -7542,6 +7542,26 @@ export function App() {
                     </div>
                   );
                 })}
+              </div>
+            );
+          })()}
+          {(() => {
+            // Правки, отбитые сервером как устаревшие (`lww_rejected`): серверная
+            // копия новее, клиент снял `pending` — и правка оператора ТИХО пропала
+            // под серверной версией. Данные не потеряны, но об этом надо сказать:
+            // иначе оператор считает, что его правка в силе (совет веб-паритета,
+            // п. 6: «отказ должен быть виден»). В вебе это особенно важно —
+            // там правка ушла в офлайн-реплику, и её затирание необратимо.
+            const superseded = syncStatus?.lastResult?.supersededRows ?? [];
+            if (superseded.length === 0) return null;
+            return (
+              <div style={{ marginBottom: 10, padding: 10, borderRadius: 12, border: "1px solid #fde68a", background: "#fffbeb", color: "#b45309" }}>
+                <div>
+                  {`${superseded.length} ${superseded.length === 1 ? "правка не принята" : "правок не принято"}: на сервере лежит более новая версия — она и станет рабочей, ваша правка заменена.`}
+                </div>
+                {superseded.map((r) => (
+                  <div key={`superseded:${r.table}:${r.rowId}`} style={{ marginTop: 6 }}>{describeSupersededRow(r)}</div>
+                ))}
               </div>
             );
           })()}

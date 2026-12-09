@@ -6253,6 +6253,11 @@ export async function runSync(
       let dependencySkippedCount = 0;
       // Постоянно отбитые строки (09.10.2026): для баннера с разбором и кнопкой «Отбросить».
       const rejectedRows: Array<{ table: string; rowId: string; reason: string }> = [];
+      // Отбитые как устаревшие (`lww_rejected`): серверная копия новее, клиент снимает
+      // `pending`. Правка оператора при этом ТИХО пропадает — показываем её (совет
+      // веб-паритета, п. 6: «отказ должен быть виден»), иначе браузер-писатель
+      // затрёт офлайн-правку цеха, а оператор об этом не узнает.
+      const supersededRows: Array<{ table: string; rowId: string; reason: string }> = [];
 
       if (upserts.length > 0) {
         try {
@@ -6557,6 +6562,11 @@ export async function runSync(
                 if (reserved.holderLogin) reservedSkippedHolders.add(reserved.holderLogin);
               } else if (action === 'superseded') {
                 supersededCount += 1;
+                // Правку оператора видно: она не уехала (серверная копия новее),
+                // и без этого она бы тихо пропала под серверной версией.
+                if (table && rowId && supersededRows.length < 10) {
+                  supersededRows.push({ table, rowId, reason: reason.slice(0, 300) });
+                }
               } else if (action === 'permanent' && table && rowId) {
                 // Постоянный отказ (09.10.2026): ретрай не поможет — в error и карантин,
                 // оператор решает (баннер): чинить данные или отбросить строку.
@@ -6924,6 +6934,9 @@ export async function runSync(
           : {};
       // exactOptionalPropertyTypes: присваивать undefined опциональному полю нельзя — условный спред.
       const rejectedRowsField = rejectedRows.length > 0 ? { rejectedRows } : {};
+      // Правки, отбитые как устаревшие: серверная копия новее, клиент снимает
+      // `pending`. Показываем оператору — иначе правка тихо пропадает.
+      const supersededRowsField = supersededRows.length > 0 ? { supersededRows } : {};
       emitSyncProgress('done', { progress: 1, pulled, detail: 'синхронизация завершена', counts: { total: pulled, ...(pulledTables ? { tables: pulledTables } : {}) }, etaMs: 0 });
       logSync(`sync.run.done id=${syncRunId} ok=${finalError ? 0 : 1} pushed=${pushed} pulled=${pulled} cursor=${pullJson.server_cursor}`);
       const totalMs = nowMs() - startedAt;
@@ -6952,6 +6965,7 @@ export async function runSync(
           ...reservedSkippedField,
           ...dependencySkippedField,
           ...rejectedRowsField,
+          ...supersededRowsField,
         };
       }
       return {
@@ -6963,6 +6977,7 @@ export async function runSync(
         ...reservedSkippedField,
         ...dependencySkippedField,
         ...rejectedRowsField,
+        ...supersededRowsField,
       };
     } catch (e) {
       const err = formatError(e);

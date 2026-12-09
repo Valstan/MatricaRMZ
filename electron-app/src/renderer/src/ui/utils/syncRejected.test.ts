@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { describeRejectedRow, syncRejectReasonLabel, syncTableLabel } from './syncRejected.js';
+import { describeRejectedRow, describeSupersededRow, syncRejectReasonLabel, syncTableLabel } from './syncRejected.js';
 
 describe('syncRejected — подписи rejected-строк для баннера', () => {
   it('таблица по-русски, неизвестная — как есть', () => {
@@ -49,5 +49,30 @@ describe('syncRejected — подписи rejected-строк для банне�
     expect(describeRejectedRow({ table: 'operations', rowId: '12345678-aaaa', reason: 'missing_dependency' })).toContain(
       'Операция 12345678…',
     );
+  });
+});
+
+describe('syncRejected — подписи отбитых как устаревшие', () => {
+  it('LWW назван словами, а не кодом', () => {
+    // Оператор должен понять, что произошло: «серверная копия новее» — иначе
+    // он читает `lww_rejected` и думает, что это ошибка программы.
+    const label = describeSupersededRow({ table: 'operations', rowId: 'abc12345-def', reason: 'lww_rejected' });
+    expect(label).toContain('Операция abc12345…');
+    expect(label).toContain('серверная копия строки новее');
+    expect(label).not.toContain('lww_rejected');
+  });
+
+  it('безымянный conflict старого сервера читается так же', () => {
+    // Старый сервер отбивал строки без причины (инцидент 02.12.2026, PC76) —
+    // по смыслу это тот же «серверная копия новее».
+    expect(describeSupersededRow({ table: 'entities', rowId: 'e1', reason: 'conflict' })).toContain(
+      'серверная копия строки новее',
+    );
+  });
+
+  it('незнакомая причина не молчит — названа словами', () => {
+    // Молчание здесь читается как «всё в порядке», а отказ был.
+    const label = describeSupersededRow({ table: 'entities', rowId: 'e2', reason: 'что-то новое' });
+    expect(label).toContain('серверная копия строки новее');
   });
 });
