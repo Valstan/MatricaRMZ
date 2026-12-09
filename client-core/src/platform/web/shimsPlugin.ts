@@ -36,8 +36,11 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
-const core = resolve(here, '..');
-const repoRoot = resolve(here, '../../..');
+// Корень ПАКЕТА (`client-core/src`): от него отсчитываются и шимы, и платформа.
+// `resolve(here, '..')` дал бы `client-core/src/platform` — и путь
+// «./platform/web/…» превратился бы в «platform/platform/web/…».
+const core = resolve(here, '../..');
+const repoRoot = resolve(here, '../../../..');
 const coreShims = resolve(core, 'shims');
 const corePlatform = resolve(core, 'platform');
 const webPlatform = resolve(corePlatform, 'web');
@@ -56,17 +59,27 @@ export type WebShimsPlugin = {
   resolveId(source: string, importer: string | undefined): string | null;
 };
 
-/** Относительные импорты портированных main-сервисов — подменяем по имени файла. */
+/**
+ * Относительные импорты портированных main-сервисов — подменяем по имени файла.
+ *
+ * КЛЮЧИ — БЕЗ ведущего `./`: реальные импорты в main-сервисах разной глубины
+ * (`./netFetch.js` из services/, `../database/db.js` из services/sync/,
+ * `../../database/db.js` из services/migrations/). Сопоставление идёт по
+ * ПОСЛЕДНЕМУ сегменту пути, поэтому `./` в ключе ломал подмену: для
+ * `'../database/db.js'` проверка `endsWith('/./database/db.js')` ложна, и
+ * подмена не срабатывала ⇒ в бандл веба попадал `better-sqlite3` (нативный
+ * модуль), и оболочка падала в браузере с «e is not a function».
+ */
 const RELATIVE_SHIMS: Record<string, string> = {
-  './netFetch.js': resolve(coreShims, 'netFetch.ts'),
-  './utils/logger.js': resolve(corePlatform, 'web/logger.ts'),
-  './database/db.js': resolve(webPlatform, 'dbHandle.ts'),
-  './sync/e2eCrypto.js': resolve(webPlatform, 'e2eCrypto.ts'),
-  './sessionSidecarStore.js': resolve(webPlatform, 'sessionSidecarStore.ts'),
-  './watchdogHandshakeService.js': resolve(webPlatform, 'refusal.ts'),
-  './localMiniMaxService.js': resolve(webPlatform, 'localMiniMaxService.ts'),
-  './fileService.js': resolve(webPlatform, 'fileService.ts'),
-  './clientRemovalService.js': resolve(webPlatform, 'refusal.ts'),
+  'netFetch.js': resolve(coreShims, 'netFetch.ts'),
+  'utils/logger.js': resolve(corePlatform, 'web/logger.ts'),
+  'database/db.js': resolve(webPlatform, 'dbHandle.ts'),
+  'sync/e2eCrypto.js': resolve(webPlatform, 'e2eCrypto.ts'),
+  'sessionSidecarStore.js': resolve(webPlatform, 'sessionSidecarStore.ts'),
+  'watchdogHandshakeService.js': resolve(webPlatform, 'watchdogHandshake.ts'),
+  'localMiniMaxService.js': resolve(webPlatform, 'localMiniMaxService.ts'),
+  'fileService.js': resolve(webPlatform, 'fileService.ts'),
+  'clientRemovalService.js': resolve(webPlatform, 'clientRemoval.ts'),
 };
 
 export function webShims(): WebShimsPlugin {
@@ -97,8 +110,12 @@ export function webShims(): WebShimsPlugin {
       // резолвятся в electron-версии (node:fs / better-sqlite3 / cipher).
       const fromPortedMain = !!importer && norm(importer).startsWith(norm(resolve(repoRoot, 'electron-app/src/main')));
       if (fromPortedMain) {
+        // Сопоставление по ПОСЛЕДНЕМУ сегменту пути: реальные импорты разной
+        // глубины ('./netFetch.js', '../database/db.js', '../../database/db.js'),
+        // и сравнение по полному ключу с './' ломало подмену (см. RELATIVE_SHIMS).
+        const tail = norm(source).split('/').slice(-2).join('/');
         for (const [suffix, target] of Object.entries(RELATIVE_SHIMS)) {
-          if (source === suffix || source.endsWith(`/${suffix}`)) return target;
+          if (tail === suffix || norm(source).endsWith(`/${suffix}`)) return target;
         }
         // Мигратор клиентской схемы и раннер drizzle-цепочки — переносимые тела
         // из client-core (перенос 09.12.2026): в вебе они те же самые, что и на

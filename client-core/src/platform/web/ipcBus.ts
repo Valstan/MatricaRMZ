@@ -120,8 +120,25 @@ export function createBrowserIpcBus(failureMap: PlatformFailureMap): BrowserIpcB
     ipcMain,
     ipcRenderer,
     contextBridge: {
+      /**
+       * Положить API в глобальную область.
+       *
+       * В Electron `contextBridge.exposeInMainWorld` ОПРЕДЕЛЯЕТ свойство
+       * (`Object.defineProperty` с `configurable: false`) — повторное присваивание
+       * потом падает. В браузере определения нет, и обычное присваивание
+       * `window.matrica = …` тоже может падать: свойство `matrica` на `Window`
+       * read-only (если страницу открыли с уже объявленным `window.matrica`).
+       *
+       * Поэтому определяем свойство ЯВНО: `defineProperty` с `configurable: true`
+       * — тогда и повторный вызов, и чтение работают, и в браузере, и в Electron.
+       */
       exposeInMainWorld(key: string, value: unknown): void {
-        (globalThis as Record<string, unknown>)[key] = value;
+        Object.defineProperty(globalThis, key, {
+          value,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
       },
     },
     missedChannels: () => [...missed].sort(),
