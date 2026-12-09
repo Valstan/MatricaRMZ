@@ -27,6 +27,7 @@ import {
   stripStageDateWhenWhereNow,
   classifyEngineContractBinding,
   engineBindingLabel,
+  shortContractDigits,
   engineInternalNumberSortKey,
   engineRmzNumberSortKey,
   engineListGroupLevels,
@@ -109,6 +110,7 @@ import { EngineBulkIntakeDialog } from '../components/EngineBulkIntakeDialog.js'
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
 import { isAndroidPlatform, tabletColumnLabel } from '../platform.js';
 import { ListCount } from '../components/ListCount.js';
+import { ContractShortNumberText } from '../components/ContractShortNumberText.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
 
 
@@ -1203,6 +1205,23 @@ export function EnginesPage(props: {
         kind: 'name',
         printValue: (e) => bindingTextLabel(e),
         render: (e) => renderBindingCell(e),
+      },
+      {
+        // Сокращённый номер контракта — отдельной колонкой (владелец 09.12.2026):
+        // «сокращённый номер контракта тоже колонку сделать во всех списках, где участвуют
+        // отбор по контракту» — чтобы оператор ориентировался по договору, не читая полный
+        // номер из двадцати цифр.
+        //
+        // Три цифры — жирным, полный номер — по наведению. Правило сокращения из домена
+        // (`shortContractDigits`): то же, что у печатной метки `*239` и у колонки
+        // «Договор» выше, иначе один договор назывался бы в списке и в печати по-разному.
+        id: 'contractShort',
+        label: 'Сокращённый номер',
+        tabletLabel: 'Сокр. №',
+        sortable: false,
+        kind: 'name',
+        printValue: (e) => shortContractDigits(e.contractName) || e.contractName || '',
+        render: (e) => <ContractShortNumberText value={e.contractName} fallback="—" />,
       },
       {
         id: 'kind',
