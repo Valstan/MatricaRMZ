@@ -1,6 +1,6 @@
 {
   "name": "@matricarmz/web-admin",
-  "version": "3.163.0",
+  "version": "3.164.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,7 +11,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint . --max-warnings 0",
     "preview": "vite preview"
-  },  "dependencies": {
+  },
+  "dependencies": {
     "@matricarmz/client-core": "workspace:*",
     "@matricarmz/shared": "workspace:*",
     "drizzle-orm": "^0.45.2",
