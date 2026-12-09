@@ -348,7 +348,9 @@ export function ListPrintDialog<T>(props: {
    * пор). Список может прислать свои: нумерация стала обычной колонкой, значит, её можно
    * отключить — и отключённая не печатается вовсе.
    */
-  const numberColumns: ListPrintNumberColumns = props.numberColumns ?? DEFAULT_LIST_NUMBER_COLUMNS;
+  const [numberColumns, setNumberColumns] = useState<ListPrintNumberColumns>(
+    () => props.numberColumns ?? DEFAULT_LIST_NUMBER_COLUMNS,
+  );
   /**
    * Раскладка листа считается по тем колонкам, что реально поедут на печать. Колонки-номера
    * раскладка считает сама (промт КАРМАНА #271): раньше они попадали в расчёт ещё и отдельной
@@ -446,6 +448,33 @@ export function ListPrintDialog<T>(props: {
       }
       return out;
     });
+    // Галочка «печатать» в редакторе — это состав колонок листа: снятая колонка
+    // не печатается вовсе (и в шапке тоже). Колонки-номера — отдельные переключатели.
+    const disabledFields = next.filter((c) => !c.enabled && c.id !== PRINT_NUMBER_COLUMN_ID && c.id !== PRINT_GROUP_NUMBER_COLUMN_ID);
+    const enabledFields = next.filter((c) => c.enabled && c.id !== PRINT_NUMBER_COLUMN_ID && c.id !== PRINT_GROUP_NUMBER_COLUMN_ID);
+    if (disabledFields.length > 0 || enabledFields.length > 0) {
+      setColumnIds((prev) => {
+        const removed = new Set(disabledFields.map((c) => c.id));
+        const added = enabledFields.map((c) => c.id);
+        const nextIds = prev.filter((id) => !removed.has(id));
+        for (const id of added) if (!nextIds.includes(id)) nextIds.push(id);
+        if (nextIds.length === prev.length && nextIds.every((id, i) => id === prev[i])) return prev;
+        persistPrintColumnIds(props.storageKey, nextIds);
+        return nextIds;
+      });
+    }
+    if (next.some((c) => c.id === PRINT_NUMBER_COLUMN_ID && !c.enabled)) {
+      setNumberColumns((prev) => ({ ...prev, number: false }));
+    }
+    if (next.some((c) => c.id === PRINT_NUMBER_COLUMN_ID && c.enabled)) {
+      setNumberColumns((prev) => ({ ...prev, number: true }));
+    }
+    if (next.some((c) => c.id === PRINT_GROUP_NUMBER_COLUMN_ID && !c.enabled)) {
+      setNumberColumns((prev) => ({ ...prev, groupNumber: false }));
+    }
+    if (next.some((c) => c.id === PRINT_GROUP_NUMBER_COLUMN_ID && c.enabled)) {
+      setNumberColumns((prev) => ({ ...prev, groupNumber: true }));
+    }
   };
 
   const toggleColumn = (id: string) => {
