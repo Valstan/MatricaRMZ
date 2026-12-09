@@ -855,3 +855,42 @@ describe('лишние ступени списка — под спойлер (п
     expect(ids(applyEngineFacets(rows, { arrival: ['archived'] }))).toEqual(['r1']);
   });
 });
+
+describe('ступень «На заводе» — по истории этапов (владелец 09.12.2026)', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  // Три случая, которые прежнее правило («есть дата прихода и нет даты отгрузки»)
+  // различало неверно.
+  const atPlantRows = [
+    // приехал и в ремонте — на заводе
+    { id: 'p1', arrivalDate: 5 * DAY, stageEntries: [{ code: 'arrival', name: 'Приемка', at: 5 * DAY, pass: 1 }, { code: 'ukladka', name: 'Укладка', at: 7 * DAY, pass: 1 }] },
+    // приехал и уехал — на заводе его нет
+    { id: 'p2', arrivalDate: 5 * DAY, stageEntries: [{ code: 'arrival', name: 'Приемка', at: 5 * DAY, pass: 1 }, { code: 'shipped', name: 'Отгрузка', at: 9 * DAY, pass: 1 }] },
+    // не приезжал — на заводе его тоже нет
+    { id: 'p3', stageEntries: [{ code: 'ukladka', name: 'Укладка', at: 7 * DAY, pass: 1 }] },
+  ] as unknown as EngineListItem[];
+
+  it('ступень называется «На заводе» и в ней ОДИН вариант', () => {
+    expect(engineFacetById('presence')?.label).toBe('На заводе');
+    const options = engineFacetOptions(atPlantRows, {}, 'presence');
+    expect(options.map((o) => o.value)).toEqual(['on_site']);
+    expect(options[0]?.label).toBe('на заводе');
+  });
+
+  it('счётчик считает по истории этапов, а не по одному признаку карточки', () => {
+    // Прежде сюда попадали и «не приезжал», и «уехал по истории» — счётчик врал.
+    const options = engineFacetOptions(atPlantRows, {}, 'presence');
+    expect(options[0]?.count).toBe(1);
+  });
+
+  it('отбор по ступени оставляет только тех, кто на заводе', () => {
+    const out = applyEngineFacets(atPlantRows, { presence: ['on_site'] });
+    expect(ids(out)).toEqual(['p1']);
+  });
+
+  it('старое значение «отгружен» переезжает, а не остаётся в пустоту', () => {
+    // Санитайзер значения ступеней не проверяет: без переезда отбор молча дал бы пустой
+    // список.
+    expect(migrateEngineListFacetSelection({ presence: ['shipped'] }).presence).toBeUndefined();
+    expect(migrateEngineListFacetSelection({ presence: ['on_site'] }).presence).toEqual(['on_site']);
+  });
+});

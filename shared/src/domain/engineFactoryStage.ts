@@ -1,6 +1,7 @@
 import type { EngineListItem } from '../ipc/types.js';
 import type { StatusCode } from './contract.js';
 import { timestampMs } from './dateTime.js';
+import { currentPassStageEntries } from './engineCurrentPass.js';
 import { DEFAULT_REPAIR_STAGE_TEMPLATES, isServiceStageCode, repairStageRank, type RepairStageTemplate } from './repairStages.js';
 
 /**
@@ -64,9 +65,76 @@ function norm(value: unknown): string {
   return String(value ?? '').trim().toLowerCase();
 }
 
-/** Пришёл и ещё не отгружен: дата прихода есть, даты отгрузки нет. */
-export function isEngineAtPlant(e: Pick<EngineListItem, 'arrivalDate' | 'shippingDate'>): boolean {
-  return timestampMs(e.arrivalDate) != null && timestampMs(e.shippingDate) == null;
+/**
+ * Этапы заезда: приёмка двигателя на завод — обычная и по рекламации.
+ *
+ * Это граница «текущего заезда» (то же правило, что в `engineCurrentPass.ts`).
+ */
+const ARRIVAL_STAGE_CODES = new Set(['arrival', 'arrival_reclamation']);
+/** Этапы уезда: отгрузка заказчику и приёмка заказчиком. */
+const SHIPPING_STAGE_CODES = new Set(['shipped', 'shipped_reclamation', 'accepted']);
+
+/**
+ * На заводе — **по истории этапов**, а не по текущему статусу карточки
+ * (заказ владельца 09.12.2026, голосовой).
+ *
+ * Правило владельца: «двигатель считается находящимся на заводе, если у него есть
+ * дата заезда на завод, НЕТ дата отгрузки, и он находится на промежуточном этапе
+ * истории (например, „на ремонте“). Приезжает — тоже на заводе (этап заезда считается
+ * нахождением на заводе). Отгрузка — значит, его уже нет на заводе».
+ *
+ * **Что было не так.** Старое правило смотрело только на даты карточки: «дата прихода
+ * есть И даты отгрузки нет». Из этого следовали две ошибки счётчика «На заводе»:
+ *
+ *   • двигатель, который **никогда не приезжал** (завели карточку, записали
+ *     ремонт, но прихода не было), считался «на заводе» — прихода-то не было;
+ *   • двигатель, который **уже отгрузили** (в истории есть этап отгрузки, а дата
+ *     отгрузки в карточке не проставлена), тоже считался «на заводе».
+ *
+ * **Как считаем теперь.** Два факта: ЗАЕЗД и УЕЗД.
+ *
+ *   • заезд — дата прихода карточки **или** этап приёмки (`arrival`,
+ *     `arrival_reclamation`) в текущем заезде;
+ *   • уезд — дата отгрузки карточки (включая дату отгрузки по рекламации) **или**
+ *     этап отгрузки (`shipped`, `shipped_reclamation`, `accepted`) в текущем заезде.
+ *
+ * На заводе ⇔ заезд был, и после него уезда не было. Сравнение дат важно: двигатель,
+ * который уехал и **вернулся по рекламации**, на заводе (уезд был ДО нового заезда) —
+ * ровно так, как его и видит оператор.
+ *
+ * Этапы берутся **текущего заезда** (`currentPassStageEntries`): прошлый заезд и
+ * сброшенные шагом назад этапы не действуют — это то же «сейчас», что и в режиме
+ * «Сейчас на заводе».
+ *
+ * Данных об истории может не быть (строка без этапов) — тогда работают даты карточки,
+ * как и раньше.
+ */
+export function isEngineAtPlant(
+  e: Pick<EngineListItem, 'arrivalDate' | 'shippingDate'> &
+    Partial<Pick<EngineListItem, 'stageEntries' | 'reclamationShippedDate'>>,
+): boolean {
+  let arrivalAt = timestampMs(e.arrivalDate);
+  let shippedAt = timestampMs(e.shippingDate);
+  // Отгрузка по рекламации — тоже уезд (в основном цикле такой даты на карточке нет).
+  const reclamationShipped = timestampMs(e.reclamationShippedDate);
+  if (reclamationShipped != null && (shippedAt == null || reclamationShipped > shippedAt)) {
+    shippedAt = reclamationShipped;
+  }
+  for (const entry of currentPassStageEntries(e.stageEntries ?? [])) {
+    const code = norm(entry?.code);
+    const at = Number(entry?.at ?? 0);
+    if (!code || !Number.isFinite(at) || at <= 0) continue;
+    if (ARRIVAL_STAGE_CODES.has(code)) {
+      if (arrivalAt == null || at > arrivalAt) arrivalAt = at;
+    } else if (SHIPPING_STAGE_CODES.has(code)) {
+      if (shippedAt == null || at > shippedAt) shippedAt = at;
+    }
+  }
+  // Заезда не было — на заводе его нет.
+  if (arrivalAt == null) return false;
+  // Уехал после заезда — на заводе его тоже нет.
+  if (shippedAt != null && shippedAt > arrivalAt) return false;
+  return true;
 }
 
 /** Виды работ по порядку справочника — ранг этапа работ растёт с индексом. */
