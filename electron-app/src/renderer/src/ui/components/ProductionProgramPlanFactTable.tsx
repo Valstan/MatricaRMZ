@@ -2,6 +2,7 @@ import React from 'react';
 
 import {
   formatProductionProgramPeriod,
+  productionProgramHierarchyLevelTone,
   type ProductionProgramHierarchy,
   type ProductionProgramPlanFact,
 } from '@matricarmz/shared';
@@ -93,20 +94,27 @@ export function ProductionProgramPlanFactTable(props: ProductionProgramPlanFactT
         <tbody>
           {items.map((item) => {
             if (item.kind === 'group') {
+              // Подсветка уровня — тот же тон, что и в аккордеоне каталога
+              // (владелец 09.12.2026): правило одно в домене, две отрисовки.
+              // Маркер `data-pp-period-row` в коде уже был — не хватало только
+              // стилей по нему.
+              const tone = productionProgramHierarchyLevelTone(item.level);
               return (
-                <tr key={item.key} data-pp-period-row={item.level}>
+                <tr key={item.key} data-pp-period-row={item.level} style={{ background: tone.background }}>
                   <td
                     style={{
                       ...CELL_STYLE,
                       position: 'sticky',
                       left: 0,
-                      background: 'var(--surface)',
+                      background: tone.background,
+                      color: tone.text,
+                      borderLeft: `3px solid ${tone.border}`,
                       fontWeight: 700,
                       paddingLeft: 8 + item.depth * 14,
                     }}
                   >
                     {item.label}
-                    <span className="ui-muted" style={{ fontWeight: 400, marginLeft: 6, fontSize: 11 }}>
+                    <span style={{ fontWeight: 400, marginLeft: 6, fontSize: 11, color: tone.text, opacity: 0.75 }}>
                       {item.programCount} прогр.
                     </span>
                   </td>

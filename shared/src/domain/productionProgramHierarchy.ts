@@ -325,6 +325,78 @@ export function productionProgramHalfKeyOfProgram(
 
 export type ProductionProgramHierarchyLevel = 'year' | 'month' | 'half' | 'shop';
 
+/**
+ * Тон уровня каталога: подсветка узла, чтобы на глаз было видно, где какой
+ * период и где какой цех (владелец 09.12.2026).
+ *
+ * Правило ОДНО и живёт здесь, а не в компоненте: узел красится и в
+ * аккордеоне каталога (`ProductionProgramNavigator`), и в широкой таблице
+ * «по периодам» (`ProductionProgramPlanFactTable`) — две отрисовки, одно
+ * правило. Иначе цвета разъедутся, а это тот самый класс расхождения,
+ * который домен и закрывает.
+ *
+ * Значения — **CSS-переменные темы**, а не сырые hex: программа работает на
+ * трёх темах (светлая, тёмная, «цеховая»), и жёсткий цвет в домене сломал
+ * бы две из них. Запасной вариант в `var(..., fallback)` — на случай, если
+ * токен темы не задан.
+ */
+export type ProductionProgramHierarchyLevelTone = {
+  /** Фон узла (заголовка аккордеона / строки таблицы). */
+  background: string;
+  /** Рамка узла — тон отделяет уровень от соседнего. */
+  border: string;
+  /** Цвет текста узла. */
+  text: string;
+};
+
+/**
+ * Тон по уровню иерархии: год → месяц → половина месяца → цех.
+ *
+ * Четыре цвета — четыре разных оттенка, различаемых с одного взгляда:
+ * год — синий, месяц — бирюзовый, половина — янтарный, цех — фиолетовый.
+ * Оттенки взяты из уже принятых в программе (кнопка «синяя», «зелёная»,
+ * янтарная «особое внимание»), чтобы каталог не ввёл свою палитру.
+ */
+const PRODUCTION_PROGRAM_HIERARCHY_LEVEL_TONES: Record<
+  ProductionProgramHierarchyLevel,
+  ProductionProgramHierarchyLevelTone
+> = {
+  year: {
+    background: 'var(--pp-level-year-bg, #e0e7ff)',
+    border: 'var(--pp-level-year-border, #c7d2fe)',
+    text: 'var(--pp-level-year-text, #3730a3)',
+  },
+  month: {
+    background: 'var(--pp-level-month-bg, #ccfbf1)',
+    border: 'var(--pp-level-month-border, #99f6e4)',
+    text: 'var(--pp-level-month-text, #115e59)',
+  },
+  half: {
+    background: 'var(--pp-level-half-bg, #fef3c7)',
+    border: 'var(--pp-level-half-border, #fcd34d)',
+    text: 'var(--pp-level-half-text, #92400e)',
+  },
+  shop: {
+    background: 'var(--pp-level-shop-bg, #ede9fe)',
+    border: 'var(--pp-level-shop-border, #d8b4fe)',
+    text: 'var(--pp-level-shop-text, #6b21a8)',
+  },
+};
+
+/**
+ * Тон узла каталога по его уровню.
+ *
+ * Уровень в домене уже есть (`ProductionProgramHierarchyItem.level`) — правило
+ * цвета просто им пользуется. Неизвестный уровень (узел нового типа) берёт
+ * тон года: лучше «как верхний уровень», чем никак.
+ */
+export function productionProgramHierarchyLevelTone(
+  level: ProductionProgramHierarchyLevel | string | null | undefined,
+): ProductionProgramHierarchyLevelTone {
+  const key = String(level ?? '') as ProductionProgramHierarchyLevel;
+  return PRODUCTION_PROGRAM_HIERARCHY_LEVEL_TONES[key] ?? PRODUCTION_PROGRAM_HIERARCHY_LEVEL_TONES.year;
+}
+
 /** Период узла — половина месяца, к которой узел относится. */
 export type ProductionProgramHierarchyPeriod = {
   year: number;

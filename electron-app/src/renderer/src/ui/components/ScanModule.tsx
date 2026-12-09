@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { Button } from './Button.js';
 import { ScanSettingsDialog } from './ScanSettingsDialog.js';
@@ -39,9 +39,29 @@ export function ScanModule(props: {
   saveProgress?: { active: boolean; percent: number; label: string; indeterminate?: boolean };
   /** Отказ называем словами оператора. */
   onError?: (message: string) => void;
+  /**
+   * Внешний запрос «открыть окно» — СЧЁТЧИК (каждый новый запрос = новое открытие).
+   *
+   * Зачем: кнопка «Сканировать» стоит в управляющих кнопках модуля «Производственная
+   * программа» (заказ владельца 09.12.2026), а окно и набор кнопок живут ЗДЕСЬ, в
+   * общей системе сканирования. Без этого поля кнопке пришлось бы заводить своё
+   * окно — вторая копия, которая разъедется с общей при первой же правке.
+   *
+   * Число, а не флаг: один и тот же запрос не должен открывать окно второй раз —
+   * иначе перерисовка списка снова и снова поднимала бы скан.
+   */
+  openRequest?: number;
 }) {
   /** Как открыли окно: последние настройки оператора или умолчания. */
   const [mode, setMode] = useState<'saved' | 'quick' | null>(null);
+  const lastOpenRequestRef = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const request = props.openRequest;
+    if (typeof request !== 'number' || request <= 0) return;
+    if (lastOpenRequestRef.current === request) return;
+    lastOpenRequestRef.current = request;
+    setMode('saved');
+  }, [props.openRequest]);
 
   if (!props.canUpload) return null;
 
