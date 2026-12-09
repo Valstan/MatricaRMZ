@@ -54,9 +54,8 @@ for (let i = 1; i <= 8; i += 1) {
 let bad = 0;
 for (const r of rows) {
   const onWhite = productionProgramPaletteContrast(r.background, '#ffffff');
-  const onInk = productionProgramPaletteContrast(r.background, '#1f2937');
   const chosen = productionProgramPaletteTextColor(r.background);
-  const contrast = chosen === '#ffffff' ? onWhite : onInk;
+  const contrast = chosen === '#ffffff' ? onWhite : productionProgramPaletteContrast(r.background, chosen);
   if (contrast < 4.5) bad += 1;
   console.log(
     [
@@ -67,7 +66,6 @@ for (const r of rows) {
       r.text,
       `L=${luminance(r.background).toFixed(3)}`,
       `белый=${onWhite.toFixed(2)}`,
-      `ink=${onInk.toFixed(2)}`,
       `выбран=${contrast.toFixed(2)}${contrast < 4.5 ? '  ❌' : ''}`,
     ].join('  '),
   );
