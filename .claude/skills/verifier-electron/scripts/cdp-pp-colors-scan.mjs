@@ -188,9 +188,23 @@ async function main() {
   // 1. Вход ФОРМОЙ: суперадмин (`valstan`) — у него есть право вести план и файлы.
   //    Мостовой auth.login тут не годится: он заводит сессию, но рендерер остаётся
   //    на форме (граблю профиля PC79).
+  //    Сначала — проверка «а не вошёл ли клиент уже?»: на свежем стенде сессия
+  //    может восстановиться сама (или вход состоялся с прошлой попытки), и тогда
+  //    формы входа на экране нет вовсе — искать поля входа бессмысленно.
   const login = await evaluate(
     ws,
-    `for (const [u, p] of [['valstan', 'valstan-dev'], ['verify', 'verify123']]) {
+    `const session = async () => {
+       const st = await call(() => window.matrica.auth.status(), 15000);
+       if (!st || !st.loggedIn) return null;
+       const perms = st.perms ?? st.permissions ?? {};
+       const who = typeof st.user === 'string' ? st.user : (st.user?.username ?? 'неизвестно');
+       return { ok: true, who, already: true,
+                canEditPlan: perms['production_program.edit'] === true,
+                canUploadFiles: perms['files.upload'] === true };
+     };
+     const already = await session();
+     if (already) return already;
+     for (const [u, p] of [['valstan', 'valstan-dev'], ['verify', 'verify123']]) {
        const r = await loginByForm(u, p);
        if (r && r.ok) {
          const perms = r.st?.perms ?? r.st?.permissions ?? {};
@@ -251,7 +265,7 @@ async function main() {
        await wait(1000);
      }
      return { ok: false, reason: 'каталог не появился' };`,
-    240000,
+    420000,
   );
   note(nav.ok, 'раздел ПП открыт, каталог на экране', nav);
   if (!nav.ok) throw new Error(nav.reason);
@@ -284,7 +298,7 @@ async function main() {
        await wait(5000);
      }
      return { ok: false, reason: 'плашка плана не дождалась в реплике' };`,
-    240000,
+    420000,
   );
   note(picked.ok, 'план выбран, карточка программы открыта', picked);
   if (!picked.ok) throw new Error(picked.reason);
