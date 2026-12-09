@@ -23,6 +23,7 @@ import {
 } from '@matricarmz/shared';
 
 import { Input } from './Input.js';
+import { PopupLayer, useAnchoredPopup } from './PopupLayer.js';
 import { setFacetPanelActiveCount, useFacetPanelState } from '../hooks/facetPanelStore.js';
 import { usePanelLayout } from '../hooks/usePanelLayout.js';
 import {
@@ -42,6 +43,14 @@ const FACET_VALUE_SEARCH_THRESHOLD = 10;
 
 /** Плашка не шире этого — длинное значение обрезается многоточием, полный текст — в подсказке. */
 const FACET_CHIP_MAX_WIDTH = 200;
+
+/**
+ * Сколько ждать перед закрытием наведённого меню, когда курсор ушёл с плашки.
+ *
+ * Меню живёт в портале, и курсор идёт к нему через зазор: без этого ожидания меню
+ * закрывалось бы, пока курсор до него не дошёл.
+ */
+const MENU_HOVER_GRACE_MS = 120;
 
 /** Хранилище рейтинга ступеней: своё у каждого списка (`usageKey`). */
 const FACET_USAGE_STORAGE_PREFIX = 'facetUsage:';
@@ -355,6 +364,69 @@ export function FacetFilter<Row>(props: {
   const openMenuTarget = pinned ?? hovered;
   const openFacetId = openMenuTarget?.facetId ?? null;
 
+  /** Открытая ступень — описание ступени, к которой открыто меню. */
+  const openFacet = React.useMemo(
+    () => (openFacetId ? (props.facets.find((f) => f.id === openFacetId) ?? null) : null),
+    [openFacetId, props.facets],
+  );
+
+  // ── Меню ступени живёт в портале — общий механизм клиента (`PopupLayer`) ────
+  //
+  // Раньше меню стояло ВНУТРИ плашки (`position: absolute`), и у края окна уезжало
+  // вправо и вниз: нижние пункты («Отгрузка двигателя», «Выходной контроль»)
+  // обрезались краем экрана (владелец 09.12.2026).
+  //
+  // Теперь координаты считает общий механизм — по ИЗМЕРЕННОМУ размеру меню, с
+  // запасом от края окна: не хватило места справа — сдвиг влево; не хватило снизу —
+  // переворот вверх (якорем становится низ меню); не хватило высоты — прокрутка
+  // внутри меню, а не обрезка краем окна.
+  //
+  // Якорь меню — элемент, к которому оно привязано: кнопка ступени (`cell`) или
+  // плашка выбранного значения. Элементы помнятся по ключу `ступень:якорь`.
+  const anchorEls = React.useRef(new Map<string, HTMLElement>());
+  const anchorRefs = React.useRef(new Map<string, (el: HTMLElement | null) => void>());
+  const [menuAnchorEl, setMenuAnchorEl] = React.useState<HTMLElement | null>(null);
+  // Ключ открытого меню — «последнее значение» (как `actionsRef` в общем модуле ряда):
+  // обработчик ref должен знать, КАКОЙ якорь сейчас открыт, и обновить его, если
+  // плашку перерисовали и DOM-узел сменился.
+  const openKeyRef = React.useRef<string | null>(null);
+
+  /** Стабильный обработчик ref для якоря: React зовёт его только при mount/unmount. */
+  function anchorRefFor(key: string): (el: HTMLElement | null) => void {
+    let cb = anchorRefs.current.get(key);
+    if (!cb) {
+      cb = (el: HTMLElement | null) => {
+        if (el) anchorEls.current.set(key, el);
+        else anchorEls.current.delete(key);
+        // Перерисовали якорь открытого меню — меню должно мериться по новому узлу,
+        // а не по отсоединённому старому.
+        if (openKeyRef.current === key) setMenuAnchorEl(el);
+      };
+      anchorRefs.current.set(key, cb);
+    }
+    return cb;
+  }
+
+  const openMenuKey = openMenuTarget ? `${openMenuTarget.facetId}:${openMenuTarget.anchor}` : null;
+  openKeyRef.current = openMenuKey;
+
+  // Якорь подставляем, когда DOM уже готов: ref-обработчики к этому моменту
+  // отработали, и меню меряется по СВОЕМУ размеру — без «прыжка» при открытии.
+  React.useLayoutEffect(() => {
+    setMenuAnchorEl(openMenuKey ? (anchorEls.current.get(openMenuKey) ?? null) : null);
+  }, [openMenuKey]);
+
+  const menuPopup = useAnchoredPopup(openMenuTarget != null, menuAnchorEl);
+
+  // Таймер отложенного закрытия наведённого меню (курсор ушёл с плашки).
+  const closeTimerRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
   // Щелчок мимо меню закрывает его. Внутри меню — не закрывает: иначе нельзя было бы выбрать
   // несколько значений подряд (выбор не закрывает меню, закрывает только щелчок снаружи).
   // Щелчок по ячейке или плашке — тоже не закрывает: их обработчик сам решает, открыть или
@@ -381,9 +453,29 @@ export function FacetFilter<Row>(props: {
     });
   }
 
-  /** Уход курсора закрывает наведённое меню: приколотое живёт до щелчка. */
+  /**
+   * Уход курсора закрывает наведённое меню: приколотое живёт до щелчка.
+   *
+   * Закрытие отложено на короткий срок: меню теперь в портале, и курсор идёт от
+   * плашки к меню через зазор в несколько пикселей — мгновенное закрытие убивало бы
+   * меню, пока курсор до него не дошёл. По истечении срока смотрим, где курсор:
+   * над меню — оставляем открытым, иначе закрываем.
+   */
   function closeMenuOnLeave() {
-    setHovered(null);
+    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      if (menuPopup.node?.matches(':hover')) return;
+      setHovered(null);
+    }, MENU_HOVER_GRACE_MS);
+  }
+
+  /** Курсор над меню — отложенное закрытие отменяется. */
+  function keepMenuOnEnter() {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
   }
 
   /** Щелчок прикалывает меню (повторный — отпускает). */
@@ -651,28 +743,32 @@ export function FacetFilter<Row>(props: {
     const fieldId = facet.id;
     const header = props.stepHeader?.(facet.id) ?? null;
     return (
-      <div
-        data-facet-menu={facet.id}
-        style={{
-          position: 'absolute',
-          top: '100%',
-          left: 0,
-          zIndex: 60,
-          minWidth: 200,
-          maxWidth: 320,
-          maxHeight: 320,
-          overflowY: 'auto',
-          padding: 2,
-          border: '1px solid var(--border)',
-          borderLeft: `3px solid ${tone.accent}`,
-          borderRadius: 6,
-          // Фон НЕПРОЗРАЧНЫЙ (владелец 12.11.2026: «прозрачность выпадающего меню фильтров
-          // убери»): сквозь полупрозрачную выпадашку просвечивал список под ней. Цвет ступени
-          // остаётся виден по полосе слева и по цвету выбранного значения.
-          background: 'var(--surface)',
-          boxShadow: '0 8px 20px rgba(15, 23, 42, 0.18)',
-        }}
-      >
+      // Портал в `body` + координаты от общего механизма (`PopupLayer`): меню стоит в
+      // системе окна, целиком в границах окна по всем четырём сторонам и не перекрывает
+      // саму плашку (зазор от якоря — в расчёте места).
+      <PopupLayer>
+        <div
+          ref={menuPopup.ref}
+          data-facet-menu={facet.id}
+          onMouseEnter={keepMenuOnEnter}
+          style={{
+            ...menuPopup.style,
+            minWidth: 200,
+            maxWidth: 320,
+            // Потолок высоты приходит от механизма (по высоте окна) — лишнее прокручивается
+            // внутри меню, а не обрезается краем экрана.
+            overflowY: 'auto',
+            padding: 2,
+            border: '1px solid var(--border)',
+            borderLeft: `3px solid ${tone.accent}`,
+            borderRadius: 6,
+            // Фон НЕПРОЗРАЧНЫЙ (владелец 12.11.2026: «прозрачность выпадающего меню фильтров
+            // убери»): сквозь полупрозрачную выпадашку просвечивал список под ней. Цвет ступени
+            // остаётся виден по полосе слева и по цвету выбранного значения.
+            background: 'var(--surface)',
+            boxShadow: '0 8px 20px rgba(15, 23, 42, 0.18)',
+          }}
+        >
         {/* Шапка ступени — переключатель режима (владелец 05.12.2026): он ВЫШЕ сброса, потому
             что режим меняет смысл самой ступени, а сброс — только значения. */}
         {header ? (
@@ -707,7 +803,8 @@ export function FacetFilter<Row>(props: {
           Сбросить фильтр
         </button>
         {renderMenuBody(facet, fieldId)}
-      </div>
+        </div>
+      </PopupLayer>
     );
   }
 
@@ -938,6 +1035,7 @@ export function FacetFilter<Row>(props: {
         }}
       >
         <div
+          ref={anchorRefFor(`${facet.id}:cell`)}
           style={{ position: 'relative' }}
           onMouseEnter={() => openMenu(facet.id, 'cell')}
           onMouseLeave={closeMenuOnLeave}
@@ -964,7 +1062,6 @@ export function FacetFilter<Row>(props: {
               </span>
             ) : null}
           </button>
-          {renderFacetMenu(facet, 'cell')}
         </div>
       </div>
     );
@@ -1041,6 +1138,7 @@ export function FacetFilter<Row>(props: {
     return (
       <div
         key={key}
+        ref={anchorRefFor(key)}
         data-facet-chip-group={facet.id}
         data-panel-item={key}
         data-armed={armed ? '1' : undefined}
@@ -1060,7 +1158,6 @@ export function FacetFilter<Row>(props: {
         }}
       >
         {chipButton}
-        {renderFacetMenu(facet, option.value)}
         <PanelMoveHandle id={key} armed={armed} onArm={chipMoveMode.toggle} />
       </div>
     );
@@ -1162,6 +1259,10 @@ export function FacetFilter<Row>(props: {
         {spoilerOpen ? spoilerFields.map(renderFacetColumn) : null}
         {renderChipRow()}
       </div>
+      {/* Меню ступени — в портале, поверх окна (общий механизм `PopupLayer`): координаты
+          считаются по ИЗМЕРЕННОМУ размеру меню, поэтому оно целиком помещается в окно по
+          всем четырём сторонам и не перекрывает саму плашку. */}
+      {openFacet && openMenuTarget ? renderFacetMenu(openFacet, openMenuTarget.anchor) : null}
       {/* Правая кнопка мыши по плашке — те же действия, что и мышью (промт КАРМАНА #281). */}
       <PanelItemContextMenu
         state={
