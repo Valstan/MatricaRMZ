@@ -19,9 +19,9 @@ import { migrateSqliteAsync } from '../migrate.js';
 import { applyDrizzleChain } from './drizzleChain.js';
 // Браузерный движок реплики (этап 2 нитки веб-паритета, гейт п. 9в): та же
 // цепочка миграций должна дать ту же схему, что и штатный путь Electron.
-import { createSqliteWasmAsyncAdapter } from '@matricarmz/client-core/sqlite/sqliteWasmAdapter';
-import { openNodeSqliteWasmDatabase } from '@matricarmz/client-core/sqlite/sqliteWasmNode';
-import type { AsyncSqlite } from '@matricarmz/client-core/db/asyncSqlite';
+import { createSqliteWasmAsyncAdapter } from '../../sqlite/sqliteWasmAdapter.js';
+import { openNodeSqliteWasmDatabase } from '../../sqlite/sqliteWasmNode.js';
+import type { AsyncSqlite } from '../asyncSqlite.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const migrationsFolder = resolve(here, '../../../../electron-app/drizzle');
