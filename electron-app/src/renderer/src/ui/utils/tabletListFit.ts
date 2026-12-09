@@ -3,13 +3,25 @@
 //
 // Логика чистая и без DOM — её можно посчитать и проверить тестом. На входе:
 // колонки (вид данных + естественная ширина содержимого) и ширина экрана в «ch»
-// (ширина цифры «0» шрифтом таблицы). На выходе — какие колонки остаются на
+// (ширина цифры «0» шрифтом ячейки). На выходе — какие колонки остаются на
 // экране, какие свёрнуты и какой ширины каждая оставшаяся.
 //
 // Порядок решений — «сначала ужать, потом свернуть»: колонка, которую можно
 // показать в читаемой ширине, не должна исчезать только потому, что справа от
 // неё стоит ещё одна. Но и в ниточку её не сжимаем: если даже минимальной
 // ширины не хватает — колонка сворачивается (прячется), а не обрезается.
+//
+// **Сжатие — общим правилом.** Ширины считает общий доменный модуль
+// (`shared/src/domain/listColumnWidths.ts`): минимумы, потолки, приоритет
+// наименований и «кто отдаёт место первым» — одни и те же на экране и на
+// планшете (владелец 09.12.2026: «единое правило ширины колонок»). Отличие
+// планшета одно: колонки, которым места не хватило, он ещё и СВОРАЧИВАЕТ.
+
+import {
+  fitColumnWidthsToWidth,
+  LIST_COLUMN_SHRINK_EAGERNESS,
+  type ListColumnWidthCandidate,
+} from '@matricarmz/shared';
 
 export type FitColumnKind = 'flag' | 'num' | 'date' | 'name' | 'text' | 'thumbs' | 'rownum' | 'other';
 
@@ -77,46 +89,23 @@ export function naturalWidthCh(column: FitColumn): number {
 }
 
 /**
- * Ужимает колонки под ширину экрана: сначала пропорционально запасу над
- * минимумом (широкие отдают больше), затем — дорезанием самой широкой.
- * Минимум не нарушается: если даже он не влезает — план решает это сворачиванием.
+ * Ужимает колонки под ширину экрана общим правилом (тот же, что на десктопе):
+ * сначала пропорционально запасу над минимумом (широкие отдают больше, наименования
+ * — последними), затем — дорезанием самой широкой. Минимум не нарушается: если даже
+ * он не влезает — план решает это сворачиванием.
  */
 function shrinkToFit(columns: FitColumn[], availableCh: number): number[] {
-  const mins = columns.map((c) => FIT_MIN_CH[c.kind]);
-  const widths = columns.map((c) => naturalWidthCh(c));
-  let total = sum(widths);
-  if (total <= availableCh) return widths;
-
-  const slack = widths.map((w, i) => Math.max(0, w - (mins[i] ?? 0)));
-  const slackTotal = sum(slack);
-  const excess = total - availableCh;
-  if (slackTotal > 0 && excess > 0) {
-    for (let i = 0; i < widths.length; i += 1) {
-      const min = mins[i] ?? 0;
-      const w = widths[i] ?? min;
-      const s = slack[i] ?? 0;
-      widths[i] = Math.max(min, Math.round(w - (excess * s) / slackTotal));
-    }
-  }
-  total = sum(widths);
-  while (total > availableCh) {
-    let idx = -1;
-    let widest = -1;
-    for (let i = 0; i < widths.length; i += 1) {
-      const w = widths[i] ?? 0;
-      if (w > widest) {
-        widest = w;
-        idx = i;
-      }
-    }
-    if (idx < 0) break;
-    const min = mins[idx] ?? 0;
-    const w = widths[idx] ?? 0;
-    if (w <= min) break;
-    widths[idx] = w - 1;
-    total -= 1;
-  }
-  return widths;
+  const candidates: ListColumnWidthCandidate[] = columns.map((col) => ({
+    index: col.index,
+    natural: naturalWidthCh(col),
+    min: FIT_MIN_CH[col.kind],
+    max: FIT_MAX_CH[col.kind],
+    // Кто отдаёт место первым — то же правило, что на экране: наименования держатся
+    // дольше всех, цифровые и технические колонки расступаются сразу.
+    eagerness: LIST_COLUMN_SHRINK_EAGERNESS[col.kind],
+  }));
+  const plan = fitColumnWidthsToWidth(candidates, availableCh, { distributeSurplus: false });
+  return columns.map((col) => plan.widths[col.index] ?? naturalWidthCh(col));
 }
 
 /**

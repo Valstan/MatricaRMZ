@@ -19,6 +19,7 @@ import {
   PRINT_FONT_WEIGHT_WIDTH_FACTOR,
   PRINT_MARGIN_MM,
   PRINT_TYPOGRAPHY_AUTO_FALLBACK_PT,
+  fitColumnWidthsToWidth,
   type PrintFontWeight,
   type PrintOrientation,
   type PrintOrientationChoice,
@@ -198,9 +199,18 @@ function weightFactor(weight: PrintFontWeight): number {
 }
 
 /**
- * Разложить колонки по доступной ширине. Сначала пробуем желаемую ширину (по содержимому);
- * не влезло — отдаём свободное место пропорционально недостающему, но не ниже минимума по
- * заголовку; не влезли даже минимумы — сжимаем всё и называем урезанные колонки.
+ * Разложить колонки по доступной ширине.
+ *
+ * Распределение — общее ядро (`shared/src/domain/listColumnWidths.ts`), то же, что
+ * на экране: ширина колонки — по её содержимому, сумма ширин ≤ ширины контейнера
+ * (листа), и при нехватке места ужимаются в первую очередь те, кто готов уступить.
+ * Единицы свои (мм вместо ch), правило одно — иначе «предпросмотр vs печать»
+ * разошлись бы (исходная жалоба владельца 09.12.2026).
+ *
+ * Отличия печати от экрана: свободное место не раздаётся (лист печатается как
+ * есть), а если даже по минимумам не влезает — всё сжимается пропорционально,
+ * и урезанные колонки называются вслух (на экране в такой редкий случай
+ * остаётся горизонтальная прокрутка, на бумаге прокрутки нет).
  */
 function fitColumnsCore(
   columns: readonly PrintColumnSpec[],
@@ -210,31 +220,42 @@ function fitColumnsCore(
   const desired = columns.map((c) =>
     desiredMm(c, sizes.rowPt, sizes.headerPt, sizes.rowFactor, sizes.headerFactor),
   );
-  if (sum(desired) <= availableMm) {
-    return { widths: desired, clippedLabels: [], truncatedLabels: truncatedBy(columns, desired, sizes) };
-  }
-
   const minimum = columns.map((c, i) => minimumMm(c, sizes.headerPt, sizes.headerFactor, desired[i] ?? 0));
-  if (sum(minimum) <= availableMm) {
-    const slack = availableMm - sum(minimum);
-    const weights = desired.map((d, i) => Math.max(0, d - (minimum[i] ?? 0)));
-    const totalWeight = sum(weights);
-    const widths = minimum.map((m, i) => {
-      const weight = weights[i] ?? 0;
-      return totalWeight > 0 ? m + (slack * weight) / totalWeight : m + slack / columns.length;
-    });
+
+  // Ядро распределения: natural — желаемая ширина по содержимому, min — минимум по
+  // заголовку (его самое длинное слово должно влезть, иначе шапка нечитаема),
+  // max — потолок колонки. Eagerness 1 — на бумаге все колонки равны в готовности
+  // уступить место; приоритет раздачи свободного места не нужен: лист печатается как есть.
+  const plan = fitColumnWidthsToWidth(
+    columns.map((_, i) => ({
+      index: i + 1,
+      natural: desired[i] ?? 0,
+      min: minimum[i] ?? 0,
+      max: MAX_COLUMN_MM,
+      eagerness: 1,
+    })),
+    availableMm,
+    // Лист печатается как есть: свободное место не раздаётся, колонки не растягиваются
+    // ради ровной сетки — иначе бумага и экран считались бы по-разному.
+    { distributeSurplus: false },
+  );
+
+  const widths = Object.values(plan.widths).map((w) => w);
+  if (!plan.overflow) {
     return { widths, clippedLabels: [], truncatedLabels: truncatedBy(columns, widths, sizes) };
   }
 
+  // Даже минимумы не влезли — сжимаем всё пропорционально, чтобы лист не вышел за край,
+  // и называем вслух колонки, которым места не хватило.
   const scale = availableMm / sum(minimum);
   const scaled = minimum.map((m) => Math.max(MIN_COLUMN_MM, m * scale));
   const scaledSum = sum(scaled);
-  const widths = scaledSum > availableMm ? scaled.map((w) => (w * availableMm) / scaledSum) : scaled;
+  const fitted = scaledSum > availableMm ? scaled.map((w) => (w * availableMm) / scaledSum) : scaled;
   const clippedLabels = columns
-    .map((c, i) => ({ label: c.label, width: widths[i] ?? 0, minimum: minimum[i] ?? 0 }))
+    .map((c, i) => ({ label: c.label, width: fitted[i] ?? 0, minimum: minimum[i] ?? 0 }))
     .filter((column) => column.width + 0.01 < column.minimum)
     .map((column) => column.label);
-  return { widths, clippedLabels, truncatedLabels: truncatedBy(columns, widths, sizes) };
+  return { widths: fitted, clippedLabels, truncatedLabels: truncatedBy(columns, fitted, sizes) };
 }
 
 /**
