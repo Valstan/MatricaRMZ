@@ -1155,7 +1155,7 @@ export function registerFileSearchIpc(
    * Прочитать не удалось — `null`: фон не должен из-за настройки падать. Тогда
    * работает умолчание (или переменная окружения).
    */
-  async function machineSettingNumber(key: string): Promise<number | null> {
+  async function machineSettingNumber(key: SettingsKey): Promise<number | null> {
     try {
       const value = await settingsGetNumber(ctx.sysDb, key, Number.NaN);
       return Number.isFinite(value) ? value : null;
