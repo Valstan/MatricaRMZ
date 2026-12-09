@@ -172,7 +172,7 @@ export async function patchProductCardStrict(
   if (!parsed.success) {
     return { ok: false, error: `неверные поля карточки: ${parsed.error.issues.map((i) => i.path.join('.')).join(', ')}` };
   }
-  const patch = parsed.data;
+  const patch: ProductCardPatch = parsed.data;
 
   const existing = await db.select().from(erpProductCards).where(eq(erpProductCards.id, productId as any)).limit(1);
   const cur = existing[0];

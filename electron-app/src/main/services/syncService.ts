@@ -2432,8 +2432,6 @@ async function applyPulledChanges(
     [SyncTableName.ErpEngineNumbers]: [],
     [SyncTableName.ErpProductCards]: [],
     [SyncTableName.ErpProductCardNumbers]: [],
-    [SyncTableName.ErpProductCards]: [],
-    [SyncTableName.ErpProductCardNumbers]: [],
     [SyncTableName.PpeNormSets]: [],
     [SyncTableName.PpeNormLines]: [],
     [SyncTableName.PpeIssueCards]: [],
