@@ -44,6 +44,8 @@
  * одной ячейкой через дробь («34 / 10»). Теперь это ДВЕ колонки — по одному
  * числу в каждой.
  */
+import { PRINT_MM_PER_PX, PRINT_MM_PER_PT } from './printSheet.js';
+
 export const PRODUCTION_PROGRAM_PRINT_COLUMN_WIDTHS_MM = [16.0, 16.0, 68.0, 42.0, 52.0, 24.0, 53.0] as const;
 
 /**
@@ -73,10 +75,13 @@ export const PRODUCTION_PROGRAM_PRINT_COLUMN_HEADER_PADDING_PX = 4;
 /** Толщина рамки таблицы, px. */
 export const PRODUCTION_PROGRAM_PRINT_BORDER_PX = 1;
 
-/** Пиксель (CSS) в миллиметрах — 96 dpi. */
-export const PRINT_MM_PER_PX = 25.4 / 96;
-/** Пункт в миллиметрах. */
-export const PRINT_MM_PER_PT = 25.4 / 72;
+/**
+ * Пиксель (CSS) в миллиметрах — 96 dpi.
+ *
+ * Константа живёт в общем слое геометрии листа (`printSheet.ts`): переводы мм ⇄ px
+ * должны быть одни и те же у всех печатных форм, иначе ширины перестают совпадать.
+ */
+export { PRINT_MM_PER_PX, PRINT_MM_PER_PT } from './printSheet.js';
 
 /**
  * Ширина знака в долях кегля — с запасом (см. шапку файла).

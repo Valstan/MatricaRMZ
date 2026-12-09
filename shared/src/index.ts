@@ -209,6 +209,7 @@ export * from './domain/cardDraftSyncRules.js';
 export * from './domain/repairHistoryWriteGate.js';
 export * from './domain/syncTableDomains.js';
 export * from './domain/printTemplate.js';
+export * from './domain/printSheet.js';
 export * from './domain/printTypography.js';
 export * from './domain/printForms.js';
 export * from './domain/printDocuments.js';
