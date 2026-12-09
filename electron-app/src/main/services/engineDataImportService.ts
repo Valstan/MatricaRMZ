@@ -35,6 +35,7 @@ import {
   engineDataImportQuestionOptions,
   engineDataImportTarget,
   parseEngineDataImportRows,
+  parseEngineKindFromText,
   type ContractKind,
   type EngineDataImportAdvice,
   type EngineDataImportAiRequest,
@@ -111,7 +112,12 @@ async function writeGap(
 ): Promise<void> {
   const target = engineDataImportTarget(fieldCode);
   if (!target) throw new Error(`поле карточки «${fieldCode}» неизвестно`);
-  const payload = engineDataImportPayload(target, value);
+  // Вид двигателя в карточке — 'military'/'civil', а в файле слово («ГОЗ»):
+  // приводим по правилу домена, иначе в поле попадёт «ГОЗ».
+  const payload =
+    target.code === 'engine_kind'
+      ? parseEngineKindFromText(value)
+      : engineDataImportPayload(target, value);
   if (payload == null) throw new Error(`значение «${value}» не приводится к виду поля «${target.label}»`);
   const fields: Record<string, unknown> = { [fieldCode]: payload };
   if (target.stageFlag) fields[target.stageFlag.code] = true;
@@ -364,6 +370,8 @@ export async function runEngineDataImport(
             if (target.stageFlag) fields[target.stageFlag.code] = true;
             writtenGapIds.add(gap.id);
           }
+          // Вид ушёл в карточку вместе с заведением — второй раз не пишем.
+          if (kindGap) writtenGapIds.add(kindGap.id);
           const created = await options.ports
             .createEngineCard({ engineNumber: row.engineNumber, fields })
             .catch((e) => ({ ok: false as const, error: String(e) }));
@@ -414,9 +422,6 @@ export async function runEngineDataImport(
         for (const gap of gaps) {
           // Поле, уже записанное вместе с заведением карточки, — не трогаем.
           if (writtenGapIds.has(gap.id)) continue;
-          // Вид двигателя: он ушёл в карточку вместе с заведением (или ждёт
-          // решения оператора — тогда до этой строки мы не дошли).
-          if (gap.fieldCode === 'engine_kind') continue;
 
           const decision = decideEngineDataImportGap(gap);
 

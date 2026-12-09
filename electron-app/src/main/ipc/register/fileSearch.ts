@@ -1199,7 +1199,8 @@ export function registerFileSearchIpc(
         findEngines: async (engineNumber) => findEnginesForDataImport(db, engineNumber),
         createEngineCard: async ({ engineNumber, fields }) => {
           // Заведение карточки — той же дверью, что и правка: гейты дублей,
-          // гейт вида двигателя и авто-этапы живут внутри неё.
+          // гейт вида двигателя и авто-этапы живут внутри неё. Номер двигателя
+          // берётся из аргумента — он и есть ключ карточки.
           const engineId = randomUUID();
           const stageWritePerms = await ctx.currentPermissions();
           const res = await saveEngineCardGated(
@@ -1210,7 +1211,7 @@ export function registerFileSearchIpc(
                 stageWritePerms['work_sheets.edit'] === true || stageWritePerms['operations.edit'] === true,
             },
             engineId,
-            fields,
+            { engine_number: engineNumber, ...fields },
           );
           if (!res.ok) return { ok: false as const, error: res.error };
           for (const warning of res.warnings ?? []) report.notes.push(warning);

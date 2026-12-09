@@ -531,6 +531,8 @@ export function buildEngineDataImportGaps(args: {
     if (target?.code === 'engine_kind') {
       payload = kindParsed;
       if (!kindParsed) doubt = 'kind_unparsed';
+      // Вид в карточке уже стоит и другой — это сомнение, а не запись.
+      else if (currentValue != null && currentValue !== kindParsed) doubt = 'field_taken';
     } else {
       const valueKind = classifyTransferValue(cell.value);
       const typeMismatch = !!target && valueKind !== target.kind;

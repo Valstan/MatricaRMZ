@@ -260,3 +260,27 @@ describe('вопрос нейросети получает всю строку �
     expect(request.rowCells.map((cell) => cell.value)).toContain('Н-77');
   });
 });
+describe('вид двигателя в существующей карточке', () => {
+  it('вида в карточке нет — вид из файла пишется', async () => {
+    const h = harness({
+      sheets: [sheet(['Номер двигателя', 'Вид двигателя'], [['Э06АТ0889', 'ГОЗ']])],
+      match: engine({ engine_number: 'Э06АТ0889' }),
+    });
+    const report = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+    expect(h.writes).toHaveLength(1);
+    expect(h.writes[0]!.fields.engine_kind).toBe('military');
+    expect(report.applied).toBe(1);
+  });
+
+  it('в карточке вид другой — не затираем: вопрос оператору', async () => {
+    const h = harness({
+      sheets: [sheet(['Номер двигателя', 'Вид двигателя'], [['Э06АТ0889', 'ГОЗ']])],
+      match: engine({ engine_number: 'Э06АТ0889', engine_kind: 'civil' }),
+      advice: null,
+    });
+    const report = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+    expect(h.writes).toHaveLength(0);
+    expect(report.questions).toHaveLength(1);
+    expect(report.questions[0]!.doubt).toBe('field_taken');
+  });
+});
