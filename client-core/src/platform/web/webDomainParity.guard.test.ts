@@ -55,7 +55,7 @@ function preloadChannels(): string[] {
 
 const desktop = registeredDomains(read(DESKTOP_REGISTRY));
 const web = registeredDomains(read(WEB_WIRING));
-const refusalDomains = new Set(WEB_DOMAIN_EXCEPTIONS.map((d) => d.domain));
+const refusalDomains = new Set<string>(WEB_DOMAIN_EXCEPTIONS.map((d) => d.domain));
 const preload = preloadChannels();
 
 /**
