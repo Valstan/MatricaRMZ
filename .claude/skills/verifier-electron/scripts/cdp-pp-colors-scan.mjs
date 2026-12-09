@@ -115,6 +115,33 @@ const HELPERS = `
       click(b); await wait(300);
     }
   };
+  /** Вход ФОРМОЙ: мостовой auth.login заводит сессию, но рендерер остаётся на форме. */
+  const setNativeValue = (el, value) => {
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const loginByForm = async (username, password) => {
+    const inputs = [...document.querySelectorAll('input')].filter(visible);
+    // Плейсхолдер поля логина — «начните вводить логин или фамилию»: ищем поле
+    // ПАРОЛЯ (у него плейсхолдер ровно «пароль»), а логин — оставшееся текстовое.
+    const pass = inputs.find((i) => i.type === 'password');
+    const login = inputs.find((i) => i !== pass && i.type !== 'password');
+    if (!login || !pass) return { ok: false, reason: 'поля формы входа не найдены' };
+    setNativeValue(login, username);
+    setNativeValue(pass, password);
+    await wait(200);
+    const btn = byText('Войти');
+    if (!btn) return { ok: false, reason: 'кнопка «Войти» не найдена' };
+    click(btn);
+    for (let i = 0; i < 60; i++) {
+      const st = await call(() => window.matrica.auth.status(), 8000);
+      if (st && st.loggedIn) return { ok: true, who: st.user?.username ?? username, st };
+      await wait(500);
+    }
+    return { ok: false, reason: 'вход не состоялся' };
+  };
   const menuButton = () => [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b).includes('МЕНЮ'));
   const openSection = async (itemText, alreadyOpenMarker) => {
     if (alreadyOpenMarker && document.body.innerText.includes(alreadyOpenMarker)) return true;
@@ -158,31 +185,26 @@ async function main() {
   await send(ws, 'Page.enable');
   await sleep(2500);
 
-  // 1. Вход: суперадмин (`valstan`) — у него есть право вести план и файлы.
+  // 1. Вход ФОРМОЙ: суперадмин (`valstan`) — у него есть право вести план и файлы.
+  //    Мостовой auth.login тут не годится: он заводит сессию, но рендерер остаётся
+  //    на форме (граблю профиля PC79).
   const login = await evaluate(
     ws,
-    `try { await call(() => window.matrica.auth.logout(), 8000); } catch (e) {}
-     await wait(1200);
-     for (const [u, p] of [['valstan', 'valstan-dev'], ['verify', 'verify123']]) {
-       try {
-         const r = await call(() => window.matrica.auth.login({ username: u, password: p }), 12000);
-         if (r && r.ok) {
-           const st = await call(() => window.matrica.auth.status(), 8000);
-           if (st && st.loggedIn) {
-             const perms = st.perms ?? {};
-             return { ok: true, who: u,
-                      canEditPlan: perms['production_program.edit'] === true,
-                      canUploadFiles: perms['files.upload'] === true };
-           }
-         }
-       } catch (e) {}
+    `for (const [u, p] of [['valstan', 'valstan-dev'], ['verify', 'verify123']]) {
+       const r = await loginByForm(u, p);
+       if (r && r.ok) {
+         const perms = r.st?.perms ?? r.st?.permissions ?? {};
+         return { ok: true, who: r.who,
+                  canEditPlan: perms['production_program.edit'] === true,
+                  canUploadFiles: perms['files.upload'] === true };
+       }
      }
-     return { ok: false, reason: 'логин не прошёл' };`,
-    60000,
+     return { ok: false, reason: 'вход не прошёл' };`,
+    120000,
   );
-  note(login.ok, 'вход в клиент', login);
-  if (!login.ok) throw new Error(`логин не прошёл: ${login.reason}`);
-  await sleep(2000);
+  note(login.ok, 'вход в клиент (формой)', login);
+  if (!login.ok) throw new Error(`вход не прошёл: ${login.reason}`);
+  await sleep(3000);
   await evaluate(ws, `await dismissModals(); return true;`);
 
   // 2. Фикстура: план (нужен открытый раздел ПП и программа в нём).
@@ -196,36 +218,46 @@ async function main() {
        }
      }
      const title = 'СМОУК ЦВЕТ ' + Date.now();
+     // Цех — ТОЧНО как в справочнике стенда ('Цех №1', без пробела перед №):
+     // сервер ищет цех по имени, и несовпадение даёт пустую связь → FK-отказ.
+     const shops = await call(() => window.matrica.workshops.list(), 15000);
+     const shopRows = shops?.rows ?? shops ?? [];
+     const shopName = String(shopRows[0]?.name ?? 'Цех №1');
      const prog = await call(() => window.matrica.productionProgram.create({
        periodStart: now, periodEnd: now + 13 * 24 * 3600 * 1000,
-       shop: 'Цех № 1', title, status: 'draft', signatureSlots: null,
+       shop: shopName, title, status: 'draft', signatureSlots: null,
      }), 20000);
-     if (!prog || !prog.ok) return { ok: false, reason: 'план не создан: ' + (prog?.error ?? 'нет ответа') };
-     return { ok: true, programId: prog.id, title };`,
+     if (!prog || !prog.ok) return { ok: false, reason: 'план не создан: ' + (prog?.error ?? 'нет ответа'), shopName };
+     return { ok: true, programId: prog.id, title, shopName };`,
     60000,
   );
   note(fixture.ok, 'фикстура: план для проверки', fixture);
   if (!fixture.ok) throw new Error(`фикстура: ${fixture.reason}`);
 
-  // 3. Открываем раздел ПП и выбираем план.
+  // 3. Открываем раздел ПП. Каталог (год → месяц → половина → цех) виден в
+  //    РЕЖИМЕ СПИСКА — когда программа не открыта (productionProgramLayout:
+  //    при открытой программе левая колонка — узкий рельс с полосками).
+  //    Поэтому сначала проверяем каталог, потом открываем программу.
   const nav = await evaluate(
     ws,
-    `const ok = await openSection('Производственная программа', 'Строки плана');
+    `const ok = await openSection('Производственная программа', 'Производственные программы');
      if (!ok) return { ok: false, reason: 'раздел ПП не открылся' };
-     for (let i = 0; i < 30; i++) {
-       const tile = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b).includes(${JSON.stringify(fixture.title)}));
-       if (tile) { click(tile); await wait(2500); return { ok: true }; }
-       try { await call(() => window.matrica.sync.run(), 20000); } catch (e) {}
-       await wait(5000);
+     // Каталог — основной вид; если открыт плоский список — вернуть каталог.
+     for (let i = 0; i < 20; i++) {
+       const nodes = document.querySelectorAll('[data-pp-level]');
+       if (nodes.length > 0) return { ok: true, catalogNodes: nodes.length };
+       const flat = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b).includes('Плоский список'));
+       if (flat) { click(flat); await wait(1500); continue; }
+       await wait(1000);
      }
-     return { ok: false, reason: 'плашка плана не дождалась в реплике' };`,
+     return { ok: false, reason: 'каталог не появился' };`,
     240000,
   );
-  note(nav.ok, 'раздел ПП открыт, план выбран', nav);
+  note(nav.ok, 'раздел ПП открыт, каталог на экране', nav);
   if (!nav.ok) throw new Error(nav.reason);
-  await sleep(2000);
+  await sleep(1500);
 
-  // 4. Каталог: узлы уровней подсвечены РАЗНЫМИ цветами.
+  // 3a. Каталог: узлы уровней подсвечены РАЗНЫМИ цветами.
   const catalog = await evaluate(
     ws,
     `const nodes = catalogLevelNodes();
@@ -242,35 +274,50 @@ async function main() {
   );
   await shot(ws, 'catalog');
 
-  // 5. Широкая таблица «по периодам»: строки уровней тем же тоном.
+  // 3b. Выбираем наш план — программа открывается на весь экран.
+  const picked = await evaluate(
+    ws,
+    `for (let i = 0; i < 30; i++) {
+       const tile = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b).includes(${JSON.stringify(fixture.title)}));
+       if (tile) { click(tile); await wait(2500); return { ok: true }; }
+       try { await call(() => window.matrica.sync.run(), 20000); } catch (e) {}
+       await wait(5000);
+     }
+     return { ok: false, reason: 'плашка плана не дождалась в реплике' };`,
+    240000,
+  );
+  note(picked.ok, 'план выбран, карточка программы открыта', picked);
+  if (!picked.ok) throw new Error(picked.reason);
+  await sleep(2000);
+
+  // 4. Широкая таблица «по периодам»: строки уровней тем же тоном.
   const opened = await evaluate(
     ws,
     `const b = [...document.querySelectorAll('button')].filter(visible).find((x) => x.getAttribute('data-pp-action') === 'toggle-list');
      if (!b) return { ok: false, reason: 'нет кнопки «развернуть список»' };
-     click(b); await wait(1200);
-     const again = [...document.querySelectorAll('button')].filter(visible).find((x) => x.getAttribute('data-pp-action') === 'toggle-list');
-     if (again) { click(again); await wait(1200); }
-     return { ok: true };`,
-    30000,
-  );
-  note(opened.ok, 'развёрнутый список открыт', opened);
-  const table = await evaluate(
-    ws,
-    `const rows = periodRows();
+     click(b); await wait(1500);
+     const rows = periodRows();
      return { ok: rows.length > 0, count: rows.length, rows };`,
-    30000,
+    60000,
   );
-  note(table.ok, 'широкая таблица «по периодам» показывает строки уровней', table);
-  const tableBgs = [...new Set((table.rows ?? []).map((r) => r.bg))];
+  note(opened.ok, 'широкая таблица «по периодам» показывает строки уровней', opened);
+  const tableBgs = [...new Set((opened.rows ?? []).map((r) => r.bg))];
   note(tableBgs.length >= 2, 'строки уровней в широкой таблице — разные цвета', { distinctBackgrounds: tableBgs.length });
   await shot(ws, 'periods-table');
 
   // 6. Кнопка «Сканировать» в управляющих кнопках модуля.
+  //    Развёрнутый список (панель поверх программы) прячет ряд управляющих кнопок —
+  //    закрываем его, иначе кнопку не найти.
   const scanBtn = await evaluate(
     ws,
-    `const b = [...document.querySelectorAll('button')].filter(visible).find((x) => x.getAttribute('data-pp-action') === 'scan');
-     if (!b) return { ok: false, reason: 'кнопки «Сканировать» нет' };
-     return { ok: true, label: txt(b), disabled: b.disabled === true };`,
+    `const panel = document.querySelector('[data-pp-list-panel="true"]');
+     if (panel) {
+       const b = [...document.querySelectorAll('button')].filter(visible).find((x) => x.getAttribute('data-pp-action') === 'toggle-list');
+       if (b) { click(b); await wait(1200); }
+     }
+     const s = [...document.querySelectorAll('button')].filter(visible).find((x) => x.getAttribute('data-pp-action') === 'scan');
+     if (!s) return { ok: false, reason: 'кнопки «Сканировать» нет' };
+     return { ok: true, label: txt(s), disabled: s.disabled === true };`,
     30000,
   );
   note(scanBtn.ok, 'кнопка «Сканировать» есть в управляющих кнопках', scanBtn);
