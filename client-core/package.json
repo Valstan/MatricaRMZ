@@ -17,6 +17,7 @@
     "./core/hex": "./src/core/hex.ts",
     "./core/boot": "./src/core/boot.ts",
     "./core/syncWiring": "./src/core/syncWiring.ts",
+    "./ipc/filesBridge": "./src/ipc/filesBridge.ts",
     "./shims/fsStore": "./src/shims/fsStore.ts",
     "./shims/nodeCrypto": "./src/shims/nodeCrypto.ts",
     "./shims/nodePath": "./src/shims/nodePath.ts",

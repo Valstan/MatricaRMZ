@@ -69,7 +69,7 @@ import { registerWorkSheetsIpc } from '../../../electron-app/src/main/ipc/regist
 import { registerWorkshopsIpc } from '../../../electron-app/src/main/ipc/register/workshops.js';
 
 import { getAndroidPlatformHooks } from '../shims/platform.js';
-import { registerAndroidFilesIpc } from './filesBridge.js';
+import { registerFilesBridgeIpc } from '@matricarmz/client-core/ipc/filesBridge';
 import { TABLET_CHANNEL_RULES } from './tabletDomains.js';
 import type { AndroidCore } from './boot.js';
 
@@ -180,7 +180,7 @@ export function wireIpcForAndroid(core: AndroidCore): IpcContext {
   registerContractsIpc(ctx);
   // Вложения: свой узкий мост поверх REST (десктопный files.ts построен вокруг
   // путей на диске и на планшете неприменим).
-  registerAndroidFilesIpc(ctx);
+  registerFilesBridgeIpc(ctx);
 
   // ── Полнота планшетной версии (промт КАРМАНА #142) ────────────────────────
   //

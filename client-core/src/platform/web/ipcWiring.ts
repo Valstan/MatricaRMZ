@@ -27,6 +27,7 @@ import { getSession } from '../../../../electron-app/src/main/services/authServi
 import type { IpcContext } from '../../../../electron-app/src/main/ipc/ipcContext.js';
 import { installSectionIpcGate } from '../../../../electron-app/src/main/ipc/sectionGate.js';
 import { createInProcessEngineListSource } from '../../../../electron-app/src/main/services/engineListInProcess.js';
+import { registerFilesBridgeIpc } from '../../ipc/filesBridge.js';
 import { registerAdminIpc } from '../../../../electron-app/src/main/ipc/register/admin.js';
 import { registerAiAgentIpc } from '../../../../electron-app/src/main/ipc/register/aiAgent.js';
 import { registerAiChatIpc } from '../../../../electron-app/src/main/ipc/register/aiChat.js';
@@ -185,8 +186,40 @@ export function wireIpcForWeb(core: WebCore): IpcContext {
   registerToolsIpc(ctx);
   registerEngineReclamationsIpc(ctx);
 
+  // Узкий мост вложений — общий для планшета и веба (client-core/src/ipc/
+  // filesBridge.ts): десктопный домен вложений построен вокруг путей на диске,
+  // которых нет ни у вкладки, ни у WebView. Каналы: preview/original/upload/
+  // delete/rename — поверх того же REST API, что и на десктопе.
+  registerFilesBridgeIpc(ctx);
+
   // Гейт разделов снимается ПОСЛЕ регистрации всех доменов (см. шапку).
   restoreIpcHandle();
+
+  // Каналы главного процесса Electron-клиента (`electron-app/src/main/index.ts`),
+  // которых нет среди register-модулей. Без них рендерер писал бы в консоль
+  // «канал не заведён» на каждой загрузке — то есть МОЛЧАЛИВЫЙ отказ там, где
+  // отказ должен называть причину.
+  //
+  // `app:version` в вебе РАБОТАЕТ: версия той же программы, только доставленная
+  // сборщиком. Остальные (`backups:status`, `update:status`) физически невозможны:
+  // бэкап — это файл БД на диске, обновление — установщик .exe. Их отказ —
+  // с причиной, а не «канал не заведён».
+  ipcMain.handle('app:ping', async () => ({ ok: true, ts: Date.now() }));
+  ipcMain.handle('app:version', async () => ({
+    ok: true,
+    version:
+      (globalThis as { __MATRICA_APP_VERSION__?: string }).__MATRICA_APP_VERSION__ ?? '0.0.0-web',
+  }));
+  ipcMain.handle('backups:status', async () => ({
+    ok: false as const,
+    error:
+      'в браузере бэкап локальной базы недоступен: резервная копия — это файл на диске машины, а реплика веба лежит в хранилище браузера',
+  }));
+  ipcMain.handle('update:status', async () => ({
+    ok: false as const,
+    error:
+      'в браузере обновление недоступно: установщик .exe ставится на машину оператора, а веб обновляется вместе с сервером',
+  }));
 
   // Каналы зарегистрированных доменов, которые в браузере физически не
   // работают (PDF без диалога, часы Windows, диалог ОС). Их отказ обязан
