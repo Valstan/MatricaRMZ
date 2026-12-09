@@ -5,6 +5,8 @@ import {
   MAX_PRINT_TEMPLATE_IMAGE_BYTES,
   PRINT_FIELD_SOURCE_TITLES,
   PRINT_FIELD_SOURCES,
+  PRINT_FONT_WEIGHTS,
+  PRINT_FONT_WEIGHT_TITLES,
   PRINT_FORM_KINDS,
   PRINT_IMAGE_PLACEMENT_TITLES,
   PRINT_IMAGE_PLACEMENTS,
@@ -12,7 +14,9 @@ import {
   printFormKind,
   resolvePrintTypography,
   type PrintFieldSource,
+  type PrintFontWeight,
   type PrintImagePlacement,
+  type PrintRoleStyle,
   type PrintTemplateField,
   type PrintTemplateImage,
   type PrintTemplateLayout,
@@ -40,8 +44,16 @@ type EditorState = {
   fields: PrintTemplateField[];
   /** Типографика формы: кегль и начертание по ролям, ориентация, поля. */
   typography: PrintTypography;
-  /** Типографика на момент открытия — от неё считается разница при сохранении. */
+  /** Типографика по ролям — от неё считается разница при сохранении. */
   typographyBase: PrintTypography;
+  /**
+   * Типографика ПО РАЗДЕЛАМ формы: id раздела → кегль и начертание.
+   *
+   * Заказ владельца 09.12.2026: «задавать шрифты и размеры по разделам шаблона
+   * (например, список двигателей одним шрифтом, шапка — другим, подписи — третьим)».
+   * Пустой раздел берёт общую типографику.
+   */
+  sectionTypography: Record<string, PrintTypographyPatch>;
 };
 
 const EMPTY: EditorState = {
@@ -57,6 +69,7 @@ const EMPTY: EditorState = {
   fields: [],
   typography: getPrintTypography(),
   typographyBase: getPrintTypography(),
+  sectionTypography: {},
 };
 
 function stateFromRow(row: PrintTemplateRow): EditorState {
@@ -83,6 +96,7 @@ function stateFromRow(row: PrintTemplateRow): EditorState {
     fields: Array.isArray(layout.fields) ? layout.fields : [],
     typography: typographyBase,
     typographyBase,
+    sectionTypography: (layout.sectionTypography ?? {}) as Record<string, PrintTypographyPatch>,
   };
 }
 
@@ -102,6 +116,7 @@ function layoutFromState(state: EditorState): PrintTemplateLayout {
     ...(state.footerNote.trim() ? { footerNote: state.footerNote.trim() } : {}),
     ...(state.images.length ? { images: state.images } : {}),
     ...(state.fields.length ? { fields: state.fields } : {}),
+    ...(Object.keys(state.sectionTypography).length ? { sectionTypography: state.sectionTypography } : {}),
     ...(Object.keys(typography).length ? { typography } : {}),
   };
 }
@@ -155,6 +170,30 @@ export function PrintTemplateEditorDialog(props: {
         : [...prev.disabledSections, id],
     }));
   }, []);
+
+  /**
+   * Кегль и начертание одного раздела.
+   *
+   * Раздел без настроек не пишется в шаблон вовсе — тогда он берёт общую
+   * типографику печати (так и задумано: правило одно на все формы).
+   */
+  const setSectionRole = useCallback(
+    (sectionId: string, role: 'row' | 'columnHeader', patch: Partial<PrintRoleStyle>) => {
+      setEditor((prev) => {
+        const current = prev.sectionTypography[sectionId]?.roles?.[role] ?? {};
+        const next: Partial<PrintRoleStyle> = { ...current, ...patch };
+        const hasValue = Object.keys(next).length > 0;
+        const roles = { ...(prev.sectionTypography[sectionId]?.roles ?? {}) };
+        if (hasValue) roles[role] = next;
+        else delete roles[role];
+        const sectionTypography = { ...prev.sectionTypography };
+        if (Object.keys(roles).length) sectionTypography[sectionId] = { ...prev.sectionTypography[sectionId], roles };
+        else delete sectionTypography[sectionId];
+        return { ...prev, sectionTypography };
+      });
+    },
+    [],
+  );
 
   const addImage = useCallback(async (file: File) => {
     setError('');
@@ -336,9 +375,10 @@ export function PrintTemplateEditorDialog(props: {
         </div>
         <div style={{ fontSize: 11, color: 'var(--subtle)', marginBottom: 12 }}>{scopeHint}</div>
 
-        <h4 style={{ margin: '12px 0 6px' }}>Пункты формы</h4>
+        <h4 style={{ margin: '12px 0 6px' }}>Строки (пункты) формы</h4>
         <div style={{ fontSize: 11, color: 'var(--subtle)', marginBottom: 6 }}>
-          Снятый пункт не печатается. Форму сама решает, что выводить; шаблон — только что убрать.
+          Снятая строка не печатается вовсе — ни в шапке, ни в подвале. Форму сама решает, что
+          выводить; шаблон — только что убрать.
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
           {sections.length === 0 ? (
@@ -509,6 +549,101 @@ export function PrintTemplateEditorDialog(props: {
           disabled={!editable}
           onChange={(typography) => set({ typography })}
         />
+
+        <h4 style={{ margin: '16px 0 6px' }}>Шрифт и размер по разделам</h4>
+        <div style={{ fontSize: 11, color: 'var(--subtle)', marginBottom: 6 }}>
+          Заказ владельца 09.12.2026: «список двигателей одним шрифтом, шапка — другим,
+          подписи — третьим». Здесь — кегль и начертание для КАЖДОГО раздела формы отдельно.
+          Пустое поле берёт общую типографику печати.
+        </div>
+        {sections.length === 0 ? (
+          <div style={{ fontSize: 12, color: 'var(--subtle)' }}>У этой формы нет блоков.</div>
+        ) : (
+          <div style={{ display: 'grid', gap: 6 }}>
+            {sections.map((section) => {
+              const patch = editor.sectionTypography[section.id];
+              const rowPt = patch?.roles?.row?.fontSizePt;
+              const headerPt = patch?.roles?.columnHeader?.fontSizePt;
+              const rowWeight = patch?.roles?.row?.fontWeight ?? 'normal';
+              return (
+                <div
+                  key={section.id}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'minmax(140px, 1fr) 92px 92px 110px',
+                    gap: 8,
+                    alignItems: 'center',
+                    border: '1px solid var(--border, #e5e7eb)',
+                    borderRadius: 6,
+                    padding: '6px 8px',
+                  }}
+                >
+                  <span style={{ fontSize: 13 }}>{section.title}</span>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <span style={{ fontSize: 11, color: 'var(--subtle)' }}>текст</span>
+                    <input
+                      type="number"
+                      min={6}
+                      max={24}
+                      step={0.5}
+                      placeholder="общий"
+                      value={rowPt ?? ''}
+                      disabled={!editable}
+                      onChange={(e) => {
+                        const value = Number(e.target.value);
+                        setSectionRole(section.id, 'row', {
+                          ...(Number.isFinite(value) && value > 0 ? { fontSizePt: value } : {}),
+                          fontWeight: rowWeight,
+                        });
+                      }}
+                      style={{ width: '100%', padding: '2px 4px' }}
+                    />
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <span style={{ fontSize: 11, color: 'var(--subtle)' }}>шапка</span>
+                    <input
+                      type="number"
+                      min={6}
+                      max={24}
+                      step={0.5}
+                      placeholder="общая"
+                      value={headerPt ?? ''}
+                      disabled={!editable}
+                      onChange={(e) => {
+                        const value = Number(e.target.value);
+                        setSectionRole(section.id, 'columnHeader', {
+                          ...(Number.isFinite(value) && value > 0 ? { fontSizePt: value } : {}),
+                        });
+                      }}
+                      style={{ width: '100%', padding: '2px 4px' }}
+                    />
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <span style={{ fontSize: 11, color: 'var(--subtle)' }}>начертание</span>
+                    <select
+                      value={rowWeight}
+                      disabled={!editable}
+                      onChange={(e) => {
+                        const weight = e.target.value as PrintFontWeight;
+                        setSectionRole(section.id, 'row', {
+                          ...(rowPt ? { fontSizePt: rowPt } : {}),
+                          fontWeight: weight,
+                        });
+                      }}
+                      style={{ flex: 1, padding: '2px 4px' }}
+                    >
+                      {PRINT_FONT_WEIGHTS.map((w) => (
+                        <option key={w} value={w}>
+                          {PRINT_FONT_WEIGHT_TITLES[w]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         <h4 style={{ margin: '16px 0 6px' }}>Примечания</h4>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>

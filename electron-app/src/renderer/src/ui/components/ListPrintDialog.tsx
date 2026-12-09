@@ -3,10 +3,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_LIST_NUMBER_COLUMNS,
   parsePrintTemplateLayout,
+  printSectionTypographyCss,
   resolvePrintTemplate,
+  resolvePrintTypographySizes,
   type ListExportSpec,
   type PrintTemplateRow,
   type PrintTypography,
+  type PrintTypographyPatch,
 } from '@matricarmz/shared';
 
 import { Button } from './Button.js';
@@ -113,7 +116,7 @@ function pluralPages(n: number): string {
  * Колонкам, которым места не хватило, режем содержимое многоточием: оператор предупреждён в
  * шапке, а наложение текста на соседнюю колонку хуже обрезки.
  */
-function listPrintCss(plan: PrintLayoutPlan): string {
+function listPrintCss(plan: PrintLayoutPlan, sectionTypographyCss?: string): string {
   const clippedCss =
     plan.clippedLabels.length > 0 || plan.truncatedLabels.length > 0
       ? 'table.list-print td { overflow: hidden; text-overflow: ellipsis; }'
@@ -127,7 +130,8 @@ function listPrintCss(plan: PrintLayoutPlan): string {
        их было видно»): общий стиль печати даёт бледную рамку, на принтере она пропадала.
        Правка — здесь, а не в общем CSS: тот общий для всех форм программы. */
     table.list-print th, table.list-print td { border-color: #000000; }
-    ${clippedCss}`;
+    ${clippedCss}
+    ${sectionTypographyCss ? sectionTypographyCss : ''}`;
 }
 
 /**
@@ -240,6 +244,8 @@ export function ListPrintDialog<T>(props: {
   const [columnEditorOpen, setColumnEditorOpen] = useState(false);
   /** Шаблон применён (ширины приехали из базы) — показываем это оператору. */
   const [templateApplied, setTemplateApplied] = useState(false);
+  /** Типографика по разделам из шаблона: id раздела → кегль и начертание. */
+  const [sectionTypography, setSectionTypography] = useState<Record<string, PrintTypographyPatch>>({});
   const [templateSaving, setTemplateSaving] = useState(false);
   const [templateError, setTemplateError] = useState('');
   /** Ориентацию оператор ещё не трогал — тогда её можно взять из настройки печати. */
@@ -298,9 +304,11 @@ export function ListPrintDialog<T>(props: {
         for (const column of layout.columns ?? []) {
           if (typeof column.width === 'number' && column.width > 0) widths[String(column.id)] = column.width;
         }
-        if (Object.keys(widths).length === 0) return;
-        setColumnWidths(widths);
-        setTemplateApplied(true);
+        if (Object.keys(widths).length) setColumnWidths(widths);
+        // Типографика по разделам — тоже из шаблона: «список одним шрифтом, шапка другим».
+        const sectionPatch = layout.sectionTypography ?? {};
+        if (Object.keys(sectionPatch).length) setSectionTypography(sectionPatch);
+        if (Object.keys(widths).length || Object.keys(sectionPatch).length) setTemplateApplied(true);
       })
       .catch(() => undefined);
     return () => {
@@ -534,6 +542,23 @@ export function ListPrintDialog<T>(props: {
         ...(state.fontSizePinned ? { fontSizePt: state.fontSizePt } : {}),
         typography,
       });
+    /**
+     * Типографика ПО РАЗДЕЛАМ из шаблона: «список двигателей одним шрифтом, шапка —
+     * другим, подписи — третьим» (заказ 09.12.2026).
+     *
+     * Правила строятся поверх общей типографики и действуют только на свой раздел
+     * (`[data-print-section="list"]`), поэтому остальные блоки листа не трогаются.
+     */
+    const sectionCssFor = (state: PrintPreviewState): string => {
+      if (Object.keys(sectionTypography).length === 0) return '';
+      const plan = planFor(state);
+      const resolved = resolvePrintTypographySizes(typography, plan.fontSizePt, {
+        row: plan.fontSizePt,
+        columnHeader: plan.columnHeaderFontSizePt,
+        rowNumber: plan.rowNumberFontSizePt,
+      });
+      return printSectionTypographyCss({ sectionTypography }, resolved);
+    };
     // Колонки-номера и заголовки групп собирает общий сборщик (`listPrintTable.ts`): печать
     // из тулбара, печать из контекстного меню и выгрузка в файл берут ОДИН ряд — иначе
     // группировка снова останется только на экране (промт КАРМАНА #164).
@@ -597,7 +622,7 @@ ${blocks.total ? `<div class="muted" style="margin-top:8px">Итого: ${rows.l
           },
         };
       },
-      extraCss: (state) => listPrintCss(planFor(state)),
+      extraCss: (state) => listPrintCss(planFor(state), sectionCssFor(state)),
       sections: (state) => [
         {
           id: 'list',

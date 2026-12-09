@@ -1,4 +1,11 @@
-import { parsePrintTypographyPatch, type PrintTypographyPatch } from './printTypography.js';
+import {
+  parsePrintTypographyPatch,
+  PRINT_FONT_WEIGHT_CSS,
+  PRINT_TYPOGRAPHY_ROLES,
+  type PrintTypographyPatch,
+  type PrintTypographyRole,
+  type ResolvedPrintTypography,
+} from './printTypography.js';
 import type { PrintOrientation } from './printTypography.js';
 
 /**
@@ -133,6 +140,20 @@ export type PrintTemplateLayout = {
    */
   sheet?: PrintTemplateSheet;
   /**
+   * Типографика по разделам формы: id раздела → кегль и начертание.
+   *
+   * Заказ владельца 09.12.2026: «задавать шрифты и размеры по разделам шаблона
+   * (например, список двигателей одним шрифтом, шапка — другим, подписи — третьим)».
+   *
+   * Общая типографика (`printTypography`) — это роли для всей программы («строки
+   * данных», «шапки столбцов»…). Здесь — то же самое, но ЗАДЕЛЕННОЕ для одного
+   * раздела: список двигателей может идти 8 pt, а подписи — 10 pt, и это свойство
+   * именно этого шаблона.
+   *
+   * Незаполненное берётся из общей типографики — как и во всём остальном шаблоне.
+   */
+  sectionTypography?: Record<string, PrintTypographyPatch>;
+  /**
    * Типографика формы: кегль и начертание по ролям, ориентация и поля.
    *
    * Живёт в шаблоне, чтобы ехать вместе с формой: настройка «шапка жирная, строки 9 pt»
@@ -221,6 +242,7 @@ export function parsePrintTemplateLayout(raw: string | null | undefined): PrintT
     if (!parsed || typeof parsed !== 'object') return {};
     const obj = parsed as PrintTemplateLayout;
     const sheet = obj.sheet ? parsePrintTemplateSheet(obj.sheet) : undefined;
+    const sectionTypography = parseSectionTypography(obj.sectionTypography);
     return {
       ...(Array.isArray(obj.sections) ? { sections: obj.sections } : {}),
       ...(Array.isArray(obj.columns) ? { columns: obj.columns } : {}),
@@ -230,6 +252,7 @@ export function parsePrintTemplateLayout(raw: string | null | undefined): PrintT
       ...(Array.isArray(obj.images) ? { images: obj.images.filter(isPrintTemplateImage) } : {}),
       ...(Array.isArray(obj.fields) ? { fields: obj.fields.filter(isPrintTemplateField) } : {}),
       ...(sheet ? { sheet } : {}),
+      ...(sectionTypography ? { sectionTypography } : {}),
       ...(obj.typography ? { typography: parsePrintTypographyPatch(obj.typography) } : {}),
     };
   } catch {
@@ -258,6 +281,66 @@ function parsePrintTemplateSheet(value: unknown): PrintTemplateSheet | undefined
     out.marginMm = sheet.marginMm;
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+/** Типографика по разделам: id раздела → патч типовографики. */
+function parseSectionTypography(value: unknown): Record<string, PrintTypographyPatch> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const out: Record<string, PrintTypographyPatch> = {};
+  for (const [id, patch] of Object.entries(value as Record<string, unknown>)) {
+    if (!id) continue;
+    const parsed = parsePrintTypographyPatch(patch);
+    if (parsed && Object.keys(parsed).length) out[id] = parsed;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Селектор роли внутри раздела формы — тот же, что у общей типографики. */
+const PRINT_ROLE_SELECTORS: Record<PrintTypographyRole, string> = {
+  docHeader: '.doc-head h1, .doc-head .doc-filter',
+  columnHeader: 'table th',
+  row: 'table td',
+  rowNumber: 'table th.print-num, table td.print-num',
+  footer: '.doc-footer',
+};
+
+/**
+ * CSS типографики по разделам формы.
+ *
+ * ПравилаScope'ятся на `[data-print-section="<id>"]` — разметка разделов уже
+ * помечена этим атрибутом (`printPreview.ts`, `renderSectionsHtml`), поэтому
+ * «кегль этого блока» ложится прямо на нужный кусок листа, а не на всю форму.
+ *
+ * Что не названо — остаётся от общей типографики (`base`): правило раздела
+ * перекрывает только то, что в нём задано.
+ */
+export function printSectionTypographyCss(
+  layout: PrintTemplateLayout,
+  base: ResolvedPrintTypography,
+): string {
+  const sections = layout.sectionTypography ?? {};
+  const rules: string[] = [];
+  for (const [id, patch] of Object.entries(sections)) {
+    const roles = patch.roles ?? {};
+    const selector = `[data-print-section="${escapeCssString(id)}"]`;
+    for (const role of PRINT_TYPOGRAPHY_ROLES) {
+      const patchRole = roles[role];
+      if (!patchRole) continue;
+      const baseRole = base.roles[role];
+      const size = patchRole.fontSizePt ?? baseRole?.fontSizePt ?? null;
+      const weight = patchRole.fontWeight ?? baseRole?.fontWeight ?? 'normal';
+      const parts: string[] = [];
+      if (size !== null && size !== undefined) parts.push(`font-size: ${size}pt`);
+      parts.push(`font-weight: ${PRINT_FONT_WEIGHT_CSS[weight]}`);
+      rules.push(`${selector} ${PRINT_ROLE_SELECTORS[role]} { ${parts.join('; ')}; }`);
+    }
+  }
+  return rules.join('\n    ');
+}
+
+/** Экранирование id раздела для CSS-селектора (кавычки и обратный слэш). */
+function escapeCssString(value: string): string {
+  return String(value ?? '').replaceAll('\\', '\\\\').replaceAll('"', '\\"');
 }
 
 function isPrintTemplateImage(value: unknown): value is PrintTemplateImage {
