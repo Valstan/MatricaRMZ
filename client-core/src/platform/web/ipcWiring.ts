@@ -54,6 +54,7 @@ import { registerOrganizationIpc } from '../../../../electron-app/src/main/ipc/r
 import { registerPartsIpc } from '../../../../electron-app/src/main/ipc/register/parts.js';
 import { registerPpeIpc } from '../../../../electron-app/src/main/ipc/register/ppe.js';
 import { registerPrintFormsIpc } from '../../../../electron-app/src/main/ipc/register/printForms.js';
+import { registerProductItemsIpc } from '../../../../electron-app/src/main/ipc/register/productItems.js';
 import { registerProductionProgramIpc } from '../../../../electron-app/src/main/ipc/register/productionProgram.js';
 import { registerReportsIpc } from '../../../../electron-app/src/main/ipc/register/reports.js';
 import { registerScrapCriterionIpc } from '../../../../electron-app/src/main/ipc/register/scrapCriterion.js';
@@ -174,6 +175,9 @@ export function wireIpcForWeb(core: WebCore): IpcContext {
   // Домены, которые на вебе работают, но требуют платформенного нюанса.
   registerPpeIpc(ctx);
   registerPrintFormsIpc(ctx);
+  // «Изделие» — домен без платформенной особенности (реплика + сервер), поэтому
+  // в вебе он такой же, как на десктопе и планшете.
+  registerProductItemsIpc(ctx);
   registerContractPaymentsIpc(ctx);
   registerServicePricingIpc(ctx);
   registerSignatureDefaultsIpc(ctx);

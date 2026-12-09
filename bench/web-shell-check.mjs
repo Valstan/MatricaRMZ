@@ -109,6 +109,9 @@ const probe = await evalJs(`(async () => {
   await call('appVersion', () => m.app.version());
   await call('backupsStatus', () => m.backups.status());
   await call('updateStatus', () => m.update.status());
+  // Домен «Изделие» — новая сущность релиза: на вебе он такой же, как на
+  // десктопе (реплика + сервер), значит и каналы должны отвечать, а не молчать.
+  await call('productsList', () => m.products.list());
   out.missed = missed();
   return out;
 })()`);
