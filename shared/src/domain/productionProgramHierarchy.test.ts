@@ -12,7 +12,6 @@ import {
 import {
   productionProgramHalfTimeline,
   productionProgramHierarchy,
-  productionProgramHierarchyLevelTone,
   productionProgramPlanFacts,
 } from './productionProgramHierarchy.js';
 
@@ -86,38 +85,38 @@ describe('половина месяца', () => {
   });
 });
 
-describe('подсветка уровней каталога', () => {
-  it('у каждого уровня — свой тон (год, месяц, половина, цех)', () => {
-    // Заказ владельца 09.12.2026: «год, месяцы и половинки месяцев, а также цеха
-    // подсвечивались разным цветом, чтобы на глаз было видно, где какая
-    // производственная программа и где какой месяц».
-    const levels = ['year', 'month', 'half', 'shop'] as const;
-    const tones = levels.map((level) => productionProgramHierarchyLevelTone(level));
-    // Фоны всех четырёх уровней РАЗНЫЕ — иначе «на глаз» не отличить.
-    expect(new Set(tones.map((t) => t.background)).size, 'уровни не отличаются по фону').toBe(4);
-    expect(new Set(tones.map((t) => t.text)).size, 'уровни не отличаются по цвету текста').toBe(4);
-    for (const tone of tones) {
-      expect(tone.background, 'нет фона уровня').toBeTruthy();
-      expect(tone.border, 'нет рамки уровня').toBeTruthy();
-      expect(tone.text, 'нет цвета текста уровня').toBeTruthy();
-    }
+describe('координаты узла для палитры', () => {
+  // Правило цветов живёт в `productionProgramPalette.ts`; здесь — только измерения,
+  // из которых палитра их считает. Если узел перестанет их нести, палитра не
+  // сможет отличить, например, зиму от лета.
+  const programs = [
+    program('p1', 'Цех №1', ms(2026, 12, 1), ms(2026, 12, 15)),
+    program('p2', 'Цех №2', ms(2026, 12, 1), ms(2026, 12, 15)),
+    program('p3', 'Цех №1', ms(2026, 12, 16), ms(2026, 12, 31)),
+  ];
+  const hierarchy = productionProgramHierarchy({ programs, engines: [], now: ms(2026, 12, 20) });
+  const groups = hierarchy.items.filter((i) => i.kind === 'group');
+
+  it('узел несёт свой год, месяц и половину', () => {
+    const year = groups.find((g) => g.kind === 'group' && g.level === 'year');
+    expect(year?.kind === 'group' && year.year).toBe(2026);
+    const month = groups.find((g) => g.kind === 'group' && g.level === 'month');
+    expect(month?.kind === 'group' && month.month).toBe(12);
+    const halves = groups.filter((g) => g.kind === 'group' && g.level === 'half');
+    expect(halves.map((g) => (g.kind === 'group' ? g.half : null)).sort()).toEqual([1, 2]);
   });
 
-  it('тон задан через токены темы — иначе тёмная и цеховая темы поедут', () => {
-    // Значения — CSS-переменные: программа работает на трёх темах, и жёсткий hex
-    // в домене сломал бы две из них.
-    const tone = productionProgramHierarchyLevelTone('month');
-    expect(tone.background).toContain('var(--pp-level-month-bg');
-    expect(tone.border).toContain('var(--pp-level-month-border');
-    expect(tone.text).toContain('var(--pp-level-month-text');
-  });
-
-  it('неизвестный уровень берёт тон года, а не остаётся без цвета', () => {
-    // Узел нового типа не должен остаться бесцветным.
-    expect(productionProgramHierarchyLevelTone('future-level')).toEqual(
-      productionProgramHierarchyLevelTone('year'),
-    );
-    expect(productionProgramHierarchyLevelTone(null)).toEqual(productionProgramHierarchyLevelTone('year'));
+  it('номер цеха — по порядку в своей половине, и в другой половине набор повторяется', () => {
+    const shops = groups
+      .filter((g) => g.kind === 'group' && g.level === 'shop')
+      .map((g) => (g.kind === 'group' ? { half: g.half, shop: g.shop, index: g.shopIndex } : null));
+    // В первой половине два цеха: №1 и №2 — номера 1 и 2.
+    const firstHalf = shops.filter((s) => s?.half === 1);
+    expect(firstHalf.map((s) => s?.index)).toEqual([1, 2]);
+    // Во второй половине набор повторяется: тот же цех №1 — снова номер 1.
+    const secondHalf = shops.filter((s) => s?.half === 2);
+    expect(secondHalf.map((s) => s?.index)).toEqual([1]);
+    expect(secondHalf[0]?.shop).toBe('Цех №1');
   });
 });
 

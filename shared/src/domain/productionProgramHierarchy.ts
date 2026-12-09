@@ -61,6 +61,7 @@ import {
   type ProductionProgramHalf,
 } from './productionProgram.js';
 import { flattenGrouped, type GroupLevel } from './listGrouping.js';
+import type { ProductionProgramPaletteLevel, ProductionProgramPaletteTarget } from './productionProgramPalette.js';
 
 // ────────────────────────────────────────────────────────────
 // Половина месяца
@@ -323,78 +324,28 @@ export function productionProgramHalfKeyOfProgram(
 // Иерархия
 // ────────────────────────────────────────────────────────────
 
-export type ProductionProgramHierarchyLevel = 'year' | 'month' | 'half' | 'shop';
+export type ProductionProgramHierarchyLevel = ProductionProgramPaletteLevel;
 
 /**
- * Тон уровня каталога: подсветка узла, чтобы на глаз было видно, где какой
- * период и где какой цех (владелец 09.12.2026).
+ * Координаты узла для палитры.
  *
- * Правило ОДНО и живёт здесь, а не в компоненте: узел красится и в
- * аккордеоне каталога (`ProductionProgramNavigator`), и в широкой таблице
- * «по периодам» (`ProductionProgramPlanFactTable`) — две отрисовки, одно
- * правило. Иначе цвета разъедутся, а это тот самый класс расхождения,
- * который домен и закрывает.
+ * Палитра (`productionProgramPalette.ts`) — единственное место, где считаются цвета;
+ * здесь узел получает измерения, из которых палитра их считает: свой год, месяц,
+ * половину и **порядковый номер цеха в своей половине**.
  *
- * Значения — **CSS-переменные темы**, а не сырые hex: программа работает на
- * трёх темах (светлая, тёмная, «цеховая»), и жёсткий цвет в домене сломал
- * бы две из них. Запасной вариант в `var(..., fallback)` — на случай, если
- * токен темы не задан.
+ * Номер цеха считается в иерархии, а не в палитре: иначе компонент пришлось бы знать,
+ * как устроен порядок цехов, — а это домен.
  */
-export type ProductionProgramHierarchyLevelTone = {
-  /** Фон узла (заголовка аккордеона / строки таблицы). */
-  background: string;
-  /** Рамка узла — тон отделяет уровень от соседнего. */
-  border: string;
-  /** Цвет текста узла. */
-  text: string;
-};
-
-/**
- * Тон по уровню иерархии: год → месяц → половина месяца → цех.
- *
- * Четыре цвета — четыре разных оттенка, различаемых с одного взгляда:
- * год — синий, месяц — бирюзовый, половина — янтарный, цех — фиолетовый.
- * Оттенки взяты из уже принятых в программе (кнопка «синяя», «зелёная»,
- * янтарная «особое внимание»), чтобы каталог не ввёл свою палитру.
- */
-const PRODUCTION_PROGRAM_HIERARCHY_LEVEL_TONES: Record<
-  ProductionProgramHierarchyLevel,
-  ProductionProgramHierarchyLevelTone
-> = {
-  year: {
-    background: 'var(--pp-level-year-bg, #e0e7ff)',
-    border: 'var(--pp-level-year-border, #c7d2fe)',
-    text: 'var(--pp-level-year-text, #3730a3)',
-  },
-  month: {
-    background: 'var(--pp-level-month-bg, #ccfbf1)',
-    border: 'var(--pp-level-month-border, #99f6e4)',
-    text: 'var(--pp-level-month-text, #115e59)',
-  },
-  half: {
-    background: 'var(--pp-level-half-bg, #fef3c7)',
-    border: 'var(--pp-level-half-border, #fcd34d)',
-    text: 'var(--pp-level-half-text, #92400e)',
-  },
-  shop: {
-    background: 'var(--pp-level-shop-bg, #ede9fe)',
-    border: 'var(--pp-level-shop-border, #d8b4fe)',
-    text: 'var(--pp-level-shop-text, #6b21a8)',
-  },
-};
-
-/**
- * Тон узла каталога по его уровню.
- *
- * Уровень в домене уже есть (`ProductionProgramHierarchyItem.level`) — правило
- * цвета просто им пользуется. Неизвестный уровень (узел нового типа) берёт
- * тон года: лучше «как верхний уровень», чем никак.
- */
-export function productionProgramHierarchyLevelTone(
-  level: ProductionProgramHierarchyLevel | string | null | undefined,
-): ProductionProgramHierarchyLevelTone {
-  const key = String(level ?? '') as ProductionProgramHierarchyLevel;
-  return PRODUCTION_PROGRAM_HIERARCHY_LEVEL_TONES[key] ?? PRODUCTION_PROGRAM_HIERARCHY_LEVEL_TONES.year;
+export function productionProgramHierarchyPaletteTarget(
+  item: Extract<ProductionProgramHierarchyItem, { kind: 'group' }>,
+): ProductionProgramPaletteTarget {
+  return {
+    level: item.level,
+    year: item.year ?? null,
+    month: item.month ?? null,
+    half: item.half ?? null,
+    shopIndex: item.shopIndex ?? null,
+  };
 }
 
 /** Период узла — половина месяца, к которой узел относится. */
@@ -419,6 +370,21 @@ export type ProductionProgramHierarchyItem =
       period?: ProductionProgramHierarchyPeriod;
       /** Цех узла (только у уровня «цех»). */
       shop?: string;
+      /** Год узла (у года — его год; у месяца и ниже — год родителя). */
+      year?: number;
+      /** Месяц узла (у месяца и ниже). */
+      month?: number;
+      /** Половина месяца узла (у половины и цеха). */
+      half?: ProductionProgramHalf;
+      /**
+       * Порядковый номер цеха **в своей половине** (1, 2, …) — по нему палитра берёт
+       * градацию цеховой гаммы.
+       *
+       * Номер считается здесь, а не в палитре: порядок цехов — свойство дерева, и в
+       * другой половине тот же цех получает тот же номер (набор 1..8 повторяется в
+       * каждой половине).
+       */
+      shopIndex?: number;
     }
   | {
       kind: 'program';
@@ -506,6 +472,14 @@ export function productionProgramHierarchy(
   const openStack: string[] = [];
   /** Период половины, в которую мы сейчас входим — он достаётся узлам «цех». */
   let halfContext: ProductionProgramHierarchyPeriod | null = null;
+  /**
+   * Порядковый номер цеха в своей половине — по нему палитра берёт градацию.
+   *
+   * Ключ — путь родителя (половины месяца): в каждой половине набор цехов свой и
+   * нумерация начинается заново, поэтому один и тот же цех в разных половинах
+   * получает одну и ту же градацию (заказ владельца 09.12.2026).
+   */
+  const shopCounterByParent = new Map<string, number>();
 
   for (const item of flat) {
     if (item.kind === 'group') {
@@ -516,6 +490,18 @@ export function productionProgramHierarchy(
       if (level === 'half') {
         halfContext = halfContextOfGroup(item.key);
       }
+      const coordinates = coordinatesOfGroup(item.key);
+      let shopIndex: number | undefined;
+      if (level === 'shop') {
+        const parentPath = String(item.key)
+          .split('/')
+          .filter(Boolean)
+          .slice(0, -1)
+          .join('/');
+        const next = (shopCounterByParent.get(parentPath) ?? 0) + 1;
+        shopCounterByParent.set(parentPath, next);
+        shopIndex = next;
+      }
       items.push({
         kind: 'group',
         key: item.key,
@@ -524,6 +510,8 @@ export function productionProgramHierarchy(
         level,
         stats: statsByKey.get(item.key)!,
         programCount: item.count,
+        ...coordinates,
+        ...(shopIndex !== undefined ? { shopIndex } : {}),
         ...(level === 'half' && halfContext ? { period: halfContext } : {}),
         ...(level === 'shop' ? { shop: item.label, ...(halfContext ? { period: halfContext } : {}) } : {}),
       });
@@ -576,6 +564,27 @@ function levelOfDepth(depth: number): ProductionProgramHierarchyLevel {
   if (depth === 1) return 'month';
   if (depth === 2) return 'half';
   return 'shop';
+}
+
+/**
+ * Координаты узла по пути («/2026/12/2/Цех №1» → год 2026, месяц 12, половина 2).
+ *
+ * Путь строит движок группировки кита: год/месяц/половина/цех. Из него же палитра
+ * берёт градацию: год — свой оттенок, месяц — сезонный, половина — своя из двух,
+ * цех — номер по порядку в половине.
+ */
+function coordinatesOfGroup(key: string): { year?: number; month?: number; half?: ProductionProgramHalf } {
+  const parts = String(key ?? '')
+    .split('/')
+    .filter(Boolean);
+  const year = Number(parts[0]);
+  const month = parts.length > 1 ? Number(parts[1]) : Number.NaN;
+  const half = parts.length > 2 ? Number(parts[2]) : Number.NaN;
+  return {
+    ...(Number.isFinite(year) ? { year } : {}),
+    ...(Number.isFinite(month) ? { month } : {}),
+    ...(half === 1 || half === 2 ? { half: half as ProductionProgramHalf } : {}),
+  };
 }
 
 /**
