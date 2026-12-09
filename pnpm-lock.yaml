@@ -212,6 +212,9 @@ importers:
 
   client-core:
     dependencies:
+      '@matricarmz/shared':
+        specifier: workspace:*
+        version: link:../shared
       '@sqlite.org/sqlite-wasm':
         specifier: 3.54.1-build1
         version: 3.54.1-build1
