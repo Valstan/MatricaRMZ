@@ -118,6 +118,8 @@ export type ContractStrictListRow = ContractStrictRow & {
 import type { RepairStageRow, RepairStageTemplate, SaveRepairStageInput, SaveRepairStageResult } from '../domain/repairStages.js';
 import type { WorkSheetDuplicateRef } from '../domain/workSheetDuplicates.js';
 import type { ArrivalPlacement } from '../domain/repeatArrival.js';
+// Изделия (продукция) — форма строки списка и карточки (заказ владельца 09.12.2026).
+import type { ProductItemCard, ProductItemListRow } from '../domain/productItems.js';
 
 // Общие типы IPC (используются и в Electron main, и в renderer).
 
@@ -1835,6 +1837,27 @@ export type MatricaApi = {
       >;
       apply: (args: EngineBulkIntakeApplyInput) => Promise<EngineBulkIntakeApplyResult>;
     };
+  };
+  /**
+   * Изделия (продукция) — отдельная сущность рядом с двигателем (заказ владельца
+   * 09.12.2026): редукторы, каркасы и прочая продукция ведутся по своим этапам.
+   *
+   * Чтение — ИЗ ЛОКАЛЬНОЙ РЕПЛИКИ `erp_product_cards` (офлайн работает), этапы —
+   * из журнала `operations` по коду операции `product_stage`. Принадлежность
+   * («На ремфонде» / «По заказу») и текущий этап ВЫВОДЯТСЯ: из договора и из
+   * журнала — отдельного флага в карточке нет и быть не должно.
+   */
+  products: {
+    /** Список изделий из локальной реплики. */
+    list: () => Promise<{ ok: true; rows: ProductItemListRow[] } | { ok: false; error: string }>;
+    /** Карточка изделия с отметками этапов. */
+    get: (id: string) => Promise<
+      { ok: true; card: ProductItemCard | null } | { ok: false; error: string }
+    >;
+    /** Отметка этапа: строка в журнал (pending → уходит в push) + пересчёт этапа. */
+    markStage: (args: { id: string; code: string; at: number }) => Promise<
+      { ok: true; card: ProductItemCard } | { ok: false; error: string }
+    >;
   };
   /**
    * Модуль «Поиск по файлам»: источники оператора, поиск по ним и перенос

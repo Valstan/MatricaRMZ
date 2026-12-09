@@ -168,6 +168,15 @@ const matricaApi = {
       apply: async (args: EngineBulkIntakeApplyInput) => ipcRenderer.invoke('engines:bulkIntake:apply', args),
     },
   },
+  // Изделия (продукция) — отдельная сущность рядом с двигателями (заказ
+  // владельца 09.12.2026). Чтение — из локальной реплики, отметка этапа —
+  // в журнал операций.
+  products: {
+    list: async () => ipcRenderer.invoke('products:list'),
+    get: async (id: string) => ipcRenderer.invoke('products:get', id),
+    markStage: async (args: { id: string; code: string; at: number }) =>
+      ipcRenderer.invoke('products:stage', args),
+  },
   fileSearch: {
     pick: async () => ipcRenderer.invoke('fileSearch:pick'),
     search: async (args: { sources: FileSearchSource[]; query: string }) =>

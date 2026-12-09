@@ -47,6 +47,7 @@ import { registerPartsIpc } from '../../../electron-app/src/main/ipc/register/pa
 import { registerPpeIpc } from '../../../electron-app/src/main/ipc/register/ppe.js';
 import { registerPrintFormsIpc } from '../../../electron-app/src/main/ipc/register/printForms.js';
 import { registerProductionProgramIpc } from '../../../electron-app/src/main/ipc/register/productionProgram.js';
+import { registerProductItemsIpc } from '../../../electron-app/src/main/ipc/register/productItems.js';
 import { registerReportsIpc } from '../../../electron-app/src/main/ipc/register/reports.js';
 import { registerScrapCriterionIpc } from '../../../electron-app/src/main/ipc/register/scrapCriterion.js';
 import { registerEngineScrapIpc } from '../../../electron-app/src/main/ipc/register/engineScrap.js';
@@ -131,6 +132,10 @@ export function wireIpcForAndroid(core: AndroidCore): IpcContext {
   // доезжает до сервера при следующем синке.
   registerEngineCardsIpc(ctx);
   registerEngineBulkIntakeIpc(ctx);
+  // Изделия (заказ владельца 09.12.2026): свой домен и своя карточка, читается из
+  // локальной реплики — на планшете домен обязан быть подключён, иначе вкладка
+  // «Изделия» открывалась бы и молча не работала.
+  registerProductItemsIpc(ctx);
   registerDraftsIpc(ctx);
   registerEmployeesIpc(ctx);
   registerAdminIpc(ctx);

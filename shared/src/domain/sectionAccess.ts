@@ -97,7 +97,7 @@ export const ACCESS_SECTION_CATALOG: readonly AccessSectionMeta[] = [
     // «Производство» (ENTITY_TYPE_SECTION.engine_brand_group), а меню пряталось по
     // этому же списку — плитка показывалась тем, кому раздел не выдан, и открывалась
     // отказом «Нет доступа к разделу «Производство»».
-    menuTabs: ['engines', 'file_search', 'engine_rmz_numbers', 'work_sheets', 'assembly_forecast', 'engine_brands', 'engine_brand_groups', 'parts', 'engine_assembly_bom', 'repair_norms', 'tools'],
+    menuTabs: ['engines', 'file_search', 'engine_rmz_numbers', 'work_sheets', 'assembly_forecast', 'engine_brands', 'engine_brand_groups', 'parts', 'engine_assembly_bom', 'repair_norms', 'tools', 'product_items'],
   },
   {
     // ПП — свой раздел (владелец 21.11.2026): план читает весь завод, а вести его —
