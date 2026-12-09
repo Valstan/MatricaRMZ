@@ -158,15 +158,25 @@ const HELPERS = `
     }
     return false;
   };
-  /** Узлы каталога: маркер уровня + фактический фон заголовка. */
+  /**
+   * Узлы каталога: маркер уровня + заливка ПЛАШКИ.
+   *
+   * Заливка лежит на плитке (data-pp-tile), а заголовок внутри прозрачный —
+   * поэтому цвет уровня смотрим у плитки, а не у кнопки (иначе все узлы дали бы
+   * один и тот же «прозрачный» фон).
+   */
   const catalogLevelNodes = () => [...document.querySelectorAll('[data-pp-level]')]
     .filter(visible)
-    .map((el) => ({
-      level: el.getAttribute('data-pp-level'),
-      label: txt(el).slice(0, 40),
-      bg: getComputedStyle(el).backgroundColor,
-      color: getComputedStyle(el).color,
-    }));
+    .map((el) => {
+      const tile = el.closest('[data-pp-tile]');
+      return {
+        level: el.getAttribute('data-pp-level'),
+        label: txt(el).slice(0, 40),
+        bg: tile ? getComputedStyle(tile).backgroundColor : getComputedStyle(el).backgroundColor,
+        headerBg: getComputedStyle(el).backgroundColor,
+        color: tile ? getComputedStyle(tile).color : getComputedStyle(el).color,
+      };
+    });
   /** Строки широкой таблицы «по периодам»: маркер уровня + фон. */
   const periodRows = () => [...document.querySelectorAll('[data-pp-period-row]')]
     .filter(visible)
@@ -290,17 +300,19 @@ async function main() {
      // Каталог — основной вид; но РЕЖИМ ВИДА (каталог ↔ плоский список)
      // персистится в клиенте, и на свежем стенде он может остаться плоским —
      // тогда дерева «год → месяц → половина → цех» на экране нет вовсе.
-     // Возврат к дереву — кнопка «Каталог» (data-pp-action="toggle-catalog");
-     // кнопка «Плоский список» переключает В ОБРАТНУЮ сторону.
-     for (let i = 0; i < 20; i++) {
+     // Возврат к дереву — кнопка «Каталог» (data-pp-action="toggle-catalog",
+     // подпись «Показать каталог по периодам»): клик по ней ВКЛЮЧАЕТ дерево.
+     // Кнопка «Плоский список» — обратная (она выключает дерево), её жать нельзя.
+     // Программы фикстуры созданы на СЕРВЕРЕ, а дерево рисуется по реплике
+     // клиента — поэтому в ожидании есть pull: без него каталог останется пустым.
+     for (let i = 0; i < 40; i++) {
        const nodes = document.querySelectorAll('[data-pp-level]');
        if (nodes.length > 0) return { ok: true, catalogNodes: nodes.length };
        const toCatalog = [...document.querySelectorAll('button')]
          .filter(visible)
          .find((b) => b.getAttribute('data-pp-action') === 'toggle-catalog' && txt(b).includes('Каталог'));
        if (toCatalog) { click(toCatalog); await wait(2000); continue; }
-       const flat = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b).includes('Плоский список'));
-       if (flat) { click(flat); await wait(1500); continue; }
+       try { await call(() => window.matrica.sync.run(), 20000); } catch (e) {}
        await wait(1000);
      }
      return { ok: false, reason: 'каталог не появился' };`,
