@@ -16,7 +16,7 @@ import {
   requestOperatorConfirmation,
 } from './confirmation.js';
 import { agentToolsForSection, effectiveToolSection, runAgentTool } from './agentTools/registry.js';
-import { buildAgentSystemPrompt } from './agentRunner.js';
+import { buildAgentSystemPrompt, mcpToolName } from './agentRunner.js';
 
 function ctxStub(): IpcContext {
   return {
@@ -136,9 +136,25 @@ describe('описание доступных действий модуля', ()
       ],
     });
     expect(prompt).toContain('Двигатели');
-    expect(prompt).toContain('module.copyToClipboard');
+    expect(prompt).toContain('module_copyToClipboard');
     expect(prompt).toContain('нужен ответ оператора');
     expect(prompt).toContain('короткий итог');
+  });
+
+  it('в промпте имя инструмента — ТАК, как его зовёт рантайм (точка → подчёркивание)', () => {
+    // Живой прогон 10.12.2026: реестр отдал `module.prepareOutput`, а рантайм показал
+    // модели `module_prepareOutput` (в MCP-имени точка недопустима). Промпт с точкой
+    // звал бы несуществующий инструмент.
+    expect(mcpToolName('module.prepareOutput')).toBe('module_prepareOutput');
+    expect(mcpToolName('productionProgram.prepareAddByNumbers')).toBe(
+      'productionProgram_prepareAddByNumbers',
+    );
+    const prompt = buildAgentSystemPrompt({
+      sectionTitle: 'Двигатели',
+      actions: [{ name: 'module.prepareOutput', descriptionRu: 'Готовит данные.', requiresConfirm: false }],
+    });
+    expect(prompt).toContain('module_prepareOutput');
+    expect(prompt).not.toContain('module.prepareOutput');
   });
 
   it('в разделе без действий модель получает честную рамку, а не выдуманные инструменты', () => {

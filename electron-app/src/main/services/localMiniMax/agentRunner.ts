@@ -67,6 +67,23 @@ export const AGENT_SYSTEM_PROMPT_BASE = [
 ].join('\n');
 
 /**
+ * Имя инструмента ТАК, КАК ЕГО ВИДИТ РАНТАЙМ.
+ *
+ * Рантайм показывает инструменты как `mcp__<сервер>__<имя>`, а в имени MCP-инструмента
+ * точка недопустима — рантайм заменяет её подчёркиванием. Значит реестр (`module.prepareOutput`)
+ * рантайм отдаёт как `module_prepareOutput`.
+ *
+ * ПОЧЕМУ ВАЖНО. Промпт должен называть инструменты РОВНО так, как их зовёт рантайм: иначе
+ * модель зовёт несуществующее имя (живой прогон 10.12.2026: реестр отдал
+ * `module.prepareOutput`, а модель звала `mcp__matrica-actions__module_prepareOutput` —
+ * по списку инструментов рантайма, а не по промпту, и это сработало лишь потому, что
+ * список инструментов был перед глазами).
+ */
+export function mcpToolName(toolId: string): string {
+  return String(toolId ?? '').replace(/\./g, '_');
+}
+
+/**
  * Действие раздела в виде, который видит модель.
  *
  * `requiresConfirm` — действию нужно подтверждение оператора. Модель должна знать это
@@ -113,7 +130,8 @@ export function buildAgentSystemPrompt(params: {
       const confirm = action.requiresConfirm
         ? ' ПЕРЕД ВЫЗОВОМ нужен ответ оператора: приложение спросит его и дождётся ответа.'
         : '';
-      lines.push(`- ${action.name} — ${action.descriptionRu}${confirm}`);
+      // Имя — ТАК, как его зовёт рантайм (точка в MCP-именах — подчёркивание).
+      lines.push(`- ${mcpToolName(action.name)} — ${action.descriptionRu}${confirm}`);
     }
   }
   lines.push(
