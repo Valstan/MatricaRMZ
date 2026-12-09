@@ -221,7 +221,13 @@ async function main() {
   await sleep(3000);
   await evaluate(ws, `await dismissModals(); return true;`);
 
-  // 2. Фикстура: план (нужен открытый раздел ПП и программа в нём).
+  // 2. Фикстура: ВОСЕМЬ цехов и программы в ДВУХ половинах месяца.
+  //    Зачем восемь: правило палитры — «цех: своя гамма, восемь градаций, в каждой
+  //    половине набор полный и в другой половине повторяется». Чтобы это проверить
+  //    на живом клиенте, нужны все восемь цехов в одной половине и те же цехи — в
+  //    другой.
+  //    Зачем две половины: в «первой» половине должны быть 1-я и 2-я ступени
+  //    (тёмная и светлая), а тот же цех в другой половине — тот же оттенок.
   const fixture = await evaluate(
     ws,
     `const now = Date.now();
@@ -232,20 +238,45 @@ async function main() {
        }
      }
      const title = 'СМОУК ЦВЕТ ' + Date.now();
-     // Цех — ТОЧНО как в справочнике стенда ('Цех №1', без пробела перед №):
+     // Восемь цехов стенда: недостающие заводим сами (стенд — не прод) и убираем
+     // за собой. Имя — ТОЧНО как в справочнике ('Цех №1', без пробела перед №):
      // сервер ищет цех по имени, и несовпадение даёт пустую связь → FK-отказ.
-     const shops = await call(() => window.matrica.workshops.list(), 15000);
-     const shopRows = shops?.rows ?? shops ?? [];
-     const shopName = String(shopRows[0]?.name ?? 'Цех №1');
-     const prog = await call(() => window.matrica.productionProgram.create({
-       periodStart: now, periodEnd: now + 13 * 24 * 3600 * 1000,
-       shop: shopName, title, status: 'draft', signatureSlots: null,
-     }), 20000);
-     if (!prog || !prog.ok) return { ok: false, reason: 'план не создан: ' + (prog?.error ?? 'нет ответа'), shopName };
-     return { ok: true, programId: prog.id, title, shopName };`,
-    60000,
+     const shopNames = [];
+     const createdShopIds = [];
+     const existing = await call(() => window.matrica.workshops.list(), 15000);
+     const shopRows = existing?.rows ?? existing ?? [];
+     for (let i = 1; i <= 8; i += 1) {
+       const name = 'Цех №' + i;
+       const found = shopRows.find((s) => String(s.name ?? '') === name);
+       if (found) { shopNames.push(name); continue; }
+       const made = await call(() => window.matrica.workshops.upsert({ code: 'SMOKE-' + i, name }), 15000);
+       const id = made?.row?.id ?? made?.id ?? null;
+       if (id) { shopNames.push(name); createdShopIds.push(id); }
+       else shopNames.push(String(shopRows[0]?.name ?? 'Цех №1'));
+     }
+     // Две половины ТЕКУЩЕГО месяца: 1–15 и 16–последнее число.
+     const d = new Date(now);
+     const y = d.getFullYear();
+     const m = d.getMonth();
+     const firstStart = new Date(y, m, 1, 12, 0, 0).getTime();
+     const firstEnd = new Date(y, m, 15, 12, 0, 0).getTime();
+     const secondStart = new Date(y, m, 16, 12, 0, 0).getTime();
+     const secondEnd = new Date(y, m + 1, 0, 12, 0, 0).getTime();
+     const programIds = [];
+     for (const [suffix, from, to] of [['1', firstStart, firstEnd], ['2', secondStart, secondEnd]]) {
+       for (const shop of shopNames) {
+         const prog = await call(() => window.matrica.productionProgram.create({
+           periodStart: from, periodEnd: to,
+           shop, title: title + ' ' + suffix, status: 'draft', signatureSlots: null,
+         }), 20000);
+         if (prog && prog.ok && prog.id) programIds.push(prog.id);
+       }
+     }
+     if (!programIds.length) return { ok: false, reason: 'программы не созданы', shopName: shopNames[0] };
+     return { ok: true, programId: programIds[0], programIds, title, shopName: shopNames[0], shopNames, createdShopIds };`,
+    180000,
   );
-  note(fixture.ok, 'фикстура: план для проверки', fixture);
+  note(fixture.ok, 'фикстура: восемь цехов и две половины месяца', fixture);
   if (!fixture.ok) throw new Error(`фикстура: ${fixture.reason}`);
 
   // 3. Открываем раздел ПП. Каталог (год → месяц → половина → цех) виден в
@@ -294,6 +325,48 @@ async function main() {
     'уровни каталога подсвечены РАЗНЫМИ цветами',
     { levels: levelsSeen, distinctBackgrounds: bgsSeen.length },
   );
+
+  // 3a-2. ЗАЛИВКА ВСЕЙ ПЛАШКИ (жалоба владельца 09.12.2026: «окрашены только
+  //        заголовки разделов (обводка), а сам цвет нужно довести до заливки»).
+  //        Тон лежит на ПЛИТКЕ (data-pp-tile), а заголовок внутри прозрачный —
+  //        иначе плашка выглядела бы полосатой, а не одноцветной.
+  const fill = await evaluate(
+    ws,
+    `const nodes = [...document.querySelectorAll('[data-pp-level]')].filter(visible);
+     const tiles = nodes.map((el) => {
+       const tile = el.closest('[data-pp-tile]');
+       return {
+         level: el.getAttribute('data-pp-level'),
+         label: txt(el).slice(0, 26),
+         tileBg: tile ? getComputedStyle(tile).backgroundColor : null,
+         headerBg: getComputedStyle(el).backgroundColor,
+       };
+     });
+     const painted = (bg) => !!bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent';
+     const filled = tiles.filter((t) => painted(t.tileBg));
+     const transparentHeaders = tiles.filter((t) => painted(t.headerBg) === false);
+     return {
+       ok: tiles.length > 0,
+       count: tiles.length,
+       levels: [...new Set(tiles.map((t) => t.level))],
+       distinctTileFills: new Set(tiles.map((t) => t.tileBg)).size,
+       filledCount: filled.length,
+       transparentHeaderCount: transparentHeaders.length,
+       tiles: tiles.slice(0, 10),
+     };`,
+    30000,
+  );
+  note(
+    fill.ok && fill.filledCount === fill.count && fill.transparentHeaderCount === fill.count,
+    'заливка — на всей плашке (заголовок прозрачный), а не только обводка',
+    {
+      levels: fill.levels,
+      distinctTileFills: fill.distinctTileFills,
+      filledCount: fill.filledCount,
+      of: fill.count,
+      transparentHeaders: fill.transparentHeaderCount,
+    },
+  );
   await shot(ws, 'catalog');
 
   // 3b. Выбираем наш план — программа открывается на весь экран.
@@ -325,6 +398,57 @@ async function main() {
   note(opened.ok, 'широкая таблица «по периодам» показывает строки уровней', opened);
   const tableBgs = [...new Set((opened.rows ?? []).map((r) => r.bg))];
   note(tableBgs.length >= 2, 'строки уровней в широкой таблице — разные цвета', { distinctBackgrounds: tableBgs.length });
+
+  // 4a. ГРАДАЦИИ ЦЕХОВ: восемь оттенков в одной половине и повтор набора в другой.
+  //     Строки идут в порядке дерева (год → месяц → половина → цех…), поэтому
+  //     половину строки-цеха определяет последняя строка-половина выше неё.
+  const gradations = await evaluate(
+    ws,
+    `const rows = [...document.querySelectorAll('[data-pp-period-row]')].filter(visible);
+     let half = null;
+     const byHalf = {};
+     for (const el of rows) {
+       const level = el.getAttribute('data-pp-period-row');
+       const bg = getComputedStyle(el).backgroundColor;
+       if (level === 'half') { half = txt(el).slice(0, 22); byHalf[half] = byHalf[half] ?? []; continue; }
+       if (level === 'shop' && half) byHalf[half].push({ label: txt(el).slice(0, 22), bg });
+     }
+     const halves = Object.keys(byHalf);
+     const first = byHalf[halves[0]] ?? [];
+     const distinctInFirst = new Set(first.map((s) => s.bg)).size;
+     // Тот же цех в другой половине — тот же оттенок (набор повторяется).
+     const repeats = [];
+     for (const h of halves.slice(1)) {
+       for (const s of byHalf[h] ?? []) {
+         const same = first.find((x) => x.label === s.label);
+         repeats.push({ shop: s.label, half: h, sameColor: same ? same.bg === s.bg : null });
+       }
+     }
+     return {
+       ok: halves.length > 0,
+       halves,
+       shopCountInFirstHalf: first.length,
+       distinctInFirst,
+       repeatsChecked: repeats.length,
+       repeatsSameColor: repeats.filter((r) => r.sameColor === true).length,
+       repeats: repeats.slice(0, 10),
+     };`,
+    60000,
+  );
+  note(
+    gradations.ok && gradations.distinctInFirst >= 8,
+    'цеха внутри половины — восемь РАЗНЫХ градаций',
+    {
+      halves: gradations.halves,
+      shops: gradations.shopCountInFirstHalf,
+      distinct: gradations.distinctInFirst,
+    },
+  );
+  note(
+    gradations.repeatsChecked > 0 && gradations.repeatsSameColor === gradations.repeatsChecked,
+    'тот же цех в другой половине — тот же оттенок (набор повторяется)',
+    { checked: gradations.repeatsChecked, sameColor: gradations.repeatsSameColor },
+  );
   await shot(ws, 'periods-table');
 
   // 6. Кнопка «Сканировать» в управляющих кнопках модуля.
@@ -378,14 +502,18 @@ async function main() {
   note(after.status === 'draft', 'статус программы прежний (черновик)', { status: after.status });
   note(after.dialogClosed, 'окно скана закрылось', { dialogClosed: after.dialogClosed });
 
-  // 9. Уборка за собой.
+  // 9. Уборка за собой: программы — потом заводившиеся цехи (цех с программами
+  //    не удалится: сначала программы).
   const cleanup = await evaluate(
     ws,
-    `try { await call(() => window.matrica.productionProgram.remove(${JSON.stringify(fixture.programId)}), 15000); } catch (e) {}
-     return { ok: true };`,
-    30000,
+    `const ids = ${JSON.stringify(fixture.programIds ?? [])};
+     for (const id of ids) { try { await call(() => window.matrica.productionProgram.remove(id), 15000); } catch (e) {} }
+     const shopIds = ${JSON.stringify(fixture.createdShopIds ?? [])};
+     for (const id of shopIds) { try { await call(() => window.matrica.workshops.delete(id), 15000); } catch (e) {} }
+     return { ok: true, programsRemoved: ids.length, shopsRemoved: shopIds.length };`,
+    60000,
   );
-  note(cleanup.ok, 'прогон убрал за собой план', cleanup);
+  note(cleanup.ok, 'прогон убрал за собой программы и заведённые цеха', cleanup);
 
   const failed = steps.filter((s) => !s.ok);
   writeFileSync(OUT, JSON.stringify({ ok: failed.length === 0, port: PORT, steps, shots }, null, 2));
