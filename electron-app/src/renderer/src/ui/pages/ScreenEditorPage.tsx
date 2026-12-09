@@ -25,6 +25,8 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
+// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { Input } from '../components/Input.js';
 import { theme } from '../theme.js';
 import { MockupCanvas, MOCK_LINK_STYLES, type MockupSelection } from '../uiBuilder/MockupCanvas.js';
@@ -703,6 +705,9 @@ export function ScreenEditorPage(props: {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 12, height: '100%', minHeight: 0 }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): кнопка в тулбаре редактора,
+            рядом с прочими действиями. */}
+        <AiSectionButton section="user_screens" />
         <Input placeholder="Название эскиза" value={name} onChange={(e) => setName(e.target.value)} style={{ minWidth: 220 }} />
         <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} style={{ ...selectStyle(), width: 'auto' }}>
           <option value="">— раздел доступа —</option>

@@ -52,16 +52,78 @@ const NODE_MAX_OLD_SPACE_MB = 512;
  * искал инструмент с именем `db_schema` — не находил и тратил шаги на поиск
  * (живой прогон 30.11.2026: девять вызовов tool_search подряд, лимит шагов
  * исчерпан, ответа нет).
+ *
+ * СПИСОК ДЕЙСТВИЙ СЮДА НЕ ВПИСАН. Он приходит из общего реестра программы
+ * (`agentTools/registry.ts`) и подставляется в промпт прогона — иначе список разошёлся
+ * бы с реестром молча, и модель звала бы несуществующий инструмент (ADR-0011).
  */
-export const AGENT_SYSTEM_PROMPT = [
+export const AGENT_SYSTEM_PROMPT_BASE = [
   'Ты — ИИваныч, помощник завода «Матрица РМЗ». Отвечаешь оператору на русском.',
   'Данные завода лежат в локальной базе. Бери их ТОЛЬКО этими инструментами, называй их прямо, не ищи:',
   'mcp__matrica-db__db_schema — список таблиц; mcp__matrica-db__db_table — колонки и первые строки таблицы; mcp__matrica-db__db_query — SELECT-запрос (только чтение).',
-  'Действия программы — инструментом mcp__matrica-actions__productionProgram_prepareAddByNumbers: он готовит список двигателей к добавлению в производственную программу по номерам карточек. Выполняет его приложение от имени оператора, с его правами и в его журнале. Отказ действия — это отказ, а не «сделано».',
   'Отвечай по фактам из базы: цифры, названия, остатки, сроки. Не выдумывай.',
   'Не копись: один вопрос — один-два вызова инструментов. Если данных не хватает — ответь по тому, что есть, и скажи, чего не хватает.',
   'Формат: короткий ответ по существу, можно списком. Без вступлений вроде «конечно» и без service-фраз.',
 ].join('\n');
+
+/**
+ * Действие раздела в виде, который видит модель.
+ *
+ * `requiresConfirm` — действию нужно подтверждение оператора. Модель должна знать это
+ * ЗАРАНЕЕ: вызов такого инструмента приложение перехватывает и спрашивает оператора,
+ * а ждать ответа придётся модели (инструмент не вернётся, пока оператор не ответит).
+ */
+export type AgentActionBrief = {
+  /** Имя инструмента в реестре. */
+  name: string;
+  /** Описание для модели (текст реестра). */
+  descriptionRu: string;
+  /** Нужно ли подтверждение оператора перед действием. */
+  requiresConfirm: boolean;
+};
+
+/**
+ * Промпт прогона: база + раздел оператора + доступные действия раздела.
+ *
+ * ЗАЧЕМ РАЗДЕЛ. Владелец (09.12.2026): «нейросеть принимает задание по этому модулю и
+ * выполняет стандартные действия, доступные в этом модуле». Значит, модель должна
+ * получать описание действий СВОЕГО модуля — а не всех сразу.
+ */
+export function buildAgentSystemPrompt(params: {
+  /** Название раздела, из которого оператор пришёл. */
+  sectionTitle?: string | null | undefined;
+  /** Действия, доступные в этом разделе. */
+  actions?: AgentActionBrief[] | undefined;
+}): string {
+  const lines: string[] = [AGENT_SYSTEM_PROMPT_BASE];
+  const where = params.sectionTitle ? `раздела «${params.sectionTitle}»` : 'текущего раздела';
+  lines.push(`Оператор работает в ${where}. Его задание относится к этому разделу.`);
+  const actions = params.actions ?? [];
+  if (actions.length === 0) {
+    lines.push(
+      'В этом разделе действий программы нет: ответь по данным из базы и скажи оператору, ' +
+        'что конкретно сделать в программе он должен сам.',
+    );
+  } else {
+    lines.push(
+      'Действия этого раздела — инструменты сервера matrica-actions. Называй их РОВНО так, ' +
+        'как они названы в списке инструментов, не ищи другие:',
+    );
+    for (const action of actions) {
+      const confirm = action.requiresConfirm
+        ? ' ПЕРЕД ВЫЗОВОМ нужен ответ оператора: приложение спросит его и дождётся ответа.'
+        : '';
+      lines.push(`- ${action.name} — ${action.descriptionRu}${confirm}`);
+    }
+  }
+  lines.push(
+    'Отказ оператора — это отказ, а не «сделано»: скажи, что действие отменено, и предложи следующий шаг.',
+  );
+  lines.push(
+    'В конце дай короткий итог: что сделано по шагам и что осталось за оператором. Итог — две-три строки.',
+  );
+  return lines.join('\n');
+}
 
 export type AgentRunRequest = {
   /** Исполняемый файл MiniMax Code (JS-вход или .exe; shim .cmd разрешается). */
@@ -74,6 +136,10 @@ export type AgentRunRequest = {
   workspaceDir: string;
   /** Текст вопроса оператора. */
   question: string;
+  /** Название раздела, из которого оператор пришёл (для промпта прогона). */
+  sectionTitle?: string | null;
+  /** Действия, доступные в этом разделе (для промпта прогона). */
+  actions?: AgentActionBrief[];
   /** Имя MCP-моста к базе (ключ в .mcp.json) и команда запуска моста. */
   dbMcp?: { name: string; command: string; args: string[]; env: Record<string, string> } | null;
   /** Имя MCP-моста действий (ключ в .mcp.json) и команда запуска моста. */
@@ -281,7 +347,7 @@ export async function runAgent(req: AgentRunRequest): Promise<AgentRunResult> {
   const systemPromptFile = join(workspaceDir, 'system-prompt.txt');
   const payloadFile = join(workspaceDir, 'question.md');
   const logFile = join(req.profile.dataDir, 'mcode.log');
-  writeFileSync(systemPromptFile, AGENT_SYSTEM_PROMPT, 'utf8');
+  writeFileSync(systemPromptFile, buildAgentSystemPrompt({ sectionTitle: req.sectionTitle, actions: req.actions }), 'utf8');
   writeFileSync(payloadFile, req.question, 'utf8');
   writeFileSync(join(workspaceDir, '.mcp.json'), buildMcpConfig(req.dbMcp, req.actionsMcp), 'utf8');
 

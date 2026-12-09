@@ -1601,7 +1601,7 @@ const matricaApi = {
   },
   aiChat: {
     list: async () => ipcRenderer.invoke('aiChat:list'),
-    create: async (args: { questionText: string; filePath?: string }) => ipcRenderer.invoke('aiChat:create', args),
+    create: async (args: { questionText: string; filePath?: string; section?: string | null }) => ipcRenderer.invoke('aiChat:create', args),
     update: async (args: { id: string; questionText: string }) => ipcRenderer.invoke('aiChat:update', args),
     delete: async (args: { id: string }) => ipcRenderer.invoke('aiChat:delete', args),
     setVerdict: async (args: { id: string; verdictText: string }) => ipcRenderer.invoke('aiChat:setVerdict', args),
@@ -1622,6 +1622,28 @@ const matricaApi = {
       const wrapped = (_e: Electron.IpcRendererEvent, payload: any) => handler(payload);
       ipcRenderer.on('agentActions:preparedAdd', wrapped);
       return () => ipcRenderer.removeListener('agentActions:preparedAdd', wrapped);
+    },
+    /**
+     * Ответ оператора на запрос подтверждения действия агента.
+     *
+     * Нейросеть спрашивает оператора перед ответственным действием (сохранить, вывести,
+     * скопировать) и ЖДЁТ ответа: действие выполняется только после «да».
+     */
+    answerConfirmation: async (args: { id: string; approved: boolean }) =>
+      ipcRenderer.invoke('agentActions:confirmAnswer', args),
+    /** Событие: нейросеть просит подтвердить действие. */
+    onConfirmation: (handler: (request: any) => void) => {
+      const wrapped = (_e: Electron.IpcRendererEvent, payload: any) => handler(payload);
+      ipcRenderer.on('agentActions:confirmation', wrapped);
+      return () => ipcRenderer.removeListener('agentActions:confirmation', wrapped);
+    },
+    /** Запросы, на которые оператор ещё не ответил (окно после перезагрузки). */
+    pendingConfirmation: async () => ipcRenderer.invoke('agentActions:pendingConfirmation'),
+    /** Событие: агент сделал шаг (или его отменили). */
+    onStep: (handler: (step: any) => void) => {
+      const wrapped = (_e: Electron.IpcRendererEvent, payload: any) => handler(payload);
+      ipcRenderer.on('agentActions:step', wrapped);
+      return () => ipcRenderer.removeListener('agentActions:step', wrapped);
     },
   },
   aiAgent: {

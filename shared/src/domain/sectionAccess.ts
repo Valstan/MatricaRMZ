@@ -208,6 +208,26 @@ export const ACCESS_SECTION_CATALOG: readonly AccessSectionMeta[] = [
 
 const SECTION_IDS = new Set<string>(ACCESS_SECTION_CATALOG.map((s) => s.id));
 
+/**
+ * Раздел доступа, которому принадлежит вкладка меню.
+ *
+ * ОБРАТНЫЙ ИНДЕКС. `ACCESS_SECTION_CATALOG` отвечает на вопрос «какие вкладки закрывает
+ * раздел» — а агенту нужен обратный: «в каком разделе доступа живёт вкладка, из которой
+ * оператор пришёл». Вторая копия карты (свой список «вкладка → раздел» рядом с каталогом)
+ * разъехалась бы с ним молча, поэтому обратный индекс строится из того же каталога.
+ *
+ * null — вкладка вне разделов (вкладка «Изменения», «Черновики», «Табель», «Заметки»,
+ * «Настройки», «Мой круг»): право на действие там берётся по правам, а не по разделу.
+ */
+export function accessSectionForMenuTab(tab: string): AccessSection | null {
+  const key = String(tab ?? '').trim();
+  if (!key) return null;
+  for (const section of ACCESS_SECTION_CATALOG) {
+    if (section.menuTabs.includes(key)) return section.id;
+  }
+  return null;
+}
+
 export function accessSectionMeta(id: string): AccessSectionMeta | null {
   return ACCESS_SECTION_CATALOG.find((s) => s.id === id) ?? null;
 }

@@ -4960,7 +4960,7 @@ export type MatricaApi = {
     list: () => Promise<
       { ok: true; items: import('../domain/aiChatSchedule.js').AiChatRequestItem[] } | { ok: false; error: string }
     >;
-    create: (args: { questionText: string; filePath?: string }) => Promise<
+    create: (args: { questionText: string; filePath?: string; section?: string | null }) => Promise<
       { ok: true; id: string } | { ok: false; error: string }
     >;
     update: (args: { id: string; questionText: string }) => Promise<{ ok: true } | { ok: false; error: string }>;
@@ -4984,6 +4984,24 @@ export type MatricaApi = {
     onPreparedAdd: (
       handler: (batch: import('../domain/agentTools.js').AgentPreparedAddBatch | null) => void,
     ) => () => void;
+    /**
+     * Ответ оператора на запрос подтверждения действия.
+     *
+     * Нейросеть спрашивает оператора перед ответственным действием (сохранить, вывести,
+     * скопировать) и ЖДЁТ ответа: действие выполняется только после «да».
+     */
+    answerConfirmation: (args: { id: string; approved: boolean }) => Promise<
+      { ok: true } | { ok: false; error: string }
+    >;
+    /** Событие: нейросеть просит подтвердить действие. */
+    onConfirmation: (handler: (request: import('../domain/agentConfirmation.js').AgentConfirmationPayload) => void) => () => void;
+    /** Запросы, на которые оператор ещё не ответил (окно после перезагрузки). */
+    pendingConfirmation: () => Promise<{
+      ok: true;
+      requests: import('../domain/agentConfirmation.js').AgentConfirmationPayload[];
+    }>;
+    /** Событие: агент сделал шаг (или его отменили). */
+    onStep: (handler: (step: import('../domain/agentConfirmation.js').AgentStepPayload) => void) => () => void;
   };
   /** Часы компьютера против часов сервера + перезапуск программы. */
   system: {

@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '../components/Button.js';
+// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { EntityReferenceField } from '../components/EntityReferenceField.js';
 import { useConfirm } from '../components/ConfirmContext.js';
 import { CardActionBar } from '../components/CardActionBar.js';
@@ -1824,6 +1826,9 @@ export function EmployeeDetailsPage(props: {
       cardActions={
         <CardActionBar
           canEdit={canEditPosition}
+          // Нейросеть в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке карточки,
+          // рядом с прочими действиями карточки.
+          extraActionsCenter={<AiSectionButton section="employees" />}
           extraActionsLeft={
             props.onOpenPpeCard ? (
               <Button

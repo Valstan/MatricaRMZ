@@ -52,7 +52,7 @@ export function AiSectionButton(props: AiSectionButtonProps) {
   return (
     <Button
       variant={props.variant ?? 'ghost'}
-      onClick={() => launcher.openAiChat(question)}
+      onClick={() => launcher.openAiChat(question, props.section)}
       data-ai-action={props.dataAction ?? 'open-chat'}
       data-ai-section={props.section}
       title={props.title ?? `Нейросеть: спросить про раздел «${aiSectionTitle(props.section)}»`}

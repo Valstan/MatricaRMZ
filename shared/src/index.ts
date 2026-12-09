@@ -131,6 +131,8 @@ export * from './domain/productionProgramPrintLayout.js';
 export * from './domain/agentTools.js';
 // Контекст раздела для нейросети: вопрос кнопки «Нейросеть» (промт КАРМАНА #176, разрез 4).
 export * from './domain/aiSectionContext.js';
+// Формы действий нейросети для окна: запрос подтверждения и шаг агента.
+export * from './domain/agentConfirmation.js';
 // Подписи печатных форм — общий слой (слоты, правки, порядок печати).
 export * from './domain/printSignatures.js';
 // Шаблон подписей производственной программы (промт КАРМАНА #120): выбор шаблона

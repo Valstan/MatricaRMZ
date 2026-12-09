@@ -18,6 +18,8 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
+// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { EntityReferenceField } from '../components/EntityReferenceField.js';
 import { useConfirm } from '../components/ConfirmContext.js';
 import { Input } from '../components/Input.js';
@@ -806,6 +808,9 @@ export function StockDocumentDetailsPage(props: {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): кнопка в панели действий
+            карточки, рядом с прочими действиями. */}
+        <AiSectionButton section="stock_documents" />
         {canEditDocument ? <Button onClick={() => void saveDocument()}>Сохранить</Button> : null}
         {canEditDocument ? (
           <Button
