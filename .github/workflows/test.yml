@@ -68,3 +68,10 @@ jobs:
       # незамеченной (правило репо: новый гейт = свой шаг в CI).
       - name: Test release scripts
         run: node --test scripts/release/release.test.mjs
+
+      # Карта функций (`docs/feature-map/modules.json`): сверка справочника с кодом.
+      # Появился раздел, переехал файл, переименовали кнопку или разошлись названия —
+      # сборка падает. Скрипт живёт в корне (`scripts/feature-map/`), вне пакетов:
+      # свой шаг гейта, как и у скриптов релиза.
+      - name: Check feature map
+        run: node scripts/feature-map/check-feature-map.mjs
