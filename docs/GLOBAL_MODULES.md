@@ -20,6 +20,7 @@
 
 | Модуль (файл) | Что делает | Где применяется (файлов) | Как понять, что он глобален | Что НЕ в него входит |
 |---|---|---|---|---|
+| `shared/src/domain/fileTransferProgress.ts` | Контракт передачи файла: фазы, честный процент (неизвестен объём — «крутилка»), **привязка к вкладке** (`scope`) и отбор передач для своей вкладки (`transfersForScope`) | 6 | Правило одно на всю программу: и полоса в углу, и подпись под файлом в чате, и окно в панели вкладки берут один контракт; сторож `electron-app/src/main/services/fileTransferProgress.guard.test.ts` | Где рисуется полоса (это renderer: `electron-app/src/renderer/src/ui/components/FileTransferProgressPanel.tsx`) |
 | `shared/src/domain/listFacets.ts` | Движок ступеней фильтра (одна логика отсечения для всех списков) | 16 | Тонкие обёртки по сущностям зовут его, а не пишут своё; сторож `shared/src/domain/childListFacets.guard.test.ts` | Правила отбора данных конкретной сущности |
 | `shared/src/domain/searchFields.ts` | Реестр полей поиска по видам сущностей + «в каком поле совпало» (группировка выдачи) | 4 | Палитра и список берут подпись поля из одного реестра; сторож `shared/src/domain/searchFields.guard.test.ts` | Поиск по содержимому карточек и серверный поиск — там поля не знают |
 | `shared/src/domain/listBehavior.ts` | Правила поведения списков (выделение, перенос, лассо) + хуки `useListBehaviorSettings` / `useListReorder` / `useListLasso` | 24 + 19 + 18 | Одинаковое поведение во всех списках | Свои настройки конкретной страницы |

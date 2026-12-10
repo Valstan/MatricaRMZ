@@ -67,6 +67,9 @@ export const TABLET_DOMAIN_EXCEPTIONS: readonly TabletDomainException[] = [
       // мастер — это окно Windows, у планшета его нет.
       'files:printWizard',
       'files:progress:list',
+      // Привязка полосы прогресса к вкладке (владелец 10.12.2026): канал десктопной
+      // оболочки, на планшете вкладок-разделов нет — прогресс и там общий.
+      'files:progress:scope',
       'files:registerDropped',
       'files:revealForShare',
       // Сборка копий для почты/чата/ИИваныча — пути на диске (промт КАРМАНА #160).
