@@ -37,7 +37,7 @@ const UI_DIR = 'electron-app/src/renderer/src/ui';
  * кнопку на разных списках. Их названия — общие, поэтому и узлы карты общие.
  */
 export const KIT_COMPONENTS = {
-  ListColumnChips: { title: 'Плашки колонок', path: 'electron-app/src/renderer/src/ui/components/ListColumnChips.tsx' },
+  ListColumnHeaderCell: { title: 'Шапки колонок', path: 'electron-app/src/renderer/src/ui/components/ListColumnHeader.tsx' },
   ListColumnsToggle: { title: 'Колонки', path: 'electron-app/src/renderer/src/ui/components/ListColumnsToggle.tsx' },
   ListExportButtons: { title: 'Выгрузка', path: 'electron-app/src/renderer/src/ui/components/ListExportButtons.tsx' },
   ListPrintDialog: { title: 'Печать', path: 'electron-app/src/renderer/src/ui/components/ListPrintDialog.tsx' },
@@ -379,7 +379,7 @@ export function deriveNodes(root) {
     const { kit, status: kitStatus, registryKind } = kitOf(component);
     // Раздел-список: реестр списков решает (карточка — не список), а если страницы
     // в реестре нет — по штатному счётчику строк или плашкам колонок.
-    const isList = registryKind ? registryKind !== 'card' : kit.includes('ListCount') || kit.includes('ListColumnChips');
+    const isList = registryKind ? registryKind !== 'card' : kit.includes('ListCount') || kit.includes('ListColumnHeaderCell');
     add({
       id: `tab.${tabId}`,
       title: label,
@@ -414,7 +414,7 @@ export function deriveNodes(root) {
         ? registryKind !== 'card'
           ? 'list'
           : 'screen'
-        : kit.includes('ListCount') || kit.includes('ListColumnChips')
+        : kit.includes('ListCount') || kit.includes('ListColumnHeaderCell')
           ? 'list'
           : 'screen',
       code: { route: tabId, component: component ?? undefined, path: path ?? undefined },

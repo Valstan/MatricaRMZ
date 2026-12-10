@@ -2090,15 +2090,15 @@
     "status": "pending"
   },
   {
-    "id": "act.list.ListColumnChips",
-    "title": "Плашки колонок",
+    "id": "act.list.ListColumnHeaderCell",
+    "title": "Шапки колонок",
     "aliases": [],
     "kind": "action",
     "code": {
-      "component": "ListColumnChips",
-      "path": "electron-app/src/renderer/src/ui/components/ListColumnChips.tsx"
+      "component": "ListColumnHeaderCell",
+      "path": "electron-app/src/renderer/src/ui/components/ListColumnHeader.tsx"
     },
-    "summary": "Штатная кнопка блока списка «Плашки колонок» — одна на все списки программы.",
+    "summary": "Штатная шапка колонки списка — одна на все списки программы: порядок, скрытие, состав колонок, ширина.",
     "links": [
       "tab.contracts",
       "tab.engines",
@@ -2337,25 +2337,8 @@
       "component": "ColumnToggleButton",
       "path": "electron-app/src/renderer/src/ui/components/ColumnToggleButton.tsx"
     },
-    "summary": "Штатная кнопка блока списка «Скрыть колонку» — одна на все списки программы.",
-    "links": [
-      "tab.contracts",
-      "tab.engines",
-      "tab.work_sheets",
-      "tab.counterparties",
-      "tab.requests",
-      "tab.work_orders",
-      "tab.parts",
-      "tab.tools",
-      "tab.services",
-      "tab.nomenclature",
-      "tab.stock_documents",
-      "tab.stock_receipts",
-      "tab.stock_issues",
-      "tab.stock_transfers",
-      "tab.ppe_cards",
-      "tab.employees"
-    ],
+    "summary": "Штатная кнопка блока списка «Скрыть колонку» — одна на все списки программы (внутри общей шапки колонки).",
+    "links": [],
     "ownerRenameable": true
   },
   {
