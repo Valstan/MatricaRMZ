@@ -1,0 +1,111 @@
+{
+  "at": "2026-12-10T06:10:29.906Z",
+  "port": "9222",
+  "checks": [
+    {
+      "name": "раздел «Производственная программа» открыт",
+      "pass": true,
+      "detail": "{\"ok\":true,\"route\":true}"
+    },
+    {
+      "name": "кнопка «Нейросеть» есть в разделе",
+      "pass": true,
+      "detail": "кнопок: 4, подпись: «Нейросеть», раздел: engines"
+    },
+    {
+      "name": "панель помощника «Иваныч» открывается по кнопке",
+      "pass": true,
+      "detail": "вопрос в поле: «Раздел «Двигатели». Помоги по списку двигателей: найди нужные, сравни с тем, что уже завед»"
+    },
+    {
+      "name": "бледная палитра ПП: заливка светлая (L ≥ 60, S ≤ 45)",
+      "pass": true,
+      "detail": "плиток: 8, уровней: 6, бледных: 6"
+    },
+    {
+      "name": "текст на заливке тёмный",
+      "pass": true,
+      "detail": "все 6 ступеней"
+    },
+    {
+      "name": "контраст текста на заливке ≥ 4.5:1",
+      "pass": true,
+      "detail": "мин 6.12:1, макс 14.14:1"
+    }
+  ],
+  "confirmationMarker": {
+    "present": false,
+    "value": null
+  },
+  "palette": {
+    "tiles": 8,
+    "levels": 6,
+    "measured": [
+      {
+        "level": "year",
+        "label": "▶2026 годзаложено 123 · выпо",
+        "bg": "rgb(206, 216, 234)",
+        "fg": "rgb(4, 6, 8)",
+        "lightness": 86,
+        "saturation": 40,
+        "contrast": 14.14,
+        "darkText": true
+      },
+      {
+        "level": "month",
+        "label": "▶Декабрьзаложено 49 · выполн",
+        "bg": "rgb(126, 200, 166)",
+        "fg": "rgb(4, 6, 8)",
+        "lightness": 64,
+        "saturation": 40,
+        "contrast": 10.34,
+        "darkText": true
+      },
+      {
+        "level": "half",
+        "label": "▶1-я половинасейчасзаложено ",
+        "bg": "rgb(200, 163, 126)",
+        "fg": "rgb(4, 6, 8)",
+        "lightness": 64,
+        "saturation": 40,
+        "contrast": 8.69,
+        "darkText": true
+      },
+      {
+        "level": "shop",
+        "label": "▶Цех №1заложено 32 · выполне",
+        "bg": "rgb(161, 126, 200)",
+        "fg": "rgb(4, 6, 8)",
+        "lightness": 64,
+        "saturation": 40,
+        "contrast": 6.12,
+        "darkText": true
+      },
+      {
+        "level": "shop",
+        "label": "▶Цех №2заложено 17 · выполне",
+        "bg": "rgb(170, 140, 206)",
+        "fg": "rgb(4, 6, 8)",
+        "lightness": 68,
+        "saturation": 40,
+        "contrast": 7.11,
+        "darkText": true
+      },
+      {
+        "level": "month",
+        "label": "▶Ноябрьзаложено 74 · выполне",
+        "bg": "rgb(164, 216, 191)",
+        "fg": "rgb(4, 6, 8)",
+        "lightness": 75,
+        "saturation": 40,
+        "contrast": 12.71,
+        "darkText": true
+      }
+    ]
+  },
+  "summary": {
+    "total": 6,
+    "passed": 6,
+    "failed": []
+  }
+}

@@ -72,6 +72,7 @@
 ---
 
 ## 🟡 Техдолг и отложенное
+- [🟡 Локальный рантайм MiniMax Code не попал в инсталлятор — кнопки «Нейросеть» на парке не будет 🗓 since:2026-12-10](pending/lokalnyy-runtaym-minimax-ne-popal-v-installer.md)
 - [🟡 Авто-выкатка: артефакты клиента не кладутся, если бэкенд уже новой версии 🗓 since:2026-12-10](pending/avto-vykatka-propuskaet-artifakty-klienta.md)
 - [🟡 Планшет: единый «кап» ширины вместо сворачивания колонок — решение за владельцем 🗓 since:2026-12-09](pending/spiski-planshet-edinyy-kap-reshenie-vladeltsa.md)
 - [🟡 Стенд lane3: 65 движков-фикстур в серверной БД и сорванная нумерация — за владельцем 🗓 since:2026-12-10](pending/sten-lane3-fixtury-i-sornannaya-numeraciya-2026-12-10.md)
