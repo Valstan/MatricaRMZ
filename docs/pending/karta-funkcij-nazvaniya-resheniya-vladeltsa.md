@@ -36,3 +36,4 @@
 `docs/feature-map/modules.json`; скрипты: `scripts/feature-map/`
 (`check-feature-map.mjs` — проверка, `build-feature-map.mjs` — пересборка);
 описание формата и механизма правок: `docs/feature-map/README.md`.
+Отчёт нитки: [`docs/reports/feature-map-2026-12-10.md`](../reports/feature-map-2026-12-10.md).
