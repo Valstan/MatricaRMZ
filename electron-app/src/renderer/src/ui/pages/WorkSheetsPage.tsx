@@ -1068,6 +1068,7 @@ export function WorkSheetsPage(props: {
           title="Этапы ремонта"
           columns={buildListPrintColumns(columns)}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={ui}
           rows={sorted}
           selectedRows={[]}
           storageKey="list:workSheets:printFields"
@@ -1265,6 +1266,7 @@ export function WorkSheetsPage(props: {
 
 
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={ui}
 
 
           rows={sorted}

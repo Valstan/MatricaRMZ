@@ -1215,6 +1215,7 @@ export function ContractsPage(props: {
           title="Список договоров"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={sorted}
           selectedRows={sorted.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:contracts:printFields"
@@ -1231,6 +1232,7 @@ export function ContractsPage(props: {
           title="Список договоров"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={sorted}
           selectedRows={sorted.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:contracts:printFields"

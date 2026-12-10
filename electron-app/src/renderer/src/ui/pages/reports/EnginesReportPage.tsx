@@ -433,6 +433,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
           title="Двигатели"
           columns={buildListPrintColumns(columns)}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={ui}
           rows={sorted.length > 0 ? items.filter((it) => it.kind === 'row').map((it) => (it.kind === 'row' ? it.row : null)!).filter(Boolean) : []}
           selectedRows={listKit.selectedRows}
           storageKey="report:engines:printFields"
@@ -508,6 +509,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
           title="Двигатели"
           columns={buildListPrintColumns(columns)}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={ui}
           rows={sorted.length > 0 ? items.filter((it) => it.kind === 'row').map((it) => (it.kind === 'row' ? it.row : null)!).filter(Boolean) : []}
           selectedRows={printScopeRows ?? listKit.selectedRows}
           storageKey="report:engines:printFields"

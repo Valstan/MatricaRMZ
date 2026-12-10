@@ -685,6 +685,7 @@ export function CounterpartiesPage(props: {
           title="Список контрагентов"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={sorted}
           selectedRows={sorted.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:counterparties:printFields"
@@ -722,6 +723,7 @@ export function CounterpartiesPage(props: {
           title="Список контрагентов"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={sorted}
           selectedRows={sorted.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:counterparties:printFields"

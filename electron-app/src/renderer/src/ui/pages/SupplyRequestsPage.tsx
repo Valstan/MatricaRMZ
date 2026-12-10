@@ -305,6 +305,7 @@ export function SupplyRequestsPage(props: {
           title="Заявки в снабжение"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={displayRows}
           selectedRows={[]}
           storageKey="list:supply-requests:printFields"
@@ -322,6 +323,7 @@ export function SupplyRequestsPage(props: {
           title="Заявки в снабжение"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={displayRows}
           selectedRows={[]}
           storageKey="list:supply-requests:printFields"

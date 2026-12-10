@@ -788,6 +788,7 @@ export function NomenclatureDirectoryPage(props: {
           title={`Справочник: ${directoryLabel}`}
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={{ sortKey, sortDir }}
           rows={sortedRows}
           selectedRows={[]}
           storageKey={`${layoutId}:printFields`}
@@ -805,6 +806,7 @@ export function NomenclatureDirectoryPage(props: {
           title={`Справочник: ${directoryLabel}`}
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={{ sortKey, sortDir }}
           rows={sortedRows}
           selectedRows={[]}
           storageKey={`${layoutId}:printFields`}

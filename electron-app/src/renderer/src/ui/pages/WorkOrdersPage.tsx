@@ -627,6 +627,7 @@ export function WorkOrdersPage(props: { onOpen: (id: string, opts?: { initialPay
           title="Список нарядов"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={displayRows}
           selectedRows={displayRows.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:work-orders:printFields"
@@ -648,6 +649,7 @@ export function WorkOrdersPage(props: { onOpen: (id: string, opts?: { initialPay
           title="Список нарядов"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={displayRows}
           selectedRows={displayRows.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:work-orders:printFields"
