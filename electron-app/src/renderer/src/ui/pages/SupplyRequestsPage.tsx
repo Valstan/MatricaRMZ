@@ -3,15 +3,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { HUMAN_LABEL_NO_NUMBER, describeFacetSelection, formatMonthLabel, humanLabel, type SupplyRequestPayload } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
-import { ListColumnChips, type ColumnDescriptor } from '../components/ListColumnChips.js';
+import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
 // Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListPrintDialog } from '../components/ListPrintDialog.js';
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
-import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
-import { ColumnResizeHandle, manualThAnchor, manualWidth, manualWidthAttr } from '../components/ColumnResizeHandle.js';
 import { Input } from '../components/Input.js';
 import { ToolbarSearchField } from '../components/ToolbarSearchField.js';
 import { ListRowThumbs } from '../components/ListRowThumbs.js';
@@ -25,7 +23,7 @@ import { useLiveDataRefresh } from '../hooks/useLiveDataRefresh.js';
 import { useListColumnsMode } from '../hooks/useListColumnsMode.js';
 import { useColumnLayout } from '../hooks/useColumnLayout.js';
 import { formatMoscowDate, formatMoscowDateTime } from '../utils/dateUtils.js';
-import { listHeaderKindProps, listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
+import { listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
 import { isAndroidPlatform, tabletColumnLabel } from '../platform.js';
 
 type Row = {
@@ -166,7 +164,7 @@ export function SupplyRequestsPage(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- useColumnLayout returns a fresh object every render, so depending on `columnLayout` (demanded only because `isVisible` is called as a method) would defeat this memo; `columnLayout.hidden` is the Set `isVisible` reads, so the listed deps already cover every input
     [columnLayout.order, columnLayout.hidden, columnsById],
   );
-  const columnDescriptors = useMemo<ColumnDescriptor[]>(() => allColumns.map((c) => ({ id: c.id, label: c.label, ...(c.tabletLabel ? { tabletLabel: c.tabletLabel } : {}) })), [allColumns]);
+  const columnDescriptors = useMemo<ColumnDescriptor[]>(() => allColumns.map((c) => ({ id: c.id, label: c.label, ...(c.alwaysVisible ? { alwaysVisible: true } : {}), ...(c.tabletLabel ? { tabletLabel: c.tabletLabel } : {}) })), [allColumns]);
   const printColumns = useMemo(() => buildListPrintColumns(allColumns), [allColumns]);
   const [printDialogOpen, setPrintDialogOpen] = useState(false);
 
@@ -185,28 +183,23 @@ export function SupplyRequestsPage(props: {
             // header — headers stayed wide while the cells under them narrowed.
             if (!visible) return null;
             return (
-              <th
+              <ListColumnHeaderCell
                 key={col.id}
-                {...listHeaderKindProps(col.kind, col.label)}
-                {...manualWidthAttr(columnLayout.widthOf(col.id))}
-                style={{ ...manualThAnchor(), textAlign: col.cellAlign ?? 'left', borderBottom: '1px solid rgba(255,255,255,0.25)', padding: 8, cursor: col.sortKey ? 'pointer' : 'default', ...(col.width ? { width: col.width } : {}), ...manualWidth(columnLayout.widthOf(col.id)) }}
+                columnId={col.id}
+                label={col.label}
+                kind={col.kind}
+                alwaysVisible={col.alwaysVisible}
+                layout={columnLayout}
+                columns={columnDescriptors}
+                style={{ textAlign: col.cellAlign ?? 'left', borderBottom: '1px solid rgba(255,255,255,0.25)', padding: 8, ...(col.width ? { width: col.width } : {}) }}
                 onClick={col.sortKey ? () => onSort(col.sortKey as SortKey) : undefined}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                  <span>{tabletColumnLabel(col.label, col.tabletLabel)}</span>
-                  <ColumnToggleButton
-                    colId={col.id}
-                    visible
-                    alwaysVisible={col.alwaysVisible}
-                    onToggle={() => columnLayout.setVisible(col.id, false)}
-                  />
-                </span>
+                {tabletColumnLabel(col.label, col.tabletLabel)}
                 {col.sortKey ? ` ${sortArrow(listState.sortKey as SortKey, listState.sortDir, col.sortKey)}` : ''}
-                <ColumnResizeHandle columnId={col.id} layout={columnLayout} />
-              </th>
+              </ListColumnHeaderCell>
             );
           })}
-          <th className="list-col-filler" aria-hidden="true" />
+
         </tr>
       </thead>
     );
@@ -220,7 +213,7 @@ export function SupplyRequestsPage(props: {
             {col.render(r)}
           </td>
         ))}
-        <td className="list-col-filler" aria-hidden="true" />
+
       </>
     );
   }
@@ -341,14 +334,7 @@ export function SupplyRequestsPage(props: {
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
-        <ListColumnChips
-          columns={columnDescriptors}
-          order={columnLayout.order}
-          isVisible={columnLayout.isVisible}
-          onToggleVisible={columnLayout.setVisible}
-          onMoveTo={columnLayout.moveColumnTo}
-          onReset={columnLayout.resetToDefault}
-        />
+
       </div>
       <div ref={containerRef} onScroll={onScroll} style={{ marginTop: 2, flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
         {twoCol ? (

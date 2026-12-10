@@ -29,9 +29,7 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../../components/Button.js';
-import { ListColumnChips, type ColumnDescriptor } from '../../components/ListColumnChips.js';
-import { ColumnToggleButton } from '../../components/ColumnToggleButton.js';
-import { ColumnResizeHandle, manualThAnchor, manualWidth, manualWidthAttr } from '../../components/ColumnResizeHandle.js';
+import { ListColumnHeaderCell, type ColumnDescriptor } from '../../components/ListColumnHeader.js';
 import { FacetFilter } from '../../components/FacetFilter.js';
 import { FacetPanelToggle } from '../../components/FacetPanelToggle.js';
 import { KindQuickFilter } from '../../components/KindQuickFilter.js';
@@ -52,7 +50,7 @@ import { useWorkSheetTypeRefs } from '../../hooks/useWorkSheetTypeRefs.js';
 import { useRepairStageTemplateRefs } from '../../hooks/useRepairStageTemplateRefs.js';
 import { isAndroidPlatform } from '../../platform.js';
 import { formatMoscowDate } from '../../utils/dateUtils.js';
-import { listCellKindProps, listHeaderKindProps, type ListColumnKind } from '../../utils/listColumnKinds.js';
+import { listCellKindProps, type ListColumnKind } from '../../utils/listColumnKinds.js';
 import { buildListPrintColumns } from '../../utils/listPrintColumns.js';
 import { ListContextMenu } from '../../components/ListContextMenu.js';
 import { ListLassoLayer } from '../../components/ListLassoLayer.js';
@@ -327,16 +325,22 @@ export function EnginesReportPage(props: ListReportPageProps) {
       <tr style={{ background: 'linear-gradient(135deg, #1d4ed8 0%, #7c3aed 120%)', color: '#fff' }}>
         <RowNumberHeaderCell style={thStyle} />
         {visibleColumns.map((col) => (
-          <th key={col.id} {...listHeaderKindProps(col.kind, col.label)} {...manualWidthAttr(columnLayout.widthOf(col.id))} style={{ ...manualThAnchor(), ...thStyle, cursor: col.sortValue ? 'pointer' : 'default', ...manualWidth(columnLayout.widthOf(col.id)) }} onClick={col.sortValue ? () => toggleSort(col.id) : undefined}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-              <span>{col.label}</span>
-              <ColumnToggleButton colId={col.id} visible alwaysVisible={col.alwaysVisible} onToggle={() => columnLayout.setVisible(col.id, false)} />
-            </span>
-            <ColumnResizeHandle columnId={col.id} layout={columnLayout} />
+          <ListColumnHeaderCell
+            key={col.id}
+            columnId={col.id}
+            label={col.label}
+            kind={col.kind}
+            alwaysVisible={col.alwaysVisible}
+            layout={columnLayout}
+            columns={columns}
+            style={thStyle}
+            onClick={col.sortValue ? () => toggleSort(col.id) : undefined}
+          >
+            {col.label}
             {ui.sortKey === col.id ? (ui.sortDir === 'asc' ? ' ▲' : ' ▼') : ''}
-          </th>
+          </ListColumnHeaderCell>
         ))}
-        <th className="list-col-filler" aria-hidden="true" />
+
       </tr>
     </thead>
   );
@@ -363,7 +367,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
             {col.render(it.row)}
           </td>
         ))}
-        <td className="list-col-filler" aria-hidden="true" style={{ borderBottom: '1px solid #f3f4f6' }} />
+
       </>
     );
   };
@@ -471,14 +475,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
-        <ListColumnChips
-          columns={columns}
-          order={columnLayout.order}
-          isVisible={columnLayout.isVisible}
-          onToggleVisible={columnLayout.setVisible}
-          onMoveTo={columnLayout.moveColumnTo}
-          onReset={columnLayout.resetToDefault}
-        />
+
       </div>
       <div ref={containerRef} style={{ marginTop: 2, flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
         <VirtualTable

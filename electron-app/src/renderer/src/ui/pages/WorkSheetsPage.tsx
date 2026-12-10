@@ -37,11 +37,9 @@ import {
 import { Button } from '../components/Button.js';
 
 
-import { ListColumnChips, type ColumnDescriptor } from '../components/ListColumnChips.js';
+import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
 
 
-import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
-import { ColumnResizeHandle, manualThAnchor, manualWidth, manualWidthAttr } from '../components/ColumnResizeHandle.js';
 
 
 import { FacetFilter } from '../components/FacetFilter.js';
@@ -84,7 +82,7 @@ import { useListDeepFilter } from '../hooks/useListDeepFilter.js';
 import { useListUiState } from '../hooks/useListBehavior.js';
 import { useLiveDataRefresh } from '../hooks/useLiveDataRefresh.js';
 import { useRepairStageTemplateRefs } from '../hooks/useRepairStageTemplateRefs.js';
-import { listCellKindProps, listHeaderKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
+import { listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
 
 
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
@@ -895,24 +893,24 @@ export function WorkSheetsPage(props: {
         {visibleColumns.map((col) => (
 
 
-          <th
+          <ListColumnHeaderCell
             key={col.id}
-            {...listHeaderKindProps(col.kind, col.label)}
-            {...manualWidthAttr(columnLayout.widthOf(col.id))}
-            style={{ ...manualThAnchor(), ...thStyle, cursor: col.sortValue ? 'pointer' : 'default', ...manualWidth(columnLayout.widthOf(col.id)) }}
+            columnId={col.id}
+            label={col.label}
+            kind={col.kind}
+            alwaysVisible={col.alwaysVisible}
+            layout={columnLayout}
+            columns={columns}
+            style={thStyle}
             onClick={col.sortValue ? () => toggleSort(col.id) : undefined}
           >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-              <span>{col.label}</span>
-              <ColumnToggleButton colId={col.id} visible alwaysVisible={col.alwaysVisible} onToggle={() => columnLayout.setVisible(col.id, false)} />
-            </span>
-            <ColumnResizeHandle columnId={col.id} layout={columnLayout} />
+            {col.label}
             {ui.sortKey === col.id ? (ui.sortDir === 'asc' ? ' ▲' : ' ▼') : ''}
-          </th>
+          </ListColumnHeaderCell>
         ))}
 
 
-        <th className="list-col-filler" aria-hidden="true" />
+
       </tr>
     </thead>
   );
@@ -931,7 +929,7 @@ export function WorkSheetsPage(props: {
           {col.render(r)}
         </td>
       ))}
-      <td className="list-col-filler" aria-hidden="true" style={{ borderBottom: '1px solid #f3f4f6' }} />
+
 
 
     </>
@@ -1188,14 +1186,7 @@ export function WorkSheetsPage(props: {
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
-        <ListColumnChips
-          columns={columns}
-          order={columnLayout.order}
-          isVisible={columnLayout.isVisible}
-          onToggleVisible={columnLayout.setVisible}
-          onMoveTo={columnLayout.moveColumnTo}
-          onReset={columnLayout.resetToDefault}
-        />
+
       </div>
 
 
