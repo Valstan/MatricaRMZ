@@ -491,6 +491,22 @@ async function main() {
     await sleep(400);
 
     // ── 7. Ширина: колонки справа забирают место, за край не вылезает ───────────────
+    // Сначала сбрасываем ширину колонки в авто (двойной клик по ручке): иначе тяга
+    // упрётся в минимум, который прошлый прогон уже выставил, и шаг ничего не покажет.
+    const reset = await evaluate(
+      ws,
+      `const hs = HEADERS();
+       const h = hs[1] ?? hs[0];
+       const handle = h?.querySelector('[data-col-resize]');
+       if (!handle) return null;
+       const r = handle.getBoundingClientRect();
+       return { x: Math.round(r.left + 2), y: Math.round(r.top + r.height / 2), id: h.getAttribute('data-list-col-header') };`,
+    );
+    if (reset) {
+      await send(currentWs, 'Input.dispatchMouseEvent', { type: 'mousePressed', x: reset.x, y: reset.y, button: 'left', buttons: 1, clickCount: 2 });
+      await send(currentWs, 'Input.dispatchMouseEvent', { type: 'mouseReleased', x: reset.x, y: reset.y, button: 'left', buttons: 0, clickCount: 2 });
+      await sleep(700);
+    }
     const before = await evaluate(
       ws,
       `const hs = HEADERS();
