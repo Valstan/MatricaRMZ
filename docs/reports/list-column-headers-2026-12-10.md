@@ -94,17 +94,26 @@
 | Крестик прячет колонку | шапок было 13 → стало 12 |
 | ПК по шапке открывает меню | 20 колонок с галочками, среди них 7 скрытых |
 | Галочка возвращает скрытую колонку | колонка `engineNumber` вернулась в шапку |
-| Граница тянет ширину | `rmzNumber` 70 → 59 px |
-| Колонки справа забрали место | 115→117, 104→106, 139→141, 132→134 … |
+| Граница тянет ширину | `rmzNumber` 70 → 59 px (дальше упирается в ширину содержимого) |
+| Колонки справа забрали место | 118→120, 107→109, 142→144, 135→137, 70→72 … (поровну), жадная последняя отдала своё (346→337) |
 | За правый край ничего не вылезло | `overflow: −16` (край окна свободен) |
 
 ## Гейты
 
-- `pnpm --filter @matricarmz/electron-app lint` — **зелёный** (`--max-warnings 0`)
-- `pnpm --filter @matricarmz/electron-app typecheck` — **зелёный**
-- `pnpm --filter @matricarmz/electron-app typecheck:test` — **зелёный**
-- `pnpm --filter @matricarmz/electron-app test` — **зелёный**: 443 файла, 4156 тестов
-- Монорепо: `pnpm -r build`, `pnpm -r typecheck`, `pnpm -r test`, `pnpm lint:release` — см. тело PR
+Прогон в worktree `d:\valstan\repo\matricarmz\.worktrees\feat-list-column-headers`:
+
+- `pnpm -r build` — **зелёный**
+- `pnpm -r typecheck` — **зелёный**
+- `pnpm -F @matricarmz/electron-app typecheck:test` — **зелёный**
+- `pnpm -F @matricarmz/electron-app lint` (`--max-warnings 0`) — **зелёный**
+- `pnpm lint:release` — **зелёный**
+- `pnpm -r test` — **зелёный**: electron-app 443 файла / 4156 тестов, backend-api 257 файлов / 2138 тестов, android-app — зелёный
+- `node scripts/docs/close-session-check.mjs --forms` — **ок**; сторожи `docsMemoryLayout.guard.test.ts` и `globalModules.guard.test.ts` — **зелёные**
+
+Грабли машины (не дефект кода): в свежем worktree `pnpm install --ignore-scripts` не собирает
+нативные модули — `better-sqlite3` и `node-datachannel` падают с «module not found».
+Лечится копированием собранных бинарников из основного репо (или `pnpm rebuild` +
+`electron-builder install-app-deps` под нужный ABI: Node — для vitest, Electron — для клиента).
 
 ## Сторожи
 
