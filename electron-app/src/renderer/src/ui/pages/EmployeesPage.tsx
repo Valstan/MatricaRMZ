@@ -649,6 +649,7 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
           title="Список сотрудников"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={displayRows}
           selectedRows={displayRows.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:employees:printFields"
@@ -663,6 +664,7 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
           title="Список сотрудников"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={displayRows}
           selectedRows={displayRows.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:employees:printFields"

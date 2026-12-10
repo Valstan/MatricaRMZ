@@ -69,6 +69,15 @@ export function ListExportButtons<T>(props: {
    * Не задана — форма монтируется здесь.
    */
   onOpenForm?: (target: ListPrintTarget) => void;
+  /**
+   * Параметры отображения списка (сортировка, группировка) — чтобы окно печати их
+   * помнило вместе с набором колонок (заказ владельца 10.12.2026).
+   */
+  listUiState?: {
+    sortKey?: string;
+    sortDir?: 'asc' | 'desc';
+    groupBy?: string;
+  };
 }) {
   /** Цель открытой печатной формы: `null` — окно закрыто. */
   const [formTarget, setFormTarget] = useState<ListPrintTarget | null>(null);
@@ -164,6 +173,7 @@ export function ListExportButtons<T>(props: {
           {...(props.rowSelected ? { rowSelected: props.rowSelected } : {})}
           {...(props.filtersSummary ? { filtersSummary: props.filtersSummary } : {})}
           {...(props.fileBaseName ? { fileBaseName: props.fileBaseName } : {})}
+          {...(props.listUiState ? { listUiState: props.listUiState } : {})}
           target={formTarget}
           onMail={({ spec }) => {
             setMailSpec(spec);

@@ -1418,10 +1418,16 @@ export function EnginesPage(props: {
    * тот же, что и печать из тулбара, — с заголовками групп и в порядке групп. Печать из меню,
    * собиравшая плоскую таблицу, теряла связь «эти строки — под этим заказчиком».
    */
-  const menuPrintFields = useMemo(
-    () => printColumns.filter((c) => visibleColumns.some((v) => v.id === c.id)),
-    [printColumns, visibleColumns],
-  );
+  const menuPrintFields = useMemo(() => {
+    const byId = new Map(printColumns.map((c) => [c.id, c]));
+    // Порядок — как в списке. Раньше здесь был порядок ОБЪЯВЛЕНИЯ колонок, и
+    // перестановка мышью в списке не доезжала ни до печати из контекстного меню, ни до
+    // копирования в буфер (заказ владельца 10.12.2026: «что видит оператор на экране,
+    // то и должно выводиться»).
+    return visibleColumns
+      .map((v) => byId.get(v.id))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c));
+  }, [printColumns, visibleColumns]);
 
   const printGroupedRows = (rows: EngineListItem[]) => {
     const items = filterPrintItemsBySelection(groupedItems, rows);
@@ -1953,6 +1959,7 @@ export function EnginesPage(props: {
           title={printTitle}
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={displayRows}
           selectedRows={displayRows.filter((e) => selection.isSelected(String(e.id)))}
           storageKey="list:engines:printFields"
@@ -2224,6 +2231,7 @@ export function EnginesPage(props: {
           title={printTitle}
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={displayRows}
           selectedRows={displayRows.filter((e) => selection.isSelected(String(e.id)))}
           storageKey="list:engines:printFields"

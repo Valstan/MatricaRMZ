@@ -116,6 +116,20 @@ export type PrintTemplateLayout = {
   /** Колонки списка: включён/выключен, порядок и ширина. */
   columns?: Array<{ id: string; enabled?: boolean; order?: number; width?: number }>;
   /**
+   * Сортировка списка, под которой форма печалась: поле и направление.
+   *
+   * Заказ владельца 10.12.2026: «мастер печати должен запоминать… сортировку» и
+   * «все параметры нужно передавать». Форма помнит, как её печатали, — иначе
+   * сохранённая форма выглядит как пустая: набор колонок есть, а порядка строк нет.
+   */
+  sort?: { key: string; dir: 'asc' | 'desc' };
+  /**
+   * Группировка списка, под которой форма печалась («по этапу», «по заказчику»…).
+   *
+   * Пусто или отсутствует — печатали без группировки.
+   */
+  groupBy?: string;
+  /**
    * Строки листа: включён/выключен.
    *
    * Что именно «строка» — решает форма: у списка это строки данных (двигатели,
@@ -211,6 +225,20 @@ export function applyPrintTemplateColumns<T extends { id: string }>(
 }
 
 /**
+ * Колонки, снятые печатной формой: их нет ни на листе, ни в файле.
+ *
+ * Форма может колонку убрать — но не может ни добавить, ни переставить: порядок и
+ * состав — это раскладка СПИСКА оператора (правило владельца 10.12.2026: «что видит
+ * оператор на экране, то и должно выводиться»), и перестановка мышью в списке доезжает
+ * до печати.
+ */
+export function printTemplateDisabledColumns(layout: PrintTemplateLayout): string[] {
+  const specs = layout.columns ?? [];
+  if (specs.length === 0) return [];
+  return specs.filter((c) => c.enabled === false).map((c) => String(c.id));
+}
+
+/**
  * Применение шаблона к строкам: снятые строки не печатаются.
  *
  * Форма отдаёт строки с идентификаторами; шаблон говорит, какие из них убрать.
@@ -243,10 +271,13 @@ export function parsePrintTemplateLayout(raw: string | null | undefined): PrintT
     const obj = parsed as PrintTemplateLayout;
     const sheet = obj.sheet ? parsePrintTemplateSheet(obj.sheet) : undefined;
     const sectionTypography = parseSectionTypography(obj.sectionTypography);
+    const printSort = parsePrintTemplateSort(obj.sort);
     return {
       ...(Array.isArray(obj.sections) ? { sections: obj.sections } : {}),
       ...(Array.isArray(obj.columns) ? { columns: obj.columns } : {}),
       ...(Array.isArray(obj.rows) ? { rows: obj.rows.filter(isPrintTemplateRowRef) } : {}),
+      ...(printSort ? { sort: printSort } : {}),
+      ...(typeof obj.groupBy === 'string' && obj.groupBy.trim() ? { groupBy: obj.groupBy.trim() } : {}),
       ...(typeof obj.headerNote === 'string' ? { headerNote: obj.headerNote } : {}),
       ...(typeof obj.footerNote === 'string' ? { footerNote: obj.footerNote } : {}),
       ...(Array.isArray(obj.images) ? { images: obj.images.filter(isPrintTemplateImage) } : {}),
@@ -338,6 +369,17 @@ export function printSectionTypographyCss(
   return rules.join('\n    ');
 }
 
+/**
+ * Сортировка в шаблоне: поле и направление. Сломанные значения — сортировки нет.
+ */
+function parsePrintTemplateSort(value: unknown): { key: string; dir: 'asc' | 'desc' } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const raw = value as { key?: unknown; dir?: unknown };
+  const key = typeof raw.key === 'string' ? raw.key.trim() : '';
+  if (!key) return undefined;
+  return { key, dir: raw.dir === 'desc' ? 'desc' : 'asc' };
+}
+
 /** Экранирование id раздела для CSS-селектора (кавычки и обратный слэш). */
 function escapeCssString(value: string): string {
   return String(value ?? '').replaceAll('\\', '\\\\').replaceAll('"', '\\"');
@@ -383,6 +425,10 @@ export function buildPrintTemplateLayout(args: {
   fields?: PrintTemplateField[];
   sheet?: PrintTemplateSheet;
   typography?: PrintTypographyPatch;
+  /** Сортировка списка, под которой форма печаталась. */
+  sort?: { key: string; dir: 'asc' | 'desc' };
+  /** Группировка списка, под которой форма печаталась. */
+  groupBy?: string;
 }): PrintTemplateLayout {
   return {
     sections: args.sections.map((s) => ({ id: s.id, enabled: s.checked !== false, title: s.title })),
@@ -394,6 +440,8 @@ export function buildPrintTemplateLayout(args: {
     ...(args.fields?.length ? { fields: args.fields } : {}),
     ...(args.sheet ? { sheet: args.sheet } : {}),
     ...(args.typography ? { typography: args.typography } : {}),
+    ...(args.sort ? { sort: args.sort } : {}),
+    ...(args.groupBy ? { groupBy: args.groupBy } : {}),
   };
 }
 

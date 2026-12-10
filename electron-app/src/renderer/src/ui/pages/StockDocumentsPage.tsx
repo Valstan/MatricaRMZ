@@ -392,6 +392,7 @@ export function StockDocumentsPage(props: {
           title="Документы склада"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={{ sortKey, sortDir }}
           rows={displayRows}
           selectedRows={[]}
           storageKey="list:stock-documents:printFields"
@@ -420,6 +421,7 @@ export function StockDocumentsPage(props: {
           title="Документы склада"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={{ sortKey, sortDir }}
           rows={displayRows}
           selectedRows={[]}
           storageKey="list:stock-documents:printFields"

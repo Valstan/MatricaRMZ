@@ -7,6 +7,7 @@ import {
   buildPrintTemplateLayout,
   parsePrintTemplateLayout,
   printSectionTypographyCss,
+  printTemplateDisabledColumns,
   resolvePrintTemplate,
   type PrintSection,
   type PrintTemplateRow,
@@ -195,6 +196,48 @@ describe('applyPrintTemplateColumns', () => {
   it('неизвестный id колонки игнорируется, форма не ломается', () => {
     const result = applyPrintTemplateColumns(columns, { columns: [{ id: 'нет-такой', enabled: false }] });
     expect(result.map((c) => c.id)).toEqual(['number', 'mark', 'state']);
+  });
+});
+
+describe('колонки, снятые печатной формой', () => {
+  it('без шаблона снятых колонок нет', () => {
+    expect(printTemplateDisabledColumns({})).toEqual([]);
+  });
+
+  it('колонка, снятая формой, не печатается', () => {
+    expect(printTemplateDisabledColumns({ columns: [{ id: 'mark', enabled: false }] })).toEqual(['mark']);
+  });
+
+  it('включённая колонка не считается снятой', () => {
+    expect(
+      printTemplateDisabledColumns({ columns: [{ id: 'mark', enabled: true }, { id: 'state', enabled: false }] }),
+    ).toEqual(['state']);
+  });
+});
+
+describe('сортировка и группировка в шаблоне', () => {
+  it('разбираются и едут в шаблон', () => {
+    const layout = parsePrintTemplateLayout(
+      JSON.stringify({ sort: { key: 'engineNumber', dir: 'desc' }, groupBy: 'stage' }),
+    );
+    expect(layout.sort).toEqual({ key: 'engineNumber', dir: 'desc' });
+    expect(layout.groupBy).toBe('stage');
+  });
+
+  it('битая сортировка отбрасывается, а не ломает шаблон', () => {
+    const layout = parsePrintTemplateLayout(JSON.stringify({ sort: { dir: 'desc' }, groupBy: '  ' }));
+    expect(layout.sort).toBeUndefined();
+    expect(layout.groupBy).toBeUndefined();
+  });
+
+  it('сборка шаблона помнит сортировку и группировку', () => {
+    const layout = buildPrintTemplateLayout({
+      sections: [{ id: 'rows', title: 'Строки', html: '' }],
+      sort: { key: 'engineNumber', dir: 'asc' },
+      groupBy: 'customer',
+    });
+    expect(layout.sort).toEqual({ key: 'engineNumber', dir: 'asc' });
+    expect(layout.groupBy).toBe('customer');
   });
 });
 

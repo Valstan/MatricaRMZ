@@ -650,9 +650,56 @@ describe('печать спрашивает оператора, когда ко�
   });
 
   it('выравнивание набора запоминается: печать и файл держат один и тот же список', () => {
-    expect(PRINT_DIALOG).toContain('persistPrintColumnIds(props.storageKey, next)');
+    expect(PRINT_DIALOG).toContain('persistPrintColumnIds(props.storageKey, next, props.visibleColumnIds)');
     // Набор хранит печатная форма — одна на печать, на файл и на почту. Своего второго
     // хранилища в кнопках выгрузки нет: иначе печать и файл разъедутся по колонкам.
     expect(EXPORT_BUTTONS).not.toContain('persistPrintColumnIds(');
+  });
+});
+
+// Мастер печати идёт по раскладке СПИСКА оператора (заказ владельца 10.12.2026:
+// «что видит оператор на экране, то и должно выводиться» — на лист, в Word, в Excel,
+// в буфер и почтой). Раньше порядок колонок печати брался из порядка ОБЪЯВЛЕНИЯ
+// колонок в коде страницы, и перестановка мышью в списке не доезжала никуда.
+describe('мастер печати помнит раскладку списка', () => {
+  const PRINT_SELECTION = src('../utils/listColumnSelection.ts');
+
+  it('порядок колонок печати — из раскладки списка, а не из порядка объявления', () => {
+    expect(PRINT_DIALOG).toContain('const printColumnIds = columnIds.filter((id) => !templateDisabledColumns.includes(id));');
+    expect(PRINT_DIALOG).toContain('.map((id) => props.columns.find((c) => c.id === id))');
+    // Прежний способ — порядок объявления страницы — больше не используется.
+    expect(PRINT_DIALOG).not.toContain('const fields = props.columns.filter((c) => columnIds.includes(c.id));');
+  });
+
+  it('состав печати — раскладка списка плюс сознательные отклонения оператора', () => {
+    expect(PRINT_SELECTION).toContain('export function resolvePrintColumnIds');
+    expect(PRINT_SELECTION).toContain('export function persistPrintColumnIds');
+    // Снятое и включённое в мастере — отклонения от раскладки списка, а не свой набор.
+    expect(PRINT_SELECTION).toContain('off: string[]');
+    expect(PRINT_SELECTION).toContain('on: string[]');
+  });
+
+  it('сортировка и группировка запоминаются мастером и уходят в шаблон формы', () => {
+    expect(PRINT_DIALOG).toContain('persistPrintListLayout(');
+    expect(PRINT_DIALOG).toContain('listUiState?: {');
+    expect(PRINT_DIALOG).toContain('...(listSort ? { sort: listSort } : {})');
+    expect(PRINT_DIALOG).toContain('...(listGroupBy ? { groupBy: listGroupBy } : {})');
+  });
+
+  it('форма помнит снятые ею колонки, но не переставляют их', () => {
+    // Форма может убрать колонку; порядок — это раскладка списка, и шаблон его не перебивает.
+    expect(PRINT_DIALOG).toContain('printTemplateDisabledColumns');
+  });
+
+  it('страницы отдают мастеру сортировку и группировку списка', () => {
+    for (const [name, page] of PAGES) {
+      expect(page, `${name}: мастер печати не знает раскладки списка`).toContain('listUiState={');
+    }
+  });
+
+  it('буфер обмена и печать из контекстного меню идут в порядке списка', () => {
+    const engines = src('../pages/EnginesPage.tsx');
+    expect(engines).toContain('.map((v) => byId.get(v.id))');
+    expect(engines).not.toContain('printColumns.filter((c) => visibleColumns.some((v) => v.id === c.id))');
   });
 });
