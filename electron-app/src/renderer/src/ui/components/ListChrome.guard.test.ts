@@ -16,7 +16,6 @@ function src(rel: string): string {
 }
 
 const TOOLBAR = src('./PageToolbar.tsx');
-const COLUMNS = src('./ListColumnChips.tsx');
 const CSS = src('../global.css');
 const WIDTHS = src('../hooks/useAdaptiveListTables.ts');
 const POPUP = src('./PopupLayer.tsx');
@@ -208,39 +207,22 @@ describe('панель кнопок: общее поле поиска и кор�
 });
 
 describe('выбор колонок', () => {
-  it('живёт рядом плашек под шапкой списка, а не кнопкой в тулбаре', () => {
-    // Владелец 12.11.2026: «кнопку колонки списка убрать полностью из панели кнопок
-    // управления списками… теперь этими колонками управляют плашки». Ряд плашек стоит между
-    // панелью фильтров и шапкой списка: белая плашка — колонка выключена, тёмно-серая —
-    // включена (видна в списке и идёт на печать).
-    expect(COLUMNS).toContain('export function ListColumnChips');
-    expect(COLUMNS).toContain('data-list-column-chip={column.id}');
-    expect(COLUMNS).toContain("data-list-column-chip-state={on ? 'on' : 'off'}");
-    expect(COLUMNS, 'белая плашка — колонка не включена').toContain("const CHIP_OFF_BACKGROUND = '#ffffff';");
-    expect(COLUMNS, 'тёмно-серая плашка — колонка включена').toContain('const CHIP_ON_BACKGROUND =');
+  it('управление колонками живёт в шапках, а не отдельным рядом плашек', () => {
+    // Владелец 12.11.2026: кнопка «Колонки списка» из панели убрана, колонками
+    // управлял ряд плашек между фильтрами и шапкой списка.
+    // Владелец 10.12.2026: «не нужно нам такого двойного показа этих колонок» —
+    // ряд плашек убран, всё управление переехало в шапки колонок.
+    const HEADER = src('./ListColumnHeader.tsx');
+    expect(HEADER).toContain('export function ListColumnHeaderCell');
     for (const [name, page] of PAGES) {
-      expect(page, `${name}: ряд плашек колонок на месте`).toContain('<ListColumnChips');
+      expect(page, `${name}: ряд плашек колонок вернулся бы`).not.toContain('<ListColumnChips');
+      expect(page, `${name}: шапки не на общем компоненте`).toContain('<ListColumnHeaderCell');
       expect(page, `${name}: кнопка колонок вернулась бы в тулбар`).not.toContain('ColumnSettingsButton');
-    }
-  });
-
-  it('плашки стоят в одной строке со статистикой — справа от «Всего/Показано»', () => {
-    // Владелец 12.11.2026: «помести эти плашки на строку "Всего/Показано" справа от
-    // статистики — там много пустого места». Значит, плашки и счётчик — соседи в одном
-    // флекс-ряду: между ними не должно закрываться ни одного `</div>`.
-    for (const [name, page] of PAGES) {
-      const chipsAt = page.indexOf('<ListColumnChips');
-      expect(chipsAt, `${name}: ряд плашек не найден`).toBeGreaterThan(0);
-      const countAt = page.lastIndexOf('<ListCount', chipsAt);
-      expect(countAt, `${name}: счётчик «Всего/Показано» не найден рядом с плашками`).toBeGreaterThan(0);
-      const between = page.slice(countAt, chipsAt);
-      expect(between, `${name}: плашки уехали в отдельную строку от статистики`).not.toContain('</div>');
     }
   });
 
   it('включённая колонка уходит и в список, и в печать', () => {
     // Печать и выгрузка берут по умолчанию ровно те колонки, что видны на экране.
-    expect(COLUMNS).toContain('onToggleVisible(column.id, !on)');
     const PRINT_SELECTION = src('../utils/listColumnSelection.ts');
     expect(PRINT_SELECTION).toContain('config.visibleColumnIds.filter((id) => known.has(id))');
   });

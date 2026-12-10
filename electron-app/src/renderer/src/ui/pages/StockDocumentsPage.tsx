@@ -3,7 +3,7 @@ import type { WarehouseDocumentListItem, WarehouseDocumentType } from '@matricar
 import { WAREHOUSE_DOCUMENT_STATUS_FILTER_ORDER, describeFacetSelection, formatDayLabel } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
-import { ListColumnChips, type ColumnDescriptor } from '../components/ListColumnChips.js';
+import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
 // Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
@@ -11,7 +11,7 @@ import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListPrintDialog } from '../components/ListPrintDialog.js';
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
 import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
-import { ColumnResizeHandle, manualThAnchor, manualWidth, manualWidthAttr } from '../components/ColumnResizeHandle.js';
+import { ColumnResizeHandle } from '../components/ColumnResizeHandle.js';
 import { Stock1cImportDialog } from '../components/Stock1cImportDialog.js';
 import { WarehouseDocumentStatusFilterDropdown } from '../components/WarehouseDocumentStatusFilterDropdown.js';
 import { Input } from '../components/Input.js';
@@ -26,7 +26,7 @@ import { formatListDateTime } from '../utils/dateUtils.js';
 import { useWindowWidth } from '../hooks/useWindowWidth.js';
 import { useListColumnsMode } from '../hooks/useListColumnsMode.js';
 import { useColumnLayout } from '../hooks/useColumnLayout.js';
-import { listHeaderKindProps, listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
+import { listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
 import { isAndroidPlatform, tabletColumnLabel } from '../platform.js';
 import { useWarehouseReferenceData } from '../hooks/useWarehouseReferenceData.js';
 import { fetchWarehouseDocumentsAllPages } from '../utils/warehousePagedFetch.js';
@@ -220,7 +220,7 @@ export function StockDocumentsPage(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- useColumnLayout returns a fresh object (and a fresh isVisible closure) on every render, so depending on columnLayout would recompute this memo every render; isVisible only reads columnLayout.hidden, which is already listed
     [columnLayout.order, columnLayout.hidden, columnsById],
   );
-  const columnDescriptors = useMemo<ColumnDescriptor[]>(() => allColumns.map((c) => ({ id: c.id, label: c.label, ...(c.tabletLabel ? { tabletLabel: c.tabletLabel } : {}) })), [allColumns]);
+  const columnDescriptors = useMemo<ColumnDescriptor[]>(() => allColumns.map((c) => ({ id: c.id, label: c.label, ...(c.alwaysVisible ? { alwaysVisible: true } : {}), ...(c.tabletLabel ? { tabletLabel: c.tabletLabel } : {}) })), [allColumns]);
   const printColumns = useMemo(() => buildListPrintColumns(allColumns), [allColumns]);
   const [printDialogOpen, setPrintDialogOpen] = useState(false);
 
@@ -239,21 +239,22 @@ export function StockDocumentsPage(props: {
             // header — headers stayed wide while the cells under them narrowed.
             if (!visible) return null;
             return (
-              <th key={col.id} {...listHeaderKindProps(col.kind, col.label)} {...manualWidthAttr(columnLayout.widthOf(col.id))} style={{ ...manualThAnchor(), textAlign: 'left', cursor: 'pointer', ...manualWidth(columnLayout.widthOf(col.id)) }} onClick={() => onSort(col.sortKey)}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                  <span>{sortLabel(tabletColumnLabel(col.label, col.tabletLabel), col.sortKey)}</span>
-                  <ColumnToggleButton
-                    colId={col.id}
-                    visible
-                    alwaysVisible={col.alwaysVisible}
-                    onToggle={() => columnLayout.setVisible(col.id, false)}
-                  />
-                </span>
-                <ColumnResizeHandle columnId={col.id} layout={columnLayout} />
-              </th>
+              <ListColumnHeaderCell
+                key={col.id}
+                columnId={col.id}
+                label={col.label}
+                kind={col.kind}
+                alwaysVisible={col.alwaysVisible}
+                layout={columnLayout}
+                columns={columnDescriptors}
+                style={{ textAlign: 'left' }}
+                onClick={() => onSort(col.sortKey)}
+              >
+                {sortLabel(tabletColumnLabel(col.label, col.tabletLabel), col.sortKey)}
+              </ListColumnHeaderCell>
             );
           })}
-          <th className="list-col-filler" aria-hidden="true" />
+
         </tr>
       </thead>
     );
@@ -272,7 +273,7 @@ export function StockDocumentsPage(props: {
         {visibleColumns.map((col) => (
           <td key={col.id} {...listCellKindProps(col.kind)}>{col.render(row)}</td>
         ))}
-        <td className="list-col-filler" aria-hidden="true" />
+
       </>
     );
   }
@@ -456,14 +457,7 @@ export function StockDocumentsPage(props: {
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
-        <ListColumnChips
-          columns={columnDescriptors}
-          order={columnLayout.order}
-          isVisible={columnLayout.isVisible}
-          onToggleVisible={columnLayout.setVisible}
-          onMoveTo={columnLayout.moveColumnTo}
-          onReset={columnLayout.resetToDefault}
-        />
+
       </div>
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
         {twoCol ? (

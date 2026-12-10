@@ -65,13 +65,13 @@ import { LabelPrintDialog } from '../components/LabelPrintDialog.js';
 import { EngineTagPrintDialog, type EngineTagInitial } from '../components/EngineTagPrintDialog.js';
 import { ProductionProgramAddEnginesDialog } from '../components/ProductionProgramAddEnginesDialog.js';
 import { useTagPrintQueue } from '../hooks/useTagPrintQueue.js';
-import { ListColumnChips, type ColumnDescriptor } from '../components/ListColumnChips.js';
+import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
 // Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ToolbarSearchField } from '../components/ToolbarSearchField.js';
 import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
-import { ColumnResizeHandle, manualThAnchor, manualWidth, manualWidthAttr } from '../components/ColumnResizeHandle.js';
+import { ColumnResizeHandle } from '../components/ColumnResizeHandle.js';
 import { ListRowThumbs } from '../components/ListRowThumbs.js';
 import { SearchMatchBadge } from '../components/SearchMatchBadge.js';
 import { useListDeepFilter } from '../hooks/useListDeepFilter.js';
@@ -79,7 +79,7 @@ import { useSearchField } from '../hooks/useSearchField.js';
 import { TwoColumnList } from '../components/TwoColumnList.js';
 import { VirtualTable, type VirtualTableRowProps } from '../components/VirtualTable.js';
 import { useColumnLayout } from '../hooks/useColumnLayout.js';
-import { listHeaderKindProps, listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
+import { listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
 import {
   buildListPrintItemsText,
   buildListPrintTableHtml,
@@ -1400,7 +1400,7 @@ export function EnginesPage(props: {
     () => [
       { id: 'rowNumber', label: LIST_NUMBER_COLUMN_LABELS.rowNumber },
       ...(groupBy !== 'none' ? [{ id: 'groupNumber', label: LIST_NUMBER_COLUMN_LABELS.groupNumber }] : []),
-      ...allColumns.map((c) => ({ id: c.id, label: c.label, ...(c.tabletLabel ? { tabletLabel: c.tabletLabel } : {}) })),
+      ...allColumns.map((c) => ({ id: c.id, label: c.label, ...(c.alwaysVisible ? { alwaysVisible: true } : {}), ...(c.tabletLabel ? { tabletLabel: c.tabletLabel } : {}) })),
     ],
     [allColumns, groupBy],
   );
@@ -1590,39 +1590,31 @@ export function EnginesPage(props: {
             // header — headers stayed wide while the cells under them narrowed.
             if (!visible) return null;
             return (
-              <th
+              <ListColumnHeaderCell
                 key={col.id}
-                {...listHeaderKindProps(col.kind, col.label)}
-                {...manualWidthAttr(columnLayout.widthOf(col.id))}
+                columnId={col.id}
+                label={col.label}
+                kind={col.kind}
+                alwaysVisible={col.alwaysVisible}
+                layout={columnLayout}
+                columns={columnDescriptors}
                 style={{
-                  ...manualThAnchor(),
                   textAlign: col.headerAlign ?? 'left',
                   borderBottom: '1px solid rgba(255,255,255,0.25)',
                   padding: 8,
                   position: 'sticky',
                   top: 0,
                   zIndex: 2,
-                  cursor: col.sortable ? 'pointer' : 'default',
                   ...(col.width ? { width: col.width } : {}),
-                  ...manualWidth(columnLayout.widthOf(col.id)),
                 }}
                 onClick={col.sortable && col.sortKey ? () => toggleSort(col.sortKey as typeof sortKey) : undefined}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                  <span>{tabletColumnLabel(col.label, col.tabletLabel)}</span>
-                  <ColumnToggleButton
-                    colId={col.id}
-                    visible
-                    alwaysVisible={col.alwaysVisible}
-                    onToggle={() => columnLayout.setVisible(col.id, false)}
-                  />
-                </span>
+                {tabletColumnLabel(col.label, col.tabletLabel)}
                 {col.sortable && col.sortKey && sortArrow(col.sortKey as typeof sortKey) ? ` ${sortArrow(col.sortKey as typeof sortKey)}` : ''}
-                <ColumnResizeHandle columnId={col.id} layout={columnLayout} />
-              </th>
+              </ListColumnHeaderCell>
             );
           })}
-          <th className="list-col-filler" aria-hidden="true" />
+
         </tr>
       </thead>
     );
@@ -1656,7 +1648,7 @@ export function EnginesPage(props: {
             {col.render(e)}
           </td>
         ))}
-        <td className="list-col-filler" aria-hidden="true" style={{ borderBottom: '1px solid #f3f4f6' }} />
+
       </>
     );
   }
@@ -2064,14 +2056,7 @@ export function EnginesPage(props: {
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
-        <ListColumnChips
-          columns={columnDescriptors}
-          order={columnLayout.order}
-          isVisible={columnLayout.isVisible}
-          onToggleVisible={columnLayout.setVisible}
-          onMoveTo={columnLayout.moveColumnTo}
-          onReset={columnLayout.resetToDefault}
-        />
+
       </div>
       <div
         ref={containerRef}

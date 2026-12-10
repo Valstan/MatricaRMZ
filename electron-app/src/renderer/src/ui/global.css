@@ -1112,20 +1112,47 @@ table.list-table td[data-col-kind='thumbs'] {
   overflow: visible;
 }
 
-/* Филлер-колонка: пустая хвостовая ячейка, которая забирает всю слабину при
-   `table width:100%`. Без неё текстовые колонки (name/text) растекаются — Chromium
-   в table-layout:auto раздаёт лишнюю ширину пропорционально колонкам, ИГНОРИРУЯ их
-   max-width (на разреженных таблицах «Название» раздувалось до ~976px). `width:100%`
-   делает филлер «жадным»: он поглощает излишек, реальные колонки садятся на свой
-   контент/max-width, fill-width сохраняется, пустоты справа нет. UI-аудит проход-2 #2. */
-table.list-table th.list-col-filler,
-table.list-table td.list-col-filler {
-  width: 100%;
-  max-width: none;
-  min-width: 0;
-  padding: 0;
-  white-space: nowrap;
-  overflow: hidden;
+/* ── Шапка колонки списка (владелец 10.12.2026) ─────────────────────────────────
+   Видимые границы ячейки — как в Excel: видно, что шапка неподвижная, и понятно,
+   за что её тянуть. Граница рисуется цветом текста (`currentColor`), поэтому она
+   видна и на светлой шапке, и на тёмной (градиентные шапки списков). */
+table.list-table th[data-list-col-header] {
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+}
+
+/* Последняя колонка списка забирает весь остаток ширины (владелец 10.12.2026):
+   колонки прижаты влево, ширину каждой задаёт её содержимое, а последняя добирает
+   остаток — пустого места между колонками не остаётся.
+
+   Раньше остаток делился поровну между ВСЕМИ колонками: в single-mode правило
+   `width: auto !important` убивало жадный пустой филлер, и при малом числе колонок
+   колонка «№» (нумерация двигателей) раздувалась на половину окна — таблица
+   выглядела разрозненной.
+
+   Колонку с ручной шириной правило не трогает: её размер задал оператор, и
+   вернуть ей «жадность» можно двойным кликом по ручке (сброс на авто). */
+table.list-table thead tr:last-child > th:last-child:not([data-manual-w]) {
+  width: 100% !important;
+  max-width: none !important;
+}
+
+/* Место вставки при перетаскивании шапки: линия слева или справа от цели. */
+table.list-table th[data-list-col-drop='before'] {
+  box-shadow: inset 3px 0 0 #2563eb;
+}
+
+table.list-table th[data-list-col-drop='after'] {
+  box-shadow: inset -3px 0 0 #2563eb;
+}
+
+/* Шапку тянут — об этом говорит курсор (внутри сортирующей кнопки остаётся «рука»). */
+table.list-table th[data-list-col-header] {
+  cursor: grab !important;
+}
+
+table.list-table th[data-list-col-dragging='true'] {
+  cursor: grabbing !important;
+  opacity: 0.6;
 }
 
 /* «×» скрытия колонки в шапке. На десктопе проявляется только под курсором — иначе ряд
@@ -1161,22 +1188,6 @@ table.list-table th:hover .list-col-hide,
 .list-col-hide:hover {
   opacity: 1;
   background: rgba(255, 255, 255, 0.18);
-}
-
-/* Ряд плашек видимости колонок (владелец 12.11.2026). Ряд — одна строка на всю ширину
-   программы; если колонок больше, чем влезает, ряд прокручивается по горизонтали, а не
-   обрезается. Полоса — тонкая: она иначе съедает высоту у шапки списка. */
-.list-column-chips {
-  scrollbar-width: thin;
-}
-
-.list-column-chips::-webkit-scrollbar {
-  height: 5px;
-}
-
-.list-column-chips::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--text) 25%, transparent);
-  border-radius: 4px;
 }
 
 table.list-table.work-order-table {

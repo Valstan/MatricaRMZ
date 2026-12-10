@@ -15,8 +15,8 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
-import { ColumnResizeHandle, manualThAnchor, manualWidth, manualWidthAttr } from '../components/ColumnResizeHandle.js';
-import { ListColumnChips, type ColumnDescriptor } from '../components/ListColumnChips.js';
+import { ColumnResizeHandle } from '../components/ColumnResizeHandle.js';
+import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
 import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
 import { FacetFilter } from '../components/FacetFilter.js';
 import { FacetPanelToggle } from '../components/FacetPanelToggle.js';
@@ -47,7 +47,7 @@ import {
   type ListActionDeclaration,
   type ListContextColumn,
 } from '../utils/listContextActions.js';
-import { listCellKindProps, listHeaderKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
+import { listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
 
 type Row = PpeCardsFacetRow & {
@@ -404,7 +404,7 @@ export function PpeCardsPage(props: { onOpen: (employeeId: string) => void }) {
     [columnLayout.order, columnLayout.hidden, columnsById],
   );
   const columnDescriptors = useMemo<ColumnDescriptor[]>(
-    () => allColumns.map((c) => ({ id: c.id, label: c.label, ...(c.tabletLabel ? { tabletLabel: c.tabletLabel } : {}) })),
+    () => allColumns.map((c) => ({ id: c.id, label: c.label, ...(c.alwaysVisible ? { alwaysVisible: true } : {}), ...(c.tabletLabel ? { tabletLabel: c.tabletLabel } : {}) })),
     [allColumns],
   );
   const printColumns = useMemo(() => buildListPrintColumns(allColumns), [allColumns]);
@@ -494,32 +494,22 @@ export function PpeCardsPage(props: { onOpen: (employeeId: string) => void }) {
           {allInOrder.map((col) => {
             if (!columnLayout.isVisible(col.id)) return null;
             return (
-              <th
+              <ListColumnHeaderCell
                 key={col.id}
-                {...listHeaderKindProps(col.kind, col.label)}
-                {...manualWidthAttr(columnLayout.widthOf(col.id))}
-                style={{
-                  ...manualThAnchor(),
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  ...manualWidth(columnLayout.widthOf(col.id)),
-                }}
+                columnId={col.id}
+                label={col.label}
+                kind={col.kind}
+                alwaysVisible={col.alwaysVisible}
+                layout={columnLayout}
+                columns={columnDescriptors}
+                style={{ textAlign: 'left' }}
                 onClick={() => onSortHeader(col.sortKey)}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                  <span>{sortLabel(tabletColumnLabel(col.label, col.tabletLabel), col.sortKey)}</span>
-                  <ColumnToggleButton
-                    colId={col.id}
-                    visible
-                    alwaysVisible={col.alwaysVisible}
-                    onToggle={() => columnLayout.setVisible(col.id, false)}
-                  />
-                </span>
-                <ColumnResizeHandle columnId={col.id} layout={columnLayout} />
-              </th>
+                {sortLabel(tabletColumnLabel(col.label, col.tabletLabel), col.sortKey)}
+              </ListColumnHeaderCell>
             );
           })}
-          <th className="list-col-filler" aria-hidden="true" />
+
         </tr>
       </thead>
     );
@@ -560,7 +550,7 @@ export function PpeCardsPage(props: { onOpen: (employeeId: string) => void }) {
             {col.render(row)}
           </td>
         ))}
-        <td className="list-col-filler" aria-hidden="true" />
+
       </>
     );
   }
@@ -653,14 +643,7 @@ export function PpeCardsPage(props: { onOpen: (employeeId: string) => void }) {
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
-        <ListColumnChips
-          columns={columnDescriptors}
-          order={columnLayout.order}
-          isVisible={columnLayout.isVisible}
-          onToggleVisible={columnLayout.setVisible}
-          onMoveTo={columnLayout.moveColumnTo}
-          onReset={columnLayout.resetToDefault}
-        />
+
       </div>
       <div ref={containerRef} onScroll={onScroll} style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
         <VirtualTable
