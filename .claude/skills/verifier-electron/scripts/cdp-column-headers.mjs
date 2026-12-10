@@ -295,6 +295,12 @@ async function main() {
   console.log('== двигатели: шапки колонок ==');
   note(true, `раздел: ${await openSection(ws, 'Производство', 'Двигатели')}`);
   await evaluate(ws, `await wait(1500); return true;`);
+  // Список рисуется не сразу: план ширин и данные подгружаются отдельно.
+  try {
+    await waitFor(ws, `document.querySelectorAll('table.list-table thead th[data-list-col-header]').length > 3`, 'шапки колонок появились', 45000);
+  } catch (error) {
+    note(false, `шапки колонок не появились: ${error?.message ?? error}`);
+  }
 
   // ── 1. Ряда плашек нет ─────────────────────────────────────────────────────────────
   const chips = await evaluate(

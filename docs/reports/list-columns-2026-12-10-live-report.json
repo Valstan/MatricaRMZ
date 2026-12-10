@@ -30,9 +30,9 @@
     },
     {
       "ok": true,
-      "what": "шапок колонок на месте (13)",
+      "what": "шапок колонок на месте (14)",
       "extra": {
-        "count": 13
+        "count": 14
       }
     },
     {
@@ -42,30 +42,30 @@
         "sample": [
           {
             "id": "engineNumber",
-            "border": "1px solid color(srgb 0.0431373 0.0705882 0.12549 / 0.28)",
+            "border": "1px solid color(srgb 1 1 1 / 0.28)",
             "borderWidth": 1,
             "cursor": "grab",
-            "left": 109,
-            "right": 311,
-            "width": 202
+            "left": 96,
+            "right": 271,
+            "width": 175
           },
           {
             "id": "rmzNumber",
-            "border": "1px solid color(srgb 0.0431373 0.0705882 0.12549 / 0.28)",
+            "border": "1px solid color(srgb 1 1 1 / 0.28)",
             "borderWidth": 1,
             "cursor": "grab",
-            "left": 311,
-            "right": 370,
-            "width": 59
+            "left": 271,
+            "right": 326,
+            "width": 55
           },
           {
             "id": "internalNumber",
-            "border": "1px solid color(srgb 0.0431373 0.0705882 0.12549 / 0.28)",
+            "border": "1px solid color(srgb 1 1 1 / 0.28)",
             "borderWidth": 1,
             "cursor": "grab",
-            "left": 370,
-            "right": 488,
-            "width": 118
+            "left": 326,
+            "right": 446,
+            "width": 120
           }
         ]
       }
@@ -98,8 +98,8 @@
       "ok": true,
       "what": "колонка «номер по порядку» не раздулась на половину окна",
       "extra": {
-        "numWidth": 202,
-        "numShare": 11
+        "numWidth": 175,
+        "numShare": 9
       }
     },
     {
@@ -127,7 +127,7 @@
       "what": "крестик на шапке прячет колонку",
       "extra": {
         "id": "engineNumber",
-        "count": 12,
+        "count": 13,
         "has": false
       }
     },
@@ -135,15 +135,15 @@
       "ok": true,
       "what": "колонка пропала из шапки списка",
       "extra": {
-        "before": 13,
-        "after": 12
+        "before": 14,
+        "after": 13
       }
     },
     {
       "ok": true,
       "what": "правый клик по шапке открыл меню колонок",
       "extra": {
-        "count": 20
+        "count": 21
       }
     },
     {
@@ -285,9 +285,15 @@
             "state": "on",
             "checked": true,
             "text": "Превью"
+          },
+          {
+            "id": "contractShort",
+            "state": "on",
+            "checked": true,
+            "text": "Сокращённый номер"
           }
         ],
-        "count": 20,
+        "count": 21,
         "hiddenInMenu": [
           "engineNumber",
           "binding",
@@ -314,8 +320,8 @@
       "what": "перетаскивание границы сужает колонку",
       "extra": {
         "id": "rmzNumber",
-        "widthBefore": 70,
-        "widthAfter": 59
+        "widthBefore": 67,
+        "widthAfter": 55
       }
     },
     {
@@ -323,23 +329,8 @@
       "what": "колонки справа забрали освободившееся место",
       "extra": {
         "before": [
-          202,
-          70,
-          118,
-          107,
-          142,
-          135,
-          70,
-          113,
-          203,
-          91,
-          96,
-          96,
-          346
-        ],
-        "after": [
-          202,
-          59,
+          175,
+          67,
           120,
           109,
           144,
@@ -350,7 +341,24 @@
           93,
           98,
           98,
-          337
+          54,
+          315
+        ],
+        "after": [
+          175,
+          55,
+          122,
+          111,
+          146,
+          139,
+          74,
+          117,
+          207,
+          95,
+          100,
+          100,
+          55,
+          305
         ]
       }
     },
