@@ -50,7 +50,7 @@ import type { FileSearchFolderResult, FileSearchFolderSearchScope, FileSearchFol
 import type { FolderIndexProgress } from '../domain/fileSearchFolderIndex.js';
 import type { FileSearchEngineSuggestion } from '../domain/fileSearchEngineSuggest.js';
 import type { EnginePhotoCollectReport } from '../domain/enginePhotoCollect.js';
-import type { EngineDataImportQuestion, EngineDataImportReport } from '../domain/engineDataImport.js';
+import type { EngineDataImportProgress, EngineDataImportQuestion, EngineDataImportReport } from '../domain/engineDataImport.js';
 import type { SearchProgressEvent } from '../domain/searchProgress.js';
 import type { PrintTemplateRow } from '../domain/printTemplate.js';
 import type { PrintDocumentDto } from '../domain/printDocuments.js';
@@ -2043,6 +2043,17 @@ export type MatricaApi = {
       status: () => Promise<
         { ok: true; running: boolean; lastStartedAt: number } | { ok: false; error: string }
       >;
+      /**
+       * Текущий снимок хода переноса: что модуль реально сделал.
+       *
+       * Отдаёт и то, что уже сделано (в т.ч. в фоновом проходе, который
+       * начался до открытия панели) — подписка ниже даёт только будущее.
+       */
+      progress: () => Promise<
+        { ok: true; progress: EngineDataImportProgress | null } | { ok: false; error: string }
+      >;
+      /** Снимок хода по ходу работы — из главного процесса. */
+      onProgress: (handler: (progress: EngineDataImportProgress) => void) => () => void;
       run: () => Promise<{ ok: true; report: EngineDataImportReport } | { ok: false; error: string }>;
       answer: (args: {
         questionId: string;

@@ -828,6 +828,169 @@ export type EngineDataImportCreated = {
   rowNumber: number;
 };
 
+// ── Индикация оператору: снимок по ходу прохода ─────────────────────────────
+
+/**
+ * Снимок того, что модуль УЖЕ СДЕЛАЛ, — для индикации оператору.
+ *
+ * ВСЕ числа здесь — факты прохода, а не оценки: они снимаются с того же отчёта
+ * (`EngineDataImportReport`), который пишется в журнал и на диск. Снимок
+ * существует, чтобы оператор ВИДЕЛ ход работы, а не только её итог.
+ *
+ * Последний обработанный двигатель — тот, в который что-то записали: именно
+ * его оператор может «сходить и посмотреть глазами». Подписи добавленных полей
+ * берутся из `appliedList` — того же списка, что и в отчёте.
+ */
+export type EngineDataImportProgress = {
+  /** Идёт ли проход сейчас. */
+  running: boolean;
+  /** Сколько источников (книг) прочитано. */
+  sourcesScanned: number;
+  /** Сколько строк разобрано. */
+  rowsParsed: number;
+  /** Сколько двигателей найдено (сопоставлено с карточками). */
+  enginesFound: number;
+  /** Сколько карточек заведено (двигателя не было в программе). */
+  cardsCreated: number;
+  /** Сколько записей (полей) добавлено. */
+  recordsAdded: number;
+  /** Сколько расхождений найдено (включая те, что ждут оператора). */
+  gapsFound: number;
+  /** Сколько раз спрашивали нейросеть. */
+  aiConsulted: number;
+  /**
+   * Последний двигатель, в который записали, и что именно в него добавили.
+   *
+   * `null` — пока никто ничего не записал (заведение карточки без полей
+   * сюда не попадает: смотреть нечего).
+   */
+  lastEngine: EngineDataImportProgressLastEngine | null;
+};
+
+/** Последний двигатель с записью и перечень добавленных полей. */
+export type EngineDataImportProgressLastEngine = {
+  /** Номер двигателя. */
+  engineNumber: string;
+  /** Подписи добавленных полей — как их видит оператор. */
+  fields: string[];
+};
+
+/** Пустой снимок — прохода ещё не было. */
+export function emptyEngineDataImportProgress(): EngineDataImportProgress {
+  return {
+    running: false,
+    sourcesScanned: 0,
+    rowsParsed: 0,
+    enginesFound: 0,
+    cardsCreated: 0,
+    recordsAdded: 0,
+    gapsFound: 0,
+    aiConsulted: 0,
+    lastEngine: null,
+  };
+}
+
+/**
+ * Снимок прогресса по счётчикам отчёта.
+ *
+ * Единственный источник чисел — сам отчёт: индикация не заводит своих
+ * счётчиков, которые могли бы разойтись с журналом.
+ */
+export function engineDataImportProgressFromReport(
+  report: EngineDataImportReport,
+  running = false,
+): EngineDataImportProgress {
+  return {
+    running,
+    sourcesScanned: report.sourcesScanned,
+    rowsParsed: report.rowsParsed,
+    // Двигателей модуль взял в работу: нашлась карточка (enginesMatched) или
+    // карточка заведена (cardsCreated). Иначе в строке было бы «найдено 0»
+    // при двух заведённых двигателях — оператор бы прочитал это как «ничего не
+    // нашлось», хотя модуль вполне нашёл.
+    enginesFound: report.enginesMatched + report.cardsCreated,
+    cardsCreated: report.cardsCreated,
+    recordsAdded: report.applied,
+    gapsFound: report.gapsFound,
+    aiConsulted: report.aiConsulted,
+    lastEngine: engineDataImportLastEngine(report),
+  };
+}
+
+/**
+ * Последний двигатель, в который записали, и что в него добавили.
+ *
+ * Берётся из `appliedList` — списка применённых записей. Если в один двигатель
+ * записали несколько полей, показываются все: оператор видит карточку целиком.
+ * Двигатель без записи сюда не попадает: «сходить посмотреть» без записи
+ * бессмысленно.
+ */
+export function engineDataImportLastEngine(
+  report: EngineDataImportReport,
+): EngineDataImportProgressLastEngine | null {
+  const last = report.appliedList[report.appliedList.length - 1];
+  if (!last) return null;
+  const fields: string[] = [];
+  for (const item of report.appliedList) {
+    if (item.engineNumber !== last.engineNumber) continue;
+    const label = item.fieldLabel || item.fieldCode;
+    if (label && !fields.includes(label)) fields.push(label);
+  }
+  return { engineNumber: last.engineNumber, fields };
+}
+
+/**
+ * Первая строка индикации: количественная сводка по фактам прохода.
+ *
+ * Компактно и числами: оператор должен за секунду понять, что модуль жив и
+ * сколько он сделал. Подача — в родительном падеже (подпись строки ставит
+ * вызывающий код).
+ */
+export function formatEngineDataImportStats(progress: EngineDataImportProgress): string {
+  const read = `Прочитано ${progress.sourcesScanned} ${plural(progress.sourcesScanned, 'файл', 'файла', 'файлов')}, ${progress.rowsParsed} ${plural(progress.rowsParsed, 'строка', 'строки', 'строк')}`;
+  const parts = [
+    read,
+    `найдено ${progress.enginesFound} ${plural(progress.enginesFound, 'двигатель', 'двигателя', 'двигателей')}`,
+    `создано ${progress.cardsCreated} ${plural(progress.cardsCreated, 'карточка', 'карточки', 'карточек')}`,
+    `добавлено ${progress.recordsAdded} ${plural(progress.recordsAdded, 'запись', 'записи', 'записей')}`,
+  ];
+  // Расхождения и советы нейросети — только когда они есть: строка должна
+  // оставаться компактной, а не превращаться в пересказ отчёта.
+  if (progress.gapsFound > 0) {
+    parts.push(`расхождений ${progress.gapsFound} ${plural(progress.gapsFound, 'найдено', 'найдено', 'найдено')}`);
+  }
+  if (progress.aiConsulted > 0) {
+    parts.push(`нейросеть спрошена ${progress.aiConsulted} ${plural(progress.aiConsulted, 'раз', 'раза', 'раз')}`);
+  }
+  return parts.join(' · ');
+}
+
+/**
+ * Вторая строка индикации: последний обработанный двигатель и что в него
+ * добавили.
+ *
+ * Пустая строка — записей ещё не было: показывать «последнего двигателя» без
+ * записи незачем (смотреть нечего).
+ */
+export function formatEngineDataImportLastEngine(progress: EngineDataImportProgress): string {
+  const last = progress.lastEngine;
+  if (!last) return '';
+  const added = last.fields.map((label) => `«${label}»`).join(', ');
+  return added
+    ? `Последний: ${last.engineNumber} — добавил ${added}`
+    : `Последний: ${last.engineNumber}`;
+}
+
+/** Русское склонение по числу: 1 файл / 2 файла / 5 файлов. */
+function plural(count: number, one: string, few: string, many: string): string {
+  const abs = Math.abs(count) % 100;
+  const tail = abs % 10;
+  if (abs > 10 && abs < 20) return many;
+  if (tail > 1 && tail < 5) return few;
+  if (tail === 1) return one;
+  return many;
+}
+
 /** Пустой отчёт — форма отчёта одна и не меняется от прохода к проходу. */
 export function emptyEngineDataImportReport(nowMs = Date.now()): EngineDataImportReport {
   return {

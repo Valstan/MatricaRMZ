@@ -11,6 +11,7 @@ import {
   resolveEnginePhotoIdleMs,
   type EngineDataImportAdvice,
   type EngineDataImportAiRequest,
+  type EngineDataImportProgress,
   type EngineDataImportQuestion,
   type EngineDataImportReport,
   type EnginePhotoAiRequest,
@@ -1142,6 +1143,58 @@ export function registerFileSearchIpc(
   let dataImportLastStartedAt = 0;
   /** Вопросы, ждущие оператора (по последнему проходу). */
   let dataImportQuestions: EngineDataImportQuestion[] = [];
+  /**
+   * Последний снимок хода переноса — что модуль реально сделал.
+   *
+   * Живёт в главном процессе, а не в отчёте: он нужен ПРОХОДЯЩЕМУ индикатору
+   * в интерфейсе (иначе в фоновом проходе оператор увидит «Идёт перенос…» и
+   * ничего больше). Снимок — те же числа отчёта, см.
+   * `engineDataImportProgressFromReport`.
+   */
+  let dataImportProgress: EngineDataImportProgress | null = null;
+
+  /** Разослать снимок во все окна — индикация обновляется на месте. */
+  function broadcastDataImportProgress(progress: EngineDataImportProgress): void {
+    dataImportProgress = progress;
+    try {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (win.isDestroyed()) continue;
+        win.webContents.send('fileSearch:dataImport:progress', progress);
+      }
+    } catch {
+      // окно могло закрыться — индикация оператору уже не нужна
+    }
+  }
+
+  /**
+   * Учесть запись, которую подтвердил оператор.
+   *
+   * Ответ оператора — такой же факт, как и запись модуля: в карточку поехало
+   * поле. Индикация показывает последнюю такую запись, чтобы оператор мог
+   * сходить и посмотреть именно эту карточку.
+   */
+  function noteDataImportOperatorWrite(engineNumber: string, fieldLabels: string[]): void {
+    const base = dataImportProgress ?? {
+      running: false,
+      sourcesScanned: 0,
+      rowsParsed: 0,
+      enginesFound: 0,
+      cardsCreated: 0,
+      recordsAdded: 0,
+      gapsFound: 0,
+      aiConsulted: 0,
+      lastEngine: null,
+    };
+    const sameEngine = base.lastEngine?.engineNumber === engineNumber ? base.lastEngine : null;
+    const fields = [...(sameEngine?.fields ?? []), ...fieldLabels].filter(
+      (label, i, all) => label && all.indexOf(label) === i,
+    );
+    broadcastDataImportProgress({
+      ...base,
+      recordsAdded: base.recordsAdded + fieldLabels.length,
+      lastEngine: { engineNumber, fields },
+    });
+  }
 
   /** Источники-файлы этого пользователя на этой машине (машинно-локальная настройка). */
   async function dataImportSources(): Promise<FileSearchSource[]> {
@@ -1186,14 +1239,27 @@ export function registerFileSearchIpc(
     });
     operatorActivity.setIdleMs(idle.idleMs);
 
+    /**
+     * Замечания прохода — собираем в отдельный список.
+     *
+     * ПОЧЕМУ НЕ СРАЗУ В ОТЧЁТ. `report` ниже объявлен через `const` и до
+     * завершения этого `await` ещё НЕ ИНИЦИАЛИЗИРОВАН. Обращение к нему из
+     * портов (замечание о книге, предупреждение о записи этапа) давало
+     * `ReferenceError: Cannot access 'report' before initialization` — а этот
+     * отказ ловился как «запись не удалась», хотя запись УЖЕ ПРОШЛА. Оператор
+     * видел «перенесено: 0», а в карточке стояла новая дата (живая проверка
+     * 10.12.2026). Собираем замечания отдельно и кладём в отчёт после прохода.
+     */
+    const passNotes: string[] = [];
+
     const report = await runEngineDataImport({
       ports: {
         readSourceSheets: async (source) => {
           // Строки двигателей живут в книгах: Word и текст разбирать нечего.
           if (source.kind !== 'excel') return [];
-          const notes: string[] = [];
-          const sheets = await readExcelSheets(source.path, notes);
-          for (const note of notes) report.notes.push(`«${source.name}»: ${note}`);
+          const readNotes: string[] = [];
+          const sheets = await readExcelSheets(source.path, readNotes);
+          for (const note of readNotes) passNotes.push(`«${source.name}»: ${note}`);
           return sheets;
         },
         findEngines: async (engineNumber) => findEnginesForDataImport(db, engineNumber),
@@ -1214,7 +1280,7 @@ export function registerFileSearchIpc(
             { engine_number: engineNumber, ...fields },
           );
           if (!res.ok) return { ok: false as const, error: res.error };
-          for (const warning of res.warnings ?? []) report.notes.push(warning);
+          for (const warning of res.warnings ?? []) passNotes.push(warning);
           return { ok: true as const, engineId };
         },
         writeEngineFields: async (engineId, fields) => {
@@ -1232,7 +1298,7 @@ export function registerFileSearchIpc(
             fields,
           );
           if (!res.ok) throw new Error(res.error);
-          for (const warning of res.warnings ?? []) report.notes.push(warning);
+          for (const warning of res.warnings ?? []) passNotes.push(warning);
         },
         askAi: async (request: EngineDataImportAiRequest) => {
           const res = await httpAuthed(
@@ -1267,8 +1333,16 @@ export function registerFileSearchIpc(
           // журнал не должен ронять программу
         }
       },
+      // Индикация оператору обновляется ПО ХОДУ прохода — и по кнопке, и по
+      // расписанию (фоновый проход). Снимок приходит из отчёта, поэтому числа
+      // в строке — это ровно то, что модуль реально сделал.
+      onProgress: (progress) => {
+        broadcastDataImportProgress(progress);
+      },
     });
 
+    // Замечания, собранные портами, — в отчёт (теперь отчёт уже инициализирован).
+    report.notes.push(...passNotes);
     if (perms['engines.edit'] !== true) {
       report.notes.push('нет права на запись в карточку двигателя — перенос ничего не менял');
     }
@@ -1354,6 +1428,25 @@ export function registerFileSearchIpc(
     async (): Promise<{ ok: true; running: boolean; lastStartedAt: number } | Err> => {
       try {
         return { ok: true, running: dataImportRunning, lastStartedAt: dataImportLastStartedAt };
+      } catch (e) {
+        return { ok: false, error: String(e) };
+      }
+    },
+  );
+
+  /**
+   * Текущий снимок хода переноса — что модуль реально сделал.
+   *
+   * Нужен, чтобы панель показала СВЕЖИЕ значения, даже если оператор открыл её
+   * после начала прохода (особенно фонового, по расписанию): подписка на
+   * событие даст только то, что случится дальше, а этот канал отдаёт и то,
+   * что уже сделано. `null` — проходов ещё не было.
+   */
+  ipcMain.handle(
+    'fileSearch:dataImport:progress',
+    async (): Promise<{ ok: true; progress: EngineDataImportProgress | null } | Err> => {
+      try {
+        return { ok: true, progress: dataImportProgress };
       } catch (e) {
         return { ok: false, error: String(e) };
       }
@@ -1453,6 +1546,12 @@ export function registerFileSearchIpc(
             `engine-data-import: оператор завёл карточку — ${question.engineNumber}, вид ${kind === 'military' ? 'ГОЗ' : 'гражданский'}, ` +
               `полей ${Object.keys(fields).length - 2}; из «${question.sourceName}», строка ${question.rowNumber}`,
           );
+          // Карточка заведена и наполнена — это факт, который показываем в
+          // индикации (оператор может сходить и посмотреть её глазами).
+          noteDataImportOperatorWrite(
+            question.engineNumber,
+            (question.plannedFields ?? []).map((field) => field.label),
+          );
           return {
             ok: true,
             applied: true,
@@ -1494,6 +1593,9 @@ export function registerFileSearchIpc(
           `engine-data-import: оператор подтвердил — ${question.sourceName}, строка ${question.rowNumber}, ` +
             `поле «${target.label}» = «${question.newValue}»`,
         );
+        // Поле записано оператором — показываем это в индикации: карточка
+        // изменилась, оператор может её посмотреть.
+        noteDataImportOperatorWrite(question.engineNumber, [target.label]);
         return { ok: true, applied: true, message: `Записано в «${target.label}»` };
       } catch (e) {
         return { ok: false, error: String(e) };

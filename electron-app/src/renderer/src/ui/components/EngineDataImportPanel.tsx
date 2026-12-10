@@ -15,7 +15,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ENGINE_DATA_IMPORT_TARGETS,
   engineDataImportKindChoices,
+  engineDataImportProgressFromReport,
+  formatEngineDataImportLastEngine,
+  formatEngineDataImportStats,
   type ContractKind,
+  type EngineDataImportProgress,
   type EngineDataImportQuestion,
   type EngineDataImportReport,
 } from '@matricarmz/shared';
@@ -202,6 +206,25 @@ export function EngineDataImportPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  /**
+   * Снимок хода переноса — что модуль реально сделал.
+   *
+   * Живой: обновляется по событию из главного процесса, пока идёт проход
+   * (в т.ч. фоновый, по расписанию). Из него же берутся обе строки
+   * индикации, поэтому они не могут разойтись с тем, что модуль сделал.
+   */
+  const [progress, setProgress] = useState<EngineDataImportProgress | null>(null);
+
+  /**
+   * Что показываем в индикации.
+   *
+   * Живой снимок — пока идёт проход (или он шёл в фоне). Если снимка нет
+   * (например, программу перезапустили, а проходов в этой сессии ещё не было),
+   * берём последний сохранённый отчёт: числа те же — из отчёта, — поэтому
+   * оператор видит итог последнего прохода, а не пустоту.
+   */
+  const shownProgress: EngineDataImportProgress | null =
+    progress ?? (report ? engineDataImportProgressFromReport(report, false) : null);
 
   const load = useCallback(async () => {
     const res = await window.matrica.fileSearch.dataImport.report().catch((e) => ({
@@ -217,11 +240,24 @@ export function EngineDataImportPanel() {
       setRunning(st.running);
       setLastStartedAt(st.lastStartedAt);
     }
+    // Текущее состояние хода — в т.ч. если проход шёл в фоне и оператор
+    // открыл панель уже после его начала: подписка ниже даст только будущее,
+    // а этот запрос — и то, что уже сделано.
+    const pr = await window.matrica.fileSearch.dataImport.progress().catch(() => null);
+    if (pr?.ok) setProgress(pr.progress ?? null);
   }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Живое обновление индикации: главный процесс шлёт снимок по ходу прохода.
+  useEffect(() => {
+    const off = window.matrica.fileSearch.dataImport.onProgress((next) => {
+      if (next) setProgress(next);
+    });
+    return off;
+  }, []);
 
   async function runNow() {
     setBusy(true);
@@ -294,6 +330,27 @@ export function EngineDataImportPanel() {
         <div style={{ color: 'var(--success, #070)', fontSize: 12, marginBottom: 8 }}>{notice}</div>
       ) : null}
 
+      {/*
+        ИНДИКАЦИЯ: две строки о том, что модуль РЕАЛЬНО сделал.
+        Первая — количественная сводка (файлы, строки, найдено, создано,
+        добавлено полей). Вторая — последний обработанный двигатель и что в
+        него добавили, чтобы оператор мог сходить и посмотреть карточку
+        глазами. Обе строятся из снимка хода, который приходит из отчёта
+        модуля, — значит числа здесь не выдуманы.
+      */}
+      {shownProgress ? (
+        <div data-data-import-progress="" style={{ marginBottom: 10 }}>
+          <div data-data-import-stats="" style={{ fontSize: 13, marginBottom: 2 }}>
+            {formatEngineDataImportStats(shownProgress)}
+          </div>
+          {formatEngineDataImportLastEngine(shownProgress) ? (
+            <div data-data-import-last-engine="" style={{ fontSize: 12, color: 'var(--muted)' }}>
+              {formatEngineDataImportLastEngine(shownProgress)}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {questions.length > 0 ? (
         <div style={{ marginBottom: 10 }}>
           <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>
@@ -311,12 +368,11 @@ export function EngineDataImportPanel() {
 
       {report ? (
         <div data-data-import-report="">
-          <div style={{ fontSize: 13, marginBottom: 6 }}>
-            Источников прочитано: {report.sourcesScanned} · строк разобрано: {report.rowsParsed} ·
-            двигателей сопоставлено: {report.enginesMatched} · карточек заведено: {report.cardsCreated} ·
-            расхождений: {report.gapsFound} · перенесено: {report.applied}
-            {report.aiConsulted > 0 ? ` · спросили нейросеть: ${report.aiConsulted}` : ''}
-          </div>
+          {/*
+            Счётчиков здесь больше нет: они вынесены в строку индикации выше
+            (одна строка вместо двух одинаковых) — иначе оператор читает одно
+            и то же дважды.
+          */}
           {report.notes.length > 0 ? (
             <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 6 }}>
               {report.notes.join('; ')}

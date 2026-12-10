@@ -36,6 +36,9 @@ function engine(card: Record<string, unknown> | null): EngineDataImportEngineMat
   };
 }
 
+/** Двигателя в программе нет — карточку надо завести. */
+const MISSING_ENGINE = { engineNumber: 'Э06АТ0899', candidates: [], card: null };
+
 type Harness = {
   ports: EngineDataImportPorts;
   writes: { engineId: string; fields: Record<string, unknown> }[];
@@ -68,6 +71,120 @@ function harness(args: {
   };
   return { ports, writes, created, aiRequests };
 }
+
+describe('индикация оператору: снимок идёт ПО ХОДУ прохода', () => {
+  it('снимок приходит до конца прохода и несёт факты отчёта', async () => {
+    const h = harness({
+      sheets: [sheet(['Номер двигателя', 'Дата отгрузки'], [['Э06АТ0889', '15.11.2026']])],
+    });
+    const seen: Array<{ running: boolean; recordsAdded: number; last: string | null }> = [];
+    await runEngineDataImport({
+      ports: h.ports,
+      sources: [SOURCE],
+      log: () => {},
+      onProgress: (progress) =>
+        seen.push({
+          running: progress.running,
+          recordsAdded: progress.recordsAdded,
+          last: progress.lastEngine?.engineNumber ?? null,
+        }),
+    });
+    // Снимок был ещё ДО окончания прохода (running = true) — значит цифры
+    // видны оператору во время работы, а не только после неё.
+    const during = seen.find((item) => item.running);
+    expect(during, 'снимок не отдан по ходу прохода').toBeTruthy();
+    // И последний снимок — уже с итоговыми числами.
+    const last = seen[seen.length - 1]!;
+    expect(last.running).toBe(false);
+    expect(last.recordsAdded).toBe(1);
+    expect(last.last).toBe('Э06АТ0889');
+  });
+
+  it('счётчики снимка совпадают с отчётом (индикация не выдумывает)', async () => {
+    const h = harness({
+      sheets: [sheet(['Номер двигателя', 'Дата отгрузки'], [['Э06АТ0889', '15.11.2026']])],
+    });
+    const snapshots: Array<{
+      sourcesScanned: number;
+      rowsParsed: number;
+      enginesFound: number;
+      recordsAdded: number;
+      fields: string[];
+    }> = [];
+    const report = await runEngineDataImport({
+      ports: h.ports,
+      sources: [SOURCE],
+      log: () => {},
+      onProgress: (progress) =>
+        snapshots.push({
+          sourcesScanned: progress.sourcesScanned,
+          rowsParsed: progress.rowsParsed,
+          enginesFound: progress.enginesFound,
+          recordsAdded: progress.recordsAdded,
+          fields: progress.lastEngine?.fields ?? [],
+        }),
+    });
+    const last = snapshots[snapshots.length - 1]!;
+    expect(last.sourcesScanned).toBe(report.sourcesScanned);
+    expect(last.rowsParsed).toBe(report.rowsParsed);
+    expect(last.enginesFound).toBe(report.enginesMatched);
+    expect(last.recordsAdded).toBe(report.applied);
+    // «Что именно добавили» — подпись поля из отчёта.
+    expect(last.fields).toEqual(['Дата отгрузки']);
+  });
+
+  it('заведённая карточка тоже видна в индикации', async () => {
+    const h = harness({
+      sheets: [
+        sheet(
+          ['Номер двигателя', 'Дата отгрузки', 'Вид двигателя'],
+          [['Э06АТ0899', '15.11.2026', 'ГОЗ']],
+        ),
+      ],
+      match: MISSING_ENGINE,
+    });
+    const seen: Array<{ cardsCreated: number; last: string | null; fields: string[] }> = [];
+    await runEngineDataImport({
+      ports: h.ports,
+      sources: [SOURCE],
+      log: () => {},
+      onProgress: (progress) =>
+        seen.push({
+          cardsCreated: progress.cardsCreated,
+          last: progress.lastEngine?.engineNumber ?? null,
+          fields: progress.lastEngine?.fields ?? [],
+        }),
+    });
+    const last = seen[seen.length - 1]!;
+    expect(last.cardsCreated).toBe(1);
+    expect(last.last).toBe('Э06АТ0899');
+    expect(last.fields).toContain('Дата отгрузки');
+  });
+
+  it('без порта onProgress проход идёт как раньше (индикация не обязательна)', async () => {
+    const h = harness({
+      sheets: [sheet(['Номер двигателя', 'Дата отгрузки'], [['Э06АТ0889', '15.11.2026']])],
+    });
+    const report = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+    expect(report.applied).toBe(1);
+  });
+
+  it('падающий порт индикации не роняет перенос', async () => {
+    const h = harness({
+      sheets: [sheet(['Номер двигателя', 'Дата отгрузки'], [['Э06АТ0889', '15.11.2026']])],
+    });
+    const report = await runEngineDataImport({
+      ports: h.ports,
+      sources: [SOURCE],
+      log: () => {},
+      onProgress: () => {
+        throw new Error('индикация сломалась');
+      },
+    });
+    expect(report.applied).toBe(1);
+    expect(h.writes).toHaveLength(1);
+  });
+});
 
 describe('runEngineDataImport', () => {
   it('однозначное расхождение пишется без вопроса', async () => {
@@ -185,7 +302,7 @@ describe('runEngineDataImport', () => {
 });
 
 describe('карточки, которых нет в программе', () => {
-  const MISSING = { engineNumber: 'Э06АТ0899', candidates: [], card: null };
+  const MISSING = MISSING_ENGINE;
 
   it('карточка заводится сама, если вид двигателя есть в файле', async () => {
     const h = harness({
