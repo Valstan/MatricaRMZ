@@ -8,6 +8,13 @@ export type UiCaps = {
   canViewEmployees: boolean;
   canViewEngines: boolean;
   canEditEngines: boolean;
+  /**
+   * Изделия (продукция) — свой контур рядом с двигателями (заказ владельца
+   * 09.12.2026). Права ОТДЕЛЬНЫЕ от движковых: изделие не должно правиться
+   * правом «двигатели» — иначе граница протёк бы обратно через права.
+   */
+  canViewProducts: boolean;
+  canEditProducts: boolean;
   canViewOperations: boolean;
   canEditOperations: boolean;
   canEditWorkSheets: boolean;
@@ -124,6 +131,11 @@ export function deriveUiCaps(perms: PermissionsMap | null | undefined): UiCaps {
   const canViewEngines = has(perms, 'engines.view');
   const canEditEngines = has(perms, 'engines.edit');
 
+  // Изделия (продукция): смотреть — всем, кто ведёт производство; отмечать
+  // этапы — тем, кому выдано право правки.
+  const canViewProducts = has(perms, 'products.view');
+  const canEditProducts = has(perms, 'products.edit');
+
   const canViewOperations = has(perms, 'operations.view');
   const canEditOperations = has(perms, 'operations.edit');
   const canEditWorkSheets = has(perms, 'work_sheets.edit');
@@ -205,6 +217,8 @@ export function deriveUiCaps(perms: PermissionsMap | null | undefined): UiCaps {
     canPrintTimesheets,
     canViewEngines,
     canEditEngines,
+    canViewProducts,
+    canEditProducts,
     canViewOperations,
     canEditOperations,
     canEditWorkSheets,

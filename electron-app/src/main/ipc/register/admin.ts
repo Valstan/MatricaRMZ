@@ -38,6 +38,8 @@ import {
   adminCancelUserDelete,
   adminListUserChangeRequests,
   adminDecideUserChangeRequest,
+  adminAccessReport,
+  adminResyncEmployees,
   adminGetUserPermissions,
   adminListUserDelegations,
   adminListUsers,
@@ -50,6 +52,11 @@ import {
 } from '../../services/adminUsersService.js';
 import { adminResyncAllMasterdata, adminResyncEntityType } from '../../services/adminMasterdataRemoteService.js';
 import { adminAuditDailySummary, adminAuditDocument, adminAuditList } from '../../services/adminAuditService.js';
+import {
+  adminLatestRelease,
+  adminLatestUpdateMeta,
+  adminPublishRelease,
+} from '../../services/adminReleaseService.js';
 import { adminDeletedDescribe, adminDeletedList, adminDeletedPurge, adminDeletedRestore } from '../../services/deletedObjectsService.js';
 import { checkEmployeeCardKeyRemote } from '../../services/employeeService.js';
 import { saveEmployeeCardGated } from '../../services/employeeCardWrite.js';
@@ -335,6 +342,45 @@ export function registerAdminIpc(ctx: IpcContext) {
     if (isViewMode(ctx)) return viewModeWriteError() as any;
     await requirePermOrThrow(ctx, 'admin.users.manage');
     return adminRevokeDelegation(ctx.sysDb, ctx.mgr.getApiBaseUrl(), args.id, args.note);
+  });
+
+  // Отчёт о доступах и пересинхронизация сотрудников — из веб-админа они шли
+  // REST-запросом. Теперь веб-админ — оболочка над общим рендерером, и оба
+  // вызова идут через мост: тело то же, идёт из главного процесса.
+  ipcMain.handle('admin:users:accessReport', async () => {
+    if (isViewMode(ctx)) return viewModeWriteError() as any;
+    await requirePermOrThrow(ctx, 'admin.users.manage');
+    return adminAccessReport(ctx.sysDb, ctx.mgr.getApiBaseUrl());
+  });
+
+  ipcMain.handle('admin:users:resyncEmployees', async () => {
+    if (isViewMode(ctx)) return viewModeWriteError() as any;
+    await requirePermOrThrow(ctx, 'admin.users.manage');
+    return adminResyncEmployees(ctx.sysDb, ctx.mgr.getApiBaseUrl());
+  });
+
+  // Публикация релиза, последний выпуск и метаданные обновления — из веб-админа
+  // они шли REST-запросом. Теперь веб-админ — оболочка над общим рендерером, и
+  // запросы идут через мост: адреса и тела те же, летят из главного процесса.
+  ipcMain.handle(
+    'admin:releases:publish',
+    async (_e, args: { version: string; notes?: string; sha256?: string; fileName?: string; size?: number; metadata?: Record<string, unknown> }) => {
+      if (isViewMode(ctx)) return viewModeWriteError() as any;
+      await requirePermOrThrow(ctx, 'admin.users.manage');
+      return adminPublishRelease(ctx.sysDb, ctx.mgr.getApiBaseUrl(), args);
+    },
+  );
+
+  ipcMain.handle('admin:releases:latest', async () => {
+    if (isViewMode(ctx)) return viewModeWriteError() as any;
+    await requirePermOrThrow(ctx, 'admin.users.manage');
+    return adminLatestRelease(ctx.sysDb, ctx.mgr.getApiBaseUrl());
+  });
+
+  ipcMain.handle('admin:updates:latestMeta', async () => {
+    if (isViewMode(ctx)) return viewModeWriteError() as any;
+    await requirePermOrThrow(ctx, 'admin.users.manage');
+    return adminLatestUpdateMeta(ctx.sysDb, ctx.mgr.getApiBaseUrl());
   });
 
   ipcMain.handle(

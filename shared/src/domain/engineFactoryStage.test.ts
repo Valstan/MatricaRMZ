@@ -31,6 +31,108 @@ describe('isEngineAtPlant — пришёл и не отгружен', () => {
     expect(isEngineAtPlant({ arrivalDate: null, shippingDate: null })).toBe(false);
     expect(isEngineAtPlant({ arrivalDate: 0, shippingDate: undefined })).toBe(false);
   });
+
+  // Заказ владельца 09.12.2026 (голосовой): «на заводе» — по ИСТОРИИ этапов, а не по
+  // текущему статусу карточки. Прежнее правило (только даты карточки) давало две ошибки
+  // счётчика: не приезжавший считался на заводе, и уже отгруженный — тоже.
+  it('двигатель, который не приезжал, на заводе НЕ числится', () => {
+    expect(isEngineAtPlant({ arrivalDate: null, shippingDate: null })).toBe(false);
+    expect(isEngineAtPlant({ arrivalDate: null, shippingDate: null, stageEntries: [] })).toBe(false);
+    // Приехал только этап ремонта — приёмки не было.
+    expect(
+      isEngineAtPlant({
+        arrivalDate: null,
+        shippingDate: null,
+        stageEntries: [{ code: 'ukladka', name: 'Укладка вала', at: 5 * DAY, pass: 1 }],
+      }),
+    ).toBe(false);
+  });
+
+  it('отгруженный по истории — на заводе НЕ числится, даже если дата отгрузки не проставлена', () => {
+    expect(
+      isEngineAtPlant({
+        arrivalDate: 5 * DAY,
+        shippingDate: null,
+        stageEntries: [
+          { code: 'arrival', name: 'Приемка двигателя на завод', at: 5 * DAY, pass: 1 },
+          { code: 'shipped', name: 'Отгрузка двигателя заказчику', at: 9 * DAY, pass: 1 },
+        ],
+      }),
+    ).toBe(false);
+    // Приёмка заказчиком — тоже уезд.
+    expect(
+      isEngineAtPlant({
+        arrivalDate: 5 * DAY,
+        shippingDate: null,
+        stageEntries: [
+          { code: 'arrival', name: 'Приемка двигателя на завод', at: 5 * DAY, pass: 1 },
+          { code: 'accepted', name: 'Приемка двигателя заказчиком', at: 12 * DAY, pass: 1 },
+        ],
+      }),
+    ).toBe(false);
+  });
+
+  it('приезд по этапу без даты в карточке — на заводе', () => {
+    expect(
+      isEngineAtPlant({
+        arrivalDate: null,
+        shippingDate: null,
+        stageEntries: [{ code: 'arrival', name: 'Приемка двигателя на завод', at: 5 * DAY, pass: 1 }],
+      }),
+    ).toBe(true);
+  });
+
+  it('на промежуточном этапе (например, «на ремонте») — на заводе', () => {
+    expect(
+      isEngineAtPlant({
+        arrivalDate: 5 * DAY,
+        shippingDate: null,
+        stageEntries: [
+          { code: 'arrival', name: 'Приемка двигателя на завод', at: 5 * DAY, pass: 1 },
+          { code: 'ukladka', name: 'Укладка вала', at: 7 * DAY, pass: 1 },
+        ],
+      }),
+    ).toBe(true);
+  });
+
+  it('уехал и вернулся по рекламации — снова на заводе (уезд был ДО нового заезда)', () => {
+    expect(
+      isEngineAtPlant({
+        arrivalDate: 5 * DAY,
+        shippingDate: 9 * DAY,
+        stageEntries: [
+          { code: 'arrival', name: 'Приемка двигателя на завод', at: 5 * DAY, pass: 1 },
+          { code: 'shipped', name: 'Отгрузка двигателя заказчику', at: 9 * DAY, pass: 1 },
+          { code: 'arrival_reclamation', name: 'Приемка двигателя на завод по рекламации', at: 20 * DAY, pass: 1 },
+        ],
+      }),
+    ).toBe(true);
+  });
+
+  it('отгрузка по рекламации — уезд (на заводе его нет)', () => {
+    expect(
+      isEngineAtPlant({
+        arrivalDate: 5 * DAY,
+        shippingDate: null,
+        reclamationShippedDate: 9 * DAY,
+        stageEntries: [{ code: 'arrival_reclamation', name: 'Приемка по рекламации', at: 6 * DAY, pass: 1 }],
+      }),
+    ).toBe(false);
+  });
+
+  it('прошлый заезд не действует: текущий заезд без отгрузки — на заводе', () => {
+    expect(
+      isEngineAtPlant({
+        arrivalDate: 20 * DAY,
+        shippingDate: null,
+        stageEntries: [
+          { code: 'arrival', name: 'Приемка двигателя на завод', at: 5 * DAY, pass: 1 },
+          { code: 'shipped', name: 'Отгрузка двигателя заказчику', at: 9 * DAY, pass: 1 },
+          { code: 'arrival_reclamation', name: 'Приемка двигателя на завод по рекламации', at: 20 * DAY, pass: 1 },
+        ],
+      }),
+    ).toBe(true);
+  });
 });
 
 describe('engineFactoryStage — побеждает поздний признак', () => {

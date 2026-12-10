@@ -562,6 +562,15 @@ export function ProductionProgramPage(props: Props) {
    * смене программы вкладка возвращается к «Программе» (см. selectProgram).
    */
   const [programTab, setProgramTab] = useState<ProductionProgramTab>('program');
+  /**
+   * Запрос «открыть окно скана» — счётчик (каждый новый запрос = новое открытие).
+   *
+   * Съёмку делает общий модуль вложений (`AttachmentsPanel` → `ScanSettingsDialog` →
+   * `scannerService` в main). Кнопка «Сканировать» в управляющих кнопках программы
+   * не заводит свой сканер: она переключает на вкладку «Фото и документы» и
+   * поднимает счётчик, а панель открывает окно скана у себя.
+   */
+  const [scanRequest, setScanRequest] = useState(0);
   /** Что собираем в файл прямо сейчас («В Word» / «В Excel»). */
   const [exportBusy, setExportBusy] = useState<'docx' | 'xlsx' | null>(null);
   // Вид периода: null — показываем вид, выведенный из самих дат.
@@ -2997,6 +3006,33 @@ export function ProductionProgramPage(props: Props) {
   }
 
   /**
+   * «Сканировать» в управляющих кнопках модуля (заказ владельца 09.12.2026):
+   * распечатанную программу с подписями оператор отсканирует и вернёт обратно
+   * в эту же программу — для истории и подтверждения выполнения.
+   *
+   * Съёмку делает общий модуль сканирования из «Фотодокументов» — тот же
+   * `AttachmentsPanel` с `ScanSettingsDialog` и `scannerService` в main. Своего
+   * сканера в программе не заводим: иначе съёмка, загрузка и привязка к карточке
+   * жили бы в двух местах и разошлись бы.
+   *
+   * Поэтому кнопка делает две вещи: открывает вкладку «Фото и документы» (где
+   * скан и будет лежать — оператор видит, куда он попал) и поднимает счётчик
+   * запроса, по которому панель открывает окно скана у себя.
+   *
+   * Подписи программы при этом НЕ трогаются: правка перечня файлов уходит
+   * дельтой (`attachments` без полей шапки), поэтому слоты подписей у
+   * утверждённой программы остаются тем же снимком, что и до скана, а статус
+   * программы не меняется (вложение — доказательство, а не статус; решение
+   * совета 04.12.2026).
+   */
+  function openProgramScan() {
+    if (!selected) return;
+    if (!props.canViewFiles || !props.canUploadFiles || !props.canEdit) return;
+    setProgramTab('files');
+    setScanRequest((n) => n + 1);
+  }
+
+  /**
    * РАЗБИВКА ПО ЛИСТАМ — сколько страниц выйдет у каждой программы
    * (промт КАРМАНА #876, п.9–10).
    *
@@ -3578,6 +3614,32 @@ export function ProductionProgramPage(props: Props) {
                 </Button>
                 <Button key="print" variant="ghost" onClick={openPrintPreview} data-pp-action="print">
                   Печать
+                </Button>
+                {/* Сканирование (заказ владельца 09.12.2026): распечатанную программу
+                    с подписями оператор отсканирует и вернёт в эту же программу —
+                    для истории и подтверждения выполнения.
+
+                    Съёмку делает общий модуль сканирования из «Фотодокументов»
+                    (`AttachmentsPanel` → `ScanSettingsDialog` → `scannerService` в
+                    main): своего сканера в программе не заводим. Поэтому кнопка
+                    открывает вкладку «Фото и документы» и просит панель открыть
+                    окно скана — скан уходит в перечень файлов ЭТОЙ программы
+                    (`scope: production_program`, дельта в `attachments`).
+
+                    Подписи программы сканирование не трогает: правка файлов уходит
+                    ДЕЛЬТОЙ (`attachments` без полей шапки), поэтому слоты подписей
+                    у утверждённой программы остаются тем же снимком, что и до
+                    скана, а статус не меняется (вложение — доказательство, а не
+                    статус; решение совета 04.12.2026). */}
+                <Button
+                  key="scan"
+                  variant="ghost"
+                  onClick={openProgramScan}
+                  disabled={!props.canViewFiles || !props.canUploadFiles || !props.canEdit}
+                  title="Отсканировать документ и вернуть его в эту производственную программу"
+                  data-pp-action="scan"
+                >
+                  Сканировать
                 </Button>
                 <Button
                   key="word"
@@ -4425,6 +4487,7 @@ export function ProductionProgramPage(props: Props) {
                   canUpload={props.canUploadFiles === true && props.canEdit}
                   canDelete={props.canDeleteFiles === true && props.canEdit}
                   scope={{ ownerType: 'production_program', ownerId: selected.id, category: 'attachments' }}
+                  scanRequest={scanRequest}
                   onChange={saveProgramAttachments}
                 />
               </SectionCard>

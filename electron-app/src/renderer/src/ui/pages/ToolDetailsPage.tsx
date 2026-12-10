@@ -19,6 +19,8 @@ import { quickCreateEntity } from '../utils/quickCreateEntity.js';
 import { useLiveDataRefresh } from '../hooks/useLiveDataRefresh.js';
 import { useWindowWidth } from '../hooks/useWindowWidth.js';
 import { CardActionBar } from '../components/CardActionBar.js';
+// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { buildCardActions } from '../utils/objectActions.js';
 import { useConfirm } from '../components/ConfirmContext.js';
 import { EntityCardShell } from '../components/EntityCardShell.js';
@@ -495,6 +497,9 @@ export function ToolDetailsPage(props: {
     <CardActionBar
       canEdit={props.canEdit}
       cardLabel="Инструмент"
+      // Нейросеть в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке карточки,
+      // рядом с прочими действиями карточки.
+      extraActionsLeft={<AiSectionButton section="tools" />}
       deleteLabel="Удалить инструмент"
       deleteConfirmDetail={`Будет удалён инструмент «${name.trim() || props.toolId}»${toolNumber ? `, таб. № ${toolNumber}` : ''}. Действие обычно нельзя отменить.`}
       actions={buildCardActions({

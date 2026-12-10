@@ -40,6 +40,8 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
+// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { CardActionBar } from '../components/CardActionBar.js';
 import { buildCardActions } from '../utils/objectActions.js';
 import { CardTabs, type CardTab } from '../components/CardTabs.js';
@@ -1853,6 +1855,9 @@ export function WorkOrderDetailsPage(props: {
     <CardActionBar
       canEdit={canEditNow}
       cardLabel="Наряд"
+      // Нейросеть в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке карточки,
+      // рядом с прочими действиями карточки.
+      extraActionsLeft={<AiSectionButton section="work_orders" />}
       deleteLabel="Удалить наряд"
       deleteConfirmDetail={
         payload

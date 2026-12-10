@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ENGINE_CARD_TRANSFER_TARGETS,
   FILE_SEARCH_ENGINE_SUGGEST_LIMIT,
@@ -30,11 +30,27 @@ import { Button } from '../components/Button.js';
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { FileActionsMenu, type FileActionId } from '../components/FileActionsMenu.js';
 import { EnginePhotoCollectPanel } from '../components/EnginePhotoCollectPanel.js';
+import { EngineDataImportPanel } from '../components/EngineDataImportPanel.js';
+import { FileSearchSectionTabs, type FileSearchSectionId } from '../components/FileSearchSectionTabs.js';
 import { Input } from '../components/Input.js';
 import { SectionCard } from '../components/SectionCard.js';
 import { SendFileToColleagueDialog } from '../components/SendFileToColleagueDialog.js';
 import { SuggestInput } from '../components/SuggestInput.js';
 import { requestDesktopPutFiles } from '../components/DesktopAddFilesBus.js';
+
+/**
+ * Разделы модуля — плашки в ряд на всю ширину (владелец 10.12.2026).
+ *
+ * Плашки не «разлетаются» по экрану, а идут подряд слева направо и переносятся по
+ * строкам, когда места не хватает: столько плашек, сколько помещается, ничего не
+ * обрезается, вертикальной прокрутки у полосы нет.
+ */
+const FILE_SEARCH_SECTIONS: { id: FileSearchSectionId; label: string; hint: string }[] = [
+  { id: 'files', label: 'Файлы для поиска', hint: 'Файлы, по которым ищем' },
+  { id: 'folders', label: 'Папки с фотографиями', hint: 'Папки с фотографиями двигателей' },
+  { id: 'query', label: 'Что ищем', hint: 'Что искать и где искать' },
+  { id: 'results', label: 'Результаты поиска', hint: 'Что нашлось' },
+];
 
 /**
  * Режимы поиска модуля.
@@ -175,6 +191,16 @@ export function FileSearchPage(props: { canEdit?: boolean }) {
   const [result, setResult] = useState<FileSearchResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  /**
+   * Активный раздел модуля — по плашкам вверху (владелец 10.12.2026).
+   *
+   * Плашки ведут по разделам: щёлкнул — раздел подсвечен и показан. Сами блоки
+   * раздела при этом остаются на месте — две половины экрана (слева выбор файлов и
+   * папок, справа ввод и результаты) видны всегда.
+   */
+  const [activeSection, setActiveSection] = useState<FileSearchSectionId>('files');
+  /** Узлы разделов — по ним прокручиваем к выбранному разделу. */
+  const sectionNodes = useRef<Partial<Record<FileSearchSectionId, HTMLElement | null>>>({});
 
   /**
    * Режим поиска: что именно ищем.
@@ -1098,769 +1124,836 @@ export function FileSearchPage(props: { canEdit?: boolean }) {
     );
   };
 
+  /**
+   * Плашка раздела: открыть раздел и показать его.
+   *
+   * Сами блоки не прячутся — две половины экрана видны всегда (владелец 10.12.2026).
+   * Плашка ведёт по разделам: раздел подсвечивается и к нему прокручивается.
+   */
+  function focusSection(id: FileSearchSectionId) {
+    setActiveSection(id);
+    const node = sectionNodes.current[id];
+    if (!node) return;
+    try {
+      node.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    } catch {
+      // Старые браузеры без scrollIntoView — просто подсветим раздел.
+    }
+  }
+
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <SectionCard title="Файлы для поиска">
-        <div style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 8 }}>
-          Файлы читаются только на чтение — изменить их из модуля нельзя. Перед каждым поиском файлы перечитываются,
-          поэтому ищется свежая версия. Пути запоминаются на этом компьютере.
-        </div>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Button variant="primary" onClick={() => void addFiles()} disabled={busy}>
-            Добавить файлы
-          </Button>
-          {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
-              «ИИваныча» с вопросом, в котором едет контекст раздела «Поиск по файлам». */}
-          <AiSectionButton section="file_search" />
-          <span style={{ color: 'var(--muted)', fontSize: 12 }}>
-            {sources.length === 0 ? 'Файлы не выбраны' : `Файлов: ${sources.length}`}
-          </span>
-        </div>
-        {sources.length > 0 ? (
-          <table className="table" style={{ width: '100%' }}>
-            <thead>
-              <tr>
-                <th>Файл</th>
-                <th>Путь</th>
-                <th>Тип</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {sources.map((source) => (
-                <tr key={source.id}>
-                  <td>{source.name}</td>
-                  <td style={{ color: 'var(--muted)', fontSize: 12, wordBreak: 'break-all' }}>{source.path}</td>
-                  <td>{KIND_RU[source.kind]}</td>
-                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <Button size="sm" variant="outline" onClick={() => void reselect(source.id)}>
-                      Перевыбрать
-                    </Button>{' '}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => void persistSources(sources.filter((s) => s.id !== source.id))}
-                    >
-                      Убрать
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : null}
-      </SectionCard>
+    <div style={{ display: 'grid', gap: 16, width: '100%' }}>
+      {/* ПЛАШКИ РАЗДЕЛОВ — во всю ширину, по краям (владелец 10.12.2026). */}
+      <FileSearchSectionTabs
+        sections={FILE_SEARCH_SECTIONS}
+        active={activeSection}
+        onSelect={(id) => void focusSection(id)}
+      />
 
-      <SectionCard title="Папки с фотографиями">
-        <div style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 8 }}>
-          Папки читаются только на чтение — изменить их из модуля нельзя. Поиск идёт по названию: вводите номер
-          двигателя — найдём папку, в названии которой он есть, и покажем её фотографии. Пути запоминаются на этом
-          компьютере.
-        </div>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Button variant="primary" onClick={() => void addFolders()} disabled={busy}>
-            Добавить папки
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => void buildFolderIndexes()}
-            disabled={busy || folders.length === 0}
-            title="Построить карту дерева папок в фоне: после этого поиск идёт по карте, а не по диску"
-          >
-            Построить индекс
-          </Button>
-          <span style={{ color: 'var(--muted)', fontSize: 12 }}>
-            {folders.length === 0 ? 'Папки не выбраны' : `Папок: ${folders.length}`}
-          </span>
-        </div>
-        {indexWarnings.length > 0 ? (
-          <div
-            data-folder-index-warning=""
-            style={{
-              color: 'var(--danger, #b00)',
-              fontSize: 12,
-              marginBottom: 8,
-              padding: '6px 8px',
-              border: '1px solid rgba(176, 0, 0, 0.35)',
-              borderRadius: 8,
-              background: 'rgba(176, 0, 0, 0.06)',
-            }}
-          >
-            {indexWarnings
-              .map((job) => `«${job.sourceName}»: ${job.message ?? 'индексация не удалась'}`)
-              .join('; ')}
-          </div>
-        ) : null}
-        {indexingNow.length > 0 ? (
-          <div data-folder-index-bar="" style={{ marginBottom: 8 }}>
-            {indexingNow.map((job) => (
-              <div key={job.sourceId} style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-                  <span style={{ fontWeight: 600, color: 'var(--text, inherit)' }}>
-                    Индексируется: {job.sourceName}
-                  </span>
-                  <span>
-                    папок: {job.folders}, файлов: {job.files}
-                    {job.current ? ` · сейчас: ${job.current}` : ''}
-                  </span>
-                </div>
-                <div
-                  style={{
-                    position: 'relative',
-                    height: 6,
-                    borderRadius: 999,
-                    background: 'rgba(15, 23, 42, 0.12)',
-                    overflow: 'hidden',
-                    marginTop: 3,
-                  }}
-                >
-                  <div
-                    style={{
-                      position: 'absolute',
-                      inset: 0,
-                      width: '100%',
-                      background: 'var(--button-primary-bg, #2563eb)',
-                      opacity: 0.45,
-                      transition: 'opacity 0.6s ease',
-                    }}
-                  />
-                </div>
+      {/* ЭКРАН — ПО ВЕРТИКАЛИ НА ДВЕ ПОЛОВИНЫ: слева выбор файлов и папок, справа
+          ввод искомого, выбор «где искать», кнопки и сами результаты поиска. */}
+      <div
+        data-file-search-columns="true"
+        style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 16, alignItems: 'start' }}
+      >
+        <div data-file-search-column="sources" style={{ display: 'grid', gap: 16, minWidth: 0 }}>
+          <div ref={(node) => void (sectionNodes.current.files = node)} data-file-search-block="files">
+            <SectionCard title="Файлы для поиска">
+              <div style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 8 }}>
+                Файлы читаются только на чтение — изменить их из модуля нельзя. Перед каждым поиском файлы перечитываются,
+                поэтому ищется свежая версия. Пути запоминаются на этом компьютере.
               </div>
-            ))}
-          </div>
-        ) : null}
-        {folders.length > 0 ? (
-          <table className="table" style={{ width: '100%' }}>
-            <thead>
-              <tr>
-                <th>Папка</th>
-                <th>Путь</th>
-                <th>Индекс</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {folders.map((folder) => {
-                const job = indexJobByFolder.get(folder.id);
-                return (
-                  <tr key={folder.id}>
-                    <td>{folder.name}</td>
-                    <td style={{ color: 'var(--muted)', fontSize: 12, wordBreak: 'break-all' }}>{folder.path}</td>
-                    <td style={{ fontSize: 12, color: 'var(--muted)' }}>
-                      {job?.state === 'running'
-                        ? `строится: папок ${job.folders}, файлов ${job.files}`
-                        : job?.state === 'done'
-                          ? `готов: папок ${job.folders}, файлов ${job.files}`
-                          : job?.state === 'timeout'
-                            ? `не завершилось: ${job.message ?? 'процесс остановлен'}`
-                            : job?.state === 'error'
-                              ? `не удалось: ${job.message ?? 'ошибка'}`
-                              : job?.state === 'idle'
-                                ? 'в очереди'
-                                : 'не построен'}
-                    </td>
-                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void persistFolders(folders.filter((f) => f.id !== folder.id))}
-                      >
-                        Убрать
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        ) : null}
-      </SectionCard>
-
-      {/* Автодобор фото двигателей из добавленных папок (промт КАРМАНА #279):
-          отчёт последнего прохода — что собрано, что пропущено и почему, что
-          спросили у нейросети и что она ответила. */}
-      <EnginePhotoCollectPanel />
-
-      <SectionCard title="Что ищем">
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <span style={{ color: 'var(--muted)', fontSize: 12 }}>Ищем:</span>
-          {SEARCH_MODES.map((item) => (
-            <Button
-              key={item.code}
-              size="sm"
-              variant={mode === item.code ? 'primary' : 'outline'}
-              onClick={() => setMode(item.code)}
-              title={item.hint}
-            >
-              {item.label}
-            </Button>
-          ))}
-          <div style={{ flex: 1, minWidth: 220 }}>
-            <SuggestInput
-              value={query}
-              options={suggestOptions}
-              onChange={setQuery}
-              onSubmit={() => void (mode === 'content' ? runSearch() : runFolderSearch())}
-              waitForOptions
-              // Показываем всю пришедшую выдачу: список по умолчанию — 12, но
-              // раскрытый — до 20, а компонент по умолчанию режет до 15.
-              previewLimit={Math.max(1, suggestOptions.length)}
-              {...(suggestFooter ? { footer: suggestFooter } : {})}
-              placeholder={mode === 'content' ? 'Например: 41/26' : 'Например: Э06АТ0889'}
-            />
-          </div>
-          <Button
-            variant="primary"
-            onClick={() => void (mode === 'content' ? runSearch() : runFolderSearch())}
-            disabled={busy}
-          >
-            Искать
-          </Button>
-        </div>
-        <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 6 }}>
-          {SEARCH_MODES.find((item) => item.code === mode)?.hint}
-        </div>
-        {status ? (
-          <div style={{ color: status.startsWith('Не ') || status.startsWith('Ошибка') ? 'var(--danger, #b00)' : 'var(--muted)', marginTop: 8 }}>
-            {status}
-          </div>
-        ) : null}
-      </SectionCard>
-
-      {(mode === 'folders' || mode === 'photos') && folderResult ? (
-        <>
-          <SectionCard
-            title={
-              mode === 'photos'
-                ? `Фото двигателя — папки с номером в названии (${folderResult.matches.length})`
-                : `Найденные папки и файлы (${folderResult.matches.length})`
-            }
-          >
-            {folderResult.matches.length === 0 ? (
-              <div style={{ color: 'var(--muted)' }}>
-                По запросу «{folderResult.query}» в выбранных папках ничего не нашлось.
+              <div style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <Button variant="primary" onClick={() => void addFiles()} disabled={busy}>
+                  Добавить файлы
+                </Button>
+                {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+                    «ИИваныча» с вопросом, в котором едет контекст раздела «Поиск по файлам». */}
+                <AiSectionButton section="file_search" />
+                <span style={{ color: 'var(--muted)', fontSize: 12 }}>
+                  {sources.length === 0 ? 'Файлы не выбраны' : `Файлов: ${sources.length}`}
+                </span>
               </div>
-            ) : (
-              <>
-                <div
-                  style={{
-                    display: 'flex',
-                    gap: 8,
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    marginBottom: 10,
-                    padding: '8px 10px',
-                    border: '1px solid #bfdbfe',
-                    borderRadius: 12,
-                    background: '#eff6ff',
-                  }}
-                >
-                  <strong style={{ fontSize: 13 }}>Отмечено картинок: {picked.size}</strong>
-                  {/* Управляющие кнопки влево (владелец 24.11.2026, промт КАРМАНА #141):
-                      «Отправить на печать» — сразу за счётчиком, не у правого края. */}
-                  <Button variant="primary" onClick={() => void printPicked()} disabled={busy || picked.size === 0}>
-                    Отправить на печать
-                  </Button>
-                  {osPrintWizard ? (
-                    <Button
-                      variant="outline"
-                      onClick={() => void printPickedViaOs()}
-                      disabled={busy || picked.size === 0}
-                      title="Системный мастер печати фотографий: в его окне вы правите размер и раскладку"
-                    >
-                      Через мастер печати фотографий
-                    </Button>
-                  ) : null}
-                  {/* Промт КАРМАНА #158: одно меню действий над отмеченными — и кнопкой,
-                      и правой кнопкой по картинке. Набор действий общий с панелью вложений
-                      карточки (`components/FileActionsMenu.tsx`). */}
-                  <Button
-                    variant="outline"
-                    onClick={(e) => {
-                      const rect = (e.currentTarget as HTMLButtonElement).getBoundingClientRect();
-                      setMenuAt({ x: rect.left, y: rect.bottom + 4 });
-                    }}
-                    disabled={busy || picked.size === 0}
-                    title="Печать, PDF, почта, коллеге, на верстак и другое над отмеченными файлами"
-                  >
-                    Действия…
-                  </Button>
-                  <Button variant="outline" onClick={() => setPicked(new Set())} disabled={picked.size === 0}>
-                    Снять отметки
-                  </Button>
-                  {cleanupFolder ? (
-                    <Button variant="outline" onClick={() => void cleanupStaged()} disabled={busy}>
-                      Убрать временные копии
-                    </Button>
-                  ) : null}
-                </div>
-                {folderResult.matches.map((match) => {
-                  const images = imagesByMatch[match.key] ?? [];
-                  const open = expanded.has(match.key);
-                  return (
-                    <div key={match.key} style={{ marginBottom: 14, border: '1px solid var(--input-border)', borderRadius: 'var(--ui-radius-sm)' }}>
-                      <button
-                        type="button"
-                        onClick={() => toggleExpanded(match.key)}
-                        style={{
-                          display: 'flex',
-                          gap: 8,
-                          alignItems: 'center',
-                          width: '100%',
-                          padding: '8px 10px',
-                          background: 'transparent',
-                          border: 'none',
-                          cursor: 'pointer',
-                          textAlign: 'left',
-                        }}
-                      >
-                        <span style={{ color: 'var(--muted)', fontSize: 12 }}>{open ? '▾' : '▸'}</span>
-                        <span style={{ fontSize: 14, fontWeight: 700 }}>{match.name}</span>
-                        <span style={{ color: 'var(--muted)', fontSize: 12 }}>
-                          {match.matchedBy === 'folder' ? 'папка' : 'файл'} · {match.sourceName} ·{' '}
-                          {match.imageCount > 0 ? `картинок: ${match.imageCount}` : 'без картинок'}
-                        </span>
-                      </button>
-                      {open ? (
-                        <div style={{ padding: '0 10px 10px' }}>
-                          <div style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 6, wordBreak: 'break-all' }}>
-                            {match.relativePath}
-                          </div>
-                          {images.length === 0 ? (
-                            <div style={{ color: 'var(--muted)', fontSize: 13 }}>Картинок в находке нет.</div>
-                          ) : (
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                              {images.map((image) => {
-                                const sel = picked.has(image.id);
-                                const url = previews[image.id];
-                                return (
-                                  <div
-                                    key={image.id}
-                                    onClick={() => togglePicked(image.id)}
-                                    onContextMenu={(e) => {
-                                      // Правая кнопка — меню действий над отмеченными.
-                                      // Если правый клик был по неотмеченной картинке,
-                                      // отметкой становится она одна — иначе меню
-                                      // действовало бы «не по тому».
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      if (!picked.has(image.id)) setPicked(new Set([image.id]));
-                                      setMenuAt({ x: e.clientX, y: e.clientY });
-                                    }}
-                                    title={image.name}
-                                    style={{
-                                      position: 'relative',
-                                      width: 220,
-                                      height: 220,
-                                      borderRadius: 12,
-                                      overflow: 'hidden',
-                                      cursor: 'pointer',
-                                      border: sel ? '3px solid #2563eb' : '1px solid var(--input-border)',
-                                      background: '#f1f5f9',
-                                    }}
-                                  >
-                                    {url ? (
-                                      <img src={url} alt={image.name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-                                    ) : (
-                                      <div
-                                        style={{
-                                          width: '100%',
-                                          height: '100%',
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          fontSize: 12,
-                                          color: 'var(--muted)',
-                                        }}
-                                      >
-                                        Загрузка…
-                                      </div>
-                                    )}
-                                    <div
-                                      style={{
-                                        position: 'absolute',
-                                        top: 6,
-                                        left: 6,
-                                        width: 22,
-                                        height: 22,
-                                        borderRadius: 6,
-                                        background: sel ? '#2563eb' : 'rgba(255,255,255,0.9)',
-                                        border: '1px solid #2563eb',
-                                        color: '#fff',
-                                        fontSize: 13,
-                                        lineHeight: '20px',
-                                        textAlign: 'center',
-                                        fontWeight: 700,
-                                      }}
-                                    >
-                                      {sel ? '✓' : ''}
-                                    </div>
-                                    <div
-                                      style={{
-                                        position: 'absolute',
-                                        left: 0,
-                                        right: 0,
-                                        bottom: 0,
-                                        padding: '3px 6px',
-                                        fontSize: 11,
-                                        color: '#fff',
-                                        background: 'rgba(15,23,42,0.72)',
-                                        whiteSpace: 'nowrap',
-                                        overflow: 'hidden',
-                                        textOverflow: 'ellipsis',
-                                      }}
-                                    >
-                                      {image.name}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </>
-            )}
-          </SectionCard>
-
-          {folderResult.unreadable.length > 0 ? (
-            <SectionCard title="Папки, которые не прочитались">
-              <div style={{ fontSize: 13 }}>Поиск по остальным папкам продолжен. Эти папки надо выбрать заново:</div>
-              {folderResult.unreadable.map((item) => (
-                <div key={item.path} style={{ marginTop: 8, fontSize: 13 }}>
-                  <div style={{ color: 'var(--danger, #b00)' }}>{item.path}</div>
-                  <div style={{ color: 'var(--muted)', fontSize: 12 }}>{item.reason}</div>
-                </div>
-              ))}
-            </SectionCard>
-          ) : null}
-
-          {folderResult.notes.length > 0 ? (
-            <SectionCard title="Замечания к просмотру папок">
-              {folderResult.notes.map((note) => (
-                <div key={note} style={{ fontSize: 13, color: 'var(--muted)' }}>
-                  {note}
-                </div>
-              ))}
-            </SectionCard>
-          ) : null}
-        </>
-      ) : null}
-
-      {mode === 'content' && result && result.unreadable.length > 0 ? (
-        <SectionCard title="Файлы, которые не прочитались">
-          <div style={{ fontSize: 13 }}>
-            Поиск по остальным файлам продолжен. Эти файлы надо открыть заново:
-          </div>
-          {result.unreadable.map((item) => (
-            <div key={item.path} style={{ marginTop: 8, fontSize: 13 }}>
-              <div style={{ color: 'var(--danger, #b00)' }}>{item.path}</div>
-              <div style={{ color: 'var(--muted)', fontSize: 12 }}>{item.reason}</div>
-              <Button
-                size="sm"
-                variant="outline"
-                style={{ marginTop: 4 }}
-                onClick={() => {
-                  const source = sources.find((s) => s.path === item.path);
-                  if (source) void reselect(source.id);
-                }}
-              >
-                Открыть заново
-              </Button>
-            </div>
-          ))}
-        </SectionCard>
-      ) : null}
-
-      {mode === 'content' && result && result.notes.length > 0 ? (
-        <SectionCard title="Замечания к прочитанному">
-          {result.notes.map((note) => (
-            <div key={note} style={{ fontSize: 13, color: 'var(--muted)' }}>
-              {note}
-            </div>
-          ))}
-        </SectionCard>
-      ) : null}
-
-      {mode === 'content' && result ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)', gap: 16, alignItems: 'start' }}>
-          <SectionCard title={`Что нашлось в файлах (${result.matches.length})`}>
-            {result.matches.length === 0 ? (
-              <div style={{ color: 'var(--muted)' }}>По запросу «{result.query}» в выбранных файлах ничего не нашлось.</div>
-            ) : (
-              result.matches.map((match) => {
-                if (match.kind === 'excel') {
-                  const cells = cellsByMatch.get(matchKey(match)) ?? [];
-                  return (
-                    <div key={matchKey(match)} style={{ marginBottom: 16 }}>
-                      <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>
-                        {match.sourceName} · лист «{match.sheetName}» · строка {match.rowNumber}
-                      </div>
-                      <div style={{ border: '1px solid var(--input-border)', borderRadius: 'var(--ui-radius-sm)', padding: '0 8px' }}>
-                        {cells.map(renderFindingRow)}
-                      </div>
-                    </div>
-                  );
-                }
-                const lines = extraLines[matchKey(match)];
-                return (
-                  <div key={matchKey(match)} style={{ marginBottom: 16 }}>
-                    <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>
-                      {match.sourceName} · {match.kind === 'word' ? 'документ Word' : 'текстовый файл'} · абзац{' '}
-                      {match.paragraphIndex + 1}
-                    </div>
-                    <div style={{ border: '1px solid var(--input-border)', borderRadius: 'var(--ui-radius-sm)', padding: 8, whiteSpace: 'pre-wrap' }}>
-                      {match.text}
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>
-                      Текст не сверяется с полями карточки — сверьте его глазами.
-                    </div>
-                    <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
-                      <Button size="sm" variant="outline" onClick={() => void copyValue(match.text)}>
-                        Копировать
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => chooseTransfer(match.text, 'Найденный текст')}>
-                        В карточку
-                      </Button>
-                      {match.hasMoreBelow && !lines ? (
-                        <Button size="sm" variant="outline" onClick={() => void showBelow(match)}>
-                          Показать строки ниже
-                        </Button>
-                      ) : null}
-                    </div>
-                    {lines ? (
-                      <div style={{ marginTop: 6, borderLeft: '2px solid var(--input-border)', paddingLeft: 8 }}>
-                        {lines.map((line, i) => (
-                          <div key={`${line}-${i}`} style={{ fontSize: 13, color: 'var(--muted)' }}>
-                            {line}
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })
-            )}
-          </SectionCard>
-
-          <SectionCard title="Карточка двигателя из базы">
-            {!lookup ? (
-              <div style={{ color: 'var(--muted)' }}>Запустите поиск — покажем карточку двигателя с таким же номером.</div>
-            ) : !lookup.engine ? (
-              <div style={{ fontSize: 13 }}>
-                <div>В базе нет карточки с номером «{result?.query ?? query}».</div>
-                {lookup.note ? <div style={{ color: 'var(--muted)', marginTop: 6 }}>{lookup.note}</div> : null}
-              </div>
-            ) : (
-              <>
-                <div style={{ fontSize: 13, marginBottom: 8 }}>
-                  <strong>{lookup.engine.engineNumber || 'без номера'}</strong>
-                  {lookup.engine.internalNumberFull ? ` · внутренний ${lookup.engine.internalNumberFull}` : ''}
-                  {lookup.engine.rmzCode ? ` · ${lookup.engine.rmzCode}` : ''}
-                </div>
-
-                <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Сверка с файлами</div>
-                {groups.different.length > 0 ? (
-                  <div style={{ marginBottom: 8 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#b45309' }}>
-                      Расходится ({groups.different.length})
-                    </div>
-                    {groups.different.map((row) => (
-                      <div key={row.key} style={{ fontSize: 12, marginTop: 4 }}>
-                        <strong>{row.cardLabel ?? row.findingLabel}</strong>: в карточке «{row.cardValue}», в файлах «
-                        {row.findingValue}»
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-                {groups.card_empty.length > 0 ? (
-                  <div style={{ marginBottom: 8 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#15803d' }}>
-                      В карточке пусто — есть что перенести ({groups.card_empty.length})
-                    </div>
-                    {groups.card_empty.map((row) => (
-                      <div key={row.key} style={{ fontSize: 12, marginTop: 4 }}>
-                        {row.cardLabel ? <strong>{row.cardLabel}</strong> : null}
-                        {row.cardLabel ? ': ' : ''}в файлах «{row.findingValue}»
-                        {row.cardCode && transferableCodes.has(row.cardCode)
-                          ? ' — поле можно перенести'
-                          : ' — поля для переноса нет'}
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-                {groups.no_match.length > 0 ? (
-                  <div style={{ marginBottom: 8 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700 }}>Только в файлах ({groups.no_match.length})</div>
-                    {groups.no_match.map((row) => (
-                      <div key={row.key} style={{ fontSize: 12, marginTop: 4, color: 'var(--muted)' }}>
-                        {row.findingLabel}: «{row.findingValue}» — в карточке такого пункта нет
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-                {groups.same.length > 0 ? (
-                  <div style={{ marginBottom: 8 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#15803d' }}>
-                      Совпадает с карточкой ({groups.same.length})
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                      {groups.same.map((row) => row.findingLabel).filter(Boolean).join(', ')}
-                    </div>
-                  </div>
-                ) : null}
-                {groups.card_only.length > 0 ? (
-                  <div style={{ marginBottom: 8 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--muted)' }}>
-                      Только в карточке ({groups.card_only.length})
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                      {groups.card_only
-                        .slice(0, showAllCardOnly ? groups.card_only.length : 12)
-                        .map((row) => row.cardLabel)
-                        .filter(Boolean)
-                        .join(', ')}
-                      {groups.card_only.length > 12 ? (
-                        <button
-                          type="button"
-                          onClick={() => setShowAllCardOnly((prev) => !prev)}
-                          style={{
-                            background: 'transparent',
-                            border: 'none',
-                            color: 'var(--primary, #2563eb)',
-                            cursor: 'pointer',
-                            padding: 0,
-                            fontSize: 12,
-                          }}
-                        >
-                          {showAllCardOnly ? ' — свернуть' : ` — показать все (${groups.card_only.length})`}
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                ) : null}
-
-                <div style={{ fontSize: 12, color: 'var(--muted)', margin: '10px 0 4px' }}>Заполненные характеристики</div>
-                {filled.length === 0 ? (
-                  <div style={{ color: 'var(--muted)', fontSize: 13 }}>В карточке пока ничего не заполнено.</div>
-                ) : (
-                  <table className="table" style={{ width: '100%' }}>
-                    <tbody>
-                      {filled.map((row) => {
-                        const cmp = comparisonByCardCode.get(row.code);
-                        const badge = cmp ? CARD_BADGE[cmp.state] : null;
-                        return (
-                          <tr key={row.code}>
-                            <td style={{ color: 'var(--muted)', fontSize: 12, width: '40%', wordBreak: 'break-word' }}>
-                              {row.label}
-                            </td>
-                            <td style={{ wordBreak: 'break-word' }}>
-                              {row.value}
-                              {badge ? (
-                                <div style={{ fontSize: 11, color: badge.color, marginTop: 2 }}>{badge.text}</div>
-                              ) : null}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                )}
-
-                <div style={{ fontSize: 12, color: 'var(--muted)', margin: '10px 0 4px' }}>
-                  Чего в карточке нет ({missing.length})
-                </div>
-                {missing.length === 0 ? (
-                  <div style={{ color: 'var(--muted)', fontSize: 13 }}>Все известные характеристики заполнены.</div>
-                ) : (
-                  <div style={{ fontSize: 13 }}>{missing.map((m) => m.label).join(', ')}</div>
-                )}
-
-                <div style={{ fontSize: 12, color: 'var(--muted)', margin: '14px 0 4px' }}>Перенос из файла</div>
-                {pending ? (
-                  <div style={{ border: '1px solid var(--input-border)', borderRadius: 'var(--ui-radius-sm)', padding: 8 }}>
-                    <div style={{ fontSize: 13 }}>
-                      <strong>Что будет скопировано → куда:</strong> «{pending.label}» → «{target.label}»
-                    </div>
-                    <div style={{ fontSize: 13, marginTop: 4, wordBreak: 'break-word' }}>Значение: {pending.value}</div>
-                    <label style={{ display: 'block', fontSize: 12, marginTop: 6 }}>
-                      Поле карточки
-                      <select
-                        value={target.code}
-                        onChange={(e) => setTargetCode(e.target.value)}
-                        style={{ display: 'block', width: '100%', marginTop: 2 }}
-                      >
-                        {ENGINE_CARD_TRANSFER_TARGETS.map((field) => (
-                          <option key={field.code} value={field.code}>
-                            {field.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {preview?.compatible ? (
-                      <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 6 }}>
-                        Тип совпадает, поле свободно — можно переносить.
-                      </div>
-                    ) : (
-                      <div style={{ color: 'var(--danger, #b00)', fontSize: 12, marginTop: 6 }}>
-                        {preview?.reason ?? 'Перенос невозможен'}
-                      </div>
-                    )}
-                    <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-                      <Button size="sm" variant="primary" disabled={!preview?.compatible} onClick={applyAutoTransfer}>
-                        Перенести
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={applyManualTransfer}>
-                        Вставить вручную
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div style={{ color: 'var(--muted)', fontSize: 13 }}>
-                    Нажмите «В карточку» у найденного значения — покажем, что и куда переносится.
-                  </div>
-                )}
-
-                <div style={{ fontSize: 12, color: 'var(--muted)', margin: '14px 0 4px' }}>Поля карточки</div>
+              {sources.length > 0 ? (
                 <table className="table" style={{ width: '100%' }}>
+                  <thead>
+                    <tr>
+                      <th>Файл</th>
+                      <th>Путь</th>
+                      <th>Тип</th>
+                      <th />
+                    </tr>
+                  </thead>
                   <tbody>
-                    {ENGINE_CARD_TRANSFER_TARGETS.map((field) => (
-                      <tr key={field.code}>
-                        <td style={{ color: 'var(--muted)', fontSize: 12, width: '45%' }}>{field.label}</td>
-                        <td>
-                          <Input
-                            value={draft[field.code] ?? ''}
-                            disabled={!canEdit}
-                            onChange={(e) => setDraft((prev) => ({ ...prev, [field.code]: e.target.value }))}
-                            placeholder={cardValueText(card?.[field.code]) ?? 'пусто'}
-                          />
+                    {sources.map((source) => (
+                      <tr key={source.id}>
+                        <td>{source.name}</td>
+                        <td style={{ color: 'var(--muted)', fontSize: 12, wordBreak: 'break-all' }}>{source.path}</td>
+                        <td>{KIND_RU[source.kind]}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          <Button size="sm" variant="outline" onClick={() => void reselect(source.id)}>
+                            Перевыбрать
+                          </Button>{' '}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void persistSources(sources.filter((s) => s.id !== source.id))}
+                          >
+                            Убрать
+                          </Button>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                {canEdit ? (
-                  <Button
-                    variant="primary"
-                    style={{ marginTop: 10 }}
-                    onClick={() => void saveCard()}
-                    disabled={busy || !lookup.engine}
-                  >
-                    Скопировать данные в карточку двигателя
-                  </Button>
-                ) : (
-                  <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8 }}>
-                    Запись в карточку доступна с правом правки двигателей.
-                  </div>
-                )}
-              </>
-            )}
-          </SectionCard>
+              ) : null}
+            </SectionCard>
+                </div>
+
+          <div ref={(node) => void (sectionNodes.current.folders = node)} data-file-search-block="folders">
+            <SectionCard title="Папки с фотографиями">
+              <div style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 8 }}>
+                Папки читаются только на чтение — изменить их из модуля нельзя. Поиск идёт по названию: вводите номер
+                двигателя — найдём папку, в названии которой он есть, и покажем её фотографии. Пути запоминаются на этом
+                компьютере.
+              </div>
+              <div style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <Button variant="primary" onClick={() => void addFolders()} disabled={busy}>
+                  Добавить папки
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => void buildFolderIndexes()}
+                  disabled={busy || folders.length === 0}
+                  title="Построить карту дерева папок в фоне: после этого поиск идёт по карте, а не по диску"
+                >
+                  Построить индекс
+                </Button>
+                <span style={{ color: 'var(--muted)', fontSize: 12 }}>
+                  {folders.length === 0 ? 'Папки не выбраны' : `Папок: ${folders.length}`}
+                </span>
+              </div>
+              {indexWarnings.length > 0 ? (
+                <div
+                  data-folder-index-warning=""
+                  style={{
+                    color: 'var(--danger, #b00)',
+                    fontSize: 12,
+                    marginBottom: 8,
+                    padding: '6px 8px',
+                    border: '1px solid rgba(176, 0, 0, 0.35)',
+                    borderRadius: 8,
+                    background: 'rgba(176, 0, 0, 0.06)',
+                  }}
+                >
+                  {indexWarnings
+                    .map((job) => `«${job.sourceName}»: ${job.message ?? 'индексация не удалась'}`)
+                    .join('; ')}
+                </div>
+              ) : null}
+              {indexingNow.length > 0 ? (
+                <div data-folder-index-bar="" style={{ marginBottom: 8 }}>
+                  {indexingNow.map((job) => (
+                    <div key={job.sourceId} style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+                        <span style={{ fontWeight: 600, color: 'var(--text, inherit)' }}>
+                          Индексируется: {job.sourceName}
+                        </span>
+                        <span>
+                          папок: {job.folders}, файлов: {job.files}
+                          {job.current ? ` · сейчас: ${job.current}` : ''}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          position: 'relative',
+                          height: 6,
+                          borderRadius: 999,
+                          background: 'rgba(15, 23, 42, 0.12)',
+                          overflow: 'hidden',
+                          marginTop: 3,
+                        }}
+                      >
+                        <div
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
+                            width: '100%',
+                            background: 'var(--button-primary-bg, #2563eb)',
+                            opacity: 0.45,
+                            transition: 'opacity 0.6s ease',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {folders.length > 0 ? (
+                <table className="table" style={{ width: '100%' }}>
+                  <thead>
+                    <tr>
+                      <th>Папка</th>
+                      <th>Путь</th>
+                      <th>Индекс</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {folders.map((folder) => {
+                      const job = indexJobByFolder.get(folder.id);
+                      return (
+                        <tr key={folder.id}>
+                          <td>{folder.name}</td>
+                          <td style={{ color: 'var(--muted)', fontSize: 12, wordBreak: 'break-all' }}>{folder.path}</td>
+                          <td style={{ fontSize: 12, color: 'var(--muted)' }}>
+                            {job?.state === 'running'
+                              ? `строится: папок ${job.folders}, файлов ${job.files}`
+                              : job?.state === 'done'
+                                ? `готов: папок ${job.folders}, файлов ${job.files}`
+                                : job?.state === 'timeout'
+                                  ? `не завершилось: ${job.message ?? 'процесс остановлен'}`
+                                  : job?.state === 'error'
+                                    ? `не удалось: ${job.message ?? 'ошибка'}`
+                                    : job?.state === 'idle'
+                                      ? 'в очереди'
+                                      : 'не построен'}
+                          </td>
+                          <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => void persistFolders(folders.filter((f) => f.id !== folder.id))}
+                            >
+                              Убрать
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              ) : null}
+            </SectionCard>
+          </div>
         </div>
-      ) : null}
+
+        <div data-file-search-column="search" style={{ display: 'grid', gap: 16, minWidth: 0 }}>
+          <div ref={(node) => void (sectionNodes.current.query = node)} data-file-search-block="query">
+            <SectionCard title="Что ищем">
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span style={{ color: 'var(--muted)', fontSize: 12 }}>Ищем:</span>
+                {SEARCH_MODES.map((item) => (
+                  <Button
+                    key={item.code}
+                    size="sm"
+                    variant={mode === item.code ? 'primary' : 'outline'}
+                    onClick={() => setMode(item.code)}
+                    title={item.hint}
+                  >
+                    {item.label}
+                  </Button>
+                ))}
+                <div style={{ flex: 1, minWidth: 220 }}>
+                  <SuggestInput
+                    value={query}
+                    options={suggestOptions}
+                    onChange={setQuery}
+                    onSubmit={() => void (mode === 'content' ? runSearch() : runFolderSearch())}
+                    waitForOptions
+                    // Показываем всю пришедшую выдачу: список по умолчанию — 12, но
+                    // раскрытый — до 20, а компонент по умолчанию режет до 15.
+                    previewLimit={Math.max(1, suggestOptions.length)}
+                    {...(suggestFooter ? { footer: suggestFooter } : {})}
+                    placeholder={mode === 'content' ? 'Например: 41/26' : 'Например: Э06АТ0889'}
+                  />
+                </div>
+                <Button
+                  variant="primary"
+                  onClick={() => void (mode === 'content' ? runSearch() : runFolderSearch())}
+                  disabled={busy}
+                >
+                  Искать
+                </Button>
+              </div>
+              <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 6 }}>
+                {SEARCH_MODES.find((item) => item.code === mode)?.hint}
+              </div>
+              {status ? (
+                <div style={{ color: status.startsWith('Не ') || status.startsWith('Ошибка') ? 'var(--danger, #b00)' : 'var(--muted)', marginTop: 8 }}>
+                  {status}
+                </div>
+              ) : null}
+            </SectionCard>
+          </div>
+
+          <div ref={(node) => void (sectionNodes.current.results = node)} data-file-search-block="results">
+            {(mode === 'folders' || mode === 'photos') && folderResult ? (
+              <>
+                <SectionCard
+                  title={
+                    mode === 'photos'
+                      ? `Фото двигателя — папки с номером в названии (${folderResult.matches.length})`
+                      : `Найденные папки и файлы (${folderResult.matches.length})`
+                  }
+                >
+                  {folderResult.matches.length === 0 ? (
+                    <div style={{ color: 'var(--muted)' }}>
+                      По запросу «{folderResult.query}» в выбранных папках ничего не нашлось.
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        style={{
+                          display: 'flex',
+                          gap: 8,
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          marginBottom: 10,
+                          padding: '8px 10px',
+                          border: '1px solid #bfdbfe',
+                          borderRadius: 12,
+                          background: '#eff6ff',
+                        }}
+                      >
+                        <strong style={{ fontSize: 13 }}>Отмечено картинок: {picked.size}</strong>
+                        {/* Управляющие кнопки влево (владелец 24.11.2026, промт КАРМАНА #141):
+                            «Отправить на печать» — сразу за счётчиком, не у правого края. */}
+                        <Button variant="primary" onClick={() => void printPicked()} disabled={busy || picked.size === 0}>
+                          Отправить на печать
+                        </Button>
+                        {osPrintWizard ? (
+                          <Button
+                            variant="outline"
+                            onClick={() => void printPickedViaOs()}
+                            disabled={busy || picked.size === 0}
+                            title="Системный мастер печати фотографий: в его окне вы правите размер и раскладку"
+                          >
+                            Через мастер печати фотографий
+                          </Button>
+                        ) : null}
+                        {/* Промт КАРМАНА #158: одно меню действий над отмеченными — и кнопкой,
+                            и правой кнопкой по картинке. Набор действий общий с панелью вложений
+                            карточки (`components/FileActionsMenu.tsx`). */}
+                        <Button
+                          variant="outline"
+                          onClick={(e) => {
+                            const rect = (e.currentTarget as HTMLButtonElement).getBoundingClientRect();
+                            setMenuAt({ x: rect.left, y: rect.bottom + 4 });
+                          }}
+                          disabled={busy || picked.size === 0}
+                          title="Печать, PDF, почта, коллеге, на верстак и другое над отмеченными файлами"
+                        >
+                          Действия…
+                        </Button>
+                        <Button variant="outline" onClick={() => setPicked(new Set())} disabled={picked.size === 0}>
+                          Снять отметки
+                        </Button>
+                        {cleanupFolder ? (
+                          <Button variant="outline" onClick={() => void cleanupStaged()} disabled={busy}>
+                            Убрать временные копии
+                          </Button>
+                        ) : null}
+                      </div>
+                      {folderResult.matches.map((match) => {
+                        const images = imagesByMatch[match.key] ?? [];
+                        const open = expanded.has(match.key);
+                        return (
+                          <div key={match.key} style={{ marginBottom: 14, border: '1px solid var(--input-border)', borderRadius: 'var(--ui-radius-sm)' }}>
+                            <button
+                              type="button"
+                              onClick={() => toggleExpanded(match.key)}
+                              style={{
+                                display: 'flex',
+                                gap: 8,
+                                alignItems: 'center',
+                                width: '100%',
+                                padding: '8px 10px',
+                                background: 'transparent',
+                                border: 'none',
+                                cursor: 'pointer',
+                                textAlign: 'left',
+                              }}
+                            >
+                              <span style={{ color: 'var(--muted)', fontSize: 12 }}>{open ? '▾' : '▸'}</span>
+                              <span style={{ fontSize: 14, fontWeight: 700 }}>{match.name}</span>
+                              <span style={{ color: 'var(--muted)', fontSize: 12 }}>
+                                {match.matchedBy === 'folder' ? 'папка' : 'файл'} · {match.sourceName} ·{' '}
+                                {match.imageCount > 0 ? `картинок: ${match.imageCount}` : 'без картинок'}
+                              </span>
+                            </button>
+                            {open ? (
+                              <div style={{ padding: '0 10px 10px' }}>
+                                <div style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 6, wordBreak: 'break-all' }}>
+                                  {match.relativePath}
+                                </div>
+                                {images.length === 0 ? (
+                                  <div style={{ color: 'var(--muted)', fontSize: 13 }}>Картинок в находке нет.</div>
+                                ) : (
+                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                                    {images.map((image) => {
+                                      const sel = picked.has(image.id);
+                                      const url = previews[image.id];
+                                      return (
+                                        <div
+                                          key={image.id}
+                                          onClick={() => togglePicked(image.id)}
+                                          onContextMenu={(e) => {
+                                            // Правая кнопка — меню действий над отмеченными.
+                                            // Если правый клик был по неотмеченной картинке,
+                                            // отметкой становится она одна — иначе меню
+                                            // действовало бы «не по тому».
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            if (!picked.has(image.id)) setPicked(new Set([image.id]));
+                                            setMenuAt({ x: e.clientX, y: e.clientY });
+                                          }}
+                                          title={image.name}
+                                          style={{
+                                            position: 'relative',
+                                            width: 220,
+                                            height: 220,
+                                            borderRadius: 12,
+                                            overflow: 'hidden',
+                                            cursor: 'pointer',
+                                            border: sel ? '3px solid #2563eb' : '1px solid var(--input-border)',
+                                            background: '#f1f5f9',
+                                          }}
+                                        >
+                                          {url ? (
+                                            <img src={url} alt={image.name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                                          ) : (
+                                            <div
+                                              style={{
+                                                width: '100%',
+                                                height: '100%',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                fontSize: 12,
+                                                color: 'var(--muted)',
+                                              }}
+                                            >
+                                              Загрузка…
+                                            </div>
+                                          )}
+                                          <div
+                                            style={{
+                                              position: 'absolute',
+                                              top: 6,
+                                              left: 6,
+                                              width: 22,
+                                              height: 22,
+                                              borderRadius: 6,
+                                              background: sel ? '#2563eb' : 'rgba(255,255,255,0.9)',
+                                              border: '1px solid #2563eb',
+                                              color: '#fff',
+                                              fontSize: 13,
+                                              lineHeight: '20px',
+                                              textAlign: 'center',
+                                              fontWeight: 700,
+                                            }}
+                                          >
+                                            {sel ? '✓' : ''}
+                                          </div>
+                                          <div
+                                            style={{
+                                              position: 'absolute',
+                                              left: 0,
+                                              right: 0,
+                                              bottom: 0,
+                                              padding: '3px 6px',
+                                              fontSize: 11,
+                                              color: '#fff',
+                                              background: 'rgba(15,23,42,0.72)',
+                                              whiteSpace: 'nowrap',
+                                              overflow: 'hidden',
+                                              textOverflow: 'ellipsis',
+                                            }}
+                                          >
+                                            {image.name}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </>
+                  )}
+                </SectionCard>
+
+                {folderResult.unreadable.length > 0 ? (
+                  <SectionCard title="Папки, которые не прочитались">
+                    <div style={{ fontSize: 13 }}>Поиск по остальным папкам продолжен. Эти папки надо выбрать заново:</div>
+                    {folderResult.unreadable.map((item) => (
+                      <div key={item.path} style={{ marginTop: 8, fontSize: 13 }}>
+                        <div style={{ color: 'var(--danger, #b00)' }}>{item.path}</div>
+                        <div style={{ color: 'var(--muted)', fontSize: 12 }}>{item.reason}</div>
+                      </div>
+                    ))}
+                  </SectionCard>
+                ) : null}
+
+                {folderResult.notes.length > 0 ? (
+                  <SectionCard title="Замечания к просмотру папок">
+                    {folderResult.notes.map((note) => (
+                      <div key={note} style={{ fontSize: 13, color: 'var(--muted)' }}>
+                        {note}
+                      </div>
+                    ))}
+                  </SectionCard>
+                ) : null}
+              </>
+            ) : null}
+
+            {mode === 'content' && result && result.unreadable.length > 0 ? (
+              <SectionCard title="Файлы, которые не прочитались">
+                <div style={{ fontSize: 13 }}>
+                  Поиск по остальным файлам продолжен. Эти файлы надо открыть заново:
+                </div>
+                {result.unreadable.map((item) => (
+                  <div key={item.path} style={{ marginTop: 8, fontSize: 13 }}>
+                    <div style={{ color: 'var(--danger, #b00)' }}>{item.path}</div>
+                    <div style={{ color: 'var(--muted)', fontSize: 12 }}>{item.reason}</div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      style={{ marginTop: 4 }}
+                      onClick={() => {
+                        const source = sources.find((s) => s.path === item.path);
+                        if (source) void reselect(source.id);
+                      }}
+                    >
+                      Открыть заново
+                    </Button>
+                  </div>
+                ))}
+              </SectionCard>
+            ) : null}
+
+            {mode === 'content' && result && result.notes.length > 0 ? (
+              <SectionCard title="Замечания к прочитанному">
+                {result.notes.map((note) => (
+                  <div key={note} style={{ fontSize: 13, color: 'var(--muted)' }}>
+                    {note}
+                  </div>
+                ))}
+              </SectionCard>
+            ) : null}
+
+            {mode === 'content' && result ? (
+              <div style={{ display: 'grid', gap: 16, alignItems: 'start' }}>
+                <SectionCard title={`Что нашлось в файлах (${result.matches.length})`}>
+                  {result.matches.length === 0 ? (
+                    <div style={{ color: 'var(--muted)' }}>По запросу «{result.query}» в выбранных файлах ничего не нашлось.</div>
+                  ) : (
+                    result.matches.map((match) => {
+                      if (match.kind === 'excel') {
+                        const cells = cellsByMatch.get(matchKey(match)) ?? [];
+                        return (
+                          <div key={matchKey(match)} style={{ marginBottom: 16 }}>
+                            <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>
+                              {match.sourceName} · лист «{match.sheetName}» · строка {match.rowNumber}
+                            </div>
+                            <div style={{ border: '1px solid var(--input-border)', borderRadius: 'var(--ui-radius-sm)', padding: '0 8px' }}>
+                              {cells.map(renderFindingRow)}
+                            </div>
+                          </div>
+                        );
+                      }
+                      const lines = extraLines[matchKey(match)];
+                      return (
+                        <div key={matchKey(match)} style={{ marginBottom: 16 }}>
+                          <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>
+                            {match.sourceName} · {match.kind === 'word' ? 'документ Word' : 'текстовый файл'} · абзац{' '}
+                            {match.paragraphIndex + 1}
+                          </div>
+                          <div style={{ border: '1px solid var(--input-border)', borderRadius: 'var(--ui-radius-sm)', padding: 8, whiteSpace: 'pre-wrap' }}>
+                            {match.text}
+                          </div>
+                          <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>
+                            Текст не сверяется с полями карточки — сверьте его глазами.
+                          </div>
+                          <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                            <Button size="sm" variant="outline" onClick={() => void copyValue(match.text)}>
+                              Копировать
+                            </Button>
+                            <Button size="sm" variant="outline" onClick={() => chooseTransfer(match.text, 'Найденный текст')}>
+                              В карточку
+                            </Button>
+                            {match.hasMoreBelow && !lines ? (
+                              <Button size="sm" variant="outline" onClick={() => void showBelow(match)}>
+                                Показать строки ниже
+                              </Button>
+                            ) : null}
+                          </div>
+                          {lines ? (
+                            <div style={{ marginTop: 6, borderLeft: '2px solid var(--input-border)', paddingLeft: 8 }}>
+                              {lines.map((line, i) => (
+                                <div key={`${line}-${i}`} style={{ fontSize: 13, color: 'var(--muted)' }}>
+                                  {line}
+                                </div>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })
+                  )}
+                </SectionCard>
+
+                <SectionCard title="Карточка двигателя из базы">
+                  {!lookup ? (
+                    <div style={{ color: 'var(--muted)' }}>Запустите поиск — покажем карточку двигателя с таким же номером.</div>
+                  ) : !lookup.engine ? (
+                    <div style={{ fontSize: 13 }}>
+                      <div>В базе нет карточки с номером «{result?.query ?? query}».</div>
+                      {lookup.note ? <div style={{ color: 'var(--muted)', marginTop: 6 }}>{lookup.note}</div> : null}
+                    </div>
+                  ) : (
+                    <>
+                      <div style={{ fontSize: 13, marginBottom: 8 }}>
+                        <strong>{lookup.engine.engineNumber || 'без номера'}</strong>
+                        {lookup.engine.internalNumberFull ? ` · внутренний ${lookup.engine.internalNumberFull}` : ''}
+                        {lookup.engine.rmzCode ? ` · ${lookup.engine.rmzCode}` : ''}
+                      </div>
+
+                      <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>Сверка с файлами</div>
+                      {groups.different.length > 0 ? (
+                        <div style={{ marginBottom: 8 }}>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: '#b45309' }}>
+                            Расходится ({groups.different.length})
+                          </div>
+                          {groups.different.map((row) => (
+                            <div key={row.key} style={{ fontSize: 12, marginTop: 4 }}>
+                              <strong>{row.cardLabel ?? row.findingLabel}</strong>: в карточке «{row.cardValue}», в файлах «
+                              {row.findingValue}»
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                      {groups.card_empty.length > 0 ? (
+                        <div style={{ marginBottom: 8 }}>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: '#15803d' }}>
+                            В карточке пусто — есть что перенести ({groups.card_empty.length})
+                          </div>
+                          {groups.card_empty.map((row) => (
+                            <div key={row.key} style={{ fontSize: 12, marginTop: 4 }}>
+                              {row.cardLabel ? <strong>{row.cardLabel}</strong> : null}
+                              {row.cardLabel ? ': ' : ''}в файлах «{row.findingValue}»
+                              {row.cardCode && transferableCodes.has(row.cardCode)
+                                ? ' — поле можно перенести'
+                                : ' — поля для переноса нет'}
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                      {groups.no_match.length > 0 ? (
+                        <div style={{ marginBottom: 8 }}>
+                          <div style={{ fontSize: 13, fontWeight: 700 }}>Только в файлах ({groups.no_match.length})</div>
+                          {groups.no_match.map((row) => (
+                            <div key={row.key} style={{ fontSize: 12, marginTop: 4, color: 'var(--muted)' }}>
+                              {row.findingLabel}: «{row.findingValue}» — в карточке такого пункта нет
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                      {groups.same.length > 0 ? (
+                        <div style={{ marginBottom: 8 }}>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: '#15803d' }}>
+                            Совпадает с карточкой ({groups.same.length})
+                          </div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                            {groups.same.map((row) => row.findingLabel).filter(Boolean).join(', ')}
+                          </div>
+                        </div>
+                      ) : null}
+                      {groups.card_only.length > 0 ? (
+                        <div style={{ marginBottom: 8 }}>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--muted)' }}>
+                            Только в карточке ({groups.card_only.length})
+                          </div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                            {groups.card_only
+                              .slice(0, showAllCardOnly ? groups.card_only.length : 12)
+                              .map((row) => row.cardLabel)
+                              .filter(Boolean)
+                              .join(', ')}
+                            {groups.card_only.length > 12 ? (
+                              <button
+                                type="button"
+                                onClick={() => setShowAllCardOnly((prev) => !prev)}
+                                style={{
+                                  background: 'transparent',
+                                  border: 'none',
+                                  color: 'var(--primary, #2563eb)',
+                                  cursor: 'pointer',
+                                  padding: 0,
+                                  fontSize: 12,
+                                }}
+                              >
+                                {showAllCardOnly ? ' — свернуть' : ` — показать все (${groups.card_only.length})`}
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      <div style={{ fontSize: 12, color: 'var(--muted)', margin: '10px 0 4px' }}>Заполненные характеристики</div>
+                      {filled.length === 0 ? (
+                        <div style={{ color: 'var(--muted)', fontSize: 13 }}>В карточке пока ничего не заполнено.</div>
+                      ) : (
+                        <table className="table" style={{ width: '100%' }}>
+                          <tbody>
+                            {filled.map((row) => {
+                              const cmp = comparisonByCardCode.get(row.code);
+                              const badge = cmp ? CARD_BADGE[cmp.state] : null;
+                              return (
+                                <tr key={row.code}>
+                                  <td style={{ color: 'var(--muted)', fontSize: 12, width: '40%', wordBreak: 'break-word' }}>
+                                    {row.label}
+                                  </td>
+                                  <td style={{ wordBreak: 'break-word' }}>
+                                    {row.value}
+                                    {badge ? (
+                                      <div style={{ fontSize: 11, color: badge.color, marginTop: 2 }}>{badge.text}</div>
+                                    ) : null}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      )}
+
+                      <div style={{ fontSize: 12, color: 'var(--muted)', margin: '10px 0 4px' }}>
+                        Чего в карточке нет ({missing.length})
+                      </div>
+                      {missing.length === 0 ? (
+                        <div style={{ color: 'var(--muted)', fontSize: 13 }}>Все известные характеристики заполнены.</div>
+                      ) : (
+                        <div style={{ fontSize: 13 }}>{missing.map((m) => m.label).join(', ')}</div>
+                      )}
+
+                      {/* Перенос найденного в карточку — часть работы с результатами,
+                          поэтому живёт здесь, рядом с карточкой. Автоматические дела
+                          (умный перенос данных двигателей, автодобор фото) вынесены
+                          в отдельный блок внизу модуля (владелец 10.12.2026). */}
+                      <div style={{ fontSize: 12, color: 'var(--muted)', margin: '14px 0 4px' }}>Перенос из файла</div>
+                      {pending ? (
+                        <div style={{ border: '1px solid var(--input-border)', borderRadius: 'var(--ui-radius-sm)', padding: 8 }}>
+                          <div style={{ fontSize: 13 }}>
+                            <strong>Что будет скопировано → куда:</strong> «{pending.label}» → «{target.label}»
+                          </div>
+                          <div style={{ fontSize: 13, marginTop: 4, wordBreak: 'break-word' }}>Значение: {pending.value}</div>
+                          <label style={{ display: 'block', fontSize: 12, marginTop: 6 }}>
+                            Поле карточки
+                            <select
+                              value={target.code}
+                              onChange={(e) => setTargetCode(e.target.value)}
+                              style={{ display: 'block', width: '100%', marginTop: 2 }}
+                            >
+                              {ENGINE_CARD_TRANSFER_TARGETS.map((field) => (
+                                <option key={field.code} value={field.code}>
+                                  {field.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          {preview?.compatible ? (
+                            <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 6 }}>
+                              Тип совпадает, поле свободно — можно переносить.
+                            </div>
+                          ) : (
+                            <div style={{ color: 'var(--danger, #b00)', fontSize: 12, marginTop: 6 }}>
+                              {preview?.reason ?? 'Перенос невозможен'}
+                            </div>
+                          )}
+                          <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+                            <Button size="sm" variant="primary" disabled={!preview?.compatible} onClick={applyAutoTransfer}>
+                              Перенести
+                            </Button>
+                            <Button size="sm" variant="outline" onClick={applyManualTransfer}>
+                              Вставить вручную
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div style={{ color: 'var(--muted)', fontSize: 13 }}>
+                          Нажмите «В карточку» у найденного значения — покажем, что и куда переносится.
+                        </div>
+                      )}
+
+                      <div style={{ fontSize: 12, color: 'var(--muted)', margin: '14px 0 4px' }}>Поля карточки</div>
+                      <table className="table" style={{ width: '100%' }}>
+                        <tbody>
+                          {ENGINE_CARD_TRANSFER_TARGETS.map((field) => (
+                            <tr key={field.code}>
+                              <td style={{ color: 'var(--muted)', fontSize: 12, width: '45%' }}>{field.label}</td>
+                              <td>
+                                <Input
+                                  value={draft[field.code] ?? ''}
+                                  disabled={!canEdit}
+                                  onChange={(e) => setDraft((prev) => ({ ...prev, [field.code]: e.target.value }))}
+                                  placeholder={cardValueText(card?.[field.code]) ?? 'пусто'}
+                                />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      {canEdit ? (
+                        <Button
+                          variant="primary"
+                          style={{ marginTop: 10 }}
+                          onClick={() => void saveCard()}
+                          disabled={busy || !lookup.engine}
+                        >
+                          Скопировать данные в карточку двигателя
+                        </Button>
+                      ) : (
+                        <div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8 }}>
+                          Запись в карточку доступна с правом правки двигателей.
+                        </div>
+                      )}
+                    </>
+                  )}
+                </SectionCard>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      {/* АВТОМАТИЧЕСКИЕ ДЕЛА — отдельным блоком в самом низу модуля (владелец
+          10.12.2026): умный перенос данных двигателей и автоподбор фотографий
+          занимают своё место и не мешают основной работе с поиском. */}
+      <SectionCard
+        title="Автоматические дела"
+        // Блок — во всю ширину, как и две половины выше: иначе `.ui-content-block`
+        // (max-width + justify-self: center) сузит его и он повиснет посреди экрана.
+        style={{ width: '100%', maxWidth: '100%', justifySelf: 'stretch' }}
+      >
+        <div style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 10 }}>
+          Эти дела программа делает сама или приводит в готовый вид. В основной работе с
+          поиском они не участвуют — живут здесь, отдельным блоком.
+        </div>
+        <div data-file-search-auto="true" style={{ display: 'grid', gap: 14 }}>
+          {/* Умный перенос данных двигателей из внешних книг (09.12.2026): программа
+              сама читает файлы, сверяет с карточками и переносит недостающее. */}
+          <EngineDataImportPanel embedded />
+
+          {/* Автодобор фото двигателей из добавленных папок (промт КАРМАНА #279):
+              отчёт последнего прохода — что собрано, что пропущено и почему, что
+              спросили у нейросети и что она ответила. */}
+          <EnginePhotoCollectPanel embedded />
+        </div>
+      </SectionCard>
 
       {/* Меню действий над отмеченными файлами (промт КАРМАНА #158).
           Открывается правой кнопкой по картинке и кнопкой «Действия…». */}

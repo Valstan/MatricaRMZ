@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '../components/Button.js';
+// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { Input } from '../components/Input.js';
 import { EntityCardShell } from '../components/EntityCardShell.js';
 import { CardActionBar } from '../components/CardActionBar.js';
@@ -1216,6 +1218,9 @@ export function SimpleMasterdataDetailsPage(props: {
         <CardActionBar
           canEdit={props.canEdit}
           cardLabel={isService ? 'Услуга' : undefined}
+          // Нейросеть в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке карточки,
+          // рядом с прочими действиями карточки.
+          extraActionsLeft={<AiSectionButton section="masterdata" />}
           deleteConfirmDetail={`Будет удалена (помечена удалённой) запись справочника «${props.title}» (${props.typeCode}): «${name.trim() || props.entityId}».`}
           actions={buildCardActions({
             kind: 'masterdata',

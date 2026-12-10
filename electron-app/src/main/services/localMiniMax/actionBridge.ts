@@ -19,12 +19,20 @@ import { createServer, type Server, type Socket } from 'node:net';
 
 import { BrowserWindow } from 'electron';
 
+import { accessSectionForMenuTab, type AccessSection, type AgentStepPayload } from '@matricarmz/shared';
+
 import type { IpcContext } from '../../ipc/ipcContext.js';
-import { agentToolMcpTools, runAgentTool } from './agentTools/registry.js';
+import { agentToolMcpTools, findAgentTool, runAgentTool } from './agentTools/registry.js';
 import type { AgentToolArgs } from './agentTools/types.js';
 
 /** Канал, по которому окно узнаёт, что список номеров готов. */
 export const PREPARED_ADD_EVENT = 'agentActions:preparedAdd';
+
+/** Канал, по которому окно узнаёт о шаге агента (что он сделал или что отменено). */
+export const AGENT_STEP_EVENT = 'agentActions:step';
+
+/** Шаг агента — что он сделал, отменил или чем отказал. */
+export type AgentStepEvent = AgentStepPayload;
 
 export type ActionBridge = {
   /** Путь именованного канала: его агент получает в `.mcp.json`. */
@@ -36,8 +44,8 @@ export type ActionBridge = {
 
 /** Что приходит по каналу действий. */
 export type ActionBridgeRequest =
-  | { type: 'tools' }
-  | { type: 'action'; tool: string; args?: AgentToolArgs };
+  | { type: 'tools'; section?: string }
+  | { type: 'action'; tool: string; args?: AgentToolArgs; section?: string };
 
 /** Что уходит по каналу действий. */
 export type ActionBridgeReply =
@@ -50,6 +58,16 @@ function pipeName(): string {
 }
 
 /**
+ * Раздел прогона → раздел доступа.
+ *
+ * null — раздел неизвестен (оператор написал вопрос руками): доступны все инструменты,
+ * а гейт раздела не проверяется.
+ */
+function sectionOf(section: string | undefined): AccessSection | null {
+  return accessSectionForMenuTab(String(section ?? ''));
+}
+
+/**
  * Разбор запроса.
  *
  * ВАЖНО: «prepared» (подготовленный список номеров) в ответ агенту НЕ уходит: номера
@@ -58,14 +76,29 @@ function pipeName(): string {
  */
 async function handleRequest(ctx: IpcContext, request: any): Promise<ActionBridgeReply> {
   if (!request || typeof request !== 'object') return { ok: false, error: 'плохой запрос' };
-  if (request.type === 'tools') return { ok: true, tools: agentToolMcpTools() };
+  const section = sectionOf(request.section);
+  if (request.type === 'tools') return { ok: true, tools: agentToolMcpTools(section) };
   if (request.type !== 'action') return { ok: false, error: 'неизвестный тип запроса' };
   const tool = String(request.tool ?? '');
   if (!tool.trim()) return { ok: false, error: 'не указан инструмент' };
   const args = (request.args && typeof request.args === 'object' ? request.args : {}) as AgentToolArgs;
-  const result = await runAgentTool(ctx, tool, args);
-  if (!result.ok) return { ok: false, error: result.error };
+  const result = await runAgentTool(ctx, tool, args, { section });
+  if (!result.ok) {
+    broadcastStep({
+      tool,
+      titleRu: findAgentTool(tool)?.titleRu ?? tool,
+      status: result.error.includes('оператор не подтвердил') ? 'declined' : 'refused',
+      summary: result.error,
+    });
+    return { ok: false, error: result.error };
+  }
   if (result.prepared) broadcastPrepared(result.prepared);
+  broadcastStep({
+    tool,
+    titleRu: findAgentTool(tool)?.titleRu ?? tool,
+    status: 'done',
+    summary: result.summary,
+  });
   return {
     ok: true,
     result: { summary: result.summary, ...(result.data ? { data: result.data } : {}) },
@@ -81,6 +114,18 @@ export function broadcastPrepared(prepared: unknown): void {
     }
   } catch {
     // окно могло закрыться — список дождётся следующего открытия (пачка лежит в main).
+  }
+}
+
+/** Сказать окнам: агент сделал шаг (или его отменили). */
+export function broadcastStep(step: AgentStepEvent): void {
+  try {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (win.isDestroyed()) continue;
+      win.webContents.send(AGENT_STEP_EVENT, step);
+    }
+  } catch {
+    // окно могло закрыться — журнал шагов дотянется при следующем открытии.
   }
 }
 

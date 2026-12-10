@@ -52,6 +52,7 @@ import {
   withUiControlPresetApplied,
   REPORT_PRESET_DEFINITIONS,
   MENU_TAB_ID,
+  sectionLabelForTabKey,
   activeCardTab,
   canOpenCardTab,
   cardTabId,
@@ -134,6 +135,7 @@ import { GlobalInputAssist } from './components/GlobalInputAssist.js';
 import { GlobalSearchOverlay } from './components/GlobalSearchOverlay.js';
 import { SearchProgressBar } from './components/SearchProgressBar.js';
 import { AiAgentChat, type AiAgentChatHandle } from './components/AiAgentChat.js';
+import { AiConfirmationDialog } from './components/AiConfirmationDialog.js';
 import { ScrapStageBlockHost } from './components/ScrapStageBlockHost.js';
 import { useAiAgentTracker } from './ai/useAiAgentTracker.js';
 import { useTabFocusSelectAll } from './hooks/useTabFocusSelectAll.js';
@@ -163,7 +165,7 @@ import { coalesceCalls } from './utils/coalesceCalls.js';
 import { perfTrace } from './utils/perfTrace.js';
 import { resolveDeepLinkRoute, searchHitToRoute, type DeepLinkRoute } from './utils/deepLinkRouting.js';
 import { pollWhenVisible } from './utils/pollWhenVisible.js';
-import { describeRejectedRow } from './utils/syncRejected.js';
+import { describeRejectedRow, describeSupersededRow } from './utils/syncRejected.js';
 import { logUiUsage } from './utils/uiUsageLog.js';
 import { resolveQuickStartTile } from './utils/favoriteShortcut.js';
 import { sanitizeSectionFavoriteIds, toggleSectionFavoriteId } from './utils/sectionFavorites.js';
@@ -334,6 +336,10 @@ const RepairFundAuditPage = lazyPage('./pages/RepairFundAuditPage.tsx', 'RepairF
 const WarehouseAnalyticsPage = lazyPage('./pages/WarehouseAnalyticsPage.tsx', 'WarehouseAnalyticsPage');
 const WorkshopStatsPage = lazyPage('./pages/WorkshopStatsPage.tsx', 'WorkshopStatsPage');
 const EngineRmzNumbersPage = lazyPage('./pages/EngineRmzNumbersPage.tsx', 'EngineRmzNumbersPage');
+// Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
+// 09.12.2026): свой список и своя карточка с этапами изделия.
+const ProductItemsPage = lazyPage('./pages/ProductItemsPage.tsx', 'ProductItemsPage');
+const ProductItemDetailsPage = lazyPage('./pages/ProductItemDetailsPage.tsx', 'ProductItemDetailsPage');
 const FileSearchPage = lazyPage('./pages/FileSearchPage.tsx', 'FileSearchPage');
 const CustomReportsPage = lazyPage('./pages/CustomReportsPage.tsx', 'CustomReportsPage');
 const ReportTemplatesShowcasePage = lazyPage('./pages/ReportTemplatesShowcasePage.tsx', 'ReportTemplatesShowcasePage');
@@ -346,6 +352,10 @@ const SettingsPage = lazyPage('./pages/SettingsPage.tsx', 'SettingsPage');
 const NotesPage = lazyPage('./pages/NotesPage.tsx', 'NotesPage');
 const HistoryPage = lazyPage('./pages/HistoryPage.tsx', 'HistoryPage');
 const SuperadminAuditPage = lazyPage('./pages/SuperadminAuditPage.tsx', 'SuperadminAuditPage');
+// Экран управления пользователями — перенесён из веб-админа (этап 6 нити
+// веб-паритета): веб-админ теперь оболочка над общим рендерером, и его
+// собственная копия экрана удалена.
+const AdminUsersPage = lazyPage('./pages/AdminUsersPage.tsx', 'AdminUsersPage');
 // «Удалённое за 3 дня» (промт КАРМАНА #169) — рядом с журналом действий.
 const DeletedObjectsPage = lazyPage('./pages/DeletedObjectsPage.tsx', 'DeletedObjectsPage');
 
@@ -706,12 +716,16 @@ const MENU_LABELS: Record<MenuTabId, string> = {
   organization: 'Организационное',
   print_forms: 'Печатные формы',
   print_documents: 'Документы и заявки',
+  admin_users: 'Пользователи',
   history: 'История',
   user_screens: 'Мои экраны',
   masterdata: 'Справочники',
   contracts: 'Контракты',
   changes: 'Изменения',
   engines: 'Двигатели',
+  // Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
+  // 09.12.2026): редукторы, каркасы и прочая продукция.
+  product_items: 'Изделия',
   file_search: 'Поиск по файлам',
   engine_rmz_numbers: 'Номера РМЗ',
   production_program: 'Производственная программа',
@@ -773,7 +787,9 @@ const MENU_LABELS: Record<MenuTabId, string> = {
 
 /** Подпись вкладки раздела: у карточных TabId подписи нет — там ярлык даёт v2CardTitle. */
 function sectionTabLabel(tabId: TabId): string {
-  return MENU_LABELS[tabId as MenuTabId] ?? String(tabId);
+  // Детальная вкладка без своей подписи (`product_item`) берёт название своего
+  // раздела из общего реестра — иначе на вкладке висел бы технический ключ.
+  return MENU_LABELS[tabId as MenuTabId] ?? sectionLabelForTabKey(String(tabId));
 }
 
 /** Раздел, который может жить вкладкой списка (у карточных видов подписи нет). */
@@ -785,7 +801,7 @@ const SINGLETON_TAB_LABELS: Record<'chat' | 'ai_chat' | 'settings', string> = {
   // Этап 5 (19.08б): вкладка чата стала экраном «Верстак» — чат слева,
   // ярлыки/папки/корзина справа. Id 'chat' сохранён: восстановление сессий,
   // deep-link'и и бейдж непрочитанных продолжают работать без миграции.
-  chat: 'Верстак',
+  chat: 'Чат',
   ai_chat: 'ИИваныч',
   settings: 'Настройки',
 };
@@ -1064,6 +1080,9 @@ export function App() {
   const [engineOpenError, setEngineOpenError] = useState<string>('');
   const [selectedEngineBrandId, setSelectedEngineBrandId] = useState<string | null>(null);
   const [selectedEngineBrandGroupId, setSelectedEngineBrandGroupId] = useState<string | null>(null);
+  // Карточка изделия (продукции) — отдельная вкладка рядом с двигателями
+  // (заказ владельца 09.12.2026).
+  const [selectedProductItemId, setSelectedProductItemId] = useState<string | null>(null);
 
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   // Phase 2 (deferred-create): seed for a freshly-created, not-yet-saved supply request (no DB
@@ -1110,8 +1129,6 @@ export function App() {
   const [userScreenEditMode, setUserScreenEditMode] = useState<boolean>(false);
   // Чат — обычная вкладка полосы, а не отдельный булев стейт (раньше их было два и они расходились).
   const chatOpen = hasTab(tabsState, 'chat');
-  // Автооткрытие Верстака неодобренному пользователю — один раз, иначе закрытие не держится.
-  const pendingChatAutoOpened = useRef(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState<boolean>(false);
   const [chatContext, setChatContext] = useState<{ selectedUserId: string | null; adminMode: boolean }>({
     selectedUserId: null,
@@ -1155,6 +1172,9 @@ export function App() {
   // Текст, подложенный кнопкой раздела в панель ИИваныча (промт КАРМАНА #176,
   // разрез 3): контекст раздела едет в тексте вопроса.
   const [aiPrefill, setAiPrefill] = useState<string | null>(null);
+  // Раздел, из которого оператор открыл панель ИИваныча: по нему модель получает
+  // описание действий ИМЕННО ЭТОГО модуля (а не всех сразу).
+  const [aiPrefillSection, setAiPrefillSection] = useState<string | null>(null);
   const [uiPrefs, setUiPrefs] = useState<{
     theme: 'auto' | 'light' | 'dark' | 'warm';
     decor: 'strict' | 'fancy';
@@ -2093,7 +2113,9 @@ export function App() {
           clearSyncSpinDelay();
           const pulled = Number(evt.pulled ?? 0);
           if (pulled > 0) {
-            setSyncIndicator({ state: 'done', progress: null, summary: `Обновилось ${pulled} док.` });
+            // Число обновлённых документов больше не показывается (владелец 08.12.2026):
+            // у кнопки синхронизации остаётся только вращающаяся стрелка.
+            setSyncIndicator({ state: 'done', progress: null, summary: null });
             if (syncPulledEngineTables(evt)) {
               requestEnginesRefresh('sync_done');
               if (tabRef.current === 'engine' && !isEditingAField()) void reloadEngineRef.current();
@@ -2891,7 +2913,7 @@ export function App() {
         // (исторически это была «Корзина кнопок» — скрытые кнопки МЕНЮ; фичу убрали,
         // а пункт остался). Оператор нажимал «Корзина» в меню и видел пустоту — отсюда
         // и «корзина не работает ни на одном клиенте».
-        dispatchTabs({ type: 'OPEN_SINGLETON', id: 'chat', label: 'Верстак', focus: true });
+        dispatchTabs({ type: 'OPEN_SINGLETON', id: 'chat', label: 'Чат', focus: true });
         openDesktopTrash();
         break;
       case 'column_mode':
@@ -2921,8 +2943,10 @@ export function App() {
         dispatchTabs({ type: 'OPEN_SINGLETON', id: 'ai_chat', label: 'ИИваныч', focus: true });
         break;
       case 'chat':
-        if (chatOpen) dispatchTabs({ type: 'CLOSE', id: 'chat' });
-        else dispatchTabs({ type: 'OPEN_SINGLETON', id: 'chat', label: 'Верстак', focus: true });
+        // Плашка «ЧАТ» слева ведёт в чат и ВИДНУЮ его открывает (владелец 08.12.2026):
+        // раньше она переключала вкладку, и второй клик по плашке закрывал чат.
+        // Закрыть чат можно крестиком на вкладке.
+        dispatchTabs({ type: 'OPEN_SINGLETON', id: 'chat', label: 'Чат', focus: true });
         break;
       case 'tablet_mode':
         toggleUiMode();
@@ -2965,8 +2989,6 @@ export function App() {
     // Чат и ИИваныч возвращаются открытыми (как прежний useState(true)), но БЕЗ фокуса —
     // иначе они перебивают восстановление сессии карточек.
     dispatchTabs({ type: 'RESET' });
-    chatTabSeededRef.current = '';
-    aiTabSeededRef.current = '';
   }
 
   // When user changes (logout or login as another user), reset state and sync.
@@ -3188,6 +3210,10 @@ export function App() {
     // Реестр номеров РМЗ — тот же контур, что и двигатели (право `engines.view`): там
     // видно, куда делась карточка, и кто её удалил.
     ...(caps.canViewEngines ? (['engine_rmz_numbers'] as const) : []),
+    // Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
+    // 09.12.2026). Право отдельное (`products.view`), иначе граница «изделие ≠
+    // двигатель» протёкла бы обратно через права.
+    ...(caps.canViewProducts ? (['product_items'] as const) : []),
     // Производственная программа (ПП): план производства читает весь производственный
     // контур (право `production_program.view`), ведёт его — тот, кому выдано `.edit`.
     ...(caps.canViewProductionProgram ? (['production_program'] as const) : []),
@@ -3226,6 +3252,9 @@ export function App() {
     ...(canViewAudit ? (['audit'] as const) : []),
     ...(canViewDeleted ? (['deleted'] as const) : []),
     ...(String(authStatus.user?.role ?? '').toLowerCase() === 'superadmin' ? (['access_sections'] as const) : []),
+    // Управление пользователями (перенос экрана веб-админа в общий рендерер,
+    // этап 6 нити веб-паритета): право `admin.users.manage`.
+    ...(caps.canManageUsers ? (['admin_users'] as const) : []),
   ];
   const sectionGatedTabsFull = sectionMembership
     ? availableTabs.filter((t) => {
@@ -3256,13 +3285,6 @@ export function App() {
     });
     return reason ? sectionGateReasonText(reason) : null;
   };
-  // Постоянные плашки-разделы левой полосы: их нельзя просто спрятать, когда раздел
-  // срезал гейт (промт КАРМАНА #84) — плашка остаётся на месте и объясняет.
-  const sectionGateNotes: Partial<Record<MenuTabId, string>> = {};
-  for (const t of ['production_program'] as const) {
-    const note = sectionGateNote(t);
-    if (note) sectionGateNotes[t] = note;
-  }
   const userTab: Exclude<
     TabId,
     | 'engine'
@@ -3294,46 +3316,20 @@ export function App() {
     if (authStatus.loggedIn && tab === 'auth') setTab('history');
   }, [authStatus.loggedIn, tab, setTab]);
 
-  // Вкладки Чат/ИИваныч: право есть — вкладка появляется один раз на пользователя (закрыл
-  // сам — не навязываем), права нет — вкладки нет. Раньше стартовый useState(true) гасился
-  // гейтом ещё до загрузки прав, и вкладка не возвращалась уже никогда.
-  const chatTabSeededRef = useRef('');
+  // Вкладки Чат и ИИваныч при старте НЕ открываются (владелец 08.12.2026): программа
+  // поднимается на МЕНЮ, а к Чату и ИИванычу оператор идёт плашками слева.
+  // Права при этом работают как раньше: права нет — вкладку закрываем.
   useEffect(() => {
-    const uid = String(authStatus.user?.id ?? '').trim();
     if (!authStatus.loggedIn || !canChat) {
       dispatchTabs({ type: 'CLOSE', id: 'chat' });
-      return;
     }
-    if (!uid || chatTabSeededRef.current === uid) return;
-    chatTabSeededRef.current = uid;
-    // «Верстак» — стартовый экран после входа (решение владельца, этап 5),
-    // поэтому focus: true. Восстановленная сессия может увести на другую вкладку
-    // своим фокусом — это ок, Верстак остаётся в полосе.
-    dispatchTabs({ type: 'OPEN_SINGLETON', id: 'chat', label: 'Верстак', focus: true });
-  }, [authStatus.loggedIn, canChat, authStatus.user?.id]);
+  }, [authStatus.loggedIn, canChat]);
 
-  const aiTabSeededRef = useRef('');
   useEffect(() => {
-    const uid = String(authStatus.user?.id ?? '').trim();
     if (!authStatus.loggedIn || !canAiAgent) {
       dispatchTabs({ type: 'CLOSE', id: 'ai_chat' });
-      return;
     }
-    if (!uid || aiTabSeededRef.current === uid) return;
-    aiTabSeededRef.current = uid;
-    dispatchTabs({ type: 'OPEN_SINGLETON', id: 'ai_chat', label: 'ИИваныч', focus: false });
-  }, [authStatus.loggedIn, canAiAgent, authStatus.user?.id]);
-
-
-  // For pending users: open chat automatically — ОДИН раз за сессию. Иначе закрытая вкладка
-  // Верстака возвращалась бы сама (с 21.10.2026 её можно закрыть, плашка в рельсе остаётся).
-  useEffect(() => {
-    const role = String(authStatus.user?.role ?? '').toLowerCase();
-    if (!authStatus.loggedIn || role !== 'pending' || !canChat || chatOpen) return;
-    if (pendingChatAutoOpened.current) return;
-    pendingChatAutoOpened.current = true;
-    dispatchTabs({ type: 'OPEN_SINGLETON', id: 'chat', label: 'Верстак', focus: true });
-  }, [authStatus.loggedIn, authStatus.user?.role, canChat, chatOpen]);
+  }, [authStatus.loggedIn, canAiAgent]);
 
   function resolveChatSoundUrl(fileName: string) {
     try {
@@ -3360,11 +3356,12 @@ export function App() {
     chatPendingSoundTimerRef.current = null;
   }
 
-  function playChatAudioElement(audio: HTMLAudioElement | null) {
+  function playChatAudioElement(audio: HTMLAudioElement | null, volume = 1) {
     if (!audio) return;
     try {
       audio.pause();
       audio.currentTime = 0;
+      audio.volume = Math.max(0, Math.min(1, volume));
       const result = audio.play();
       if (result && typeof result.catch === 'function') {
         void result.catch(() => {
@@ -3381,9 +3378,15 @@ export function App() {
     playChatAudioElement(chatNewMessageAudioRef.current);
   }
 
+  /**
+   * Напоминание о непрочитанных — приглушённое (владелец 08.12.2026: «надоедливая
+   * мелодия брякает всё время»). Громкость прежняя, повтор — раз в 5 минут и только
+   * когда чат закрыт; но главное теперь — счётчик умеет стать нулём, поэтому напоминание
+   * гаснет вместе с колокольчиком.
+   */
   function playChatPendingSound() {
     ensureChatAudioElements();
-    playChatAudioElement(chatPendingAudioRef.current);
+    playChatAudioElement(chatPendingAudioRef.current, 0.3);
   }
 
   useEffect(() => {
@@ -3473,7 +3476,9 @@ export function App() {
     if (chatUnreadTotal > 0) {
       // Новое сообщение — звук один раз.
       if (chatUnreadTotal > previousUnread) {
-        playChatNewMessageSound();
+        // Если чат открыт, сообщение и так перед глазами — сигнал не нужен
+        // (владелец 08.12.2026: лишнего шума в чате быть не должно).
+        if (!chatTabOpenRef.current) playChatNewMessageSound();
       }
 
       // Напоминание: раз в 5 минут, пока непрочитанные есть и чат не открыт.
@@ -4030,6 +4035,19 @@ export function App() {
       setSelectedEngineBrandGroupId(id);
       setTab('engine_brand_group');
     });
+  }
+
+  /**
+   * Карточка изделия (продукции) — заказ владельца 09.12.2026.
+   *
+   * Отдельная вкладка рядом с карточкой двигателя: изделие не двигатель, и
+   * карточка у него своя (свои этапы, своя принадлежность).
+   */
+  async function openProductItem(id: string) {
+    const productId = String(id ?? '').trim();
+    if (!productId) return;
+    setSelectedProductItemId(productId);
+    setTab('product_item');
   }
 
   /**
@@ -4797,7 +4815,7 @@ export function App() {
   }
 
   function openChatFromHistory() {
-    dispatchTabs({ type: 'OPEN_SINGLETON', id: 'chat', label: 'Верстак', focus: true });
+    dispatchTabs({ type: 'OPEN_SINGLETON', id: 'chat', label: 'Чат', focus: true });
   }
 
   async function navigateToRoute(route: DeepLinkRoute) {
@@ -6166,6 +6184,22 @@ export function App() {
         )}
         {t === 'engine_rmz_numbers' && <EngineRmzNumbersPage onOpenEngine={(x: string) => void openEngine(x)} />}
 
+        {/* Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
+            09.12.2026). Список читает локальную реплику карточек изделий, карточка —
+            свои этапы; принадлежность выводится из договора. */}
+        {t === 'product_items' && <ProductItemsPage onOpen={(id: string) => void openProductItem(id)} />}
+        {t === 'product_item' && selectedProductItemId && (
+          <ProductItemDetailsPage
+            key={cardKey(selectedProductItemId)}
+            productId={selectedProductItemId}
+            canEdit={caps.canEditProducts}
+            onClose={() => {
+              setSelectedProductItemId(null);
+              setTab('product_items');
+            }}
+          />
+        )}
+
         {t === 'file_search' && <FileSearchPage canEdit={caps.canEditEngines} />}
 
         {t === 'engines' && (
@@ -7022,6 +7056,7 @@ export function App() {
 
         {t === 'audit' && canViewAudit && <SuperadminAuditPage />}
 
+        {t === 'admin_users' && caps.canManageUsers && <AdminUsersPage canManageUsers={caps.canManageUsers} />}
         {t === 'deleted' && canViewDeleted && <DeletedObjectsPage />}
 
         {t === 'admin' && <div style={{ color: 'var(--muted)' }}>Раздел перемещён в карточку сотрудника.</div>}
@@ -7267,10 +7302,11 @@ export function App() {
    * едет в тексте вопроса — единственном поле, которое доезжает и до сервера, и до
    * локального агента.
    */
-  const openAiChatWith = useCallback((question: string) => {
+  const openAiChatWith = useCallback((question: string, section?: string | null) => {
     const text = String(question ?? '').trim();
     if (!text) return;
     setAiPrefill(text);
+    setAiPrefillSection(section ?? null);
     dispatchTabs({ type: 'OPEN_SINGLETON', id: 'ai_chat', label: 'ИИваныч', focus: true });
   }, []);
 
@@ -7282,7 +7318,11 @@ export function App() {
       lastEvent={aiLastEvent}
       recentEvents={aiRecentEvents}
       prefillText={aiPrefill}
-      onPrefillConsumed={() => setAiPrefill(null)}
+      prefillSection={aiPrefillSection}
+      onPrefillConsumed={() => {
+        setAiPrefill(null);
+        setAiPrefillSection(null);
+      }}
       onOpenReport={(
         presetId,
         opts?: { filters?: Record<string, unknown> | null; disabled?: string[]; label?: string },
@@ -7328,6 +7368,9 @@ export function App() {
         {renderFullSyncModal()}
         {/* Общий прогресс поиска — одна полоса на всю программу (промт КАРМАНА #166). */}
         <SearchProgressBar />
+        {/* Переспрос нейросети: пока оператор не ответил, действие не выполняется
+            (владелец 09.12.2026). Окно — поверх всего: оператор может быть в другом разделе. */}
+        <AiConfirmationDialog />
         {renderFatalModal()}
         {renderCardCloseModal()}
         {renderRecoveryModal()}
@@ -7523,6 +7566,26 @@ export function App() {
               </div>
             );
           })()}
+          {(() => {
+            // Правки, отбитые сервером как устаревшие (`lww_rejected`): серверная
+            // копия новее, клиент снял `pending` — и правка оператора ТИХО пропала
+            // под серверной версией. Данные не потеряны, но об этом надо сказать:
+            // иначе оператор считает, что его правка в силе (совет веб-паритета,
+            // п. 6: «отказ должен быть виден»). В вебе это особенно важно —
+            // там правка ушла в офлайн-реплику, и её затирание необратимо.
+            const superseded = syncStatus?.lastResult?.supersededRows ?? [];
+            if (superseded.length === 0) return null;
+            return (
+              <div style={{ marginBottom: 10, padding: 10, borderRadius: 12, border: "1px solid #fde68a", background: "#fffbeb", color: "#b45309" }}>
+                <div>
+                  {`${superseded.length} ${superseded.length === 1 ? "правка не принята" : "правок не принято"}: на сервере лежит более новая версия — она и станет рабочей, ваша правка заменена.`}
+                </div>
+                {superseded.map((r) => (
+                  <div key={`superseded:${r.table}:${r.rowId}`} style={{ marginTop: 6 }}>{describeSupersededRow(r)}</div>
+                ))}
+              </div>
+            );
+          })()}
           {isV3 ? (
             <V3TabShell
               chatUnread={chatUnreadTotal}
@@ -7544,7 +7607,6 @@ export function App() {
                   : null
               }
               availableTabs={sectionGatedTabs}
-              sectionGateNotes={sectionGateNotes}
               tabletOperatorMenu={operatorPresetOn}
               // Планшетный режим: левое меню уезжает за край после паузы
               // (владелец 23.11.2026). На десктопе полоса постоянна.
@@ -7594,8 +7656,9 @@ export function App() {
               onSyncClick={async () => {
                 setSyncIndicator({ state: "syncing", progress: null, summary: null });
                 try { await runSyncNow(); } catch { /* ignore */ }
-                const pulled = syncStatus?.lastResult?.pulled ?? 0;
-                setSyncIndicator({ state: "done", progress: null, summary: `Обновилось ${pulled} док.` });
+                // Сообщения о числе обновлённых документов нет (владелец 08.12.2026) —
+                // только стрелка кнопки.
+                setSyncIndicator({ state: "done", progress: null, summary: null });
                 setTimeout(() => setSyncIndicator({ state: "idle", progress: null, summary: null }), 4000);
               }}
             />

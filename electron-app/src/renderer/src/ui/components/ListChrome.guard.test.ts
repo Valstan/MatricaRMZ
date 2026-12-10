@@ -467,7 +467,10 @@ describe('печать списка', () => {
     expect(PRINT_PREVIEW).toContain("typeof opts.sections === 'function'");
     expect(PRINT_PREVIEW).toContain("typeof opts.printHeader === 'function'");
     expect(PRINT_PREVIEW).toContain('resolvePlan');
-    expect(PRINT_DIALOG).toContain('extraCss: (state) => listPrintCss(planFor(state))');
+    // CSS листа считается ИЗ ПЛАНА для текущего состояния окна (второй аргумент —
+    // типографика разделов из шаблона; план остаётся первым аргументом).
+    expect(PRINT_DIALOG).toContain('extraCss: (state) => listPrintCss(planFor(state)');
+    expect(PRINT_DIALOG).toContain('sectionCssFor(state)');
     expect(PRINT_DIALOG).toContain('sections: (state) => [');
     expect(PRINT_DIALOG).toContain('orientation: state.orientation,');
   });

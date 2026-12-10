@@ -32,10 +32,8 @@ import {
   attachmentAlreadyInCard,
   enginePhotoNumberTail,
   enginePhotoNumberTokens,
-  enginePhotoOperatorActivityKindText,
   emptyEnginePhotoCollectReport,
   folderForeignEngineNumbers,
-  isOperatorIdleSince,
   mergeEnginePhotoAttachments,
   resolveEnginePhotoCandidates,
   type EnginePhotoAiRequest,
@@ -55,6 +53,7 @@ import {
   MAX_SCANNED_FOLDERS,
   type FolderIndexLookup,
 } from './fileSearchFolderService.js';
+import { pauseWhileOperatorIdle } from './operatorIdlePause.js';
 
 /** Потолок папок двигателей за один проход — как у поиска по папкам. */
 export const ENGINE_PHOTO_COLLECT_MAX_FOLDERS = MAX_FOLDER_MATCHES;
@@ -155,53 +154,23 @@ function ownerFolderOf(
 /**
  * Живой ли оператор? Пока он в программе работает — закачка встаёт.
  *
- * МЯГКО. Проверка стоит МЕЖДУ файлами: уже начатая передача доживает до конца,
- * недозагруженных фотографий не остаётся. Дождавшись простоя, сбор продолжает
- * с того же места — сам, без участия человека.
- *
- * `stop` — ждать простоя не удалось (перебили, часы ушли): дальше идти нельзя,
- * файл не трогаем.
+ * Правило паузы — общее для фоновых задач клиента
+ * (`services/operatorIdlePause.ts`): здесь только подставляем отчёт и журнал.
  */
 async function pauseWhileOperatorWorks(
   options: EnginePhotoCollectOptions,
   report: EnginePhotoCollectReport,
   context: string,
 ): Promise<'go' | 'stop'> {
-  const activity = options.activity;
-  if (!activity) return 'go';
-
-  const now = options.now ? options.now() : Date.now();
-  const idleMs = activity.idleMs();
-  const lastActivityAt = activity.lastActivityAt();
-  if (isOperatorIdleSince({ lastActivityAt, now, idleMs })) return 'go';
-
-  const kind = activity.lastActivityKind();
-  const why = kind ? enginePhotoOperatorActivityKindText(kind) : 'работа в программе';
-  const since = lastActivityAt > 0 ? Math.max(0, now - lastActivityAt) : 0;
-  report.pauses.push({ kind: 'paused', at: now, idleMs: since, reason: why });
-  options.log(
-    `engine-photo-collect: пауза — оператор работает в программе (${why}; ${context}); ` +
-      `простой ${since} мс < порога ${idleMs} мс — ждём тишины`,
-  );
-
-  if (!activity.waitUntilIdle) return 'stop';
-  try {
-    const resumed = await activity.waitUntilIdle();
-    report.pauses.push({
-      kind: 'resumed',
-      at: resumed.at,
-      idleMs: resumed.idleMs,
-      reason: `тишина ${resumed.idleMs} мс — не меньше порога ${idleMs} мс`,
-    });
-    options.log(
-      `engine-photo-collect: возобновление — простой ${resumed.idleMs} мс (порог ${idleMs} мс)`,
-    );
-    return 'go';
-  } catch (e) {
-    report.notes.push(`Ожидание простоя оператора прервано — ${String(e)}`);
-    options.log(`engine-photo-collect: ожидание простоя прервано — ${String(e)}`);
-    return 'stop';
-  }
+  return pauseWhileOperatorIdle({
+    activity: options.activity,
+    pauses: report.pauses,
+    notes: report.notes,
+    log: options.log,
+    context,
+    label: 'engine-photo-collect',
+    now: options.now,
+  });
 }
 
 /**

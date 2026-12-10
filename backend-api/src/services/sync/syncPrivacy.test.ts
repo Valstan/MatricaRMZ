@@ -42,6 +42,28 @@ describe('makePrivacyRowFilter — operator (non-admin)', () => {
     expect(f(SyncTableName.ChatReads, { user_id: OTHER })).toBe(false);
   });
 
+  /**
+   * Отметка читателя МОЕГО сообщения — видна мне (владелец 08.12.2026:
+   * «мне нужно знать именно „прочитано“, когда я отсылаю сообщение… прочитано во
+   * столько-то»). Раньше это видел только администратор — отсюда и было «у суперадмина
+   * статус есть, у остальных нет».
+   */
+  it('chat_reads: отметка читателя моего сообщения — видна', () => {
+    const withOwn = makePrivacyRowFilter(
+      { id: ME, isAdmin: false, isPending: false },
+      {
+        sharedNoteIds: new Set<string>(),
+        ownedNoteIds: new Set<string>(),
+        visibleRoomIds: new Set<string>(),
+        ownMessageIds: new Set(['my-msg']),
+      },
+    );
+    expect(withOwn(SyncTableName.ChatReads, { user_id: OTHER, message_id: 'my-msg' })).toBe(true);
+    // Чужая отметка по ЧУЖОМУ сообщению — по-прежнему не видна.
+    expect(withOwn(SyncTableName.ChatReads, { user_id: OTHER, message_id: 'their-msg' })).toBe(false);
+    expect(withOwn(SyncTableName.ChatReads, { user_id: ME, message_id: 'their-msg' })).toBe(true);
+  });
+
   it('notes: own + shared-with-me, others hidden', () => {
     expect(f(SyncTableName.Notes, { id: 'n1', owner_user_id: ME })).toBe(true);
     expect(f(SyncTableName.Notes, { id: 'n2', owner_user_id: OTHER })).toBe(false);

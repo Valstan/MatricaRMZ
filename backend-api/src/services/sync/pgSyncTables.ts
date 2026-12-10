@@ -18,6 +18,8 @@ import {
   erpContractPayments,
   erpEngineCards,
   erpEngineNumbers,
+  erpProductCards,
+  erpProductCardNumbers,
   erpEmployeeCards,
   erpProductionPrograms,
   erpProductionProgramRows,
@@ -165,6 +167,18 @@ export const PG_SYNC_TABLES: Record<string, PgSyncTableEntry> = {
   [LedgerTableName.ErpEngineNumbers]: {
     drizzle: erpEngineNumbers,
     toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.ErpEngineNumbers, r),
+  },
+  // Карточки изделий и реестр номеров изделий (заказ владельца 09.12.2026).
+  // Отдельные таблицы от карточек двигателей: изделие не двигатель, и в карту
+  // pull они идут своими строками — так реплика изделий не смешивается с
+  // репликой двигателей даже на уровне загрузки.
+  [LedgerTableName.ErpProductCards]: {
+    drizzle: erpProductCards,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.ErpProductCards, r),
+  },
+  [LedgerTableName.ErpProductCardNumbers]: {
+    drizzle: erpProductCardNumbers,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.ErpProductCardNumbers, r),
   },
   [LedgerTableName.DirectoryEngineBrands]: {
     drizzle: directoryEngineBrands,

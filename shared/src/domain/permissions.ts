@@ -57,6 +57,12 @@ export const PermissionCode = {
   EnginesView: 'engines.view',
   EnginesEdit: 'engines.edit',
   EnginesDisassembleConfirm: 'engines.disassemble_confirm',
+  // Изделия (продукция) — заказ владельца 09.12.2026: редукторы, каркасы и прочая
+  // продукция ведутся по своим этапам, отдельно от двигателей. Права ОТДЕЛЬНЫЕ от
+  // движковых: иначе изделие правилось бы правом «двигатели» (и наоборот), а
+  // отчёт по двигателям рано или поздно впустил бы изделия.
+  ProductsView: 'products.view',
+  ProductsEdit: 'products.edit',
   OperationsView: 'operations.view',
   OperationsEdit: 'operations.edit',
   // Этапы работ — отдельное право, а не operations.edit: заполняет их узкий круг
@@ -224,6 +230,9 @@ export const PERMISSION_CATALOG: PermissionMeta[] = [
 
   { code: PermissionCode.EnginesView, group: 'Двигатели', titleRu: 'Просмотр двигателей' },
   { code: PermissionCode.EnginesEdit, group: 'Двигатели', titleRu: 'Создание/редактирование двигателей' },
+
+  { code: PermissionCode.ProductsView, group: 'Изделия', titleRu: 'Просмотр изделий (продукции)' },
+  { code: PermissionCode.ProductsEdit, group: 'Изделия', titleRu: 'Создание/редактирование изделий' },
 
   { code: PermissionCode.OperationsView, group: 'Операции', titleRu: 'Просмотр операций (таймлайн)' },
   { code: PermissionCode.OperationsEdit, group: 'Операции', titleRu: 'Создание/редактирование операций (таймлайн)' },
@@ -547,6 +556,9 @@ const OPERATOR_BASE_PERMISSIONS: PermissionCode[] = [
   PermissionCode.WorkOrdersView,
   PermissionCode.WorkOrdersPrint,
   PermissionCode.EnginesView,
+  // Просмотр изделий — в базу оператора наравне с двигателями: изделие видно
+  // всем, кто видит производство (заказ владельца 09.12.2026).
+  PermissionCode.ProductsView,
   PermissionCode.OperationsView,
   PermissionCode.DefectActView,
   PermissionCode.DefectActPrint,
@@ -598,6 +610,9 @@ const OPERATOR_ROLE_EDIT: Record<string, PermissionCode[]> = {
   engineer: [
     PermissionCode.EnginesEdit,
     PermissionCode.EnginesDisassembleConfirm,
+    // Изделия ведёт цех наравне с двигателями: редуктор и каркас по заказу —
+    // та же работа мастера (заказ владельца 09.12.2026).
+    PermissionCode.ProductsEdit,
     PermissionCode.OperationsEdit,
     PermissionCode.DefectActEdit,
     PermissionCode.FilesUpload,
@@ -622,6 +637,8 @@ const OPERATOR_ROLE_EDIT: Record<string, PermissionCode[]> = {
     PermissionCode.WorkOrdersClose,
     PermissionCode.WorkOrdersRevert,
     PermissionCode.WarehouseAssemblyReturn,
+    // Изделия — мастер ведёт их этапы и приходы/расходы (заказ владельца 09.12.2026).
+    PermissionCode.ProductsEdit,
     PermissionCode.OperationsEdit,
     PermissionCode.ServicesEdit,
     PermissionCode.FilesUpload,

@@ -282,6 +282,11 @@ type AttachmentsPanelProps = {
   selected?: Set<string>;
   onSelectedChange?: (next: Set<string>) => void;
   hideBulkBar?: boolean;
+  /**
+   * Внешний запрос «открыть окно скана» — СЧЁТЧИК (каждый новый запрос = новое
+   * открытие). Проходит в `ScanModule` (общая система сканирования).
+   */
+  scanRequest?: number;
 };
 
 export function AttachmentsPanel(props: AttachmentsPanelProps) {
@@ -1266,6 +1271,7 @@ function AttachmentsPanelInner(props: AttachmentsPanelProps) {
               canUpload={props.canUpload}
               onSaveFile={saveScanFile}
               saveProgress={uploadFlow.progress}
+              {...(props.scanRequest ? { openRequest: props.scanRequest } : {})}
               onError={(message) => {
                 setBusy(`Скан не получился: ${message}`);
                 setTimeout(() => setBusy(''), 9000);

@@ -65,10 +65,13 @@ export async function runLocalAnswer(params: {
   runSync: () => void;
   /** Контекст программы: нужен гейту разделов для действий агента. */
   ctx?: IpcContext;
+  /** Раздел, из которого оператор пришёл (ключ меню). */
+  section?: string | null;
 }): Promise<{ ok: boolean; source?: string; reason?: string }> {
   const outcome = await answerQuestionLocally(params.questionText, {
     bridge: ensureBridge(params.db),
     actionBridge: params.ctx ? ensureActionBridge(params.ctx) : null,
+    section: params.section ?? null,
   });
   if (!outcome.ok) {
     const released = await aiChatReleaseQuestion(params.db, { id: params.id });

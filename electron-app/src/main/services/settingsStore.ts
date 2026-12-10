@@ -111,6 +111,16 @@ export const SettingsKey = {
    */
   EnginePhotoCollectIdleMinutes: 'enginePhotoCollect.idleMinutes',
 
+  /**
+   * Интервал обхода источников умного переноса данных двигателей — в МИНУТАХ.
+   *
+   * Как часто программа сама читает книги с данными по двигателям и сверяет их
+   * с карточками. Переменная окружения
+   * `MATRICA_ENGINE_DATA_IMPORT_INTERVAL_MINUTES` сильнее: её кладёт тот, кто
+   * ставит программу на машину. Настройка — машинно-локальная.
+   */
+  EngineDataImportIntervalMinutes: 'engineDataImport.intervalMinutes',
+
   // Client identity (stable per workstation)
   ClientId: 'clientId',
 

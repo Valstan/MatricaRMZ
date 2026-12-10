@@ -7,11 +7,12 @@ import { requireAuth, requirePermission, type AuthenticatedRequest } from '../au
 import { PermissionCode } from '../auth/permissions.js';
 import { db } from '../database/db.js';
 import { chatMessages, chatReads, fileAssets, userPresence } from '../database/schema.js';
-import { SyncTableName } from '@matricarmz/shared';
+import { SyncTableName, computeChatUnreadCounts } from '@matricarmz/shared';
 import { getSuperadminUserId, listEmployeesAuth, normalizeRole } from '../services/employeeAuthService.js';
 import { canAccessFile } from '../services/fileAccessService.js';
 import { chatMessagePayload as chatMessagePayloadDto, type ChatMessageRow } from '../services/chatMessageService.js';
 import { recordSyncChanges } from '../services/sync/syncChangeService.js';
+import { getVisibleChatRoomIds } from '../services/sync/syncPrivacy.js';
 
 export const chatRouter = Router();
 chatRouter.use(requireAuth);
@@ -543,30 +544,44 @@ chatRouter.post('/send-file', requirePermission(PermissionCode.ChatUse), async (
   }
 });
 
+/**
+ * Пометить прочитанным сообщения (отметки о прочтении — `chat_reads`).
+ *
+ * Владелец 08.12.2026: маршрут был `admin-only` (`requireAdminActor`), и это была
+ * РОВНА та асимметрия, которую он назвал: «у суперадмина колокольчики не висят, а вот
+ * у остальных пользователей у всех висят». Отметку о прочтении на сервере мог
+ * записать только администратор — обычный оператор не имел никакого серверного
+ * способа сказать «я это прочитал», и его колокольчик зависал навсегда.
+ *
+ * Теперь маршрут доступен каждому, у кого есть право `chat.use`, а отметка пишется
+ * ТОЛЬКО по сообщениям, которые оператор реально видит (свои беседы, общий чат и его
+ * комнаты) — чужие строки он помечать не может.
+ */
 chatRouter.post('/mark-read', requirePermission(PermissionCode.ChatUse), async (req, res) => {
   try {
-    const gate = requireAdminActor(req as AuthenticatedRequest, res);
-    if (!gate.ok) return;
+    const actor = (req as AuthenticatedRequest).user;
+    if (!actor?.id) return res.status(401).json({ ok: false, error: 'пользователь не найден' });
+    const actorId = String(actor.id);
 
     const schema = z.object({ messageIds: z.array(z.string().uuid()).min(1).max(5000) });
     const parsed = schema.safeParse(req.body ?? {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
     const ids = parsed.data.messageIds;
 
+    // Видимые сообщения: общий чат, личные беседы (адресат — я или я — адресат) и
+    // комнаты, в которых я состою. Комнаты чужие — не видны вовсе.
+    const visibleRoomIds = await getVisibleChatRoomIds(actorId);
+    const visibility = or(
+      and(isNull(chatMessages.recipientUserId), isNull(chatMessages.roomId)),
+      eq(chatMessages.recipientUserId, actorId as any),
+      eq(chatMessages.senderUserId, actorId as any),
+      ...(visibleRoomIds.size > 0 ? [inArray(chatMessages.roomId, Array.from(visibleRoomIds) as any)] : []),
+    );
+
     const visible = await db
       .select({ id: chatMessages.id })
       .from(chatMessages)
-      .where(
-        and(
-          inArray(chatMessages.id, ids as any),
-          isNull(chatMessages.deletedAt),
-          or(
-            isNull(chatMessages.recipientUserId),
-            eq(chatMessages.recipientUserId, gate.actor.id as any),
-            eq(chatMessages.senderUserId, gate.actor.id as any),
-          ),
-        ),
-      )
+      .where(and(inArray(chatMessages.id, ids as any), isNull(chatMessages.deletedAt), visibility))
       .limit(50_000);
     const visibleIds = visible.map((r) => String(r.id));
     if (visibleIds.length === 0) return res.json({ ok: true, marked: 0 });
@@ -574,7 +589,7 @@ chatRouter.post('/mark-read', requirePermission(PermissionCode.ChatUse), async (
     const existing = await db
       .select({ messageId: chatReads.messageId })
       .from(chatReads)
-      .where(and(eq(chatReads.userId, gate.actor.id as any), inArray(chatReads.messageId, visibleIds as any)))
+      .where(and(eq(chatReads.userId, actorId as any), inArray(chatReads.messageId, visibleIds as any)))
       .limit(50_000);
     const seen = new Set(existing.map((r) => String(r.messageId)));
 
@@ -584,7 +599,7 @@ chatRouter.post('/mark-read', requirePermission(PermissionCode.ChatUse), async (
       .map((messageId) => ({
         id: randomUUID(),
         messageId,
-        userId: gate.actor.id,
+        userId: actorId,
         readAt: ts,
         createdAt: ts,
         updatedAt: ts,
@@ -595,7 +610,7 @@ chatRouter.post('/mark-read', requirePermission(PermissionCode.ChatUse), async (
     if (toInsert.length > 0) {
       await db.insert(chatReads).values(toInsert as any);
       await recordSyncChanges(
-        { id: gate.actor.id, username: gate.actor.username, role: gate.actor.role ?? 'user' },
+        { id: actorId, username: actor.username, role: actor.role ?? 'user' },
         toInsert.map((r) => ({
           tableName: SyncTableName.ChatReads,
           rowId: String(r.id),
@@ -605,7 +620,7 @@ chatRouter.post('/mark-read', requirePermission(PermissionCode.ChatUse), async (
         })),
       );
     }
-    await touchPresence(gate.actor.id);
+    await touchPresence(actorId);
 
     return res.json({ ok: true, marked: toInsert.length });
   } catch (e) {
@@ -613,55 +628,88 @@ chatRouter.post('/mark-read', requirePermission(PermissionCode.ChatUse), async (
   }
 });
 
+/**
+ * Счётчик непрочитанных — по общему правилу (`shared/src/domain/chat.ts`).
+ *
+ * Раньше маршрут был админским и считал по-своему: без отсечки архива и без
+ * разбивки по комнатам. Теперь считает так же, как десктоп, — тем же доменным
+ * правилом, поэтому веб-админка и программа показывают одно и то же число.
+ */
 chatRouter.get('/unread', requirePermission(PermissionCode.ChatUse), async (req, res) => {
   try {
     const actor = (req as AuthenticatedRequest).user;
     if (!actor?.id) return res.status(401).json({ ok: false, error: 'пользователь не найден' });
+    const actorId = String(actor.id);
     const actorRole = String(actor.role ?? '').toLowerCase();
-    const actorIsAdmin = isAdminRole(actorRole);
-    if (!actorIsAdmin && actorRole !== 'pending') return res.status(403).json({ ok: false, error: 'только для админов' });
+    const actorIsPending = actorRole === 'pending';
 
+    // Оператор видит: общий чат, свои личные беседы и свои комнаты. Свои отправленные
+    // тоже нужны — по ним беседа знает время последнего разговора.
     const msgs = await db
       .select({
         id: chatMessages.id,
         senderUserId: chatMessages.senderUserId,
         recipientUserId: chatMessages.recipientUserId,
+        roomId: chatMessages.roomId,
+        createdAt: chatMessages.createdAt,
       })
       .from(chatMessages)
       .where(
         and(
           isNull(chatMessages.deletedAt),
-          actorIsAdmin ? or(isNull(chatMessages.recipientUserId), eq(chatMessages.recipientUserId, actor.id as any)) : eq(chatMessages.recipientUserId, actor.id as any),
+          actorIsPending
+            ? or(eq(chatMessages.recipientUserId, actorId as any), eq(chatMessages.senderUserId, actorId as any))
+            : or(
+                isNull(chatMessages.recipientUserId),
+                eq(chatMessages.recipientUserId, actorId as any),
+                eq(chatMessages.senderUserId, actorId as any),
+              ),
         ),
       )
       .limit(50_000);
 
-    const ids = msgs.map((m) => String(m.id));
-    if (ids.length === 0) return res.json({ ok: true, total: 0, global: 0, byUser: {} });
+    const ids = (msgs as any[]).map((m) => String(m.id));
+    if (ids.length === 0) {
+      return res.json({
+        ok: true,
+        total: 0,
+        global: 0,
+        byUser: {},
+        byRoom: {},
+        lastAt: { global: 0, byUser: {}, byRoom: {} },
+        firstUnreadAt: { global: 0, byUser: {}, byRoom: {} },
+      });
+    }
 
     const reads = await db
       .select({ messageId: chatReads.messageId })
       .from(chatReads)
-      .where(and(eq(chatReads.userId, actor.id as any), inArray(chatReads.messageId, ids as any)))
+      .where(and(eq(chatReads.userId, actorId as any), inArray(chatReads.messageId, ids as any)))
       .limit(50_000);
     const readSet = new Set(reads.map((r) => String(r.messageId)));
 
-    let global = 0;
-    const byUser: Record<string, number> = {};
-    for (const m of msgs as any[]) {
-      const id = String(m.id);
-      const senderUserId = String(m.senderUserId);
-      const recipientUserId = m.recipientUserId == null ? null : String(m.recipientUserId);
-      if (senderUserId === actor.id) continue;
-      if (readSet.has(id)) continue;
-      if (!recipientUserId) {
-        if (actorIsAdmin) global += 1;
-      }
-      else byUser[senderUserId] = (byUser[senderUserId] ?? 0) + 1;
-    }
-    const total = global + Object.values(byUser).reduce((a, b) => a + b, 0);
-    await touchPresence(actor.id);
-    return res.json({ ok: true, total, global, byUser });
+    const counts = computeChatUnreadCounts({
+      messages: (msgs as any[]).map((m) => ({
+        id: String(m.id),
+        senderUserId: String(m.senderUserId),
+        recipientUserId: m.recipientUserId == null ? null : String(m.recipientUserId),
+        roomId: m.roomId == null ? null : String(m.roomId),
+        createdAt: Number(m.createdAt ?? 0) || 0,
+      })),
+      readMessageIds: readSet,
+      meUserId: actorId,
+    });
+
+    await touchPresence(actorId);
+    return res.json({
+      ok: true,
+      total: counts.total,
+      global: counts.global,
+      byUser: counts.byUser,
+      byRoom: counts.byRoom,
+      lastAt: counts.lastAt,
+      firstUnreadAt: counts.firstUnreadAt,
+    });
   } catch (e) {
     return res.status(500).json({ ok: false, error: String(e) });
   }

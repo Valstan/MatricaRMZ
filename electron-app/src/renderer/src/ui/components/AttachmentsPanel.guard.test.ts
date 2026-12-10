@@ -127,7 +127,7 @@ describe('повторное взятие не плодит дублей', () =>
 describe('«Открыть» на планшете открывает файл В ПРОГРАММЕ (27.11.2026)', () => {
   const VIEWER = src('./AttachmentOriginalViewer.tsx');
   const TABLET_DOMAINS = src('../../../../../../android-app/src/core/tabletDomains.ts');
-  const FILES_BRIDGE = src('../../../../../../android-app/src/core/filesBridge.ts');
+  const FILES_BRIDGE = src('../../../../../../client-core/src/ipc/filesBridge.ts');
 
   it('на планшете берётся оригинал, а не файловая система', () => {
     // Канала files:open на планшете нет (шим отвечает «канал не заведён на

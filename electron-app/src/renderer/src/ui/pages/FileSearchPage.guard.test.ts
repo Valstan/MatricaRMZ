@@ -22,6 +22,7 @@ function src(rel: string): string {
 }
 
 const PAGE = src('../pages/FileSearchPage.tsx');
+const TABS = src('../components/FileSearchSectionTabs.tsx');
 const APP = src('../App.tsx');
 const SECTIONS = src('../../../../../../shared/src/domain/uiSections.ts');
 
@@ -243,5 +244,58 @@ describe('модуль «Поиск по файлам»: сторож формы
     expect(PAGE).toContain('fileSearch.folderIndex');
     expect(PAGE).toContain('onProgress');
     expect(PAGE).toContain('Построить индекс');
+  });
+
+  // Владелец 10.12.2026 (голос 10.12.2026 08:41): модуль «Поиск по файлам» прибрать.
+  // Четыре правила, которые легко сломать правкой страницы:
+  // 1. плашки разделов — во всю ширину, по краям, без обрезания и без своей
+  //    вертикальной прокрутки (перенос по строкам);
+  // 2. экран разделён по вертикали на две половины: слева выбор файлов и папок,
+  //    справа ввод, «где искать», кнопки и результаты;
+  // 3. автоматические дела (умный перенос данных двигателей, автоподбор фото) —
+  //    отдельным блоком в САМОМ НИЗУ модуля;
+  // 4. окно прогресса загрузки — по центру своей вкладки (сторож окна — в
+  //    `main/services/fileTransferProgress.guard.test.ts`).
+  it('плашки разделов — во всю ширину, переносятся и не обрезаются', () => {
+    expect(PAGE).toContain('FileSearchSectionTabs');
+    expect(TABS).toContain('data-file-search-sections');
+    // Полоса плашек — ряд на всю ширину; столько плашек, сколько помещается.
+    expect(TABS).toContain("flexWrap: 'wrap'");
+    expect(TABS).toContain('width: \'100%\'');
+    // Корень страницы — тоже во всю ширину: полоса не должна ужиматься в столбик.
+    expect(PAGE).toContain("width: '100%'");
+  });
+
+  it('экран разделён на две половины: слева файлы и папки, справа поиск и результаты', () => {
+    expect(PAGE).toContain('data-file-search-columns');
+    expect(PAGE).toContain("gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)'");
+    expect(PAGE).toContain('data-file-search-column="sources"');
+    expect(PAGE).toContain('data-file-search-column="search"');
+    // Левая половина — выбор файлов и папок; правая — «Что ищем» и результаты.
+    const sources = PAGE.indexOf('data-file-search-column="sources"');
+    const search = PAGE.indexOf('data-file-search-column="search"');
+    const files = PAGE.indexOf('<SectionCard title="Файлы для поиска">');
+    const folders = PAGE.indexOf('<SectionCard title="Папки с фотографиями">');
+    const query = PAGE.indexOf('<SectionCard title="Что ищем">');
+    expect(sources).toBeGreaterThan(-1);
+    expect(files).toBeGreaterThan(sources);
+    expect(folders).toBeGreaterThan(files);
+    expect(search).toBeGreaterThan(folders);
+    expect(query).toBeGreaterThan(search);
+  });
+
+  it('автоматические дела — отдельным блоком в самом низу модуля', () => {
+    const columns = PAGE.indexOf('data-file-search-columns');
+    // Ищем по заголовку, а не по целому тегу: карточка может быть многострочной.
+    const auto = PAGE.indexOf('title="Автоматические дела"');
+    expect(auto).toBeGreaterThan(columns);
+    // В блоке — оба автоматических дела: умный перенос данных двигателей и автодоббор фото.
+    expect(PAGE).toContain('data-file-search-auto');
+    expect(PAGE).toContain('<EngineDataImportPanel embedded />');
+    expect(PAGE).toContain('<EnginePhotoCollectPanel embedded />');
+    // А интерактивный перенос из файла — часть работы с результатами: он остался
+    // в карточке двигателя (справа), а не уехал вниз.
+    expect(PAGE.indexOf('Поля карточки')).toBeLessThan(auto);
+    expect(PAGE.indexOf('Скопировать данные в карточку двигателя')).toBeLessThan(auto);
   });
 });

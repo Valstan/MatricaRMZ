@@ -1,4 +1,12 @@
-import { parsePrintTypographyPatch, type PrintTypographyPatch } from './printTypography.js';
+import {
+  parsePrintTypographyPatch,
+  PRINT_FONT_WEIGHT_CSS,
+  PRINT_TYPOGRAPHY_ROLES,
+  type PrintTypographyPatch,
+  type PrintTypographyRole,
+  type ResolvedPrintTypography,
+} from './printTypography.js';
+import type { PrintOrientation } from './printTypography.js';
 
 /**
  * Печатные формы: единая модель шаблона.
@@ -107,6 +115,15 @@ export type PrintTemplateLayout = {
   sections?: Array<{ id: string; enabled?: boolean; title?: string }>;
   /** Колонки списка: включён/выключен, порядок и ширина. */
   columns?: Array<{ id: string; enabled?: boolean; order?: number; width?: number }>;
+  /**
+   * Строки листа: включён/выключен.
+   *
+   * Что именно «строка» — решает форма: у списка это строки данных (двигатели,
+   * детали), у наряда — строки работ, у производственной программы — строки плана.
+   * Шаблон задаёт только правило «эту строку не печатать»; идентификатор строки
+   * даёт форма (у списка — id записи, у ПП — id строки плана).
+   */
+  rows?: Array<{ id: string; enabled?: boolean }>;
   /** Примечание к шапке листа. */
   headerNote?: string;
   /** Подпись в подвале листа. */
@@ -116,6 +133,27 @@ export type PrintTemplateLayout = {
   /** Правила подстановки значений. */
   fields?: PrintTemplateField[];
   /**
+   * Лист этой формы: ориентация и поля.
+   *
+   * Не заданы — берутся из общих настроек печати программы (`printTypography`).
+   * Заданы — форма печатается на своём листе: та же бумага, но поля свои.
+   */
+  sheet?: PrintTemplateSheet;
+  /**
+   * Типографика по разделам формы: id раздела → кегль и начертание.
+   *
+   * Заказ владельца 09.12.2026: «задавать шрифты и размеры по разделам шаблона
+   * (например, список двигателей одним шрифтом, шапка — другим, подписи — третьим)».
+   *
+   * Общая типографика (`printTypography`) — это роли для всей программы («строки
+   * данных», «шапки столбцов»…). Здесь — то же самое, но ЗАДЕЛЕННОЕ для одного
+   * раздела: список двигателей может идти 8 pt, а подписи — 10 pt, и это свойство
+   * именно этого шаблона.
+   *
+   * Незаполненное берётся из общей типографики — как и во всём остальном шаблоне.
+   */
+  sectionTypography?: Record<string, PrintTypographyPatch>;
+  /**
    * Типографика формы: кегль и начертание по ролям, ориентация и поля.
    *
    * Живёт в шаблоне, чтобы ехать вместе с формой: настройка «шапка жирная, строки 9 pt»
@@ -124,6 +162,71 @@ export type PrintTemplateLayout = {
    */
   typography?: PrintTypographyPatch;
 };
+
+/** Лист печатной формы: ориентация и поля. */
+export type PrintTemplateSheet = {
+  orientation?: PrintOrientation;
+  marginMm?: number;
+};
+
+/**
+ * Применение шаблона к колонкам: что включить, в каком порядке и какой ширины.
+ *
+ * Ширина — в миллиметрах, как и вся геометрия печати (`printSheet.ts`). Шаблон
+ * ПЕРЕКРЫВАЕТ ширину, посчитанную раскладкой, но не заменяет её: если ширины в
+ * шаблоне нет, колонка остаётся той, что посчитала раскладка.
+ *
+ * Порядок: колонки без `order` идут после колонок с порядком, в порядке исходного
+ * списка. Шаблон не должен ломать форму: неизвестный id колонки игнорируется.
+ */
+export function applyPrintTemplateColumns<T extends { id: string }>(
+  columns: readonly T[],
+  layout: PrintTemplateLayout,
+): T[] {
+  const specs = layout.columns ?? [];
+  if (specs.length === 0) return [...columns];
+
+  const byId = new Map(specs.map((c) => [String(c.id), c]));
+  const kept = columns.filter((c) => byId.get(String(c.id))?.enabled !== false);
+
+  const withOrder = kept.map((column, index) => {
+    const spec = byId.get(String(column.id));
+    const order = typeof spec?.order === 'number' && Number.isFinite(spec.order) ? spec.order : null;
+    return { column, index, order };
+  });
+  withOrder.sort((a, b) => {
+    if (a.order === null && b.order === null) return a.index - b.index;
+    if (a.order === null) return 1;
+    if (b.order === null) return -1;
+    if (a.order === b.order) return a.index - b.index;
+    return a.order - b.order;
+  });
+
+  return withOrder.map(({ column }) => {
+    const spec = byId.get(String(column.id));
+    const width = spec?.width;
+    if (typeof width !== 'number' || !Number.isFinite(width) || width <= 0) return column;
+    return { ...column, width } as T;
+  });
+}
+
+/**
+ * Применение шаблона к строкам: снятые строки не печатаются.
+ *
+ * Форма отдаёт строки с идентификаторами; шаблон говорит, какие из них убрать.
+ * Строка, которой нет в шаблоне, печатается как есть — шаблон убирает, а не
+ * прячет по умолчанию.
+ */
+export function applyPrintTemplateRows<T extends { id: string }>(
+  rows: readonly T[],
+  layout: PrintTemplateLayout,
+): T[] {
+  const disabled = new Set(
+    (layout.rows ?? []).filter((r) => r.enabled === false).map((r) => String(r.id)),
+  );
+  if (disabled.size === 0) return [...rows];
+  return rows.filter((r) => !disabled.has(String(r.id)));
+}
 
 /** Потолок картинки в шаблоне: data URI едет в каждый клиент, поэтому он не должен быть безразмерным. */
 export const MAX_PRINT_TEMPLATE_IMAGE_BYTES = 512 * 1024;
@@ -138,18 +241,106 @@ export function parsePrintTemplateLayout(raw: string | null | undefined): PrintT
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object') return {};
     const obj = parsed as PrintTemplateLayout;
+    const sheet = obj.sheet ? parsePrintTemplateSheet(obj.sheet) : undefined;
+    const sectionTypography = parseSectionTypography(obj.sectionTypography);
     return {
       ...(Array.isArray(obj.sections) ? { sections: obj.sections } : {}),
       ...(Array.isArray(obj.columns) ? { columns: obj.columns } : {}),
+      ...(Array.isArray(obj.rows) ? { rows: obj.rows.filter(isPrintTemplateRowRef) } : {}),
       ...(typeof obj.headerNote === 'string' ? { headerNote: obj.headerNote } : {}),
       ...(typeof obj.footerNote === 'string' ? { footerNote: obj.footerNote } : {}),
       ...(Array.isArray(obj.images) ? { images: obj.images.filter(isPrintTemplateImage) } : {}),
       ...(Array.isArray(obj.fields) ? { fields: obj.fields.filter(isPrintTemplateField) } : {}),
+      ...(sheet ? { sheet } : {}),
+      ...(sectionTypography ? { sectionTypography } : {}),
       ...(obj.typography ? { typography: parsePrintTypographyPatch(obj.typography) } : {}),
     };
   } catch {
     return {};
   }
+}
+
+/** Ссылка на строку листа: id обязателен, `enabled` — «печатать / не печатать». */
+function isPrintTemplateRowRef(value: unknown): value is { id: string; enabled?: boolean } {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as { id?: unknown; enabled?: unknown };
+  if (typeof row.id !== 'string' || !row.id) return false;
+  if (row.enabled !== undefined && typeof row.enabled !== 'boolean') return false;
+  return true;
+}
+
+/** Лист формы: ориентация и поля. Сломанные значения — тело без листа. */
+function parsePrintTemplateSheet(value: unknown): PrintTemplateSheet | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const sheet = value as { orientation?: unknown; marginMm?: unknown };
+  const out: PrintTemplateSheet = {};
+  if (sheet.orientation === 'portrait' || sheet.orientation === 'landscape') {
+    out.orientation = sheet.orientation as PrintOrientation;
+  }
+  if (typeof sheet.marginMm === 'number' && Number.isFinite(sheet.marginMm) && sheet.marginMm > 0) {
+    out.marginMm = sheet.marginMm;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Типографика по разделам: id раздела → патч типовографики. */
+function parseSectionTypography(value: unknown): Record<string, PrintTypographyPatch> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const out: Record<string, PrintTypographyPatch> = {};
+  for (const [id, patch] of Object.entries(value as Record<string, unknown>)) {
+    if (!id) continue;
+    const parsed = parsePrintTypographyPatch(patch);
+    if (parsed && Object.keys(parsed).length) out[id] = parsed;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Селектор роли внутри раздела формы — тот же, что у общей типографики. */
+const PRINT_ROLE_SELECTORS: Record<PrintTypographyRole, string> = {
+  docHeader: '.doc-head h1, .doc-head .doc-filter',
+  columnHeader: 'table th',
+  row: 'table td',
+  rowNumber: 'table th.print-num, table td.print-num',
+  footer: '.doc-footer',
+};
+
+/**
+ * CSS типографики по разделам формы.
+ *
+ * ПравилаScope'ятся на `[data-print-section="<id>"]` — разметка разделов уже
+ * помечена этим атрибутом (`printPreview.ts`, `renderSectionsHtml`), поэтому
+ * «кегль этого блока» ложится прямо на нужный кусок листа, а не на всю форму.
+ *
+ * Что не названо — остаётся от общей типографики (`base`): правило раздела
+ * перекрывает только то, что в нём задано.
+ */
+export function printSectionTypographyCss(
+  layout: PrintTemplateLayout,
+  base: ResolvedPrintTypography,
+): string {
+  const sections = layout.sectionTypography ?? {};
+  const rules: string[] = [];
+  for (const [id, patch] of Object.entries(sections)) {
+    const roles = patch.roles ?? {};
+    const selector = `[data-print-section="${escapeCssString(id)}"]`;
+    for (const role of PRINT_TYPOGRAPHY_ROLES) {
+      const patchRole = roles[role];
+      if (!patchRole) continue;
+      const baseRole = base.roles[role];
+      const size = patchRole.fontSizePt ?? baseRole?.fontSizePt ?? null;
+      const weight = patchRole.fontWeight ?? baseRole?.fontWeight ?? 'normal';
+      const parts: string[] = [];
+      if (size !== null && size !== undefined) parts.push(`font-size: ${size}pt`);
+      parts.push(`font-weight: ${PRINT_FONT_WEIGHT_CSS[weight]}`);
+      rules.push(`${selector} ${PRINT_ROLE_SELECTORS[role]} { ${parts.join('; ')}; }`);
+    }
+  }
+  return rules.join('\n    ');
+}
+
+/** Экранирование id раздела для CSS-селектора (кавычки и обратный слэш). */
+function escapeCssString(value: string): string {
+  return String(value ?? '').replaceAll('\\', '\\\\').replaceAll('"', '\\"');
 }
 
 function isPrintTemplateImage(value: unknown): value is PrintTemplateImage {
@@ -184,18 +375,24 @@ export function applyPrintTemplate(sections: PrintSection[], layout: PrintTempla
 /** Сборка шаблона из текущего состояния формы — кнопка «Сохранить как шаблон». */
 export function buildPrintTemplateLayout(args: {
   sections: PrintSection[];
+  columns?: PrintTemplateLayout['columns'];
+  rows?: PrintTemplateLayout['rows'];
   headerNote?: string;
   footerNote?: string;
   images?: PrintTemplateImage[];
   fields?: PrintTemplateField[];
+  sheet?: PrintTemplateSheet;
   typography?: PrintTypographyPatch;
 }): PrintTemplateLayout {
   return {
     sections: args.sections.map((s) => ({ id: s.id, enabled: s.checked !== false, title: s.title })),
+    ...(args.columns?.length ? { columns: args.columns } : {}),
+    ...(args.rows?.length ? { rows: args.rows } : {}),
     ...(args.headerNote ? { headerNote: args.headerNote } : {}),
     ...(args.footerNote ? { footerNote: args.footerNote } : {}),
     ...(args.images?.length ? { images: args.images } : {}),
     ...(args.fields?.length ? { fields: args.fields } : {}),
+    ...(args.sheet ? { sheet: args.sheet } : {}),
     ...(args.typography ? { typography: args.typography } : {}),
   };
 }

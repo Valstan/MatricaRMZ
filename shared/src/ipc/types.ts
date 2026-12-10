@@ -50,6 +50,7 @@ import type { FileSearchFolderResult, FileSearchFolderSearchScope, FileSearchFol
 import type { FolderIndexProgress } from '../domain/fileSearchFolderIndex.js';
 import type { FileSearchEngineSuggestion } from '../domain/fileSearchEngineSuggest.js';
 import type { EnginePhotoCollectReport } from '../domain/enginePhotoCollect.js';
+import type { EngineDataImportQuestion, EngineDataImportReport } from '../domain/engineDataImport.js';
 import type { SearchProgressEvent } from '../domain/searchProgress.js';
 import type { PrintTemplateRow } from '../domain/printTemplate.js';
 import type { PrintDocumentDto } from '../domain/printDocuments.js';
@@ -118,6 +119,8 @@ export type ContractStrictListRow = ContractStrictRow & {
 import type { RepairStageRow, RepairStageTemplate, SaveRepairStageInput, SaveRepairStageResult } from '../domain/repairStages.js';
 import type { WorkSheetDuplicateRef } from '../domain/workSheetDuplicates.js';
 import type { ArrivalPlacement } from '../domain/repeatArrival.js';
+// Изделия (продукция) — форма строки списка и карточки (заказ владельца 09.12.2026).
+import type { ProductItemCard, ProductItemListRow } from '../domain/productItems.js';
 
 // Общие типы IPC (используются и в Electron main, и в renderer).
 
@@ -691,6 +694,20 @@ export type SyncRunResult = {
    * решает — чинить данные или отбросить. Пусто/нет — нечего показывать.
    */
   rejectedRows?: Array<{ table: string; rowId: string; reason: string }>;
+  /**
+   * Строки, отбитые сервером как устаревшие (`lww_rejected`, безымянный `conflict`
+   * старого сервера): на сервере лежит БОЛЕЕ НОВАЯ копия, поэтому клиент снимает
+   * `pending` — иначе строка крутится в очереди вечно (промт КАРМАНА #1033, PC76).
+   *
+   * ЗАЧЕМ ЭТО ПОКАЗЫВАТЬ. Правка оператора при этом ТИХО пропадает: серверная
+   * копия приедет pull'ом и затрёт офлайн-правку цеха, а оператор об этом не
+   * узнает — «правка теряется без ведоми» (совет веб-паритета, п. 6: «отказ
+   * должен быть виден»). Особенно опасно для браузера-писателя: там правка
+   * уходит в офлайн-реплику, и её затирание необратимо для пользователя.
+   *
+   * Пусто/нет — нечего показывать.
+   */
+  supersededRows?: Array<{ table: string; rowId: string; reason: string }>;
 };
 
 export type SyncStatus = {
@@ -1061,6 +1078,14 @@ export type ChatMessageItem = {
   payload: unknown | null;
   createdAt: number;
   updatedAt: number;
+  /**
+   * Когда сообщение прочитали (для СВОИХ сообщений — владелец 08.12.2026: «мне нужно
+   * знать именно „прочитано“, когда я отсылаю сообщение… прочитано во столько-то»).
+   * null — не прочитано (или прочтение неизвестно: получатель не отметил).
+   */
+  readAt?: number | null;
+  /** Сколько человек прочитало сообщение (комната, общий чат). */
+  readByCount?: number | null;
 };
 
 /**
@@ -1735,6 +1760,12 @@ export type MatricaApi = {
     register: (args: { login: string; password: string; fullName: string; position: string }) => Promise<AuthLoginResult>;
     logout: (args: { refreshToken?: string }) => Promise<AuthLogoutResult>;
     changePassword: (args: { currentPassword: string; newPassword: string }) => Promise<{ ok: boolean; error?: string }>;
+    /**
+     * Токен для публикации релиза (сервер выдаёт его только админу).
+     *
+     * Раньше веб-админ брал его прямым REST-запросом; теперь — через мост.
+     */
+    releaseToken: (ttlHours?: number) => Promise<{ ok: boolean; accessToken?: string; expiresAt?: number; error?: string }>;
     profileGet: () => Promise<{ ok: true; profile: AuthProfile } | { ok: false; error: string }>;
     profileUpdate: (args: {
       fullName?: string | null;
@@ -1827,6 +1858,27 @@ export type MatricaApi = {
       >;
       apply: (args: EngineBulkIntakeApplyInput) => Promise<EngineBulkIntakeApplyResult>;
     };
+  };
+  /**
+   * Изделия (продукция) — отдельная сущность рядом с двигателем (заказ владельца
+   * 09.12.2026): редукторы, каркасы и прочая продукция ведутся по своим этапам.
+   *
+   * Чтение — ИЗ ЛОКАЛЬНОЙ РЕПЛИКИ `erp_product_cards` (офлайн работает), этапы —
+   * из журнала `operations` по коду операции `product_stage`. Принадлежность
+   * («На ремфонде» / «По заказу») и текущий этап ВЫВОДЯТСЯ: из договора и из
+   * журнала — отдельного флага в карточке нет и быть не должно.
+   */
+  products: {
+    /** Список изделий из локальной реплики. */
+    list: () => Promise<{ ok: true; rows: ProductItemListRow[] } | { ok: false; error: string }>;
+    /** Карточка изделия с отметками этапов. */
+    get: (id: string) => Promise<
+      { ok: true; card: ProductItemCard | null } | { ok: false; error: string }
+    >;
+    /** Отметка этапа: строка в журнал (pending → уходит в push) + пересчёт этапа. */
+    markStage: (args: { id: string; code: string; at: number }) => Promise<
+      { ok: true; card: ProductItemCard } | { ok: false; error: string }
+    >;
   };
   /**
    * Модуль «Поиск по файлам»: источники оператора, поиск по ним и перенос
@@ -1967,6 +2019,38 @@ export type MatricaApi = {
         { ok: true; running: boolean; lastStartedAt: number } | { ok: false; error: string }
       >;
       run: () => Promise<{ ok: true; report: EnginePhotoCollectReport } | { ok: false; error: string }>;
+    };
+    /**
+     * Умный перенос данных двигателей из внешних файлов (голосовое владельца
+     * 09.12.2026).
+     *
+     * `report` — отчёт последнего прохода: что прочитано, что записано, что
+     * пропущено и почему, и какие вопросы ждут оператора;
+     * `run` — перенести сейчас (тот же проход, что идёт по расписанию);
+     * `status` — идёт ли перенос сейчас и когда был последний проход;
+     * `answer` — ответ оператора на вопрос («записать» / «не записывать»).
+     */
+    dataImport: {
+      report: () => Promise<
+        | {
+            ok: true;
+            report: EngineDataImportReport | null;
+            history: EngineDataImportReport[];
+            questions: EngineDataImportQuestion[];
+          }
+        | { ok: false; error: string }
+      >;
+      status: () => Promise<
+        { ok: true; running: boolean; lastStartedAt: number } | { ok: false; error: string }
+      >;
+      run: () => Promise<{ ok: true; report: EngineDataImportReport } | { ok: false; error: string }>;
+      answer: (args: {
+        questionId: string;
+        decision: 'write' | 'skip';
+        fieldCode?: string | undefined;
+        /** Вид двигателя — для вопроса о заведении карточки. */
+        kind?: 'military' | 'civil' | undefined;
+      }) => Promise<{ ok: true; applied: boolean; message: string } | { ok: false; error: string }>;
     };
   };
   /** Передача файлов между Верстаками: отправка коллеге и разбор входящих. */
@@ -2428,6 +2512,47 @@ export type MatricaApi = {
       changeRequestsDecide: (args: { id: string; action: 'approve' | 'reject'; note?: string }) => Promise<
         { ok: true; mode: 'applied' | 'rejected' } | { ok: false; error: string }
       >;
+      /**
+       * Отчёт о доступах: кто каким разделом пользуется.
+       *
+       * Раньше читался REST-запросом из веб-админа; теперь веб-админ — оболочка
+       * над общим рендерером, и отчёт идёт через мост (этап 6 нити веб-паритета).
+       */
+      accessReport: () => Promise<{ ok: boolean; rows?: Array<Record<string, unknown>>; error?: string }>;
+      /** Пересинхронизация сотрудников со справочником (снимок на сервере). */
+      resyncEmployees: () => Promise<{ ok: boolean; count?: number; failed?: number; error?: string }>;
+    };
+    /**
+     * Публикация релиза клиента (экран «Админ»).
+     *
+     * Раньше веб-админ ходил за этими адресами напрямую; теперь — через мост:
+     * запрос летит из главного процесса, где сессия и токен.
+     */
+    releases: {
+      publish: (args: {
+        version: string;
+        notes?: string;
+        sha256?: string;
+        fileName?: string;
+        size?: number;
+        metadata?: Record<string, unknown>;
+      }) => Promise<{ ok: boolean; error?: string }>;
+      latest: () => Promise<{
+        ok: boolean;
+        release?: { version?: string; created_at?: number; created_by_username?: string } | null;
+        error?: string;
+      }>;
+    };
+    /** Метаданные последнего обновления (файл релиза: версия, размер, sha256). */
+    updates: {
+      latestMeta: () => Promise<{
+        ok: boolean;
+        version?: string;
+        fileName?: string;
+        size?: number;
+        sha256?: string;
+        error?: string;
+      }>;
     };
     audit: {
       list: (args?: { limit?: number; fromMs?: number; toMs?: number; actor?: string; actionType?: 'create' | 'update' | 'delete' | 'session' | 'other' }) => Promise<
@@ -4647,6 +4772,9 @@ export type MatricaApi = {
     // текущих передач для окна, открывшегося посреди операции (`progressList`).
     onProgress: (handler: (state: FileTransferProgress | null) => void) => () => void;
     progressList: () => Promise<FileTransferProgress[]>;
+    // Активная вкладка: к какой вкладке привязать полосу прогресса. Полоса видна в
+    // той вкладке, из которой вызвана, и не мешает в других (владелец 10.12.2026).
+    setProgressScope: (scope: string | null) => Promise<{ ok: true }>;
     // Выбор файлов в OS-диалоге (для drag&drop можно не использовать).
     // Карточка файла по id. Тем же вызовом сервер проверяет ДОСТУП: 403, если файл
     // читать нельзя. Ярлык на Верстаке прав не даёт, поэтому «взять с Верстака»
@@ -4781,6 +4909,14 @@ export type MatricaApi = {
       withUserId?: string | null;
       roomId?: string | null;
     }) => Promise<{ ok: true; marked: number } | { ok: false; error: string }>;
+    /**
+     * Пометить прочитанным всё, что оператор видел в чате (владелец 08.12.2026).
+     *
+     * Пока отметка ставилась только у открытой беседы, колокольчик непрочитанных не
+     * мог погаснуть: сообщения бесед и комнат, куда оператор не заходил, оставались
+     * непрочитанными навсегда. Область отметки — та же, что у счётчика.
+     */
+    markAllRead: () => Promise<{ ok: true; marked: number } | { ok: false; error: string }>;
     /** Архив переписки беседы: сообщения старше отсечки (в ленте их нет). */
     archive: (args: {
       mode: 'global' | 'private' | 'room';
@@ -4827,7 +4963,7 @@ export type MatricaApi = {
     list: () => Promise<
       { ok: true; items: import('../domain/aiChatSchedule.js').AiChatRequestItem[] } | { ok: false; error: string }
     >;
-    create: (args: { questionText: string; filePath?: string }) => Promise<
+    create: (args: { questionText: string; filePath?: string; section?: string | null }) => Promise<
       { ok: true; id: string } | { ok: false; error: string }
     >;
     update: (args: { id: string; questionText: string }) => Promise<{ ok: true } | { ok: false; error: string }>;
@@ -4851,6 +4987,24 @@ export type MatricaApi = {
     onPreparedAdd: (
       handler: (batch: import('../domain/agentTools.js').AgentPreparedAddBatch | null) => void,
     ) => () => void;
+    /**
+     * Ответ оператора на запрос подтверждения действия.
+     *
+     * Нейросеть спрашивает оператора перед ответственным действием (сохранить, вывести,
+     * скопировать) и ЖДЁТ ответа: действие выполняется только после «да».
+     */
+    answerConfirmation: (args: { id: string; approved: boolean }) => Promise<
+      { ok: true } | { ok: false; error: string }
+    >;
+    /** Событие: нейросеть просит подтвердить действие. */
+    onConfirmation: (handler: (request: import('../domain/agentConfirmation.js').AgentConfirmationPayload) => void) => () => void;
+    /** Запросы, на которые оператор ещё не ответил (окно после перезагрузки). */
+    pendingConfirmation: () => Promise<{
+      ok: true;
+      requests: import('../domain/agentConfirmation.js').AgentConfirmationPayload[];
+    }>;
+    /** Событие: агент сделал шаг (или его отменили). */
+    onStep: (handler: (step: import('../domain/agentConfirmation.js').AgentStepPayload) => void) => () => void;
   };
   /** Часы компьютера против часов сервера + перезапуск программы. */
   system: {

@@ -97,7 +97,7 @@ export const ACCESS_SECTION_CATALOG: readonly AccessSectionMeta[] = [
     // «Производство» (ENTITY_TYPE_SECTION.engine_brand_group), а меню пряталось по
     // этому же списку — плитка показывалась тем, кому раздел не выдан, и открывалась
     // отказом «Нет доступа к разделу «Производство»».
-    menuTabs: ['engines', 'file_search', 'engine_rmz_numbers', 'work_sheets', 'assembly_forecast', 'engine_brands', 'engine_brand_groups', 'parts', 'engine_assembly_bom', 'repair_norms', 'tools'],
+    menuTabs: ['engines', 'file_search', 'engine_rmz_numbers', 'work_sheets', 'assembly_forecast', 'engine_brands', 'engine_brand_groups', 'parts', 'engine_assembly_bom', 'repair_norms', 'tools', 'product_items'],
   },
   {
     // ПП — свой раздел (владелец 21.11.2026): план читает весь завод, а вести его —
@@ -207,6 +207,26 @@ export const ACCESS_SECTION_CATALOG: readonly AccessSectionMeta[] = [
 ] as const;
 
 const SECTION_IDS = new Set<string>(ACCESS_SECTION_CATALOG.map((s) => s.id));
+
+/**
+ * Раздел доступа, которому принадлежит вкладка меню.
+ *
+ * ОБРАТНЫЙ ИНДЕКС. `ACCESS_SECTION_CATALOG` отвечает на вопрос «какие вкладки закрывает
+ * раздел» — а агенту нужен обратный: «в каком разделе доступа живёт вкладка, из которой
+ * оператор пришёл». Вторая копия карты (свой список «вкладка → раздел» рядом с каталогом)
+ * разъехалась бы с ним молча, поэтому обратный индекс строится из того же каталога.
+ *
+ * null — вкладка вне разделов (вкладка «Изменения», «Черновики», «Табель», «Заметки»,
+ * «Настройки», «Мой круг»): право на действие там берётся по правам, а не по разделу.
+ */
+export function accessSectionForMenuTab(tab: string): AccessSection | null {
+  const key = String(tab ?? '').trim();
+  if (!key) return null;
+  for (const section of ACCESS_SECTION_CATALOG) {
+    if (section.menuTabs.includes(key)) return section.id;
+  }
+  return null;
+}
 
 export function accessSectionMeta(id: string): AccessSectionMeta | null {
   return ACCESS_SECTION_CATALOG.find((s) => s.id === id) ?? null;

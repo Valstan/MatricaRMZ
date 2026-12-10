@@ -1,8 +1,19 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node"],
+    // "vite/client" — ради DOM-типов (Window, RequestInit, Response), нужных
+    // браузерной платформе и перенесённым main-сервисам, которые тянут
+    // утилиты рендерера (services/reports/render.ts → renderer/ui/utils/
+    // printPreview.ts → printTypographySettings.ts, где читается window.matrica).
+    // Типы Vite не тащат глобальные объявления @types/node — конфликта нет
+    // (то же решение в android-app/tsconfig.json).
+    "types": ["node", "vite/client"],
     "noEmit": true
   },
-  "include": ["src/**/*.ts"]
+  // Декларация `window.matrica` живёт в рендерере
+  // (electron-app/src/renderer/src/types/matrica.d.ts) — там единственный дом
+  // контракта моста. Подключаем её и здесь: перенесённые main-сервисы тянут
+  // утилиты рендерера, а те читают `window.matrica`. Копии декларации не
+  // заводим — иначе контракт моста разошёлся бы тихо.
+  "include": ["src/**/*.ts", "../electron-app/src/renderer/src/types/matrica.d.ts"]
 }

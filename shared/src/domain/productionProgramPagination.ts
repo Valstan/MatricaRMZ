@@ -41,6 +41,8 @@ import {
   PRODUCTION_PROGRAM_PRINT_BORDER_PX,
   PRINT_MM_PER_PX,
   productionProgramNoteLines,
+  productionProgramPrintColumnWidthsMm,
+  productionProgramPrintNumberDigits,
   productionProgramSignatureLayout,
   type ProductionProgramSignatureLayout,
 } from './productionProgramPrintLayout.js';
@@ -139,8 +141,9 @@ export function productionProgramRowHeightMm(fontSizePt: number, noteLines = 1):
 export function productionProgramRowHeightForNoteMm(
   fontSizePt: number,
   note: string | null | undefined,
+  widthsMm?: readonly number[],
 ): number {
-  return productionProgramRowHeightMm(fontSizePt, productionProgramNoteLines(note, fontSizePt));
+  return productionProgramRowHeightMm(fontSizePt, productionProgramNoteLines(note, fontSizePt, widthsMm));
 }
 
 /** Высота шапки группы: текст + поля ячейки + рамка. */
@@ -242,6 +245,14 @@ export function productionProgramPagination(
   const groupHeaderMm = productionProgramGroupHeaderHeightMm(options.tableFontSize);
   // Шапка колонок печатается на каждом листе — её место резервируем везде.
   const columnHeaderMm = productionProgramColumnHeaderHeightMm(options.tableFontSize);
+  // Ширины колонок — под РЕАЛЬНУЮ полосу набора этого листа (поля оператора могут
+  // отличаться от 12,7 мм) и под фактические номера программы. Рендер берёт те же
+  // ширины, поэтому перенос «Примечания» считается по той же колонке, что рисуется.
+  const columnWidthsMm = productionProgramPrintColumnWidthsMm({
+    stripWidthMm: PRODUCTION_PROGRAM_PAGE_WIDTH_MM - 2 * marginMm,
+    fontSizePt: options.tableFontSize,
+    ...productionProgramPrintNumberDigits(model),
+  });
   const signaturesMm = productionProgramSignaturesHeightMm(
     options.signatureFontSize,
     model.signatures.length,
@@ -280,6 +291,7 @@ export function productionProgramPagination(
         const rowMm = productionProgramRowHeightForNoteMm(
           options.tableFontSize,
           group.rows[offset + take]?.note,
+          columnWidthsMm,
         );
         if (usedMm + rowMm > remainingMm) break;
         usedMm += rowMm;

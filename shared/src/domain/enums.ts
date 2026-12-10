@@ -27,6 +27,14 @@ export const EntityTypeCode = {
   EngineBrandGroup: 'engine_brand_group',
   /** Operator-built screens (UI builder pilot) — spec in `spec_json`, access via `section_id`. */
   UiScreen: 'ui_screen',
+  /**
+   * Изделие (продукция) — заказ владельца 09.12.2026: редукторы, каркасы и прочая
+   * продукция ведутся по своим этапам, отдельно от двигателей.
+   *
+   * ⚠️ НЕ `product`: тот код занят номенклатурой/товарами
+   * (`linkFieldRules.ts` — «номенклатур|товар|издели|продукт» → `product`).
+   */
+  ProductItem: 'product_item',
 } as const;
 
 export type EntityTypeCode = (typeof EntityTypeCode)[keyof typeof EntityTypeCode];

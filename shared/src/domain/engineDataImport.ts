@@ -1,0 +1,932 @@
+// Умный перенос данных двигателей из внешних файлов (голосовое владельца
+// 09.12.2026 15:18).
+//
+// ЗАДАЧА. Программа сама обходит источники с данными по двигателям (книги
+// Excel), сверяет их со всеми двигателями, заведёнными в «Матрице РМЗ», и
+// находит расхождения: чего в карточке не хватает (пример из голосового —
+// «в Экселе появилась дата отгрузки двигателя, а в программе её нет»).
+//
+// ГЛАВНОЕ ПРАВИЛО (владельца). Спорное — не угадываем. Порядок решений
+// строго такой: однозначное → пишем сами; сомнительное → спрашиваем встроенную
+// нейронку («Иваныч»); сомнение не снято → спрашиваем ОПЕРАТОРА, показав
+// источник (файл, строка, столбец) и цель (поле карточки, текущее значение).
+// Только после подтверждения оператора данные заносятся в ячейку.
+//
+// ЗДЕСЬ — ТОЛЬКО ЧИСТЫЕ ПРАВИЛА: как разобрать строку, как сопоставить столбец с
+// полем карточки, что считать расхождением и кто решает. Файловую систему
+// читает главный процесс (`main/services/engineDataImportService.ts`), совет
+// нейросети спрашивает сервер (`backend-api/src/services/ai/
+// engineDataImportAdviceService.ts`).
+//
+// ПЕРЕИСПОЛЬЗОВАНО (своих копий не заводим): список полей переноса и разбор
+// значения — `fileSearch.ts`; правило «сначала по значению, потом по названию»
+// — `fileSearchCompare.ts`; контракт паузы оператора — `enginePhotoCollect.ts`.
+
+import {
+  ENGINE_CARD_TRANSFER_TARGETS,
+  classifyTransferValue,
+  parseTransferDate,
+  suggestTransferTargetCodes,
+  type EngineCardTransferTarget,
+  type FileSearchExcelSheet,
+} from './fileSearch.js';
+import type { ContractKind } from './contract.js';
+import { normalizeLookupCompact } from './lookupNormalize.js';
+import type { EnginePhotoCollectPauseEvent, EnginePhotoOperatorActivity } from './enginePhotoCollect.js';
+
+/**
+ * Поле карточки, в которое перенос осмыслен.
+ *
+ * `auto` — можно писать без вопроса оператору. Белый список по умолчанию:
+ * «факт-поля» с однозначным заголовком, которые не затирают чужой ручной ввод
+ * (пустое поле — обязательное условие). Владелец может список расширить —
+ * это одна из развилок нитки.
+ */
+export type EngineDataImportTarget = EngineCardTransferTarget & {
+  /** Писать автоматически, без вопроса оператору. */
+  auto: boolean;
+  /** Этап-флаг, который поднимается вместе с датой (дата отгрузки → «отгружен заказчику»). */
+  stageFlag?: { code: string; label: string };
+};
+
+/**
+ * Поля, в которые умный перенос умеет писать.
+ *
+ * Отличие от `ENGINE_CARD_TRANSFER_TARGETS` (списка для ручного переноса):
+ * здесь есть «Дата отгрузки» — это `status_customer_sent_date`, этап «отгружен
+ * заказчику» строгой карточки. Отдельного поля `shipping_date` в строгой
+ * карточке Electron НЕТ — оно есть только в web-admin и в импорте CSV.
+ *
+ * Ссылки (`customer_id`, `contract_id`, `engine_brand_id`) сюда НЕ входят: в
+ * файле лежит название, а карточке нужен id справочника — молча подставить
+ * нельзя.
+ */
+export const ENGINE_DATA_IMPORT_TARGETS: readonly EngineDataImportTarget[] = [
+  {
+    code: 'engine_internal_number',
+    label: 'Внутренний номер',
+    kind: 'text',
+    auto: true,
+  },
+  {
+    code: 'engine_internal_number_year',
+    label: 'Год внутреннего номера',
+    kind: 'number',
+    auto: true,
+  },
+  {
+    code: 'arrival_date',
+    label: 'Дата прихода',
+    kind: 'date',
+    auto: true,
+  },
+  {
+    code: 'arrival_invoice',
+    label: 'Номер накладной (приход)',
+    kind: 'text',
+    auto: true,
+  },
+  {
+    code: 'shipment_invoice',
+    label: 'Номер накладной (отгрузка)',
+    kind: 'text',
+    auto: true,
+  },
+  {
+    code: 'status_customer_sent_date',
+    label: 'Дата отгрузки',
+    kind: 'date',
+    auto: true,
+    stageFlag: { code: 'status_customer_sent', label: 'Отгружен заказчику' },
+  },
+  {
+    code: 'contract_section_number',
+    label: 'ДС контракта',
+    kind: 'text',
+    auto: true,
+  },
+  {
+    code: 'reclamation_act_number',
+    label: 'Номер акта исследования',
+    kind: 'text',
+    auto: true,
+  },
+  {
+    code: 'docs_track_or_act',
+    label: 'Трек-номер или акт',
+    kind: 'text',
+    auto: true,
+  },
+  // Номер двигателя: менять его автоматически нельзя (номер — ключ карточки,
+  // а расхождение по нему — признак дубля, и решает человек).
+  { code: 'engine_number', label: 'Номер двигателя', kind: 'text', auto: false },
+  // Свободный текст: что именно в него писать — решение человека.
+  { code: 'engine_note', label: 'Примечание', kind: 'text', auto: false },
+  { code: 'scrap_reason', label: 'Причина утиля', kind: 'text', auto: false },
+  { code: 'docs_note', label: 'Примечание по документам', kind: 'text', auto: false },
+  // Вид двигателя (ГОЗ / гражданский). Нужен, чтобы ЗАВЕСТИ карточку: гейт
+  // владельца (промты КАРМАНА #36 + #37) не даёт сохранить новый двигатель без
+  // вида. Значение приводится к 'military'/'civil' правилом
+  // `parseEngineKindFromText` — «ГОЗ» в файле это не то же самое, что «ГОЗ» в
+  // базе, и молча записать слово в поле вида нельзя.
+  { code: 'engine_kind', label: 'Вид двигателя', kind: 'text', auto: true },
+];
+
+/**
+ * Заголовки столбца с видом двигателя.
+ *
+ * Своё правило, а не `suggestTransferTargetCodes`: вид в списке полей ручного
+ * переноса (`ENGINE_CARD_TRANSFER_TARGETS`) НЕТ — там значение пришло бы
+ * текстом («ГОЗ»), а поле ждёт 'military'/'civil'. Свое правило — значит, чужие
+ * строки в ручном переносе не поедут.
+ */
+const ENGINE_KIND_HEADER_RULES: readonly RegExp[] = [
+  /(^|\s)вид(\s+двигател\w*)?(\s|$)/i,
+  /(^|\s)гоз(\s|$)/i,
+  /го\s*оборон/i,
+  /военн[а-яё]*\s+двигател/i,
+];
+
+/** Похож ли заголовок столбца на вид двигателя. */
+export function isEngineKindHeader(header: string): boolean {
+  const h = String(header ?? '').trim();
+  if (!h) return false;
+  return ENGINE_KIND_HEADER_RULES.some((re) => re.test(h));
+}
+
+/**
+ * Поля карточки, которым подходит заголовок столбца — для умного переноса.
+ *
+ * Отличие от `suggestTransferTargetCodes` (списка для ручного переноса): вид
+ * двигателя добавлен — его столбец в файле нужен, чтобы завести карточку.
+ */
+export function engineDataImportTargetCodes(header: string): string[] {
+  if (isEngineKindHeader(header)) return ['engine_kind'];
+  return suggestTransferTargetCodes(header);
+}
+
+/**
+ * Вид двигателя из текста файла: «ГОЗ» / «гражданский» → 'military' / 'civil'.
+ *
+ * Правило чтения СВОЕ: `parseContractKind` разбирает уже сохранённое значение
+ * ('military'/'civil'), а в файле лежит слово. Значение, которое не разобралось,
+ * — не вид (вид не выдумывается).
+ */
+export function parseEngineKindFromText(raw: unknown): ContractKind | null {
+  const text = String(raw ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!text) return null;
+  if (text === 'military' || text === 'civil') return text;
+  // Кириллица в `\w` не входит — пишем классы букв явно.
+  if (/(^|[^а-яё])(гоз|гоаз|военн[а-яё]*|оборон[а-яё]*)([^а-яё]|$)/.test(text)) return 'military';
+  if (/гражд/.test(text)) return 'civil';
+  return null;
+}
+
+/** Поле карточки по коду. */
+export function engineDataImportTarget(code: string): EngineDataImportTarget | null {
+  const key = String(code ?? '').trim();
+  if (!key) return null;
+  return ENGINE_DATA_IMPORT_TARGETS.find((target) => target.code === key) ?? null;
+}
+
+/** Поля, которые можно заполнить автоматически (белый список). */
+export function engineDataImportAutoTargets(): readonly EngineDataImportTarget[] {
+  return ENGINE_DATA_IMPORT_TARGETS.filter((target) => target.auto);
+}
+
+// ── Разбор строки файла ─────────────────────────────────────────────────────
+
+/** Ячейка строки файла: заголовок столбца и значение. */
+export type EngineDataImportCell = {
+  /** Номер столбца (с нуля) — как в книге. */
+  columnIndex: number;
+  /** Заголовок столбца (может быть пустым — тогда столбец «безымянный»). */
+  header: string;
+  /** Значение ячейки — строкой, как его видит оператор. */
+  value: string;
+};
+
+/** Разобранная строка файла: двигатель и его ячейки. */
+export type EngineDataImportRow = {
+  sourceId: string;
+  sourceName: string;
+  sheetName: string;
+  /** Номер строки в книге (как его видит Excel) — не индекс в массиве. */
+  rowNumber: number;
+  /** Номер двигателя из строки. */
+  engineNumber: string;
+  /** Номер столбца, из которого взят номер двигателя (-1 — по совпадению значения). */
+  engineColumnIndex: number;
+  cells: EngineDataImportCell[];
+};
+
+/**
+ * Заголовки столбцов, под которыми лежит номер двигателя.
+ *
+ * Порядок важен: сначала «номер двигателя» — самый прямой признак; потом
+ * «заводской номер» и «№ двигателя».
+ */
+const ENGINE_NUMBER_HEADER_RULES: readonly RegExp[] = [
+  /номер\s+двигател|№\s*двигател|двигател\w*\s+№/,
+  /заводск\w*\s+номер|номер\s+заводск/,
+  /номер\s+изделия|номер\s+заготовки/,
+];
+
+/**
+ * Похоже ли значение на номер двигателя.
+ *
+ * Номер двигателя в «Матрице РМЗ» — слитно написанный хвост с буквами и
+ * цифрами («Э06АТ0889»). Поэтому: начинается с буквы, внутри есть не меньше
+ * трёх цифр подряд. Хвост номера («0889») и внутренний номер («41/26») — не
+ * номер двигателя, и обычные слова («Самара») — тоже.
+ */
+export function looksLikeEngineNumber(raw: unknown): boolean {
+  const value = String(raw ?? '').trim();
+  if (!value || value.length > 40) return false;
+  return /^[A-Za-zА-ЯЁ][A-Za-zА-ЯЁ\d-]*\d{3,}[A-Za-zА-ЯЁ\d-]*$/.test(value);
+}
+
+/**
+ * Найти номер двигателя в строке.
+ *
+ * Сначала — по заголовку столбца («Номер двигателя», «Заводской номер»): это
+ * канонический путь. Если столбца с таким заголовком нет — по значению,
+ * похожему на номер (а не на его хвост).
+ */
+export function findEngineNumberInRow(
+  cells: readonly EngineDataImportCell[],
+): { engineNumber: string; columnIndex: number } | null {
+  for (const rule of ENGINE_NUMBER_HEADER_RULES) {
+    for (const cell of cells) {
+      if (!rule.test(cell.header.toLowerCase())) continue;
+      const value = cell.value.trim();
+      if (!value) continue;
+      return { engineNumber: value, columnIndex: cell.columnIndex };
+    }
+  }
+  for (const cell of cells) {
+    if (!looksLikeEngineNumber(cell.value)) continue;
+    return { engineNumber: cell.value.trim(), columnIndex: cell.columnIndex };
+  }
+  return null;
+}
+
+/**
+ * Разобрать лист книги в строки двигателей.
+ *
+ * Строка без номера двигателя — не строка двигателя: она пропускается (в
+ * отчёт идёт счётчик «строк без номера»), а не превращается в вопрос.
+ */
+export function parseEngineDataImportRows(args: {
+  sourceId: string;
+  sourceName: string;
+  sheet: FileSearchExcelSheet;
+}): { rows: EngineDataImportRow[]; rowsWithoutEngine: number } {
+  const rows: EngineDataImportRow[] = [];
+  let rowsWithoutEngine = 0;
+  for (const row of args.sheet?.rows ?? []) {
+    const cells: EngineDataImportCell[] = [];
+    for (let i = 0; i < row.values.length; i += 1) {
+      const value = String(row.values[i] ?? '').trim();
+      const header = String(args.sheet?.headers?.[i] ?? '').trim();
+      cells.push({ columnIndex: i, header, value });
+    }
+    const found = findEngineNumberInRow(cells);
+    if (!found) {
+      rowsWithoutEngine += 1;
+      continue;
+    }
+    rows.push({
+      sourceId: args.sourceId,
+      sourceName: args.sourceName,
+      sheetName: args.sheet?.sheetName ?? '',
+      rowNumber: row.rowNumber,
+      engineNumber: found.engineNumber,
+      engineColumnIndex: found.columnIndex,
+      cells,
+    });
+  }
+  return { rows, rowsWithoutEngine };
+}
+
+// ── Расхождение «источник → поле карточки» ─────────────────────────────────
+
+/**
+ * В чём сомнение.
+ *
+ * `none` — сомнения нет: поле известно, пустое, тип совпал, двигатель один.
+ * Остальные — поводы спросить нейронку, а если она не сняла сомнение —
+ * оператора.
+ */
+export type EngineDataImportDoubt =
+  | 'none'
+  | 'engine_ambiguous'
+  | 'engine_not_found'
+  | 'field_taken'
+  | 'type_mismatch'
+  | 'target_ambiguous'
+  | 'target_unknown'
+  | 'field_not_auto'
+  | 'kind_required'
+  | 'kind_unparsed';
+
+/** Допустимые сомнения — клиент и сервер читают один список. */
+export const ENGINE_DATA_IMPORT_DOUBTS: readonly EngineDataImportDoubt[] = [
+  'none',
+  'engine_ambiguous',
+  'engine_not_found',
+  'field_taken',
+  'type_mismatch',
+  'target_ambiguous',
+  'target_unknown',
+  'field_not_auto',
+  'kind_required',
+  'kind_unparsed',
+];
+
+/** Человеческий текст сомнения — его видит оператор в вопросе. */
+export function engineDataImportDoubtText(doubt: EngineDataImportDoubt): string {
+  switch (doubt) {
+    case 'none':
+      return 'сомнения нет';
+    case 'engine_ambiguous':
+      return 'номер двигателя подходит нескольким карточкам';
+    case 'engine_not_found':
+      return 'двигателя нет в программе';
+    case 'field_taken':
+      return 'в карточке уже стоит другое значение';
+    case 'type_mismatch':
+      return 'тип значения не подходит полю карточки';
+    case 'target_ambiguous':
+      return 'заголовок столбца подходит нескольким полям карточки';
+    case 'target_unknown':
+      return 'не удалось понять, какое поле карточки заполнять';
+    case 'field_not_auto':
+      return 'поле не вносится автоматически — нужно решение человека';
+    case 'kind_required':
+      return 'для заведения карточки нужен вид двигателя (ГОЗ или гражданский)';
+    case 'kind_unparsed':
+      return 'значение вида двигателя не разобралось — что это, спросим нейросеть';
+    default:
+      return 'сомнение';
+  }
+}
+
+/** Двигатель-кандидат: id и номер. */
+export type EngineDataImportEngineCandidate = {
+  engineId: string;
+  engineNumber: string;
+};
+
+/**
+ * Сопоставление строки файла с двигателем в программе.
+ *
+ * `card` — значения строгой карточки (snake-ключи). Заполнен, когда
+ * двигатель найден ровно один.
+ */
+export type EngineDataImportEngineMatch = {
+  /** Номер двигателя из файла. */
+  engineNumber: string;
+  /** Найденные карточки (пусто — двигателя нет). */
+  candidates: EngineDataImportEngineCandidate[];
+  /** Значения карточки выбранного двигателя (null — карточка не выбрана). */
+  card: Record<string, unknown> | null;
+};
+
+/** Одно расхождение: что из файла и в какое поле карточки. */
+export type EngineDataImportGap = {
+  /** Устойчивый ключ расхождения — по нему вопрос и запись идут вместе. */
+  id: string;
+  engineNumber: string;
+  /** Карточка, если она выбрана однозначно (иначе null). */
+  engineId: string | null;
+  /** Кандидаты двигателей (для спорного номера). */
+  engineCandidates: EngineDataImportEngineCandidate[];
+  /** Источник: файл, лист, строка, столбец. */
+  sourceId: string;
+  sourceName: string;
+  sourcePath: string;
+  sheetName: string;
+  rowNumber: number;
+  columnIndex: number;
+  columnHeader: string;
+  /** Поле карточки (null — поле не опознано). */
+  fieldCode: string | null;
+  fieldLabel: string | null;
+  fieldKind: EngineDataImportTarget['kind'] | null;
+  /** Текущее значение поля карточки (null — пусто). */
+  currentValue: string | null;
+  /** Значение из файла. */
+  newValue: string;
+  /** Значение, готовое к записи (дата → мс, число → число). */
+  payload: string | number | null;
+  /** В чём сомнение. */
+  doubt: EngineDataImportDoubt;
+  /**
+   * Карточки двигателя нет — её предлагается завести.
+   *
+   * Отдельный признак, а не «пустой кандидат»: отсутствие карточки — это
+   * предложение завести её, а отсутствие выбора (номер спорный) — это разбор.
+   */
+  cardMissing: boolean;
+  /** Вся строка файла — «вот строка из Экселя» (для вопроса нейросети). */
+  rowCells: { header: string; value: string }[];
+};
+
+/** Значение поля карточки — строкой (как оператор видит на экране). */
+export function engineDataImportCardValueText(value: unknown): string | null {
+  if (value == null) return null;
+  if (typeof value === 'boolean') return value ? 'да' : 'нет';
+  if (typeof value === 'number' && Number.isFinite(value) && value > 1_000_000_000_000) {
+    // Дата в карточке лежит миллисекундами — показываем так же, как на экране.
+    const d = new Date(value);
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    return `${day}.${month}.${d.getFullYear()}`;
+  }
+  const text = String(value).trim();
+  return text ? text : null;
+}
+
+/**
+ * Значение, готовое к записи в поле карточки.
+ *
+ * Дата → миллисекунды (как лежит дата в строгой карточке), число → число,
+ * текст → текст. Значение, которое не приводится к виду поля, — не значение
+ * (`null`): записать его нельзя.
+ */
+export function engineDataImportPayload(
+  target: EngineDataImportTarget | null,
+  value: string,
+): string | number | null {
+  const text = String(value ?? '').trim();
+  if (!text) return null;
+  if (!target) return text;
+  if (target.kind === 'date') return parseTransferDate(text);
+  if (target.kind === 'number') {
+    const num = Number(text.replace(',', '.'));
+    return Number.isFinite(num) ? num : null;
+  }
+  return text;
+}
+
+/** Ключ расхождения: источник + двигатель + поле + столбец. */
+export function engineDataImportGapId(args: {
+  sourceId: string;
+  sheetName: string;
+  rowNumber: number;
+  columnIndex: number;
+  engineNumber: string;
+  fieldCode: string | null;
+}): string {
+  return [
+    args.sourceId,
+    args.sheetName,
+    args.rowNumber,
+    args.columnIndex,
+    normalizeLookupCompact(args.engineNumber),
+    args.fieldCode ?? 'no-field',
+  ].join('|');
+}
+
+/**
+ * Расхождения строки файла с карточкой двигателя.
+ *
+ * По каждому столбцу строки решается одно: какое поле карточки оно заполняет
+ * и в какое значение. Столбец с номером двигателя — не расхождение: это
+ * ключ сопоставления, а не данные.
+ */
+export function buildEngineDataImportGaps(args: {
+  row: EngineDataImportRow;
+  match: EngineDataImportEngineMatch;
+  sourcePath: string;
+}): EngineDataImportGap[] {
+  const out: EngineDataImportGap[] = [];
+  const card = args.match?.card ?? null;
+  const engineId = args.match?.candidates?.length === 1 ? args.match.candidates[0]!.engineId : null;
+  // Карточки нет — её предлагается завести (не «двигателя нет, писать некуда»).
+  const cardMissing = (args.match?.candidates?.length ?? 0) === 0;
+  const rowCells = args.row.cells
+    .filter((cell) => cell.value)
+    .map((cell) => ({ header: cell.header, value: cell.value }));
+
+  for (const cell of args.row.cells) {
+    if (cell.columnIndex === args.row.engineColumnIndex) continue;
+    if (!cell.value) continue;
+
+    // Поле карточки — по заголовку столбца.
+    const codes = engineDataImportTargetCodes(cell.header);
+    const known = codes.map((code) => engineDataImportTarget(code)).filter((t): t is EngineDataImportTarget => !!t);
+    const target = known.length === 1 ? known[0]! : null;
+
+    const currentValue = target && card ? engineDataImportCardValueText(card[target.code]) : null;
+
+    // Вид двигателя: значение из файла приводится к 'military'/'civil' правилом
+    // `parseEngineKindFromText`. Не разобралось — это сомнение, а не вид.
+    const kindParsed = target?.code === 'engine_kind' ? parseEngineKindFromText(cell.value) : null;
+
+    let doubt: EngineDataImportDoubt = 'none';
+    let payload: string | number | null = null;
+
+    if (target?.code === 'engine_kind') {
+      payload = kindParsed;
+      if (!kindParsed) doubt = 'kind_unparsed';
+      // Вид в карточке уже стоит и другой — это сомнение, а не запись.
+      else if (currentValue != null && currentValue !== kindParsed) doubt = 'field_taken';
+    } else {
+      const valueKind = classifyTransferValue(cell.value);
+      const typeMismatch = !!target && valueKind !== target.kind;
+      if (known.length === 0) doubt = 'target_unknown';
+      else if (known.length > 1) doubt = 'target_ambiguous';
+      else if (target && !target.auto) doubt = 'field_not_auto';
+      else if (typeMismatch) doubt = 'type_mismatch';
+      else if (currentValue != null) doubt = 'field_taken';
+      else if (!engineId && !cardMissing) doubt = 'engine_ambiguous';
+      // Значение, готовое к записи: дата → мс, число → число, текст → текст.
+      // Если тип значения не подходит полю — записать нечего (payload = null),
+      // и это сомнение, а не запись.
+      payload = typeMismatch ? null : engineDataImportPayload(target, cell.value);
+    }
+
+    out.push({
+      id: engineDataImportGapId({
+        sourceId: args.row.sourceId,
+        sheetName: args.row.sheetName,
+        rowNumber: args.row.rowNumber,
+        columnIndex: cell.columnIndex,
+        engineNumber: args.row.engineNumber,
+        fieldCode: target?.code ?? null,
+      }),
+      engineNumber: args.row.engineNumber,
+      engineId,
+      engineCandidates: args.match?.candidates ?? [],
+      sourceId: args.row.sourceId,
+      sourceName: args.row.sourceName,
+      sourcePath: args.sourcePath,
+      sheetName: args.row.sheetName,
+      rowNumber: args.row.rowNumber,
+      columnIndex: cell.columnIndex,
+      columnHeader: cell.header,
+      fieldCode: target?.code ?? null,
+      fieldLabel: target?.label ?? null,
+      fieldKind: target?.kind ?? null,
+      currentValue,
+      newValue: cell.value,
+      payload,
+      doubt,
+      cardMissing,
+      rowCells,
+    });
+  }
+  return out;
+}
+
+/**
+ * Кто решает расхождение.
+ *
+ * `auto` — сомнения нет: пишем сами.
+ * `ai` — сомнение есть: сначала спрашиваем нейросеть.
+ * `operator` — решает человек (вид двигателя для заведения карточки; движок не
+ * найден — писать некуда).
+ */
+export function decideEngineDataImportGap(gap: EngineDataImportGap): 'auto' | 'ai' | 'operator' {
+  if (gap.doubt === 'engine_not_found') return 'operator';
+  if (gap.doubt === 'kind_required') return 'operator';
+  if (gap.doubt === 'none') return 'auto';
+  return 'ai';
+}
+
+// ── Совет нейросети ─────────────────────────────────────────────────────────
+
+/** Что нейросеть может ответить. */
+export type EngineDataImportAdviceDisposition = 'write' | 'skip' | 'review';
+
+/**
+ * Совет нейросети по сомнительному расхождению.
+ *
+ * Нейросеть — СОВЕТЧИК, а не судья: ответ проверяется. `fieldCode` обязан
+ * быть одним из известных полей карточки, `targetEngineId` — одним из
+ * кандидатов. Всё, чего модель выдумала, — не решение (тот же класс, что у
+ * совета по автосбору фотографий).
+ *
+ * Ответ на три вопроса владельца (09.12.2026): ЧТО это может быть
+ * (`whatItIs`), в КАКОЕ поле карточки положить (`fieldCode`) и ВНОСИТЬ ли его
+ * вовсе (`shouldEnter`).
+ */
+export type EngineDataImportAdvice = {
+  disposition: EngineDataImportAdviceDisposition;
+  /** Что это, по мнению нейросети (видно оператору). */
+  whatItIs: string | null;
+  /** Подтверждённое поле карточки (только из известных). */
+  fieldCode: string | null;
+  /** Вносить ли это значение в программу (null — вопрос к человеку). */
+  shouldEnter: boolean | null;
+  /** Выбранный двигатель (только из кандидатов). */
+  targetEngineId: string | null;
+  /** Почему так — видно оператору. */
+  reason: string;
+  /** Уверенность совета: 0..1. */
+  confidence: number;
+  /** Кто дал совет. */
+  source: 'ai' | 'human' | 'rule';
+  /** Когда спросили (мс). */
+  askedAt: number;
+};
+
+/** Вопрос нейросети: строка из файла + карточка двигателя. */
+export type EngineDataImportAiRequest = {
+  engineNumber: string;
+  /** Кандидаты двигателей (если номер спорный). */
+  engineCandidates: EngineDataImportEngineCandidate[];
+  /** Заголовок столбца и значение из файла. */
+  columnHeader: string;
+  newValue: string;
+  /**
+   * ВСЯ строка файла — «вот строка из Экселя» (вопрос владельца 09.12.2026:
+   * «вот строка из Экселя и вот карточка двигателя — какое поле заполнить?»).
+   * Без всей строки нейросеть видит только одно значение и гадает.
+   */
+  rowCells: { header: string; value: string }[];
+  /** Текущее значение поля карточки (если поле опознано). */
+  currentValue: string | null;
+  /** В чём сомнение. */
+  doubt: EngineDataImportDoubt;
+  /** Откуда данные: файл, лист, строка. */
+  sourceName: string;
+  sheetName: string;
+  rowNumber: number;
+  /** Поля карточки, которые можно заполнить (код, подпись, вид). */
+  knownFields: { code: string; label: string; kind: string }[];
+  /** Карточки двигателя нет — её предлагается завести. */
+  cardMissing: boolean;
+};
+
+/** Поля карточки для вопроса нейросети — кратко. */
+export function engineDataImportKnownFields(): { code: string; label: string; kind: string }[] {
+  return ENGINE_DATA_IMPORT_TARGETS.map((target) => ({
+    code: target.code,
+    label: target.label,
+    kind: target.kind,
+  }));
+}
+
+// ── Журнал и отчёт ──────────────────────────────────────────────────────────
+
+/** Причина, по которой расхождение НЕ записано. */
+export type EngineDataImportSkipReason =
+  | 'engine_not_found'
+  | 'kind_required'
+  | 'ai_skipped'
+  | 'write_failed'
+  | 'over_limit';
+
+/** Пропущенное расхождение — видно в журнале и в отчёте. */
+export type EngineDataImportSkip = {
+  engineNumber: string;
+  sourceName: string;
+  sheetName: string;
+  rowNumber: number;
+  columnHeader: string;
+  newValue: string;
+  reason: EngineDataImportSkipReason;
+  detail: string;
+};
+
+/** Что и как записали. */
+export type EngineDataImportApplied = {
+  engineId: string;
+  engineNumber: string;
+  fieldCode: string;
+  fieldLabel: string;
+  value: string;
+  sourceName: string;
+  sheetName: string;
+  rowNumber: number;
+  /** Чем решено: правилом, нейросетью или оператором. */
+  decidedBy: 'rule' | 'ai' | 'operator';
+};
+
+/** Вопрос оператору: показать источник и цель. */
+export type EngineDataImportQuestion = {
+  id: string;
+  gapId: string;
+  engineId: string | null;
+  engineNumber: string;
+  /** Источник: файл, путь, лист, строка, столбец. */
+  sourceName: string;
+  sourcePath: string;
+  sheetName: string;
+  rowNumber: number;
+  columnHeader: string;
+  /** Значение из файла. */
+  newValue: string;
+  /** Цель: поле карточки и его текущее значение. */
+  fieldCode: string | null;
+  fieldLabel: string | null;
+  currentValue: string | null;
+  /** В чём сомнение. */
+  doubt: EngineDataImportDoubt;
+  doubtText: string;
+  /** Что ответила нейросеть (null — не спрашивали или не ответила). */
+  aiAdvice: EngineDataImportAdvice | null;
+  /** Варианты действия для оператора. */
+  options: EngineDataImportQuestionOption[];
+  createdAt: number;
+  /**
+   * Карточки двигателя нет — вопрос о её заведении.
+   *
+   * Отдельный вид вопроса, а не обычное «записать поле»: оператору показывают
+   * строку из файла, номер двигателя и перечень полей, которые поедут в новую
+   * карточку, и предлагают выбрать вид двигателя (без вида карточку завести
+   * нельзя — гейт владельца).
+   */
+  createCard: boolean;
+  /** Вид двигателя для заведения (из файла или выбранный оператором). */
+  kind: ContractKind | null;
+  /** Поля, которые запишутся вместе с заведением карточки. */
+  plannedFields: { code: string; label: string; value: string }[];
+};
+
+/** Вариант действия оператора. */
+export type EngineDataImportQuestionOption = {
+  id: 'write' | 'skip';
+  label: string;
+};
+
+/** Варианты, которые оператору предлагают по вопросу. */
+export function engineDataImportQuestionOptions(): EngineDataImportQuestionOption[] {
+  return [
+    { id: 'write', label: 'Записать в карточку' },
+    { id: 'skip', label: 'Не записывать' },
+  ];
+}
+
+/**
+ * Варианты вида двигателя для вопроса о заведении карточки.
+ *
+ * Ровно два — как в карточке двигателя («ГОЗ» / «Гражданский»). Вид выбирает
+ * человек: это юридический признак, и выдумывать его нельзя.
+ */
+export function engineDataImportKindChoices(): { id: ContractKind; label: string }[] {
+  return [
+    { id: 'military', label: 'ГОЗ' },
+    { id: 'civil', label: 'Гражданский' },
+  ];
+}
+
+/** Отчёт о проходе умного переноса. */
+export type EngineDataImportReport = {
+  startedAt: number;
+  finishedAt: number;
+  /** Сколько источников прочитано. */
+  sourcesScanned: number;
+  /** Сколько строк разобрано. */
+  rowsParsed: number;
+  /** Сколько строк без номера двигателя (в отчёт, не в вопросы). */
+  rowsWithoutEngine: number;
+  /** Сколько двигателей сопоставлено с карточками. */
+  enginesMatched: number;
+  /** Сколько расхождений найдено. */
+  gapsFound: number;
+  /** Сколько полей записано. */
+  applied: number;
+  /** Сколько карточек двигателей заведено (двигателя не было в программе). */
+  cardsCreated: number;
+  /** Сколько раз спрашивали нейросеть. */
+  aiConsulted: number;
+  /** Что записали. */
+  appliedList: EngineDataImportApplied[];
+  /** Какие карточки завели. */
+  createdList: EngineDataImportCreated[];
+  /** Вопросы, которые ждут оператора. */
+  questions: EngineDataImportQuestion[];
+  /** Пропущено — с какой причиной. */
+  skipped: EngineDataImportSkip[];
+  /** Паузы и возобновления из-за работы оператора. */
+  pauses: EnginePhotoCollectPauseEvent[];
+  /** Замечания к проходу. */
+  notes: string[];
+};
+
+/**
+ * Заведённая карточка двигателя.
+ *
+ * Вид двигателя — обязательное условие заведения (гейт владельца, промты
+ * КАРМАНА #36 + #37), поэтому в записи всегда есть.
+ */
+export type EngineDataImportCreated = {
+  engineId: string;
+  engineNumber: string;
+  /** Вид двигателя: из файла или выбранный оператором. */
+  kind: ContractKind;
+  /** Какие поля записаны в новую карточку. */
+  fields: { code: string; label: string; value: string }[];
+  /** Чем решено: правилом (вид из файла) или оператором (вид выбрал человек). */
+  decidedBy: 'rule' | 'operator';
+  sourceName: string;
+  sheetName: string;
+  rowNumber: number;
+};
+
+/** Пустой отчёт — форма отчёта одна и не меняется от прохода к проходу. */
+export function emptyEngineDataImportReport(nowMs = Date.now()): EngineDataImportReport {
+  return {
+    startedAt: nowMs,
+    finishedAt: nowMs,
+    sourcesScanned: 0,
+    rowsParsed: 0,
+    rowsWithoutEngine: 0,
+    enginesMatched: 0,
+    gapsFound: 0,
+    applied: 0,
+    cardsCreated: 0,
+    aiConsulted: 0,
+    appliedList: [],
+    createdList: [],
+    questions: [],
+    skipped: [],
+    pauses: [],
+    notes: [],
+  };
+}
+
+// ── Расписание и пауза ─────────────────────────────────────────────────────
+
+/** Порог простоя оператора по умолчанию — как у автосбора фото (5 минут). */
+export const ENGINE_DATA_IMPORT_IDLE_MINUTES_DEFAULT = 5;
+
+/**
+ * Интервал обхода источников по умолчанию — как у автосбора фото (6 часов).
+ *
+ * Настраивается без кода: env `MATRICA_ENGINE_DATA_IMPORT_INTERVAL_MINUTES` →
+ * машинная настройка `engineDataImport.intervalMinutes` → умолчание.
+ */
+export const ENGINE_DATA_IMPORT_INTERVAL_MINUTES_DEFAULT = 6 * 60;
+
+/** Ниже минуты обход бессмыслен: файл не успевает обновиться. */
+export const ENGINE_DATA_IMPORT_INTERVAL_MINUTES_MIN = 1;
+
+/** Выше суток — перенос перестаёт быть «периодическим». */
+export const ENGINE_DATA_IMPORT_INTERVAL_MINUTES_MAX = 24 * 60;
+
+/**
+ * Интервал обхода: переменная окружения → настройка машины → умолчание.
+ *
+ * Задаётся в МИНУТАХ (так владельцу понятнее).
+ */
+export function resolveEngineDataImportIntervalMs(args: {
+  envValue?: string | null;
+  settingsValue?: number | null | undefined;
+  defaultMs?: number;
+}): { intervalMs: number; source: 'env' | 'settings' | 'default' } {
+  const env = String(args.envValue ?? '').trim();
+  if (env) {
+    const minutes = Number(env);
+    if (Number.isFinite(minutes) && minutes > 0) {
+      return {
+        intervalMs: clampEngineDataImportIntervalMs(minutes * 60_000),
+        source: 'env',
+      };
+    }
+  }
+  const settings = Number(args.settingsValue);
+  if (Number.isFinite(settings) && settings > 0) {
+    return {
+      intervalMs: clampEngineDataImportIntervalMs(settings * 60_000),
+      source: 'settings',
+    };
+  }
+  return {
+    intervalMs: clampEngineDataImportIntervalMs(
+      args.defaultMs ?? ENGINE_DATA_IMPORT_INTERVAL_MINUTES_DEFAULT * 60_000,
+    ),
+    source: 'default',
+  };
+}
+
+/** Привести интервал к разумным границам. */
+export function clampEngineDataImportIntervalMs(ms: number): number {
+  if (!Number.isFinite(ms)) return ENGINE_DATA_IMPORT_INTERVAL_MINUTES_DEFAULT * 60_000;
+  return Math.min(
+    ENGINE_DATA_IMPORT_INTERVAL_MINUTES_MAX * 60_000,
+    Math.max(ENGINE_DATA_IMPORT_INTERVAL_MINUTES_MIN * 60_000, Math.round(ms)),
+  );
+}
+
+/** Потолок вопросов оператору за один проход (развилка — за владельцем). */
+export const ENGINE_DATA_IMPORT_MAX_QUESTIONS = 50;
+
+/** Потолок строк, разобранных за один проход (страховка от тяжёлой книги). */
+export const ENGINE_DATA_IMPORT_MAX_ROWS = 5000;
+
+/**
+ * Активность оператора — тот же порт, что у автосбора фото.
+ *
+ * Пока оператор в программе работает, перенос встаёт: в фон он не лезет.
+ */
+export type EngineDataImportActivity = EnginePhotoOperatorActivity;
+
+/** Поля переноса из ручного модуля — ради единого списка в UI. */
+export function engineDataImportManualTargets(): readonly EngineCardTransferTarget[] {
+  return ENGINE_CARD_TRANSFER_TARGETS;
+}

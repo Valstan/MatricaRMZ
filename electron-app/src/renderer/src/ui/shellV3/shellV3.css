@@ -16,7 +16,10 @@
   margin: 0 6px 0 4px;
 }
 
-/* Полоса вкладок — сжимаются с переполнением */
+/* Полоса вкладок — сжимаются с переполнением.
+   Полоса сама больше не прокручивается: прокручивается только СРЕДНИЙ блок с обычными
+   вкладками (`.v3-tab-strip-scroll`), а МЕНЮ (слева) и управляющие кнопки (справа)
+   остаются на месте при любом переполнении (владелец 08.12.2026). */
 .v3-tab-strip {
   display: flex;
   align-items: center;
@@ -25,8 +28,40 @@
   min-width: 0;
   padding: 2px 2px 0;
   border-bottom: 1px solid var(--border, #d1d5db);
+  overflow: hidden;
+}
+
+/* МЕНЮ и логотип — слева, вне прокрутки: МЕНЮ всегда видно. */
+.v3-tab-strip-left {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  z-index: 2;
+}
+
+/* Обычные вкладки — прокручиваются: при переполнении они уезжают вбок, а МЕНЮ и
+   управляющие кнопки стоят на месте. */
+.v3-tab-strip-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
   overflow-x: auto;
   overflow-y: hidden;
+}
+
+/* Управляющие кнопки — вправо, вне прокрутки: «Перезапуск» и «Валстан» всегда видны
+   (владелец 08.12.2026; на планшете и Android — тоже). */
+.v3-tab-strip-right {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 6px;
+  z-index: 2;
 }
 
 /* Ширина вкладки постоянная (владелец 22.10.2026): раньше она считалась по содержимому,
@@ -190,14 +225,6 @@
   background: rgba(220, 38, 38, 0.16);
 }
 
-/* Растяжка шапки — в конце, ПОСЛЕ кнопок (Перезапуск / Аккаунт / Синхронизация).
-   Раньше распорка стояла перед ними и разжимала их к правому краю окна; владелец
-   24.11.2026 (промт КАРМАНА #118) просит управляющие кнопки влево. */
-.v3-tab-spacer {
-  flex: 1 1 auto;
-  min-width: 4px;
-}
-
 /* Кнопка аккаунта (под каким логином работаем) — слева от синка */
 .v3-account-btn {
   flex: 0 0 auto;
@@ -325,19 +352,9 @@
   to { transform: rotate(360deg); }
 }
 
-.v3-sync-pct {
-  font-size: 12px;
-  color: var(--accent, #2563eb);
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.v3-sync-done-text {
-  font-size: 12px;
-  color: #16a34a;
-  font-weight: 600;
-  white-space: nowrap;
-}
+/* Числа рядом со стрелкой синка убраны (владелец 08.12.2026): «обновилось N док.» и
+   процент больше не показываются — остаётся только стрелка (вращается во время
+   синхронизации, зеленеет по завершении). */
 
 /* Предупреждения */
 /* Напоминание «много вкладок». В полосе вкладок оно отъедало ширину и схлопывало
@@ -409,6 +426,26 @@
 .v3-tab-pane {
   position: absolute;
   inset: 0;
+}
+
+/* Вьюпорт вкладки: видимая область панели. Внутри неё — прокручиваемое содержимое
+   и окно прогресса передачи файлов (владелец 10.12.2026: полоса загрузки должна
+   стоять ПО ЦЕНТРУ вкладки, из которой вызвана, и не быть видна в других вкладках).
+   Скролл живёт в содержимом, а полоса — отдельным слоем поверх: иначе она уезжала бы
+   вместе с прокруткой и «центр экрана» перестал бы быть центром. */
+.v3-tab-viewport {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.v3-tab-viewport > .v3-tab-content,
+.v3-tab-viewport > .v3-card-body {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 /* visibility, а не display:none: скрытая панель сохраняет scrollTop и геометрию
@@ -668,8 +705,8 @@
   position: relative;
 }
 
-.v3-tab-strip > .v3-tab,
-.v3-tab-strip > .v3-logo {
+.v3-tab-strip .v3-tab,
+.v3-tab-strip .v3-logo {
   position: relative;
   z-index: 1;
 }
@@ -685,6 +722,10 @@
   min-width: 0;
 }
 
+/* Левая панель — тёмное «обожжённое/морёное дерево» (владелец 08.12.2026).
+   Цвет берётся из токенов темы (--rail-* в global.css): у каждой темы свой оттенок
+   мореного дерева, а «как получится» здесь означало бы, что панель начнёт менять цвет
+   вместе с остальной темой и потеряет собственный вид. */
 .v3-fav-rail {
   --v3-rail-w: 112px;
   flex: 0 0 var(--v3-rail-w);
@@ -697,8 +738,12 @@
   flex-direction: column;
   gap: 6px;
   padding: 8px 6px;
-  background: var(--surface, #fff);
-  border-right: 1px solid var(--border);
+  background-image:
+    repeating-linear-gradient(90deg, var(--rail-grain, rgba(255, 226, 196, 0.05)) 0 2px, transparent 2px 9px),
+    linear-gradient(180deg, var(--rail-bg-from, #5b3f2c) 0%, var(--rail-bg-to, #3a2719) 100%);
+  background-color: var(--rail-bg-to, #3a2719);
+  color: var(--rail-text, #f6ead9);
+  border-right: 1px solid var(--rail-card-border, rgba(246, 234, 217, 0.22));
   /* Уезд за край (планшет, владелец 23.11.2026) — анимируется и появляться должен
      так же плавно, как исчезает: полоса уезжает ВМЕСТЕ с возвратом места под список. */
   transition: transform 220ms ease, margin-left 220ms ease;
@@ -752,15 +797,15 @@
   width: 100%;
   min-height: 38px;
   margin-top: 2px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--rail-card-border, rgba(246, 234, 217, 0.22));
   border-radius: 8px;
   background: transparent;
-  color: var(--muted);
+  color: var(--rail-text, #f6ead9);
   font-size: 12px;
   cursor: pointer;
 }
 .v3-rail-collapse:hover {
-  background: var(--surface-2, #f8fafc);
+  background-color: var(--rail-card-hover, rgba(255, 240, 220, 0.08));
 }
 
 .v3-fav-rail-list {
@@ -795,38 +840,31 @@
   width: 100%;
   aspect-ratio: 1 / 1;
   padding: 6px 4px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--rail-card-border, rgba(246, 234, 217, 0.22));
   border-radius: 12px;
-  background: transparent;
+  background-color: var(--rail-card-bg, rgba(255, 240, 220, 0.06));
   cursor: pointer;
   color: inherit;
 }
 
+.v3-fav-card:hover {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
 /* Кремовые постоянные плашки (владелец 21.10.2026): тёплый фон отличает их от избранного,
-   которое оператор поставил сам. У Ииваныча — кремовый с красноватым оттенком. */
+   которое оператор поставил сам. У Ииваныча — кремовый с красноватым оттенком.
+   Подпись у них своя (тёмная): фон панели теперь тёмный, и светлый текст на кремовой
+   плашке был бы нечитаем. */
 .v3-fav-card-workshop {
-  background: #fdf3e4;
+  background-color: #fdf3e4;
   border-color: #e8d6bb;
+  color: #2a1c0a;
 }
 
 .v3-fav-card-ai {
-  background: #fbeadf;
+  background-color: #fbeadf;
   border-color: #e9c3b4;
-}
-
-/* Постоянная плашка «Производственная программа» (промт КАРМАНА #70, п.5):
-   тот же кремовый тон, что у ВЕРСТАКА, — плашка не должна выбиваться из полосы. */
-.v3-fav-card-program {
-  background: #fdf3e4;
-  border-color: #e8d6bb;
-}
-
-/* Раздел срезан гейтом (нет права / не выдан / не в пресете клиента) — плашка
-   остаётся на месте, но приглушена: так оператор видит, что раздел есть, и по
-   нажатию получает причину (промт КАРМАНА #84). */
-.v3-fav-card-cut {
-  opacity: 0.55;
-  border-style: dashed;
+  color: #2a1c0a;
 }
 
 .v3-fav-card-ai .v3-fav-card-icon,
@@ -886,9 +924,24 @@
   }
 }
 
+/* Подсветка плашки по названию открытой вкладки (владелец 08.12.2026): если справа
+   открыта вкладка с тем же названием (например «Двигатели»), плашка слева тоже
+   подсвечивается — тёплая рамка и мягкая подсветка. */
+.v3-fav-card[data-fav-related='1'] {
+  border-color: var(--rail-card-related-border, #c98f4e);
+  background-image: linear-gradient(180deg, rgba(255, 235, 205, 0.12), rgba(255, 235, 205, 0.03));
+  box-shadow: 0 0 0 1px var(--rail-card-related-border, #c98f4e), 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+/* Выбранная плашка — ЗАМЕТНО темнее остальных (владелец 08.12.2026: «выбранная
+   плашка заметно темнее остальных»). Тёмная заливка с тёплой рамкой: на тёмном
+   дереве панели это читается сразу, а не «чуть подсвечивается». */
 .v3-fav-card[data-fav-active='1'] {
-  border-color: var(--accent, #2563eb);
-  background: rgba(37, 99, 235, 0.08);
+  background-color: var(--rail-card-active-bg, #1d1108);
+  background-image: none;
+  border-color: var(--rail-card-active-border, #e0a566);
+  color: var(--rail-card-active-text, #ffe9cf);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--rail-card-active-border, #e0a566);
 }
 
 .v3-fav-card-icon {
@@ -912,7 +965,7 @@
 
 .v3-fav-rail-hint {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--rail-muted, #cdb092);
   text-align: center;
   padding: 8px 4px;
 }

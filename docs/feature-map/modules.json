@@ -1,0 +1,4096 @@
+[
+  {
+    "id": "menu.history",
+    "title": "Мой круг",
+    "aliases": [],
+    "kind": "module",
+    "code": {
+      "route": "history"
+    },
+    "summary": "Группа меню «Мой круг»: разделы, объединённые одним смыслом.",
+    "links": [
+      "tab.history",
+      "tab.user_screens"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "menu.production",
+    "title": "Производство",
+    "aliases": [],
+    "kind": "module",
+    "code": {
+      "route": "production"
+    },
+    "summary": "Группа меню «Производство»: разделы, объединённые одним смыслом.",
+    "links": [
+      "tab.engines",
+      "tab.product_items",
+      "tab.file_search",
+      "tab.engine_rmz_numbers",
+      "tab.production_program",
+      "tab.work_sheets",
+      "tab.assembly_forecast",
+      "tab.engine_brands",
+      "tab.engine_brand_groups",
+      "tab.parts",
+      "tab.engine_assembly_bom",
+      "tab.repair_norms",
+      "tab.tools"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "menu.supply",
+    "title": "Снабжение",
+    "aliases": [],
+    "kind": "module",
+    "code": {
+      "route": "supply"
+    },
+    "summary": "Группа меню «Снабжение»: разделы, объединённые одним смыслом.",
+    "links": [
+      "tab.requests",
+      "tab.work_orders",
+      "tab.work_order_templates",
+      "tab.services",
+      "tab.services_by_brand",
+      "tab.service_price_orders",
+      "tab.tool_accounting"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "menu.warehouse",
+    "title": "Склад",
+    "aliases": [],
+    "kind": "module",
+    "code": {
+      "route": "warehouse"
+    },
+    "summary": "Группа меню «Склад»: разделы, объединённые одним смыслом.",
+    "links": [
+      "tab.nomenclature",
+      "tab.parts_dedupe",
+      "tab.stock_balances",
+      "tab.warehouse_locations",
+      "tab.stock_documents",
+      "tab.stock_receipts",
+      "tab.stock_issues",
+      "tab.stock_transfers",
+      "tab.stock_inventory",
+      "tab.repair_fund_audit",
+      "tab.warehouse_analytics"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "menu.workwear",
+    "title": "Кладовщик",
+    "aliases": [],
+    "kind": "module",
+    "code": {
+      "route": "workwear"
+    },
+    "summary": "Группа меню «Кладовщик»: разделы, объединённые одним смыслом.",
+    "links": [
+      "tab.ppe_cards",
+      "tab.ppe_norms",
+      "tab.ppe_groups",
+      "tab.ppe_collective",
+      "tab.ppe_import",
+      "tab.ppe_stock",
+      "tab.ppe_reports",
+      "tab.ppe_vacations"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "menu.business",
+    "title": "Договоры и контрагенты",
+    "aliases": [],
+    "kind": "module",
+    "code": {
+      "route": "business"
+    },
+    "summary": "Группа меню «Договоры и контрагенты»: разделы, объединённые одним смыслом.",
+    "links": [
+      "tab.contracts",
+      "tab.counterparties"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "menu.people",
+    "title": "Персонал и доступ",
+    "aliases": [],
+    "kind": "module",
+    "code": {
+      "route": "people"
+    },
+    "summary": "Группа меню «Персонал и доступ»: разделы, объединённые одним смыслом.",
+    "links": [
+      "tab.employees",
+      "tab.children",
+      "tab.organization",
+      "tab.timesheets",
+      "tab.access_sections",
+      "tab.admin_users"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "menu.control",
+    "title": "Контроль и аналитика",
+    "aliases": [],
+    "kind": "module",
+    "code": {
+      "route": "control"
+    },
+    "summary": "Группа меню «Контроль и аналитика»: разделы, объединённые одним смыслом.",
+    "links": [
+      "tab.reports",
+      "tab.custom_reports",
+      "tab.report_templates",
+      "tab.print_forms",
+      "tab.print_documents",
+      "tab.changes",
+      "tab.audit",
+      "tab.deleted",
+      "tab.notes",
+      "tab.masterdata",
+      "tab.workshops",
+      "tab.workshop_stats",
+      "tab.warehouses_admin",
+      "tab.empty_cards",
+      "tab.drafts",
+      "tab.admin"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.history",
+    "title": "Мой круг",
+    "aliases": [
+      "История",
+      "Моя лента",
+      "история",
+      "недавние"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "history",
+      "component": "HistoryPage",
+      "path": "electron-app/src/renderer/src/ui/pages/HistoryPage.tsx"
+    },
+    "summary": "Личный круг: недавние документы, ярлыки и быстрый старт оператора.",
+    "links": [
+      "menu.history",
+      "tab.user_screens"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.user_screens",
+    "title": "Мои экраны",
+    "aliases": [
+      "Свои экраны"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "user_screens",
+      "component": "UserScreensPage",
+      "path": "electron-app/src/renderer/src/ui/pages/UserScreensPage.tsx"
+    },
+    "summary": "Экраны, собранные операторами.",
+    "links": [
+      "menu.history",
+      "ent.user_screen"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.masterdata",
+    "title": "Справочники",
+    "aliases": [
+      "Общие справочники"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "masterdata",
+      "component": "MasterdataPage",
+      "path": "electron-app/src/renderer/src/ui/pages/AdminPage.tsx"
+    },
+    "summary": "Общие справочники системы.",
+    "links": [
+      "menu.control",
+      "ent.nomenclature"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.contracts",
+    "title": "Контракты",
+    "aliases": [
+      "Договоры",
+      "Договор",
+      "договоры"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "contracts",
+      "component": "ContractsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/ContractsPage.tsx"
+    },
+    "summary": "Контракты с заказчиками: условия, платежи, позиции, складские документы.",
+    "links": [
+      "menu.business",
+      "ent.contract",
+      "mod.list-kit"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.changes",
+    "title": "Изменения",
+    "aliases": [
+      "История изменений",
+      "Журнал изменений",
+      "журнал изменений"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "changes",
+      "component": "ChangesPage",
+      "path": "electron-app/src/renderer/src/ui/pages/ChangesPage.tsx"
+    },
+    "summary": "Журнал изменений данных (кто что поменял).",
+    "links": [
+      "menu.control",
+      "ent.operation"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.engines",
+    "title": "Двигатели",
+    "aliases": [
+      "Карточки двигателей",
+      "Список двигателей",
+      "список двигателей"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "engines",
+      "component": "EnginesPage",
+      "path": "electron-app/src/renderer/src/ui/pages/EnginesPage.tsx"
+    },
+    "summary": "Список двигателей (карточек двигателей) с управляющими кнопками.",
+    "links": [
+      "menu.production",
+      "ent.engine",
+      "mod.list-kit"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.file_search",
+    "title": "Поиск по файлам",
+    "aliases": [
+      "Мои файлы"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "file_search",
+      "component": "FileSearchPage",
+      "path": "electron-app/src/renderer/src/ui/pages/FileSearchPage.tsx"
+    },
+    "summary": "Поиск по своим файлам и перенос файла в карточку двигателя.",
+    "links": [
+      "menu.production",
+      "mod.file-search",
+      "mod.scan",
+      "ent.file"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.engine_rmz_numbers",
+    "title": "Номера РМЗ",
+    "aliases": [
+      "Реестр номеров",
+      "История удалений",
+      "реестр номеров",
+      "номер карточки",
+      "кто удалил карточку",
+      "история удалений",
+      "rmz"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "engine_rmz_numbers",
+      "component": "EngineRmzNumbersPage",
+      "path": "electron-app/src/renderer/src/ui/pages/EngineRmzNumbersPage.tsx"
+    },
+    "summary": "Реестр номеров РМЗ: кто завёл и кто удалил карточку двигателя.",
+    "links": [
+      "menu.production",
+      "ent.engine_number",
+      "ent.engine"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.production_program",
+    "title": "Производственная программа",
+    "aliases": [
+      "ПП",
+      "План производства",
+      "Производственный план"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "production_program",
+      "component": "ProductionProgramPage",
+      "path": "electron-app/src/renderer/src/ui/pages/ProductionProgramPage.tsx"
+    },
+    "summary": "Производственная программа: план производства на две недели.",
+    "links": [
+      "menu.production",
+      "ent.production_program",
+      "ent.work_order"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.work_sheets",
+    "title": "Этапы ремонта",
+    "aliases": [
+      "Этапы работ",
+      "Ведомость",
+      "Ведомость работ",
+      "ведомость",
+      "ведомости работ",
+      "этап работ",
+      "этапы работ",
+      "этапы ремонта",
+      "обкатка",
+      "укладка",
+      "сборка",
+      "узлы",
+      "движение двигателей"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "work_sheets",
+      "component": "WorkSheetsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/WorkSheetsPage.tsx"
+    },
+    "summary": "Список этапов ремонта (строк истории ремонта) по всем двигателям.",
+    "links": [
+      "menu.production",
+      "ent.work_sheet",
+      "ent.engine",
+      "mod.list-kit"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.assembly_forecast",
+    "title": "Прогноз сборки",
+    "aliases": [
+      "Прогноз",
+      "Прогноз выпуска",
+      "прогноз"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "assembly_forecast"
+    },
+    "summary": "Прогноз сборки двигателей: открывает готовый пресет отчёта, отдельного экрана нет.",
+    "links": [
+      "menu.production",
+      "ent.engine",
+      "tab.report_preset"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.engine_brands",
+    "title": "Марки двигателей",
+    "aliases": [
+      "Марки",
+      "марки"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "engine_brands",
+      "component": "EngineBrandsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/EngineBrandsPage.tsx"
+    },
+    "summary": "Справочник марок двигателей и норм по ним.",
+    "links": [
+      "menu.production",
+      "ent.engine_brand",
+      "mod.list-kit"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.engine_brand_groups",
+    "title": "Группы марок",
+    "aliases": [
+      "Группы марок двигателей"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "engine_brand_groups",
+      "component": "EngineBrandGroupsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/EngineBrandGroupsPage.tsx"
+    },
+    "summary": "Группы марок — по ним детали привязываются к маркам.",
+    "links": [
+      "menu.production",
+      "ent.engine_brand_group"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.counterparties",
+    "title": "Контрагенты",
+    "aliases": [
+      "Заказчики",
+      "Поставщики",
+      "заказчики",
+      "поставщики"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "counterparties",
+      "component": "CounterpartiesPage",
+      "path": "electron-app/src/renderer/src/ui/pages/CounterpartiesPage.tsx"
+    },
+    "summary": "Партнёры по договорам: заказчики, поставщики, прочие контрагенты.",
+    "links": [
+      "menu.business",
+      "ent.counterparty",
+      "mod.list-kit"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.requests",
+    "title": "Заявки",
+    "aliases": [
+      "Потребность в закупке",
+      "заявки в снабжение"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "requests",
+      "component": "SupplyRequestsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/SupplyRequestsPage.tsx"
+    },
+    "summary": "Заявки в снабжение: закупка и потребность.",
+    "links": [
+      "menu.supply",
+      "ent.supply_request",
+      "mod.list-kit"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.work_orders",
+    "title": "Наряды",
+    "aliases": [
+      "Работы",
+      "Заказы на работы",
+      "наряд на работы"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "work_orders",
+      "component": "WorkOrdersPage",
+      "path": "electron-app/src/renderer/src/ui/pages/WorkOrdersPage.tsx"
+    },
+    "summary": "Наряды: работы и производство.",
+    "links": [
+      "menu.supply",
+      "ent.work_order",
+      "mod.list-kit"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.work_order_templates",
+    "title": "Шаблоны нарядов",
+    "aliases": [
+      "Бланки нарядов"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "work_order_templates",
+      "component": "WorkOrderTemplatesPage",
+      "path": "electron-app/src/renderer/src/ui/pages/WorkOrderTemplatesPage.tsx"
+    },
+    "summary": "Шаблоны нарядов по типу.",
+    "links": [
+      "menu.supply",
+      "ent.work_order_template"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.parts",
+    "title": "Детали",
+    "aliases": [
+      "Справочник деталей",
+      "справочник деталей"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "parts",
+      "component": "PartsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/PartsPage.tsx"
+    },
+    "summary": "Справочник деталей и узлов.",
+    "links": [
+      "menu.production",
+      "ent.part",
+      "ent.tool"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.tools",
+    "title": "Инструменты",
+    "aliases": [
+      "Инвентарь инструментов"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "tools",
+      "component": "ToolsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/ToolsPage.tsx"
+    },
+    "summary": "Справочник инструментов (номенклатура инструментов).",
+    "links": [
+      "menu.production",
+      "ent.tool",
+      "ent.tool_property"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.tool_accounting",
+    "title": "Учёт инструментов",
+    "aliases": [
+      "Выдачи инструментов",
+      "Движение инструмента",
+      "движение инструмента"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "tool_accounting",
+      "component": "SupplyToolMovementsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/SupplyToolMovementsPage.tsx"
+    },
+    "summary": "Учёт инструментов: выдачи и возвраты по сотрудникам.",
+    "links": [
+      "menu.supply",
+      "ent.tool",
+      "ent.employee"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.products",
+    "title": "Товары",
+    "aliases": [
+      "Номенклатура",
+      "Товары и материалы"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "products"
+    },
+    "summary": "Товары и номенклатура — в меню раздела нет (ключ остался в реестре).",
+    "links": [
+      "ent.nomenclature"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.product_items",
+    "title": "Изделия",
+    "aliases": [
+      "Продукция",
+      "Редкторы и каркасы"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "product_items",
+      "component": "ProductItemsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/ProductItemsPage.tsx"
+    },
+    "summary": "Изделия (продукция): карточки изделий со своими этапами.",
+    "links": [
+      "menu.production",
+      "ent.product_item",
+      "mod.list-kit"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.services",
+    "title": "Услуги",
+    "aliases": [
+      "Операции"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "services",
+      "component": "ServicesPage",
+      "path": "electron-app/src/renderer/src/ui/pages/ServicesPage.tsx"
+    },
+    "summary": "Справочник услуг и операций.",
+    "links": [
+      "menu.supply",
+      "ent.service"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.services_by_brand",
+    "title": "Услуги по маркам",
+    "aliases": [],
+    "kind": "list",
+    "code": {
+      "route": "services_by_brand",
+      "component": "ServicesByBrandPage",
+      "path": "electron-app/src/renderer/src/ui/pages/ServicesByBrandPage.tsx"
+    },
+    "summary": "Спецификация услуг по марке двигателя.",
+    "links": [
+      "menu.supply",
+      "ent.service",
+      "ent.engine_brand"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.service_price_orders",
+    "title": "Приказы о ценах",
+    "aliases": [
+      "Прейскурант",
+      "цены услуг",
+      "приказ директора",
+      "прейскурант"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "service_price_orders",
+      "component": "ServicePriceOrdersPage",
+      "path": "electron-app/src/renderer/src/ui/pages/ServicePriceOrdersPage.tsx"
+    },
+    "summary": "Приказы о ценах на услуги.",
+    "links": [
+      "menu.supply",
+      "ent.service_price_order"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.nomenclature",
+    "title": "Номенклатура",
+    "aliases": [
+      "Каталог ТМЦ",
+      "Складская картотека",
+      "складская картотека"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "nomenclature",
+      "component": "NomenclaturePage",
+      "path": "electron-app/src/renderer/src/ui/pages/NomenclaturePage.tsx"
+    },
+    "summary": "Единый каталог ТМЦ: номенклатура, детали, инструменты, услуги.",
+    "links": [
+      "menu.warehouse",
+      "ent.nomenclature",
+      "mod.list-kit"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.parts_dedupe",
+    "title": "Дубли номенклатуры",
+    "aliases": [
+      "Дубли деталей",
+      "дубли деталей",
+      "слить дубли"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "parts_dedupe",
+      "component": "PartsDedupePage",
+      "path": "electron-app/src/renderer/src/ui/pages/PartsDedupePage.tsx"
+    },
+    "summary": "Поиск и слияние дублей позиций номенклатуры.",
+    "links": [
+      "menu.warehouse",
+      "ent.nomenclature"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.engine_assembly_bom",
+    "title": "BOM двигателей",
+    "aliases": [
+      "BOM",
+      "Спецификация",
+      "Состав двигателя",
+      "спецификация",
+      "состав двигателя"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "engine_assembly_bom",
+      "component": "EngineAssemblyBomPage",
+      "path": "electron-app/src/renderer/src/ui/pages/EngineAssemblyBomPage.tsx"
+    },
+    "summary": "Матрица комплектования двигателей (BOM).",
+    "links": [
+      "menu.production",
+      "ent.engine_assembly_bom",
+      "ent.engine_brand"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.repair_norms",
+    "title": "Нормы ремонта",
+    "aliases": [
+      "Нормативы замены",
+      "нормативы замены",
+      "процент замены"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "repair_norms",
+      "component": "RepairNormsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/RepairNormsPage.tsx"
+    },
+    "summary": "Нормативы замены деталей при ремонте.",
+    "links": [
+      "menu.production",
+      "ent.repair_norm"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.stock_balances",
+    "title": "Остатки",
+    "aliases": [
+      "Складские остатки",
+      "складские остатки"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "stock_balances",
+      "component": "StockBalancesPage",
+      "path": "electron-app/src/renderer/src/ui/pages/StockBalancesPage.tsx"
+    },
+    "summary": "Остатки по складам.",
+    "links": [
+      "menu.warehouse",
+      "ent.stock_balance",
+      "mod.list-kit"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.stock_documents",
+    "title": "Документы",
+    "aliases": [
+      "Складские документы",
+      "Накладные",
+      "складские документы"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "stock_documents",
+      "component": "StockDocumentsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/StockDocumentsPage.tsx"
+    },
+    "summary": "Все типы складских документов.",
+    "links": [
+      "menu.warehouse",
+      "ent.stock_document",
+      "mod.list-kit"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.stock_receipts",
+    "title": "Приход",
+    "aliases": [
+      "Приходные документы",
+      "приходные документы"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "stock_receipts",
+      "component": "StockDocumentsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/StockDocumentsPage.tsx"
+    },
+    "summary": "Документы поступления (приход).",
+    "links": [
+      "menu.warehouse",
+      "ent.stock_document"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.stock_issues",
+    "title": "Расход",
+    "aliases": [
+      "Расходные документы",
+      "расходные документы",
+      "списание"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "stock_issues",
+      "component": "StockDocumentsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/StockDocumentsPage.tsx"
+    },
+    "summary": "Документы расхода (списание).",
+    "links": [
+      "menu.warehouse",
+      "ent.stock_document"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.stock_transfers",
+    "title": "Перемещения",
+    "aliases": [
+      "Перемещение"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "stock_transfers",
+      "component": "StockDocumentsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/StockDocumentsPage.tsx"
+    },
+    "summary": "Перемещения и списание между складами.",
+    "links": [
+      "menu.warehouse",
+      "ent.stock_document"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.stock_inventory",
+    "title": "Инвентаризация",
+    "aliases": [
+      "Пересчёт"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "stock_inventory",
+      "component": "StockInventoryPage",
+      "path": "electron-app/src/renderer/src/ui/pages/StockInventoryPage.tsx"
+    },
+    "summary": "Инвентаризация склада.",
+    "links": [
+      "menu.warehouse",
+      "ent.stock_document"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.repair_fund_audit",
+    "title": "Ревизия ремфонда",
+    "aliases": [
+      "Ремфонд",
+      "ремфонд"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "repair_fund_audit",
+      "component": "RepairFundAuditPage",
+      "path": "electron-app/src/renderer/src/ui/pages/RepairFundAuditPage.tsx"
+    },
+    "summary": "Детали, ожидающие ремонта (ревизия ремфонда).",
+    "links": [
+      "menu.warehouse",
+      "ent.part"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.warehouse_analytics",
+    "title": "Аналитика выпуска",
+    "aliases": [
+      "Выпуск по маркам"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "warehouse_analytics",
+      "component": "WarehouseAnalyticsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/WarehouseAnalyticsPage.tsx"
+    },
+    "summary": "Аналитика выпуска двигателей по маркам.",
+    "links": [
+      "menu.warehouse",
+      "ent.engine",
+      "ent.engine_brand"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.ppe_cards",
+    "title": "Карточки СИЗ",
+    "aliases": [
+      "Выдача СИЗ",
+      "карточка сиз",
+      "выдача спецодежды",
+      "кому выдавать"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "ppe_cards",
+      "component": "PpeCardsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/PpeCardsPage.tsx"
+    },
+    "summary": "Карточки выдачи СИЗ по сотрудникам.",
+    "links": [
+      "menu.workwear",
+      "ent.ppe_card",
+      "mod.list-kit"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.ppe_norms",
+    "title": "Нормы выдачи",
+    "aliases": [
+      "Нормы СИЗ",
+      "Нормативы выдачи",
+      "нормы сиз",
+      "спецодежда",
+      "нормы выдачи спецодежды"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "ppe_norms",
+      "component": "PpeNormsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/PpeNormsPage.tsx"
+    },
+    "summary": "Нормы выдачи спецодежды.",
+    "links": [
+      "menu.workwear",
+      "ent.ppe_norm"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.ppe_groups",
+    "title": "Группы",
+    "aliases": [
+      "Группы СИЗ",
+      "Группы должностей",
+      "группы должностей",
+      "бригада сиз"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "ppe_groups",
+      "component": "PpeGroupsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/PpeGroupsPage.tsx"
+    },
+    "summary": "Группы должностей и СИЗ по ним.",
+    "links": [
+      "menu.workwear",
+      "ent.ppe_group"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.ppe_collective",
+    "title": "Коллективная выдача",
+    "aliases": [
+      "Выдача на участок",
+      "выдать на бригаду",
+      "дежурные сиз",
+      "спецодежда на участок"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "ppe_collective",
+      "component": "PpeCollectivePage",
+      "path": "electron-app/src/renderer/src/ui/pages/PpeCollectivePage.tsx"
+    },
+    "summary": "Коллективная выдача спецодежды на бригаду.",
+    "links": [
+      "menu.workwear",
+      "ent.ppe_card"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.ppe_import",
+    "title": "Импорт СИЗ",
+    "aliases": [
+      "Загрузка из Экселя",
+      "загрузка сиз",
+      "эксель спецодежда",
+      "зуп"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "ppe_import",
+      "component": "PpeImportPage",
+      "path": "electron-app/src/renderer/src/ui/pages/PpeImportPage.tsx"
+    },
+    "summary": "Загрузка норм выдачи СИЗ из Excel (ЗУП).",
+    "links": [
+      "menu.workwear",
+      "ent.ppe_norm"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.ppe_stock",
+    "title": "Склад СИЗ",
+    "aliases": [
+      "Остатки СИЗ",
+      "остатки спецодежды",
+      "склад спецодежды"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "ppe_stock",
+      "component": "PpeStockPage",
+      "path": "electron-app/src/renderer/src/ui/pages/PpeStockPage.tsx"
+    },
+    "summary": "Склад СИЗ: остатки спецодежды.",
+    "links": [
+      "menu.workwear",
+      "ent.ppe_card"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.ppe_reports",
+    "title": "Отчёты СИЗ",
+    "aliases": [
+      "Отчёты по СИЗ",
+      "отчёты спецодежды",
+      "ведомость сиз"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "ppe_reports",
+      "component": "PpeReportsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/PpeReportsPage.tsx"
+    },
+    "summary": "Отчёты по спецодежде.",
+    "links": [
+      "menu.workwear",
+      "ent.ppe_card"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.ppe_vacations",
+    "title": "График отпусков",
+    "aliases": [
+      "Отпуска",
+      "отпуск",
+      "график отпусков",
+      "отпуска"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "ppe_vacations",
+      "component": "PpeVacationSchedulePage",
+      "path": "electron-app/src/renderer/src/ui/pages/PpeVacationSchedulePage.tsx"
+    },
+    "summary": "График отпусков и отсутствий.",
+    "links": [
+      "menu.workwear",
+      "ent.ppe_card"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.workshop_stats",
+    "title": "Статистика цехов",
+    "aliases": [
+      "Статистика по цехам"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "workshop_stats",
+      "component": "WorkshopStatsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/WorkshopStatsPage.tsx"
+    },
+    "summary": "Труд и прохождение двигателей по цехам.",
+    "links": [
+      "menu.control",
+      "ent.engine",
+      "ent.workshop"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.employees",
+    "title": "Сотрудники",
+    "aliases": [
+      "Персонал",
+      "Работники",
+      "персонал",
+      "работники"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "employees",
+      "component": "EmployeesPage",
+      "path": "electron-app/src/renderer/src/ui/pages/EmployeesPage.tsx"
+    },
+    "summary": "Сотрудники и их профили.",
+    "links": [
+      "menu.people",
+      "ent.employee",
+      "mod.list-kit"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.children",
+    "title": "Дети",
+    "aliases": [
+      "Детские карточки"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "children",
+      "component": "ChildrenPage",
+      "path": "electron-app/src/renderer/src/ui/pages/ChildrenPage.tsx"
+    },
+    "summary": "Дети сотрудников (детские карточки).",
+    "links": [
+      "menu.people",
+      "ent.employee"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.organization",
+    "title": "Организационное",
+    "aliases": [
+      "Организация",
+      "Структура"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "organization",
+      "component": "OrganizationPage",
+      "path": "electron-app/src/renderer/src/ui/pages/OrganizationPage.tsx"
+    },
+    "summary": "Организационное: отделы, участки и структура.",
+    "links": [
+      "menu.people",
+      "ent.employee"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.print_forms",
+    "title": "Печатные формы",
+    "aliases": [
+      "Шаблоны печати",
+      "Печатные бланки"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "print_forms",
+      "component": "PrintFormsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/PrintFormsPage.tsx"
+    },
+    "summary": "Шаблоны печатных форм: карточки, списки, документы.",
+    "links": [
+      "menu.control",
+      "ent.print_template",
+      "mod.print-master"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.print_documents",
+    "title": "Документы и заявки",
+    "aliases": [
+      "Служебные записки"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "print_documents",
+      "component": "PrintDocumentsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/PrintDocumentsPage.tsx"
+    },
+    "summary": "Служебные записки и заявки: приёмка между операторами.",
+    "links": [
+      "menu.control",
+      "ent.print_document"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.timesheets",
+    "title": "Табель",
+    "aliases": [
+      "Табель рабочего времени",
+      "табель рабочего времени"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "timesheets",
+      "component": "TimesheetsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/TimesheetsPage.tsx"
+    },
+    "summary": "Табель учёта рабочего времени (Т-13).",
+    "links": [
+      "menu.people",
+      "ent.timesheet",
+      "mod.list-kit"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.access_sections",
+    "title": "Доступы по разделам",
+    "aliases": [
+      "Доступы",
+      "Права по разделам",
+      "права",
+      "доступ"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "access_sections",
+      "component": "AccessSectionsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/AccessSectionsPage.tsx"
+    },
+    "summary": "Кто видит и правит каждый раздел.",
+    "links": [
+      "menu.people",
+      "ent.employee"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.reports",
+    "title": "Отчёты",
+    "aliases": [
+      "Готовые отчёты"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "reports",
+      "component": "Button"
+    },
+    "summary": "Аналитика и выгрузки: каталог готовых отчётов.",
+    "links": [
+      "menu.control",
+      "ent.report_preset"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.custom_reports",
+    "title": "Мои отчёты",
+    "aliases": [
+      "Конструктор отчётов",
+      "конструктор отчётов",
+      "свой отчёт",
+      "шаблоны отчётов"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "custom_reports",
+      "component": "CustomReportsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/CustomReportsPage.tsx"
+    },
+    "summary": "Свои отчёты: фильтры, колонки и шаблоны отчётов.",
+    "links": [
+      "menu.control",
+      "ent.report_preset"
+    ],
+    "ownerRenameable": true,
+    "status": "out-of-scope"
+  },
+  {
+    "id": "tab.report_templates",
+    "title": "Готовые отчёты",
+    "aliases": [
+      "Заготовки отчётов"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "report_templates",
+      "component": "ReportTemplatesShowcasePage",
+      "path": "electron-app/src/renderer/src/ui/pages/ReportTemplatesShowcasePage.tsx"
+    },
+    "summary": "Всё, что уже настроено: открыть отчёт готовым.",
+    "links": [
+      "menu.control",
+      "ent.report_preset"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.audit",
+    "title": "Журнал",
+    "aliases": [
+      "Аудит",
+      "аудит"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "audit",
+      "component": "SuperadminAuditPage",
+      "path": "electron-app/src/renderer/src/ui/pages/SuperadminAuditPage.tsx"
+    },
+    "summary": "Журнал аудита действий операторов.",
+    "links": [
+      "menu.control",
+      "ent.operation"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.admin_users",
+    "title": "Пользователи",
+    "aliases": [
+      "Роли",
+      "Делегации",
+      "пользователи",
+      "роли",
+      "делегации"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "admin_users",
+      "component": "AdminUsersPage",
+      "path": "electron-app/src/renderer/src/ui/pages/AdminUsersPage.tsx"
+    },
+    "summary": "Пользователи, роли и делегации.",
+    "links": [
+      "menu.people",
+      "ent.employee"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.deleted",
+    "title": "Удалённое",
+    "aliases": [
+      "Корзина"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "deleted",
+      "component": "DeletedObjectsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/DeletedObjectsPage.tsx"
+    },
+    "summary": "Удалённые за 3 дня: посмотреть, восстановить, удалить окончательно.",
+    "links": [
+      "menu.control",
+      "ent.operation"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.empty_cards",
+    "title": "Пустые карточки",
+    "aliases": [
+      "Разбор пустых карточек"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "empty_cards",
+      "component": "EmptyCardsCleanupPage",
+      "path": "electron-app/src/renderer/src/ui/pages/EmptyCardsCleanupPage.tsx"
+    },
+    "summary": "Карточки, в которых не заполнено ни одного поля.",
+    "links": [
+      "menu.control",
+      "ent.operation"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.drafts",
+    "title": "Черновики",
+    "aliases": [
+      "Несохранённые карточки"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "drafts",
+      "component": "DraftsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/DraftsPage.tsx"
+    },
+    "summary": "Несохранённые черновики карточек.",
+    "links": [
+      "menu.control",
+      "ent.operation"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.admin",
+    "title": "Админ",
+    "aliases": [
+      "Администрирование",
+      "администрирование"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "admin"
+    },
+    "summary": "Отдельного экрана нет: раздел перемещён в карточку сотрудника.",
+    "links": [
+      "menu.control",
+      "ent.employee"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.opencode_nodes",
+    "title": "OpenCode-узлы",
+    "aliases": [],
+    "kind": "screen",
+    "code": {
+      "route": "opencode_nodes"
+    },
+    "summary": "Раздел удалён 19.10.2026 — ключ остался для старых строк истории визитов.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.auth",
+    "title": "Вход",
+    "aliases": [
+      "Логин"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "auth",
+      "component": "AuthPage",
+      "path": "electron-app/src/renderer/src/ui/pages/AuthPage.tsx"
+    },
+    "summary": "Вход и авторизация.",
+    "links": [
+      "ent.employee"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.notes",
+    "title": "Заметки",
+    "aliases": [
+      "Записи"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "notes",
+      "component": "NotesPage",
+      "path": "electron-app/src/renderer/src/ui/pages/NotesPage.tsx"
+    },
+    "summary": "Личные и общие записи.",
+    "links": [
+      "menu.control",
+      "ent.note"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.settings",
+    "title": "Настройки",
+    "aliases": [],
+    "kind": "screen",
+    "code": {
+      "route": "settings",
+      "component": "SettingsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/SettingsPage.tsx"
+    },
+    "summary": "Параметры программы и настройки пользователя.",
+    "links": [
+      "mod.print-master"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.workshops",
+    "title": "Цеха",
+    "aliases": [
+      "Цеха программы"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "workshops",
+      "component": "MasterdataWorkshopsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/MasterdataWorkshopsPage.tsx"
+    },
+    "summary": "Справочник цехов программы.",
+    "links": [
+      "menu.control",
+      "ent.workshop"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.warehouses_admin",
+    "title": "Склады и цеха",
+    "aliases": [
+      "Склады"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "warehouses_admin",
+      "component": "WarehouseLocationsAdminPage",
+      "path": "electron-app/src/renderer/src/ui/pages/WarehouseLocationsAdminPage.tsx"
+    },
+    "summary": "Настройка складов и цехов программы.",
+    "links": [
+      "menu.control",
+      "ent.warehouse_location"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.warehouse_locations",
+    "title": "Локации",
+    "aliases": [
+      "Места хранения",
+      "склады",
+      "места хранения"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "warehouse_locations",
+      "component": "WarehouseLocationsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/WarehouseLocationsPage.tsx"
+    },
+    "summary": "Справочник мест хранения (локаций) на складах.",
+    "links": [
+      "menu.warehouse",
+      "ent.warehouse_location"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.work_sheet",
+    "title": "Карточка этапа ремонта",
+    "aliases": [
+      "Этап ремонта",
+      "Этап работ",
+      "Ведомость"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "work_sheet",
+      "component": "WorkSheetDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/WorkSheetDetailsPage.tsx"
+    },
+    "summary": "Карточка этапа ремонта: вид работ, даты, детали, приёмка.",
+    "links": [
+      "tab.work_sheets",
+      "ent.work_sheet"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.engine",
+    "title": "Карточка двигателя",
+    "aliases": [
+      "Карточки двигателей",
+      "Двигатель"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "engine",
+      "component": "EngineDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/EngineDetailsPage.tsx"
+    },
+    "summary": "Карточка двигателя: ремонт, движение по цехам, история, фото, платежи.",
+    "links": [
+      "tab.engines",
+      "ent.engine"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.engine_brand",
+    "title": "Карточка марки двигателя",
+    "aliases": [
+      "Марка двигателя",
+      "Марка"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "engine_brand",
+      "component": "EngineBrandDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/EngineBrandDetailsPage.tsx"
+    },
+    "summary": "Карточка марки двигателя: нормы, BOM, спецификация услуг.",
+    "links": [
+      "tab.engine_brands",
+      "ent.engine_brand"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.engine_brand_group",
+    "title": "Карточка группы марок",
+    "aliases": [
+      "Группа марок"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "engine_brand_group",
+      "component": "EngineBrandGroupDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/EngineBrandGroupDetailsPage.tsx"
+    },
+    "summary": "Карточка группы марок: привязка деталей к маркам.",
+    "links": [
+      "tab.engine_brand_groups",
+      "ent.engine_brand_group"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.counterparty",
+    "title": "Карточка контрагента",
+    "aliases": [
+      "Контрагент"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "counterparty",
+      "component": "CounterpartyDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/CounterpartyDetailsPage.tsx"
+    },
+    "summary": "Карточка контрагента: заказчик, поставщик, контакты.",
+    "links": [
+      "tab.counterparties",
+      "ent.counterparty"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.product",
+    "title": "Карточка товара",
+    "aliases": [
+      "Товар"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "product",
+      "component": "SimpleMasterdataDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/SimpleMasterdataDetailsPage.tsx"
+    },
+    "summary": "Карточка позиции номенклатуры (товара).",
+    "links": [
+      "tab.nomenclature",
+      "tab.products",
+      "ent.nomenclature"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.service",
+    "title": "Карточка услуги",
+    "aliases": [
+      "Услуга"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "service",
+      "component": "SimpleMasterdataDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/SimpleMasterdataDetailsPage.tsx"
+    },
+    "summary": "Карточка услуги: цена по приказу, где применяется.",
+    "links": [
+      "tab.nomenclature",
+      "tab.services",
+      "ent.service"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.nomenclature_item",
+    "title": "Карточка номенклатуры",
+    "aliases": [
+      "Позиция номенклатуры"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "nomenclature_item",
+      "component": "NomenclatureDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/NomenclatureDetailsPage.tsx"
+    },
+    "summary": "Карточка позиции номенклатуры: склад, остаток, движение.",
+    "links": [
+      "tab.nomenclature",
+      "ent.nomenclature"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.stock_document",
+    "title": "Карточка складского документа",
+    "aliases": [
+      "Накладная",
+      "Складской документ"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "stock_document",
+      "component": "StockDocumentDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/StockDocumentDetailsPage.tsx"
+    },
+    "summary": "Карточка складского документа: строки, движения, привязка к договору.",
+    "links": [
+      "tab.stock_documents",
+      "ent.stock_document"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.ppe_card",
+    "title": "Карточка выдачи СИЗ",
+    "aliases": [
+      "Карточка СИЗ"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "ppe_card",
+      "component": "PpeCardDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/PpeCardDetailsPage.tsx"
+    },
+    "summary": "Карточка выдачи СИЗ: выданное, сданное, норма.",
+    "links": [
+      "tab.ppe_cards",
+      "ent.ppe_card"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.engine_assembly_bom_item",
+    "title": "Карточка BOM двигателя",
+    "aliases": [
+      "Позиция BOM"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "engine_assembly_bom_item",
+      "component": "EngineAssemblyBomDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/EngineAssemblyBomDetailsPage.tsx"
+    },
+    "summary": "Карточка позиции BOM двигателя.",
+    "links": [
+      "tab.engine_assembly_bom",
+      "ent.engine_assembly_bom"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "tab.contract",
+    "title": "Карточка контракта",
+    "aliases": [
+      "Договор"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "contract",
+      "component": "ContractDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/ContractDetailsPage.tsx"
+    },
+    "summary": "Карточка контракта: условия, платежи, позиции, складские документы.",
+    "links": [
+      "tab.contracts",
+      "ent.contract"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.request",
+    "title": "Карточка заявки",
+    "aliases": [
+      "Заявка"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "request",
+      "component": "SupplyRequestDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/SupplyRequestDetailsPage.tsx"
+    },
+    "summary": "Карточка заявки в снабжение: потребность, состав, ход выполнения.",
+    "links": [
+      "tab.requests",
+      "ent.supply_request"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.work_order",
+    "title": "Карточка наряда",
+    "aliases": [
+      "Наряд"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "work_order",
+      "component": "WorkOrderDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/WorkOrderDetailsPage.tsx"
+    },
+    "summary": "Карточка наряда: состав работ, материалы, подписи, печать.",
+    "links": [
+      "tab.work_orders",
+      "ent.work_order"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.tool",
+    "title": "Карточка инструмента",
+    "aliases": [
+      "Инструмент"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "tool",
+      "component": "ToolDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/ToolDetailsPage.tsx"
+    },
+    "summary": "Карточка инструмента: экземпляры, свойства, выдача.",
+    "links": [
+      "tab.tools",
+      "ent.tool"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.tool_properties",
+    "title": "Свойства инструмента",
+    "aliases": [
+      "Свойства",
+      "Характеристики инструментов"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "tool_properties",
+      "component": "ToolPropertiesPage",
+      "path": "electron-app/src/renderer/src/ui/pages/ToolPropertiesPage.tsx"
+    },
+    "summary": "Свойства инструментов (экземпляров) по видам.",
+    "links": [
+      "tab.tools",
+      "ent.tool_property",
+      "ent.tool"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.tool_property",
+    "title": "Карточка свойства инструмента",
+    "aliases": [
+      "Свойство инструмента"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "tool_property",
+      "component": "ToolPropertyDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/ToolPropertyDetailsPage.tsx"
+    },
+    "summary": "Карточка свойства экземпляра инструмента.",
+    "links": [
+      "tab.tools",
+      "ent.tool_property"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.employee",
+    "title": "Карточка сотрудника",
+    "aliases": [
+      "Сотрудник"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "employee",
+      "component": "EmployeeDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/EmployeeDetailsPage.tsx"
+    },
+    "summary": "Карточка сотрудника: раздел, должность, табель, доступы, выдачи.",
+    "links": [
+      "tab.employees",
+      "ent.employee"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.timesheet",
+    "title": "Карточка табеля",
+    "aliases": [
+      "Табель по дням"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "timesheet",
+      "component": "TimesheetGridPage",
+      "path": "electron-app/src/renderer/src/ui/pages/TimesheetGridPage.tsx"
+    },
+    "summary": "Сетка табеля: дни и часы по сотрудникам.",
+    "links": [
+      "tab.timesheets",
+      "ent.timesheet"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
+    "id": "tab.report_preset",
+    "title": "Шаблон отчёта",
+    "aliases": [
+      "Готовый отчёт"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "report_preset",
+      "component": "ReportPresetPage",
+      "path": "electron-app/src/renderer/src/ui/pages/ReportPresetPage.tsx"
+    },
+    "summary": "Пресет отчёта: фильтры, колонки, печатная форма.",
+    "links": [
+      "tab.reports",
+      "ent.report_preset"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.user_screen",
+    "title": "Экран",
+    "aliases": [
+      "Свой экран"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "user_screen",
+      "component": "ScreenEditorPage",
+      "path": "electron-app/src/renderer/src/ui/pages/ScreenEditorPage.tsx"
+    },
+    "summary": "Экран оператора, собранный вручную из блоков.",
+    "links": [
+      "tab.user_screens",
+      "ent.user_screen"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "tab.product_item",
+    "title": "Карточка изделия",
+    "aliases": [
+      "Изделие",
+      "Продукция"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "product_item",
+      "component": "ProductItemDetailsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/ProductItemDetailsPage.tsx"
+    },
+    "summary": "Карточка изделия: свои этапы, принадлежность по договору.",
+    "links": [
+      "tab.product_items",
+      "ent.product_item"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
+    "id": "act.list.ListColumnChips",
+    "title": "Плашки колонок",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ListColumnChips",
+      "path": "electron-app/src/renderer/src/ui/components/ListColumnChips.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «Плашки колонок» — одна на все списки программы.",
+    "links": [
+      "tab.contracts",
+      "tab.engines",
+      "tab.work_sheets",
+      "tab.counterparties",
+      "tab.requests",
+      "tab.work_orders",
+      "tab.parts",
+      "tab.tools",
+      "tab.services",
+      "tab.nomenclature",
+      "tab.stock_documents",
+      "tab.stock_receipts",
+      "tab.stock_issues",
+      "tab.stock_transfers",
+      "tab.ppe_cards",
+      "tab.employees"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.list.ListColumnsToggle",
+    "title": "Колонки",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ListColumnsToggle",
+      "path": "electron-app/src/renderer/src/ui/components/ListColumnsToggle.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «Колонки» — одна на все списки программы.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.list.ListExportButtons",
+    "title": "Выгрузка",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ListExportButtons",
+      "path": "electron-app/src/renderer/src/ui/components/ListExportButtons.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «Выгрузка» — одна на все списки программы.",
+    "links": [
+      "tab.contracts",
+      "tab.engines",
+      "tab.work_sheets",
+      "tab.counterparties",
+      "tab.requests",
+      "tab.work_orders",
+      "tab.parts",
+      "tab.tools",
+      "tab.services",
+      "tab.nomenclature",
+      "tab.stock_documents",
+      "tab.stock_receipts",
+      "tab.stock_issues",
+      "tab.stock_transfers",
+      "tab.ppe_cards",
+      "tab.employees"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.list.ListPrintDialog",
+    "title": "Печать",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ListPrintDialog",
+      "path": "electron-app/src/renderer/src/ui/components/ListPrintDialog.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «Печать» — одна на все списки программы.",
+    "links": [
+      "tab.contracts",
+      "tab.engines",
+      "tab.work_sheets",
+      "tab.counterparties",
+      "tab.requests",
+      "tab.work_orders",
+      "tab.parts",
+      "tab.tools",
+      "tab.services",
+      "tab.nomenclature",
+      "tab.stock_documents",
+      "tab.stock_receipts",
+      "tab.stock_issues",
+      "tab.stock_transfers",
+      "tab.ppe_cards",
+      "tab.employees"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.list.ListCount",
+    "title": "Счётчик строк",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ListCount",
+      "path": "electron-app/src/renderer/src/ui/components/ListCount.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «Счётчик строк» — одна на все списки программы.",
+    "links": [
+      "tab.masterdata",
+      "tab.contracts",
+      "tab.changes",
+      "tab.engines",
+      "tab.work_sheets",
+      "tab.engine_brands",
+      "tab.engine_brand_groups",
+      "tab.counterparties",
+      "tab.requests",
+      "tab.work_orders",
+      "tab.work_order_templates",
+      "tab.parts",
+      "tab.tools",
+      "tab.tool_accounting",
+      "tab.services",
+      "tab.services_by_brand",
+      "tab.service_price_orders",
+      "tab.nomenclature",
+      "tab.engine_assembly_bom",
+      "tab.stock_balances",
+      "tab.stock_documents",
+      "tab.stock_receipts",
+      "tab.stock_issues",
+      "tab.stock_transfers",
+      "tab.stock_inventory",
+      "tab.repair_fund_audit",
+      "tab.ppe_cards",
+      "tab.ppe_norms",
+      "tab.ppe_groups",
+      "tab.ppe_collective",
+      "tab.ppe_import",
+      "tab.ppe_stock",
+      "tab.ppe_reports",
+      "tab.ppe_vacations",
+      "tab.employees",
+      "tab.children",
+      "tab.organization",
+      "tab.print_forms",
+      "tab.print_documents",
+      "tab.timesheets",
+      "tab.audit",
+      "tab.deleted",
+      "tab.workshops",
+      "tab.warehouses_admin",
+      "tab.warehouse_locations",
+      "tab.stock_document",
+      "tab.ppe_card",
+      "tab.contract",
+      "tab.request",
+      "tab.work_order",
+      "tab.tool",
+      "tab.tool_properties"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.list.ToolbarSearchField",
+    "title": "Поиск по списку",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ToolbarSearchField",
+      "path": "electron-app/src/renderer/src/ui/components/ToolbarSearchField.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «Поиск по списку» — одна на все списки программы.",
+    "links": [
+      "tab.contracts",
+      "tab.engines",
+      "tab.work_sheets",
+      "tab.counterparties",
+      "tab.requests",
+      "tab.work_orders",
+      "tab.parts",
+      "tab.tools",
+      "tab.services",
+      "tab.nomenclature",
+      "tab.stock_documents",
+      "tab.stock_receipts",
+      "tab.stock_issues",
+      "tab.stock_transfers",
+      "tab.repair_fund_audit",
+      "tab.ppe_cards",
+      "tab.employees"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.list.KindQuickFilter",
+    "title": "Быстрый отбор по виду",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "KindQuickFilter",
+      "path": "electron-app/src/renderer/src/ui/components/KindQuickFilter.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «Быстрый отбор по виду» — одна на все списки программы.",
+    "links": [
+      "tab.contracts",
+      "tab.work_sheets",
+      "tab.counterparties"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.list.FacetPanelToggle",
+    "title": "Панель отборов",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "FacetPanelToggle",
+      "path": "electron-app/src/renderer/src/ui/components/FacetPanelToggle.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «Панель отборов» — одна на все списки программы.",
+    "links": [
+      "tab.contracts",
+      "tab.engines",
+      "tab.work_sheets",
+      "tab.counterparties",
+      "tab.ppe_cards",
+      "tab.employees",
+      "tab.children",
+      "tab.organization"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.list.ColumnToggleButton",
+    "title": "Скрыть колонку",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ColumnToggleButton",
+      "path": "electron-app/src/renderer/src/ui/components/ColumnToggleButton.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «Скрыть колонку» — одна на все списки программы.",
+    "links": [
+      "tab.contracts",
+      "tab.engines",
+      "tab.work_sheets",
+      "tab.counterparties",
+      "tab.requests",
+      "tab.work_orders",
+      "tab.parts",
+      "tab.tools",
+      "tab.services",
+      "tab.nomenclature",
+      "tab.stock_documents",
+      "tab.stock_receipts",
+      "tab.stock_issues",
+      "tab.stock_transfers",
+      "tab.ppe_cards",
+      "tab.employees"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.list.SearchModeToggle",
+    "title": "Режим поиска",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "SearchModeToggle",
+      "path": "electron-app/src/renderer/src/ui/components/SearchModeToggle.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «Режим поиска» — одна на все списки программы.",
+    "links": [
+      "tab.masterdata",
+      "tab.contracts",
+      "tab.changes",
+      "tab.engines",
+      "tab.work_sheets",
+      "tab.engine_brands",
+      "tab.engine_brand_groups",
+      "tab.counterparties",
+      "tab.work_order_templates",
+      "tab.services_by_brand",
+      "tab.stock_balances",
+      "tab.stock_inventory",
+      "tab.repair_fund_audit",
+      "tab.employees",
+      "tab.engine_brand",
+      "tab.tool_properties"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.list.ListContextMenu",
+    "title": "Меню строки",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ListContextMenu",
+      "path": "electron-app/src/renderer/src/ui/components/ListContextMenu.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «Меню строки» — одна на все списки программы.",
+    "links": [
+      "tab.contracts",
+      "tab.engines",
+      "tab.engine_rmz_numbers",
+      "tab.production_program",
+      "tab.engine_brands",
+      "tab.engine_brand_groups",
+      "tab.counterparties",
+      "tab.work_orders",
+      "tab.stock_inventory",
+      "tab.ppe_cards",
+      "tab.employees",
+      "tab.timesheets",
+      "tab.workshops",
+      "tab.warehouse_locations",
+      "tab.tool_properties"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.list.ListReorderHandle",
+    "title": "Перестановка строк",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ListReorderHandle",
+      "path": "electron-app/src/renderer/src/ui/components/ListReorderHandle.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «Перестановка строк» — одна на все списки программы.",
+    "links": [
+      "tab.stock_document",
+      "tab.contract",
+      "tab.request",
+      "tab.work_order",
+      "tab.tool",
+      "tab.employee",
+      "tab.timesheet"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.list.AiSectionButton",
+    "title": "ИИваныч в модуле",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "AiSectionButton",
+      "path": "electron-app/src/renderer/src/ui/ai/AiSectionButton.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «ИИваныч в модуле» — одна на все списки программы.",
+    "links": [
+      "tab.history",
+      "tab.user_screens",
+      "tab.masterdata",
+      "tab.contracts",
+      "tab.changes",
+      "tab.engines",
+      "tab.file_search",
+      "tab.engine_rmz_numbers",
+      "tab.production_program",
+      "tab.work_sheets",
+      "tab.engine_brands",
+      "tab.engine_brand_groups",
+      "tab.counterparties",
+      "tab.requests",
+      "tab.work_orders",
+      "tab.work_order_templates",
+      "tab.parts",
+      "tab.tools",
+      "tab.tool_accounting",
+      "tab.services",
+      "tab.services_by_brand",
+      "tab.service_price_orders",
+      "tab.nomenclature",
+      "tab.parts_dedupe",
+      "tab.engine_assembly_bom",
+      "tab.repair_norms",
+      "tab.stock_balances",
+      "tab.stock_documents",
+      "tab.stock_receipts",
+      "tab.stock_issues",
+      "tab.stock_transfers",
+      "tab.stock_inventory",
+      "tab.repair_fund_audit",
+      "tab.warehouse_analytics",
+      "tab.ppe_cards",
+      "tab.ppe_norms",
+      "tab.ppe_groups",
+      "tab.ppe_collective",
+      "tab.ppe_import",
+      "tab.ppe_stock",
+      "tab.ppe_reports",
+      "tab.ppe_vacations",
+      "tab.workshop_stats",
+      "tab.employees",
+      "tab.children",
+      "tab.organization",
+      "tab.print_forms",
+      "tab.print_documents",
+      "tab.timesheets",
+      "tab.access_sections",
+      "tab.custom_reports",
+      "tab.report_templates",
+      "tab.audit",
+      "tab.deleted",
+      "tab.empty_cards",
+      "tab.drafts",
+      "tab.notes",
+      "tab.settings",
+      "tab.workshops",
+      "tab.warehouses_admin",
+      "tab.warehouse_locations",
+      "tab.work_sheet",
+      "tab.engine",
+      "tab.engine_brand",
+      "tab.engine_brand_group",
+      "tab.counterparty",
+      "tab.product",
+      "tab.service",
+      "tab.nomenclature_item",
+      "tab.stock_document",
+      "tab.ppe_card",
+      "tab.engine_assembly_bom_item",
+      "tab.contract",
+      "tab.request",
+      "tab.work_order",
+      "tab.tool",
+      "tab.tool_properties",
+      "tab.tool_property",
+      "tab.employee",
+      "tab.timesheet",
+      "tab.user_screen"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.list.EngineQrScanButton",
+    "title": "Сканирование QR",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "EngineQrScanButton",
+      "path": "electron-app/src/renderer/src/ui/components/EngineQrScanButton.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «Сканирование QR» — одна на все списки программы.",
+    "links": [
+      "tab.engines",
+      "tab.work_sheets"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.list.MailSendButton",
+    "title": "Отправить почтой",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "MailSendButton",
+      "path": "electron-app/src/renderer/src/ui/components/MailSendButton.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «Отправить почтой» — одна на все списки программы.",
+    "links": [
+      "tab.production_program",
+      "tab.stock_document",
+      "tab.ppe_card"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.list.ScanModule",
+    "title": "Сканировать",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ScanModule",
+      "path": "electron-app/src/renderer/src/ui/components/ScanModule.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «Сканировать» — одна на все списки программы.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.list.FavoriteStarButton",
+    "title": "В избранное",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "FavoriteStarButton",
+      "path": "electron-app/src/renderer/src/ui/components/FavoriteStarButton.tsx"
+    },
+    "summary": "Штатная кнопка блока списка «В избранное» — одна на все списки программы.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.menu.theme",
+    "title": "Тема",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ACTION_BUTTONS",
+      "path": "electron-app/src/renderer/src/ui/shellV2/menuActions.ts"
+    },
+    "summary": "Кнопка меню: тема.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.menu.tablet_mode",
+    "title": "Планшет",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ACTION_BUTTONS",
+      "path": "electron-app/src/renderer/src/ui/shellV2/menuActions.ts"
+    },
+    "summary": "Кнопка меню: планшет.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.menu.decor",
+    "title": "Оформление",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ACTION_BUTTONS",
+      "path": "electron-app/src/renderer/src/ui/shellV2/menuActions.ts"
+    },
+    "summary": "Кнопка меню: оформление.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.menu.palette",
+    "title": "Палитра",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ACTION_BUTTONS",
+      "path": "electron-app/src/renderer/src/ui/shellV2/menuActions.ts"
+    },
+    "summary": "Кнопка меню: палитра.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.menu.search",
+    "title": "Поиск",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ACTION_BUTTONS",
+      "path": "electron-app/src/renderer/src/ui/shellV2/menuActions.ts"
+    },
+    "summary": "Кнопка меню: поиск.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.menu.basket",
+    "title": "Корзина",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ACTION_BUTTONS",
+      "path": "electron-app/src/renderer/src/ui/shellV2/menuActions.ts"
+    },
+    "summary": "Кнопка меню: корзина.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.menu.column_mode",
+    "title": "Колонки",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ACTION_BUTTONS",
+      "path": "electron-app/src/renderer/src/ui/shellV2/menuActions.ts"
+    },
+    "summary": "Кнопка меню: колонки.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.menu.sync",
+    "title": "Синхронизация",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ACTION_BUTTONS",
+      "path": "electron-app/src/renderer/src/ui/shellV2/menuActions.ts"
+    },
+    "summary": "Кнопка меню: синхронизация.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.menu.chat_link",
+    "title": "Ссылка в чат",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ACTION_BUTTONS",
+      "path": "electron-app/src/renderer/src/ui/shellV2/menuActions.ts"
+    },
+    "summary": "Кнопка меню: ссылка в чат.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.menu.notes_link",
+    "title": "Ссылка в заметки",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ACTION_BUTTONS",
+      "path": "electron-app/src/renderer/src/ui/shellV2/menuActions.ts"
+    },
+    "summary": "Кнопка меню: ссылка в заметки.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.menu.client_ops",
+    "title": "Скрипты обслуживания",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ACTION_BUTTONS",
+      "path": "electron-app/src/renderer/src/ui/shellV2/menuActions.ts"
+    },
+    "summary": "Кнопка меню: скрипты обслуживания.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.menu.program_feedback",
+    "title": "Правка программы",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ACTION_BUTTONS",
+      "path": "electron-app/src/renderer/src/ui/shellV2/menuActions.ts"
+    },
+    "summary": "Кнопка меню: правка программы.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.menu.chat",
+    "title": "Чат",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ACTION_BUTTONS",
+      "path": "electron-app/src/renderer/src/ui/shellV2/menuActions.ts"
+    },
+    "summary": "Кнопка меню: чат.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.menu.ai_chat",
+    "title": "ИИваныч",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ACTION_BUTTONS",
+      "path": "electron-app/src/renderer/src/ui/shellV2/menuActions.ts"
+    },
+    "summary": "Кнопка меню: ииваныч.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.menu.user",
+    "title": "Профиль",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ACTION_BUTTONS",
+      "path": "electron-app/src/renderer/src/ui/shellV2/menuActions.ts"
+    },
+    "summary": "Кнопка меню: профиль.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.engines.add",
+    "title": "Добавить двигатель",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "Button",
+      "path": "electron-app/src/renderer/src/ui/pages/EnginesPage.tsx",
+      "label": "Добавить двигатель"
+    },
+    "summary": "Создать новую карточку двигателя.",
+    "links": [
+      "tab.engines"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.engines.dedupe",
+    "title": "Поиск дублей",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "Button",
+      "path": "electron-app/src/renderer/src/ui/pages/EnginesPage.tsx",
+      "label": "Поиск дублей"
+    },
+    "summary": "Найти и склеить дубли двигателей.",
+    "links": [
+      "tab.engines"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.engines.group",
+    "title": "Группировать",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "Button",
+      "path": "electron-app/src/renderer/src/ui/pages/EnginesPage.tsx",
+      "label": "Группировать"
+    },
+    "summary": "Свернуть список по признаку (марка, цех, состояние).",
+    "links": [
+      "tab.engines"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.engines.tags",
+    "title": "Бирки",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "Button",
+      "path": "electron-app/src/renderer/src/ui/pages/EnginesPage.tsx",
+      "label": "Бирки"
+    },
+    "summary": "Печать бирок по выбранным двигателям.",
+    "links": [
+      "tab.engines"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.employees.dedupe",
+    "title": "Найти сотрудников, заведённых дважды, и объединить записи",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "Button",
+      "path": "electron-app/src/renderer/src/ui/pages/EmployeesPage.tsx",
+      "label": "Найти сотрудников, заведённых дважды, и объединить записи"
+    },
+    "summary": "Поиск и объединение дублей сотрудников.",
+    "links": [
+      "tab.employees"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.employees.summary",
+    "title": "Сводка по сотрудникам",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "Button",
+      "path": "electron-app/src/renderer/src/ui/pages/EmployeesPage.tsx",
+      "label": "Сводка по сотрудникам"
+    },
+    "summary": "Сводка по выбранным сотрудникам.",
+    "links": [
+      "tab.employees"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.employees.assign",
+    "title": "Назначить цех",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "Button",
+      "path": "electron-app/src/renderer/src/ui/pages/EmployeesPage.tsx",
+      "label": "Назначить цех"
+    },
+    "summary": "Назначить сотрудникам цех.",
+    "links": [
+      "tab.employees"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.work_sheets.add-many",
+    "title": "Добавить этап на несколько двигателей сразу",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "Button",
+      "path": "electron-app/src/renderer/src/ui/pages/WorkSheetsPage.tsx",
+      "label": "Добавить этап на несколько двигателей сразу"
+    },
+    "summary": "Массово завести этап ремонта по нескольким двигателям.",
+    "links": [
+      "tab.work_sheets"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.work_sheets.print",
+    "title": "Печать текущего списка (по фильтру) с выбором полей",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "ListPrintDialog",
+      "path": "electron-app/src/renderer/src/ui/pages/WorkSheetsPage.tsx",
+      "label": "Печать текущего списка (по фильтру) с выбором полей"
+    },
+    "summary": "Печать этапов ремонта по текущему фильтру с выбором колонок.",
+    "links": [
+      "tab.work_sheets"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.work_orders.create",
+    "title": "Создать наряд",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "Button",
+      "path": "electron-app/src/renderer/src/ui/pages/WorkOrdersPage.tsx",
+      "label": "Создать наряд"
+    },
+    "summary": "Завести новый наряд.",
+    "links": [
+      "tab.work_orders"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.work_orders.report",
+    "title": "Отчёт по нарядам",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "Button",
+      "path": "electron-app/src/renderer/src/ui/pages/WorkOrdersPage.tsx",
+      "label": "Отчёт по нарядам"
+    },
+    "summary": "Открыть отчёт по нарядам.",
+    "links": [
+      "tab.work_orders"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.stock_documents.import1c",
+    "title": "Импорт остатков склада из отчёта 1С (.txt)",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "Button",
+      "path": "electron-app/src/renderer/src/ui/pages/StockDocumentsPage.tsx",
+      "label": "Импорт остатков склада из отчёта 1С (.txt)"
+    },
+    "summary": "Загрузить остатки склада из выгрузки 1С.",
+    "links": [
+      "tab.stock_documents"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.production_program.word",
+    "title": "Выгрузить план в Word",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "MailSendButton",
+      "path": "electron-app/src/renderer/src/ui/pages/ProductionProgramPage.tsx",
+      "label": "Выгрузить план в Word"
+    },
+    "summary": "Выгрузить производственную программу в Word.",
+    "links": [
+      "tab.production_program"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.production_program.excel",
+    "title": "Выгрузить план в Excel",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "MailSendButton",
+      "path": "electron-app/src/renderer/src/ui/pages/ProductionProgramPage.tsx",
+      "label": "Выгрузить план в Excel"
+    },
+    "summary": "Выгрузить производственную программу в Excel.",
+    "links": [
+      "tab.production_program"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.production_program.copy",
+    "title": "Скопировать план в буфер обмена — вставится таблицей",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "MailSendButton",
+      "path": "electron-app/src/renderer/src/ui/pages/ProductionProgramPage.tsx",
+      "label": "Скопировать план в буфер обмена — вставится таблицей"
+    },
+    "summary": "Скопировать план в буфер обмена таблицей.",
+    "links": [
+      "tab.production_program"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.production_program.scan",
+    "title": "Отсканировать документ и вернуть его в эту производственную программу",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "Button",
+      "path": "electron-app/src/renderer/src/ui/pages/ProductionProgramPage.tsx",
+      "label": "Отсканировать документ и вернуть его в эту производственную программу"
+    },
+    "summary": "Приложить отсканированный документ к программе.",
+    "links": [
+      "tab.production_program"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.file_search.print-photos",
+    "title": "Через мастер печати фотографий",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "Button",
+      "path": "electron-app/src/renderer/src/ui/pages/FileSearchPage.tsx",
+      "label": "Через мастер печати фотографий"
+    },
+    "summary": "Печать отмеченных фото через системный мастер печати фотографий.",
+    "links": [
+      "tab.file_search"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "act.page.reports.back",
+    "title": "К списку Отчётов",
+    "aliases": [],
+    "kind": "action",
+    "code": {
+      "component": "Button",
+      "path": "electron-app/src/renderer/src/ui/pages/reports/EnginesReportPage.tsx",
+      "label": "К списку Отчётов"
+    },
+    "summary": "Вернуться в каталог отчётов из отчёта.",
+    "links": [
+      "tab.reports"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "mod.list-kit",
+    "title": "Управляющие кнопки списка",
+    "aliases": [
+      "Блок управляющих кнопок",
+      "Кнопки над списком"
+    ],
+    "kind": "module",
+    "code": {
+      "path": "electron-app/src/renderer/src/ui/components/PageToolbar.tsx"
+    },
+    "summary": "Общий ряд кнопок над таблицей: колонки, печать, выгрузка, поиск, отборы, счётчик, меню строки.",
+    "links": [
+      "tab.user_screens",
+      "tab.masterdata",
+      "tab.contracts",
+      "tab.changes",
+      "tab.engines",
+      "tab.file_search",
+      "tab.engine_rmz_numbers",
+      "tab.production_program",
+      "tab.work_sheets",
+      "tab.engine_brands",
+      "tab.engine_brand_groups",
+      "tab.counterparties",
+      "tab.requests",
+      "tab.work_orders",
+      "tab.work_order_templates",
+      "tab.parts",
+      "tab.tools",
+      "tab.tool_accounting",
+      "tab.product_items",
+      "tab.services",
+      "tab.services_by_brand",
+      "tab.service_price_orders",
+      "tab.nomenclature",
+      "tab.parts_dedupe",
+      "tab.engine_assembly_bom",
+      "tab.stock_balances",
+      "tab.stock_documents",
+      "tab.stock_receipts",
+      "tab.stock_issues",
+      "tab.stock_transfers",
+      "tab.stock_inventory",
+      "tab.repair_fund_audit",
+      "tab.ppe_cards",
+      "tab.ppe_norms",
+      "tab.ppe_groups",
+      "tab.ppe_collective",
+      "tab.ppe_import",
+      "tab.ppe_stock",
+      "tab.ppe_reports",
+      "tab.ppe_vacations",
+      "tab.workshop_stats",
+      "tab.employees",
+      "tab.children",
+      "tab.organization",
+      "tab.print_forms",
+      "tab.print_documents",
+      "tab.timesheets",
+      "tab.access_sections",
+      "tab.custom_reports",
+      "tab.audit",
+      "tab.admin_users",
+      "tab.deleted",
+      "tab.empty_cards",
+      "tab.drafts",
+      "tab.workshops",
+      "tab.warehouses_admin",
+      "tab.warehouse_locations",
+      "tab.tool_properties"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "mod.global-search",
+    "title": "Глобальный поиск",
+    "aliases": [
+      "Ctrl+K",
+      "Поиск по программе"
+    ],
+    "kind": "module",
+    "code": {
+      "path": "electron-app/src/renderer/src/ui/components/GlobalSearchOverlay.tsx"
+    },
+    "summary": "Палитра поиска по разделам, кнопкам и данным программы.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "mod.ai-assistant",
+    "title": "ИИваныч (нейросеть в модулях)",
+    "aliases": [
+      "Нейросеть",
+      "ИИ-помощник"
+    ],
+    "kind": "module",
+    "code": {
+      "path": "electron-app/src/renderer/src/ui/ai/AiSectionButton.tsx"
+    },
+    "summary": "Помощник оператора: получает задание вместе с описанием действий своего модуля и выполняет их пошагово.",
+    "links": [],
+    "ownerRenameable": true
+  },
+  {
+    "id": "mod.scan",
+    "title": "Сканирование документов",
+    "aliases": [
+      "Сканер",
+      "Сканировать"
+    ],
+    "kind": "module",
+    "code": {
+      "path": "electron-app/src/renderer/src/ui/components/ScanModule.tsx"
+    },
+    "summary": "Съёмка документов и фото в карточку: сканер, быстрое сканирование, настройки съёмки.",
+    "links": [
+      "tab.file_search",
+      "tab.production_program"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "mod.print-master",
+    "title": "Мастер печати (шаблоны печатных форм)",
+    "aliases": [
+      "Шаблоны печати",
+      "Печатные формы",
+      "Мастер печати фотографий"
+    ],
+    "kind": "module",
+    "code": {
+      "path": "electron-app/src/renderer/src/ui/components/PrintTemplateEditorDialog.tsx"
+    },
+    "summary": "Редактор шаблонов печатных форм: колонки, типографика, подписи, предпросмотр.",
+    "links": [
+      "tab.print_forms",
+      "tab.production_program",
+      "ent.print_template"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "mod.file-search",
+    "title": "Поиск по файлам",
+    "aliases": [
+      "Поиск файлов",
+      "Мои файлы"
+    ],
+    "kind": "module",
+    "code": {
+      "path": "electron-app/src/renderer/src/ui/pages/FileSearchPage.tsx"
+    },
+    "summary": "Ищет файлы на диске по имени и содержимому и переносит найденное в карточку двигателя.",
+    "links": [
+      "tab.file_search",
+      "ent.file"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "mod.engine-photos",
+    "title": "Фотодокументы двигателей",
+    "aliases": [
+      "Фото двигателей",
+      "Галерея фото",
+      "Автодобор фото двигателей"
+    ],
+    "kind": "module",
+    "code": {
+      "path": "electron-app/src/renderer/src/ui/components/EnginePhotoGallery.tsx"
+    },
+    "summary": "Фотографии двигателя: галерея, сбор фото в карточку, автодобор фото из папок.",
+    "links": [
+      "tab.engine",
+      "tab.file_search",
+      "ent.file"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "mod.attachments",
+    "title": "Файлы и вложения карточки",
+    "aliases": [
+      "Вложения",
+      "Файлы карточки"
+    ],
+    "kind": "module",
+    "code": {
+      "path": "electron-app/src/renderer/src/ui/components/AttachmentsModule.tsx"
+    },
+    "summary": "Единый модуль вложений карточки: список файлов, загрузка, печать, отправка.",
+    "links": [
+      "tab.engine",
+      "tab.contract",
+      "ent.file"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "mod.user-screens",
+    "title": "Мои экраны",
+    "aliases": [
+      "Свои экраны",
+      "Конструктор экранов"
+    ],
+    "kind": "module",
+    "code": {
+      "path": "electron-app/src/renderer/src/ui/pages/UserScreensPage.tsx"
+    },
+    "summary": "Экраны, собранные оператором из блоков, с собственным набором данных.",
+    "links": [
+      "tab.user_screens",
+      "ent.user_screen"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "mod.production-program",
+    "title": "Производственная программа",
+    "aliases": [
+      "ПП",
+      "План производства"
+    ],
+    "kind": "module",
+    "code": {
+      "path": "electron-app/src/renderer/src/ui/pages/ProductionProgramPage.tsx"
+    },
+    "summary": "Каталог производственных программ: периоды, состав двигателей, этапы, печать и выгрузка плана.",
+    "links": [
+      "tab.production_program",
+      "ent.production_program"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.engine",
+    "title": "Двигатель",
+    "aliases": [
+      "Карточка двигателя",
+      "Двигатели"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/engineKind.ts",
+      "entityType": "engine"
+    },
+    "summary": "Карточка двигателя: ремонт, движение по цехам, история, фото, платежи.",
+    "links": [
+      "tab.engines",
+      "tab.engine",
+      "ent.work_sheet",
+      "ent.engine_brand",
+      "ent.contract"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.engine_instance",
+    "title": "Экземпляр двигателя",
+    "aliases": [
+      "Экземпляр",
+      "Двигатель на складе"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "backend-api/src/database/schema.ts"
+    },
+    "summary": "Физический экземпляр двигателя на складе — счёт остатка и движение.",
+    "links": [
+      "ent.engine",
+      "ent.stock_balance"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.engine_number",
+    "title": "Номер РМЗ",
+    "aliases": [
+      "Реестр номеров РМЗ",
+      "Номер карточки"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/engineRmzNumber.ts"
+    },
+    "summary": "Номер карточки двигателя в учётной системе РМЗ и история его выдачи.",
+    "links": [
+      "ent.engine",
+      "tab.engine_rmz_numbers"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.work_sheet",
+    "title": "Этап ремонта",
+    "aliases": [
+      "Этап работ",
+      "Ведомость"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/workSheets.ts"
+    },
+    "summary": "Строка истории ремонта двигателя: вид работ, даты, детали, приёмка.",
+    "links": [
+      "ent.engine",
+      "ent.work_sheet_type",
+      "tab.work_sheets",
+      "tab.work_sheet"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.work_sheet_type",
+    "title": "Вид работ (узел этапа)",
+    "aliases": [
+      "Узлы",
+      "Узлы этапов работ",
+      "Справочник видов работ"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "backend-api/src/database/schema.ts"
+    },
+    "summary": "Справочник видов работ с набором колонок и признаком «завершает ремонт».",
+    "links": [
+      "ent.work_sheet"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.engine_brand",
+    "title": "Марка двигателя",
+    "aliases": [
+      "Марка",
+      "Марки двигателей"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/engineKind.ts"
+    },
+    "summary": "Марка двигателя — основа нормативов, BOM и отчётов.",
+    "links": [
+      "ent.engine",
+      "ent.engine_brand_group",
+      "ent.engine_assembly_bom"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.engine_brand_group",
+    "title": "Группа марок",
+    "aliases": [
+      "Группы марок"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/uiSections.ts",
+      "entityType": "engine_brand_group"
+    },
+    "summary": "Группа марок, по которой детали привязываются к маркам.",
+    "links": [
+      "ent.engine_brand",
+      "ent.nomenclature"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.engine_assembly_bom",
+    "title": "BOM двигателя",
+    "aliases": [
+      "Спецификация",
+      "Состав двигателя"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/erp.ts"
+    },
+    "summary": "Какие детали входят в двигатель по марке и варианту комплектования.",
+    "links": [
+      "ent.engine",
+      "ent.engine_brand",
+      "ent.nomenclature"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.repair_norm",
+    "title": "Норма ремонта",
+    "aliases": [
+      "Нормативы замены",
+      "Нормы ремонта"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/repairNorm.ts"
+    },
+    "summary": "Норматив замены деталей при ремонте по марке.",
+    "links": [
+      "ent.engine_brand",
+      "ent.part"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.contract",
+    "title": "Контракт",
+    "aliases": [
+      "Договор"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/contract.ts"
+    },
+    "summary": "Договор с заказчиком: условия, платежи, позиции и складские документы по нему.",
+    "links": [
+      "tab.contracts",
+      "tab.contract",
+      "ent.counterparty",
+      "ent.stock_document",
+      "ent.contract_payment"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.counterparty",
+    "title": "Контрагент",
+    "aliases": [
+      "Заказчик",
+      "Поставщик",
+      "Контрагенты"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/erp.ts"
+    },
+    "summary": "Партнёр по договору: заказчик, поставщик или иной контрагент.",
+    "links": [
+      "tab.counterparties",
+      "ent.contract"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.contract_payment",
+    "title": "Платёж по контракту",
+    "aliases": [
+      "Платежи",
+      "Оплата"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "backend-api/src/database/schema.ts"
+    },
+    "summary": "Оплата по договору с разбивкой по слотам.",
+    "links": [
+      "ent.contract"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.supply_request",
+    "title": "Заявка в снабжение",
+    "aliases": [
+      "Заявка",
+      "Заявки"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/supplyRequest.ts",
+      "entityType": "supply_request"
+    },
+    "summary": "Потребность в закупке или работах, оформленная заявкой.",
+    "links": [
+      "tab.requests",
+      "tab.request",
+      "ent.nomenclature"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.work_order",
+    "title": "Наряд",
+    "aliases": [
+      "Работа",
+      "Заказ на работу"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/workOrder.ts",
+      "entityType": "work_order"
+    },
+    "summary": "Задание на работы: состав работ, материалы, подписи, печать.",
+    "links": [
+      "tab.work_orders",
+      "tab.work_order",
+      "ent.engine",
+      "ent.employee"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.work_order_template",
+    "title": "Шаблон наряда",
+    "aliases": [
+      "Бланк наряда"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/workOrderTemplate.ts"
+    },
+    "summary": "Готовый состав наряда по типу работ.",
+    "links": [
+      "ent.work_order"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.employee",
+    "title": "Сотрудник",
+    "aliases": [
+      "Работник",
+      "Персонал"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/employees.ts"
+    },
+    "summary": "Карточка сотрудника: раздел, должность, табель, доступы, выдачи.",
+    "links": [
+      "tab.employees",
+      "tab.employee",
+      "ent.timesheet",
+      "tab.access_sections"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.timesheet",
+    "title": "Табель",
+    "aliases": [
+      "Табель рабочего времени",
+      "Т-13"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/timesheet.ts"
+    },
+    "summary": "Учёт рабочего времени по сотрудникам за период.",
+    "links": [
+      "ent.employee",
+      "tab.timesheets",
+      "tab.timesheet"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.nomenclature",
+    "title": "Позиция номенклатуры",
+    "aliases": [
+      "Номенклатура",
+      "ТМЦ",
+      "Каталожная позиция"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/erp.ts"
+    },
+    "summary": "Единая складская позиция: деталь, инструмент, материал, услуга.",
+    "links": [
+      "tab.nomenclature",
+      "ent.stock_balance",
+      "ent.stock_document"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.part",
+    "title": "Деталь",
+    "aliases": [
+      "Номенклатурная деталь",
+      "Запчасть"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/part.ts"
+    },
+    "summary": "Складская деталь с артикулом, штрихкодом и нормами.",
+    "links": [
+      "ent.nomenclature",
+      "ent.engine_assembly_bom",
+      "ent.repair_norm"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.tool",
+    "title": "Инструмент",
+    "aliases": [
+      "Номенклатурный инструмент"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/erp.ts"
+    },
+    "summary": "Инструмент учёта: экземпляры, выдача, свойства.",
+    "links": [
+      "ent.nomenclature",
+      "ent.tool_property",
+      "tab.tool_accounting"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.tool_property",
+    "title": "Свойство инструмента",
+    "aliases": [
+      "Характеристика инструмента"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/erp.ts"
+    },
+    "summary": "Свойство экземпляра инструмента (например, размер или состояние).",
+    "links": [
+      "ent.tool"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.service",
+    "title": "Услуга",
+    "aliases": [
+      "Операция",
+      "Работа по прайсу"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/erp.ts"
+    },
+    "summary": "Услуга, за которую берут плату по приказу о ценах.",
+    "links": [
+      "ent.service_price_order",
+      "ent.work_order"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.service_price_order",
+    "title": "Приказ о ценах на услуги",
+    "aliases": [
+      "Приказ о ценах",
+      "Прейскурант"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/servicePriceOrders.ts"
+    },
+    "summary": "Приказ, вступающий в силу с даты: цены по услугам.",
+    "links": [
+      "ent.service"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.product_item",
+    "title": "Изделие",
+    "aliases": [
+      "Продукция",
+      "Редктор",
+      "Каркас"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/productItems.ts"
+    },
+    "summary": "Изделие (продукция) со своими этапами — не двигатель.",
+    "links": [
+      "tab.product_items",
+      "tab.product_item",
+      "ent.contract"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.stock_document",
+    "title": "Складской документ",
+    "aliases": [
+      "Накладная",
+      "Документ склада"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/warehouse.ts"
+    },
+    "summary": "Документ движения по складу: приход, расход, перемещение, инвентаризация.",
+    "links": [
+      "tab.stock_documents",
+      "ent.contract",
+      "ent.nomenclature",
+      "ent.stock_movement"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.stock_balance",
+    "title": "Остаток по складу",
+    "aliases": [
+      "Остатки",
+      "Складской остаток"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/warehouse.ts"
+    },
+    "summary": "Сколько позиции лежит на складе.",
+    "links": [
+      "ent.nomenclature",
+      "ent.warehouse_location"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.stock_movement",
+    "title": "Движение по складу",
+    "aliases": [
+      "Движения",
+      "Движения по складу"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/warehouse.ts"
+    },
+    "summary": "Каждое изменение остатка — с привязкой к документу и контракту.",
+    "links": [
+      "ent.stock_document",
+      "ent.stock_balance"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.warehouse_location",
+    "title": "Локация (место хранения)",
+    "aliases": [
+      "Место хранения",
+      "Ячейка склада"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/warehouseLocations.ts"
+    },
+    "summary": "Место хранения внутри склада.",
+    "links": [
+      "ent.stock_balance",
+      "tab.warehouse_locations"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.ppe_card",
+    "title": "Карточка СИЗ",
+    "aliases": [
+      "Выдача СИЗ",
+      "Карточка спецодежды"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/ppe.ts"
+    },
+    "summary": "Выдача и возврат спецодежды сотруднику.",
+    "links": [
+      "tab.ppe_cards",
+      "ent.employee",
+      "ent.ppe_norm"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.ppe_group",
+    "title": "Группа СИЗ",
+    "aliases": [
+      "Группа должностей"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/ppe.ts"
+    },
+    "summary": "Группа сотрудников с общим набором СИЗ.",
+    "links": [
+      "ent.ppe_card",
+      "ent.ppe_norm"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.ppe_norm",
+    "title": "Норма выдачи СИЗ",
+    "aliases": [
+      "Нормы СИЗ"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/ppe.ts"
+    },
+    "summary": "Норма выдачи по группе или должности.",
+    "links": [
+      "ent.ppe_card",
+      "ent.ppe_group"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.print_template",
+    "title": "Шаблон печатной формы",
+    "aliases": [
+      "Бланк",
+      "Шаблон печати"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/printTemplate.ts"
+    },
+    "summary": "Шаблон печатной формы: колонки, подписи, раскладка.",
+    "links": [
+      "tab.print_forms",
+      "mod.print-master"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.print_document",
+    "title": "Служебный документ (заявка)",
+    "aliases": [
+      "Заявка",
+      "Служебная записка"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/printDocuments.ts"
+    },
+    "summary": "Служебная записка или заявка между операторами.",
+    "links": [
+      "tab.print_documents",
+      "ent.print_template"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.production_program",
+    "title": "Производственная программа",
+    "aliases": [
+      "ПП",
+      "План производства"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/productionProgram.ts"
+    },
+    "summary": "План производства на период: двигатели, детали, этапы, подписи.",
+    "links": [
+      "mod.production-program",
+      "ent.work_order",
+      "ent.engine"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.engine_reclamation",
+    "title": "Рекламация двигателя",
+    "aliases": [
+      "Рекламация"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/engineReclamation.ts"
+    },
+    "summary": "Рекламация по двигателю: что заявили и что признали.",
+    "links": [
+      "ent.engine"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.file",
+    "title": "Файл (вложение карточки)",
+    "aliases": [
+      "Вложение",
+      "Документ в карточке"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/fileStorage.ts"
+    },
+    "summary": "Файл, приложенный к карточке: фото, сканы, документы.",
+    "links": [
+      "mod.attachments",
+      "ent.engine",
+      "mod.file-search"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.note",
+    "title": "Заметка",
+    "aliases": [
+      "Запись",
+      "Записи"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/notes.ts"
+    },
+    "summary": "Личная или общая запись оператора.",
+    "links": [
+      "tab.notes"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.operation",
+    "title": "Операция (строка журнала ремонта)",
+    "aliases": [
+      "Строка ремонта",
+      "Операция"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/workSheets.ts"
+    },
+    "summary": "Строка истории ремонта и источник строк этапов работ.",
+    "links": [
+      "ent.work_sheet",
+      "ent.engine",
+      "tab.changes",
+      "tab.audit"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.entity",
+    "title": "Сущность (EAV)",
+    "aliases": [
+      "Объект EAV",
+      "Запись справочника"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "backend-api/src/database/schema.ts"
+    },
+    "summary": "Универсальная карточка: двигатель, деталь, услуга, изделие и прочие типы.",
+    "links": [
+      "ent.engine",
+      "ent.part",
+      "ent.service",
+      "ent.product_item"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.report_preset",
+    "title": "Пресет отчёта",
+    "aliases": [
+      "Шаблон отчёта",
+      "Готовый отчёт"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "shared/src/domain/reports.ts",
+      "identifier": "shared/src/domain/reports.ts"
+    },
+    "summary": "Готовая настройка отчёта: фильтры, колонки, печатная форма.",
+    "links": [
+      "tab.reports",
+      "tab.report_preset",
+      "tab.custom_reports",
+      "tab.report_templates"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.user_screen",
+    "title": "Экран оператора",
+    "aliases": [
+      "Мой экран",
+      "Свой экран"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "electron-app/src/main/ipc/register/uiScreens.ts",
+      "identifier": "uiScreens (ipc)"
+    },
+    "summary": "Сохранённый оператором экран с блоками и своим набором данных.",
+    "links": [
+      "tab.user_screens",
+      "tab.user_screen"
+    ],
+    "ownerRenameable": true
+  },
+  {
+    "id": "ent.workshop",
+    "title": "Цех",
+    "aliases": [
+      "Цех программы",
+      "Участок"
+    ],
+    "kind": "entity",
+    "code": {
+      "path": "backend-api/src/database/schema.ts"
+    },
+    "summary": "Цех (участок) — движение двигателей и труд по цехам.",
+    "links": [
+      "ent.engine",
+      "tab.workshops",
+      "tab.workshop_stats"
+    ],
+    "ownerRenameable": true
+  }
+]

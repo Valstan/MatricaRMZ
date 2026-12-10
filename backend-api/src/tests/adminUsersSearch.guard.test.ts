@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-// Поиск по пользователям в веб-админке (владелец 23.11.2026): «во вкладке "Админ"
+// Поиск по пользователям (владелец 23.11.2026): «во вкладке "Админ"
 // неудобно искать пользователя: чтобы найти нужного, приходится вручную прокручивать
 // весь список».
 //
@@ -11,19 +11,23 @@ import { describe, expect, it } from 'vitest';
 // ИМЕННО НАЛИЧИЕ ПОИСКА во всех местах, где выбирают пользователя — иначе поиск
 // появится в одном углу, а прокрутка останется в другом (ровно тот дефект, который
 // и жаловался владелец).
+//
+// Экран переехал из веб-админа в общий рендерер клиента (этап 6 нити
+// веб-паритета): веб-админ стал оболочкой над общим рендерером, его собственная
+// копия удалена. Проверяем ТЕПЕРЬ общий экран — иначе гейт смотрел бы в пустоту.
 function src(rel: string): string {
   return readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 }
 
-const PAGE = src('../../../web-admin/src/ui/AdminUsersPage.tsx');
+const PAGE = src('../../../electron-app/src/renderer/src/ui/pages/AdminUsersPage.tsx');
 
-describe('веб-админка: поиск по пользователям', () => {
+describe('экран пользователей: поиск по пользователям', () => {
   it('пользователя выбирают через общий поиск, а не списком-прокруткой', () => {
     // Три места выбора: «Выбрать пользователя», «Слить с существующим…»,
     // «делегирует (пользователь)».
     expect(PAGE.match(/<SearchSelect/g) ?? []).toHaveLength(3);
     // Свой виджет не пишем — берём готовый общий компонент с подсветкой совпадений.
-    expect(PAGE).toContain("import { SearchSelect } from './components/SearchSelect.js'");
+    expect(PAGE).toContain("import { SearchSelect } from '../components/SearchSelect.js'");
     // Списки пользователей в <option> больше нет: это и была ручная прокрутка.
     expect(PAGE).not.toMatch(/<option key=\{u\.id\}/);
     expect(PAGE).not.toMatch(/<option key=\{x\.id\}/);

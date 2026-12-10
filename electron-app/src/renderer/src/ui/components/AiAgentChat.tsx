@@ -133,6 +133,13 @@ export const AiAgentChat = forwardRef<AiAgentChatHandle, {
    * сервера, и до локального агента.
    */
   prefillText?: string | null;
+  /**
+   * Раздел, из которого оператор открыл панель (кнопка раздела).
+   *
+   * Едет отдельным полем вместе с вопросом: по нему локальный агент получает описание
+   * действий ИМЕННО ЭТОГО модуля и выполняет общее действие под его правами.
+   */
+  prefillSection?: string | null;
   /** Подложенный текст взят — окно его убирает, чтобы он не вернулся при перерисовке. */
   onPrefillConsumed?: () => void;
 }>((props, ref) => {
@@ -171,6 +178,10 @@ export const AiAgentChat = forwardRef<AiAgentChatHandle, {
   const [templates, setTemplates] = useState<AiChatTemplate[]>([]);
   const [savedTemplateFor, setSavedTemplateFor] = useState<string | null>(null);
   const [completedAnswerPolls, setCompletedAnswerPolls] = useState(0);
+  // Раздел, из которого пришёл вопрос: модель получает действия этого модуля.
+  const [section, setSection] = useState<string | null>(null);
+  // Пошаговый журнал действий агента: оператор видит, что именно сделано и что отменено.
+  const [steps, setSteps] = useState<Array<{ tool: string; titleRu: string; status: string; summary: string }>>([]);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -268,13 +279,31 @@ export const AiAgentChat = forwardRef<AiAgentChatHandle, {
 
   // Текст от кнопки раздела ложится в поле ввода: оператор дописывает номера и
   // отправляет. Взяли — окно его убирает (иначе он вернулся бы при перерисовке).
-  const { prefillText, onPrefillConsumed } = props;
+  const { prefillText, prefillSection, onPrefillConsumed } = props;
   useEffect(() => {
     const prefill = String(prefillText ?? '').trim();
     if (!prefill) return;
     setText(prefill);
+    setSection(prefillSection ?? null);
     onPrefillConsumed?.();
-  }, [prefillText, onPrefillConsumed]);
+  }, [prefillText, prefillSection, onPrefillConsumed]);
+
+  // Шаги агента: приходят из main по каждому выполненному (или отменённом) действию.
+  useEffect(() => {
+    const off = window.matrica.agentActions.onStep((step: any) => {
+      if (!step) return;
+      setSteps((prev) => [
+        ...prev.slice(-19),
+        {
+          tool: String(step.tool ?? ''),
+          titleRu: String(step.titleRu ?? step.tool ?? ''),
+          status: String(step.status ?? 'done'),
+          summary: String(step.summary ?? ''),
+        },
+      ]);
+    });
+    return off;
+  }, []);
 
   useImperativeHandle(ref, () => ({ refresh: () => void refresh() }), [refresh]);
 
@@ -342,7 +371,11 @@ export const AiAgentChat = forwardRef<AiAgentChatHandle, {
     setBusy(true);
     setError(null);
     try {
-      const res = await window.matrica.aiChat.create({ questionText: q, ...(attach ? { filePath: attach.path } : {}) });
+      const res = await window.matrica.aiChat.create({
+        questionText: q,
+        ...(attach ? { filePath: attach.path } : {}),
+        ...(section ? { section } : {}),
+      });
       if (!res.ok) {
         setError(res.error);
         return;
@@ -350,6 +383,7 @@ export const AiAgentChat = forwardRef<AiAgentChatHandle, {
       setText('');
       setAttach(null);
       setActiveHints([]);
+      setSteps([]);
       await refresh();
     } finally {
       setBusy(false);
@@ -693,6 +727,31 @@ export const AiAgentChat = forwardRef<AiAgentChatHandle, {
       </div>
 
       <div style={{ padding: 10, borderTop: `1px solid ${theme.colors.border}`, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {steps.length > 0 && (
+          <div
+            data-ai-steps="true"
+            style={{
+              border: `1px solid ${theme.colors.border}`,
+              borderRadius: 8,
+              padding: '6px 8px',
+              fontSize: 12,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 4,
+            }}
+          >
+            <div style={{ fontWeight: 700, fontSize: 11, color: theme.colors.muted }}>Шаги ИИваныча</div>
+            {steps.map((step, index) => (
+              <div key={`${step.tool}-${index}`} style={{ display: 'flex', gap: 6 }}>
+                <span aria-hidden>{step.status === 'done' ? '✅' : step.status === 'declined' ? '🚫' : '⚠️'}</span>
+                <span>
+                  <b>{step.titleRu}</b>
+                  {step.summary ? ` — ${step.summary}` : ''}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
         {error && (
           <div style={{ fontSize: 12, color: theme.colors.danger ?? '#dc2626' }}>
             {error.includes('rate_limit') ? 'Лимит: не больше 5 вопросов в час.' : error}

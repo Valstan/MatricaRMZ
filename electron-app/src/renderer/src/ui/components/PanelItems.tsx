@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-import { PopupLayer, POPUP_Z_INDEX } from './PopupLayer.js';
+import { PopupLayer, useAnchoredPopup, usePointPopup } from './PopupLayer.js';
 
 /**
  * Общее поведение переставляемого ряда (промт КАРМАНА #281).
@@ -300,6 +300,11 @@ export function PanelMoveHandle(props: {
 /**
  * Контекстное меню элемента ряда (правая кнопка мыши; на тач-планшете — долгое
  * нажатие). Те же действия, что и мышью: переместить, убрать под спойлер, вернуть.
+ *
+ * Место считает ОБЩИЙ механизм клиента (`PopupLayer` → `usePointPopup`): меню
+ * привязано к точке щелчка и целиком помещается в окно по всем четырём сторонам —
+ * при нехватке места справа сдвигается влево, при нехватке места снизу
+ * переворачивается вверх, а при нехватке высоты прокручивается внутри.
  */
 export function PanelItemContextMenu(props: {
   /** Что открыто: элемент и координаты. `null` — меню закрыто. */
@@ -315,13 +320,13 @@ export function PanelItemContextMenu(props: {
   onClose: () => void;
 }) {
   const state = props.state;
-  const ref = useRef<HTMLDivElement | null>(null);
+  const popup = usePointPopup(state != null, state ? { x: state.x, y: state.y } : null);
 
   useEffect(() => {
     if (!state) return;
     function onPointerDown(event: PointerEvent) {
       const target = event.target as Node | null;
-      if (target && ref.current?.contains(target)) return;
+      if (target && popup.node?.contains(target)) return;
       props.onClose();
     }
     function onKeyDown(event: KeyboardEvent) {
@@ -333,7 +338,7 @@ export function PanelItemContextMenu(props: {
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [state, props]);
+  }, [state, props, popup.node]);
 
   if (!state) return null;
 
@@ -370,12 +375,9 @@ export function PanelItemContextMenu(props: {
       <div
         role="menu"
         data-panel-context-menu
-        ref={ref}
+        ref={popup.ref}
         style={{
-          position: 'fixed',
-          left: Math.round(state.x),
-          top: Math.round(state.y),
-          zIndex: POPUP_Z_INDEX,
+          ...popup.style,
           display: 'grid',
           gap: 2,
           minWidth: 200,
@@ -385,6 +387,9 @@ export function PanelItemContextMenu(props: {
           border: '1px solid var(--border)',
           borderRadius: 8,
           boxShadow: '0 10px 30px rgba(0,0,0,0.18)',
+          // Потолок высоты приходит от механизма (по высоте окна) — лишнее прокручивается
+          // внутри меню, а не обрезается краем экрана.
+          overflowY: 'auto',
         }}
       >
         {item('Переместить левее', !props.canMoveLeft, () => props.onMove(state.id, -1))}
@@ -424,24 +429,32 @@ export function PanelSpoiler(props: {
 }) {
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLDivElement | null>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
+  const [anchorEl, setAnchorEl] = useState<HTMLDivElement | null>(null);
+  // Список спойлера — то же всплывающее меню, что и остальные: портал в окно и зажим
+  // по всем четырём сторонам (у края окна список уезжал за экран и обрезался).
+  const popup = useAnchoredPopup(open, anchorEl, { align: 'left' });
+
+  const setAnchor = useCallback((el: HTMLDivElement | null) => {
+    anchorRef.current = el;
+    setAnchorEl(el);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
     function onPointerDown(event: PointerEvent) {
       const target = event.target as Node | null;
-      if (target && listRef.current?.contains(target)) return;
+      if (target && popup.node?.contains(target)) return;
       if (target && anchorRef.current?.contains(target)) return;
       setOpen(false);
     }
     window.addEventListener('pointerdown', onPointerDown, true);
     return () => window.removeEventListener('pointerdown', onPointerDown, true);
-  }, [open]);
+  }, [open, popup.node]);
 
   if (props.items.length === 0 && !props.alwaysVisible) return null;
 
   return (
-    <div ref={anchorRef} style={{ position: 'relative', flex: '0 0 auto' }}>
+    <div ref={setAnchor} style={{ position: 'relative', flex: '0 0 auto' }}>
       <button
         type="button"
         data-panel-spoiler
@@ -464,29 +477,28 @@ export function PanelSpoiler(props: {
         {props.label ?? 'Ещё'}
         {props.count > 0 ? ` (${props.count})` : ''}
       </button>
-      {open && props.items.length > 0 && (
-        <div
-          data-panel-spoiler-list
-          ref={listRef}
-          style={{
-            position: 'absolute',
-            top: '100%',
-            left: 0,
-            zIndex: 60,
-            display: 'grid',
-            gap: 4,
-            minWidth: 180,
-            maxWidth: 320,
-            maxHeight: 320,
-            overflowY: 'auto',
-            padding: 6,
-            background: 'var(--surface)',
-            color: 'var(--text)',
-            border: '1px solid var(--border)',
-            borderRadius: 8,
-            boxShadow: '0 10px 30px rgba(0,0,0,0.18)',
-          }}
-        >
+      {open && props.items.length > 0 ? (
+        <PopupLayer>
+          <div
+            data-panel-spoiler-list
+            ref={popup.ref}
+            style={{
+              ...popup.style,
+              display: 'grid',
+              gap: 4,
+              minWidth: 180,
+              maxWidth: 320,
+              // Потолок высоты приходит от механизма (по высоте окна) — лишнее прокручивается
+              // внутри списка, а не обрезается краем экрана.
+              overflowY: 'auto',
+              padding: 6,
+              background: 'var(--surface)',
+              color: 'var(--text)',
+              border: '1px solid var(--border)',
+              borderRadius: 8,
+              boxShadow: '0 10px 30px rgba(0,0,0,0.18)',
+            }}
+          >
           {props.items.map((item) => (
             <div
               key={item.id}
@@ -517,8 +529,9 @@ export function PanelSpoiler(props: {
               </button>
             </div>
           ))}
-        </div>
-      )}
+          </div>
+        </PopupLayer>
+      ) : null}
     </div>
   );
 }

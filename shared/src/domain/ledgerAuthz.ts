@@ -142,6 +142,14 @@ export const SYNC_TABLE_OWNERSHIP: Readonly<Record<SyncTableName, SyncTableOwner
   // клиент читает реплику. Без строк крафт плана ПП с клиента ушёл бы в журнал.
   [SyncTableName.ErpProductionPrograms]: { owner: 'server', why: 'productionProgramService + публикатор зеркала' },
   [SyncTableName.ErpProductionProgramRows]: { owner: 'server', why: 'productionProgramService + публикатор зеркала' },
+  // Карточки изделий (заказ владельца 09.12.2026): клиенты пишут push-ом (цех с
+  // планшета, офлайн), сервер публикует — ровно как карточки двигателей. Требование
+  // — в TABLE_REQUIREMENT (право на изделия), гейт дублей — не здесь, а в
+  // pre-sign партиции push.
+  [SyncTableName.ErpProductCards]: { owner: 'permission' },
+  // Реестр номеров изделий: номер выдаёт сервер, клиент только читает. Без этой
+  // строки крафт «выдать себе номер» с клиента ушёл бы в журнал.
+  [SyncTableName.ErpProductCardNumbers]: { owner: 'server', why: 'выдача номера изделия сервером + публикатор зеркала' },
   // Рекламации двигателя (очередь заездов): ведёт серверная дверь
   // (engineReclamationService), клиент читает реплику.
   [SyncTableName.ErpEngineReclamations]: { owner: 'server', why: 'engineReclamationService + публикатор зеркала' },
@@ -208,6 +216,11 @@ export function isEmployeeSizeAttrCode(attrCode: string | null | undefined): boo
 const ENTITY_TYPE_REQUIREMENT: Record<string, LedgerWriteRequirement> = {
   engine: { kind: 'permission', code: PermissionCode.EnginesEdit },
   engine_node: { kind: 'permission', code: PermissionCode.EnginesEdit },
+  // Изделие (продукция) — заказ владельца 09.12.2026. Отдельный тип карточки и
+  // отдельное право: изделие ведёт цех, но править его правом «двигатели» нельзя.
+  // ⚠️ Запись ОБЯЗАТЕЛЬНА: неизвестный тип сущности открывается (fail open) —
+  // без неё строка карточки изделия прошла бы без права.
+  product_item: { kind: 'permission', code: PermissionCode.ProductsEdit },
 
   part: { kind: 'permission', code: PermissionCode.PartsEdit },
   part_template: { kind: 'permission', code: PermissionCode.PartsEdit },
@@ -307,6 +320,12 @@ const TABLE_REQUIREMENT: Record<string, LedgerWriteRequirement> = {
   // правят двигатели (цех с планшета, офлайн-push). Гейты дублей — не здесь, а в
   // pre-sign партиции push (engineCardPushGuard): requirement видит только права.
   [SyncTableName.ErpEngineCards]: { kind: 'permission', code: PermissionCode.EnginesEdit },
+  // Карточки изделий (заказ владельца 09.12.2026): те же роли, что ведут изделия
+  // в цеху, — отдельное право `products.edit`, чтобы изделия не правились тем же
+  // правом, что и двигатели (и наоборот).
+  [SyncTableName.ErpProductCards]: { kind: 'permission', code: PermissionCode.ProductsEdit },
+  // Реестр номеров изделий — вторая линия к безусловному табличному backstop'у выше.
+  [SyncTableName.ErpProductCardNumbers]: { kind: 'superadmin' },
   // Реестр номеров РМЗ — вторая линия к безусловному табличному backstop'у выше.
   [SyncTableName.ErpEngineNumbers]: { kind: 'superadmin' },
   // Кладовщик (СИЗ), MVP — вторая линия к безусловному табличному backstop'у выше.

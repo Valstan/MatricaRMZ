@@ -86,6 +86,10 @@ export type TabId =
   | 'warehouses_admin'
   | 'warehouse_locations'
   | 'admin'
+  // Управление пользователями (перенос экрана веб-админа в общий рендерер,
+  // этап 6 нити веб-паритета): поиск по людям вместо прокрутки списка —
+  // заказ владельца 23.11.2026.
+  | 'admin_users'
   | 'audit'
   // «Удалённое за 3 дня» (промт КАРМАНА #169): удалённые объекты с восстановлением.
   | 'deleted'
@@ -96,7 +100,15 @@ export type TabId =
   | 'notes'
   | 'settings'
   | 'user_screens'
-  | 'user_screen';
+  | 'user_screen'
+  // Изделия (продукция) — заказ владельца 09.12.2026: редукторы, каркасы и прочая
+  // продукция ведутся по своим этапам, отдельно от двигателей.
+  //
+  // ⚠️ Ключи `products`/`product` УЖЕ ЗАНЯТЫ номенклатурой (справочник товаров) —
+  // поэтому у изделия свои ключи `product_items`/`product_item`. Переиспользование
+  // показало бы изделие под названием «Товары» и смешало бы два разных раздела.
+  | 'product_items'
+  | 'product_item';
 
 export type MenuTabId = Exclude<
   TabId,
@@ -109,8 +121,9 @@ export type MenuTabId = Exclude<
   | 'engine_brand'
   | 'engine_brand_group'
   | 'product'
-  | 'service'
-  | 'nomenclature_item'
+  // Карточка изделия — детальная вкладка, пункт меню у неё — `product_items`.
+  | 'product_item'
+  | 'service'  | 'nomenclature_item'
   | 'stock_document'
   | 'counterparty'
   | 'ppe_card'
@@ -141,6 +154,8 @@ const PARENT_TAB: Record<string, MenuTabId> = {
   contract: 'contracts',
   counterparty: 'counterparties',
   product: 'nomenclature',
+  // Изделие — карточка изделия, а не товар: свой родительский раздел.
+  product_item: 'product_items',
   service: 'nomenclature',
   nomenclature_item: 'nomenclature',
   stock_document: 'stock_documents',
@@ -168,6 +183,10 @@ const menuTabSet = new Set<MenuTabId>([
   'engines',
   'file_search',
   'engine_rmz_numbers',
+  // Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
+  // 09.12.2026). Без записи в реестре раздел не разрешался бы: `resolveMenuTab`
+  // вернул бы null, и плитка «Изделия» не подсвечивалась бы активной.
+  'product_items',
   'production_program',
   'work_sheets',
   'assembly_forecast',
@@ -216,6 +235,7 @@ const menuTabSet = new Set<MenuTabId>([
   'custom_reports',
   'report_templates',
   'audit',
+  'admin_users',
   'deleted',
   // empty_cards/drafts отсутствовали в реестре renderer'а — их визиты оставались бы
   // непереведёнными ключами в статистике, хотя это обычные пункты меню «Контроль».
@@ -291,6 +311,10 @@ export const MENU_TAB_LABELS: Record<MenuTabId, string> = {
   tools: 'Инструменты',
   tool_accounting: 'Учёт инструментов',
   products: 'Товары',
+  // Изделия (продукция) — заказ владельца 09.12.2026. Отдельный раздел от
+  // «Товаров» (номенклатуры): изделие ведётся по своим этапам, а товар — это
+  // складская позиция.
+  product_items: 'Изделия',
   services: 'Услуги',
   services_by_brand: 'Услуги по маркам',
   service_price_orders: 'Приказы о ценах',
@@ -326,6 +350,7 @@ export const MENU_TAB_LABELS: Record<MenuTabId, string> = {
   custom_reports: 'Мои отчёты',
   report_templates: 'Готовые отчёты',
   audit: 'Журнал',
+  admin_users: 'Пользователи',
   deleted: 'Удалённое',
   empty_cards: 'Пустые карточки',
   drafts: 'Черновики',
@@ -342,12 +367,12 @@ export const MENU_TAB_LABELS: Record<MenuTabId, string> = {
 export const DEFAULT_GROUP_ORDER: MenuGroupId[] = ['history', 'production', 'supply', 'warehouse', 'workwear', 'business', 'people', 'control'];
 export const DEFAULT_GROUP_TABS: Record<MenuGroupId, MenuTabId[]> = {
   history: ['history', 'user_screens'],
-  production: ['engines', 'file_search', 'engine_rmz_numbers', 'production_program', 'work_sheets', 'assembly_forecast', 'engine_brands', 'engine_brand_groups', 'parts', 'engine_assembly_bom', 'repair_norms', 'tools'],
+  production: ['engines', 'product_items', 'file_search', 'engine_rmz_numbers', 'production_program', 'work_sheets', 'assembly_forecast', 'engine_brands', 'engine_brand_groups', 'parts', 'engine_assembly_bom', 'repair_norms', 'tools'],
   supply: ['requests', 'work_orders', 'work_order_templates', 'services', 'services_by_brand', 'service_price_orders', 'tool_accounting'],
   warehouse: ['nomenclature', 'parts_dedupe', 'stock_balances', 'warehouse_locations', 'stock_documents', 'stock_receipts', 'stock_issues', 'stock_transfers', 'stock_inventory', 'repair_fund_audit', 'warehouse_analytics'],
   workwear: ['ppe_cards', 'ppe_norms', 'ppe_groups', 'ppe_collective', 'ppe_import', 'ppe_stock', 'ppe_reports', 'ppe_vacations'],
   business: ['contracts', 'counterparties'],
-  people: ['employees', 'children', 'organization', 'timesheets', 'access_sections'],
+  people: ['employees', 'children', 'organization', 'timesheets', 'access_sections', 'admin_users'],
   control: ['reports', 'custom_reports', 'report_templates', 'print_forms', 'print_documents', 'changes', 'audit', 'deleted', 'notes', 'masterdata', 'workshops', 'workshop_stats', 'warehouses_admin', 'empty_cards', 'drafts', 'admin'],
 };
 

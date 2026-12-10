@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Button } from '../components/Button.js';
+// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { EntityReferenceField } from '../components/EntityReferenceField.js';
 import { Input } from '../components/Input.js';
 import { SectionCard } from '../components/SectionCard.js';
@@ -1071,6 +1073,9 @@ export function EngineBrandDetailsPage(props: {
       <div style={{ flexShrink: 0, borderBottom: '1px solid var(--border)', marginBottom: 4 }}>
         <CardActionBar
           canEdit={props.canEdit}
+          // Нейросеть в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке карточки,
+          // рядом с прочими действиями карточки.
+          extraActionsLeft={<AiSectionButton section="engine_brands" />}
           deleteConfirmDetail={`Будет удалена марка двигателя «${name.trim() || props.brandId}».`}
           actions={buildCardActions({
             kind: 'engine_brand',
