@@ -412,13 +412,18 @@ describe('ширина колонки тянется мышью', () => {
   });
 
   it('все списки рисуют ручку и отдают ширины в таблицу', () => {
+    // Ручку ресайза, якорь шапки и ширины теперь рисует общая шапка (владелец
+    // 10.12.2026): страница зовёт общий компонент, а не собирает шапку сама.
+    const HEADER = src('./ListColumnHeader.tsx');
+    expect(HEADER).toContain('<ColumnResizeHandle columnId={props.columnId} layout={props.layout} />');
+    expect(HEADER).toContain('manualThAnchor()');
+    expect(HEADER).toContain('props.layout.widthOf(props.columnId)');
     for (const [name, text] of PAGES) {
-      expect(text, `${name}: нет ручки ресайза в шапке`).toContain('<ColumnResizeHandle columnId={col.id} layout={columnLayout} />');
-      expect(text, `${name}: шапка не якорь для ручки`).toContain('manualThAnchor()');
+      expect(text, `${name}: шапка не на общем компоненте`).toContain('<ListColumnHeaderCell');
       // Ширина прибивается <col> внутри таблицы: в automatic-раскладке min/max
       // на ячейках резина игнорирует (поймано смоуком: 339px рисовались как 512),
       // а fixed делит остаток поровну и уродует соседей — поэтому auto + colgroup.
-      expect(text, `${name}: ширины не едут в таблицу`).toContain('columnLayout.widthOf(col.id)');
+      expect(text, `${name}: раскладка не передана в шапку`).toContain('layout={columnLayout}');
     }
   });
 });

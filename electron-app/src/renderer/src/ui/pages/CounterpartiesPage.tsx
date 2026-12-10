@@ -10,7 +10,6 @@ import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListPrintDialog } from '../components/ListPrintDialog.js';
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
-import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
 import { useConfirm } from '../components/ConfirmContext.js';
 import { ToolbarSearchField } from '../components/ToolbarSearchField.js';
 import { ListContextMenu } from '../components/ListContextMenu.js';
@@ -45,7 +44,6 @@ import {
 import { useCardContentIds } from '../hooks/useListDeepFilter.js';
 import { matchesQueryInRecord } from '../utils/search.js';
 import { listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
-import { ColumnResizeHandle } from '../components/ColumnResizeHandle.js';
 import { isAndroidPlatform, tabletColumnLabel } from '../platform.js';
 import { safeJsonObject } from '../utils/safeJson.js';
 import { loadCounterpartySources } from '../utils/counterpartyOptions.js';

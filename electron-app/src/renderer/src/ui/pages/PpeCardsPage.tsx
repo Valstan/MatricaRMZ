@@ -15,9 +15,7 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
-import { ColumnResizeHandle } from '../components/ColumnResizeHandle.js';
 import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
-import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
 import { FacetFilter } from '../components/FacetFilter.js';
 import { FacetPanelToggle } from '../components/FacetPanelToggle.js';
 import { ToolbarSearchField } from '../components/ToolbarSearchField.js';

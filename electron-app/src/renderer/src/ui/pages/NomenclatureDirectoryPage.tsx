@@ -14,8 +14,6 @@ import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListPrintDialog } from '../components/ListPrintDialog.js';
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
-import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
-import { ColumnResizeHandle } from '../components/ColumnResizeHandle.js';
 import { ToolbarSearchField } from '../components/ToolbarSearchField.js';
 import { VirtualTable, type VirtualTableRowProps } from '../components/VirtualTable.js';
 import { TwoColumnList } from '../components/TwoColumnList.js';

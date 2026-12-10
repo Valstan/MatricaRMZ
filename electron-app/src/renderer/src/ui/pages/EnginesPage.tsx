@@ -70,8 +70,6 @@ import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
 // Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ToolbarSearchField } from '../components/ToolbarSearchField.js';
-import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
-import { ColumnResizeHandle } from '../components/ColumnResizeHandle.js';
 import { ListRowThumbs } from '../components/ListRowThumbs.js';
 import { SearchMatchBadge } from '../components/SearchMatchBadge.js';
 import { useListDeepFilter } from '../hooks/useListDeepFilter.js';

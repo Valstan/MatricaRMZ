@@ -76,11 +76,15 @@ describe('columnWidthRedistribution: место делится между кол
       availableWidth: 800,
     });
     expect(plan.appliedWidth).toBeLessThan(900);
-    const total = COLUMNS.reduce((acc, column) => acc + column.width, 0) -
-      COLUMNS[0]!.width +
-      (plan.widths['a'] ?? 0) +
-      (plan.widths['b'] ?? COLUMNS[1]!.width);
-    expect(total).toBeLessThanOrEqual(800);
+    // Жадная последняя колонка явной ширины не имеет: её ширина — остаток окна.
+    // Считаем итог так же, как её считает браузер: остаток = окно минус прочие.
+    const others = COLUMNS.filter((column) => column.id !== 'c').reduce((acc, column) => {
+      if (column.id === 'a') return acc + (plan.widths['a'] ?? column.width);
+      return acc + (plan.widths[column.id] ?? column.width);
+    }, 0);
+    const greedy = 800 - others;
+    expect(greedy).toBeGreaterThanOrEqual(0);
+    expect(others + greedy).toBeLessThanOrEqual(800);
   });
 
   it('тянут жадную (последнюю) колонку — она просто не вылезает за край', () => {

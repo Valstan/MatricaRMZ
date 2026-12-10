@@ -30,8 +30,6 @@ import {
 
 import { Button } from '../../components/Button.js';
 import { ListColumnHeaderCell, type ColumnDescriptor } from '../../components/ListColumnHeader.js';
-import { ColumnToggleButton } from '../../components/ColumnToggleButton.js';
-import { ColumnResizeHandle } from '../../components/ColumnResizeHandle.js';
 import { FacetFilter } from '../../components/FacetFilter.js';
 import { FacetPanelToggle } from '../../components/FacetPanelToggle.js';
 import { KindQuickFilter } from '../../components/KindQuickFilter.js';

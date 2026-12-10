@@ -10,8 +10,6 @@ import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListPrintDialog } from '../components/ListPrintDialog.js';
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
-import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
-import { ColumnResizeHandle } from '../components/ColumnResizeHandle.js';
 import { Input } from '../components/Input.js';
 import { ToolbarSearchField } from '../components/ToolbarSearchField.js';
 import { ListRowThumbs } from '../components/ListRowThumbs.js';
