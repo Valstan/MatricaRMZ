@@ -1,6 +1,7 @@
 # Шапки колонок: управление колонками в шапках (владелец 10.12.2026)
 
 **Нитка:** `feat/list-column-headers` · **ветка:** `feat/list-column-headers` (worktree `d:\valstan\repo\matricarmz\.worktrees\feat-list-column-headers`) · **дата:** 10.12.2026
+**Состояние:** **слито в `main`** — PR [#2431](https://github.com/Valstan/MatricaRMZ/pull/2431), merge-коммит `68f816ae` (squash), 10.12.2026 15:37 UTC. Релиз и раскатка — отдельная задача (не делались).
 
 ## Заказ (две части, оба голосовых)
 
