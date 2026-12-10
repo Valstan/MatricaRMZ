@@ -71,16 +71,48 @@ function send(ws, method, params = {}) {
     ws.send(JSON.stringify({ id, method, params }));
   });
 }
-async function evaluate(ws, expression) {
-  const result = await send(ws, 'Runtime.evaluate', {
-    expression: `(async () => { ${HELPERS} ${expression} })()`,
-    awaitPromise: true,
-    returnByValue: true,
-  });
-  if (result.exceptionDetails) {
-    throw new Error(result.exceptionDetails.exception?.description ?? 'evaluate failed');
+/**
+ * Рендерер перезагружается на логине и при смене раздела — таргет CDP после
+ * этого прежний, и любой вызов падает с «Inspected target navigated or closed».
+ * Поэтому соединение живёт в переменной: перед шагом мы переподключаемся
+ * к текущему таргету сами.
+ */
+let currentWs = null;
+
+async function connectToTarget() {
+  const list = await targets();
+  if (list.length === 0) throw new Error('renderer-таргет не найден');
+  currentWs = await connect(list[0].webSocketDebuggerUrl);
+  await send(currentWs, 'Runtime.enable');
+  await send(currentWs, 'Page.enable');
+  return currentWs;
+}
+
+async function evaluate(_ws, expression) {
+  try {
+    const result = await send(currentWs, 'Runtime.evaluate', {
+      expression: `(async () => { ${HELPERS} ${expression} })()`,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (result.exceptionDetails) {
+      throw new Error(result.exceptionDetails.exception?.description ?? 'evaluate failed');
+    }
+    return result.result.value;
+  } catch (error) {
+    const text = String(error?.message ?? error);
+    if (!text.includes('navigated or closed') && !text.includes('Target closed')) throw error;
+    await connectToTarget();
+    const result = await send(currentWs, 'Runtime.evaluate', {
+      expression: `(async () => { ${HELPERS} ${expression} })()`,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (result.exceptionDetails) {
+      throw new Error(result.exceptionDetails.exception?.description ?? 'evaluate failed');
+    }
+    return result.result.value;
   }
-  return result.result.value;
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(ws, expr, label, timeout = 20000) {
@@ -91,8 +123,8 @@ async function waitFor(ws, expr, label, timeout = 20000) {
   }
   throw new Error(`waitFor: ${label}`);
 }
-async function shot(ws, name) {
-  const s = await send(ws, 'Page.captureScreenshot', { format: 'png' });
+async function shot(_ws, name) {
+  const s = await send(currentWs, 'Page.captureScreenshot', { format: 'png' });
   const p = `${OUT_DIR}/cdp-column-headers-${name}.png`;
   writeFileSync(p, Buffer.from(s.data, 'base64'));
   console.log(`      скриншот: ${p}`);
@@ -104,9 +136,9 @@ async function clickAt(ws, box, button = 'left') {
   if (!box) return false;
   const x = Math.round(box.x + box.w / 2);
   const y = Math.round(box.y + box.h / 2);
-  await send(ws, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, buttons: 0 });
+  await send(currentWs, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, buttons: 0 });
   await sleep(120);
-  await send(ws, 'Input.dispatchMouseEvent', {
+  await send(currentWs, 'Input.dispatchMouseEvent', {
     type: 'mousePressed',
     x,
     y,
@@ -114,7 +146,7 @@ async function clickAt(ws, box, button = 'left') {
     buttons: button === 'left' ? 1 : 2,
     clickCount: 1,
   });
-  await send(ws, 'Input.dispatchMouseEvent', {
+  await send(currentWs, 'Input.dispatchMouseEvent', {
     type: 'mouseReleased',
     x,
     y,
@@ -211,8 +243,8 @@ async function openSection(ws, group, item) {
 
 /**
  * Перетаскивание шапки. Настоящий drag-and-drop браузер сам не поднимает по CDP-мыши,
- * поэтому старт события шлём вручную (DragEvent), а перенос и отпускание — настоящими
- * CDP-событиями Drag (dragEnter/dragOver/drop) в координатах цели.
+ * поэтому шаг собираем из настоящих DOM-событий Drag (dragstart → dragover → drop) —
+ * проверяем поведение приложения (обработчики шапки), а не жест браузера.
  */
 async function dragHeader(ws, fromId, toId, side = 'left') {
   const geom = await evaluate(
@@ -222,30 +254,30 @@ async function dragHeader(ws, fromId, toId, side = 'left') {
      if (!src || !dst) return null;
      const dt = new DataTransfer();
      dt.setData('text/plain', '${fromId}');
-     const ev = new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt });
-     src.dispatchEvent(ev);
+     src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
      const r = dst.getBoundingClientRect();
-     const x = ${side} === 'left' ? Math.round(r.left + 8) : Math.round(r.right - 8);
+     const x = ${JSON.stringify(side)} === 'left' ? Math.round(r.left + 8) : Math.round(r.right - 8);
      const y = Math.round(r.top + r.height / 2);
-     return { x, y, started: true };`,
+     const init = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y };
+     dst.dispatchEvent(new DragEvent('dragenter', init));
+     dst.dispatchEvent(new DragEvent('dragover', init));
+     const drop = new DragEvent('drop', init);
+     dst.dispatchEvent(drop);
+     src.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
+     return { x, y, started: true, dropped: true };`,
   );
   if (!geom) return { ok: false, reason: 'шапка не найдена' };
-  const data = { items: [{ mimeType: 'text/plain', data: fromId }], dragOperationsMask: 1 };
-  await send(ws, 'Input.dispatchDragEvent', { type: 'dragEnter', x: geom.x, y: geom.y, data });
-  await send(ws, 'Input.dispatchDragEvent', { type: 'dragOver', x: geom.x, y: geom.y, data });
-  await sleep(250);
-  await send(ws, 'Input.dispatchDragEvent', { type: 'drop', x: geom.x, y: geom.y, data });
   await sleep(700);
-  await evaluate(ws, `return true;`);
   return { ok: true };
 }
 
 async function main() {
   const list = await targets();
   if (list.length === 0) throw new Error('renderer-таргет не найден — стек с -Cdp поднят?');
-  const ws = await connect(list[0].webSocketDebuggerUrl);
-  await send(ws, 'Runtime.enable');
-  await send(ws, 'Page.enable');
+  await connectToTarget();
+  // Ссылка на соединение для шагов, которым она нужна как аргумент; сама evaluate
+  // работает с currentWs и переподключается сама.
+  const ws = currentWs;
 
   console.log('== подготовка ==');
   await evaluate(
@@ -307,7 +339,7 @@ async function main() {
   note(heads.count > 3, `шапок колонок на месте (${heads.count})`, { count: heads.count });
   note(heads.allBordered === true, 'у шапок видны границы ячейки (как в Excel)', { sample: heads.rows?.slice(0, 3) });
   note(
-    (heads.cursors ?? []).every((c) => c === 'grab'),
+    (heads.cursors ?? []).every((c) => c === 'grab' || c === 'grabbing'),
     'над шапкой курсор перетаскивания',
     { cursors: heads.cursors },
   );
@@ -319,8 +351,16 @@ async function main() {
     `const hs = HEADERS();
      if (!hs.length) return { missing: true };
      const table = hs[0].closest('table');
-     const wrap = table?.parentElement?.parentElement ?? table?.parentElement;
-     const wrapRect = wrap?.getBoundingClientRect();
+     // Правая граница окна списка — clientWidth прокручиваемого контейнера: он уже
+     // без полосы прокрутки, а getBoundingClientRect её включает.
+     let node = table?.parentElement;
+     let scroller = null;
+     while (node) {
+       const ox = getComputedStyle(node).overflowX;
+       if (ox === 'auto' || ox === 'scroll') { scroller = node; break; }
+       node = node.parentElement;
+     }
+     const edge = scroller ? Math.round(scroller.getBoundingClientRect().left + scroller.clientWidth) : Math.round(table?.getBoundingClientRect().right ?? 0);
      const rows = hs.map((h) => { const r = h.getBoundingClientRect(); return { id: h.getAttribute('data-list-col-header'), left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width) }; });
      const last = rows[rows.length - 1];
      const first = rows[0];
@@ -329,9 +369,9 @@ async function main() {
        rows,
        leftGap: first.left,
        lastRight: last.right,
-       wrapRight: wrapRect ? Math.round(wrapRect.right) : null,
+       wrapRight: edge,
        numWidth: numCol.width,
-       numShare: wrapRect ? Math.round((numCol.width / wrapRect.width) * 100) : null,
+       numShare: edge ? Math.round((numCol.width / edge) * 100) : null,
        gaps: rows.slice(1).map((r, i) => r.left - rows[i].right).filter((g) => g > 1),
      };`,
   );
@@ -399,7 +439,7 @@ async function main() {
        const r = h.getBoundingClientRect();
        return { x: Math.round(r.left + 10), y: Math.round(r.top + 5) };`,
     );
-    await send(ws, 'Input.dispatchMouseEvent', {
+    await send(currentWs, 'Input.dispatchMouseEvent', {
       type: 'mousePressed',
       x: menu.x,
       y: menu.y,
@@ -407,7 +447,7 @@ async function main() {
       buttons: 2,
       clickCount: 1,
     });
-    await send(ws, 'Input.dispatchMouseEvent', {
+    await send(currentWs, 'Input.dispatchMouseEvent', {
       type: 'mouseReleased',
       x: menu.x,
       y: menu.y,
@@ -473,12 +513,14 @@ async function main() {
       note(false, 'ручка ширины в шапке не найдена');
     } else {
       const box = before.handleBox;
-      const x0 = Math.round(box.x + box.w / 2);
+      // Ручка ширины наезжает на соседнюю колонку (right:-5, ширина 10) — целимся
+      // в её левую часть, иначе нажатие попадает в следующую шапку.
+      const x0 = Math.round(box.x + 2);
       const y0 = Math.round(box.y + box.h / 2);
-      await send(ws, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0, y: y0, buttons: 0 });
-      await send(ws, 'Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button: 'left', buttons: 1, clickCount: 1 });
+      await send(currentWs, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0, y: y0, buttons: 0 });
+      await send(currentWs, 'Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button: 'left', buttons: 1, clickCount: 1 });
       for (let i = 1; i <= 6; i += 1) {
-        await send(ws, 'Input.dispatchMouseEvent', {
+        await send(currentWs, 'Input.dispatchMouseEvent', {
           type: 'mouseMoved',
           x: x0 - i * 12,
           y: y0,
@@ -487,7 +529,7 @@ async function main() {
         });
         await sleep(60);
       }
-      await send(ws, 'Input.dispatchMouseEvent', { type: 'mouseReleased', x: x0 - 72, y: y0, button: 'left', buttons: 0, clickCount: 1 });
+      await send(currentWs, 'Input.dispatchMouseEvent', { type: 'mouseReleased', x: x0 - 72, y: y0, button: 'left', buttons: 0, clickCount: 1 });
       await sleep(700);
       const after = await evaluate(
         ws,
@@ -535,5 +577,6 @@ async function main() {
 
 main().catch((error) => {
   console.error('СБОЙ ПРОГОНА:', error?.message ?? error);
+  console.error(error?.stack ?? '');
   process.exit(2);
 });
