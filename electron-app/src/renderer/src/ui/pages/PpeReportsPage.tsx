@@ -25,7 +25,7 @@ const PPE_PRESETS: Array<{ id: ReportPresetId; title: string; hint: string }> = 
 export function PpeReportsPage(props: { onOpen: (presetId: ReportPresetId) => void }) {
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+      {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
           «ИИваныча» с вопросом, в котором едет контекст раздела «Отчёты СИЗ». */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <AiSectionButton section="ppe_reports" />

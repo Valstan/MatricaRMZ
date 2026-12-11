@@ -4,7 +4,7 @@ import { canActByPosition, canSignAsDepartmentHead, humanLabel } from '@matricar
 import type { SupplyRequestDelivery, SupplyRequestItem, SupplyRequestPayload, WarehouseNomenclatureListItem } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { EntityReferenceField } from '../components/EntityReferenceField.js';
 import { Input } from '../components/Input.js';
@@ -1111,7 +1111,7 @@ export function SupplyRequestDetailsPage(props: {
         <CardActionBar
           canEdit={props.canEdit}
           cardLabel="Заявка"
-          // Нейросеть в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке карточки,
+          // ИИваныч в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке карточки,
           // рядом с прочими действиями карточки.
           extraActionsLeft={<AiSectionButton section="requests" />}
           deleteConfirmDetail={`Будет удалена заявка на закупку №${String(payload.requestNumber ?? '').trim() || props.id}${payload.title?.trim() ? ` — «${payload.title.trim()}»` : ''}.`}

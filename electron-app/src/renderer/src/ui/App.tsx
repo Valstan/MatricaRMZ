@@ -101,7 +101,7 @@ import {
 } from '@matricarmz/shared';
 
 import { Page } from './layout/Page.js';
-// Кнопка «Нейросеть» в разделах (промт КАРМАНА #176, разрез 4): открывает ту же
+// Кнопка «ИИваныч» в разделах (промт КАРМАНА #176, разрез 4): открывает ту же
 // вкладку «ИИваныч» с вопросом, в котором едет контекст раздела.
 import { AiChatLauncherProvider } from './ai/AiChatLauncherContext.js';
 import { type MenuTabId, type TabId, type TabsLayoutPrefs, MENU_TAB_LABELS, TABLET_OPERATOR_TABS, TAB_VISUALS } from './layout/Tabs.js';
@@ -7295,7 +7295,7 @@ export function App() {
   );
 
   /**
-   * Открыть панель ИИваныча с готовым текстом вопроса (кнопка нейросети в разделе,
+   * Открыть панель ИИваныча с готовым текстом вопроса (кнопка Иваныча в разделе,
    * промт КАРМАНА #176, разрез 3).
    *
    * Второго чата не заводим: открывается ТА ЖЕ вкладка «ИИваныч», а контекст раздела
@@ -7359,7 +7359,7 @@ export function App() {
   return (
     <ErrorBoundary onError={(error, info) => recordFatalError(error, info)}>
       <DesktopFilesProvider value={desktopFiles}>
-      {/* Открытие чата «ИИваныча» с вопросом — один на всю программу: кнопка «Нейросеть»
+      {/* Открытие чата «ИИваныча» с вопросом — один на всю программу: кнопка «ИИваныч»
           в разделе говорит «вот раздел», а как открыть чат — знает приложение
           (промт КАРМАНА #176, разрез 4). */}
       <AiChatLauncherProvider openAiChat={openAiChatWith}>

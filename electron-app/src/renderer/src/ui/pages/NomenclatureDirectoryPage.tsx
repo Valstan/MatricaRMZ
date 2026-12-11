@@ -9,7 +9,7 @@ import {
 import { Button } from '../components/Button.js';
 import { ListColumnChips, type ColumnDescriptor } from '../components/ListColumnChips.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListPrintDialog } from '../components/ListPrintDialog.js';
@@ -61,7 +61,7 @@ export function NomenclatureDirectoryPage(props: {
    */
   onCreateDeferred?: () => void;
   /**
-   * Ключ раздела для кнопки «Нейросеть» (промт КАРМАНА #176, разрез 4).
+   * Ключ раздела для кнопки «ИИваныч» (промт КАРМАНА #176, разрез 4).
    *
    * Страницу справочника делят разделы «Детали» и «Инструменты» (и «Товары»/«Услуги»
    * в номенклатуре) — контекст вопроса зависит от раздела, поэтому его передаёт
@@ -701,7 +701,7 @@ export function NomenclatureDirectoryPage(props: {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%', minHeight: 0 }}>
       <PageToolbar layoutId={`toolbar:${layoutId}`}>
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): раздел передаёт обёртка
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): раздел передаёт обёртка
             («Детали», «Инструменты»), поэтому контекст вопроса — правильный. */}
         {props.aiSection ? <AiSectionButton key="ai" section={props.aiSection} /> : null}
         {props.canCreate && props.onCreateDeferred ? (

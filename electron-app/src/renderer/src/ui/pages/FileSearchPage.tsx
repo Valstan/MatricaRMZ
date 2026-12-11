@@ -1110,7 +1110,7 @@ export function FileSearchPage(props: { canEdit?: boolean }) {
           <Button variant="primary" onClick={() => void addFiles()} disabled={busy}>
             Добавить файлы
           </Button>
-          {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+          {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
               «ИИваныча» с вопросом, в котором едет контекст раздела «Поиск по файлам». */}
           <AiSectionButton section="file_search" />
           <span style={{ color: 'var(--muted)', fontSize: 12 }}>

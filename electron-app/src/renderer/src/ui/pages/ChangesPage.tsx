@@ -362,7 +362,7 @@ export function ChangesPage(props: { me: AuthUserInfo; canDecideAsAdmin: boolean
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: '0 0 auto' }}>
         <h2 style={{ margin: '8px 0' }}>Изменения</h2>
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Изменения». */}
         <AiSectionButton section="changes" />
       </div>

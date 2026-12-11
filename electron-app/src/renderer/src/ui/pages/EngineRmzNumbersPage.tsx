@@ -194,7 +194,7 @@ export function EngineRmzNumbersPage(props: { onOpenEngine?: (engineId: string) 
         </div>
       </div>
 
-      {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+      {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
           «ИИваныча» с вопросом, в котором едет контекст раздела «Номера РМЗ». */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <AiSectionButton section="engine_rmz_numbers" />
