@@ -32,6 +32,7 @@ import {
   engineDataImportDoubtText,
   engineDataImportKnownFields,
   engineDataImportPayload,
+  engineDataImportProgressFromReport,
   engineDataImportQuestionOptions,
   engineDataImportTarget,
   parseEngineDataImportRows,
@@ -41,6 +42,7 @@ import {
   type EngineDataImportAiRequest,
   type EngineDataImportEngineMatch,
   type EngineDataImportGap,
+  type EngineDataImportProgress,
   type EngineDataImportQuestion,
   type EngineDataImportReport,
   type FileSearchExcelSheet,
@@ -86,6 +88,14 @@ export type EngineDataImportOptions = {
   activity?: import('@matricarmz/shared').EngineDataImportActivity | undefined;
   /** Журнал клиента. */
   log: (line: string) => void;
+  /**
+   * Снимок прогресса по ходу прохода — оператору.
+   *
+   * Не обязателен: без него проход идёт как раньше (итог — в отчёте). С ним
+   * индикация в интерфейсе обновляется ВО ВРЕМЯ работы, а не после неё.
+   * Снимок — это те же счётчики отчёта, ничего нового не выдумывается.
+   */
+  onProgress?: (progress: EngineDataImportProgress) => void;
   /** Часы (для тестов). */
   now?: () => number;
 };
@@ -214,7 +224,27 @@ export async function runEngineDataImport(
     return report;
   }
 
+  /**
+   * Отдать оператору снимок того, что уже сделано.
+   *
+   * Снимок строится ИЗ ОТЧЁТА — того же, что уходит в журнал и на диск. Значит
+   * индикация и журнал не могут разойтись: числа в строке — это ровно то, что
+   * модуль реально сделал. Порта `onProgress` может не быть (тогда проход идёт
+   * как раньше), а вот ломать его нельзя — поэтому ошибка порта молча
+   * игнорируется: индикация не должна ронять перенос.
+   */
+  const emitProgress = (running: boolean): void => {
+    if (!options.onProgress) return;
+    try {
+      options.onProgress(engineDataImportProgressFromReport(report, running));
+    } catch {
+      // индикация не должна ронять перенос
+    }
+  };
+
   let rowsTotal = 0;
+
+  emitProgress(true);
 
   for (const source of sources) {
     const gate = await pauseWhileOperatorIdle({
@@ -236,6 +266,7 @@ export async function runEngineDataImport(
       continue;
     }
     report.sourcesScanned += 1;
+    emitProgress(true);
 
     for (const sheet of sheets) {
       const { rows, rowsWithoutEngine } = parseEngineDataImportRows({
@@ -245,6 +276,7 @@ export async function runEngineDataImport(
       });
       report.rowsParsed += rows.length;
       report.rowsWithoutEngine += rowsWithoutEngine;
+      emitProgress(true);
 
       for (const row of rows) {
         if (rowsTotal >= ENGINE_DATA_IMPORT_MAX_ROWS) {
@@ -415,6 +447,7 @@ export async function runEngineDataImport(
               decidedBy: 'rule',
             });
           }
+          emitProgress(true);
         } else if (match.candidates.length === 1) {
           report.enginesMatched += 1;
         }
@@ -441,6 +474,7 @@ export async function runEngineDataImport(
                 rowNumber: gap.rowNumber,
                 decidedBy: 'rule',
               });
+              emitProgress(true);
               continue;
             } catch (e) {
               report.skipped.push({
@@ -506,6 +540,7 @@ export async function runEngineDataImport(
                     rowNumber: gap.rowNumber,
                     decidedBy: 'ai',
                   });
+                  emitProgress(true);
                   continue;
                 } catch (e) {
                   report.skipped.push({
@@ -563,6 +598,8 @@ export async function runEngineDataImport(
       `записано ${report.applied}, нейросеть спрошена ${report.aiConsulted} раз, ` +
       `вопросов оператору ${report.questions.length}`,
   );
+  // Финальный снимок: проход закончен, но числа те же — из отчёта.
+  emitProgress(false);
   return report;
 }
 

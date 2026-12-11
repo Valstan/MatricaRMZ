@@ -27,6 +27,8 @@ const LOOKUP = src('electron-app/src/main/services/engineDataImportLookupService
 const IPC = src('electron-app/src/main/ipc/register/fileSearch.ts');
 const PANEL = src('electron-app/src/renderer/src/ui/components/EngineDataImportPanel.tsx');
 const ADVICE = src('backend-api/src/services/ai/engineDataImportAdviceService.ts');
+const PRELOAD = src('electron-app/src/preload/index.ts');
+const SHARED_TYPES = src('shared/src/ipc/types.ts');
 
 describe('умный перенос: запись в карточку идёт единственной дверью', () => {
   it('обвязка пишет через saveEngineCardGated', () => {
@@ -131,5 +133,75 @@ describe('умный перенос: пауза при работе операт
     expect(src('electron-app/src/main/services/operatorIdlePause.ts')).toContain(
       'export async function pauseWhileOperatorIdle',
     );
+  });
+});
+
+describe('умный перенос: оператор видит, что модуль сделал', () => {
+  // Правка 10.12.2026 (голосовое владельца): модуль «показывает, что ищет»,
+  // но непонятно, что он РЕАЛЬНО сделал. Три правила, которые легко сломать
+  // правкой и которые потом стоят оператору дорого:
+  //  1. цифры в индикации — из ОТЧЁТА, а не из отдельных счётчиков (иначе
+  //     индикация разойдётся с журналом);
+  //  2. вторая строка — про ПОСЛЕДНИЙ двигатель, а не про все;
+  //  3. обновление идёт ПО ХОДУ прохода (в т.ч. фонового, по расписанию) —
+  //     иначе строка теряет смысл: в конце прохода она уже не «живая».
+  it('снимок индикации строится из отчёта', () => {
+    expect(DOMAIN).toContain('engineDataImportProgressFromReport');
+    expect(DOMAIN).toContain('sourcesScanned: report.sourcesScanned');
+    expect(DOMAIN).toContain('recordsAdded: report.applied');
+    // Свойх счётчиков у индикации быть не должно: числа — те же, что в отчёте.
+    expect(DOMAIN).not.toMatch(/progressCounters|ownCounters/);
+  });
+
+  it('вторая строка — про последний двигатель с перечнем добавленного', () => {
+    expect(DOMAIN).toContain('engineDataImportLastEngine');
+    expect(DOMAIN).toContain('report.appliedList[report.appliedList.length - 1]');
+    expect(DOMAIN).toContain('formatEngineDataImportLastEngine');
+    expect(DOMAIN).toContain('formatEngineDataImportStats');
+  });
+
+  it('сервис отдаёт снимок по ходу прохода, а не только в конце', () => {
+    expect(SERVICE).toContain('onProgress?: (progress: EngineDataImportProgress) => void');
+    // Снимок отдаётся и ВО ВРЕМЯ работы (running = true), и в конце.
+    expect(SERVICE).toContain('emitProgress(true)');
+    expect(SERVICE).toContain('emitProgress(false)');
+    // Порт индикации не должен ронять перенос.
+    expect(SERVICE).toContain('индикация не должна ронять перенос');
+  });
+
+  it('индикация едет в окно по событию и запрашивается по требованию', () => {
+    // Фоновый проход: оператор открыл панель ПОСЛЕ его начала — тогда
+    // подписки мало, нужен ещё и запрос текущего состояния.
+    expect(IPC).toContain("'fileSearch:dataImport:progress'");
+    expect(IPC).toContain('win.webContents.send(\'fileSearch:dataImport:progress\'');
+    expect(PRELOAD).toContain("ipcRenderer.on('fileSearch:dataImport:progress'");
+    expect(SHARED_TYPES).toContain('onProgress: (handler: (progress: EngineDataImportProgress) => void)');
+  });
+
+  it('панель показывает обе строки и подписана на живое обновление', () => {
+    expect(PANEL).toContain('data-data-import-stats');
+    expect(PANEL).toContain('data-data-import-last-engine');
+    expect(PANEL).toContain('formatEngineDataImportStats');
+    expect(PANEL).toContain('formatEngineDataImportLastEngine');
+    expect(PANEL).toContain('fileSearch.dataImport.onProgress');
+  });
+
+  // Правка 10.12.2026 (найдена живой проверкой): порты дёргали `report.notes`
+  // ВО ВРЕМЯ `await runEngineDataImport(...)`, а `report` объявлен через `const`
+  // и в этот момент ещё не инициализирован. Отлов — ReferenceError, который
+  // гасился как «запись не удалась», ХОТЯ ЗАПИСЬ ПРОШЛА: оператор видел
+  // «перенесено: 0», а в карточке стояла новая дата. Порты собирают
+  // замечания отдельно и кладут их в отчёт после прохода.
+  it('порты не трогают отчёт во время прохода (иначе — ReferenceError)', () => {
+    const runAt = IPC.indexOf('runEngineDataImport({');
+    const portsStart = IPC.indexOf('ports: {', runAt);
+    const portsEnd = IPC.indexOf('onProgress: (progress)', portsStart);
+    expect(runAt).toBeGreaterThan(0);
+    expect(portsStart).toBeGreaterThan(runAt);
+    expect(portsEnd).toBeGreaterThan(portsStart);
+    const ports = IPC.slice(portsStart, portsEnd);
+    expect(ports).not.toContain('report.');
+    expect(IPC).toContain('const passNotes: string[] = [];');
+    expect(IPC).toContain('report.notes.push(...passNotes);');
   });
 });

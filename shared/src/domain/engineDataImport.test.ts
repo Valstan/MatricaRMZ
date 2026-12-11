@@ -4,15 +4,22 @@ import {
   ENGINE_DATA_IMPORT_TARGETS,
   buildEngineDataImportGaps,
   decideEngineDataImportGap,
+  emptyEngineDataImportProgress,
+  emptyEngineDataImportReport,
   engineDataImportCardValueText,
+  engineDataImportLastEngine,
+  engineDataImportProgressFromReport,
   engineDataImportTarget,
   engineDataImportTargetCodes,
   findEngineNumberInRow,
+  formatEngineDataImportLastEngine,
+  formatEngineDataImportStats,
   isEngineKindHeader,
   parseEngineDataImportRows,
   parseEngineKindFromText,
   resolveEngineDataImportIntervalMs,
   type EngineDataImportEngineMatch,
+  type EngineDataImportReport,
 } from './engineDataImport.js';
 
 const SHEET = {
@@ -219,6 +226,122 @@ describe('resolveEngineDataImportIntervalMs', () => {
     const result = resolveEngineDataImportIntervalMs({});
     expect(result.intervalMs).toBe(6 * 60 * 60_000);
     expect(result.source).toBe('default');
+  });
+});
+
+describe('индикация оператору: снимок идёт из отчёта', () => {
+  /** Отчёт с одним применённым полем — основа для проверок индикации. */
+  function reportWith(applied: Array<Partial<EngineDataImportReport['appliedList'][number]>>): EngineDataImportReport {
+    const report = emptyEngineDataImportReport(1_700_000_000_000);
+    report.sourcesScanned = 3;
+    report.rowsParsed = 412;
+    report.enginesMatched = 87;
+    report.cardsCreated = 4;
+    report.applied = applied.length;
+    report.appliedList = applied.map((item, i) => ({
+      engineId: item.engineId ?? `e${i}`,
+      engineNumber: item.engineNumber ?? 'Э06АТ0889',
+      fieldCode: item.fieldCode ?? 'status_customer_sent_date',
+      fieldLabel: item.fieldLabel ?? 'Дата отгрузки',
+      value: item.value ?? '15.11.2026',
+      sourceName: 'книга.xlsx',
+      sheetName: 'Отгрузка',
+      rowNumber: i + 2,
+      decidedBy: item.decidedBy ?? ('rule' as const),
+    }));
+    return report;
+  }
+
+  it('числа берутся из отчёта, а не выдумываются', () => {
+    const progress = engineDataImportProgressFromReport(
+      reportWith([{ engineNumber: 'Э06АТ0889' }]),
+      true,
+    );
+    expect(progress.running).toBe(true);
+    expect(progress.sourcesScanned).toBe(3);
+    expect(progress.rowsParsed).toBe(412);
+    // Двигателей взято в работу: нашлась карточка (87) + заведено (4).
+    expect(progress.enginesFound).toBe(91);
+    expect(progress.cardsCreated).toBe(4);
+    expect(progress.recordsAdded).toBe(1);
+  });
+
+  it('до прохода снимок пустой', () => {
+    const progress = emptyEngineDataImportProgress();
+    expect(progress.recordsAdded).toBe(0);
+    expect(progress.lastEngine).toBeNull();
+    expect(formatEngineDataImportLastEngine(progress)).toBe('');
+  });
+
+  it('последний двигатель — тот, в который записали, с перечнем добавленного', () => {
+    const report = reportWith([
+      { engineNumber: 'Э06АТ0888', fieldLabel: 'Дата прихода' },
+      { engineNumber: 'Э06АТ0889', fieldLabel: 'Дата отгрузки' },
+      { engineNumber: 'Э06АТ0889', fieldLabel: 'Номер накладной (отгрузка)' },
+    ]);
+    const last = engineDataImportLastEngine(report);
+    expect(last?.engineNumber).toBe('Э06АТ0889');
+    expect(last?.fields).toEqual(['Дата отгрузки', 'Номер накладной (отгрузка)']);
+  });
+
+  it('двигатель без записи последним не считается — смотреть нечего', () => {
+    expect(engineDataImportLastEngine(emptyEngineDataImportReport(0))).toBeNull();
+  });
+
+  it('первая строка — компактная числовая сводка', () => {
+    const stats = formatEngineDataImportStats(
+      engineDataImportProgressFromReport(reportWith([{ engineNumber: 'Э06АТ0889' }])),
+    );
+    expect(stats).toContain('3 файла');
+    expect(stats).toContain('412 строк');
+    expect(stats).toContain('найдено 91 двигатель');
+    expect(stats).toContain('создано 4 карточки');
+    expect(stats).toContain('добавлено 1 запись');
+  });
+
+  it('вторая строка называет двигатель и добавленные поля', () => {
+    const progress = engineDataImportProgressFromReport(
+      reportWith([
+        { engineNumber: 'Э06АТ0889', fieldLabel: 'Дата отгрузки' },
+        { engineNumber: 'Э06АТ0889', fieldLabel: 'Номер накладной (отгрузка)' },
+      ]),
+    );
+    const line = formatEngineDataImportLastEngine(progress);
+    expect(line).toContain('Э06АТ0889');
+    expect(line).toContain('Дата отгрузки');
+    expect(line).toContain('Номер накладной (отгрузка)');
+  });
+
+  it('склонение по-русски: 1 файл / 2 файла / 5 файлов', () => {
+    const files = (n: number) =>
+      formatEngineDataImportStats({
+        running: false,
+        sourcesScanned: n,
+        rowsParsed: 0,
+        enginesFound: 0,
+        cardsCreated: 0,
+        recordsAdded: 0,
+        gapsFound: 0,
+        aiConsulted: 0,
+        lastEngine: null,
+      });
+    expect(files(1)).toContain('1 файл');
+    expect(files(2)).toContain('2 файла');
+    expect(files(5)).toContain('5 файлов');
+    expect(files(11)).toContain('11 файлов');
+    expect(files(21)).toContain('21 файл');
+  });
+
+  it('расхождения и нейросеть показываются, только когда они есть', () => {
+    const report = reportWith([{ engineNumber: 'Э06АТ0889' }]);
+    expect(formatEngineDataImportStats(engineDataImportProgressFromReport(report))).not.toContain(
+      'расхождений',
+    );
+    report.gapsFound = 5;
+    report.aiConsulted = 2;
+    const stats = formatEngineDataImportStats(engineDataImportProgressFromReport(report));
+    expect(stats).toContain('расхождений 5 найдено');
+    expect(stats).toContain('нейросеть спрошена 2 раза');
   });
 });
 
