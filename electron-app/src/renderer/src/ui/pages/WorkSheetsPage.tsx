@@ -59,7 +59,7 @@ import { ListPrintDialog } from '../components/ListPrintDialog.js';
 
 
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 
 
@@ -987,7 +987,7 @@ export function WorkSheetsPage(props: {
         <Button onClick={() => setBulkAddOpen(true)} key="bulk-add" title="Добавить этап на несколько двигателей сразу" data-bulk-stage-add-open>
           Добавить этап
         </Button>
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Этапы ремонта». */}
         <AiSectionButton key="ai" section="work_sheets" />
         <ToolbarPin key="search" keep>

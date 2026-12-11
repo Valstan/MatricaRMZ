@@ -127,7 +127,7 @@ export function PrintDocumentsPage(props: { canEdit: boolean }) {
   return (
     <div style={{ padding: 12 }}>
       <h2 style={{ marginTop: 0 }}>Документы и заявки</h2>
-      {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+      {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
           «ИИваныча» с вопросом, в котором едет контекст раздела «Документы и заявки». */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
         <AiSectionButton section="print_documents" />

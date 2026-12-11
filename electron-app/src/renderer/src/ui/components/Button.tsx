@@ -4,7 +4,7 @@ type ButtonTone = 'success' | 'info' | 'warn' | 'danger' | 'neutral';
 
 export const Button = React.forwardRef<
   HTMLButtonElement,
-  React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'outline'; tone?: ButtonTone; size?: 'sm' | 'md' | 'lg' }
+  React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'outline' | 'ai'; tone?: ButtonTone; size?: 'sm' | 'md' | 'lg' }
 >(function Button(props, ref) {
   const variant = props.variant === 'outline' ? 'ghost' : (props.variant ?? 'primary');
   const disabled = props.disabled === true;
@@ -24,32 +24,48 @@ export const Button = React.forwardRef<
         boxShadow: disabled ? 'none' : 'var(--button-primary-shadow)',
       }
     : null;
+  // Вариант «ai» — кнопка «ИИваныча»: сплошной розовый без окантовки (заказ
+  // владельца 10.12.2026). Цвет берётся из токенов темы, а не из акцента
+  // гаммы: кнопка должна выделяться при любой палитре.
   const style: React.CSSProperties =
-    variant === 'primary'
+    variant === 'ai'
       ? {
           ...sizeStyle,
-          border: '1px solid var(--button-primary-border)',
+          border: 'none',
           borderRadius: 'var(--ui-radius-sm)',
-          background: 'var(--button-primary-bg)',
-          color: 'var(--button-primary-text)',
+          background: 'var(--ai-button-bg)',
+          color: 'var(--ai-button-text)',
           cursor: disabled ? 'not-allowed' : 'pointer',
           fontWeight: 700,
           lineHeight: 1.2,
-          boxShadow: disabled ? 'none' : 'var(--button-primary-shadow)',
+          boxShadow: disabled ? 'none' : 'var(--ai-button-shadow)',
           opacity: disabled ? 0.55 : 1,
         }
-      : {
-          ...sizeStyle,
-          border: '1px solid var(--button-ghost-border)',
-          borderRadius: 'var(--ui-radius-sm)',
-          background: 'var(--button-ghost-bg)',
-          color: 'var(--button-ghost-text)',
-          cursor: disabled ? 'not-allowed' : 'pointer',
-          fontWeight: 650,
-          lineHeight: 1.2,
-          boxShadow: disabled ? 'none' : 'var(--button-ghost-shadow)',
-          opacity: disabled ? 0.55 : 1,
-        };
+      : variant === 'primary'
+        ? {
+            ...sizeStyle,
+            border: '1px solid var(--button-primary-border)',
+            borderRadius: 'var(--ui-radius-sm)',
+            background: 'var(--button-primary-bg)',
+            color: 'var(--button-primary-text)',
+            cursor: disabled ? 'not-allowed' : 'pointer',
+            fontWeight: 700,
+            lineHeight: 1.2,
+            boxShadow: disabled ? 'none' : 'var(--button-primary-shadow)',
+            opacity: disabled ? 0.55 : 1,
+          }
+        : {
+            ...sizeStyle,
+            border: '1px solid var(--button-ghost-border)',
+            borderRadius: 'var(--ui-radius-sm)',
+            background: 'var(--button-ghost-bg)',
+            color: 'var(--button-ghost-text)',
+            cursor: disabled ? 'not-allowed' : 'pointer',
+            fontWeight: 650,
+            lineHeight: 1.2,
+            boxShadow: disabled ? 'none' : 'var(--button-ghost-shadow)',
+            opacity: disabled ? 0.55 : 1,
+          };
 
   const className = ['ui-button', props.className].filter(Boolean).join(' ');
 

@@ -13,7 +13,7 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { theme } from '../theme.js';
 import { formatReportCell } from '../utils/reportUtils.js';
@@ -293,7 +293,7 @@ export function UserScreenViewPage(props: {
             ? 'Живые элементы (отчёты и кнопки-переходы) работают, остальное — эскиз'
             : 'Эскиз — элементы не действуют, это набросок будущего модуля'}
         </span>
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке экрана,
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке экрана,
             рядом с прочими действиями. */}
         <AiSectionButton section="user_screens" />
         <Button size="sm" variant={showAnnotations ? 'primary' : 'ghost'} onClick={() => setShowAnnotations((v) => !v)}>

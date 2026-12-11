@@ -219,7 +219,7 @@ export function EngineBrandGroupsPage(props: {
         <Button variant="ghost" onClick={() => void refresh()}>
           Обновить
         </Button>
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Группы марок». */}
         <AiSectionButton section="engine_brand_groups" />
       </div>

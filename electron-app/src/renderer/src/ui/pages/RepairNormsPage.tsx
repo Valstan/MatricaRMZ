@@ -149,7 +149,7 @@ export function RepairNormsPage(props: { canEdit: boolean }) {
           <Button size="sm" disabled={!props.canEdit} onClick={() => { setSelectedId(null); setDraft(emptyDraft()); setStatus(''); }}>
             Новый набор
           </Button>
-          {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+          {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
               «ИИваныча» с вопросом, в котором едет контекст раздела «Нормы ремонта». */}
           <AiSectionButton section="repair_norms" />
         </div>

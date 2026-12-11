@@ -1023,7 +1023,7 @@ export function MasterdataPage(props: {
               )}
               <Button variant="ghost" size="sm" onClick={() => void resyncAllMasterdata()}>Синхр.</Button>
               <Button variant="ghost" size="sm" onClick={() => void refreshTypes()}>Обн.</Button>
-              {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+              {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
                   «ИИваныча» с вопросом, в котором едет контекст раздела «Справочники». */}
               <AiSectionButton section="masterdata" />
               {props.canEditMasterData && (
