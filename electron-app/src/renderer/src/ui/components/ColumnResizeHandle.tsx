@@ -2,6 +2,8 @@ import React from 'react';
 
 import type { UseColumnLayoutResult } from '../hooks/useColumnLayout.js';
 import { createResizeDrag, type ResizeDrag } from '../utils/columnResizeDrag.js';
+import { planColumnResize, type ColumnWidthSnapshot } from '../utils/columnWidthRedistribution.js';
+import { measureListColumns } from '../utils/listColumnMetrics.js';
 
 /**
  * Ручка ширины колонки (владелец 01.10.2026): потянуть за правый край шапки —
@@ -17,6 +19,13 @@ import { createResizeDrag, type ResizeDrag } from '../utils/columnResizeDrag.js'
  * очередь рендеров), а конец тяги один на все пути: pointerup, pointercancel,
  * потеря capture и blur окна. Повторный finish — noop (машина пуста), поэтому
  * двойное завершение (up + lostpointercapture) безопасно.
+ *
+ * Владелец 10.12.2026: место делится между колонками СПРАВА — сузили колонку,
+ * освободившееся место поровну забирают те, что правее (жадная последняя
+ * берёт своё место остатком сама); расширили — колонки справа поровну
+ * сжимаются, и за правый край экрана ничего не вылезает. Расчёт — в
+ * `planColumnResize` (чистая арифметика, покрыта тестом), здесь — замер по
+ * DOM и применение.
  */
 /**
  * Якорь для ручки ресайза. Раскладывать ПЕРВЫМ в стиле th: собственный
@@ -45,7 +54,7 @@ export function manualWidthAttr(width: number | null): { 'data-manual-w'?: numbe
   return width === null ? {} : { 'data-manual-w': width };
 }
 
-type LayoutApi = Pick<UseColumnLayoutResult, 'setWidthLive' | 'commitWidths' | 'clearWidth'>;
+type LayoutApi = Pick<UseColumnLayoutResult, 'setWidthLive' | 'setWidthsLive' | 'commitWidths' | 'clearWidth'>;
 
 export function ColumnResizeHandle(props: {
   columnId: string;
@@ -54,24 +63,27 @@ export function ColumnResizeHandle(props: {
   const dragRef = React.useRef<ResizeDrag | null>(null);
   const layoutRef = React.useRef(props.layout);
   layoutRef.current = props.layout;
-  const columnIdRef = React.useRef(props.columnId);
-  columnIdRef.current = props.columnId;
   const rafRef = React.useRef(0);
-  const pendingRef = React.useRef<number | null>(null);
+  const pendingRef = React.useRef<Record<string, number> | null>(null);
+  /** Снимок ширин колонок на момент начала тяги — план считается от него. */
+  const snapshotRef = React.useRef<{ columns: ColumnWidthSnapshot[]; availableWidth: number }>({
+    columns: [],
+    availableWidth: 0,
+  });
 
   function drag(): ResizeDrag {
     if (!dragRef.current) dragRef.current = createResizeDrag();
     return dragRef.current;
   }
 
-  function scheduleLive(width: number) {
-    pendingRef.current = width;
+  function scheduleLive(widths: Record<string, number>) {
+    pendingRef.current = widths;
     if (rafRef.current) return;
     rafRef.current = requestAnimationFrame(() => {
       rafRef.current = 0;
       const w = pendingRef.current;
       pendingRef.current = null;
-      if (w !== null) layoutRef.current.setWidthLive(columnIdRef.current, w);
+      if (w) layoutRef.current.setWidthsLive(w);
     });
   }
 
@@ -101,7 +113,7 @@ export function ColumnResizeHandle(props: {
     pendingRef.current = null;
     const moved = drag().finish();
     window.removeEventListener('blur', onWindowBlur);
-    if (pending !== null) layoutRef.current.setWidthLive(columnIdRef.current, pending);
+    if (pending) layoutRef.current.setWidthsLive(pending);
     if (moved) {
       layoutRef.current.commitWidths();
       swallowNextClick();
@@ -148,6 +160,8 @@ export function ColumnResizeHandle(props: {
         if (e.button !== 0) return;
         e.stopPropagation();
         const th = (e.currentTarget as HTMLElement).parentElement;
+        // Снимок ширин: по нему считается, кто справа забирает освободившееся место.
+        snapshotRef.current = measureListColumns(th?.closest('table') ?? null);
         if (!drag().start(e.clientX, th ? th.getBoundingClientRect().width : 0)) return;
         try {
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -158,7 +172,15 @@ export function ColumnResizeHandle(props: {
       }}
       onPointerMove={(e) => {
         const w = drag().move(e.clientX);
-        if (w !== null) scheduleLive(w);
+        if (w === null) return;
+        const snapshot = snapshotRef.current;
+        const plan = planColumnResize({
+          columnId: props.columnId,
+          targetWidth: w,
+          columns: snapshot.columns,
+          availableWidth: snapshot.availableWidth,
+        });
+        scheduleLive(plan.widths);
       }}
       onPointerUp={(e) => finishDrag(e.currentTarget as HTMLElement, e.pointerId)}
       onPointerCancel={(e) => finishDrag(e.currentTarget as HTMLElement, e.pointerId)}

@@ -6,7 +6,7 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
-import { ListColumnChips, type ColumnDescriptor } from '../components/ListColumnChips.js';
+import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
 // Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
@@ -18,10 +18,8 @@ import { buildListPrintColumns } from '../utils/listPrintColumns.js';
 import { useColumnLayout } from '../hooks/useColumnLayout.js';
 import { usePersistedScrollTop } from '../hooks/useListBehavior.js';
 import { VirtualTable } from '../components/VirtualTable.js';
-import { listHeaderKindProps, listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
+import { listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
 import { isAndroidPlatform, tabletColumnLabel } from '../platform.js';
-import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
-import { ColumnResizeHandle, manualThAnchor, manualWidth, manualWidthAttr } from '../components/ColumnResizeHandle.js';
 import { ListCount } from '../components/ListCount.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
 import { NomenclaturePropertyEditModal, type NomenclaturePropertyEditRow } from '../components/NomenclaturePropertyEditModal.js';
@@ -846,14 +844,7 @@ export function NomenclaturePage(props: {
               {/* Ряд плашек видимости колонок — в строке статистики, справа от неё (владелец
                   12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена (видна в
                   списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
-              <ListColumnChips
-                columns={columnDescriptors}
-                order={columnLayout.order}
-                isVisible={columnLayout.isVisible}
-                onToggleVisible={columnLayout.setVisible}
-                onMoveTo={columnLayout.moveColumnTo}
-                onReset={columnLayout.resetToDefault}
-              />
+
             </div>
             <div
               ref={containerRef}
@@ -868,30 +859,22 @@ export function NomenclaturePage(props: {
                     <tr>
                       <RowNumberHeaderCell />
                       {visibleColumns.map((col) => (
-                        <th
+                        <ListColumnHeaderCell
                           key={col.id}
-                          {...listHeaderKindProps(col.kind, col.label)}
-                          {...manualWidthAttr(columnLayout.widthOf(col.id))}
+                          columnId={col.id}
+                          label={col.label}
+                          kind={col.kind}
+                          alwaysVisible={col.id === 'name'}
+                          layout={columnLayout}
+                          columns={columnDescriptors}
                           style={{
-                            ...manualThAnchor(),
                             textAlign: 'left',
-                            cursor: 'pointer',
                             ...(col.minWidth ? { minWidth: col.minWidth } : { whiteSpace: 'nowrap' }),
-                            ...manualWidth(columnLayout.widthOf(col.id)),
                           }}
                           onClick={() => onSort(col.sortKey)}
                         >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                            <span>{sortLabel(tabletColumnLabel(col.label, col.tabletLabel), col.sortKey)}</span>
-                            <ColumnToggleButton
-                              colId={col.id}
-                              visible
-                              alwaysVisible={col.id === 'name'}
-                              onToggle={() => columnLayout.setVisible(col.id, false)}
-                            />
-                          </span>
-                          <ColumnResizeHandle columnId={col.id} layout={columnLayout} />
-                        </th>
+                          {sortLabel(tabletColumnLabel(col.label, col.tabletLabel), col.sortKey)}
+                        </ListColumnHeaderCell>
                       ))}
                     </tr>
                   </thead>

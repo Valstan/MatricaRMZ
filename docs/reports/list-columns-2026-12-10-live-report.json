@@ -1,0 +1,375 @@
+{
+  "total": 20,
+  "failed": 0,
+  "steps": [
+    {
+      "ok": true,
+      "what": "экран входа: сессия жива"
+    },
+    {
+      "ok": true,
+      "what": "раздел: вкладка уже была открыта"
+    },
+    {
+      "ok": true,
+      "what": "отдельного ряда плашек колонок нет",
+      "extra": {
+        "chipsRow": false,
+        "chips": 0,
+        "oldButton": 0
+      }
+    },
+    {
+      "ok": true,
+      "what": "кнопки «Колонки списка» в интерфейсе нет",
+      "extra": {
+        "chipsRow": false,
+        "chips": 0,
+        "oldButton": 0
+      }
+    },
+    {
+      "ok": true,
+      "what": "шапок колонок на месте (14)",
+      "extra": {
+        "count": 14
+      }
+    },
+    {
+      "ok": true,
+      "what": "у шапок видны границы ячейки (как в Excel)",
+      "extra": {
+        "sample": [
+          {
+            "id": "engineNumber",
+            "border": "1px solid color(srgb 1 1 1 / 0.28)",
+            "borderWidth": 1,
+            "cursor": "grab",
+            "left": 96,
+            "right": 271,
+            "width": 175
+          },
+          {
+            "id": "rmzNumber",
+            "border": "1px solid color(srgb 1 1 1 / 0.28)",
+            "borderWidth": 1,
+            "cursor": "grab",
+            "left": 271,
+            "right": 326,
+            "width": 55
+          },
+          {
+            "id": "internalNumber",
+            "border": "1px solid color(srgb 1 1 1 / 0.28)",
+            "borderWidth": 1,
+            "cursor": "grab",
+            "left": 326,
+            "right": 446,
+            "width": 120
+          }
+        ]
+      }
+    },
+    {
+      "ok": true,
+      "what": "над шапкой курсор перетаскивания",
+      "extra": {
+        "cursors": [
+          "grab"
+        ]
+      }
+    },
+    {
+      "ok": true,
+      "what": "между колонками пустого места нет",
+      "extra": {
+        "gaps": []
+      }
+    },
+    {
+      "ok": true,
+      "what": "последняя колонка доходит до правого края окна (забирает остаток ширины)",
+      "extra": {
+        "lastRight": 1898,
+        "wrapRight": 1899
+      }
+    },
+    {
+      "ok": true,
+      "what": "колонка «номер по порядку» не раздулась на половину окна",
+      "extra": {
+        "numWidth": 175,
+        "numShare": 9
+      }
+    },
+    {
+      "ok": true,
+      "what": "перетаскивание шапки меняет порядок колонок",
+      "extra": {
+        "fromId": "rmzNumber",
+        "toId": "engineNumber",
+        "orderBefore": [
+          "engineNumber",
+          "rmzNumber",
+          "internalNumber",
+          "engineBrand"
+        ],
+        "orderAfter": [
+          "rmzNumber",
+          "engineNumber",
+          "internalNumber",
+          "engineBrand"
+        ]
+      }
+    },
+    {
+      "ok": true,
+      "what": "крестик на шапке прячет колонку",
+      "extra": {
+        "id": "engineNumber",
+        "count": 13,
+        "has": false
+      }
+    },
+    {
+      "ok": true,
+      "what": "колонка пропала из шапки списка",
+      "extra": {
+        "before": 14,
+        "after": 13
+      }
+    },
+    {
+      "ok": true,
+      "what": "правый клик по шапке открыл меню колонок",
+      "extra": {
+        "count": 21
+      }
+    },
+    {
+      "ok": true,
+      "what": "в меню есть и скрытая колонка (её можно вернуть)",
+      "extra": {
+        "hiddenInMenu": [
+          "engineNumber",
+          "binding",
+          "stageDate",
+          "repairStartedDate",
+          "repairedDate",
+          "scrapDate",
+          "updatedAt"
+        ]
+      }
+    },
+    {
+      "ok": true,
+      "what": "в меню есть возврат колонок по умолчанию",
+      "extra": {
+        "items": [
+          {
+            "id": "rowNumber",
+            "state": "on",
+            "checked": true,
+            "text": "№"
+          },
+          {
+            "id": "engineNumber",
+            "state": "off",
+            "checked": false,
+            "text": "Номер"
+          },
+          {
+            "id": "rmzNumber",
+            "state": "on",
+            "checked": true,
+            "text": "РМЗ"
+          },
+          {
+            "id": "internalNumber",
+            "state": "on",
+            "checked": true,
+            "text": "Внутр. №"
+          },
+          {
+            "id": "engineBrand",
+            "state": "on",
+            "checked": true,
+            "text": "Марка"
+          },
+          {
+            "id": "reclamation",
+            "state": "on",
+            "checked": true,
+            "text": "Рекламация"
+          },
+          {
+            "id": "customerName",
+            "state": "on",
+            "checked": true,
+            "text": "Контрагент"
+          },
+          {
+            "id": "binding",
+            "state": "off",
+            "checked": false,
+            "text": "Договор"
+          },
+          {
+            "id": "kind",
+            "state": "on",
+            "checked": true,
+            "text": "Вид"
+          },
+          {
+            "id": "completenessAct",
+            "state": "on",
+            "checked": true,
+            "text": "Акт компл."
+          },
+          {
+            "id": "engineStage",
+            "state": "on",
+            "checked": true,
+            "text": "Этап"
+          },
+          {
+            "id": "workshop",
+            "state": "on",
+            "checked": true,
+            "text": "Цех"
+          },
+          {
+            "id": "arrivalDate",
+            "state": "on",
+            "checked": true,
+            "text": "Дата прихода"
+          },
+          {
+            "id": "stageDate",
+            "state": "off",
+            "checked": false,
+            "text": "Дата этапа"
+          },
+          {
+            "id": "shippingDate",
+            "state": "on",
+            "checked": true,
+            "text": "Дата отгрузки"
+          },
+          {
+            "id": "repairStartedDate",
+            "state": "off",
+            "checked": false,
+            "text": "Ремонт начат"
+          },
+          {
+            "id": "repairedDate",
+            "state": "off",
+            "checked": false,
+            "text": "Отремонтирован"
+          },
+          {
+            "id": "scrapDate",
+            "state": "off",
+            "checked": false,
+            "text": "Дата утиля"
+          },
+          {
+            "id": "updatedAt",
+            "state": "off",
+            "checked": false,
+            "text": "Дата изменения"
+          },
+          {
+            "id": "previews",
+            "state": "on",
+            "checked": true,
+            "text": "Превью"
+          },
+          {
+            "id": "contractShort",
+            "state": "on",
+            "checked": true,
+            "text": "Сокращённый номер"
+          }
+        ],
+        "count": 21,
+        "hiddenInMenu": [
+          "engineNumber",
+          "binding",
+          "stageDate",
+          "repairStartedDate",
+          "repairedDate",
+          "scrapDate",
+          "updatedAt"
+        ],
+        "reset": true
+      }
+    },
+    {
+      "ok": true,
+      "what": "галочка в меню вернула скрытую колонку",
+      "extra": {
+        "id": "engineNumber",
+        "checked": true,
+        "has": true
+      }
+    },
+    {
+      "ok": true,
+      "what": "перетаскивание границы сужает колонку",
+      "extra": {
+        "id": "rmzNumber",
+        "widthBefore": 67,
+        "widthAfter": 55
+      }
+    },
+    {
+      "ok": true,
+      "what": "колонки справа забрали освободившееся место",
+      "extra": {
+        "before": [
+          175,
+          67,
+          120,
+          109,
+          144,
+          137,
+          72,
+          115,
+          205,
+          93,
+          98,
+          98,
+          54,
+          315
+        ],
+        "after": [
+          175,
+          55,
+          122,
+          111,
+          146,
+          139,
+          74,
+          117,
+          207,
+          95,
+          100,
+          100,
+          55,
+          305
+        ]
+      }
+    },
+    {
+      "ok": true,
+      "what": "за правый край экрана ничего не вылезло",
+      "extra": {
+        "tableRight": 1898,
+        "wrapRight": 1914,
+        "overflow": -16
+      }
+    }
+  ]
+}

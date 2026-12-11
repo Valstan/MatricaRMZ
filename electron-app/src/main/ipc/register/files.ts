@@ -31,7 +31,7 @@ import {
   photosAssemblePdf,
   photosPrint,
 } from '../../services/fileService.js';
-import { listFileTransfers } from '../../services/fileTransferProgress.js';
+import { listFileTransfers, setActiveFileTransferScope } from '../../services/fileTransferProgress.js';
 import { printPhotos } from '../../services/photoPrint.js';
 
 export function registerFilesIpc(ctx: IpcContext) {
@@ -46,6 +46,15 @@ export function registerFilesIpc(ctx: IpcContext) {
   // Текущие передачи файлов — окну, которое открылось посреди операции (иначе полосы
   // не будет у того окна, которое открыли после старта загрузки).
   ipcMain.handle('files:progress:list', async () => listFileTransfers());
+
+  // Активная вкладка — к какой вкладке привязывать полосу прогресса (владелец
+  // 10.12.2026: полоса загрузки видна в той вкладке, из которой её вызвали, и не
+  // мешает в других). Передачи, которые начинает сам главный процесс (автосбор
+  // фотографий), привязываются к вкладке, активной в момент старта.
+  ipcMain.handle('files:progress:scope', async (_e, args: { scope?: string | null }) => {
+    setActiveFileTransferScope(args?.scope ?? null);
+    return { ok: true as const };
+  });
 
   ipcMain.handle('files:pick', async () => {
     try {
