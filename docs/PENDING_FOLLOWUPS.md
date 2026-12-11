@@ -72,6 +72,7 @@
 ---
 
 ## 🟡 Техдолг и отложенное
+- [🟡 Локальный рантайм MiniMax Code не попал в инсталлятор — кнопки «Нейросеть» на парке не будет 🗓 since:2026-12-10](pending/lokalnyy-runtaym-minimax-ne-popal-v-installer.md)
 - [🟡 Авто-выкатка: артефакты клиента не кладутся, если бэкенд уже новой версии 🗓 since:2026-12-10](pending/avto-vykatka-propuskaet-artifakty-klienta.md)
 - [🟡 Планшет: единый «кап» ширины вместо сворачивания колонок — решение за владельцем 🗓 since:2026-12-09](pending/spiski-planshet-edinyy-kap-reshenie-vladeltsa.md)
 - [🟡 Стенд lane3: 65 движков-фикстур в серверной БД и сорванная нумерация — за владельцем 🗓 since:2026-12-10](pending/sten-lane3-fixtury-i-sornannaya-numeraciya-2026-12-10.md)
@@ -268,6 +269,7 @@
 ## 🟢 Крупные фичи / решения владельца
 
 - [🟡 «Удалённое за 3 дня»: решения владельца (промт #169) 🗓 since:2026-11-26](pending/udalennoe-za-tri-dnya-resheniya-vladeltsa.md)
+- [🟢 Карта функций: решения владельца по каноническим названиям 🗓 since:2026-12-10](pending/karta-funkcij-nazvaniya-resheniya-vladeltsa.md)
 - [🟡 Верстак: действия с принятыми файлами — решения владельца (промт #144) 🗓 since:2026-11-26](pending/verstatak-deystviya-s-faylam-resheniya-vladeltsa.md)
 - [🟢 Наряды РМЗ: печать и даты — решения владельца](pending/naryady-rmz-pechat-i-daty.md)
 - [🟡 «Поиск по файлам»: подсказки номера — решения владельца приняты, ждём полевой приёмки (промт #155) 🗓 since:2026-11-26](pending/poisk-po-fajlam-podskazki-nomera-resheniya-vladeltsa.md)

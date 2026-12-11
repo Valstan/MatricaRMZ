@@ -3,14 +3,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { DeletionIntentDialog } from '../components/DeletionIntentDialog.js';
 
 import { Button } from '../components/Button.js';
-import { ListColumnChips, type ColumnDescriptor } from '../components/ListColumnChips.js';
+import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
 // Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListPrintDialog } from '../components/ListPrintDialog.js';
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
-import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
 import { useConfirm } from '../components/ConfirmContext.js';
 import { ToolbarSearchField } from '../components/ToolbarSearchField.js';
 import { ListContextMenu } from '../components/ListContextMenu.js';
@@ -44,8 +43,7 @@ import {
 } from '../utils/listContextActions.js';
 import { useCardContentIds } from '../hooks/useListDeepFilter.js';
 import { matchesQueryInRecord } from '../utils/search.js';
-import { listHeaderKindProps, listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
-import { ColumnResizeHandle, manualThAnchor, manualWidth, manualWidthAttr } from '../components/ColumnResizeHandle.js';
+import { listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
 import { isAndroidPlatform, tabletColumnLabel } from '../platform.js';
 import { safeJsonObject } from '../utils/safeJson.js';
 import { loadCounterpartySources } from '../utils/counterpartyOptions.js';
@@ -513,7 +511,7 @@ export function CounterpartiesPage(props: {
     [columnLayout.order, columnLayout.hidden, columnsById],
   );
   const showPreviews = useMemo(() => visibleColumns.some((col) => col.requireShowPreviews), [visibleColumns]);
-  const columnDescriptors = useMemo<ColumnDescriptor[]>(() => allColumns.map((c) => ({ id: c.id, label: c.label, ...(c.tabletLabel ? { tabletLabel: c.tabletLabel } : {}) })), [allColumns]);
+  const columnDescriptors = useMemo<ColumnDescriptor[]>(() => allColumns.map((c) => ({ id: c.id, label: c.label, ...(c.alwaysVisible ? { alwaysVisible: true } : {}), ...(c.tabletLabel ? { tabletLabel: c.tabletLabel } : {}) })), [allColumns]);
   const printColumns = useMemo(() => buildListPrintColumns(allColumns), [allColumns]);
   const [printDialogOpen, setPrintDialogOpen] = useState(false);
 
@@ -532,28 +530,23 @@ export function CounterpartiesPage(props: {
             // header — headers stayed wide while the cells under them narrowed.
             if (!visible) return null;
             return (
-              <th
+              <ListColumnHeaderCell
                 key={col.id}
-                {...listHeaderKindProps(col.kind, col.label)}
-                {...manualWidthAttr(columnLayout.widthOf(col.id))}
-                style={{ ...manualThAnchor(), padding: '10px 12px', textAlign: col.cellAlign ?? 'left', fontWeight: 700, fontSize: 14, color: '#374151', cursor: col.sortKey ? 'pointer' : 'default', ...(col.width ? { width: col.width } : {}), ...manualWidth(columnLayout.widthOf(col.id)) }}
+                columnId={col.id}
+                label={col.label}
+                kind={col.kind}
+                alwaysVisible={col.alwaysVisible}
+                layout={columnLayout}
+                columns={columnDescriptors}
+                style={{ padding: '10px 12px', textAlign: col.cellAlign ?? 'left', fontWeight: 700, fontSize: 14, color: '#374151', ...(col.width ? { width: col.width } : {}) }}
                 onClick={col.sortKey ? () => onSort(col.sortKey as SortKey) : undefined}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                  <span>{tabletColumnLabel(col.label, col.tabletLabel)}</span>
-                  <ColumnToggleButton
-                    colId={col.id}
-                    visible
-                    alwaysVisible={col.alwaysVisible}
-                    onToggle={() => columnLayout.setVisible(col.id, false)}
-                  />
-                </span>
+                {tabletColumnLabel(col.label, col.tabletLabel)}
                 {col.sortKey ? ` ${sortArrow(listState.sortKey as SortKey, listState.sortDir, col.sortKey)}` : ''}
-                <ColumnResizeHandle columnId={col.id} layout={columnLayout} />
-              </th>
+              </ListColumnHeaderCell>
             );
           })}
-          <th className="list-col-filler" aria-hidden="true" />
+
         </tr>
       </thead>
     );
@@ -592,7 +585,7 @@ export function CounterpartiesPage(props: {
             {col.render(row)}
           </td>
         ))}
-        <td className="list-col-filler" aria-hidden="true" />
+
       </>
     );
   }
@@ -742,14 +735,7 @@ export function CounterpartiesPage(props: {
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
-        <ListColumnChips
-          columns={columnDescriptors}
-          order={columnLayout.order}
-          isVisible={columnLayout.isVisible}
-          onToggleVisible={columnLayout.setVisible}
-          onMoveTo={columnLayout.moveColumnTo}
-          onReset={columnLayout.resetToDefault}
-        />
+
       </div>
       <div ref={containerRef} onScroll={onScroll} style={{ marginTop: 2, flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
         {twoCol ? (

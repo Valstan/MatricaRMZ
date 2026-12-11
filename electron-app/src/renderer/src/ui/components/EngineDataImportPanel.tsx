@@ -198,7 +198,7 @@ function QuestionCard(props: {
  * Сама ничего не переносит: перенос живёт в главном процессе (по расписанию и
  * по кнопке), здесь — его итог и решение оператора по спорным случаям.
  */
-export function EngineDataImportPanel() {
+export function EngineDataImportPanel(props: { embedded?: boolean }) {
   const [report, setReport] = useState<EngineDataImportReport | null>(null);
   const [questions, setQuestions] = useState<EngineDataImportQuestion[]>([]);
   const [running, setRunning] = useState(false);
@@ -303,8 +303,8 @@ export function EngineDataImportPanel() {
     }
   }
 
-  return (
-    <SectionCard title="Умный перенос данных двигателей">
+  const body = (
+    <>
       <div style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 8 }}>
         Программа сама читает добавленные книги с данными по двигателям, сверяет их с карточками и
         переносит недостающее. Однозначное она переносит сама; спорное сначала спрашивает нейросеть, а
@@ -434,6 +434,20 @@ export function EngineDataImportPanel() {
           Отчёта пока нет — перенос ещё не проходил.
         </div>
       )}
-    </SectionCard>
+    </>
   );
+
+  // `embedded` — вписать без своей карточки: в модуле «Поиск по файлам» оба
+  // автоматических дела живут в общем блоке «Автоматические дела», и карточка
+  // в карточке смотрелась бы кашей (владелец 10.12.2026).
+  if (props.embedded === true) {
+    return (
+      <div data-engine-data-import-panel="true">
+        <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Умный перенос данных двигателей</div>
+        {body}
+      </div>
+    );
+  }
+
+  return <SectionCard title="Умный перенос данных двигателей">{body}</SectionCard>;
 }

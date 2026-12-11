@@ -282,7 +282,9 @@ export function V3TabShell(props: {
   // абсолютно позиционированная панель накрыла бы сплит (у .v3-compare-pane своя
   // раскладка), поэтому там renderTabBody зовётся с pane:false.
   const renderTabBody = (tab: OpenTab, opts: { pane: boolean; active: boolean }) => {
-    const cls = (base: string) => (opts.pane ? `${base} v3-tab-pane` : base);
+    // Класс содержимого вкладки. Сама панель (`v3-tab-pane`) оформляется в paneShell:
+    // содержимое лежит ВНУТРИ неё, во вьюпорте с окном прогресса передачи файлов.
+    const cls = (base: string) => base;
     const paneAttrs = opts.pane ? { 'data-pane-active': opts.active ? '1' : undefined } : {};
     // Ключ обязателен: панели рендерятся списком, и без него React сверял бы их по
     // индексу — закрытие вкладки из середины полосы переносило бы состояние живой
@@ -294,6 +296,20 @@ export function V3TabShell(props: {
         </TabVisibilityProvider>
       ) : (
         node
+      );
+    // Панель вкладки: внешний слой (absolute) и ВЬЮПОРТ, в котором рядом с
+    // прокручиваемым содержимым живёт окно прогресса передачи файлов. Полоса — в
+    // контексте своей вкладки: в других вкладках её нет (владелец 10.12.2026).
+    const paneShell = (content: React.ReactNode) =>
+      opts.pane ? (
+        <div key={tab.id} className="v3-tab-pane" {...paneAttrs}>
+          <div className="v3-tab-viewport">
+            {content}
+            <FileTransferProgressPanel scope={tab.id} />
+          </div>
+        </div>
+      ) : (
+        content
       );
     // Suspense обязателен всем: страницы ленивые (lazyPage), и без границы React
     // отвечает «A component suspended while responding to synchronous input» и сносит
@@ -308,38 +324,46 @@ export function V3TabShell(props: {
         // «menu» — домашний экран-подсказка на случаи, когда activeId падает на неё
         // (свежий вход, закрыта последняя вкладка, dirty-guard defer).
         return wrap(
-          <div key={tab.id} className={cls('v3-list-empty')} {...paneAttrs}>
-            <div style={{ fontSize: 34 }}>🧱</div>
-            <div>Выберите раздел в МЕНЮ</div>
-          </div>,
+          paneShell(
+            <div key={tab.id} className={cls('v3-list-empty')} {...paneAttrs}>
+              <div style={{ fontSize: 34 }}>🧱</div>
+              <div>Выберите раздел в МЕНЮ</div>
+            </div>,
+          ),
         );
       case 'list':
         return wrap(
-          tab.tabId ? (
-            <div key={tab.id} className={cls('v3-tab-content ui-content-viewport')} {...paneAttrs}>
-              {frozen(() => props.renderTabContent(tab.tabId as TabId))}
-            </div>
-          ) : (
-            <div key={tab.id} className={cls('v3-list-empty')} {...paneAttrs}>
-              <div style={{ fontSize: 34 }}>🗂️</div>
-              <div>Выберите раздел из МЕНЮ</div>
-            </div>
+          paneShell(
+            tab.tabId ? (
+              <div key={tab.id} className={cls('v3-tab-content ui-content-viewport')} {...paneAttrs}>
+                {frozen(() => props.renderTabContent(tab.tabId as TabId))}
+              </div>
+            ) : (
+              <div key={tab.id} className={cls('v3-list-empty')} {...paneAttrs}>
+                <div style={{ fontSize: 34 }}>🗂️</div>
+                <div>Выберите раздел из МЕНЮ</div>
+              </div>
+            ),
           ),
         );
       case 'card':
         return tab.tabId
           ? wrap(
-              <div key={tab.id} className={cls('v3-card-body')} {...paneAttrs}>
-                {frozen(() => props.renderTabContent(tab.tabId as TabId))}
-              </div>,
+              paneShell(
+                <div key={tab.id} className={cls('v3-card-body')} {...paneAttrs}>
+                  {frozen(() => props.renderTabContent(tab.tabId as TabId))}
+                </div>,
+              ),
             )
           : null;
       case 'chat':
         return props.renderChatTab
           ? wrap(
-              <div key={tab.id} className={cls('v3-tab-content ui-content-viewport')} {...paneAttrs}>
-                {frozen(() => props.renderChatTab?.())}
-              </div>,
+              paneShell(
+                <div key={tab.id} className={cls('v3-tab-content ui-content-viewport')} {...paneAttrs}>
+                  {frozen(() => props.renderChatTab?.())}
+                </div>,
+              ),
             )
           : null;
       case 'ai_chat':
@@ -347,17 +371,21 @@ export function V3TabShell(props: {
         // сообщений внутри чата, композер остаётся прижат к низу панели.
         return props.renderAiChatTab
           ? wrap(
-              <div key={tab.id} className={cls('v3-tab-content v3-tab-content-ai-chat ui-content-viewport')} {...paneAttrs}>
-                {frozen(() => props.renderAiChatTab?.())}
-              </div>,
+              paneShell(
+                <div key={tab.id} className={cls('v3-tab-content v3-tab-content-ai-chat ui-content-viewport')} {...paneAttrs}>
+                  {frozen(() => props.renderAiChatTab?.())}
+                </div>,
+              ),
             )
           : null;
       case 'settings':
         return props.renderSettingsTab
           ? wrap(
-              <div key={tab.id} className={cls('v3-tab-content ui-content-viewport')} {...paneAttrs}>
-                {frozen(() => props.renderSettingsTab?.())}
-              </div>,
+              paneShell(
+                <div key={tab.id} className={cls('v3-tab-content ui-content-viewport')} {...paneAttrs}>
+                  {frozen(() => props.renderSettingsTab?.())}
+                </div>,
+              ),
             )
           : null;
       default:
@@ -520,11 +548,22 @@ export function V3TabShell(props: {
     );
   };
 
+  // Активная вкладка — к какой вкладке привязать полосу прогресса передачи файлов
+  // (владелец 10.12.2026: полоса видна в той вкладке, из которой вызвана, и не мешает
+  // в других). Главному процессу это нужно и для передач, которые он начинает сам
+  // (автосбор фотографий): у них нет инициатора в renderer — привязка берётся отсюда.
+  React.useEffect(() => {
+    const scope = props.activeTabId || null;
+    const api = window.matrica?.files;
+    if (typeof api?.setProgressScope !== 'function') return;
+    void api.setProgressScope(scope).catch(() => {});
+  }, [props.activeTabId]);
+
   return (
     <div className="v3-shell">
-      {/* Прогресс загрузки/скачивания файлов — на любом экране: оператор должен видеть,
-          что файл летит, а не гадать, не зависло ли. */}
-      <FileTransferProgressPanel />
+      {/* Прогресс загрузки/скачивания файлов живёт В ПАНЕЛИ ВКЛАДКИ, из которой вызвана
+          передача (владелец 10.12.2026): в других вкладках его не видно, а в своей —
+          по центру видимой области. Поэтому в корне оболочки его нет. */}
       {/* Обновление программы — одна тонкая полоса посреди экрана (владелец 08.11.2026):
           «Матрица X → Y», процент и сколько секунд осталось. Раньше полос было несколько
           (заливка под вкладками + окно апдейтера) и процент прыгал назад между этапами. */}
@@ -825,7 +864,11 @@ export function V3TabShell(props: {
               }}
             >
               <Panel id="v3-compare-primary" className="v3-panel-body" minSize={220}>
-                <div className="v3-compare-pane">{activeTab && renderTabBody(activeTab, { pane: false, active: true })}</div>
+                <div className="v3-compare-pane">
+                  {activeTab && renderTabBody(activeTab, { pane: false, active: true })}
+                  {/* Полоса прогресса и в сравнении — в своей вкладке, по центру. */}
+                  {activeTab ? <FileTransferProgressPanel scope={activeTab.id} /> : null}
+                </div>
               </Panel>
               <Separator className="v3-resize-handle" />
               <Panel id="v3-compare-secondary" className="v3-panel-body" minSize={220}>
