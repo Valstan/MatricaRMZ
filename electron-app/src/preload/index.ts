@@ -1492,6 +1492,9 @@ const matricaApi = {
       return () => ipcRenderer.removeListener('files:progress', wrapped);
     },
     progressList: async () => ipcRenderer.invoke('files:progress:list'),
+    // Активная вкладка — к какой вкладке привязана полоса прогресса (владелец
+    // 10.12.2026): полоса видна в той вкладке, из которой вызвана, и не мешает в других.
+    setProgressScope: async (scope: string | null) => ipcRenderer.invoke('files:progress:scope', { scope }),
     meta: async (args: { fileId: string }) => ipcRenderer.invoke('files:meta', args),
     // Переименование файла: меняется имя записи на сервере (скачанная копия
     // называется по нему), список карточки правит сама карточка.

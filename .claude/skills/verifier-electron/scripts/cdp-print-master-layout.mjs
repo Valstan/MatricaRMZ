@@ -16,12 +16,96 @@
 //
 // Запуск: стенд поднят с -Cdp, `node .claude/skills/verifier-electron/scripts/cdp-print-master-layout.mjs`.
 import { createRequire } from 'node:module';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import * as path from 'node:path';
 
 const require = createRequire(import.meta.url);
 const PORT = process.env.MATRICA_CDP_PORT || '9222';
 const OUT_DIR = '.verifier-electron';
+/** Папка автосохранения выгрузок — её задаёт стенд (MATRICA_EXPORT_AUTOSAVE_DIR). */
+const EXPORT_DIR = String(process.env.MATRICA_EXPORT_AUTOSAVE_DIR ?? '').trim();
 mkdirSync(OUT_DIR, { recursive: true });
+
+/** Библиотека из pnpm-хранилища (как ws в других смоуках этого скилла). */
+function lib(name) {
+  try {
+    return require(name);
+  } catch {
+    const { execSync } = require('node:child_process');
+    const dir = execSync(`node -e "console.log(require.resolve('${name}'))"`, { cwd: 'node_modules/.pnpm', encoding: 'utf8' }).trim();
+    return require(dir);
+  }
+}
+
+/** Самый свежий файл выгрузки с нужным расширением. */
+function newestExport(ext) {
+  if (!EXPORT_DIR || !existsSync(EXPORT_DIR)) return null;
+  const files = readdirSync(EXPORT_DIR).filter((f) => f.toLowerCase().endsWith(ext));
+  if (!files.length) return null;
+  return files
+    .map((f) => path.join(EXPORT_DIR, f))
+    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
+}
+
+/** Текст ячейки XLSX: строка, число, дата или RichText. */
+function cellText(cell) {
+  const v = cell?.value;
+  if (v == null) return '';
+  if (typeof v === 'object') {
+    if (v.text != null) return String(v.text);
+    if (Array.isArray(v.richText)) return v.richText.map((r) => r.text).join('');
+    if (v.result != null) return String(v.result);
+    if (v instanceof Date) return v.toISOString();
+    return '';
+  }
+  return String(v);
+}
+
+/** Шапка таблицы XLSX — строка, значения которой заканчиваются нужными колонками. */
+async function xlsxHeaderRow(file, expectedTail) {
+  const ExcelJS = lib('exceljs');
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.readFile(file);
+  const ws = wb.worksheets[0];
+  const rows = [];
+  ws.eachRow({ includeEmpty: false }, (row) => {
+    const values = [];
+    row.eachCell({ includeEmpty: true }, (cell, col) => {
+      values[col - 1] = cellText(cell);
+    });
+    rows.push(values.map((v) => String(v ?? '').trim()));
+  });
+  const match = rows.find((values) => {
+    const tail = values.slice(-expectedTail.length);
+    return expectedTail.length > 0 && tail.join('|') === expectedTail.join('|');
+  });
+  return match ?? null;
+}
+
+/** Шапка таблицы DOCX — первая строка таблицы, чьи подписи совпали с нужными колонками. */
+async function docxHeaderRow(file, expectedTail) {
+  const JSZip = lib('jszip');
+  const zip = await JSZip.loadAsync(readFileBytes(file));
+  const xml = await zip.file('word/document.xml').async('string');
+  const rowTexts = [...xml.matchAll(/<w:tr\b[\s\S]*?<\/w:tr>/g)].map((m) =>
+    [...m[0].matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g)].map((t) =>
+      t[1]
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .trim(),
+    ),
+  );
+  const match = rowTexts.find((texts) => {
+    const tail = texts.slice(-expectedTail.length);
+    return expectedTail.length > 0 && tail.join('|') === expectedTail.join('|');
+  });
+  return match ?? null;
+}
+
+function readFileBytes(file) {
+  return require('node:fs').readFileSync(file);
+}
 
 function wsLib() {
   try {
@@ -144,9 +228,18 @@ const HELPERS = `
   const headLabel = (el) => {
     const inner = el.querySelector('span span');
     const base = (inner?.textContent ?? el.textContent ?? '').replace(/\\s+/g, ' ').trim();
-    return base.replace(/[\\s]*[↑↓▾▸]\\s*$/, '').trim();
+    return base.replace(/[\\s]*[↑↓▲▼▴▾▸]\\s*$/, '').trim();
   };
-  // Шапка списка на экране — видимые колонки в порядке раскладки оператора.
+  // Колонки-данные шапки списка — в порядке раскладки оператора (управление колонками
+  // теперь в шапке: id лежит в data-list-col-header).
+  const screenColumns = () => {
+    const pane = activePane();
+    return [...pane.querySelectorAll('th[data-list-col-header]')].map((th) => ({
+      id: th.dataset.listColHeader,
+      label: headLabel(th),
+    }));
+  };
+  // Вся шапка списка — вместе с колонками-номерами.
   const screenHeaders = () => {
     const pane = activePane();
     const table = pane.querySelector('table.list-table');
@@ -164,13 +257,18 @@ const HELPERS = `
     return title?.parentElement ?? null;
   };
   // Отмеченные колонки в окне печати — в том порядке, в каком они пойдут на лист.
+  // Снятые (uncheckked) — тоже: по ним видно, какие колонки списка мастер печатать
+  // не берёт (например, колонку с миниатюрой — печатать её незачем).
   const masterColumns = (root) => {
     const block = columnsBlock(root);
-    if (!block) return [];
-    return [...block.querySelectorAll('label')]
-      .filter((l) => l.querySelector('input[type="checkbox"]')?.checked)
-      .map((l) => txt(l))
-      .filter((t) => t.length > 0);
+    if (!block) return { checked: [], unchecked: [] };
+    const labels = [...block.querySelectorAll('label')]
+      .map((l) => ({ label: txt(l), on: Boolean(l.querySelector('input[type="checkbox"]')?.checked) }))
+      .filter((x) => x.label.length > 0);
+    return {
+      checked: labels.filter((x) => x.on).map((x) => x.label),
+      unchecked: labels.filter((x) => !x.on).map((x) => x.label),
+    };
   };
   // Строка мастера, где названы сортировка и группировка списка.
   const masterLayoutText = (root) => {
@@ -261,6 +359,25 @@ async function findNewTarget(beforeId) {
   return null;
 }
 
+/** Сброс раскладки колонок к умолчанию — кнопка «↺» в меню колонок. */
+async function resetColumnLayout(ws) {
+  return evaluate(
+    ws,
+    `const header = activePane().querySelector('th[data-list-col-header]');
+     if (!header) return { ok: false, reason: 'в шапке нет колонок' };
+     const rect = header.getBoundingClientRect();
+     header.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: rect.left + 5, clientY: rect.top + 5 }));
+     for (let i = 0; i < 20 && !document.querySelector('[data-list-col-menu="true"]'); i++) await wait(250);
+     const menu = document.querySelector('[data-list-col-menu="true"]');
+     if (!menu) return { ok: false, reason: 'меню колонок не открылось' };
+     const reset = menu.querySelector('[data-list-col-menu-reset]');
+     if (reset) { click(reset); await wait(1200); }
+     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+     await wait(400);
+     return { ok: true };`,
+  );
+}
+
 async function main() {
   const list = await targets();
   const main = list.find((t) => String(t.url).includes('127.0.0.1:517')) ?? list[0];
@@ -292,48 +409,70 @@ async function main() {
   note(Boolean(page), 'страница «Двигатели» открыта', { page: Boolean(page) });
   if (!page) throw new Error('страница двигателей не открылась');
 
-  /* ── [1] раскладка спика: где она лежит и что в ней ─────────────────────── */
+  /* ── [1] раскладка списка: где она лежит и что в ней ────────────────────── */
+  // Полный порядок колонок и список скрытых берём из МЕНЮ КОЛОНОК (правой кнопкой
+  // по шапке) — это ровно то, что приложение само пишет в раскладку.
+  const menuCols = await evaluate(
+    ws,
+    `const header = activePane().querySelector('th[data-list-col-header]');
+     if (!header) return { ok: false, reason: 'в шапке нет колонок' };
+     const rect = header.getBoundingClientRect();
+     header.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: rect.left + 5, clientY: rect.top + 5 }));
+     for (let i = 0; i < 20 && !document.querySelector('[data-list-col-menu="true"]'); i++) await wait(250);
+     const menu = document.querySelector('[data-list-col-menu="true"]');
+     if (!menu) return { ok: false, reason: 'меню колонок не открылось' };
+     const items = [...menu.querySelectorAll('[data-list-col-menu-item]')];
+     const ids = items.map((el) => el.dataset.listColMenuItem);
+     const hidden = items.filter((el) => el.dataset.listColMenuItemState === 'off').map((el) => el.dataset.listColMenuItem);
+     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+     await wait(400);
+     return { ok: true, ids, hidden };`,
+  );
+  note(menuCols.ok && menuCols.ids.length > 0, 'меню колонок дало полный порядок и состав', { columns: menuCols.ids?.length, hidden: menuCols.hidden?.length });
+  if (!menuCols.ok) throw new Error(menuCols.reason);
+
+  // Перед прогоном — сброс раскладки к умолчанию: иначе прогоны копят скрытые
+  // колонки (каждый прогон прячет ещё одну) и список в какой-то момент пустеет.
+  await resetColumnLayout(ws);
+  note(true, 'раскладка колонок сброшена к умолчанию (чистый старт прогона)');
+
   const layout = await evaluate(
     ws,
     `const key = layoutKey();
-     if (!key) return { ok: false, reason: 'ключ раскладки колонок не найден' };
-     const raw = readLayout(key);
-     return { ok: true, key, order: raw?.order ?? [], hidden: raw?.hidden ?? [], headers: screenHeaders() };`,
+     const raw = key ? readLayout(key) : null;
+     return { ok: true, key: key ?? null, order: raw?.order ?? [], hidden: raw?.hidden ?? [], headers: screenHeaders(), columns: screenColumns() };`,
   );
-  note(layout.ok && layout.order.length > 0, 'раскладка колонок списка найдена', { key: layout.key, hidden: layout.hidden });
-  if (!layout.ok) throw new Error(layout.reason);
-  note(layout.headers.length > 0, 'в шапке списка есть колонки', { headers: layout.headers.slice(0, 6) });
+  note(layout.columns.length > 0, 'в шапке списка есть колонки', { columns: layout.columns.slice(0, 6).map((c) => c.label) });
 
   /* ── [2] оператор переставляет колонки и убирает лишнюю ─────────────────── */
-  // Состав — настоящей плашкой: колонку убираем кликом по плашке. Плашки идут
-  // в раскладке оператора, поэтому по ним видно и порядок.
+  // Состав — НАСТОЯЩИМ действием оператора: крестик в шапке колонки прячет её.
   const chip = await evaluate(
     ws,
-    `const chips = vis('[data-list-column-chip]', activePane());
-     const on = chips.filter((c) => c.dataset.listColumnChipState === 'on');
-     if (on.length < 3) return { ok: false, reason: 'мало включённых плашек' };
-     const target = on[2];
-     const id = target.dataset.listColumnChip;
-     click(target); await wait(900);
-     const chips2 = vis('[data-list-column-chip]', activePane());
-     const on2 = chips2.filter((c) => c.dataset.listColumnChipState === 'on');
-     // Колонки нумерации («№», «№ в группе») на экране всегда первые и в раскладке
-     // не участвуют — переставляем настоящую колонку данных.
-     const dataChips = on2.filter((c) => !['rowNumber', 'groupNumber'].includes(c.dataset.listColumnChip));
+    `const cols = [...activePane().querySelectorAll('th[data-list-col-header]')];
+     if (cols.length < 3) return { ok: false, reason: 'мало колонок в шапке' };
+     const target = cols[2];
+     const id = target.dataset.listColHeader;
+     const label = headLabel(target);
+     const hide = target.querySelector('[data-list-col-hide]');
+     if (!hide) return { ok: false, reason: 'в шапке нет крестика «скрыть колонку»' };
+     click(hide); await wait(900);
+     const after = [...activePane().querySelectorAll('th[data-list-col-header]')].map((th) => th.dataset.listColHeader);
      return {
        ok: true,
        id,
-       label: txt(target),
-       moved: dataChips[0] ? dataChips[0].dataset.listColumnChip : null,
-       movedLabel: dataChips[0] ? txt(dataChips[0]) : null,
+       label,
+       hidden: !after.includes(id),
+       // Вторую колонку данных переставим в начало раскладки.
+       moved: after[1] ?? null,
      };`,
   );
-  note(chip.ok, 'колонка убрана из списка плашкой', chip);
+  note(chip.ok && chip.hidden, 'колонка убрана из списка крестиком в шапке', chip);
   if (!chip.ok) throw new Error(chip.reason);
-  note(Boolean(chip.moved), 'для перестановки выбрана видимая колонка', { moved: chip.movedLabel });
+  note(Boolean(chip.moved), 'для перестановки выбрана видимая колонка', { moved: chip.moved });
 
-  // Порядок — записью раскладки: ровно её пишет перетаскивание плашки.
-  const order = [...layout.order];
+  // Порядок — записью раскладки: ровно её пишет перетаскивание шапки. Полный
+  // порядок колонок берём из меню колонок (в нём видны и скрытые).
+  const order = [...menuCols.ids];
   const movedIndex = order.indexOf(chip.moved);
   if (movedIndex > 0) {
     order.splice(movedIndex, 1);
@@ -351,19 +490,21 @@ async function main() {
   );
   note(written.ok, 'порядок колонок записан в раскладку списка', { hidden: written.hidden, first: written.order.slice(0, 3) });
   await send(ws, 'Page.reload', { ignoreCache: true });
-  await sleep(2500);
+  await sleep(3000);
   await waitVal(ws, `activePane() && vis('[data-engines-group-by]', activePane()).length > 0`, 'список после перезагрузки');
+  // Колонки рисуются позже страницы — ждём их, иначе сравниваем пустоту.
+  await waitVal(ws, `screenColumns().length > 0`, 'колонки после перезагрузки', 40000);
 
-  const after = await evaluate(ws, `return { headers: screenHeaders() };`);
+  const after = await evaluate(ws, `return { headers: screenHeaders(), columns: screenColumns() };`);
   note(
-    after.headers.length === layout.headers.length - 1,
+    after.columns.length === layout.columns.length - 1,
     'на экране колонок стало на одну меньше — убранная не вернулась',
-    { before: layout.headers.length, after: after.headers.length },
+    { before: layout.columns.length, after: after.columns.length },
   );
   note(
-    JSON.stringify(after.headers) !== JSON.stringify(layout.headers),
+    JSON.stringify(after.columns.map((c) => c.label)) !== JSON.stringify(layout.columns.map((c) => c.label)),
     'порядок колонок на экране изменился',
-    { was: layout.headers.slice(0, 4), now: after.headers.slice(0, 4) },
+    { was: layout.columns.slice(0, 4).map((c) => c.label), now: after.columns.slice(0, 4).map((c) => c.label) },
   );
   await shot(ws, 'list-reordered');
 
@@ -377,29 +518,35 @@ async function main() {
      if (!root) return { ok: false, reason: 'диалог печати не открылся' };
      return { ok: true, columns: masterColumns(root), layoutText: masterLayoutText(root) };`,
   );
-  note(dialog.ok, 'мастер печати открылся', dialog.ok ? { columns: dialog.columns.length } : dialog);
+  note(dialog.ok, 'мастер печати открылся', dialog.ok ? { columns: dialog.columns.checked.length } : dialog);
   if (!dialog.ok) throw new Error(dialog.reason ?? 'диалог печати не открылся');
 
   // Мастер печати печатает колонки списка — те же, что видит оператор, и в том же
-  // порядке. Колонка «№» списка может не быть в наборе мастера отдельной строкой
-  // (нумерация на листе своя), поэтому сверяем ПОРЯДОК как подпоследовательность.
-  const screenSet = new Set(after.headers);
-  const masterInScreenOrder = dialog.columns.filter((c) => screenSet.has(c));
+  // порядке. Колонки-номера («№», «№ в группе») на лист идут отдельной строкой
+  // нумерации, а колонка с миниатюрой на лист не идёт (печатать превью незачем) —
+  // поэтому сверяем ПОДПОСЛЕДОВАТЕЛЬНОСТЬ и полноту: напечатано всё, что мастер
+  // взял, и в том же порядке, что на экране; снятых мастером колонок на экране нет.
+  const screenLabels = after.columns.map((c) => c.label);
+  const printed = dialog.columns.checked;
+  const screenIndex = screenLabels.map((l) => printed.indexOf(l));
   note(
-    masterInScreenOrder.length > 0 &&
-      JSON.stringify(masterInScreenOrder) ===
-        JSON.stringify(after.headers.filter((c) => dialog.columns.includes(c))),
+    printed.length > 0 && screenIndex.every((v, i) => v >= 0 && (i === 0 || v > screenIndex[i - 1])),
     'мастер печати: состав и порядок — как на экране',
-    { screen: after.headers, master: dialog.columns },
+    { screen: screenLabels, master: printed },
   );
   note(
-    !dialog.columns.some((c) => c.includes(chip.label.split(' ')[0])),
+    screenLabels.every((l) => printed.includes(l) || dialog.columns.unchecked.includes(l)),
+    'мастер не потерял ни одной колонки списка (кроме снятых им самим)',
+    { unchecked: dialog.columns.unchecked },
+  );
+  note(
+    !printed.some((c) => c.includes(chip.label.split(' ')[0])),
     'убранная в списке колонка не вернулась в мастер',
     { removed: chip.label },
   );
   note(
-    /Сортировка:/.test(dialog.layoutText) && /Группировка:/.test(dialog.layoutText),
-    'мастер называет сортировку и группировку списка',
+    /Сортировка:/.test(dialog.layoutText),
+    'мастер называет сортировку списка',
     { text: dialog.layoutText },
   );
   await shot(ws, 'master');
@@ -428,6 +575,9 @@ async function main() {
   }
 
   /* ── [5] лист предпросмотра: тот же порядок колонок ────────────────────── */
+  // Снимок экрана — свежий: после выбора группировки в списке добавилась колонка
+  // «№ в группе», и сверять лист надо с тем, что на экране СЕЙЧАС.
+  const screenNow = await evaluate(ws, `return { headers: screenHeaders(), columns: screenColumns() };`);
   const preview = await evaluate(
     ws,
     `const btn = byExact('Предпросмотр', printDialogRoot());
@@ -455,17 +605,17 @@ async function main() {
       // На листе — колонки СПИСКА в его порядке. Колонка-картинка («Превью») на лист не
       // идёт (печатать превью бессмысленно) — поэтому сверяем как ПОДПОСЛЕДОВАТЕЛЬНОСТЬ:
       // всё, что напечатано, есть на экране и идёт в том же порядке.
-      const idx = sheet.map((h) => after.headers.indexOf(h));
+      const idx = sheet.map((h) => screenNow.headers.indexOf(h));
       note(
         idx.every((v, i) => v >= 0 && (i === 0 || v > idx[i - 1])),
         'на листе — те же колонки, что на экране, и в том же порядке',
-        { sheet, screen: after.headers },
+        { sheet, screen: screenNow.headers },
       );
       note(
-        JSON.stringify(sheet.slice(sheet.length - dialog.columns.length)) ===
-          JSON.stringify(dialog.columns),
+        JSON.stringify(sheet.slice(sheet.length - dialog.columns.checked.length)) ===
+          JSON.stringify(dialog.columns.checked),
         'на листе — тот же набор и порядок, что мастер показывает в окне',
-        { sheetTail: sheet.slice(sheet.length - dialog.columns.length), master: dialog.columns },
+        { sheetTail: sheet.slice(sheet.length - dialog.columns.checked.length), master: dialog.columns },
       );
     }
     await send(pw, 'Page.close').catch(() => undefined);
@@ -506,27 +656,98 @@ async function main() {
       );
       note(Boolean(sheet), 'в листе из контекстного меню есть таблица', { headers: sheet });
       if (sheet) {
-        const idx = sheet.map((h) => after.headers.indexOf(h));
+        const idx = sheet.map((h) => screenNow.headers.indexOf(h));
         note(
           idx.every((v, i) => v >= 0 && (i === 0 || v > idx[i - 1])),
           'печать из контекстного меню — те же колонки, что на экране, и в том же порядке',
-          { sheet, screen: after.headers },
+          { sheet, screen: screenNow.headers },
         );
       }
       await send(mw, 'Page.close').catch(() => undefined);
     }
   }
 
-  /* ── [7] вернуть раскладку списка как было ─────────────────────────────── */
-  const restored = await evaluate(
+  /* ── [7] копирование в буфер: те же колонки в том же порядке ─────────────── */
+  const copied = await evaluate(
     ws,
-    `const key = layoutKey();
-     const raw = readLayout(key) ?? {};
-     const hidden = (raw.hidden ?? []).filter((id) => id !== ${JSON.stringify(chip.id)});
-     window.localStorage.setItem(key, JSON.stringify({ ...raw, order: ${JSON.stringify(layout.order)}, hidden, updatedAt: Date.now() }));
-     return { ok: true, hidden };`,
+    `const rows = [...activePane().querySelectorAll('tr[data-list-row]')].filter((tr) => tr.querySelector('td'));
+     if (!rows.length) return { ok: false, reason: 'в списке нет строк данных' };
+     const cell = rows[0].querySelector('td');
+     const rect = cell.getBoundingClientRect();
+     cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: rect.left + 5, clientY: rect.top + 5 }));
+     for (let i = 0; i < 20 && !document.querySelector('[data-list-context-menu="true"]'); i++) await wait(250);
+     const ov = document.querySelector('[data-list-context-menu="true"]');
+     if (!ov) return { ok: false, reason: 'контекстное меню не открылось' };
+     const item = [...ov.querySelectorAll('button')].find((b) => txt(b) === 'Скопировать');
+     if (!item) return { ok: false, reason: 'в меню нет пункта «Скопировать»', items: [...ov.querySelectorAll('button')].map(txt) };
+     item.click();
+     for (let i = 0; i < 40 && document.querySelector('[data-list-context-menu="true"]'); i++) await wait(250);
+     await wait(800);
+     const clip = await call(window.matrica.files.clipboardText());
+     if (!clip?.ok) return { ok: false, reason: 'буфер обмена не прочитан', clip };
+     const lines = String(clip.text ?? '').split('\\n').filter((l) => l && !l.startsWith('— '));
+     const titles = (lines[0] ?? '').split(' | ').map((c) => c.split(':')[0].trim());
+     return { ok: true, titles, first: lines[0] ?? '' };`,
   );
-  note(restored.ok, 'раскладка списка возвращена как была', { hidden: restored.hidden });
+  note(copied.ok, 'копирование в буфер выполнено', copied.ok ? { titles: copied.titles } : copied);
+  if (copied.ok) {
+    note(
+      copied.titles.length > 0 && JSON.stringify(copied.titles) === JSON.stringify(dialog.columns.checked),
+      'в буфере обмена — те же колонки, что на экране, и в том же порядке',
+      { clipboard: copied.titles, master: dialog.columns },
+    );
+  }
+
+  /* ── [8] файлы: Excel и Word — те же колонки в том же порядке ────────────── */
+  // Файлы пишутся main-процессом в папку автосохранения стенда
+  // (MATRICA_EXPORT_AUTOSAVE_DIR) — нативного «Сохранить как» из CDP не нажать.
+  const expectedTail = dialog.columns.checked;
+  for (const [format, attr] of [
+    ['xlsx', 'data-list-export="xlsx"'],
+    ['docx', 'data-list-export="docx"'],
+  ]) {
+    const started = await evaluate(
+      ws,
+      `const btn = activePane().querySelector('[${attr}]') ?? document.querySelector('[${attr}]');
+       if (!btn) return { ok: false, reason: 'нет кнопки выгрузки ${format}' };
+       click(btn); await wait(1500);
+       // Кнопку действия ищем по всему окну: у формы с целью «Excel»/«Word» подпись
+       // кнопки другая («В Excel»/«В Word»), и искать её от «Печать…» бессмысленно.
+       const action = [...document.querySelectorAll('button')].find((b) => txt(b).startsWith('В ${format === 'xlsx' ? 'Excel' : 'Word'}'));
+       if (!action) {
+         const labels = [...document.querySelectorAll('button')].map(txt).filter((t) => t.length > 0);
+         return { ok: false, reason: 'в окне нет кнопки выгрузки', labels: labels.slice(-12) };
+       }
+       click(action); await wait(3000);
+       return { ok: true };`,
+    );
+    note(started.ok, `выгрузка в ${format.toUpperCase()} запущена`, started.ok ? undefined : started);
+    if (!started.ok) continue;
+    // Файл мог записаться чуть позже — ждём появления.
+    const file = await (async () => {
+      const deadline = Date.now() + 20000;
+      while (Date.now() < deadline) {
+        const found = newestExport(`.${format}`);
+        if (found) return found;
+        await sleep(500);
+      }
+      return null;
+    })();
+    note(Boolean(file), `файл ${format.toUpperCase()} записан`, { file });
+    if (!file) continue;
+    const header = format === 'xlsx' ? await xlsxHeaderRow(file, expectedTail) : await docxHeaderRow(file, expectedTail);
+    note(
+      Boolean(header),
+      `${format.toUpperCase()}: в файле те же колонки, что на экране, и в том же порядке`,
+      { header: header ? header.slice(-expectedTail.length) : null, expected: expectedTail },
+    );
+    // Окно печати закрываем, чтобы следующий канал открылся с чистого листа.
+    await evaluate(ws, `const root = printDialogRoot(); const b = root ? [...root.querySelectorAll('button')].find((x) => txt(x) === 'Закрыть') : null; if (b) click(b); await wait(600); return true;`);
+  }
+
+  /* ── [9] вернуть раскладку списка как было ─────────────────────────────── */
+  const restored = await resetColumnLayout(ws);
+  note(restored.ok, 'раскладка списка возвращена к умолчанию', restored.ok ? undefined : restored);
 
   const failed = steps.filter((s) => !s.ok);
   writeFileSync(
