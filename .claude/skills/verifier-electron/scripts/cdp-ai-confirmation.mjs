@@ -5,7 +5,7 @@
 //   node .claude/skills/verifier-electron/scripts/cdp-ai-confirmation.mjs
 //
 // Что проверяем (заказ владельца 09.12.2026):
-//   1. кнопка «Нейросеть» стоит в модуле и несёт свой раздел;
+//   1. кнопка «ИИваныч» стоит в модуле и несёт свой раздел;
 //   2. клик открывает панель «ИИваныча» с контекстом раздела в поле задания;
 //   3. локальное звено настроено — агент считает на этой машине;
 //   4. ПЕРЕСПРОС: приложение спрашивает оператора перед ответственным действием и
@@ -210,7 +210,7 @@ async function main() {
   note(reconnected, 'CDP переподключён после перезагрузки окна', { переподключён: reconnected });
   await sleep(1500);
 
-  // ── Модуль: кнопка «Нейросеть» ───────────────────────────────────────────
+  // ── Модуль: кнопка «ИИваныч» ───────────────────────────────────────────
   const opened = await evalIn(`
     try { await withTimeout(window.matrica.app.navigateDeepLink({ kind: 'app_link', tab: ${JSON.stringify(SECTION_TAB)} }), 20000); } catch (e) {}
     let btn = null;
@@ -230,7 +230,7 @@ async function main() {
     }
     return { ok: Boolean(ta), раздел, вкладка, вопрос: ta ? ta.value : null };
   `);
-  note(opened.ok, `в модуле «${SECTION_TAB}» кнопка «Нейросеть» открывает панель задания`, opened);
+  note(opened.ok, `в модуле «${SECTION_TAB}» кнопка «ИИваныч» открывает панель задания`, opened);
   await shot(call, '01-modul-knopka-i-pole-zadaniya');
 
   // ── Локальное звено ───────────────────────────────────────────────────────

@@ -27,6 +27,18 @@ export type FileTransferPhase = 'preparing' | 'transferring' | 'finalizing' | 'd
 export type FileTransferProgress = {
   /** Идентификатор передачи. Кто инициировал (renderer) — тот и знает, к какой операции она относится. */
   id: string;
+  /**
+   * Вкладка, из которой передача пошла (идентификатор вкладки программы).
+   *
+   * ЗАЧЕМ. Полоса прогресса в углу мешала оператору: он работал в «Списке двигателей»,
+   * а ему поверх экрана сыпались плашки загрузки, начатой в «Поиске по файлам»
+   * (владелец 10.12.2026). Полоса должна жить в контексте вызвавшей вкладки, а не
+   * поверх всего окна.
+   *
+   * `null` — привязки нет (передача началась не из окна программы): такую видно везде,
+   * чтобы её не потерять.
+   */
+  scope?: string | null;
   direction: FileTransferDirection;
   phase: FileTransferPhase;
   /** Имя файла — оператор видит, ЧТО именно висит. */
@@ -82,4 +94,21 @@ export function fileTransferPhaseLabel(t: Pick<FileTransferProgress, 'phase' | '
     default:
       return '';
   }
+}
+
+/**
+ * Передачи, которые показываются в указанной вкладке.
+ *
+ * Правило (владелец 10.12.2026): полоса загрузки видна в той вкладке, из которой её
+ * вызвали, и НЕ видна в других. Передача без привязки (`scope` не задан) видна везде —
+ * иначе оператор потеряет файл, который грузится мимо вкладок.
+ *
+ * `scope === null` — полоса нарисована вне вкладки (например, в вебе): тогда видно всё.
+ */
+export function transfersForScope<T extends Pick<FileTransferProgress, 'scope'>>(
+  transfers: readonly T[],
+  scope: string | null | undefined,
+): T[] {
+  if (scope == null) return [...transfers];
+  return transfers.filter((t) => t.scope == null || t.scope === scope);
 }

@@ -67,13 +67,18 @@ export type UseColumnLayoutResult = {
   isVisible: (id: string) => boolean;
   setVisible: (id: string, visible: boolean) => void;
   moveColumn: (id: string, direction: -1 | 1) => void;
-  /** Поставить колонку перед указанной (перетаскивание плашки в ряду колонок). */
-  moveColumnTo: (id: string, targetId: string) => void;
+  /**
+   * Поставить колонку рядом с указанной (перетаскивание шапки, владелец 10.12.2026):
+   * `before` — перед ней, `after` — после неё (по половине шапки, куда ткнули).
+   */
+  moveColumnTo: (id: string, targetId: string, position?: 'before' | 'after') => void;
   resetToDefault: () => void;
   /** Ручная ширина колонки, px; null — авто (замер хука ширин). */
   widthOf: (id: string) => number | null;
   /** Живое значение во время drag — стейт, без записи. */
   setWidthLive: (id: string, px: number) => void;
+  /** Живые ширины сразу нескольких колонок — перераспределение места вправо. */
+  setWidthsLive: (widths: Record<string, number>) => void;
   /** Зафиксировать живые ширины (конец drag). */
   commitWidths: () => void;
   /** Сбросить одну колонку на авто (двойной клик по ручке). */
@@ -148,7 +153,7 @@ export function useColumnLayout(
   );
 
   const moveColumnTo = useCallback(
-    (id: string, targetId: string) => {
+    (id: string, targetId: string, position: 'before' | 'after' = 'before') => {
       setState((prev) => {
         const from = prev.order.indexOf(id);
         if (from < 0) return prev;
@@ -156,7 +161,9 @@ export function useColumnLayout(
         if (target < 0 || target === from) return prev;
         const order = [...prev.order];
         order.splice(from, 1);
-        order.splice(order.indexOf(targetId), 0, id);
+        // После вырезания цели её индекс в новом массиве и есть точка вставки.
+        const at = order.indexOf(targetId);
+        order.splice(position === 'after' ? at + 1 : at, 0, id);
         const next = { ...prev, order };
         writeColumnLayout(layoutId, next);
         return next;
@@ -172,10 +179,33 @@ export function useColumnLayout(
 
   const widthOf = useCallback((id: string) => state.widths?.[id] ?? null, [state.widths]);
 
-  const setWidthLive = useCallback((id: string, px: number) => {
-    const w = Math.max(48, Math.min(1200, Math.round(px)));
-    setState((prev) => (prev.widths?.[id] === w ? prev : { ...prev, widths: { ...prev.widths, [id]: w } }));
+  /**
+   * Живая ширина сразу нескольких колонок (перетаскивание границы, владелец
+   * 10.12.2026): колонки справа забирают/отдают освободившееся место, поэтому
+   * ширины приходят пачкой. Диапазон — тот же, что у одиночной ширины.
+   */
+  const setWidthsLive = useCallback((widths: Record<string, number>) => {
+    setState((prev) => {
+      const next = { ...prev, widths: { ...prev.widths } };
+      let changed = false;
+      for (const [id, px] of Object.entries(widths)) {
+        if (!id) continue;
+        const w = Math.max(48, Math.min(1200, Math.round(px)));
+        if (!Number.isFinite(w)) continue;
+        if (next.widths[id] === w) continue;
+        next.widths[id] = w;
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
   }, []);
+
+  const setWidthLive = useCallback(
+    (id: string, px: number) => {
+      setWidthsLive({ [id]: px });
+    },
+    [setWidthsLive],
+  );
 
   const commitWidths = useCallback(() => {
     setState((prev) => {
@@ -208,6 +238,7 @@ export function useColumnLayout(
     resetToDefault,
     widthOf,
     setWidthLive,
+    setWidthsLive,
     commitWidths,
     clearWidth,
   };

@@ -803,7 +803,7 @@ export function SettingsPage(props: {
   return (
     <div style={{ padding: 20 }}>
       <h2 style={{ marginTop: 0, marginBottom: 14 }}>Настройки</h2>
-      {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+      {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
           «ИИваныча» с вопросом, в котором едет контекст раздела «Настройки». */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
         <AiSectionButton section="settings" />
