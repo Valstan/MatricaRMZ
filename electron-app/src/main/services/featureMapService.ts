@@ -15,8 +15,20 @@
 // `featureMap.titleOverrides` (форма — `docs/feature-map/overrides.example.json`:
 // `{"<id узла>": "<название>"}`). Канонический файл от этого не меняется — сверка
 // карты с кодом остаётся честной.
+//
+// ФАЙЛ ЧИТАЕТСЯ ЧЕРЕЗ ПЛАТФОРМЕННЫЙ СЛОЙ, А НЕ ПРЯМЫМ `node:fs`. `node:fs/promises`
+// — это ровно тот API, который у каждой оболочки свой: на десктопе диск, на
+// планшете `android-app/src/shims/nodeFsPromises.ts` (хранилище WebView), в вебе
+// `client-core/src/platform/web/nodeFsPromises.ts` (хранилище браузера). Один код
+// — три оболочки.
+//
+// ПОЧЕМУ НЕ `node:fs`. Прямой импорт `node:fs` ломал СБОРКУ android/web
+// (14.12.2026, CI-прогон 49340349879): шим `node:fs` отдаёт осознанно узкий
+// набор имён («имена node:fs намеренно НЕ вынесены — сборка должна падать громко»),
+// и rollup падал на «readFileSync is not exported by src/shims/nodeFs.ts».
+// Набор имён шима `node:fs/promises` шире и покрывает чтение, поэтому здесь он.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { app } from 'electron';
@@ -69,15 +81,22 @@ export type FeatureMapLoad = {
 /**
  * Читает файл карты. Отсутствие файла и битый JSON — не исключение, а пустое
  * состояние с текстом: экран должен открываться всегда.
+ *
+ * Чтение идёт через `node:fs/promises` — платформенный слой (диск на десктопе,
+ * хранилище оболочки на планшете и в вебе).
  */
-export function readFeatureMapFile(): { nodes: FeatureMapNode[]; source: string | null; emptyReason: string | null } {
+export async function readFeatureMapFile(): Promise<{
+  nodes: FeatureMapNode[];
+  source: string | null;
+  emptyReason: string | null;
+}> {
   const candidates = featureMapFileCandidates();
   for (const path of candidates) {
     let raw: string;
     try {
-      if (!existsSync(path)) continue;
-      raw = readFileSync(path, 'utf8');
+      raw = await readFile(path, 'utf8');
     } catch {
+      // Файла нет (или прочитать нельзя) — пробуем следующего кандидата.
       continue;
     }
     let parsed: unknown;
@@ -100,9 +119,15 @@ export function readFeatureMapFile(): { nodes: FeatureMapNode[]; source: string 
   return {
     nodes: [],
     source: null,
-    emptyReason:
-      'Файл карты ещё не собран (docs/feature-map/modules.json). Карта появится в программе, ' +
-      'как только данные будут выгружены.',
+    emptyReason: candidates.length
+      ? 'Файл карты ещё не собран (docs/feature-map/modules.json). Карта появится в программе, ' +
+        'как только данные будут выгружены.'
+      : // Кандидатов нет — значит, у этой оболочки файла карты не бывает: на планшете
+        // и в вебе файловой системы нет, а канон лежит в репозитории. Это НЕ поломка
+        // и не «карта ещё не собрана» — здесь её просто не поставляют.
+        'Эта оболочка не поставляет файл карты функций: данные лежат в репозитории ' +
+        '(docs/feature-map/modules.json), а планшетная и веб-сборки файловой системы не имеют. ' +
+        'Карта доступна в настольной программе.',
   };
 }
 
@@ -149,7 +174,7 @@ export async function writeFeatureMapTitleOverride(
 
 /** Карта для экрана: канон из файла + правки владельца. */
 export async function loadFeatureMap(sysDb: BetterSQLite3Database): Promise<FeatureMapLoad> {
-  const file = readFeatureMapFile();
+  const file = await readFeatureMapFile();
   const overrides = await readFeatureMapTitleOverrides(sysDb);
   return {
     nodes: applyFeatureMapOwnerRenames(file.nodes, overrides),

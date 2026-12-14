@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const hoisted = vi.hoisted(() => {
@@ -54,6 +55,9 @@ const SAMPLE = [
 let dir = '';
 let file = '';
 
+/** Настройки клиента в тесте подменены моком — база нужна только как заглушка. */
+const DB = {} as unknown as BetterSQLite3Database;
+
 beforeEach(() => {
   hoisted.settings.clear();
   dir = mkdtempSync(join(tmpdir(), 'feature-map-'));
@@ -67,31 +71,31 @@ afterEach(() => {
 });
 
 describe('карта функций — чтение данных', () => {
-  it('файла нет — пустое состояние с текстом, а не падение', () => {
-    const read = readFeatureMapFile();
+  it('файла нет — пустое состояние с текстом, а не падение', async () => {
+    const read = await readFeatureMapFile();
     expect(read.nodes).toEqual([]);
     expect(read.source).toBeNull();
     expect(read.emptyReason).toContain('docs/feature-map/modules.json');
   });
 
-  it('читает узлы из файла', () => {
+  it('читает узлы из файла', async () => {
     writeFileSync(file, JSON.stringify(SAMPLE), 'utf8');
-    const read = readFeatureMapFile();
+    const read = await readFeatureMapFile();
     expect(read.nodes).toHaveLength(2);
     expect(read.source).toBe(file);
     expect(read.emptyReason).toBeNull();
   });
 
-  it('битый JSON — читаемое объяснение, а не исключение', () => {
+  it('битый JSON — читаемое объяснение, а не исключение', async () => {
     writeFileSync(file, '{ это не json', 'utf8');
-    const read = readFeatureMapFile();
+    const read = await readFeatureMapFile();
     expect(read.nodes).toEqual([]);
     expect(read.emptyReason).toContain('не читается');
   });
 
-  it('пустой массив — карта есть, узлов нет', () => {
+  it('пустой массив — карта есть, узлов нет', async () => {
     writeFileSync(file, '[]', 'utf8');
-    const read = readFeatureMapFile();
+    const read = await readFeatureMapFile();
     expect(read.nodes).toEqual([]);
     expect(read.emptyReason).toContain('нет ни одного узла');
   });
@@ -107,8 +111,8 @@ describe('карта функций — правки владельца', () => 
   });
 
   it('правка показывается вместо канона, канон остаётся рядом', async () => {
-    await writeFeatureMapTitleOverride({}, 'tab.engines', 'Моторы', true);
-    const map = await loadFeatureMap({});
+    await writeFeatureMapTitleOverride(DB, 'tab.engines', 'Моторы', true);
+    const map = await loadFeatureMap(DB);
     const node = map.nodes.find((n) => n.id === 'tab.engines')!;
     expect(node.displayTitle).toBe('Моторы');
     expect(node.canonicalTitle).toBe('Двигатели');
@@ -116,38 +120,38 @@ describe('карта функций — правки владельца', () => 
   });
 
   it('форма хранения — как в согласованном образце: { id узла: название }', async () => {
-    await writeFeatureMapTitleOverride({}, 'tab.engines', 'Моторы', true);
+    await writeFeatureMapTitleOverride(DB, 'tab.engines', 'Моторы', true);
     const raw = hoisted.settings.get('featureMap.titleOverrides');
     expect(JSON.parse(raw ?? '{}')).toEqual({ 'tab.engines': 'Моторы' });
   });
 
   it('пустое название — правка снята, канон вернулся', async () => {
-    await writeFeatureMapTitleOverride({}, 'tab.engines', 'Моторы', true);
-    await writeFeatureMapTitleOverride({}, 'tab.engines', '', true);
-    const map = await loadFeatureMap({});
+    await writeFeatureMapTitleOverride(DB, 'tab.engines', 'Моторы', true);
+    await writeFeatureMapTitleOverride(DB, 'tab.engines', '', true);
+    const map = await loadFeatureMap(DB);
     const node = map.nodes.find((n) => n.id === 'tab.engines')!;
     expect(node.displayTitle).toBe('Двигатели');
     expect(node.renamed).toBe(false);
   });
 
   it('узел с запретом правки править нельзя', async () => {
-    await expect(writeFeatureMapTitleOverride({}, 'tab.admin', 'Списки', false)).rejects.toThrow(
+    await expect(writeFeatureMapTitleOverride(DB, 'tab.admin', 'Списки', false)).rejects.toThrow(
       'нельзя переименовать',
     );
   });
 
   it('правка переживает «перезапуск»: читается из хранилища, а не из памяти', async () => {
-    await writeFeatureMapTitleOverride({}, 'tab.engines', 'Моторы', true);
+    await writeFeatureMapTitleOverride(DB, 'tab.engines', 'Моторы', true);
     // «Перезапуск» — новый вызов сервиса, состояние читается из хранилища заново.
-    const overrides = await readFeatureMapTitleOverrides({});
+    const overrides = await readFeatureMapTitleOverrides(DB);
     expect(overrides['tab.engines']).toBe('Моторы');
-    const map = await loadFeatureMap({});
+    const map = await loadFeatureMap(DB);
     expect(map.nodes.find((n) => n.id === 'tab.engines')!.displayTitle).toBe('Моторы');
   });
 
   it('битое хранилище правок не роняет карту', async () => {
     hoisted.settings.set('featureMap.titleOverrides', '{ не json');
-    const overrides = await readFeatureMapTitleOverrides({});
+    const overrides = await readFeatureMapTitleOverrides(DB);
     expect(overrides).toEqual({});
   });
 });

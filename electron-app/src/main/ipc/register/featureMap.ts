@@ -14,6 +14,10 @@ import {
  * владельцем — в настройках клиента (форма — `docs/feature-map/overrides.example.json`).
  * Ни то, ни другое не ходит на сервер: карта — про устройство программы, а правка —
  * личная заметка владельца.
+ *
+ * Файл читается через платформенный слой (`node:fs/promises` в сервисе): на
+ * десктопе — диск, на планшете и в вебе — хранилище оболочки. Прямой `node:fs`
+ * здесь ломал сборку android/web (14.12.2026).
  */
 export function registerFeatureMapIpc(ctx: IpcContext) {
   ipcMain.handle('featureMap:list', async () => {
@@ -32,7 +36,7 @@ export function registerFeatureMapIpc(ctx: IpcContext) {
 
   ipcMain.handle('featureMap:setTitle', async (_e, args: { id: string; title: string }) => {
     try {
-      const file = readFeatureMapFile();
+      const file = await readFeatureMapFile();
       const node = file.nodes.find((n) => n.id === String(args?.id ?? '').trim());
       if (!node) return { ok: false as const, error: 'узел карты не найден' };
       await writeFeatureMapTitleOverride(
