@@ -27,7 +27,6 @@ import { Button } from '../components/Button.js';
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { FacetFilter } from '../components/FacetFilter.js';
 import { FacetPanelToggle } from '../components/FacetPanelToggle.js';
-import { ListCount } from '../components/ListCount.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
 import { useConfirm } from '../components/ConfirmContext.js';
 import { useListUiState } from '../hooks/useListBehavior.js';

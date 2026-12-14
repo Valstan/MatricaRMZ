@@ -80,7 +80,6 @@ import { safeJsonObject } from '../utils/safeJson.js';
 import { isAndroidPlatform, tabletColumnLabel } from '../platform.js';
 import { getContractProgressVisual } from '../utils/contractProgressVisual.js';
 import { listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
-import { ListCount } from '../components/ListCount.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
 type Row = {
   id: string;

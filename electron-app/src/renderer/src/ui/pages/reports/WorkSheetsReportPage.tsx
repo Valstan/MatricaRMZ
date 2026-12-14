@@ -33,7 +33,6 @@ import { FacetFilter } from '../../components/FacetFilter.js';
 import { FacetPanelToggle } from '../../components/FacetPanelToggle.js';
 import { KindQuickFilter } from '../../components/KindQuickFilter.js';
 import { ToolbarSearchField } from '../../components/ToolbarSearchField.js';
-import { ListCount } from '../../components/ListCount.js';
 import { ListExportButtons } from '../../components/ListExportButtons.js';
 import { ListPrintDialog } from '../../components/ListPrintDialog.js';
 import { PageToolbar, ToolbarPin } from '../../components/PageToolbar.js';

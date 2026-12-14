@@ -47,7 +47,6 @@ import { listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds
 import { isAndroidPlatform, tabletColumnLabel } from '../platform.js';
 import { safeJsonObject } from '../utils/safeJson.js';
 import { loadCounterpartySources } from '../utils/counterpartyOptions.js';
-import { ListCount } from '../components/ListCount.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
 import { FacetFilter } from '../components/FacetFilter.js';
 import { FacetPanelToggle } from '../components/FacetPanelToggle.js';

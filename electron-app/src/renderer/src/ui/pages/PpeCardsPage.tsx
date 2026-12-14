@@ -19,7 +19,6 @@ import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListC
 import { FacetFilter } from '../components/FacetFilter.js';
 import { FacetPanelToggle } from '../components/FacetPanelToggle.js';
 import { ToolbarSearchField } from '../components/ToolbarSearchField.js';
-import { ListCount } from '../components/ListCount.js';
 import { ListContextMenu, type ListContextMenuItem } from '../components/ListContextMenu.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListLassoLayer } from '../components/ListLassoLayer.js';
