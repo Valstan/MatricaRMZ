@@ -73,7 +73,7 @@
 ---
 
 ## 🟡 Техдолг и отложенное
-- [🟡 Локальный рантайм MiniMax Code не попал в инсталлятор — кнопки «Нейросеть» на парке не будет 🗓 since:2026-12-10](pending/lokalnyy-runtaym-minimax-ne-popal-v-installer.md)
+- [🟡 Локальный рантайм MiniMax Code не попал в инсталлятор — кнопки «ИИваныч» на парке не будет 🗓 since:2026-12-10](pending/lokalnyy-runtaym-minimax-ne-popal-v-installer.md)
 - [🟡 Авто-выкатка: артефакты клиента не кладутся, если бэкенд уже новой версии 🗓 since:2026-12-10](pending/avto-vykatka-propuskaet-artifakty-klienta.md)
 - [🟡 Планшет: единый «кап» ширины вместо сворачивания колонок — решение за владельцем 🗓 since:2026-12-09](pending/spiski-planshet-edinyy-kap-reshenie-vladeltsa.md)
 - [🟡 Стенд lane3: 65 движков-фикстур в серверной БД и сорванная нумерация — за владельцем 🗓 since:2026-12-10](pending/sten-lane3-fixtury-i-sornannaya-numeraciya-2026-12-10.md)
@@ -168,6 +168,7 @@
 
 - [⏳ Списки: ширина колонок по содержимому — полевая приёмка глазами оператора (PR #2416) 🗓 since:2026-12-09](pending/spiski-shirina-kolonok-polevaya-priemka.md)
 - [⏳ Фильтры списка двигателей: «На заводе» по истории этапов и порядок плашек по частоте — ждёт полевой приёмки 🗓 since:2026-12-10](pending/filtry-dvigatelej-at-plant-i-plashki-2026-12-10.md)
+- [⏳ Кнопка «ИИваныч»: новое имя и розовое оформление без окантовки в `main` (PR #2438) — ждёт выкатки на боевую машину и полевой приёмки глазами оператора 🗓 since:2026-12-14](pending/knopka-ivanych-vykatka-i-polevaya-priemka-2026-12-14.md)
 - [⏳ Палитра каталога ПП: заливка всей плашки и градации по уровням — релиз v3.163.0, ждёт полевой приёмки 🗓 since:2026-12-09](pending/pp-palette-polevaya-priemka-2026-12-09.md)
 - [⏳ Веб-админ: полевая приёмка под логином с данными парка 🗓 since:2026-12-09](pending/web-admin-polevaya-priemka-pod-loginom.md)
 - [⏳ Производственная программа: разноцветные уровни каталога и кнопка «Сканировать» — релиз v3.162.0 на проде, ждёт полевой приёмки 🗓 since:2026-12-09](pending/pp-colors-scan-polevaya-priemka-2026-12-09.md)
