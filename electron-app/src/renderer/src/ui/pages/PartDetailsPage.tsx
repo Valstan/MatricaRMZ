@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Button } from '../components/Button.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { EntityReferenceField } from '../components/EntityReferenceField.js';
 import { Input } from '../components/Input.js';
@@ -895,7 +895,7 @@ export function PartDetailsPage(props: {
         <SectionCard
           title="Основное"
           style={{ borderRadius: 0, padding: 16 }}
-          // Нейросеть в разделе (промт КАРМАНА #176, разрез 4): у этого блока нет
+          // ИИваныч в разделе (промт КАРМАНА #176, разрез 4): у этого блока нет
           // своей панели действий (шапка и сохранение — у карточки номенклатуры), поэтому
           // кнопка стоит в шапке верхней секции — в существующей панели, без новой вёрстки.
           actions={<AiSectionButton section="parts" />}

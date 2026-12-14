@@ -137,6 +137,21 @@ const HELPERS = `
   };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const byText = (label) => [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b).includes(label));
+  /**
+   * Дождаться кнопки. Одноразовая проверка не катит: кнопка «Новый план»
+   * рисуется только при canEdit, а карта прав рендерера доезжает ПОСЛЕ входа
+   * (грабля PC79) — на холодном клиенте кнопки ещё нет, а через пару
+   * секунд она уже на экране. Поэтому ждём, а не ругаемся сразу.
+   */
+  const waitForText = async (label, ms = 40000) => {
+    const deadline = Date.now() + ms;
+    while (Date.now() < deadline) {
+      const b = byText(label);
+      if (b) return b;
+      await wait(500);
+    }
+    return null;
+  };
   const dismissModals = async () => {
     for (let i = 0; i < 8; i++) {
       const b = byText('За работу!') ?? byText('Отклонить');
@@ -237,11 +252,23 @@ async function main() {
   await send(ws, 'Page.reload', { ignoreCache: true });
   await sleep(5000);
 
-  // 1. Вход суперадмином (ему доступно ведение плана).
+  // 1. Вход СУПЕРАДМИНОМ (ему доступно ведение плана).
+  //
+  // ⚠️ Раньше смоук принимал «уже залогинен» — кем угодно. Сессия клиента
+  // переживает прогон, и после захода за `verify` (admin) кнопки «Новый план»
+  // на экране нет: у admin нет права `production_program.edit`. Теперь вход
+  // строгий — роль superadmin, иначе вход заново мостом `auth.login` (форма
+  // после logout не появляется, `Page.reload` роняет клиент — грабли скилла).
   const login = await evaluate(
     ws,
     `const st = await window.matrica.auth.status();
-     if (st?.loggedIn) return { ok: true, already: true };
+     const isSuper = st?.loggedIn && st?.user?.role === 'superadmin';
+     if (isSuper) return { ok: true, already: true, who: st?.user?.username ?? null, role: st?.user?.role ?? null };
+     if (st?.loggedIn) {
+       const r = await window.matrica.auth.login({ username: 'valstan', password: 'valstan-dev' });
+       const s2 = await window.matrica.auth.status();
+       return { ok: Boolean(s2?.loggedIn) && s2?.user?.role === 'superadmin', relogin: true, who: s2?.user?.username ?? null, role: s2?.user?.role ?? null, error: r?.error ?? null };
+     }
      const inputs = [...document.querySelectorAll('input')].filter(visible);
      const pwd = inputs.find((i) => i.type === 'password');
      const user = inputs.find((i) => i.type !== 'password');
@@ -252,10 +279,17 @@ async function main() {
      if (!btn) return { ok: false, reason: 'кнопки «Войти» нет' };
      click(btn); await wait(4500);
      const s2 = await window.matrica.auth.status();
-     return { ok: Boolean(s2?.loggedIn) };`,
+     return { ok: Boolean(s2?.loggedIn) && s2?.user?.role === 'superadmin', who: s2?.user?.username ?? null, role: s2?.user?.role ?? null };`,
   );
   note(login.ok, 'вход суперадмином', login);
   if (!login.ok) throw new Error('логин не прошёл');
+  // ⚠️ После мостового входа карта прав РЕНДЕРЕРА не освежается: сессия уже
+  // суперадмин, а кнопка «Новый план» (нужна права production_program.edit)
+  // ещё не появилась — проверено на стенде. Лечится перезагрузкой страницы.
+  if (login.relogin) {
+    await send(ws, 'Page.reload', { ignoreCache: true });
+    await sleep(6000);
+  }
   await sleep(1500);
   await evaluate(ws, `await dismissModals(); return true;`);
 

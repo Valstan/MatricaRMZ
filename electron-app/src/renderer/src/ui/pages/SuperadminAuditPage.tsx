@@ -288,7 +288,7 @@ export function SuperadminAuditPage() {
         <Button onClick={loadAll} disabled={loading}>
           {loading ? 'Обновление...' : 'Обновить'}
         </Button>
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Журнал». */}
         <AiSectionButton section="audit" />
         <div style={{ width: 160 }}>

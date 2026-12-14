@@ -172,7 +172,7 @@ export function PpeImportPage(props: { canEdit: boolean }) {
   return (
     <div style={{ display: 'grid', gap: 16, maxWidth: 1100 }}>
       <SectionCard title="Импорт СИЗ из Excel (ЗУП/1С)">
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Импорт СИЗ». */}
         <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
           <AiSectionButton section="ppe_import" />

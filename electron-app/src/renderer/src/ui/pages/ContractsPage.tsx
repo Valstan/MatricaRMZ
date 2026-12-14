@@ -5,7 +5,7 @@ import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListC
 import { ContractNumberText } from '../components/ContractNumberText.js';
 import { ContractShortNumberText } from '../components/ContractShortNumberText.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListPrintDialog } from '../components/ListPrintDialog.js';
@@ -1131,7 +1131,7 @@ export function ContractsPage(props: {
   return (
     <div data-list-root="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       <PageToolbar layoutId="toolbar:list:contracts">
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Контракты». */}
         <AiSectionButton key="ai" section="contracts" />
         {props.canCreate && (
