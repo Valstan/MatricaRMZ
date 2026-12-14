@@ -54,7 +54,9 @@ describe('отчёт-список «Двигатели»', () => {
   it('страница — на общей обвязке списка: колонки, счётчик, «№», группировка, печать с заголовками', () => {
     expect(PAGE).toContain('<FacetFilter<Row>');
     expect(PAGE).toContain("useColumnLayout(\n    'report:engines:columns'");
-    expect(PAGE).toContain('<ListCount');
+    // Счётчик — в панели фильтров (владелец 10.12.2026), отдельной строки под панелью нет.
+    expect(PAGE).toContain('count={{ total: rows.length, shown: sorted.length }}');
+    expect(PAGE, 'счётчик остался отдельной строкой под панелью').not.toContain('<ListCount');
     expect(PAGE).toContain('<RowNumberHeaderCell');
     expect(PAGE).toContain('flattenGrouped(sorted, levels)');
     expect(PAGE, 'заголовок группы без номера').toContain("it.kind === 'group' ? null : it.number");

@@ -709,6 +709,7 @@ export function CounterpartiesPage(props: {
             resetSearchMode();
             patchState({ facets: {}, facetFields: [] });
           }}
+          count={{ total: rows.length, shown: sorted.length }}
         />
       </div>
 
@@ -734,8 +735,6 @@ export function CounterpartiesPage(props: {
 
       {status && <div style={{ marginTop: 10, color: status.startsWith('Ошибка') ? '#b91c1c' : '#6b7280' }}>{status}</div>}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'nowrap' }}>
-        <ListCount total={rows.length} shown={sorted.length} style={{ marginTop: 6, flex: '0 0 auto' }} />
-
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}

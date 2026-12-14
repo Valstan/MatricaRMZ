@@ -194,6 +194,8 @@ async function main() {
   if (list.length === 0) throw new Error('renderer-таргет не найден — стек с -Cdp поднят?');
   const ws = await connect(list[0].webSocketDebuggerUrl);
   await send(ws, 'Runtime.enable');
+  // Клиент, поднятый без окна, троттлит таймеры рендерера — `await wait(...)` зависает.
+  await send(ws, 'Page.bringToFront');
 
   console.log('== подготовка ==');
   // Оверлей МЕНЮ перекрывает всю рабочую область (он модальный) — пока он открыт, под ним
@@ -257,25 +259,30 @@ async function main() {
   note((row.notClickable ?? []).length === 0, 'каждая плашка кликабельна мышкой', { notClickable: row.notClickable });
   await shot(ws, '1-row');
 
-  // ── 2b. Плашки стоят в одной строке со статистикой, справа от неё ───────────────────
-  // Владелец 12.11.2026: «помести эти плашки на строку "Всего/Показано" справа от
-  // статистики — там много пустого места».
+  // ── 2b. Плашки стоят своей строкой ПОД панелью фильтров, а статистика — в панели ────
+  // 12.11.2026 плашки клали на строку со статистикой; 10.12.2026 статистика переехала
+  // ВНУТРЬ панели фильтров — плашки остались своей строкой под панелью.
   const place = await evaluate(
     ws,
     `const count = document.querySelector('[data-list-count]');
      const chips = document.querySelector('[data-list-column-chips]');
-     if (!count || !chips) return { missing: true };
+     const panel = document.querySelector('[data-engine-facets]');
+     if (!count || !chips || !panel) return { missing: true };
      const cr = count.getBoundingClientRect();
      const hr = chips.getBoundingClientRect();
+     const pr = panel.getBoundingClientRect();
      return {
        countTop: Math.round(cr.top), countRight: Math.round(cr.right),
        chipsTop: Math.round(hr.top), chipsBottom: Math.round(hr.bottom),
-       sameLine: cr.top < hr.bottom && cr.bottom > hr.top,
-       onRight: hr.left >= cr.right - 1,
+       panelTop: Math.round(pr.top), panelBottom: Math.round(pr.bottom),
+       countInPanel: panel.contains(count),
+       chipsBelowPanel: hr.top >= pr.bottom - 1,
+       chipsInPanel: panel.contains(chips),
      };`,
   );
-  note(!place.missing && place.sameLine === true, 'плашки — в одной строке со статистикой «Всего/Показано»', place);
-  note(!place.missing && place.onRight === true, 'плашки — справа от статистики', place);
+  note(!place.missing && place.countInPanel === true, 'статистика «Всего/Показано» — внутри панели фильтров', place);
+  note(!place.missing && place.chipsInPanel === false, 'плашки колонок в панель фильтров не попали', place);
+  note(!place.missing && place.chipsBelowPanel === true, 'плашки колонок — своей строкой под панелью', place);
 
   // ── 4. Цвета: включённая — тёмно-серая, выключенная — белая ────────────────────────
   const colors = await evaluate(

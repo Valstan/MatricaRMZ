@@ -552,16 +552,15 @@ export function WorkSheetsReportPage(props: ListReportPageProps) {
             resetSearchMode();
             patchState({ facets: {}, facetFields: [] });
           }}
+          count={{
+            total: rows.length,
+            shown: sorted.length,
+            extra: `двигателей: ${enginesShown}${truncated ? ' · показано не всё: выборка упёрлась в потолок' : ''}`,
+          }}
         />
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'nowrap' }}>
-        <ListCount
-          total={rows.length}
-          shown={sorted.length}
-          extra={`двигателей: ${enginesShown}${truncated ? ' · показано не всё: выборка упёрлась в потолок' : ''}`}
-          style={{ marginTop: 6, flex: '0 0 auto' }}
-        />
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}

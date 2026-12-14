@@ -324,9 +324,8 @@ export function ChildrenPage(props: { canEdit: boolean; refreshKey?: number }) {
         onChangeSelection={(next) => patchState({ facets: next as ChildFacetSelection })}
         onChangeFields={(next) => patchState({ facetFields: next })}
         onReset={() => patchState({ facets: {}, facetFields: [] })}
+        count={{ total: rows.length, shown: shown.length }}
       />
-
-      <ListCount total={rows.length} shown={shown.length} />
 
       <div style={{ border: '1px solid #e5e7eb', borderRadius: 12, overflow: 'clip' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
