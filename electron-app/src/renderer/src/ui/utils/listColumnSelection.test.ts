@@ -78,6 +78,17 @@ describe('состав и порядок колонок печати', () => {
     expect(printed).toEqual(['state', 'brand']);
   });
 
+  it('пустой набор — поломка записи, а не замысел: печатаем видимое', () => {
+    // Запись мастера (или старая легаси-запись) закрыла собой все видимые колонки —
+    // оператор получил бы пустую печатную форму без объяснений. Лечится само.
+    store.set(KEY, JSON.stringify({ v: 2, off: VISIBLE, on: [] }));
+    expect(resolvePrintColumnIds({ storageKey: KEY, columns: COLUMNS, visibleColumnIds: VISIBLE })).toEqual([
+      'state',
+      'brand',
+      'number',
+    ]);
+  });
+
   it('колонка, снятая в мастере, не печатается — но и в следующий раз не вернётся сама', () => {    persistPrintColumnIds(KEY, ['state', 'number'], VISIBLE);
     expect(resolvePrintColumnIds({ storageKey: KEY, columns: COLUMNS, visibleColumnIds: VISIBLE })).toEqual([
       'state',

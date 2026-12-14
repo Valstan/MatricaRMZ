@@ -82,13 +82,14 @@ async function xlsxHeaderRow(file, expectedTail) {
   return match ?? null;
 }
 
-/** Шапка таблицы DOCX — первая строка таблицы, чьи подписи совпали с нужными колонками. */
+/** Шапка таблицы DOCX — строка, чьи подписи совпали с нужными колонками. */
 async function docxHeaderRow(file, expectedTail) {
-  const JSZip = lib('jszip');
+  const mod = lib('jszip');
+  const JSZip = mod.default ?? mod;
   const zip = await JSZip.loadAsync(readFileBytes(file));
   const xml = await zip.file('word/document.xml').async('string');
   const rowTexts = [...xml.matchAll(/<w:tr\b[\s\S]*?<\/w:tr>/g)].map((m) =>
-    [...m[0].matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g)].map((t) =>
+    [...m[0].matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map((t) =>
       t[1]
         .replace(/&amp;/g, '&')
         .replace(/&lt;/g, '<')
@@ -386,22 +387,28 @@ async function main() {
   await send(ws, 'Runtime.enable');
   await send(ws, 'Page.enable');
 
+  // Сначала — чистый вход: на стенде может сидеть сессия без права «engines.view»,
+  // и список двигателей тогда просто не открывается.
+  await evaluate(ws, `try { await call(window.matrica.auth.logout({})); } catch {} return true;`);
+  await send(ws, 'Page.reload', { ignoreCache: true });
+  await sleep(4000);
+
   const login = await evaluate(
     ws,
     `const inputs = vis('input');
      const pwd = inputs.find((i) => i.type === 'password');
      const user = inputs.find((i) => i.type !== 'password');
-     if (!pwd || !user) return { ok: true, already: true };
+     if (!pwd || !user) return { ok: false, reason: 'нет формы входа' };
      setVal(user, 'valstan'); await wait(300);
      setVal(pwd, 'valstan-dev'); await wait(300);
      const btn = [...document.querySelectorAll('button')].find((b) => txt(b) === 'Войти');
      if (!btn) return { ok: false, reason: 'кнопки «Войти» нет' };
-     click(btn); await wait(4000);
+     click(btn); await wait(5000);
      const st = await call(window.matrica.auth.status());
-     return { ok: Boolean(st?.loggedIn), role: st?.user?.role ?? null };`,
+     return { ok: Boolean(st?.loggedIn), role: st?.user?.role ?? null, login: st?.user?.login ?? null };`,
   );
   note(login.ok, 'вход в программу', login);
-  if (!login.ok) throw new Error('логин не прошёл');
+  if (!login.ok) throw new Error(login.reason ?? 'логин не прошёл');
   await evaluate(ws, `await dismissModals(); return true;`);
 
   await openSection(ws, 'Производство', 'Двигатели');
@@ -433,8 +440,17 @@ async function main() {
 
   // Перед прогоном — сброс раскладки к умолчанию: иначе прогоны копят скрытые
   // колонки (каждый прогон прячет ещё одну) и список в какой-то момент пустеет.
+  // Сбрасываем и раскладку списка, и запись мастера печати — прогон должен начинаться
+  // с чистого листа.
   await resetColumnLayout(ws);
-  note(true, 'раскладка колонок сброшена к умолчанию (чистый старт прогона)');
+  await evaluate(
+    ws,
+    `for (const k of Object.keys(window.localStorage)) {
+       if (k.includes(':printFields')) window.localStorage.removeItem(k);
+     }
+     return true;`,
+  );
+  note(true, 'раскладка списка и запись мастера сброшены (чистый старт прогона)');
 
   const layout = await evaluate(
     ws,
@@ -523,19 +539,19 @@ async function main() {
 
   // Мастер печати печатает колонки списка — те же, что видит оператор, и в том же
   // порядке. Колонки-номера («№», «№ в группе») на лист идут отдельной строкой
-  // нумерации, а колонка с миниатюрой на лист не идёт (печатать превью незачем) —
-  // поэтому сверяем ПОДПОСЛЕДОВАТЕЛЬНОСТЬ и полноту: напечатано всё, что мастер
-  // взял, и в том же порядке, что на экране; снятых мастером колонок на экране нет.
+  // нумерации, а колонка с миниатюрой («Превью») на лист не идёт — её мастер вообще
+  // не знает (печатать превью бессмысленно).
   const screenLabels = after.columns.map((c) => c.label);
   const printed = dialog.columns.checked;
-  const screenIndex = screenLabels.map((l) => printed.indexOf(l));
+  const masterKnown = new Set([...dialog.columns.checked, ...dialog.columns.unchecked]);
+  const screenKnown = screenLabels.filter((l) => masterKnown.has(l));
   note(
-    printed.length > 0 && screenIndex.every((v, i) => v >= 0 && (i === 0 || v > screenIndex[i - 1])),
+    printed.length > 0 && JSON.stringify(screenKnown.filter((l) => printed.includes(l))) === JSON.stringify(printed),
     'мастер печати: состав и порядок — как на экране',
     { screen: screenLabels, master: printed },
   );
   note(
-    screenLabels.every((l) => printed.includes(l) || dialog.columns.unchecked.includes(l)),
+    screenKnown.every((l) => printed.includes(l) || dialog.columns.unchecked.includes(l)),
     'мастер не потерял ни одной колонки списка (кроме снятых им самим)',
     { unchecked: dialog.columns.unchecked },
   );
@@ -668,13 +684,23 @@ async function main() {
   }
 
   /* ── [7] копирование в буфер: те же колонки в том же порядке ─────────────── */
+  // Буфер обмена из рендерера пишется только в СФОКУСИВШЕМ окне («Document is not
+  // focused») ⇒ перед копированием окно выводим вперёд.
+  await send(ws, 'Page.bringToFront', {});
+  await sleep(800);
   const copied = await evaluate(
     ws,
-    `const rows = [...activePane().querySelectorAll('tr[data-list-row]')].filter((tr) => tr.querySelector('td'));
-     if (!rows.length) return { ok: false, reason: 'в списке нет строк данных' };
-     const cell = rows[0].querySelector('td');
+    `// Сначала выделяем строку — «Скопировать» без выделения копирует пустое.
+     const row = activePane().querySelector('tr[data-list-row]');
+     if (!row) return { ok: false, reason: 'в списке нет строк данных' };
+     const cell = row.querySelector('td');
      const rect = cell.getBoundingClientRect();
-     cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: rect.left + 5, clientY: rect.top + 5 }));
+     cell.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: rect.left + 5, clientY: rect.top + 5 }));
+     await wait(800);
+     const rows = [...activePane().querySelectorAll('tr[data-list-row]')].filter((tr) => tr.querySelector('td'));
+     const target = rows[0].querySelector('td');
+     const r2 = target.getBoundingClientRect();
+     target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: r2.left + 5, clientY: r2.top + 5 }));
      for (let i = 0; i < 20 && !document.querySelector('[data-list-context-menu="true"]'); i++) await wait(250);
      const ov = document.querySelector('[data-list-context-menu="true"]');
      if (!ov) return { ok: false, reason: 'контекстное меню не открылось' };
@@ -682,7 +708,7 @@ async function main() {
      if (!item) return { ok: false, reason: 'в меню нет пункта «Скопировать»', items: [...ov.querySelectorAll('button')].map(txt) };
      item.click();
      for (let i = 0; i < 40 && document.querySelector('[data-list-context-menu="true"]'); i++) await wait(250);
-     await wait(800);
+     await wait(1200);
      const clip = await call(window.matrica.files.clipboardText());
      if (!clip?.ok) return { ok: false, reason: 'буфер обмена не прочитан', clip };
      const lines = String(clip.text ?? '').split('\\n').filter((l) => l && !l.startsWith('— '));
@@ -711,9 +737,10 @@ async function main() {
       `const btn = activePane().querySelector('[${attr}]') ?? document.querySelector('[${attr}]');
        if (!btn) return { ok: false, reason: 'нет кнопки выгрузки ${format}' };
        click(btn); await wait(1500);
-       // Кнопку действия ищем по всему окну: у формы с целью «Excel»/«Word» подпись
-       // кнопки другая («В Excel»/«В Word»), и искать её от «Печать…» бессмысленно.
-       const action = [...document.querySelectorAll('button')].find((b) => txt(b).startsWith('В ${format === 'xlsx' ? 'Excel' : 'Word'}'));
+       // Кнопку действия берём ПОСЛЕДНЕЙ по порядку в документе: та же подпись стоит и
+       // на панели списка, а нужна кнопка в окне печати (оно добавлено в конец тела).
+       const label = 'В ${format === 'xlsx' ? 'Excel' : 'Word'}';
+       const action = [...document.querySelectorAll('button')].filter((b) => txt(b) === label).pop();
        if (!action) {
          const labels = [...document.querySelectorAll('button')].map(txt).filter((t) => t.length > 0);
          return { ok: false, reason: 'в окне нет кнопки выгрузки', labels: labels.slice(-12) };

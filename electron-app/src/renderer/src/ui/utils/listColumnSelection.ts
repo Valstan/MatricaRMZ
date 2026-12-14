@@ -138,6 +138,11 @@ export function writePrintListLayout(storageKey: string, layout: PrintListLayout
  * Порядок — порядок колонок СПИСКА (`visibleColumnIds` приходит именно в нём:
  * страница собирает его из `columnLayout.order`). Колонки, включённые в мастере и
  * которых нет в списке, идут в конце.
+ *
+ * **Пустой набор — это поломка, а не замысел.** Если запись мастера (например, старая
+ * легаси-запись, перенесённая из прежнего формата) закрыла собой все видимые колонки,
+ * оператор получил бы пустую печатную форму без всяких объяснений. Поэтому пустой
+ * результат лечится: печатаем то, что видно в списке.
  */
 export function resolvePrintColumnIds(config: {
   storageKey: string;
@@ -161,6 +166,8 @@ export function resolvePrintColumnIds(config: {
     if (!known.has(id) || result.includes(id)) continue;
     result.push(id);
   }
+  // Набор пуст — печатать нечего: отдаём видимые колонки, чтобы форма не была пустой.
+  if (result.length === 0 && visible.length > 0) return [...visible];
   return result;
 }
 
