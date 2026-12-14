@@ -60,6 +60,23 @@ export function ToolbarPin(props: { children: React.ReactNode; keep?: boolean })
   );
 }
 
+/**
+ * Правая кнопка мыши в текстовом поле — обычное контекстное меню браузера, а не меню
+ * ряда (владелец 10.12.2026: «мы хотим вставить через правую кнопку… чтобы выскакивало
+ * контекстное меню, чтобы нажать “Вставить” скопированное из буфера обмена»).
+ *
+ * Ряд открывает своё меню (переставить/спрятать кнопку) по правой кнопке — но перехват
+ * `contextmenu` гасит штатное меню поля, и вставить скопированный текст в поиск
+ * становится нечем. Поэтому в текстовом поле ряд своё меню не открывает.
+ */
+function isTextEntryTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el || typeof el.tagName !== 'string') return false;
+  if (el.isContentEditable) return true;
+  const tag = el.tagName.toUpperCase();
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+
 const GAP = 8;
 /** Ширина кнопки «⋯» вместе с зазором — резерв, чтобы она сама не оказалась за краем. */
 const MENU_WIDTH = 46;
@@ -354,6 +371,9 @@ export function PageToolbar(props: {
               }}
               {...dragProps}
               onContextMenu={(event) => {
+                // В текстовом поле (поиск, дата) — штатное контекстное меню: вставка
+                // из буфера обмена. Меню ряда там только мешает.
+                if (isTextEntryTarget(event.target)) return;
                 event.preventDefault();
                 moveMode.arm(it.key);
                 setMenu({ id: it.key, x: event.clientX, y: event.clientY });

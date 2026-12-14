@@ -68,7 +68,7 @@ import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { RowNumberHeaderCell } from '../components/RowNumberCell.js';
 
 
-import { SearchModeToggle, searchModeOf } from '../components/SearchModeToggle.js';
+import { searchModeOf } from '../components/SearchModeToggle.js';
 import { searchModeEmptyText } from '../components/SearchModeHint.js';
 import { useSearchMode } from '../hooks/useSearchMode.js';
 
@@ -761,7 +761,7 @@ export function WorkSheetsPage(props: {
 
 
 
-  const { similar: searchSimilar, toggle: toggleSearchMode, reset: resetSearchMode } = useSearchMode({ query: ui.query });
+  const { similar: searchSimilar, reset: resetSearchMode } = useSearchMode({ query: ui.query });
   const deep = useListDeepFilter(
 
 
@@ -995,11 +995,7 @@ export function WorkSheetsPage(props: {
         <ToolbarPin key="search" keep>
           <ToolbarSearchField value={ui.query} onChange={(v) => patchState({ query: v })} placeholder="Поиск по этапам работ…" />
         </ToolbarPin>
-        {/* «Похожие» — рядом с поиском (промт КАРМАНА #281): на заводе режим совпадения
-            нужен постоянно, а стоял далеко от кнопки «искать везде». */}
-        <ToolbarPin key="similar">
-          <SearchModeToggle similar={searchSimilar} onToggle={toggleSearchMode} />
-        </ToolbarPin>
+
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
             промт КАРМАНА #151). */}
         <ToolbarPin key="filters">
@@ -1240,7 +1236,7 @@ export function WorkSheetsPage(props: {
           colCount={Math.max(1, visibleColumns.length) + 1}
           rowNumbers
           estimateSize={40}
-          emptyState={rows.length === 0 ? 'Этапов работ пока нет' : searchModeEmptyText(searchSimilar, ui.query, 'Ничего не найдено')}
+          emptyState={rows.length === 0 ? 'Этапов работ пока нет' : searchModeEmptyText(searchSimilar, ui.query, 'Ничего не найдено', { hasToggle: false })}
           columnWidths={visibleColumns.map((c) => ({ id: c.id, width: columnLayout.widthOf(c.id) }))}
         />
       </div>

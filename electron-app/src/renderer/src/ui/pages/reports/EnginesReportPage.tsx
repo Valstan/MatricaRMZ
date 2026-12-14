@@ -41,7 +41,7 @@ import { ListExportButtons } from '../../components/ListExportButtons.js';
 import { ListPrintDialog } from '../../components/ListPrintDialog.js';
 import { PageToolbar, ToolbarPin } from '../../components/PageToolbar.js';
 import { RowNumberHeaderCell } from '../../components/RowNumberCell.js';
-import { SearchModeToggle, searchModeOf } from '../../components/SearchModeToggle.js';
+import { searchModeOf } from '../../components/SearchModeToggle.js';
 import { searchModeEmptyText } from '../../components/SearchModeHint.js';
 import { useSearchMode } from '../../hooks/useSearchMode.js';
 import { VirtualTable, type VirtualTableRowProps } from '../../components/VirtualTable.js';
@@ -228,7 +228,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
     return whereNowActive ? all.filter((f) => f.id !== 'stageDate') : all;
   }, [types, stageTemplates, whereNowActive, activeFacets]);
 
-  const { similar: searchSimilar, toggle: toggleSearchMode, reset: resetSearchMode } = useSearchMode({ query: ui.query });
+  const { similar: searchSimilar, reset: resetSearchMode } = useSearchMode({ query: ui.query });
   const deep = useListDeepFilter(
     rows,
     (r) => r.id,
@@ -392,10 +392,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
         <ToolbarPin key="search" keep>
           <ToolbarSearchField value={ui.query} onChange={(v) => patchState({ query: v })} placeholder="Поиск по двигателям…" />
         </ToolbarPin>
-        {/* «Похожие» — рядом с поиском (промт КАРМАНА #281). */}
-        <ToolbarPin key="similar">
-          <SearchModeToggle similar={searchSimilar} onToggle={toggleSearchMode} />
-        </ToolbarPin>
+
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
             промт КАРМАНА #151). */}
         <ToolbarPin key="filters">
@@ -498,7 +495,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
           colCount={Math.max(1, visibleColumns.length) + 1}
           rowNumbers
           estimateSize={40}
-          emptyState={rows.length === 0 ? 'В каталоге пока нет двигателей' : searchModeEmptyText(searchSimilar, ui.query, 'Ничего не найдено')}
+          emptyState={rows.length === 0 ? 'В каталоге пока нет двигателей' : searchModeEmptyText(searchSimilar, ui.query, 'Ничего не найдено', { hasToggle: false })}
           columnWidths={visibleColumns.map((c) => ({ id: c.id, width: columnLayout.widthOf(c.id) }))}
         />
       </div>

@@ -24,7 +24,7 @@ import { ListLassoLayer } from '../components/ListLassoLayer.js';
 import { useWindowWidth } from '../hooks/useWindowWidth.js';
 import { useListColumnsMode } from '../hooks/useListColumnsMode.js';
 import { useColumnLayout } from '../hooks/useColumnLayout.js';
-import { SearchModeToggle, searchModeOf } from '../components/SearchModeToggle.js';
+import { searchModeOf } from '../components/SearchModeToggle.js';
 import { searchModeEmptyText } from '../components/SearchModeHint.js';
 import { useSearchMode } from '../hooks/useSearchMode.js';
 import { sortArrow, toggleSort, useListUiState, usePersistedScrollTop, useSortedItems } from '../hooks/useListBehavior.js';
@@ -195,7 +195,7 @@ export function CounterpartiesPage(props: {
   });
   const { containerRef, onScroll } = usePersistedScrollTop('list:counterparties');
   const query = String(listState.query ?? '');
-  const { similar: searchSimilar, toggle: toggleSearchMode, reset: resetSearchMode } = useSearchMode({ query });
+  const { similar: searchSimilar, reset: resetSearchMode } = useSearchMode({ query });
   const searchMode = searchModeOf(searchSimilar);
   const [typeId, setTypeId] = useState<string>('');
   const width = useWindowWidth();
@@ -606,7 +606,7 @@ export function CounterpartiesPage(props: {
             {items.length === 0 && (
               <tr>
                 <td colSpan={Math.max(1, visibleColumns.length) + 2} style={{ padding: '16px 12px', textAlign: 'center', color: '#6b7280', fontSize: 14 }}>
-                  {rows.length === 0 ? 'Нет контрагентов' : searchModeEmptyText(searchSimilar, query, 'Не найдено')}
+                  {rows.length === 0 ? 'Нет контрагентов' : searchModeEmptyText(searchSimilar, query, 'Не найдено', { hasToggle: false })}
                 </td>
               </tr>
             )}
@@ -649,10 +649,7 @@ export function CounterpartiesPage(props: {
         <ToolbarPin key="search" keep>
           <ToolbarSearchField value={query} onChange={(v) => patchState({ query: v, pageIndex: 0 })} placeholder="Поиск по всем данным контрагента…" />
         </ToolbarPin>
-        {/* «Похожие» — рядом с поиском (промт КАРМАНА #281). */}
-        <ToolbarPin key="similar">
-          <SearchModeToggle similar={searchSimilar} onToggle={() => { toggleSearchMode(); patchState({ pageIndex: 0 }); }} />
-        </ToolbarPin>
+
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
             промт КАРМАНА #151). */}
         <ToolbarPin key="filters">
@@ -765,7 +762,7 @@ export function CounterpartiesPage(props: {
             colCount={Math.max(1, visibleColumns.length) + 1}
             rowNumbers
             estimateSize={showPreviews ? 52 : 44}
-            emptyState={rows.length === 0 ? 'Нет контрагентов' : searchModeEmptyText(searchSimilar, query, 'Не найдено')}
+            emptyState={rows.length === 0 ? 'Нет контрагентов' : searchModeEmptyText(searchSimilar, query, 'Не найдено', { hasToggle: false })}
             columnWidths={visibleColumns.map((c) => ({ id: c.id, width: columnLayout.widthOf(c.id) }))}
           />
         )}
