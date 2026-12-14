@@ -287,7 +287,7 @@ export function WarehouseLocationsPage(props: { onOpenReport?: (presetId: string
         <div style={{ flex: 1 }}>
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск (название/код/локация)" />
         </div>
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Локации». */}
         <AiSectionButton section="warehouse_locations" />
       </div>

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '../components/Button.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { Input } from '../components/Input.js';
 import { MultiSearchSelect, type MultiSearchSelectOption } from '../components/MultiSearchSelect.js';
@@ -147,7 +147,7 @@ export function EngineBrandGroupDetailsPage(props: {
     <div style={{ height: '100%', overflow: 'auto' }}>
       <div className="entity-card-shell" style={{ padding: 12 }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
-          {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+          {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
               «ИИваныча» с вопросом, в котором едет контекст раздела «Группы марок». */}
           <AiSectionButton section="engine_brand_groups" />
           <Button onClick={() => void save(false)} disabled={disabled || saving}>

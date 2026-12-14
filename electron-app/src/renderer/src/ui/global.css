@@ -111,6 +111,14 @@ body {
   --button-ghost-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 1px 1px rgba(15, 23, 42, 0.1),
     0 2px 5px rgba(15, 23, 42, 0.1);
 
+  /* Кнопка «ИИваныч» — сплошной розовый БЕЗ окантовки (заказ владельца 10.12.2026).
+     Свой цвет, а не акцент гаммы: кнопка должна выделяться при ЛЮБОЙ палитре
+     (светлой, тёмной и сохранённой пользователем), поэтому гаммы её не трогают —
+     розовый живёт только здесь. Контраст подписи на розовом — 4.95:1 (WCAG AA). */
+  --ai-button-bg: #d81b60;
+  --ai-button-text: #ffffff;
+  --ai-button-shadow: 0 1px 1px rgba(15, 23, 42, 0.2), 0 3px 8px rgba(190, 24, 93, 0.3);
+
   --ui-radius-sm: 5px;
   --ui-radius-md: 8px;
   --ui-radius-lg: 12px;
@@ -243,6 +251,12 @@ body {
   --button-ghost-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 1px 1px rgba(2, 6, 23, 0.45),
     0 2px 6px rgba(2, 6, 23, 0.4);
 
+  /* Тёмная тема: розовый светлее (тёмный тонет в тёмном фоне), подпись — тёмная.
+     Контраст подписи на розовом — 5.31:1 (WCAG AA). */
+  --ai-button-bg: #ec4899;
+  --ai-button-text: #0b1220;
+  --ai-button-shadow: 0 1px 1px rgba(2, 6, 23, 0.5), 0 3px 9px rgba(236, 72, 153, 0.35);
+
   --list-row-bg: rgba(30, 41, 59, 0.72);
   --list-row-bg-alt: rgba(51, 65, 85, 0.85);
   --list-row-bg-hover: rgba(56, 189, 248, 0.2);
@@ -359,6 +373,11 @@ body {
   --button-ghost-text: #2a1c0a;
   --button-ghost-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 1px rgba(90, 55, 15, 0.14),
     0 2px 5px rgba(90, 55, 15, 0.12);
+
+  /* Тёплая тема — светлая: тот же розовый, подпись белая. Контраст — 4.66:1 (WCAG AA). */
+  --ai-button-bg: #d81b60;
+  --ai-button-text: #fff7ed;
+  --ai-button-shadow: 0 1px 1px rgba(90, 55, 15, 0.2), 0 3px 8px rgba(190, 24, 93, 0.26);
 
   --list-row-bg: #fbf2df;
   --list-row-bg-alt: #efdfbd;

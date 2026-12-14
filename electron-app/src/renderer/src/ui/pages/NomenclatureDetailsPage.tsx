@@ -18,7 +18,7 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { CardTabs, type CardTab } from '../components/CardTabs.js';
 import { EntityReferenceField } from '../components/EntityReferenceField.js';
@@ -652,7 +652,7 @@ export function NomenclatureDetailsPage(props: {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', gap: 8 }}>
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Номенклатура». */}
         <AiSectionButton section="nomenclature" />
         {canEditNomenclatureFields ? (
