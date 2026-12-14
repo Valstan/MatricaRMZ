@@ -781,6 +781,7 @@ export function NomenclaturePage(props: {
                 title="Склад · Номенклатура"
                 columns={printColumns}
                 visibleColumnIds={visibleColumns.map((c) => c.id)}
+                listUiState={{ sortKey, sortDir }}
                 rows={printRows}
                 selectedRows={[]}
                 storageKey="list:nomenclature:columns:printFields"
@@ -814,6 +815,7 @@ export function NomenclaturePage(props: {
                 title="Склад · Номенклатура"
                 columns={printColumns}
                 visibleColumnIds={visibleColumns.map((c) => c.id)}
+                listUiState={{ sortKey, sortDir }}
                 rows={printRows}
                 selectedRows={[]}
                 storageKey="list:nomenclature:columns:printFields"
