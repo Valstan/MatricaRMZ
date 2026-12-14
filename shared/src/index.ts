@@ -202,6 +202,7 @@ export * from './domain/ppeIssueCoverage.js';
 export * from './domain/ppeCardsFacets.js';
 export * from './domain/defectLifecycle.js';
 export * from './domain/uiSections.js';
+export * from './domain/featureMap.js';
 export * from './ipc/types.js';
 export * from './domain/valentinkiState.js';
 // keep exports sorted manually

@@ -54,9 +54,30 @@ import type { EngineDataImportQuestion, EngineDataImportReport } from '../domain
 import type { SearchProgressEvent } from '../domain/searchProgress.js';
 import type { PrintTemplateRow } from '../domain/printTemplate.js';
 import type { PrintDocumentDto } from '../domain/printDocuments.js';
+import type { FeatureMapViewNode } from '../domain/featureMap.js';
 
 /** Избранные разделы оператора (левая колонка оболочки). Локально, per-user scope. */
 export type SectionFavoritesResult = { ok: true; ids: MenuTabId[] } | { ok: false; error: string };
+
+/**
+ * Карта функций: узлы с названиями (каноническими и правками владельца), откуда
+ * прочитали и почему карты нет (пустое состояние — не ошибка).
+ */
+export type FeatureMapListResult =
+  | {
+      ok: true;
+      nodes: FeatureMapViewNode[];
+      /** Путь к файлу карты (null — файла нет). */
+      source: string | null;
+      /** Почему карты нет; null — карта есть. */
+      emptyReason: string | null;
+    }
+  | { ok: false; error: string };
+
+/** Правка названия владельцем: пустое название — вернуть каноническое. */
+export type FeatureMapTitleResult =
+  | { ok: true; nodes: FeatureMapViewNode[] }
+  | { ok: false; error: string };
 /** Набор деталей-критериев утиля и сухой прогон по ним. */
 export type ScrapCriterionListResult =
   | { ok: true; parts: ScrapCriterionPartInfo[] }
@@ -2284,6 +2305,17 @@ export type MatricaApi = {
   sections: {
     favoritesGet: (args?: { userId?: string }) => Promise<SectionFavoritesResult>;
     favoritesSet: (args: { userId?: string; ids: string[] }) => Promise<SectionFavoritesResult>;
+  };
+  /**
+   * Карта функций программы: разделы, модули, списки, действия, сущности — как
+   * называются в исходниках и как связаны. Правка названия владельцем живёт отдельно
+   * от канонических данных.
+   */
+  featureMap: {
+    /** Карта целиком + переопределения названий этого пользователя. */
+    list: (args?: { userId?: string }) => Promise<FeatureMapListResult>;
+    /** Переименовать узел (пустое название — вернуть каноническое). */
+    setTitle: (args: { userId?: string; id: string; title: string }) => Promise<FeatureMapTitleResult>;
   };
   scrapCriterion: {
     /** Детали-критерии утиля: помеченные на карточках деталей. */

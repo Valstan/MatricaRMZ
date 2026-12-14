@@ -88,6 +88,10 @@
       {
         "from": "resources/welcome-logo.png",
         "to": "welcome-logo.png"
+      },
+      {
+        "from": "build/feature-map/modules.json",
+        "to": "feature-map/modules.json"
       }
     ],
     "win": {

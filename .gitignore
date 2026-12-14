@@ -128,6 +128,9 @@ electron-app/build/trust/
 # Рантайм локального звена MiniMax + конфиг клиентской комнаты «Кармана» (в нём токен) —
 # готовит CI, в git ему не место НИКОГДА.
 electron-app/build/local-minimax/
+# Карта функций программы (docs/feature-map/modules.json) — копия канона в сборке
+# (beforePack output), bundled as extraResources — not committed.
+electron-app/build/feature-map/
 
 
 
