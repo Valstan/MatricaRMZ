@@ -1523,6 +1523,27 @@
     "ownerRenameable": true
   },
   {
+    "id": "tab.feature_map",
+    "title": "Карта функций",
+    "aliases": [
+      "Карта модулей",
+      "Карта разделов",
+      "карта функций"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "feature_map",
+      "component": "FeatureMapPage",
+      "path": "electron-app/src/renderer/src/ui/pages/FeatureMapPage.tsx"
+    },
+    "summary": "Карта программы: разделы, модули, списки, действия и сущности — как названы в исходниках и как связаны.",
+    "links": [
+      "menu.control",
+      "tab.user_screens"
+    ],
+    "ownerRenameable": true
+  },
+  {
     "id": "tab.opencode_nodes",
     "title": "OpenCode-узлы",
     "aliases": [],
@@ -2488,6 +2509,7 @@
       "tab.deleted",
       "tab.empty_cards",
       "tab.drafts",
+      "tab.feature_map",
       "tab.notes",
       "tab.settings",
       "tab.workshops",

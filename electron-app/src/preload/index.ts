@@ -460,9 +460,8 @@ const matricaApi = {
    * канонических данных.
    */
   featureMap: {
-    list: async (args?: { userId?: string }) => ipcRenderer.invoke('featureMap:list', args),
-    setTitle: async (args: { userId?: string; id: string; title: string }) =>
-      ipcRenderer.invoke('featureMap:setTitle', args),
+    list: async () => ipcRenderer.invoke('featureMap:list'),
+    setTitle: async (args: { id: string; title: string }) => ipcRenderer.invoke('featureMap:setTitle', args),
   },
   scrapCriterion: {
     /** Детали-критерии утиля: помеченные на карточках деталей. */

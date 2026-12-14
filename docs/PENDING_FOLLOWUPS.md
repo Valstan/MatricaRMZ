@@ -274,7 +274,7 @@
 
 ## 🟢 Крупные фичи / решения владельца
 
-- [🟡 «Карта функций»: публикация нитки интерфейса и наполнение карты данными (заказ владельца 10.12.2026) 🗓 since:2026-12-14](pending/karta-funkcij-publikatsiya-i-dannye.md)
+- [🟡 «Карта функций»: экран в программе — мерж и полевая приёмка (заказ владельца 10.12.2026) 🗓 since:2026-12-14](pending/karta-funkcij-publikatsiya-i-dannye.md)
 - [🟡 «Удалённое за 3 дня»: решения владельца (промт #169) 🗓 since:2026-11-26](pending/udalennoe-za-tri-dnya-resheniya-vladeltsa.md)
 - [🟢 Карта функций: решения владельца по каноническим названиям 🗓 since:2026-12-10](pending/karta-funkcij-nazvaniya-resheniya-vladeltsa.md)
 - [🟡 Верстак: действия с принятыми файлами — решения владельца (промт #144) 🗓 since:2026-11-26](pending/verstatak-deystviya-s-faylam-resheniya-vladeltsa.md)

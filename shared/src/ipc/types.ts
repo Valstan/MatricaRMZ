@@ -2312,10 +2312,10 @@ export type MatricaApi = {
    * от канонических данных.
    */
   featureMap: {
-    /** Карта целиком + переопределения названий этого пользователя. */
-    list: (args?: { userId?: string }) => Promise<FeatureMapListResult>;
+    /** Карта целиком + правки названий владельца. */
+    list: () => Promise<FeatureMapListResult>;
     /** Переименовать узел (пустое название — вернуть каноническое). */
-    setTitle: (args: { userId?: string; id: string; title: string }) => Promise<FeatureMapTitleResult>;
+    setTitle: (args: { id: string; title: string }) => Promise<FeatureMapTitleResult>;
   };
   scrapCriterion: {
     /** Детали-критерии утиля: помеченные на карточках деталей. */

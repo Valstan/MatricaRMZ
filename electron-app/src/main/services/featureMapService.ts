@@ -1,8 +1,9 @@
 // Карта функций программы: чтение данных карты и хранение правок владельца.
 //
 // ДАННЫЕ — файл `docs/feature-map/modules.json` (собирает отдельная нитка, сверяется
-// с кодом). Интерфейс их только показывает: здесь файл читается с диска, а показываемое
-// название собирается из канона и пользовательской правки.
+// с кодом гейтом `scripts/feature-map/check-feature-map.mjs`). Интерфейс их только
+// показывает: здесь файл читается с диска, а показываемое название собирается из
+// канона и пользовательской правки.
 //
 // ГДЕ ИЩЕМ ФАЙЛ (по порядку):
 //   1. `MATRICA_FEATURE_MAP_PATH` — прямой путь (стенд, проверка);
@@ -10,9 +11,10 @@
 //   3. `<репозиторий>/docs/feature-map/modules.json` — запуск из исходников.
 // Файла нет — это НЕ ошибка: карта ещё не собрана, экран показывает пустое состояние.
 //
-// ПРАВКИ ВЛАДЕЛЬЦА живут отдельно от канона: в настройках клиента
-// (`featureMap.ownerRenames`), по логину пользователя. Канонический файл от этого
-// не меняется — сверка карты с кодом остаётся честной.
+// ПРАВКИ ВЛАДЕЛЬЦА живут отдельно от канона: в настройках клиента под ключом
+// `featureMap.titleOverrides` (форма — `docs/feature-map/overrides.example.json`:
+// `{"<id узла>": "<название>"}`). Канонический файл от этого не меняется — сверка
+// карты с кодом остаётся честной.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,14 +30,6 @@ import {
 } from '@matricarmz/shared';
 
 import { SettingsKey, settingsGetString, settingsSetString } from './settingsStore.js';
-
-/** Область правок без логина — на случай, когда пользователь ещё не входил. */
-const GLOBAL_SCOPE = '__global__';
-
-function userScope(rawUserId: unknown): string {
-  const userId = String(rawUserId ?? '').trim();
-  return userId || GLOBAL_SCOPE;
-}
 
 /** Куда смотреть файл карты. Пустой массив — файла нет нигде. */
 export function featureMapFileCandidates(): string[] {
@@ -100,9 +94,7 @@ export function readFeatureMapFile(): { nodes: FeatureMapNode[]; source: string 
     return {
       nodes,
       source: path,
-      emptyReason: nodes.length
-        ? null
-        : 'В файле карты нет ни одного узла — карта ещё не собрана.',
+      emptyReason: nodes.length ? null : 'В файле карты нет ни одного узла — карта ещё не собрана.',
     };
   }
   return {
@@ -114,18 +106,16 @@ export function readFeatureMapFile(): { nodes: FeatureMapNode[]; source: string 
   };
 }
 
-/** Правки названий пользователя: `{ <логин>: { <id узла>: <название> } }`. */
-export async function readFeatureMapOwnerRenames(
+/** Правки названий владельца: `{ <id узла>: <название> }`. */
+export async function readFeatureMapTitleOverrides(
   sysDb: BetterSQLite3Database,
-  userId: unknown,
 ): Promise<FeatureMapOwnerRenames> {
-  const raw = await settingsGetString(sysDb, SettingsKey.FeatureMapOwnerRenames);
+  const raw = await settingsGetString(sysDb, SettingsKey.FeatureMapTitleOverrides);
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const scope = (parsed?.[userScope(userId)] ?? {}) as Record<string, unknown>;
     const out: FeatureMapOwnerRenames = {};
-    for (const [id, title] of Object.entries(scope)) {
+    for (const [id, title] of Object.entries(parsed)) {
       const text = String(title ?? '').trim();
       if (text) out[id] = text;
     }
@@ -137,11 +127,10 @@ export async function readFeatureMapOwnerRenames(
 
 /**
  * Записывает правку названия. Пустое название — снять правку (вернуть каноническое).
- * Ключ `ownerRenameable: false` в карте запрещает правку — её не выполняем.
+ * Узел с `ownerRenameable: false` переименовать нельзя.
  */
-export async function writeFeatureMapOwnerTitle(
+export async function writeFeatureMapTitleOverride(
   sysDb: BetterSQLite3Database,
-  userId: unknown,
   nodeId: string,
   title: string,
   allowed: boolean,
@@ -149,36 +138,21 @@ export async function writeFeatureMapOwnerTitle(
   const id = String(nodeId ?? '').trim();
   if (!id) throw new Error('не указан узел карты');
   if (!allowed) throw new Error('этот узел нельзя переименовать');
-  const scope = userScope(userId);
-  const raw = await settingsGetString(sysDb, SettingsKey.FeatureMapOwnerRenames);
-  let byScope: Record<string, unknown> = {};
-  if (raw) {
-    try {
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      if (parsed && typeof parsed === 'object') byScope = parsed;
-    } catch {
-      byScope = {};
-    }
-  }
-  const current = (byScope[scope] ?? {}) as Record<string, unknown>;
+  const current = await readFeatureMapTitleOverrides(sysDb);
   const next = { ...current };
   const text = String(title ?? '').trim();
   if (text) next[id] = text;
   else delete next[id];
-  byScope[scope] = next;
-  await settingsSetString(sysDb, SettingsKey.FeatureMapOwnerRenames, JSON.stringify(byScope));
-  return (next as FeatureMapOwnerRenames);
+  await settingsSetString(sysDb, SettingsKey.FeatureMapTitleOverrides, JSON.stringify(next));
+  return next;
 }
 
-/** Карта для экрана: канон из файла + правки этого пользователя. */
-export async function loadFeatureMap(
-  sysDb: BetterSQLite3Database,
-  userId: unknown,
-): Promise<FeatureMapLoad> {
+/** Карта для экрана: канон из файла + правки владельца. */
+export async function loadFeatureMap(sysDb: BetterSQLite3Database): Promise<FeatureMapLoad> {
   const file = readFeatureMapFile();
-  const renames = await readFeatureMapOwnerRenames(sysDb, userId);
+  const overrides = await readFeatureMapTitleOverrides(sysDb);
   return {
-    nodes: applyFeatureMapOwnerRenames(file.nodes, renames),
+    nodes: applyFeatureMapOwnerRenames(file.nodes, overrides),
     source: file.source,
     emptyReason: file.emptyReason,
   };

@@ -22,7 +22,7 @@
       "ok": true,
       "what": "карта прочитана из файла данных",
       "extra": {
-        "узлов": 6
+        "узлов": 202
       }
     },
     {
@@ -58,9 +58,9 @@
       "what": "каноническое название возвращено",
       "extra": {
         "ok": true,
-        "text": "Двигатели🖥️ ЭкраныНазвание в кодеscreen-enginesМаршрутenginesКомпонентEnginesPageПуть в исходникахelectron-app/src/renderer/src/ui/pages/EnginesPage.tsxНазначениеСписок двигателей и их карточкиПрежни"
+        "text": "Двигатели📋 СпискиНазвание в кодеtab.enginesМаршрутenginesКомпонентEnginesPageПуть в исходникахelectron-app/src/renderer/src/ui/pages/EnginesPage.tsxНазначениеСписок двигателей (карточек двигателей) с"
       }
     }
   ],
-  "at": "2026-12-14T16:10:43.467Z"
+  "at": "2026-12-14T16:42:44.316Z"
 }

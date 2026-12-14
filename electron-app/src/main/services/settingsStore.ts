@@ -136,14 +136,15 @@ export const SettingsKey = {
   /** Избранные разделы оператора (звёздочки, левая колонка). Локально, per-user scope. */
   SectionFavorites: 'ui.sectionFavorites',
   /**
-   * Правки названий в карте функций (заказ владельца 10.12.2026): JSON
-   * `{ <логин>: { <id узла карты>: <название> } }`.
+   * Правки названий владельца в карте функций (заказ владельца 10.12.2026): JSON
+   * `{ <id узла карты>: <название> }`.
    *
-   * Локально, per-user scope. Канонические названия лежат в
-   * `docs/feature-map/modules.json` и от этих правок не меняются: сверка карты с
-   * кодом остаётся честной, а на экране видно, что название изменено владельцем.
+   * Ключ и форма — по согласованной форме (`docs/feature-map/overrides.example.json`):
+   * правки лежат в настройках клиента, локально (на другие машины не уходят), а
+   * канонические названия в `docs/feature-map/modules.json` от них не меняются: сверка
+   * карты с кодом остаётся честной, а на экране видно, что название изменено владельцем.
    */
-  FeatureMapOwnerRenames: 'featureMap.ownerRenames',
+  FeatureMapTitleOverrides: 'featureMap.titleOverrides',
   ReportPresetFavorites: 'reports.presetFavorites',
   /** Избранные шаблоны «Моих отчётов» (B8): id шаблонов, per-user scope. */
   ReportTemplateFavorites: 'reports.templateFavorites',

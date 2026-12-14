@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
 
 vi.mock('./settingsStore.js', () => ({
   SettingsKey: {
-    FeatureMapOwnerRenames: 'featureMap.ownerRenames',
+    FeatureMapTitleOverrides: 'featureMap.titleOverrides',
   },
   settingsGetString: async (_db: unknown, key: string) => hoisted.settings.get(String(key)) ?? null,
   settingsSetString: async (_db: unknown, key: string, value: string) => {
@@ -28,23 +28,24 @@ import {
   featureMapFileCandidates,
   loadFeatureMap,
   readFeatureMapFile,
-  readFeatureMapOwnerRenames,
-  writeFeatureMapOwnerTitle,
+  readFeatureMapTitleOverrides,
+  writeFeatureMapTitleOverride,
 } from './featureMapService.js';
 
 const SAMPLE = [
   {
-    id: 'screen-engines',
+    id: 'tab.engines',
     title: 'Двигатели',
-    aliases: ['Список двигателей'],
+    aliases: ['Карточки двигателей'],
     kind: 'screen',
-    code: { component: 'EnginesPage' },
-    links: ['list-engines'],
+    code: { route: 'engines', component: 'EnginesPage' },
+    links: ['menu.production'],
+    ownerRenameable: true,
   },
   {
-    id: 'list-engines',
-    title: 'Список двигателей',
-    kind: 'list',
+    id: 'tab.admin',
+    title: 'Админ',
+    kind: 'screen',
     links: [],
     ownerRenameable: false,
   },
@@ -106,49 +107,47 @@ describe('карта функций — правки владельца', () => 
   });
 
   it('правка показывается вместо канона, канон остаётся рядом', async () => {
-    await writeFeatureMapOwnerTitle({}, 'user-1', 'screen-engines', 'Моторы', true);
-    const map = await loadFeatureMap({}, 'user-1');
-    const node = map.nodes.find((n) => n.id === 'screen-engines')!;
+    await writeFeatureMapTitleOverride({}, 'tab.engines', 'Моторы', true);
+    const map = await loadFeatureMap({});
+    const node = map.nodes.find((n) => n.id === 'tab.engines')!;
     expect(node.displayTitle).toBe('Моторы');
     expect(node.canonicalTitle).toBe('Двигатели');
     expect(node.renamed).toBe(true);
   });
 
-  it('правка одного пользователя не видна другому', async () => {
-    await writeFeatureMapOwnerTitle({}, 'user-1', 'screen-engines', 'Моторы', true);
-    const map = await loadFeatureMap({}, 'user-2');
-    const node = map.nodes.find((n) => n.id === 'screen-engines')!;
-    expect(node.displayTitle).toBe('Двигатели');
-    expect(node.renamed).toBe(false);
+  it('форма хранения — как в согласованном образце: { id узла: название }', async () => {
+    await writeFeatureMapTitleOverride({}, 'tab.engines', 'Моторы', true);
+    const raw = hoisted.settings.get('featureMap.titleOverrides');
+    expect(JSON.parse(raw ?? '{}')).toEqual({ 'tab.engines': 'Моторы' });
   });
 
   it('пустое название — правка снята, канон вернулся', async () => {
-    await writeFeatureMapOwnerTitle({}, 'user-1', 'screen-engines', 'Моторы', true);
-    await writeFeatureMapOwnerTitle({}, 'user-1', 'screen-engines', '', true);
-    const map = await loadFeatureMap({}, 'user-1');
-    const node = map.nodes.find((n) => n.id === 'screen-engines')!;
+    await writeFeatureMapTitleOverride({}, 'tab.engines', 'Моторы', true);
+    await writeFeatureMapTitleOverride({}, 'tab.engines', '', true);
+    const map = await loadFeatureMap({});
+    const node = map.nodes.find((n) => n.id === 'tab.engines')!;
     expect(node.displayTitle).toBe('Двигатели');
     expect(node.renamed).toBe(false);
   });
 
   it('узел с запретом правки править нельзя', async () => {
-    await expect(writeFeatureMapOwnerTitle({}, 'user-1', 'list-engines', 'Списки', false)).rejects.toThrow(
+    await expect(writeFeatureMapTitleOverride({}, 'tab.admin', 'Списки', false)).rejects.toThrow(
       'нельзя переименовать',
     );
   });
 
   it('правка переживает «перезапуск»: читается из хранилища, а не из памяти', async () => {
-    await writeFeatureMapOwnerTitle({}, 'user-1', 'screen-engines', 'Моторы', true);
+    await writeFeatureMapTitleOverride({}, 'tab.engines', 'Моторы', true);
     // «Перезапуск» — новый вызов сервиса, состояние читается из хранилища заново.
-    const renames = await readFeatureMapOwnerRenames({}, 'user-1');
-    expect(renames['screen-engines']).toBe('Моторы');
-    const map = await loadFeatureMap({}, 'user-1');
-    expect(map.nodes.find((n) => n.id === 'screen-engines')!.displayTitle).toBe('Моторы');
+    const overrides = await readFeatureMapTitleOverrides({});
+    expect(overrides['tab.engines']).toBe('Моторы');
+    const map = await loadFeatureMap({});
+    expect(map.nodes.find((n) => n.id === 'tab.engines')!.displayTitle).toBe('Моторы');
   });
 
   it('битое хранилище правок не роняет карту', async () => {
-    hoisted.settings.set('featureMap.ownerRenames', '{ не json');
-    const renames = await readFeatureMapOwnerRenames({}, 'user-1');
-    expect(renames).toEqual({});
+    hoisted.settings.set('featureMap.titleOverrides', '{ не json');
+    const overrides = await readFeatureMapTitleOverrides({});
+    expect(overrides).toEqual({});
   });
 });

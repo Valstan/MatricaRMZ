@@ -254,20 +254,20 @@ async function main() {
     const found = await evaluate(ws, `
       const input = searchInput();
       if (!input) return null;
-      setVal(input, 'Карточки двигателей');
+      setVal(input, 'Моя лента');
       await wait(600);
       const m = /Найдено: (\\d+) из (\\d+)/.exec(toolbarText());
       const rows = [...document.querySelectorAll('[data-feature-node]')].map((b) => b.getAttribute('data-feature-node'));
       return { found: m ? Number(m[1]) : -1, of: m ? Number(m[2]) : -1, rows };
     `);
-    note(found && found.found === 1 && found.rows.length === 1 && found.rows[0] === 'screen-engines',
+    note(found && found.found === 1 && found.rows.length === 1 && found.rows[0] === 'tab.history',
       'поиск нашёл раздел по прежнему названию', found);
 
     // Связи: выбираем узел и смотрим связанные.
     const detailState = await evaluate(ws, `
       setVal(searchInput(), '');
       await wait(500);
-      const row = nodeRow('screen-engines');
+      const row = nodeRow('tab.engines');
       if (!row) return null;
       click(row);
       await wait(600);
@@ -277,12 +277,12 @@ async function main() {
         hasRoute: t.includes('engines'),
         hasComponent: t.includes('EnginesPage'),
         hasPath: t.includes('EngineDetailsPage.tsx') || t.includes('EnginesPage.tsx'),
-        hasSummary: t.includes('Список двигателей и их карточки'),
-        hasLink: t.includes('Контракты') && t.includes('Список двигателей'),
+        hasSummary: t.includes('Список двигателей'),
+        hasLink: t.includes('Двигатель'),
         links: (t.match(/Ссылается на:|На него ссылаются:/g) ?? []).length,
       };
     `);
-    note(detailState && detailState.selected === 'screen-engines', 'узел выбран', detailState);
+    note(detailState && detailState.selected === 'tab.engines', 'узел выбран', detailState);
     note(detailState && detailState.hasRoute && detailState.hasComponent && detailState.hasPath,
       'видны название в коде, маршрут, компонент и путь');
     note(detailState && detailState.hasSummary, 'видно назначение в одну строку');
@@ -293,17 +293,17 @@ async function main() {
     // Переход по связи: клик по связанному узлу ведёт в него.
     const jumped = await evaluate(ws, `
       const btns = [...document.querySelectorAll('[data-feature-detail] button')];
-      const link = btns.find((b) => txt(b).includes('Контракты'));
+      const link = btns.find((b) => txt(b).trim().endsWith('Двигатель'));
       if (!link) return null;
       click(link);
       await wait(600);
       return detail()?.getAttribute('data-feature-detail') ?? '';
     `);
-    note(jumped === 'screen-contracts', 'переход по связи открыл связанный узел', jumped);
+    note(jumped === 'ent.engine', 'переход по связи открыл связанный узел', jumped);
 
     // Правка названия.
     await evaluate(ws, `
-      const row = nodeRow('screen-engines');
+      const row = nodeRow('tab.engines');
       if (row) { click(row); await wait(500); }
       const btn = [...document.querySelectorAll('[data-feature-detail] button')].find((b) => txt(b).includes('Переименовать'));
       if (!btn) return false;
@@ -333,7 +333,7 @@ async function main() {
       const st = await window.matrica.auth.status();
       const uid = st?.user?.id ?? '';
       const raw = await window.matrica.featureMap.list({ userId: uid });
-      const node = (raw.nodes ?? []).find((n) => n.id === 'screen-engines');
+      const node = (raw.nodes ?? []).find((n) => n.id === 'tab.engines');
       return { uid, node: node ? { displayTitle: node.displayTitle, canonicalTitle: node.canonicalTitle, renamed: node.renamed } : null };
     `);
     note(stored?.node && stored.node.displayTitle === 'Моторы' && stored.node.canonicalTitle === 'Двигатели',
@@ -344,7 +344,7 @@ async function main() {
   } else {
     // Фаза 2 — после перезапуска клиента: правка пережила перезапуск.
     const persisted = await evaluate(ws, `
-      const row = nodeRow('screen-engines');
+      const row = nodeRow('tab.engines');
       if (row) { click(row); await wait(600); }
       const t = detailText();
       return { shows: t.includes('Моторы'), badge: t.includes('изменено владельцем'), canonical: t.includes('Каноническое: «Двигатели»') };

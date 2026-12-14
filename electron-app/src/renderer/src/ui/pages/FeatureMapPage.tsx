@@ -48,10 +48,7 @@ function countByKind(nodes: readonly FeatureMapViewNode[]): KindCounts {
   return counts;
 }
 
-export function FeatureMapPage(props: { userId?: string }) {
-  // Логин пользователя — область правок названий. Правки живут в настройках КЛИЕНТА
-  // (локально), поэтому область — по логину, как у избранных разделов.
-  const userId = props.userId ?? '';
+export function FeatureMapPage() {
   const [nodes, setNodes] = useState<FeatureMapViewNode[]>([]);
   const [source, setSource] = useState<string | null>(null);
   const [emptyReason, setEmptyReason] = useState<string | null>(null);
@@ -67,7 +64,7 @@ export function FeatureMapPage(props: { userId?: string }) {
     setLoading(true);
     setError(null);
     try {
-      const res = await window.matrica.featureMap.list({ userId });
+      const res = await window.matrica.featureMap.list();
       if (!res.ok) {
         setError(res.error);
         setNodes([]);
@@ -83,7 +80,7 @@ export function FeatureMapPage(props: { userId?: string }) {
     } finally {
       setLoading(false);
     }
-  }, [userId]);
+  }, []);
 
   useEffect(() => {
     void reload();
@@ -113,7 +110,6 @@ export function FeatureMapPage(props: { userId?: string }) {
     setSaving(true);
     try {
       const res = await window.matrica.featureMap.setTitle({
-        userId,
         id: selected.id,
         title: draftTitle,
       });
@@ -136,7 +132,6 @@ export function FeatureMapPage(props: { userId?: string }) {
     setSaving(true);
     try {
       const res = await window.matrica.featureMap.setTitle({
-        userId,
         id: selected.id,
         title: '',
       });

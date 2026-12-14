@@ -22,7 +22,7 @@
       "ok": true,
       "what": "карта прочитана из файла данных",
       "extra": {
-        "узлов": 6
+        "узлов": 202
       }
     },
     {
@@ -43,9 +43,9 @@
       "what": "поиск нашёл раздел по прежнему названию",
       "extra": {
         "found": 1,
-        "of": 6,
+        "of": 202,
         "rows": [
-          "screen-engines"
+          "tab.history"
         ]
       }
     },
@@ -54,13 +54,13 @@
       "ok": true,
       "what": "узел выбран",
       "extra": {
-        "selected": "screen-engines",
+        "selected": "tab.engines",
         "hasRoute": true,
         "hasComponent": true,
         "hasPath": true,
         "hasSummary": true,
         "hasLink": true,
-        "links": 1
+        "links": 2
       }
     },
     {
@@ -82,7 +82,7 @@
       "phase": "1",
       "ok": true,
       "what": "переход по связи открыл связанный узел",
-      "extra": "screen-contracts"
+      "extra": "ent.engine"
     },
     {
       "phase": "1",
@@ -123,5 +123,5 @@
       "what": "фаза 1 завершена: правка сохранена, клиент перезапускаем и проверяем фазу 2"
     }
   ],
-  "at": "2026-12-14T16:10:13.907Z"
+  "at": "2026-12-14T16:42:13.718Z"
 }

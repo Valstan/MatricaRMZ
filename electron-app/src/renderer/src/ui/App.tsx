@@ -7004,9 +7004,7 @@ export function App() {
         {t === 'user_screens' && (
           <UserScreensPage onOpen={(id: string) => openUserScreen(id)} onEdit={(id: string | null) => editUserScreen(id)} />
         )}
-        {t === 'feature_map' && (
-          <FeatureMapPage userId={authStatus.user?.id ?? ''} />
-        )}
+        {t === 'feature_map' && <FeatureMapPage />}
         {t === 'user_screen' && selectedUserScreenId && (
           userScreenEditMode ? (
             <ScreenEditorPage
