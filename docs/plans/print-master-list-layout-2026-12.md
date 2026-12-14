@@ -145,9 +145,15 @@ export type ColumnLayoutState = {
 
 ### 5.2 Живая проверка (CDP-смоук на стенде `verifier-electron`, PC79, lane1)
 
-Смоук: `.claude/skills/verifier-electron/scripts/cdp-print-master-layout.mjs` — **26/26 PASS**.
+Смоук: `.claude/skills/verifier-electron/scripts/cdp-print-master-layout.mjs` — **36/36 PASS**
+(на слитом с `main` коде, под новой шапкой — управление колонками переехало в шапки, PR #2431).
 Отчёт: `.verifier-electron/print-master-layout-report.json`, снимки:
-`print-master-layout-list-reordered.png`, `print-master-layout-master.png`.
+`print-master-layout-list-reordered.png`, `print-master-layout-master.png`, выгруженные файлы
+`.verifier-electron/exports/Список двигателей.{xlsx,docx}`.
+
+Проверены ВСЕ каналы вывода: предпросмотр (лист), печать из контекстного меню, буфер обмена,
+Excel и Word (шапка файла сверяется с экраном) — везде тот же состав и порядок колонок, что на
+экране.
 
 Что проверено на живом клиенте (операторские действия — настоящие):
 
