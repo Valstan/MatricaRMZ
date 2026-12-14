@@ -4,7 +4,12 @@ import {
   ENGINE_DATA_IMPORT_TARGETS,
   buildEngineDataImportGaps,
   decideEngineDataImportGap,
+  emptyEngineDataImportMemory,
   engineDataImportCardValueText,
+  engineDataImportFieldsFor,
+  engineDataImportMemoryDone,
+  engineDataImportMemoryEntry,
+  engineDataImportMemoryRemember,
   engineDataImportTarget,
   engineDataImportTargetCodes,
   findEngineNumberInRow,
@@ -14,6 +19,12 @@ import {
   resolveEngineDataImportIntervalMs,
   type EngineDataImportEngineMatch,
 } from './engineDataImport.js';
+
+/** Справочник марок на время тестов: «ГОЗ» есть, «ДВ-09» нет. */
+const BRAND = (target: { reference?: { idCode: string } }, text: string) =>
+  target.reference && text.trim().toLowerCase() === 'гоз'
+    ? { id: 'brand-goz', name: 'ГОЗ' }
+    : null;
 
 const SHEET = {
   sheetName: 'Отгрузка',
@@ -114,7 +125,7 @@ describe('buildEngineDataImportGaps', () => {
     const { rows } = parseEngineDataImportRows({
       sourceId: 's1',
       sourceName: 'книга.xlsx',
-      sheet: { sheetName: 'Л', headers: ['Номер двигателя', 'Дт. отгр.'], rows: [{ rowNumber: 2, values: ['Э06АТ0889', '15.11.2026'] }] },
+      sheet: { sheetName: 'Л', headers: ['Номер двигателя', 'Отметка о движении'], rows: [{ rowNumber: 2, values: ['Э06АТ0889', '15.11.2026'] }] },
     });
     const gaps = buildEngineDataImportGaps({
       row: rows[0]!,
@@ -126,11 +137,27 @@ describe('buildEngineDataImportGaps', () => {
     expect(gaps[0]!.fieldCode).toBeNull();
   });
 
+  it('«Дт. отгр.» узнаётся — это дата отгрузки, а не «непонятный столбец»', () => {
+    const { rows } = parseEngineDataImportRows({
+      sourceId: 's1',
+      sourceName: 'книга.xlsx',
+      sheet: { sheetName: 'Л', headers: ['Номер двигателя', 'Дт. отгр.'], rows: [{ rowNumber: 2, values: ['Э06АТ0889', '15.11.2026'] }] },
+    });
+    const gaps = buildEngineDataImportGaps({
+      row: rows[0]!,
+      match: match({ engine_number: 'Э06АТ0889' }),
+      sourcePath: 'D:\\книга.xlsx',
+    });
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0]!.doubt).toBe('none');
+    expect(gaps[0]!.fieldCode).toBe('status_customer_sent_date');
+  });
+
   it('тип значения не подходит полю — сомнение', () => {
     const { rows } = parseEngineDataImportRows({
       sourceId: 's1',
       sourceName: 'книга.xlsx',
-      sheet: { sheetName: 'Л', headers: ['Номер двигателя', 'Год выпуска'], rows: [{ rowNumber: 2, values: ['Э06АТ0889', 'Самара'] }] },
+      sheet: { sheetName: 'Л', headers: ['Номер двигателя', 'Год'], rows: [{ rowNumber: 2, values: ['Э06АТ0889', 'Самара'] }] },
     });
     const gaps = buildEngineDataImportGaps({
       row: rows[0]!,
@@ -275,11 +302,14 @@ describe('карточки двигателя нет', () => {
       row: ROW,
       match: { engineNumber: 'Э06АТ0899', candidates: [], card: null },
       sourcePath: 'D:\\книга.xlsx',
+      resolveReference: BRAND,
     });
     expect(gaps.every((gap) => gap.cardMissing)).toBe(true);
     const kind = gaps.find((gap) => gap.fieldCode === 'engine_kind');
     expect(kind!.doubt).toBe('none');
     expect(kind!.payload).toBe('military');
+    // Вид из файла — ссылка на марку из справочника (решение владельца 11.12.2026).
+    expect(kind!.reference).toEqual({ id: 'brand-goz', name: 'ГОЗ' });
     const shipment = gaps.find((gap) => gap.fieldCode === 'status_customer_sent_date');
     expect(shipment!.doubt).toBe('none');
   });
@@ -307,5 +337,151 @@ describe('карточки двигателя нет', () => {
     expect(kind!.doubt).toBe('kind_unparsed');
     expect(kind!.payload).toBeNull();
     expect(decideEngineDataImportGap(kind!)).toBe('ai');
+  });
+});
+
+describe('вид двигателя — ссылка на марку из справочника', () => {
+  const ROW = {
+    sourceId: 's1',
+    sourceName: 'книга.xlsx',
+    sheetName: 'Отгрузка',
+    rowNumber: 2,
+    engineNumber: 'Э06АТ0899',
+    engineColumnIndex: 0,
+    cells: [
+      { columnIndex: 0, header: 'Номер двигателя', value: 'Э06АТ0899' },
+      { columnIndex: 1, header: 'Вид двигателя', value: 'ГОЗ' },
+    ],
+  };
+
+  it('марка из справочника — расхождение без сомнений, и несёт ссылку', () => {
+    const gaps = buildEngineDataImportGaps({
+      row: ROW,
+      match: { engineNumber: 'Э06АТ0899', candidates: [{ engineId: 'e1', engineNumber: 'Э06АТ0899' }], card: { engine_number: 'Э06АТ0899' } },
+      sourcePath: 'D:\\книга.xlsx',
+      resolveReference: BRAND,
+    });
+    const kind = gaps.find((gap) => gap.fieldCode === 'engine_kind');
+    expect(kind!.doubt).toBe('none');
+    expect(kind!.reference).toEqual({ id: 'brand-goz', name: 'ГОЗ' });
+  });
+
+  it('марки нет в справочнике — выдуманный текст молча не пишем', () => {
+    const gaps = buildEngineDataImportGaps({
+      row: { ...ROW, cells: [...ROW.cells.slice(0, 1), { columnIndex: 1, header: 'Вид двигателя', value: 'военный' }] },
+      match: { engineNumber: 'Э06АТ0899', candidates: [{ engineId: 'e1', engineNumber: 'Э06АТ0899' }], card: { engine_number: 'Э06АТ0899' } },
+      sourcePath: 'D:\\книга.xlsx',
+      resolveReference: BRAND,
+    });
+    const kind = gaps.find((gap) => gap.fieldCode === 'engine_kind');
+    expect(kind!.doubt).toBe('brand_unknown');
+    expect(kind!.reference).toBeNull();
+    // Сомнение уходит на разбор: сначала нейросеть, потом оператор.
+    expect(decideEngineDataImportGap(kind!)).toBe('ai');
+  });
+
+  it('запись полей: вид — приведённый, марка — ссылкой (id и подпись)', () => {
+    const target = engineDataImportTarget('engine_kind');
+    expect(target?.reference).toEqual({
+      idCode: 'engine_brand_id',
+      nameCode: 'engine_brand',
+      label: 'Марка двигателя (справочник)',
+    });
+    const fields = engineDataImportFieldsFor({
+      target: target!,
+      value: 'ГОЗ',
+      reference: { id: 'brand-goz', name: 'ГОЗ' },
+    });
+    expect(fields).toEqual({
+      engine_kind: 'military',
+      engine_brand_id: 'brand-goz',
+      engine_brand: 'ГОЗ',
+    });
+  });
+
+  it('дата отгрузки тянет за собой флаг этапа — одним правилом', () => {
+    const target = engineDataImportTarget('status_customer_sent_date');
+    const fields = engineDataImportFieldsFor({ target: target!, value: '15.11.2026' });
+    expect(fields!.status_customer_sent).toBe(true);
+  });
+});
+
+describe('память переноса', () => {
+  const GAP = {
+    id: 's1|Отгрузка|2|1|э06ат0889|status_customer_sent_date',
+    engineNumber: 'Э06АТ0889',
+    engineId: 'e1',
+    engineCandidates: [],
+    sourceId: 's1',
+    sourceName: 'книга.xlsx',
+    sourcePath: 'D:\\книга.xlsx',
+    sheetName: 'Отгрузка',
+    rowNumber: 2,
+    columnIndex: 1,
+    columnHeader: 'Дата отгрузки',
+    fieldCode: 'status_customer_sent_date',
+    fieldLabel: 'Дата отгрузки',
+    fieldKind: 'date' as const,
+    currentValue: null,
+    newValue: '15.11.2026',
+    payload: 1_700_000_000_000,
+    doubt: 'none' as const,
+    reference: null,
+    cardMissing: false,
+    rowCells: [],
+  };
+
+  it('записанное — второй раз не переносим и не спрашиваем', () => {
+    const memory = engineDataImportMemoryRemember({
+      memory: emptyEngineDataImportMemory(),
+      gapId: GAP.id,
+      newValue: GAP.newValue,
+      status: 'applied',
+      writtenValue: '15.11.2026',
+      engineId: 'e1',
+      decidedBy: 'rule',
+      now: 1,
+    });
+    const entry = engineDataImportMemoryEntry(memory, GAP);
+    expect(entry).toBeTruthy();
+    expect(engineDataImportMemoryDone({ entry, currentValue: '15.11.2026' })).toBe(true);
+  });
+
+  it('вопрос, который уже задан, заново не задаётся', () => {
+    const memory = engineDataImportMemoryRemember({
+      memory: emptyEngineDataImportMemory(),
+      gapId: GAP.id,
+      newValue: GAP.newValue,
+      status: 'asked',
+      now: 1,
+    });
+    const entry = engineDataImportMemoryEntry(memory, GAP);
+    expect(engineDataImportMemoryDone({ entry, currentValue: null })).toBe(true);
+  });
+
+  it('книга поправилась — расхождение разбирается заново (новые данные переносятся)', () => {
+    const memory = engineDataImportMemoryRemember({
+      memory: emptyEngineDataImportMemory(),
+      gapId: GAP.id,
+      newValue: GAP.newValue,
+      status: 'applied',
+      writtenValue: '15.11.2026',
+      now: 1,
+    });
+    const changed = { ...GAP, newValue: '16.11.2026' };
+    expect(engineDataImportMemoryEntry(memory, changed)).toBeNull();
+  });
+
+  it('карточку правили руками — переносим заново, а не молчим', () => {
+    const memory = engineDataImportMemoryRemember({
+      memory: emptyEngineDataImportMemory(),
+      gapId: GAP.id,
+      newValue: GAP.newValue,
+      status: 'applied',
+      writtenValue: '15.11.2026',
+      now: 1,
+    });
+    const entry = engineDataImportMemoryEntry(memory, GAP);
+    expect(engineDataImportMemoryDone({ entry, currentValue: '01.01.2026' })).toBe(false);
   });
 });

@@ -593,6 +593,7 @@ export function PpeCardsPage(props: { onOpen: (employeeId: string) => void }) {
           title="Карточки СИЗ"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={state}
           rows={sorted}
           selectedRows={selectedRows}
           storageKey="list:ppe-cards:printFields"
@@ -608,6 +609,7 @@ export function PpeCardsPage(props: { onOpen: (employeeId: string) => void }) {
           title="Карточки СИЗ"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={state}
           rows={sorted}
           selectedRows={printScopeRows ?? selectedRows}
           storageKey="list:ppe-cards:printFields"
