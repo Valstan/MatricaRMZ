@@ -28,12 +28,19 @@ import {
   buildEngineDataImportGaps,
   decideEngineDataImportGap,
   emptyEngineDataImportReport,
+  emptyEngineDataImportMemory,
   engineDataImportCardValueText,
   engineDataImportDoubtText,
+  engineDataImportFieldsFor,
   engineDataImportKnownFields,
+  engineDataImportMemoryDone,
+  engineDataImportMemoryEntry,
+  engineDataImportMemoryRemember,
+  engineDataImportMemoryTrim,
   engineDataImportPayload,
   engineDataImportQuestionOptions,
   engineDataImportTarget,
+  engineDataImportTargetCodes,
   parseEngineDataImportRows,
   parseEngineKindFromText,
   type ContractKind,
@@ -41,8 +48,12 @@ import {
   type EngineDataImportAiRequest,
   type EngineDataImportEngineMatch,
   type EngineDataImportGap,
+  type EngineDataImportMemory,
   type EngineDataImportQuestion,
+  type EngineDataImportReferenceMatch,
   type EngineDataImportReport,
+  type EngineDataImportRow,
+  type EngineDataImportTarget,
   type FileSearchExcelSheet,
   type FileSearchSource,
 } from '@matricarmz/shared';
@@ -65,6 +76,27 @@ export type EngineDataImportPorts = {
   findEngines: (engineNumber: string) => Promise<EngineDataImportEngineMatch>;
   /** Записать поля в карточку (единственная дверь — `saveEngineCardGated`). */
   writeEngineFields: (engineId: string, fields: Record<string, unknown>) => Promise<void>;
+  /**
+   * Найти запись справочника по значению из файла (марка двигателя).
+   *
+   * null — соответствия нет: тогда значение молча не пишется, а расхождение
+   * уходит на разбор (сначала нейросеть, потом оператор).
+   */
+  resolveReference?: (
+    target: EngineDataImportTarget,
+    text: string,
+  ) => Promise<EngineDataImportReferenceMatch | null> | EngineDataImportReferenceMatch | null;
+  /**
+   * Память переноса: что уже сделано (переживает проход).
+   *
+   * Без неё каждый проход заново спрашивал бы модель и оператора про одни и те
+   * же строки — от этого и появилось «показывает, что ищет, но непонятно, что
+   * сделал» (аудит 10.12.2026).
+   */
+  memory?: {
+    load: () => Promise<EngineDataImportMemory>;
+    save: (memory: EngineDataImportMemory) => Promise<void>;
+  };
   /**
    * Завести карточку двигателя, которого нет в программе (заказ владельца
    * 09.12.2026), и записать в неё поля — той же дверью `saveEngineCardGated`.
@@ -102,6 +134,13 @@ function cardValue(card: Record<string, unknown> | null, code: string): string |
  * Этап-флаг поднимается вместе с датой: дата отгрузки без флага «отгружен
  * заказчику» — это дата в пустоте (в карточке дата этапа и флаг — одно
  * целое).
+ *
+ * Значение вида двигателя идёт ссылкой на марку из справочника (решение
+ * владельца 11.12.2026): `engineDataImportFieldsFor` собирает и вид, и
+ * `engine_brand_id` с подписью — одним правилом, чтобы в одном пути не
+ * оказалось 'military', а в другом — набранный текст.
+ *
+ * Возвращает записанные поля — их же кладём в память переноса.
  */
 async function writeGap(
   options: EngineDataImportOptions,
@@ -109,19 +148,39 @@ async function writeGap(
   engineId: string,
   fieldCode: string,
   value: string,
-): Promise<void> {
+): Promise<Record<string, unknown>> {
   const target = engineDataImportTarget(fieldCode);
   if (!target) throw new Error(`поле карточки «${fieldCode}» неизвестно`);
-  // Вид двигателя в карточке — 'military'/'civil', а в файле слово («ГОЗ»):
-  // приводим по правилу домена, иначе в поле попадёт «ГОЗ».
-  const payload =
-    target.code === 'engine_kind'
-      ? parseEngineKindFromText(value)
-      : engineDataImportPayload(target, value);
-  if (payload == null) throw new Error(`значение «${value}» не приводится к виду поля «${target.label}»`);
-  const fields: Record<string, unknown> = { [fieldCode]: payload };
-  if (target.stageFlag) fields[target.stageFlag.code] = true;
+  const fields = engineDataImportFieldsFor({ target, value, reference: gap.reference });
+  if (!fields) throw new Error(`значение «${value}» не приводится к виду поля «${target.label}»`);
   await options.ports.writeEngineFields(engineId, fields);
+  return fields;
+}
+
+/**
+ * Ссылки на справочник для строки файла: вид двигателя → марка.
+ *
+ * Ищем ДО разбора расхождений: домен чист и синхронен, а справочник читает
+ * главный процесс. Нет соответствия — ссылки нет, и модуль ничего молча не
+ * пишет: расхождение уходит на разбор (сначала нейросеть, потом оператор).
+ */
+async function resolveRowReferences(
+  options: EngineDataImportOptions,
+  row: EngineDataImportRow,
+): Promise<Map<string, EngineDataImportReferenceMatch | null>> {
+  const out = new Map<string, EngineDataImportReferenceMatch | null>();
+  const resolver = options.ports.resolveReference;
+  if (!resolver) return out;
+  for (const cell of row.cells) {
+    const text = cell.value.trim();
+    if (!text || out.has(text)) continue;
+    const target = engineDataImportTargetCodes(cell.header)
+      .map((code) => engineDataImportTarget(code))
+      .find((item): item is EngineDataImportTarget => !!item && !!item.reference);
+    if (!target) continue;
+    out.set(text, (await resolver(target, text)) ?? null);
+  }
+  return out;
 }
 
 /** Вопрос оператору — с показом источника и цели. */
@@ -209,6 +268,11 @@ export async function runEngineDataImport(
   const now = options.now ?? (() => Date.now());
   const report = emptyEngineDataImportReport(now());
   const sources = options.sources ?? [];
+  // ПАМЯТЬ ПЕРЕНОСА: что уже сделано в прошлых проходах. Лежит на диске и
+  // переживает проход — иначе каждый проход заново спрашивал бы модель и
+  // оператора про одни и те же строки.
+  const loadedMemory = await options.ports.memory?.load().catch(() => emptyEngineDataImportMemory());
+  let memory: EngineDataImportMemory = loadedMemory ?? emptyEngineDataImportMemory();
   if (sources.length === 0) {
     report.notes.push('Источники не добавлены — переносить нечего');
     return report;
@@ -272,7 +336,15 @@ export async function runEngineDataImport(
           card: null,
         }));
 
-        const gaps = buildEngineDataImportGaps({ row, match, sourcePath: source.path });
+        // Ссылка на справочник (марка двигателя) ищется ДО разбора расхождений:
+        // домен чист и синхронен, а справочник читает главный процесс.
+        const references = await resolveRowReferences(options, row);
+        const gaps = buildEngineDataImportGaps({
+          row,
+          match,
+          sourcePath: source.path,
+          resolveReference: (_target, text) => references.get(text) ?? null,
+        });
         report.gapsFound += gaps.length;
 
         // КАРТОЧКИ НЕТ (заказ владельца 09.12.2026): её предлагается завести и
@@ -336,6 +408,7 @@ export async function runEngineDataImport(
                   newValue: '',
                   payload: null,
                   doubt: 'kind_required',
+                  reference: null,
                   cardMissing: true,
                   rowCells: [],
                 },
@@ -363,6 +436,13 @@ export async function runEngineDataImport(
             engine_number: row.engineNumber,
             engine_kind: kind,
           };
+          // Вид из файла — это МАРКА: в карточку кладём ссылку на запись
+          // справочника марок (решение владельца 11.12.2026), а не текст.
+          const kindTarget = engineDataImportTarget('engine_kind');
+          if (kindGap?.reference && kindTarget?.reference) {
+            fields[kindTarget.reference.idCode] = kindGap.reference.id;
+            fields[kindTarget.reference.nameCode] = kindGap.reference.name;
+          }
           for (const gap of planned) {
             const target = engineDataImportTarget(gap.fieldCode!);
             if (!target) continue;
@@ -423,12 +503,31 @@ export async function runEngineDataImport(
           // Поле, уже записанное вместе с заведением карточки, — не трогаем.
           if (writtenGapIds.has(gap.id)) continue;
 
+          // ПАМЯТЬ ПЕРЕНОСА: это расхождение уже разбирали в прошлом проходе, и
+          // с тех пор книга не менялась. Повторно ни модель, ни оператора не
+          // спрашиваем (аудит 10.12.2026: «непонятно, что модуль уже сделал»).
+          const memoryEntry = engineDataImportMemoryEntry(memory, gap);
+          if (engineDataImportMemoryDone({ entry: memoryEntry, currentValue: gap.currentValue })) {
+            report.alreadyDone += 1;
+            continue;
+          }
+
           const decision = decideEngineDataImportGap(gap);
 
           // Однозначное расхождение: поле известно, пустое, тип совпал.
           if (decision === 'auto' && engineId && gap.fieldCode) {
             try {
-              await writeGap(options, gap, engineId, gap.fieldCode, gap.newValue);
+              const written = await writeGap(options, gap, engineId, gap.fieldCode, gap.newValue);
+              memory = engineDataImportMemoryRemember({
+                memory,
+                gapId: gap.id,
+                newValue: gap.newValue,
+                status: 'applied',
+                writtenValue: engineDataImportCardValueText(written[gap.fieldCode] ?? null),
+                engineId,
+                decidedBy: 'rule',
+                now: now(),
+              });
               report.applied += 1;
               report.appliedList.push({
                 engineId,
@@ -490,10 +589,20 @@ export async function runEngineDataImport(
                 !!targetEngineId &&
                 target.auto &&
                 current == null &&
-                engineDataImportPayload(target, gap.newValue) != null;
+                engineDataImportFieldsFor({ target, value: gap.newValue, reference: gap.reference }) != null;
               if (canWrite && fieldCode && targetEngineId) {
                 try {
-                  await writeGap(options, gap, targetEngineId, fieldCode, gap.newValue);
+                  const written = await writeGap(options, gap, targetEngineId, fieldCode, gap.newValue);
+                  memory = engineDataImportMemoryRemember({
+                    memory,
+                    gapId: gap.id,
+                    newValue: gap.newValue,
+                    status: 'applied',
+                    writtenValue: engineDataImportCardValueText(written[fieldCode] ?? null),
+                    engineId: targetEngineId,
+                    decidedBy: 'ai',
+                    now: now(),
+                  });
                   report.applied += 1;
                   report.appliedList.push({
                     engineId: targetEngineId,
@@ -522,6 +631,15 @@ export async function runEngineDataImport(
                 }
               }
             } else if (advice?.disposition === 'skip') {
+              memory = engineDataImportMemoryRemember({
+                memory,
+                gapId: gap.id,
+                newValue: gap.newValue,
+                status: 'skipped',
+                engineId,
+                decidedBy: 'ai',
+                now: now(),
+              });
               report.skipped.push({
                 engineNumber: gap.engineNumber,
                 sourceName: gap.sourceName,
@@ -550,6 +668,17 @@ export async function runEngineDataImport(
             });
             continue;
           }
+          // Вопрос задан — запомнили: в следующем проходе тот же вопрос
+          // оператору и модели не задаётся заново.
+          memory = engineDataImportMemoryRemember({
+            memory,
+            gapId: gap.id,
+            newValue: gap.newValue,
+            status: 'asked',
+            engineId,
+            decidedBy: advice ? 'ai' : null,
+            now: now(),
+          });
           report.questions.push(buildQuestion({ gap, advice, now: now(), engineId }));
         }
       }
@@ -557,10 +686,15 @@ export async function runEngineDataImport(
   }
 
   report.finishedAt = now();
+  // Память переноса сохраняем: она должна пережить проход.
+  if (options.ports.memory) {
+    await options.ports.memory.save(engineDataImportMemoryTrim(memory)).catch(() => undefined);
+  }
   options.log(
     `engine-data-import: источников ${report.sourcesScanned}, строк ${report.rowsParsed}, ` +
       `расхождений ${report.gapsFound}, карточек заведено ${report.cardsCreated}, ` +
-      `записано ${report.applied}, нейросеть спрошена ${report.aiConsulted} раз, ` +
+      `записано ${report.applied}, уже перенесено ${report.alreadyDone}, ` +
+      `нейросеть спрошена ${report.aiConsulted} раз, ` +
       `вопросов оператору ${report.questions.length}`,
   );
   return report;
