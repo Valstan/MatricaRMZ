@@ -66,7 +66,7 @@ import {
 
 import { Button } from '../components/Button.js';
 import { useConfirm } from '../components/ConfirmContext.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрезы 3–4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрезы 3–4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 // Единый модуль вложений карточки — общий для всех разделов программы
 // (заказ владельца 04.12.2026: «фото и документы» программы).
@@ -1510,7 +1510,7 @@ export function ProductionProgramPage(props: Props) {
   }, [hierarchy.currentHalfKey]);
 
   /**
-   * Нейросеть подготовила список — открываем окно «Добавить двигатели списком».
+   * ИИваныч подготовил список — открываем окно «Добавить двигатели списком».
    *
    * Само окно забирает готовый список при открытии (`takePreparedAdd`), поэтому здесь
    * достаточно его открыть. Пачка чужой программы не трогаем: она дождётся своего
@@ -3377,14 +3377,32 @@ export function ProductionProgramPage(props: Props) {
       {layout.railView === 'catalog' ? (
         <SectionCard
           title="Производственные программы"
-          actions={
-            props.canEdit ? (
+        >
+          {/* Ряд действий — ОТДЕЛЬНОЙ строкой над каталогом, а не в шапке карточки:
+              колонка узкая, в шапке двум кнопкам места не хватает, и «ИИваныч»
+              уезжал на вторую строку. Требование владельца (10.12.2026): «ИИваныч»
+              рядом с «Новый план», на одном уровне в ряду. Ряд переносится на
+              узком экране (кнопки не режутся). */}
+          <div
+            style={{
+              display: 'flex',
+              gap: 8,
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+              flexWrap: 'wrap',
+              marginBottom: 8,
+            }}
+          >
+            {props.canEdit ? (
               <Button onClick={() => void createProgram()} disabled={busy}>
                 Новый план
               </Button>
-            ) : null
-          }
-        >
+            ) : null}
+            <AiSectionButton
+              section="production_program"
+              context={{ programTitle: selected?.title ?? '' }}
+            />
+          </div>
           <div style={{ display: 'grid', gap: 8 }}>
             {/* Переключатель вида списка — рядом с плашками, а не в шапке карточки:
                 в шапке он отбирал бы место у названия раздела. */}
@@ -3420,14 +3438,30 @@ export function ProductionProgramPage(props: Props) {
       ) : layout.railView === 'cards' ? (
         <SectionCard
           title="Производственные программы"
-          actions={
-            props.canEdit ? (
+        >
+          {/* Тот же ряд действий, что и в каталоге: «Новый план» и «ИИваныч»
+              на одном уровне, отдельной строкой (в шапке карточки места на две
+              кнопки не хватает — колонка узкая). */}
+          <div
+            style={{
+              display: 'flex',
+              gap: 8,
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+              flexWrap: 'wrap',
+              marginBottom: 8,
+            }}
+          >
+            {props.canEdit ? (
               <Button onClick={() => void createProgram()} disabled={busy}>
                 Новый план
               </Button>
-            ) : null
-          }
-        >
+            ) : null}
+            <AiSectionButton
+              section="production_program"
+              context={{ programTitle: selected?.title ?? '' }}
+            />
+          </div>
           <div style={{ display: 'grid', gap: 8 }}>
             {/* Переключатель списка — рядом с плашками, а не в шапке карточки:
                 в шапке он отбирал бы место у названия раздела. */}
@@ -3912,16 +3946,16 @@ export function ProductionProgramPage(props: Props) {
                     >
                       Добавить списком
                     </Button>
-                    {/* Нейросеть рядом с «Добавить списком» (промт КАРМАНА #176,
+                    {/* Иваныч рядом с «Добавить списком» (промт КАРМАНА #176,
                         разрез 3): оператор пишет номера (или кладёт файл), агент
                         готовит список, и это же окно открывается с готовыми номерами.
                         Кнопка — общая для всех разделов (разрез 4); её нет там, где
-                        нет канала действий (планшет). */}
+                        нет канала действий (планшет). Подпись у неё общая:
+                        «Спроси у Иваныча». */}
                     <AiSectionButton
                       section="production_program"
                       context={{ programTitle: selected?.title ?? '' }}
                       dataAction="ai-add-by-numbers"
-                      title="Нейросеть: спросить про план и подготовить список двигателей"
                     />
                   </div>
                   {hint ? (

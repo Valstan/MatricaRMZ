@@ -129,7 +129,7 @@ export * from './domain/productionProgramPrintFixtures.js';
 export * from './domain/productionProgramPrintLayout.js';
 // Клиентские инструменты агента: контракт подготовленного списка и тексты отказов.
 export * from './domain/agentTools.js';
-// Контекст раздела для нейросети: вопрос кнопки «Нейросеть» (промт КАРМАНА #176, разрез 4).
+// Контекст раздела для нейросети: вопрос кнопки «ИИваныч» (промт КАРМАНА #176, разрез 4).
 export * from './domain/aiSectionContext.js';
 // Формы действий нейросети для окна: запрос подтверждения и шаг агента.
 export * from './domain/agentConfirmation.js';

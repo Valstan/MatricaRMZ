@@ -302,7 +302,7 @@ export function ServicePriceOrdersPage(props: { canEdit: boolean; onOpenService?
               + Приказ
             </Button>
           ) : null}
-          {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+          {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
               «ИИваныча» с вопросом, в котором едет контекст раздела «Приказы о ценах». */}
           <AiSectionButton section="service_price_orders" />
         </div>

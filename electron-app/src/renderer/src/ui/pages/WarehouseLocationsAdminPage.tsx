@@ -198,7 +198,7 @@ export function WarehouseLocationsAdminPage(props: { canManage: boolean; onOpenW
         <span style={{ color: 'var(--subtle)', fontSize: 12 }}>
           Единый справочник складских локаций. Цеха автоматически синхронизируются из раздела «Цеха».
         </span>
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Склады и цеха». */}
         <AiSectionButton section="warehouses_admin" />
       </div>

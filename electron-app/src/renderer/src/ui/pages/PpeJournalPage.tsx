@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PpeJournalRow, PpeKind, PpeUndeliveredRow } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { FormField } from '../components/FormField.js';
 import { Input } from '../components/Input.js';
@@ -174,7 +174,7 @@ export function PpeJournalPage() {
           <Button variant="primary" onClick={() => void load()} disabled={busy}>
             Показать
           </Button>
-          {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): кнопка в панели действий
+          {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): кнопка в панели действий
               журнала, рядом с прочими действиями. */}
           <AiSectionButton section="ppe_cards" />
           <Button onClick={print} disabled={busy || rows.length === 0}>
