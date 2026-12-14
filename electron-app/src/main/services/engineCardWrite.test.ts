@@ -40,6 +40,7 @@ const EAV_DDL = `
 `;
 
 const DAY1 = Date.UTC(2026, 8, 28, 9, 0, 0);
+const SHIP_DATE = Date.UTC(2026, 9, 15, 0, 0, 0);
 
 function makeDb() {
   const sqlite = new Database(':memory:');
@@ -67,6 +68,38 @@ describe('карточка двигателя и этапы ремонта', () 
     const arrival = stages.find((r) => r.code === 'arrival');
     expect(arrival?.at).toBe(DAY1);
     expect(arrival?.source).toEqual({ kind: 'card_date', attr: 'arrival_date' });
+    sqlite.close();
+  });
+
+  it('дата отгрузки поднимает этап «Отгрузка двигателя заказчику» — так и должно быть', async () => {
+    const { sqlite, db } = makeDb();
+    sqlite.prepare(`INSERT INTO erp_engine_cards (id, created_at, updated_at) VALUES (?,?,?)`).run('e-1', 10, 20);
+
+    // Решение владельца 11.12.2026: запись даты отгрузки САМА поднимает этап
+    // отгрузки. Это ожидаемое поведение, и тест его держит: правка флага
+    // «отгружен заказчику» его не должна сломать.
+    const res = await saveEngineCardGated(
+      { db, actor: 'tester', canWriteStageRow: true },
+      'e-1',
+      { status_customer_sent_date: SHIP_DATE, status_customer_sent: true },
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.warnings ?? []).toEqual([]);
+
+    const stages = await listRepairStageRows(db, 'e-1');
+    const shipped = stages.find((r) => r.code === 'shipped');
+    expect(shipped?.at).toBe(SHIP_DATE);
+    expect(shipped?.source).toEqual({ kind: 'card_date', attr: 'status_customer_sent_date' });
+
+    // И флаг на месте: дата отгрузки и флаг «отгружен заказчику» — одно целое.
+    const row = sqlite
+      .prepare(
+        `SELECT status_customer_sent AS s, status_customer_sent_date AS d FROM erp_engine_cards WHERE id='e-1'`,
+      )
+      .get() as { s: number; d: number };
+    expect(Number(row.s)).toBe(1);
+    expect(Number(row.d)).toBe(SHIP_DATE);
     sqlite.close();
   });
 
