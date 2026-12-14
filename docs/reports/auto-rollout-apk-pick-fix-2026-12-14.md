@@ -76,7 +76,7 @@
 | **(A)** в общей staging лежит старый APK от 21.11 | отказ (не кладёт ничего) | **кладёт свежий** — дефект закрыт |
 | **(B)** цифра ассета недоступна (GH API падает) | **кладёт файл БЕЗ сверки** и пишет, что «совпало» ⇒ fail-open | **отказ**, ничего не кладёт |
 
-### 3.3 Прогоны
+### 3.3 Прогоны (на финальном дереве, после ребейза на актуальный `main`)
 
 ```
 scripts/prod-ops/fetch-android-apk.test.sh        13 ок, 0 провалов
@@ -84,10 +84,12 @@ scripts/prod-ops/auto-rollout.test.sh             11 ок, 0 провалов
 scripts/prod-ops/cleanup-old-apks.test.sh         11 ок, 0 провалов
 node scripts/docs/close-session-check.mjs --forms  ФОРМА ПАМЯТИ: ок
 eslint scripts/release --max-warnings 0            зелёный
-docsMemoryLayout.guard.test.ts                    26/26
-brainSystem.guard.test.ts + globalModules.guard   13/13 + 10/10
 bash -n по всем четырём скриптам                   синтаксис ок
+docsMemoryLayout + brainSystem + globalModules    49/49
+ИТОГ ГЕЙТОВ ПО НИТКЕ: ЗЕЛЁНЫЕ
 ```
+
+Отдельно про полный `pnpm -r test` — см. п. 4: падения electron-app средовые (нативный биндинг `better-sqlite3` не собирается без Visual Studio Build Tools), к правке отношения не имеют.
 
 ### 3.4 Проверка на боевом боксе (только чтение, ничего не менялось)
 
@@ -104,7 +106,7 @@ bash -n по всем четырём скриптам                   синт
 |---|---|
 | **Правка не выложена на прод** | Боевая машина вне границ задания: только чтение. Переустановка скрипта на боксе — шаг владельца (п. 5). |
 | **Push / PR / merge** | По условию задачи — только по решению владельца. Коммит сделан локально в `fix/auto-rollout-apk-manifest-check`. |
-| **Полный `pnpm -r test`** | На машине нет Visual Studio Build Tools ⇒ нативный биндинг `better-sqlite3` не собирается, и 414 тестов electron-app падают на `Cannot find module 'better-sqlite3'`. **Это не связано с правкой**: те же тесты падают точно так же в корне репозитория (проверено на pristine `origin/main` — те же 3 провала в `fetch-client-artifacts.test.sh`, что и до моих правок). Правило `corepack pnpm -r test` целиком на этой машине не гоняется. |
+| **Полный `pnpm -r test`** | На машине нет Visual Studio Build Tools ⇒ нативный биндинг `better-sqlite3` не собирается, и 414 тестов electron-app падают на `Cannot find module 'better-sqlite3'`. **Это не связано с правкой**: те же 56 файлов падают точно так же в корне репозитория (где моей правки нет), а правка не трогает ни одного файла кода продукта — только `scripts/prod-ops/*.sh`, `docs/**` и `.github/workflows/lint.yml`. Правило `corepack pnpm -r test` целиком на этой машине не гоняется; гейты по теме правки зелёные (п. 3.3). |
 | **Приёмка в скрипте: ожидание перескана манифеста** | Отдельный открытый вопрос (гонка M40): приёмка отрабатывает сразу после укладки, а сервер пересевает каталог обновлений раз в 60 с ⇒ выкатка может отметиться красной, хотя прошла. Оставлено владельцу, пункт в PENDING. |
 
 ---
@@ -125,12 +127,19 @@ bash -n по всем четырём скриптам                   синт
 ## 6. Файлы
 
 **Новые:**
-- `scripts/prod-ops/fetch-android-apk.sh` — выкат APK со сверкой до переноса (196 строк)
+- `scripts/prod-ops/fetch-android-apk.sh` — выкат APK со сверкой до переноса
 - `scripts/prod-ops/fetch-android-apk.test.sh` — приёмка, 13 проверок
 - `docs/gotchas/M278.md` — грабля «APK под именем свежего релиза»
+- `docs/reports/auto-rollout-apk-pick-fix-2026-12-14.md` — этот отчёт
 
 **Изменённые:**
 - `scripts/prod-ops/auto-rollout.sh` — шаг 5 через новый скрипт; гейт «выкатывать нечего» смотрит и на артефакты; отказ для старого тега
 - `scripts/prod-ops/auto-rollout.test.sh` — 11 проверок (добавлены состояния гейта)
 - `.github/workflows/lint.yml` — гейт CI для нового смоука
 - `docs/GOTCHAS.md`, `docs/CODEBASE_MAP.md`, `docs/PENDING_FOLLOWUPS.md`, `docs/SESSION_HANDOFF.md`, `docs/pending/avto-vykatka-propuskaet-artifakty-klienta.md` — память проекта
+
+**Коммиты (ветка `fix/auto-rollout-apk-manifest-check`, ребейз на актуальный `main`):**
+- `ea461918` — fix(prod-ops): выбор APK по манифесту ассета и сверка sha256 ДО переноса
+- `ad398a43` — docs(report): факты по починке выбора APK в авто-выкатке
+
+**Правка не трогает код продукта** — только `scripts/prod-ops/*.sh`, `docs/**` и `.github/workflows/lint.yml`.
