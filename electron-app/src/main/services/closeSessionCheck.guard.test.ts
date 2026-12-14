@@ -44,6 +44,21 @@ function runScript(args: string[]): RunResult {
   }
 }
 
+/**
+ * Прогоны инструмента по ЖИВОМУ репозиторию — на этапе импорта файла, а не внутри теста.
+ *
+ * Почему: инструмент обходит дерево документов в отдельном процессе node — это
+ * подготовка данных к проверке, а не сама проверка, но внутри тела теста она
+ * попадала в его бюджет времени: на монорепо-прогоне (`pnpm -r test`, четыре набора
+ * разом) гейт краснел по таймауту в 5000 мс (M246), хотя в одиночку проходит за ~2 с.
+ */
+const LIVE_FORMS = runScript(['--forms']);
+const LIVE_LIMITS = runScript(['--limits']);
+
+/** Исходники сторожей форм памяти — читаются на этапе импорта файла. */
+const FORMS_GUARD_SOURCE = readFileSync(formsGuardPath, 'utf8');
+const REGISTRY_GUARD_SOURCE = readFileSync(registryGuardPath, 'utf8');
+
 /** Фикстура с ЗАВЕДОМО плохими формами — по одному нарушению каждого вида. */
 function makeBrokenFixture(): string {
   const root = mkdtempSync(join(tmpdir(), 'close-check-'));
@@ -109,7 +124,7 @@ function makeBrokenFixture(): string {
 
 describe('пред-полёт закрытия сессии', () => {
   it('проходит на живом репозитории — формы сейчас в порядке', () => {
-    const result = runScript(['--forms']);
+    const result = LIVE_FORMS;
     expect(result.code, `нарушения форм в рабочем дереве:\n${result.out}`).toBe(0);
   });
 
@@ -127,9 +142,9 @@ describe('пред-полёт закрытия сессии', () => {
   });
 
   it('потолки инструмента совпадают с потолками сторожа форм памяти', () => {
-    const limits = JSON.parse(runScript(['--limits']).out) as Record<string, number>;
-    const formsGuard = readFileSync(formsGuardPath, 'utf8');
-    const registryGuard = readFileSync(registryGuardPath, 'utf8');
+    const limits = JSON.parse(LIVE_LIMITS.out) as Record<string, number>;
+    const formsGuard = FORMS_GUARD_SOURCE;
+    const registryGuard = REGISTRY_GUARD_SOURCE;
 
     /** Значение константы из исходника сторожа: `900` или `100 * 1024`. */
     const guardValue = (source: string, name: string): number => {
