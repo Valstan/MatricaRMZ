@@ -122,7 +122,7 @@
 | `electron-app/src/renderer/src/ui/components/ProductionProgramAtPlantDialog.tsx` | **новое** окно «Двигатели на заводе» с галочками |
 | `electron-app/src/renderer/src/ui/components/ProductionProgramAtPlantDialog.guard.test.ts` | **новый** сторож окна |
 | `electron-app/src/renderer/src/ui/pages/ProductionProgramPage.guard.test.ts` | сторож: колонки, авто-добавление, отсутствие кнопки, кнопки слева, окно по поставщику |
-| `.claude/skills/verifier-electron/scripts/cdp-pp-single-add.mjs` | **новый** живой CDP-смоук нитки (10 пунктов) — рядом с остальными смоуками скилла, чтобы приёмку можно было повторить |
+| `.claude/skills/verifier-electron/scripts/cdp-pp-single-add.mjs` | **новый** живой CDP-смоук нитки (11 пунктов) — рядом с остальными смоуками скилла, чтобы приёмку можно было повторить |
 
 ---
 
@@ -141,7 +141,7 @@
 | `corepack pnpm -r test` (весь монорепо) | ✅ 0 — shared **194** файла, client-core **9**, backend-api **259**, electron-app **459** (+2 пропущено), android-app **21**; упавших файлов — 0 |
 | `node scripts/docs/close-session-check.mjs --forms` | ✅ форма памяти в порядке |
 | Сторожи нитки: `ProductionProgramPage.guard.test.ts`, `ProductionProgramAtPlantDialog.guard.test.ts`, `shared/src/domain/productionProgram.test.ts` | ✅ зелёные |
-| Живой CDP-смоук (стенд `lane2`) | ✅ **10/10 PASS** |
+| Живой CDP-смоук (стенд `lane2`) | ✅ **11/11 PASS** |
 | CI по PR #2454 | ✅ зелёный по всем workflow |
 
 **Грабли окружения (не код):** `better-sqlite3` в воркауте живёт под двумя ABI — Electron
@@ -156,7 +156,7 @@ Node-бинарь); без этого 11 тестов `client-core` падают
 
 Стенд: свой именованный (`lane2`: backend 3003, БД `matricarmz_dev_lane2`, renderer 5175,
 CDP 9236) — соседние линии не задеты. Смоук:
-`.claude/skills/verifier-electron/scripts/cdp-pp-single-add.mjs`, **10/10 PASS**,
+`.claude/skills/verifier-electron/scripts/cdp-pp-single-add.mjs`, **11/11 PASS**,
 прогон 14.12.2026 на итоговом коде (после ребейза на свежий `main`).
 
 | Шаг смоука | Факт с живого экрана |

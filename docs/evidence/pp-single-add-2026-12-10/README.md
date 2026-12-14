@@ -3,7 +3,7 @@
 Живая приёмка **14.12.2026** на локальном стенде `lane2` (backend **3003**, БД
 `matricarmz_dev_lane2`, рендер **5175**, CDP **9236**) смоуком
 [`.claude/skills/verifier-electron/scripts/cdp-pp-single-add.mjs`](../../../../.claude/skills/verifier-electron/scripts/cdp-pp-single-add.mjs)
-— **10/10 PASS**. Отчёт прогона: [`report.json`](report.json).
+— **11/11 PASS**. Отчёт прогона: [`report.json`](report.json).
 
 Заказ владельца 10.12.2026 (голосовое): неудобно добавлять двигатели по одному; в
 выпадающем меню показывать номер двигателя, марку, трёхзначный код контракта и

@@ -2,7 +2,7 @@
 
 **Нитка:** одиночное добавление двигателя в «Производственной программе» · **заказ владельца:** 10.12.2026 (голосовое)
 **Ветка:** `feat/prod-program-single-add` (worktree `D:\valstan\REPO\MatricaRMZ\.worktrees\feat-auto-20261210-b180d87e`) · **PR:** [#2454](https://github.com/Valstan/MatricaRMZ/pull/2454) · **дата:** 14.12.2026
-**Состояние:** код готов, гейты зелёные, живой смоук 10/10 PASS, PR открыт. **Слияние, релиз и выкатка клиента — за владельцем.**
+**Состояние:** код готов, гейты зелёные, живой смоук 11/11 PASS, PR открыт. **Слияние, релиз и выкатка клиента — за владельцем.**
 
 ## Заказ
 
@@ -67,7 +67,7 @@
 
 Стенд: именованный `lane2` (backend **3003**, БД `matricarmz_dev_lane2`, renderer
 **5175**, CDP **9236**) — соседние линии не задеты. Смоук
-`.claude/skills/verifier-electron/scripts/cdp-pp-single-add.mjs` — **10/10 PASS**.
+`.claude/skills/verifier-electron/scripts/cdp-pp-single-add.mjs` — **11/11 PASS**.
 
 | Проверка | Факт с живого экрана |
 |---|---|
@@ -94,7 +94,7 @@
 | `corepack pnpm -r test` (весь монорепо) | зелёный: shared 194 файла, client-core 9, backend-api 259, electron-app 459 (+2 пропущено), android-app 21; упавших — 0 |
 | `node scripts/docs/close-session-check.mjs --forms` | форма памяти в порядке |
 | Сторожи `ProductionProgramPage.guard.test.ts` / `ProductionProgramAtPlantDialog.guard.test.ts` / `productionProgram.test.ts` | зелёные |
-| Живой смоук (CDP) | 10/10 PASS |
+| Живой смоук (CDP) | 11/11 PASS |
 | CI по PR | зелёный |
 
 ## Что осталось владельцу
