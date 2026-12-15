@@ -376,6 +376,86 @@ describe('«Валентинки» ставятся вместе с клиент
 });
 
 /**
+ * Кнопка «Проверить обновления оформления» обязана работать и без сети (живой факт 15.12.2026).
+ *
+ * На парковой машине `fetch` к манифесту релизов рвался (TUN/TLS), и оператор увидел
+ * «не удалось взять манифест релизов „Валентинок“» — будто программа сломалась. На деле сеть —
+ * только подсказка «есть свежая сборка»: манифест поставки едет в самом клиенте, и ответ «что
+ * стоит на машине» сеть не отменяет.
+ */
+describe('проверка обновлений оформления работает и без сети', () => {
+  it('ответ по машине берётся из поставки клиента, а сеть — только подсказка', () => {
+    const body = functionBody(SERVICE, 'checkValentinkiRelease');
+    expect(body, 'checkValentinkiRelease не найдена').not.toBe('');
+    // Непрошедшая проверка — заметка, а не отказ: иначе оператор считает программу сломанной.
+    expect(body).toContain('note:');
+    expect(body).not.toMatch(/if\s*\(!fetched\.ok\)\s*\{\s*return\s*\{\s*ok:\s*false/);
+    // Манифест поставки едет в клиенте — версия на машине и в клиенте известны без сети.
+    expect(SERVICE).toContain('state.supplyVersion');
+    expect(TYPES).toContain('note?: string');
+  });
+
+  it('непрошедшая проверка показывается тихо, а не красной полосой', () => {
+    expect(SETTINGS).toContain('valentinkiNote');
+    expect(SETTINGS).toContain('data-valentinki-note');
+    expect(SETTINGS).toMatch(/if\s*\(res\.note\)/);
+  });
+
+  it('ошибка запуска называет путь и что с файлом — «spawn UNKNOWN» больше не показываем', () => {
+    // Живой факт: «не удалось запустить установщик: Error: spawn UNKNOWN» — ни пути, ни кода,
+    // ни причины (на той машине установщик снимал Defender сразу после распаковки).
+    expect(SERVICE).toContain('describeValentinkiLaunchFailure');
+    expect(SERVICE).toContain('не найден');
+    expect(SERVICE).toContain('антивирус');
+    expect(SERVICE).not.toContain('не удалось запустить установщик: ${String(e)}');
+    expect(SERVICE).not.toContain('не удалось запустить программу: ${String(e)}');
+  });
+
+  it('переключатели украшений живут своим каналом и от проверки релизов не зависят', () => {
+    // Галочки пишутся прямо в файл программы (ADR-0004, п.4) и применяются сразу: проверка
+    // обновлений не должна быть их единственным путём.
+    expect(SETTINGS).toContain('clientOps.valentinki.setSettings');
+    expect(SETTINGS).toContain('clientOps.valentinki.checkRelease');
+    expect(SETTINGS).toContain('window.matrica.clientOps.valentinki.setSettings');
+  });
+});
+
+/**
+ * Кнопка «Проверить обновления оформления» — это просьба «поставь оформление» (живой факт
+ * 15.12.2026).
+ *
+ * Метка версии переживает обновление клиента, а программа живёт в каталоге установки, который
+ * обновление переписывает. Без проверки «есть ли программа на машине» кнопка отвечала «обновлений
+ * нет» на машине, где оформления нет, — и оператору нечего было нажать. Сторож держит три
+ * вещи: решение по наличию программы, разницу «кнопка ставит / фоновая сверка смотрит» и след
+ * в журнале клиента.
+ */
+describe('кнопка проверки оформления ставит оформление, которого нет', () => {
+  it('решение — по наличию программы на машине, а не по метке версии', () => {
+    expect(SERVICE).toContain('installIfMissing');
+    expect(SERVICE).toContain('installMissingValentinki');
+    expect(SERVICE).toContain('!state.installed');
+    expect(TYPES).toContain('installed?: boolean');
+  });
+
+  it('кнопка оператора ставит, а фоновая сверка — только смотрит версии', () => {
+    expect(IPC).toContain('installIfMissing: true');
+    // И след в журнале: нажатие оператора не должно оставаться без следа (фоновая проверка
+    // пишет, а ручная до сих пор не оставляла ничего).
+    expect(IPC).toContain('valentinki release check (кнопка)');
+    // Обе кнопки раздела оформления оставляют след: «Открыть настройки „Валентинок“» —
+    // нажатие 15.12.2026 15:35 МСК в журнале не появилось вовсе.
+    expect(IPC).toContain('valentinki launch:');
+    expect(IPC).toContain('valentinki launch failed:');
+  });
+
+  it('оператору говорится прямо: оформление поставлено', () => {
+    expect(SETTINGS).toContain('res.installed');
+    expect(SETTINGS).toContain('Праздничное оформление установлено');
+  });
+});
+
+/**
  * Честность на планшете (промт КАРМАНА #285).
  *
  * Рендерер у десктопа и у планшета ОДИН, а канала `clientOps:valentinki:*` на планшете

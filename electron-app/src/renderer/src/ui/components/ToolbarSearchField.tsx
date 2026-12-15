@@ -9,38 +9,86 @@ import { type SearchFieldChoice } from '../hooks/useSearchField.js';
 /**
  * Поле поиска в панели кнопок списка (владелец 13.11.2026, промты КАРМАНА #9 и #13;
  * владелец 24.11.2026, промт #118 — ряд кнопок влево и мельче на планшете;
- * промт КАРМАНА #881 — ряд не прыгает, поле не занимает пустое место, «Искать везде»
- * больше не отдельная кнопка в ряду).
+ * промт КАРМАНА #881 — ряд не прыгает, «Искать везде» больше не отдельная кнопка в ряду;
+ * заказ владельца 10.12.2026 — поле плавает НАД рядом кнопок, правая кнопка мыши в поле
+ * даёт обычное контекстное меню, а выбор поля — только по кнопке «Везде»).
  *
- * Правило одно и общее для всех списков: **поле раздвигается при фокусе и сжимается
- * обратно без фокуса**. Пока оператор не начал печатать, поле занимает в ряду скромное
- * место; при фокусе оно накладывается поверх соседних кнопок — так в поле влезает
- * длинный запрос, а ряд кнопок не пересчитывается (пересчёт по спрятанным элементам
- * отдал бы нулевые ширины и схлопнул ряд в одну кнопку — см. комментарий в
- * `PageToolbar.tsx`).
+ * **Правило одно и общее для всех списков: поле НИКОГДА не конфликтует с кнопками ряда.**
+ * Пока оператор не печатает, поле занимает в ряду скромное место (ширина — от подсказки
+ * поля, не от ширины ряда). При фокусе поле **выходит из потока и всплывает НАД рядом**:
+ * ряд кнопок не пересчитывается (пересчёт по спрятанным элементам отдал бы нулевые
+ * ширины и схлопнул ряд в одну кнопку — см. комментарий в `PageToolbar.tsx`), и ни одна
+ * кнопка ряда не закрывается полем.
+ *
+ * ⚠️ **Почему «плавает над рядом», а не «наезжает на кнопки»** (заказ владельца
+ * 10.12.2026: «чтобы оно не раздвигало кнопки во все стороны куда попало, и не наезжало
+ * на них, и не подъезжало под них»). Прежнее поле при фокусе накладывалось на соседние
+ * кнопки справа, а кнопка «≈ Похожие» (z-index выше) ещё и перекрывала его — поле
+ * «подъезжало под» кнопку. Теперь поле уходит из ряда целиком: карточка встаёт выше
+ * ряда (снизу, если сверху не хватает места) и ни с чем в ряду не пересекается.
  *
  * ⚠️ **Ширина свёрнутого поля — ОТ СОДЕРЖИМОГО, а не доля от ширины ряда**
  * (промт КАРМАНА #881). Прежде было `clamp(140px, 24%, 280px)` в стилях, и это была
  * замкнутая петля: процент резолвился против ШИРИНЫ ПУНКТА ряда (тот сам, у которого
  * ширина считается от содержимого), поле резервировало под себя ширину встроенного
  * поля (`size=20` — 182 px), а при фокусе уходило из потока (`position: absolute`) —
- * пункт схлопывался, и соседняя кнопка («Искать везде») переносилась на вторую строку
- * ВНУТРИ пункта. Ряд от этого прыгал: высота 35 → 68 px, все кнопки смещались на
- * 16 px вниз. Теперь ширину поля задаёт содержимое (подсказка поля) — она не зависит
- * от ширины окна и не меняется при вводе, уходе из поля и пересчёте ряда.
+ * пункт схлопывался, и соседняя кнопка переносилась на вторую строку ВНУТРИ пункта.
+ * Ряд от этого прыгал: высота 35 → 68 px, все кнопки смещались на 16 px вниз. Теперь
+ * ширину поля задаёт содержимое (подсказка поля) — она не зависит от ширины окна и не
+ * меняется при вводе, уходе из поля и пересчёте ряда.
  *
- * Отдельной кнопки «Искать везде» в ряду больше нет (промт КАРМАНА #881): выбор поля
- * живёт внутри поля — переключатель слева и правая кнопка мыши по полю.
+ * **Карточка — перетаскиваемая.** Ручка слева тянет поле в любое место окна (владелец
+ * 10.12.2026: «может быть, его куда-то… передвигать, наверное, можно было… или просто
+ * в пустом месте где-то плавать»). Положение живёт до конца сессии (`sessionStorage`),
+ * поэтому припаркованное поле остаётся там, куда его оттащили. Клик по ручке без
+ * перетаскивания возвращает поле на место по умолчанию (над рядом).
+ *
+ * **Правая кнопка мыши в поле — обычное контекстное меню браузера** (владелец
+ * 10.12.2026): оператор вставляет скопированный текст из буфера. Выбор поля («Везде»)
+ * открывается ТОЛЬКО кнопкой переключателя — правой кнопкой поле больше не перехватывается.
  */
 
-/** Потолок развёрнутого поля: больше — уже не поиск, а полоса во всю окна. */
+/** Потолок плавающего поля: больше — уже не поиск, а полоса во всю окна. */
 const MAX_WIDTH = 480;
-/** Резерв под кнопку «⋯» у края ряда: развёрнутое поле её не закрывает. */
-const MENU_RESERVE = 54;
-/** Высота поля — держим и когда поле ушло в накладку (в потоке его тогда нет). */
+/** Зазор между рядом кнопок и всплывшим полем. */
+const FLOAT_GAP = 6;
+/** Запас от края окна — поле не прилипает к кромке. */
+const EDGE = 8;
+/** Ширина ручки перетаскивания — входит в ширину всплывшего поля. */
+const GRIP_WIDTH = 18;
+/** Высота поля — держим и когда поле ушло из потока ряда. */
 const FIELD_HEIGHT = 'var(--ui-input-height, 28px)';
 /** Постоянный пустой список — чтобы мемои не пересчитывались на каждом рендере. */
 const NO_OPTIONS: SearchFieldOption[] = [];
+/** Ключ парковки поля: положение живёт до конца сессии. */
+const PARK_KEY = 'mx:toolbar-search-park';
+
+function clamp(value: number, min: number, max: number): number {
+  if (max < min) return min;
+  return Math.min(max, Math.max(min, value));
+}
+
+/** Припаркованное положение поля — читаем из sessionStorage (переживает переходы по спискам). */
+function readPark(): { left: number; top: number } | null {
+  try {
+    const raw = sessionStorage.getItem(PARK_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { left?: unknown; top?: unknown };
+    if (typeof parsed.left !== 'number' || typeof parsed.top !== 'number') return null;
+    return { left: parsed.left, top: parsed.top };
+  } catch {
+    return null;
+  }
+}
+
+function writePark(park: { left: number; top: number } | null): void {
+  try {
+    if (park) sessionStorage.setItem(PARK_KEY, JSON.stringify(park));
+    else sessionStorage.removeItem(PARK_KEY);
+  } catch {
+    // Приватный режим или запрет хранилища — парковка просто не переживёт перезагрузку.
+  }
+}
 
 /**
  * Обрезать подсказку поля по месту, не разрывая слово.
@@ -77,14 +125,21 @@ export function ToolbarSearchField(props: {
   fieldChoice?: SearchFieldChoice | null;
   onSelectField?: (choice: SearchFieldChoice | null) => void;
 }) {
-  const [expandedWidth, setExpandedWidth] = useState<number | null>(null);
   const [collapsedWidth, setCollapsedWidth] = useState<number | null>(null);
   const [scopeWidth, setScopeWidth] = useState(0);
+  const [chromeWidth, setChromeWidth] = useState(0);
+  const [textWidth, setTextWidth] = useState(0);
   const [fittedPlaceholder, setFittedPlaceholder] = useState<string | null>(null);
-  const wrapRef = useRef<HTMLSpanElement | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [box, setBox] = useState<{ left: number; top: number; width: number } | null>(null);
+  const [park, setPark] = useState<{ left: number; top: number } | null>(() => readPark());
+
+  const slotRef = useRef<HTMLSpanElement | null>(null);
+  const cardRef = useRef<HTMLSpanElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const probeRef = useRef<HTMLSpanElement | null>(null);
   const scopeRef = useRef<HTMLButtonElement | null>(null);
+  const dragRef = useRef<{ pointerId: number; dx: number; dy: number; moved: boolean } | null>(null);
 
   const options = props.fieldOptions ?? NO_OPTIONS;
   const optionKey = options.map((o) => `${o.kind}|${o.id}`).join(',');
@@ -112,7 +167,7 @@ export function ToolbarSearchField(props: {
   useLayoutEffect(() => {
     const probe = probeRef.current;
     const input = inputRef.current;
-    const wrap = wrapRef.current;
+    const wrap = slotRef.current;
     if (!probe || !input || !wrap) return;
     const cs = getComputedStyle(input);
     // Проба меряет текст ТЕМ ЖЕ шрифтом, что и поле.
@@ -133,85 +188,231 @@ export function ToolbarSearchField(props: {
     const fitted = fitPlaceholder(props.placeholder ?? '', room, measureText);
     setFittedPlaceholder(fitted);
     setScopeWidth(scope);
-    setCollapsedWidth(Math.ceil(measureText(fitted) + chrome + scope));
-  }, [props.placeholder, optionKey, chosen?.kind, chosen?.id, measureText]);
+    setChromeWidth(chrome);
+    setCollapsedWidth(Math.min(maxWidth, Math.ceil(measureText(fitted) + chrome + scope)));
+    // Ширина набранного текста — по ней всплывшее поле растягивается (владелец
+    // 10.12.2026: «если слишком много вставляется в поле информации, тогда немножко
+    // увеличить его можно»).
+    setTextWidth(Math.ceil(measureText(props.value ?? '')));
+  }, [props.placeholder, props.value, optionKey, chosen?.kind, chosen?.id, measureText]);
 
-  const expand = useCallback(() => {
-    const wrap = wrapRef.current;
-    const row = wrap?.closest('[data-page-toolbar]');
-    if (!wrap || !row) return;
-    const rowRect = row.getBoundingClientRect();
-    const wrapRect = wrap.getBoundingClientRect();
-    // Слева — край ряда, справа — кнопка «⋯»: поле может закрыть всё между ними.
-    const left = wrapRect.left - rowRect.left - row.clientLeft;
-    const room = row.clientWidth - left - MENU_RESERVE;
-    const collapsed = Math.round(wrapRect.width);
-    setExpandedWidth(Math.max(collapsed, Math.min(MAX_WIDTH, Math.round(room))));
+  /** Ширина всплывшего поля: по набранному тексту, но не шире потолка. */
+  const expandedWidth = useMemo(() => {
+    const base = collapsedWidth ?? 0;
+    const need = scopeWidth + textWidth + chromeWidth + GRIP_WIDTH;
+    return Math.max(base, Math.min(MAX_WIDTH, need));
+  }, [collapsedWidth, scopeWidth, textWidth, chromeWidth]);
+
+  /**
+   * Место плавающего поля. Ряд кнопок при этом не трогаем: карточка ушла из потока,
+   * а её слот в ряду сохраняет прежнюю ширину — ряд не прыгает.
+   */
+  useLayoutEffect(() => {
+    if (!expanded) {
+      setBox(null);
+      return;
+    }
+    const slot = slotRef.current;
+    const card = cardRef.current;
+    if (!slot || !card) return;
+
+    const place = () => {
+      const s = slot.getBoundingClientRect();
+      const c = card.getBoundingClientRect();
+      const height = c.height || 28;
+      const width = expandedWidth;
+      let left = s.left;
+      let top: number;
+      if (park) {
+        // Припаркованное поле живёт там, куда его оттащили.
+        left = clamp(park.left, EDGE, Math.max(EDGE, window.innerWidth - width - EDGE));
+        top = clamp(park.top, EDGE, Math.max(EDGE, window.innerHeight - height - EDGE));
+      } else {
+        // По умолчанию — над рядом кнопок; если сверху не хватает места — под рядом.
+        const above = s.top - height - FLOAT_GAP;
+        top = above >= EDGE ? above : s.bottom + FLOAT_GAP;
+      }
+      setBox((prev) =>
+        prev && prev.left === left && prev.top === top && prev.width === width ? prev : { left, top, width },
+      );
+    };
+
+    place();
+    // Ряд и окно ездят — поле обязано ехать за ними.
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [expanded, park, expandedWidth]);
+
+  /** Новое место поля из указателя — с прижимом к краям окна. */
+  const parkFromEvent = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    const card = cardRef.current;
+    if (!drag || !card) return null;
+    const rect = card.getBoundingClientRect();
+    return {
+      left: clamp(event.clientX - drag.dx, EDGE, Math.max(EDGE, window.innerWidth - rect.width - EDGE)),
+      top: clamp(event.clientY - drag.dy, EDGE, Math.max(EDGE, window.innerHeight - rect.height - EDGE)),
+    };
   }, []);
+
+  const onGripDown = useCallback(
+    (event: React.PointerEvent<HTMLButtonElement>) => {
+      // Ручка тянет поле, а не выбирает текст в нём и не уводит курсор из поля.
+      event.preventDefault();
+      event.stopPropagation();
+      const card = cardRef.current;
+      if (!card) return;
+      const rect = card.getBoundingClientRect();
+      dragRef.current = {
+        pointerId: event.pointerId,
+        dx: event.clientX - rect.left,
+        dy: event.clientY - rect.top,
+        moved: false,
+      };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    },
+    [],
+  );
+
+  const onGripMove = useCallback(
+    (event: React.PointerEvent<HTMLButtonElement>) => {
+      const drag = dragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      drag.moved = true;
+      const next = parkFromEvent(event);
+      if (next) setPark(next);
+    },
+    [parkFromEvent],
+  );
+
+  const onGripUp = useCallback(
+    (event: React.PointerEvent<HTMLButtonElement>) => {
+      const drag = dragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      dragRef.current = null;
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+      if (!drag.moved) {
+        // Клик без перетаскивания — вернуть поле на место по умолчанию.
+        setPark(null);
+        writePark(null);
+        return;
+      }
+      const next = parkFromEvent(event);
+      if (next) {
+        setPark(next);
+        writePark(next);
+      }
+    },
+    [parkFromEvent],
+  );
 
   const placeholder = fittedPlaceholder ?? props.placeholder;
 
   return (
     <span
-      ref={wrapRef}
-      data-toolbar-search
-      data-toolbar-search-expanded={expandedWidth != null ? 'on' : 'off'}
+      ref={slotRef}
+      data-toolbar-search-slot
       className="mx-toolbar-search"
       style={{
-        // Обёртка — containing block накладки: развёрнутое поле растёт вправо от своего места.
+        // Слот в ряду: держит ширину поля, когда карточка всплыла. Поэтому ряд
+        // кнопок не прыгает ни при фокусе, ни при перетаскивании поля.
         position: 'relative',
         display: 'inline-flex',
         alignItems: 'center',
         minWidth: 0,
         height: FIELD_HEIGHT,
-        // Ширина — от содержимого (см. замер выше). Потолок и пол — в стилях.
         width: collapsedWidth ?? undefined,
       }}
-      onContextMenu={(event) => {
-        // Правая кнопка по полю — тот же выбор поля, что и переключатель слева.
-        if (!hasScope) return;
-        event.preventDefault();
-        event.stopPropagation();
-        scopeRef.current?.click();
-      }}
     >
-      {hasScope ? (
-        <SearchFieldScope
-          options={options}
-          choice={props.fieldChoice ?? null}
-          onSelect={props.onSelectField ?? (() => {})}
-          buttonRef={scopeRef}
-        />
-      ) : null}
-      <Input
-        ref={inputRef}
-        value={props.value}
-        onChange={(e) => props.onChange(e.target.value)}
-        placeholder={placeholder}
-        aria-label={props.ariaLabel}
-        // Полный текст подсказки — в подсказке поля: обрезанную часть видно при наведении.
-        title={props.value || props.placeholder || undefined}
-        onKeyDown={(e) => {
-          // Escape убирает курсор из поиска и возвращает ряд — как в любом поле с отменой.
-          if (e.key === 'Escape') (e.target as HTMLInputElement).blur();
-          props.onKeyDown?.(e);
-        }}
-        onFocus={expand}
-        onBlur={() => setExpandedWidth(null)}
+      <span
+        ref={cardRef}
+        data-toolbar-search
+        data-toolbar-search-expanded={expanded ? 'on' : 'off'}
+        className="mx-toolbar-search-card"
         style={
-          expandedWidth != null
+          expanded && box
             ? {
-                position: 'absolute',
-                // Развёрнутое поле начинается после переключателя — он остаётся видимым.
-                left: scopeWidth,
-                top: 0,
-                width: Math.max(0, expandedWidth - scopeWidth),
+                // Всплывшее поле: вне потока ряда и над ним — ни одна кнопка ряда
+                // не перекрывается и ни одна не сдвигается.
+                position: 'fixed',
+                left: box.left,
+                top: box.top,
+                width: box.width,
                 height: FIELD_HEIGHT,
-                zIndex: 5,
+                zIndex: 900,
+                display: 'inline-flex',
+                alignItems: 'center',
+                minWidth: 0,
               }
-            : { flex: '1 1 auto', minWidth: 0, width: 'auto' }
+            : {
+                display: 'inline-flex',
+                alignItems: 'center',
+                minWidth: 0,
+                width: '100%',
+                height: FIELD_HEIGHT,
+              }
         }
-      />
+      >
+        {expanded ? (
+          <button
+            type="button"
+            data-toolbar-search-grip
+            title="Перетащить поле поиска. Нажмите без перетаскивания — вернуть на место"
+            aria-label="Перетащить поле поиска"
+            onPointerDown={onGripDown}
+            onPointerMove={onGripMove}
+            onPointerUp={onGripUp}
+            onPointerCancel={onGripUp}
+            style={{
+              flex: '0 0 auto',
+              width: GRIP_WIDTH,
+              height: FIELD_HEIGHT,
+              marginRight: 2,
+              padding: 0,
+              border: 'none',
+              background: 'transparent',
+              color: 'var(--muted)',
+              fontSize: 13,
+              lineHeight: 1,
+              cursor: 'grab',
+              touchAction: 'none',
+            }}
+          >
+            ⠿
+          </button>
+        ) : null}
+        {hasScope ? (
+          <SearchFieldScope
+            options={options}
+            choice={props.fieldChoice ?? null}
+            onSelect={props.onSelectField ?? (() => {})}
+            buttonRef={scopeRef}
+          />
+        ) : null}
+        <Input
+          ref={inputRef}
+          value={props.value}
+          onChange={(e) => props.onChange(e.target.value)}
+          placeholder={placeholder}
+          aria-label={props.ariaLabel}
+          // Полный текст подсказки — в подсказке поля: обрезанную часть видно при наведении.
+          title={props.value || props.placeholder || undefined}
+          onKeyDown={(e) => {
+            // Escape убирает курсор из поиска и возвращает ряд — как в любом поле с отменой.
+            if (e.key === 'Escape') (e.target as HTMLInputElement).blur();
+            props.onKeyDown?.(e);
+          }}
+          onFocus={() => setExpanded(true)}
+          onBlur={() => setExpanded(false)}
+          style={{ flex: '1 1 auto', minWidth: 0, width: 'auto' }}
+        />
+      </span>
       {/* Проба для замера подсказки: та же ширина шрифта, что у поля, — из его стилей. */}
       <span
         ref={probeRef}
