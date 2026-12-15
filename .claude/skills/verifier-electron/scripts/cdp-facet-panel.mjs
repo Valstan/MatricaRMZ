@@ -284,6 +284,8 @@ async function main() {
   if (list.length === 0) throw new Error('renderer-таргет не найден — стек с -Cdp поднят?');
   const ws = await connect(list[0].webSocketDebuggerUrl);
   await send(ws, 'Runtime.enable');
+  // Клиент, поднятый без окна, троттлит таймеры рендерера — `await wait(...)` зависает.
+  await send(ws, 'Page.bringToFront');
 
   console.log('== подготовка ==');
   note(true, `оверлей МЕНЮ: ${await closeMenuOverlay(ws)}`);
@@ -362,6 +364,44 @@ async function main() {
   note(/▲/.test(row.collapseText ?? ''), 'знак сворачивания — треугольник вверх', {
     collapseText: row.collapseText,
   });
+
+  // ── 1.6. Статистика списка — ВНУТРИ панели, в её ряду (владелец 10.12.2026) ────────────
+  // Счётчик «Всего: N · Показано: M» переехал из отдельной строки под панелью в ряд
+  // панели: плашки, потом «Ещё», потом статистика. Отдельной строки под панелью больше нет.
+  const stat = await evaluate(
+    ws,
+    `const panel = vis('[data-engine-facets]')[0] ?? null;
+     const bar = vis('[data-facet-panel-bar]')[0] ?? null;
+     const count = vis('[data-list-count]')[0] ?? null;
+     const chipRow = vis('[data-facet-chip-row]')[0] ?? null;
+     const chips = vis('[data-facet-chip]');
+     if (!panel || !bar || !count) return { missing: true };
+     const cr = count.getBoundingClientRect();
+     const firstChip = chips[0] ?? null;
+     const fr = firstChip ? firstChip.getBoundingClientRect() : null;
+     const kids = chipRow ? [...chipRow.children] : [];
+     return {
+       inPanel: panel.contains(count),
+       inBar: bar.contains(count),
+       text: txt(count),
+       countTop: Math.round(cr.top), countLeft: Math.round(cr.left),
+       chipTop: fr ? Math.round(fr.top) : null,
+       sameLineAsChips: fr ? (cr.top < fr.bottom && cr.bottom > fr.top) : (kids.length > 0),
+       // Порядок в ряду: плашки → «Ещё» → статистика (статистика — последняя в ряду плашек).
+       lastInChipRow: kids.length > 0 && kids[kids.length - 1] === count,
+       chipRowLastInBar: chipRow ? bar.children[bar.children.length - 1] === chipRow : null,
+       // Отдельной строки под панелью счётчика быть не должно.
+       belowPanel: (() => {
+         const pr = panel.getBoundingClientRect();
+         return cr.top >= pr.bottom - 1;
+       })(),
+     };`,
+  );
+  note(!stat.missing && stat.inPanel === true, 'статистика «Всего/Показано» — внутри панели фильтров', stat);
+  note(!stat.missing && stat.inBar === true, 'статистика — в ряду панели, а не отдельной строкой', stat);
+  note(!stat.missing && stat.belowPanel === false, 'отдельной строки со счётчиком под панелью нет', stat);
+  note(!stat.missing && stat.sameLineAsChips === true, 'статистика — в одной строке с плашками фильтров', stat);
+  note(!stat.missing && stat.lastInChipRow === true, 'статистика — после плашек и кнопки «Ещё»', stat);
 
   // ── 1.5. Спойлер раскрывается ВНУТРИ уже открытой панели ──────────────────────────────
   const spoiler = await evaluate(

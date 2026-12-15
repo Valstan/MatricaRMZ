@@ -324,6 +324,17 @@ export async function prepareValentinkiSupply(
     await mkdir(supply.workDir, { recursive: true });
     const setupPath = join(supply.workDir, VALENTINKI_SETUP_FILE);
     await writeFile(setupPath, setup.data);
+    // Файл мог исчезнуть сразу после записи: неподписанный .exe антивирус забирает на лету
+    // (живой факт 15.12.2026 — Defender снял установщик, а клиент сказал «spawn UNKNOWN»).
+    // Тогда правда — «файла нет», и путь надо назвать.
+    if (!existsSync(setupPath)) {
+      return {
+        ok: false,
+        error:
+          `установщик «Валентинок» не сохранился: ${setupPath}. ` +
+          'Его снял антивирус при записи (файл неподписанный) — добавьте папку данных клиента в исключения.',
+      };
+    }
     if (manifestEntry) {
       await writeFile(join(supply.workDir, VALENTINKI_SUPPLY_MANIFEST), manifestEntry.data);
     }
@@ -682,6 +693,32 @@ export function supportsValentinkiAutoNeon(installDir: string): boolean {
  */
 
 /**
+ * Ошибка запуска файла — с путём, кодом и версией «что с файлом».
+ *
+ * Зачем так подробно (живой факт 15.12.2026): оператор увидел «не удалось запустить
+ * установщик: Error: spawn UNKNOWN» — и не понял ничего. На деле на этой машине
+ * **Windows Defender** снимал неподписанный установщик сразу после распаковки
+ * (`Trojan:Win32/Yomal!rfn`, журнал Defender 1116/1117), а Node отдавал это без пути и без
+ * кода. Оператору нужен ответ на два вопроса: **какой файл искали** и **что с ним**.
+ *
+ * Текст один на все случаи: файл есть (его держит антивирус) или файла нет (его забрали).
+ */
+export function describeValentinkiLaunchFailure(
+  what: string,
+  file: string,
+  err: unknown,
+): string {
+  const code = (err as { code?: unknown } | null | undefined)?.code;
+  const codeText = typeof code === 'string' && code ? `${code}: ` : '';
+  const message = err instanceof Error ? err.message : String(err);
+  const onDisk = existsSync(file);
+  const fileState = onDisk
+    ? 'файл на месте — его, скорее всего, держит антивирус (неподписанный .exe он блокирует)'
+    : 'файла на месте нет — его забрал антивирус сразу после распаковки';
+  return `не удалось запустить ${what}: ${file} — ${codeText}${message}. ${fileState}`;
+}
+
+/**
  * Тихая установка: `Valentinki-Setup.exe --install "<папка>"`, ждём завершения.
  *
  * Окно установщика оператору не показывается — установка идёт тихо, как и заказано.
@@ -691,6 +728,16 @@ export async function runSilentInstall(
   installerPath: string,
   installDir: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  // Файла нет — запускать нечего, и «spawn UNKNOWN» тут неправда: правда — «файла нет, вот
+  // где искали». Так и говорим (живой факт 15.12.2026: антивирус снимал установщик с диска).
+  if (!existsSync(installerPath)) {
+    return {
+      ok: false,
+      error:
+        `установщик «Валентинок» не найден: ${installerPath}. ` +
+        'Файла на месте нет — скорее всего, его забрал антивирус сразу после распаковки.',
+    };
+  }
   return new Promise((resolve) => {
     let child: ReturnType<typeof spawn>;
     try {
@@ -699,7 +746,7 @@ export async function runSilentInstall(
         windowsHide: true,
       });
     } catch (e) {
-      resolve({ ok: false, error: `не удалось запустить установщик: ${String(e)}` });
+      resolve({ ok: false, error: describeValentinkiLaunchFailure('установщик «Валентинок»', installerPath, e) });
       return;
     }
     let settled = false;
@@ -714,7 +761,9 @@ export async function runSilentInstall(
       // установщик оставляет после себя битую папку. Оператор увидит текст и доделает руками.
       finish({ ok: false, error: 'установщик не закончил работу за 10 минут — возможно, он ждёт подтверждения' });
     }, INSTALL_TIMEOUT_MS);
-    child.on('error', (e) => finish({ ok: false, error: `не удалось запустить установщик: ${String(e)}` }));
+    child.on('error', (e) =>
+      finish({ ok: false, error: describeValentinkiLaunchFailure('установщик «Валентинок»', installerPath, e) }),
+    );
     child.on('exit', (code) => {
       if (code === 0) finish({ ok: true });
       else finish({ ok: false, error: `установщик закончил с кодом ${code ?? 'нет'}` });
@@ -734,19 +783,23 @@ export async function runSilentInstall(
  * настройках клиента: окно настроек виджетов открывается даже когда программа давно в трее.
  */
 export async function startValentinki(exePath: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  // Файла нет — говорим, что искали, а не «spawn UNKNOWN».
+  if (!existsSync(exePath)) {
+    return { ok: false, error: `программа «Валентинки» не найдена: ${exePath}` };
+  }
   return new Promise((resolve) => {
     let child: ReturnType<typeof spawn>;
     try {
       child = spawn(exePath, [], { stdio: 'ignore', cwd: dirname(exePath) });
     } catch (e) {
-      resolve({ ok: false, error: `не удалось запустить программу: ${String(e)}` });
+      resolve({ ok: false, error: describeValentinkiLaunchFailure('программу «Валентинок»', exePath, e) });
       return;
     }
     let settled = false;
     child.on('error', (e) => {
       if (settled) return;
       settled = true;
-      resolve({ ok: false, error: `не удалось запустить программу: ${String(e)}` });
+      resolve({ ok: false, error: describeValentinkiLaunchFailure('программу «Валентинок»', exePath, e) });
     });
     child.unref();
     if (!settled) {
@@ -1090,13 +1143,19 @@ export async function ensureValentinkiInstalled(opts: {
  * автоматически. То есть обновление Валентинок не требует отдельного действия оператора».
  *
  * Порядок:
- *  1. взять манифест опубликованных релизов (маленький JSON — не бинарник);
- *  2. сравнить с тем, что стоит на машине (а если версия неизвестна — с тем, что едет в клиенте);
- *  3. если релиз новее — **забрать установщик** (по sha256 из манифеста) в папку данных клиента
+ *  1. **Ответ по машине — из поставки клиента.** Что стоит на машине и что есть в этой сборке
+ *     клиента — известно без сети: манифест поставки (`valentinki-supply.json`) едет в ресурсах
+ *     клиента. Это и есть ответ кнопки «Проверить обновления оформления».
+ *  2. **Сеть — только подсказка.** Опубликованный манифест (маленький JSON) говорит, есть ли
+ *     свежая сборка. Если сеть недоступна, это НЕ поломка программы: клиент отвечает тем, что
+ *     знает наверняка, и честно говорит, что свежие сборки не проверены (живой факт 15.12.2026:
+ *     на парковой машине `fetch` к `raw.githubusercontent.com` рвался из-за TUN, и оператор видел
+ *     «не удалось взять манифест релизов» — будто программа сломалась).
+ *  3. Если релиз новее — **забрать установщик** (по sha256 из манифеста) в папку данных клиента
  *     (она уже стоит в списке исключений антивируса) и **поставить его в каталог установки
  *     «Матрицы РМЗ»** — туда же, где живёт сама программа.
  *
- * Честность: любая неудача (нет сети, файл не совпал с манифестом, антивирус забрал файл)
+ * Честность: любая неудача (файл не совпал с манифестом, антивирус забрал файл)
  * ⇒ остаётся рабочая версия, а оператору говорится, что именно не вышло. Молчаливый отказ
  * здесь выглядел бы как «Валентинки перестали обновляться».
  */
@@ -1107,6 +1166,15 @@ export async function checkValentinkiRelease(opts: {
   appDir: string;
   onProgress?: (p: ValentinkiProgress) => void;
   fetchImpl?: FetchLike;
+  /**
+   * Ставить ли оформление, **которого на машине нет**.
+   *
+   * Фоновая проверка (раз в шесть часов) — только сверяет версии: поставку из клиента и так
+   * ставит старт клиента. А кнопка оператора «Проверить обновления оформления» — это явная
+   * просьба «поставь/обнови оформление»: оформления нет — молчать об этом нельзя (живой факт
+   * 15.12.2026: программы на машине нет, метка врёт, а кнопка отвечала «обновлений нет»).
+   */
+  installIfMissing?: boolean;
 }): Promise<ValentinkiReleaseCheckResult> {
   const env: ValentinkiEnv = { ...REAL_ENV, ...opts.env };
   const report = opts.onProgress ?? (() => {});
@@ -1123,11 +1191,29 @@ export async function checkValentinkiRelease(opts: {
     ...patch,
   });
 
+  // Оформления на машине нет — метка («installed.json») тут врёт: она переживает обновление
+  // клиента, а программа живёт в каталоге установки, который обновление переписывает.
+  // Ответ «обновлений нет» в этом случае — враньё: оформление надо поставить.
+  if (opts.installIfMissing && !state.installed) {
+    return installMissingValentinki({ env, supply: opts.supply, state, report, fetchImpl: opts.fetchImpl, status });
+  }
+
   const fetched = await fetchValentinkiReleaseManifest({ fetchImpl: opts.fetchImpl });
   if (!fetched.ok) {
+    // Сети нет — это НЕ поломка. Отвечаем тем, что знаем наверняка (поставка в клиенте и
+    // установленная версия), и говорим прямо: свежие сборки не проверены. Кнопка проверки
+    // обязана работать и без сети.
+    // Версии различаем: «на машине» — что стоит, «в клиенте» — что едет в поставке.
+    const known: string[] = [];
+    if (state.installedVersion) known.push(`на машине версия ${state.installedVersion}`);
+    if (state.supplyVersion) known.push(`в клиенте версия ${state.supplyVersion}`);
     return {
-      ok: false,
-      error: fetched.error,
+      ok: true,
+      updated: false,
+      version: current,
+      note: `Проверка свежих сборок не прошла: ${fetched.error}. ${
+        known.length ? known.join(', ') : 'установленную версию узнать не удалось'
+      }.`,
       status: status({ error: fetched.error }),
     };
   }
@@ -1185,6 +1271,92 @@ export async function checkValentinkiRelease(opts: {
     updated: true,
     version: manifest.version,
     status: status({ publishedVersion: manifest.version, updateAvailable: true }),
+  };
+}
+
+/**
+ * Поставить оформление, **которого на машине нет**.
+ *
+ * Откуда берём: сначала свежий опубликованный релиз (если сеть ответила и он новее того, что
+ * едет в клиенте), иначе — поставку из самого клиента. **Сеть для этого не нужна**: установщик
+ * лежит в ресурсах клиента, и кнопка «Проверить обновления оформления» обязана работать без
+ * сети (живой факт 15.12.2026: сеть на парковой машине рвётся, а оформление надо поставить).
+ *
+ * Метка «installed.json» в этом сценарии — враньё: она переживает обновление клиента, а
+ * программа живёт в каталоге установки, который обновление переписывает. Поэтому «поставили»
+ * здесь означает «на машине появилась программа», а не «в метке стоит версия».
+ */
+async function installMissingValentinki(args: {
+  env: ValentinkiEnv;
+  supply: ValentinkiSupply;
+  state: ValentinkiState;
+  report: (p: ValentinkiProgress) => void;
+  fetchImpl?: FetchLike | undefined;
+  status: (patch: Partial<ValentinkiReleaseInfo>) => ValentinkiReleaseInfo;
+}): Promise<ValentinkiReleaseCheckResult> {
+  const { env, supply, state, report, status } = args;
+
+  let installerPath = '';
+  let manifest: ValentinkiSupplyManifest | null = null;
+  let publishedVersion = '';
+  let note = '';
+
+  const fetched = await fetchValentinkiReleaseManifest({ fetchImpl: args.fetchImpl });
+  if (fetched.ok) {
+    publishedVersion = fetched.manifest.version;
+    // Опубликованный релиз новее того, что едет в клиенте — берём его (он свежее).
+    if (isNewerValentinkiVersion(publishedVersion, state.supplyVersion)) {
+      const downloaded = await downloadValentinkiInstaller(fetched.manifest, supply.workDir, {
+        fetchImpl: args.fetchImpl,
+      });
+      if (!downloaded.ok) {
+        return {
+          ok: false,
+          error: downloaded.error,
+          status: status({ publishedVersion, updateAvailable: true, error: downloaded.error }),
+        };
+      }
+      installerPath = downloaded.path;
+      manifest = {
+        version: fetched.manifest.version,
+        file: fetched.manifest.file,
+        sha256: fetched.manifest.sha256,
+        size: fetched.manifest.size,
+        source: fetched.manifest.url,
+      };
+    }
+  } else {
+    // Сети нет — это не поломка: ставим поставку из клиента и говорим, что свежие сборки
+    // не проверены (отдельной тихой строкой, а не красной полосой).
+    note = `Проверка свежих сборок не прошла: ${fetched.error}. Оформление поставлено из поставки клиента.`;
+  }
+
+  report({ phase: 'preparing', message: 'Ставлю праздничное оформление…' });
+  const reinstalled = await reinstallValentinki({
+    env,
+    supply,
+    state,
+    report,
+    installerPath,
+    manifest,
+  });
+  if (!reinstalled.ok) {
+    return {
+      ok: false,
+      error: reinstalled.error,
+      status: status({ publishedVersion, updateAvailable: Boolean(installerPath), error: reinstalled.error }),
+    };
+  }
+
+  const version = manifest?.version || state.supplyVersion;
+  report({ phase: 'done', message: `Праздничное оформление установлено (версия ${version}).` });
+  return {
+    ok: true,
+    updated: false,
+    installed: true,
+    version,
+    note,
+    status: status({ publishedVersion, updateAvailable: false }),
   };
 }
 

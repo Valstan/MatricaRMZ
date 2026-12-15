@@ -18,6 +18,7 @@ import {
   valentinkiSupply,
   writeValentinkiSettings,
 } from '../../services/valentinkiService.js';
+import { createFileLogger } from '../../utils/logger.js';
 
 /**
  * Каталог установки «Матрицы РМЗ» — «Валентинки» живут в нём (заказ владельца 07.12.2026).
@@ -58,22 +59,37 @@ export function registerClientOpsIpc(_ctx: IpcContext) {
   ipcMain.handle('clientOps:valentinki:status', async () =>
     getValentinkiState({ supply: valentinkiSupply(app.getPath('userData')), appDir: valentinkiAppDir() }),
   );
-  ipcMain.handle('clientOps:valentinki:launch', async () =>
-    launchValentinki({
-      supply: valentinkiSupply(app.getPath('userData')),
-      appDir: valentinkiAppDir(),
-      onProgress: (progress) => {
-        try {
-          for (const win of BrowserWindow.getAllWindows()) {
-            if (win.isDestroyed()) continue;
-            win.webContents.send('clientOps:valentinki:progress', progress);
+  ipcMain.handle('clientOps:valentinki:launch', async () => {
+    // След в журнале: нажатие «Открыть настройки „Валентинок“» — это тоже действие оператора
+    // (живой факт 15.12.2026, 15:35 МСК: нажатие было, а в журнале — пусто). Без следа разбор
+    // «что делала кнопка» после приёмки невозможен.
+    const { logToFile } = createFileLogger(app);
+    try {
+      const res = await launchValentinki({
+        supply: valentinkiSupply(app.getPath('userData')),
+        appDir: valentinkiAppDir(),
+        onProgress: (progress) => {
+          try {
+            for (const win of BrowserWindow.getAllWindows()) {
+              if (win.isDestroyed()) continue;
+              win.webContents.send('clientOps:valentinki:progress', progress);
+            }
+          } catch {
+            // окно могло закрыться — оператору состояние уже не нужно
           }
-        } catch {
-          // окно могло закрыться — оператору состояние уже не нужно
-        }
-      },
-    }),
-  );
+        },
+      });
+      if (res.ok) {
+        logToFile(`valentinki launch: outcome=${res.outcome}, version=${res.state?.installedVersion || '?'}`);
+      } else {
+        logToFile(`valentinki launch failed: ${res.error}`);
+      }
+      return res;
+    } catch (e) {
+      logToFile(`valentinki launch error: ${String(e)}`);
+      throw e;
+    }
+  });
 
   /**
    * Настройки оформления — прямо в «Матрице РМЗ» (заказ владельца 07.12.2026).
@@ -101,21 +117,47 @@ export function registerClientOpsIpc(_ctx: IpcContext) {
   /**
    * Проверка опубликованных релизов «Валентинок»: вышел новый — клиент забирает и внедряет
    * его сам (заказ владельца 07.12.2026). Отдельного действия оператора не требуется.
+   *
+   * ⚠️ Это кнопка оператора, а не фоновая сверка: **оформления нет — ставим** (из поставки
+   * самого клиента, сеть для этого не нужна). Иначе кнопка отвечала бы «обновлений нет» на
+   * машине, где программы нет: метка версии переживает обновление клиента, а программа живёт
+   * в каталоге установки, который обновление переписывает (живой факт 15.12.2026).
+   *
+   * И след в журнале: нажатие оператора должно оставаться в `matricarmz.log` — фоновая
+   * проверка пишет туда, а ручная до сих пор не оставляла ничего.
    */
-  ipcMain.handle('clientOps:valentinki:check-release', async () =>
-    checkValentinkiRelease({
-      supply: valentinkiSupply(app.getPath('userData')),
-      appDir: valentinkiAppDir(),
-      onProgress: (progress) => {
-        try {
-          for (const win of BrowserWindow.getAllWindows()) {
-            if (win.isDestroyed()) continue;
-            win.webContents.send('clientOps:valentinki:progress', progress);
+  ipcMain.handle('clientOps:valentinki:check-release', async () => {
+    const { logToFile } = createFileLogger(app);
+    try {
+      const res = await checkValentinkiRelease({
+        supply: valentinkiSupply(app.getPath('userData')),
+        appDir: valentinkiAppDir(),
+        installIfMissing: true,
+        onProgress: (progress) => {
+          try {
+            for (const win of BrowserWindow.getAllWindows()) {
+              if (win.isDestroyed()) continue;
+              win.webContents.send('clientOps:valentinki:progress', progress);
+            }
+          } catch {
+            // окно могло закрыться — оператору состояние уже не нужно
           }
-        } catch {
-          // окно могло закрыться — оператору состояние уже не нужно
-        }
-      },
-    }),
-  );
+        },
+      });
+      if (res.ok) {
+        logToFile(
+          `valentinki release check (кнопка): published ${res.status.publishedVersion || '?'}, ` +
+            `updated=${res.updated}, installed=${Boolean(res.installed)}, version=${res.version || '?'}`,
+        );
+        // Сеть не прошла — это заметка, а не поломка: в журнал идёт отдельной строкой.
+        if (res.note) logToFile(`valentinki release check note: ${res.note}`);
+      } else {
+        logToFile(`valentinki release check failed (кнопка): ${res.error}`);
+      }
+      return res;
+    } catch (e) {
+      logToFile(`valentinki release check error (кнопка): ${String(e)}`);
+      throw e;
+    }
+  });
 }

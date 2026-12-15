@@ -37,6 +37,7 @@ import {
 } from './PanelItems.js';
 import { emojiAttrs } from '../utils/labelEmoji.js';
 import { FALLBACK_FACET_TONE, facetTones, type FacetTone } from '../utils/facetTone.js';
+import { listCountLabel } from '../utils/listCount.js';
 
 /** Значений больше — в меню ступени появляется поле «Найти…». */
 const FACET_VALUE_SEARCH_THRESHOLD = 10;
@@ -240,6 +241,17 @@ export function FacetFilter<Row>(props: {
    * «сейчас» оператору по-прежнему нужен.
    */
   nowBadge?: 'button' | 'label';
+  /**
+   * Статистика списка — «Всего: N · Показано: M» (владелец 10.12.2026).
+   *
+   * Живёт ВНУТРИ панели, в её ряду: плашки, потом «Ещё», потом статистика. Отдельной
+   * строкой ПОД панелью она стояла до 10.12.2026 — и список читался как три полосы.
+   *
+   * Источник данных: `total` — строк ВСЕГО (до поиска и отбора), `shown` — строк ПОСЛЕ
+   * (поиск + ступени отбора). Значения приходят от списка: он знает и полный набор, и
+   * отфильтрованный.
+   */
+  count?: { total?: number | null; shown: number; extra?: React.ReactNode };
   // Пропа `open` больше нет: раскрытость панели живёт в общем сторе (`facetPanelStore.ts`) —
   // там же, откуда её читает кнопка «Фильтры» в тулбаре.
   // Кнопки колонок здесь тоже нет (владелец 16.09.2026): она жила в панели с 08.09, но панель
@@ -1165,16 +1177,18 @@ export function FacetFilter<Row>(props: {
 
   /**
    * Ряд плашек выбранных значений — часть ряда панели: [сворачивание] [«Сбросить фильтры (N)»]
-   * [ступени отбора] [плашки]. Плашки идут обычным потоком и переносятся, если ряд не влезает
-   * в экран (владелец 30.11.2026, промт КАРМАНА #266 — ступени переехали в этот же ряд).
+   * [ступени отбора] [плашки] [«Ещё»] [статистика]. Плашки идут обычным потоком и переносятся,
+   * если ряд не влезает в экран (владелец 30.11.2026, промт КАРМАНА #266 — ступени переехали в
+   * этот же ряд).
    *
    * Порядок плашек — операторский (промт КАРМАНА #281): перетаскиванием или стрелками,
    * а ненужные уходят под спойлер (кнопка «Скрытые» рядом с плашками).
    */
   function renderChipRow() {
-    if (!hasAnyChips) return null;
     const hiddenChips = orderedChips.filter((c) => chipLayout.hidden.includes(c.key));
     const visibleChips = orderedChips.filter((c) => !chipLayout.hidden.includes(c.key));
+    // Ряд нужен и без плашек — ради статистики (владелец 10.12.2026: счётчик переехал в панель).
+    if (!hasAnyChips && !props.count) return null;
     return (
       <div
         data-facet-chip-row
@@ -1211,6 +1225,28 @@ export function FacetFilter<Row>(props: {
               setChipMenu({ id, x: event.clientX, y: event.clientY });
             }}
           />
+        ) : null}
+        {/* Статистика списка — В РЯДУ ПАНЕЛИ, после «Ещё» (владелец 10.12.2026). Отдельной
+            строкой под панелью она стояла до этого — и список читался как три полосы.
+            Счётчик прижат к правому краю ряда и не сжимается: плашки переносятся внутри
+            своего ряда, а счётчик остаётся с ними в одной полосе. */}
+        {props.count ? (
+          <span
+            data-list-count
+            className="muted list-count"
+            style={{
+              fontSize: 12,
+              whiteSpace: 'nowrap',
+              marginLeft: 'auto',
+              flex: '0 0 auto',
+              alignSelf: 'center',
+            }}
+          >
+            {listCountLabel(props.count.total, props.count.shown)}
+            {props.count.extra ? (
+              <span style={{ marginLeft: 10, color: 'var(--muted)' }}>{props.count.extra}</span>
+            ) : null}
+          </span>
         ) : null}
       </div>
     );
