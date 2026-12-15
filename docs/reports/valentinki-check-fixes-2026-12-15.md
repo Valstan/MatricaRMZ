@@ -191,11 +191,27 @@ src/main/services/valentinkiService.guard.test.ts` → **91 тест, все з�
    **Готовая команда владельцу** (PowerShell **от администратора**, одна строка):
 
    ```powershell
-   Add-MpPreference -ExclusionPath "$env:LOCALAPPDATA\@matricarmz\electron-app","$env:LOCALAPPDATA\Programs\MatricaRMZ"
+   Add-MpPreference -ExclusionPath "$env:APPDATA\@matricarmz","$env:LOCALAPPDATA\Programs\MatricaRMZ","$env:LOCALAPPDATA\Temp\ValentinkiUpdate"
    ```
 
+   ⚠️ **Путь в прежней версии команды был неверным** (исправлено 15.12.2026 по журналу
+   Defender на PC79): установщик распаковывается в **папку данных клиента**, а она живёт в
+   `%APPDATA%` (Roaming) — `%LOCALAPPDATA%\@matricarmz\electron-app` на машине вообще не
+   существует (`Test-Path` → False), и Defender продолжал забирать установщик. Фактические
+   срабатывания (`Get-MpThreatDetection`, ThreatID 2147927549):
+   - `C:\Users\<пользователь>\AppData\Roaming\@matricarmz\electron-app\Валентинки\Valentinki-Setup.exe`
+     — 15.12 09:02 и 10:27 (боевая машина);
+   - `…\AppData\Roaming\@matricarmz\electron-app-cdp-9232\…` и `…-cdp-9235\…` — 14.12 17:26
+     (стенды разработки);
+   - `C:\Users\<пользователь>\AppData\Local\Temp\ValentinkiUpdate\Valentinki-Setup.exe` — 13.12 22:51
+     (прежняя раскладка установщика);
+   - `D:\…\Скачано с интернета\Valentinki-Setup (1).exe` — 30.11 (ручная загрузка, другой ThreatID).
+
    Либо тихий помощник из артефактов нитки (двойной клик, без окна терминала, с запросом прав):
-   `Запустить-исключения-Defender.vbs` + `defender-exclusions-matricarmz.ps1` (лог рядом).
+   `Запустить-исключения-Defender.vbs` + `defender-exclusions-matricrmz.ps1` (лог рядом) —
+   **помощник перезаписан 15.12.2026 с исправленными путями** (Roaming + каталог установки +
+   прежняя раскладка в Temp). Имя файла в прежней версии отчёта было указано с опечаткой
+   (`matricarmz.ps1`) — такого файла нет.
    **Как проверить, что сработало:** Настройки → Валентинки → «Проверить обновления оформления»:
    оформление должно поставиться, а установщик **не исчезнуть в карантине**
    (`Get-MpThreatDetection` — пусто по `Valentinki-Setup.exe`; в журнале
