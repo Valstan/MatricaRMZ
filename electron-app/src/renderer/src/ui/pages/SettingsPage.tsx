@@ -153,6 +153,15 @@ export function SettingsPage(props: {
   const [valentinkiBusy, setValentinkiBusy] = useState(false);
   const [valentinkiStatus, setValentinkiStatus] = useState('');
   const [valentinkiError, setValentinkiError] = useState('');
+  /**
+   * Заметка о проверке обновлений оформления — НЕ ошибка.
+   *
+   * Живой факт 15.12.2026: на машине без сети кнопка «Проверить обновления оформления» отдала
+   * «не удалось взять манифест релизов» — оператор видел красную полосу и думал, что программа
+   * сломалась. Теперь клиент отвечает тем, что знает наверняка (поставка в клиенте и версия на
+   * машине), а непрошедшую проверку свежих сборок говорит тихо — отдельной строкой.
+   */
+  const [valentinkiNote, setValentinkiNote] = useState('');
   // Настройки оформления — из файла самой программы «Валентинки» (своего места настроек
   // у клиента нет). Читаем их отдельным каналом: показ должен отражать файл, а не кэш.
   const [valentinkiSettingsState, setValentinkiSettingsState] = useState<ValentinkiSettings | null>(null);
@@ -584,6 +593,7 @@ export function SettingsPage(props: {
   async function checkValentinkiRelease() {
     setValentinkiBusy(true);
     setValentinkiError('');
+    setValentinkiNote('');
     setValentinkiStatus('Проверяю обновления оформления…');
     try {
       const res = await window.matrica.clientOps.valentinki.checkRelease();
@@ -592,11 +602,17 @@ export function SettingsPage(props: {
         setValentinkiStatus('');
         return;
       }
-      setValentinkiStatus(
-        res.updated
-          ? `Оформление обновлено до версии ${res.version}.`
-          : `Установлена актуальная версия${res.version ? ` (${res.version})` : ''}.`,
-      );
+      // Проверка прошла, но сеть была недоступна: это заметка, а не поломка.
+      if (res.note) {
+        setValentinkiNote(res.note);
+        setValentinkiStatus('');
+      } else {
+        setValentinkiStatus(
+          res.updated
+            ? `Оформление обновлено до версии ${res.version}.`
+            : `Установлена актуальная версия${res.version ? ` (${res.version})` : ''}.`,
+        );
+      }
       setValentinki(await window.matrica.clientOps.valentinki.status());
     } catch (e) {
       setValentinkiError(`Не удалось проверить обновления оформления: ${formatError(e)}`);
@@ -1199,6 +1215,12 @@ export function SettingsPage(props: {
               </>
             )}
             {valentinkiStatus ? <div style={{ fontSize: 13 }}>{valentinkiStatus}</div> : null}
+            {/* Проверка, которая не прошла из-за сети, — не поломка: тихая строка, а не красная. */}
+            {valentinkiNote ? (
+              <div data-valentinki-note="1" style={{ color: 'var(--muted)', fontSize: 13 }}>
+                {valentinkiNote}
+              </div>
+            ) : null}
             {valentinkiError ? <div style={{ color: 'var(--danger)', fontSize: 13 }}>{valentinkiError}</div> : null}
           </div>
         </div>
