@@ -45,6 +45,17 @@ export function PrintSignatureBlockEditor(props: {
   suggestions?: readonly string[];
   /** Блок запрещено править (печать без права правки). */
   disabled?: boolean;
+  /**
+   * Режим показа.
+   *
+   * `edit` — правится (раздел «Подписи» в производственной программе): состав и
+   * порядок подписантов задаёт оператор ЗДЕСЬ.
+   *
+   * `list` — только показать (окно печати): состав и порядок приходят из
+   * программы, и править их здесь нельзя — иначе на бумаге окажется не то, что
+   *operator выбрал в программе (заказ владельца 07.12.2026).
+   */
+  mode?: 'edit' | 'list';
   /** Ключ рейтинга подписантов (кто в списке выбора выше). */
   rankKey?: string;
   /** Заголовок блока над списком. */
@@ -56,6 +67,11 @@ export function PrintSignatureBlockEditor(props: {
   printedIndexes?: readonly number[] | null;
   /** Переключить «печатать / не печатать» для слота (правка только этого окна). */
   onTogglePrinted?: (index: number) => void;
+  /**
+   * Подписи ЗАФИксированы (программа утверждена): показываем снимок и править
+   * не даём — утверждённая программа хранит подписи как есть для истории.
+   */
+  frozen?: boolean;
 }) {
   const listId = useId();
   const slots = props.slots ?? [];
@@ -101,6 +117,10 @@ export function PrintSignatureBlockEditor(props: {
    *  · во всех остальных случаях должность вписана руками — НЕ трогаем
    *    (владелец: «введённая руками должность не затирается»).
    *
+   * Должность, вписанная руками, ПОМЕЧАЕТСЯ (`captionManual`): с неё снят
+   * вопрос «карточная это должность или написанная от руки», и с этого момента
+   * её не перебивает ни карточка сотрудника (смена должности в базе), ни печать.
+   *
    * ФИО подставляется всегда: слот с выбранным сотрудником печатается по его
    * карточке, и в поле должно быть то же, что уйдёт на бумагу («И.О. Фамилия»).
    */
@@ -119,10 +139,14 @@ export function PrintSignatureBlockEditor(props: {
       const previousPosition = String(previous?.position ?? '').trim();
       const current = String(slot.caption ?? '').trim();
       const isTemplate =
-        !current ||
-        (!!previousPosition && current === previousPosition) ||
-        (props.suggestions ?? []).some((s) => String(s ?? '').trim() === current);
+        slot.captionManual !== true &&
+        (!current ||
+          (!!previousPosition && current === previousPosition) ||
+          (props.suggestions ?? []).some((s) => String(s ?? '').trim() === current));
       if (position && isTemplate) patch.caption = position;
+      // Пометка «должность вручную»: шаблонная должность — карточная (false),
+      // введённая руками — её больше не трогает никто.
+      patch.captionManual = !isTemplate;
       const name = productionProgramSignatureEmployeeName(employee);
       if (name) patch.fullName = name;
     }
@@ -144,10 +168,68 @@ export function PrintSignatureBlockEditor(props: {
           const employee = slot.employeeId
             ? (props.employees ?? []).find((e) => String(e.id ?? '').trim() === slot.employeeId)
             : undefined;
-          const unitLine = [employee?.position, String(employee?.fullName ?? employee?.displayName ?? '').trim()]
-            .filter(Boolean)
-            .join(' · ');
+          const frozen = props.frozen === true;
+          // Должность, которая уйдёт на печать: у черновика — ЖИВАЯ (из карточки
+          // сотрудника), у утверждённой программы и у вписанной руками — как в
+          // документе. Поле показывает именно её: оператор сверяет то, что уйдёт
+          // на бумагу (принцип модуля).
+          const livePosition = String(employee?.position ?? '').trim();
+          const effectiveCaption =
+            frozen || slot.captionManual === true
+              ? String(slot.caption ?? '')
+              : livePosition || String(slot.caption ?? '');
+          // Расшифровка на печати: у черновика — из карточки («И.О. Фамилия»), у
+          // утверждённой — та, что зафиксирована. В ПОЛЕ ФИО остаётся то, что
+          // вписано (иначе набор текста прыгал бы на live-значение), а на
+          // печати — строка подсказки ниже.
+          const effectiveName = frozen
+            ? String(slot.fullName ?? '').trim()
+            : productionProgramSignatureEmployeeName(employee) || String(slot.fullName ?? '').trim();
+          const unitLine = employee
+            ? `${frozen ? 'Зафиксировано' : 'На печати'}: ${[effectiveCaption, effectiveName].filter(Boolean).join(' · ')}`
+            : '';
+          // Должность ИЗ КАРТОЧКИ — отдельной строкой (заказ владельца 07.12.2026):
+          // оператор должен видеть, что в базе записано, иначе устаревшая должность
+          // в карточке остаётся незаметной (а печатается именно она).
+          const cardPositionLine = employee
+            ? `В карточке: ${livePosition || '—'}`
+            : '';
           const rowKey = reorder.keys[index] ?? '';
+          // Режим показа: в окне печати состав и порядок приходят из программы —
+          // здесь их только перечисляют (правки нет, поля не показываем).
+          const readOnly = props.mode === 'list';
+          if (readOnly) {
+            return (
+              <div
+                key={`pp-signature-slot-${index}`}
+                data-print-signature-row={index}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: 13,
+                  padding: '2px 0',
+                }}
+              >
+                {props.printedIndexes ? (
+                  <input
+                    type="checkbox"
+                    data-print-signature-printed={index}
+                    checked={props.printedIndexes.includes(index)}
+                    onChange={() => props.onTogglePrinted?.(index)}
+                    title="Подпись печатается"
+                    style={{ marginTop: 2 }}
+                  />
+                ) : null}
+                <span style={{ fontWeight: 600 }}>
+                  {index + 1}. {[effectiveName, effectiveCaption].filter(Boolean).join(' — ')}
+                </span>
+                {cardPositionLine ? (
+                  <span style={{ color: 'var(--muted)' }}>{cardPositionLine}</span>
+                ) : null}
+              </div>
+            );
+          }
           return (
             <div
               // Ключ строки — НЕ по должности: должность редактируется, и ключ с ней
@@ -190,10 +272,12 @@ export function PrintSignatureBlockEditor(props: {
                 ) : null}
                 <Input
                   list={listId}
-                  value={slot.caption}
+                  value={effectiveCaption}
                   disabled={props.disabled === true}
                   placeholder="Должность (напр. «Начальник цеха»)"
-                  onChange={(e) => setSlot(index, { caption: e.target.value })}
+                  // Правка должности руками — пометка в слоте: её больше не
+                  // перебивает карточка сотрудника (смена должности в базе).
+                  onChange={(e) => setSlot(index, { caption: e.target.value, captionManual: true })}
                 />
                 <EntityReferenceField
                   target="employee"
@@ -232,6 +316,12 @@ export function PrintSignatureBlockEditor(props: {
               </div>
               <div style={{ fontSize: 12, color: 'var(--muted)', minHeight: 14, wordBreak: 'break-word' }}>
                 {unitLine || (slot.employeeId ? '' : 'Подпись и расшифровка от руки')}
+                {cardPositionLine ? (
+                  <>
+                    {unitLine ? ' · ' : ''}
+                    {cardPositionLine}
+                  </>
+                ) : null}
               </div>
             </div>
           );

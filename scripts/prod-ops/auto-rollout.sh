@@ -114,12 +114,41 @@ if [ -z "$CURRENT_VERSION" ]; then
 fi
 
 CMP="$(version_cmp "$LATEST_VERSION" "$CURRENT_VERSION")"
-if [ "$CMP" -le 0 ]; then
-  log "Установлена $CURRENT_VERSION, свежий тег $LATEST_TAG — новее нет, выкатывать нечего."
+
+# ── Артефакты клиента на месте? ─────────────────────────────────────────
+# «Выкатывать нечего» — это не только «бэкенд новой версии». Если первый прогон
+# упал на шаге 4 (релиз на GitHub ещё не опубликован), то бэкенд УЖЕ новой
+# версии, а артефакты клиента — нет. Следующий прогон по версии бэкенда скажет
+# «нечего выкатывать», и клиент останется на прошлой сборки до следующего
+# релиза (живой случай v3.164.0, грабля M276). Поэтому проверяем и артефакты.
+client_artifacts_present() {
+  local v="$1"
+  [ -f "$UPDATES_DIR/MatricaRMZ-Setup-${v}.exe" ] || return 1
+  [ -f "$UPDATES_DIR/MatricaRMZ-Setup-${v}.exe.blockmap" ] || return 1
+  [ -f "$UPDATES_DIR/latest.yml" ] || return 1
+  return 0
+}
+
+if [ "$CMP" -lt 0 ]; then
+  # Тег СТАРЕЕ установленной версии — катить назад нельзя (это откат, решение
+  # владельца). Ничего не выкатываем.
+  log "Установлена $CURRENT_VERSION, свежий тег $LATEST_TAG — тег СТАРЕЕ установленной версии, выкатывать нечего."
   exit 0
 fi
 
-log "Выкатка: $CURRENT_VERSION → $LATEST_VERSION (тег $LATEST_TAG)."
+# Бэкенд УЖЕ этой версии — шаг 3 (перевыкладка бэкенда) не нужен: он лишь
+# перезапустит сервисы ради того же билда.
+BACKEND_UP_TO_DATE=0
+if [ "$CMP" -eq 0 ]; then
+  BACKEND_UP_TO_DATE=1
+  if client_artifacts_present "$LATEST_VERSION"; then
+    log "Установлена $CURRENT_VERSION, свежий тег $LATEST_TAG — новее нет, выкатывать нечего."
+    exit 0
+  fi
+  log "Установлена $CURRENT_VERSION, свежий тег $LATEST_TAG — новее нет, НО артефакты клиента не на месте: докатываю шаги 4–5."
+else
+  log "Выкатка: $CURRENT_VERSION → $LATEST_VERSION (тег $LATEST_TAG)."
+fi
 
 # ── Миграции: деструктивные — стоп (гейт #025) ────────────────────────
 OLD_TAG="v${CURRENT_VERSION}"
@@ -144,9 +173,13 @@ if [ "$DRY_RUN" -eq 1 ]; then
   log "ПЛАН (dry-run, ничего не выполняется):"
   log "  1. git pull --ff-only в $REPO_DIR"
   [ -n "$MIGRATION_FILES" ] && log "  2. db:migrate (аддитивные миграции)"
-  log "  3. scripts/prod-ops/deploy-backend.sh"
+  if [ "$BACKEND_UP_TO_DATE" -eq 1 ]; then
+    log "  3. бэкенд уже $CURRENT_VERSION — перевыкладка не нужна"
+  else
+    log "  3. scripts/prod-ops/deploy-backend.sh"
+  fi
   log "  4. TAG=$LATEST_TAG scripts/prod-ops/fetch-client-artifacts.sh"
-  log "  5. APK: gh release download android-$LATEST_VERSION → $ANDROID_DIR/MatricaRMZ-$LATEST_VERSION.apk"
+  log "  5. APK: scripts/prod-ops/fetch-android-apk.sh $LATEST_VERSION → $ANDROID_DIR/MatricaRMZ-$LATEST_VERSION.apk (sha256 сверяется с манифестом ассета ДО переноса)"
   log "  6. scripts/prod-ops/cleanup-old-apks.sh"
   log "  7. приёмка: /health на портах $HEALTH_PORTS, /updates/status, blockmap, планшетный dispatcher"
   exit 0
@@ -163,8 +196,12 @@ else
   log "Шаг 2: миграций нет — пропускаю db:migrate"
 fi
 
-log "Шаг 3: выкатываю бэкенд (deploy-backend.sh)"
-bash "$REPO_DIR/scripts/prod-ops/deploy-backend.sh"
+if [ "$BACKEND_UP_TO_DATE" -eq 1 ]; then
+  log "Шаг 3: бэкенд уже $CURRENT_VERSION — перевыкладка не нужна, пропускаю"
+else
+  log "Шаг 3: выкатываю бэкенд (deploy-backend.sh)"
+  bash "$REPO_DIR/scripts/prod-ops/deploy-backend.sh"
+fi
 
 log "Шаг 4: кладу артефакты обновления (fetch-client-artifacts.sh)"
 TAG="$LATEST_TAG" bash "$REPO_DIR/scripts/prod-ops/fetch-client-artifacts.sh"
@@ -172,16 +209,18 @@ TAG="$LATEST_TAG" bash "$REPO_DIR/scripts/prod-ops/fetch-client-artifacts.sh"
 log "Шаг 5: кладу APK планшета"
 mkdir -p "$STAGE" "$ANDROID_DIR"
 APK_NAME="MatricaRMZ-${LATEST_VERSION}.apk"
-if (cd "$REPO_DIR" && gh release download "android-v${LATEST_VERSION}" --repo "$GITHUB_REPO" --pattern "*.apk" -D "$STAGE" --clobber); then
-  src_apk="$(ls -1 "$STAGE"/*.apk 2>/dev/null | head -n1 || true)"
-  if [ -n "$src_apk" ]; then
-    mv -f "$src_apk" "$ANDROID_DIR/$APK_NAME"
-    log "  APK на месте: $ANDROID_DIR/$APK_NAME"
-  else
-    log "  APK не найден после скачивания — шаг 5 пропущен"
-  fi
+# Выбор файла и сверка sha256 — в отдельном скрипте: там правило «какой файл
+# вообще можно класть» проверяется смоуком на фикстурах. Ключевое: файл берётся
+# ИЗ ПАПКИ ПРОГОНА (не «первый *.apk в общем staging»), и перенос разрешён
+# ТОЛЬКО после совпадения sha256 с цифрой ассета в GitHub API.
+if MATRICA_UPDATES_DIR="$UPDATES_DIR" \
+   MATRICA_ANDROID_DIR="$ANDROID_DIR" \
+   MATRICA_AUTO_RELEASE_STAGE="$STAGE" \
+   GITHUB_REPO="$GITHUB_REPO" \
+   bash "$REPO_DIR/scripts/prod-ops/fetch-android-apk.sh" "$LATEST_VERSION"; then
+  log "  APK на месте: $ANDROID_DIR/$APK_NAME"
 else
-  log "  APK не скачался — шаг 5 пропущен"
+  log "  APK НЕ положен (см. причину выше) — шаг 5 пропущен, планшет остаётся на прошлой сборке."
 fi
 bash "$REPO_DIR/scripts/prod-ops/cleanup-old-apks.sh" --dry-run || true
 bash "$REPO_DIR/scripts/prod-ops/cleanup-old-apks.sh"

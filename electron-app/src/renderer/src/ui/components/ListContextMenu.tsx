@@ -1,6 +1,6 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect } from 'react';
 
-import { POPUP_Z_INDEX, PopupLayer } from './PopupLayer.js';
+import { PopupLayer, usePointPopup } from './PopupLayer.js';
 
 export type ListContextMenuItem = {
   id: string;
@@ -10,33 +10,27 @@ export type ListContextMenuItem = {
   disabled?: boolean;
 };
 
+/**
+ * Контекстное меню строки списка (правая кнопка мыши; на тач-планшете — долгое
+ * нажатие).
+ *
+ * Место считает ОБЩИЙ механизм клиента (`PopupLayer` → `usePointPopup`): меню
+ * привязано к точке щелчка, меряется в своей раскладке и целиком помещается в
+ * окно — при нехватке места справа сдвигается влево, при нехватке места снизу
+ * переворачивается вверх, а при нехватке высоты прокручивается внутри.
+ */
 export function ListContextMenu(props: {
   x: number;
   y: number;
   items: ListContextMenuItem[];
   onClose: () => void;
 }) {
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  const [pos, setPos] = useState({ left: props.x, top: props.y });
-
-  useLayoutEffect(() => {
-    const el = menuRef.current;
-    if (!el) return;
-    const padding = 8;
-    const rect = el.getBoundingClientRect();
-    let left = props.x;
-    let top = props.y;
-    if (left + rect.width > window.innerWidth - padding) left = window.innerWidth - padding - rect.width;
-    if (left < padding) left = padding;
-    if (top + rect.height > window.innerHeight - padding) top = window.innerHeight - padding - rect.height;
-    if (top < padding) top = padding;
-    setPos({ left, top });
-  }, [props.x, props.y, props.items]);
+  const popup = usePointPopup(true, { x: props.x, y: props.y });
 
   useEffect(() => {
     const onDocDown = (e: MouseEvent) => {
       const target = e.target as Node | null;
-      if (target && menuRef.current?.contains(target)) return;
+      if (target && popup.node?.contains(target)) return;
       props.onClose();
     };
     const onKey = (e: KeyboardEvent) => {
@@ -48,25 +42,25 @@ export function ListContextMenu(props: {
       window.removeEventListener('mousedown', onDocDown, true);
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [props]);
+  }, [props, popup.node]);
 
   // Портал в body: меню строки списка живёт внутри вкладки, липких шапок и
   // прокручиваемых обёрток — там свой `z-index` его не поднимает (см. PopupLayer).
   return (
     <PopupLayer>
       <div
-        ref={menuRef}
+        ref={popup.ref}
         data-list-context-menu="true"
         style={{
-          position: 'fixed',
-          left: pos.left,
-          top: pos.top,
-          zIndex: POPUP_Z_INDEX,
+          ...popup.style,
           minWidth: 240,
           background: 'var(--surface)',
           border: '1px solid var(--border)',
           boxShadow: 'var(--chat-menu-shadow)',
           padding: 6,
+          // Потолок высоты приходит от механизма (по высоте окна) — лишнее прокручивается
+          // внутри меню, а не обрезается краем экрана.
+          overflowY: 'auto',
         }}
       >
         {props.items.map((item) => (
@@ -98,4 +92,3 @@ export function ListContextMenu(props: {
     </PopupLayer>
   );
 }
-

@@ -60,6 +60,25 @@ type MatchInfo = {
 
 const CLIENT_PATTERNS: Array<{ re: RegExp; info: MatchInfo }> = [
   {
+    // Снимок диагностики: машина не дождалась ответа (обычно 504 от шлюза).
+    //
+    // Раньше клиент писал «diagnostics snapshot not sent» — и это было неправдой:
+    // сервер сохраняет снимок первым действием маршрута, и при истёкшем таймауте
+    // прокси снимок в базе уже лежит; не дошёл только ответ (инцидент 07.12.2026,
+    // PC79 — промт КАРМАНА #1441: снимок сохранён в 00:00:21, 504 — в 00:00:51).
+    //
+    // Свой код нужен, чтобы запись читалась как «сервер не ответил вовремя», а не
+    // как безымянное «критичное событие клиента»: по прежней надписи разбор
+    // уходил читать несуществующую потерю снимка.
+    re: /diagnostics snapshot not acknowledged/i,
+    info: {
+      code: 'client.diagnostics.snapshot_not_acknowledged',
+      title: 'Сервер не ответил вовремя на снимок диагностики',
+      category: 'other',
+      severity: 'error',
+    },
+  },
+  {
     re: /too many sql variables/i,
     info: {
       code: 'client.sqlite.too_many_sql_variables',

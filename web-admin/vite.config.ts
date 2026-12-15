@@ -1,29 +1,16 @@
-import path from 'node:path';
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
+// Прод-сборка веб-админа = веб-оболочка над общим рендерером клиента.
+//
+// Этап 6 плана `docs/plans/web-admin-parity-2026-12.md`: веб-админ перестал быть
+// своей программой (13 страниц, 8 компонентов, api-слой) и стал оболочкой №3
+// над общим рендерером — как планшет. Собирается ровно то, что раздаётся на
+// проде как `/admin-ui/`.
+//
+// Правило сборки — одно: `vite.shell.config.ts` (там же и стендовая сборка
+// `dist-web/`). Здесь только выходная папка и базовый путь.
+//
+// БАЗОВЫЙ ПУТЬ. Прод раздаёт админку под `/admin-ui/`, поэтому ассеты должны
+// ссылаться на `/admin-ui/…`: относительный `base` сломался бы на ссылке без
+// завершающего слэша (`/admin-ui` → `/assets/…`).
+import { createShellConfig } from './vite.shell.config.js';
 
-export default defineConfig({
-  plugins: [react()],
-  resolve: {
-    alias: {
-      '@matricarmz/shared': path.resolve(__dirname, '../shared/src/index.ts'),
-    },
-  },
-  base: '/admin-ui/',
-  build: {
-    outDir: 'dist',
-    // Карт кода в проде нет: dist раздаётся публично через express.static, а URL
-    // карты угадывается из имени JS-файла (`app-<hash>.js` → `app-<hash>.js.map`),
-    // поэтому и `hidden` не лечит — только не выпускать. Для отладки собрать локально.
-    sourcemap: false,
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes('/node_modules/')) return 'vendor';
-          if (id.includes('/shared/src/')) return 'shared';
-          return undefined;
-        },
-      },
-    },
-  },
-});
+export default createShellConfig({ outDir: 'dist', base: '/admin-ui/' });

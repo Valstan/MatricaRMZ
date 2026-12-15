@@ -437,6 +437,10 @@ function validateProgramInput(args: ProductionProgramInput): Result<ValidatedPro
         if (rec.employeeId !== undefined && rec.employeeId !== null && typeof rec.employeeId !== 'string') {
           return { ok: false, error: 'сотрудник в подписи — это id или пустое значение' };
         }
+        // Пометка «должность вписана руками»: true/false, иначе — мусор.
+        if (rec.captionManual !== undefined && typeof rec.captionManual !== 'boolean') {
+          return { ok: false, error: 'пометка «должность вручную» в подписи должна быть true или false' };
+        }
       }
     } catch {
       return { ok: false, error: 'подписи должны быть JSON-массивом' };

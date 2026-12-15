@@ -4,8 +4,10 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: http: ws:; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none';"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: http: ws:; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none';"
     />
+    <!-- 'wasm-unsafe-eval' — для sqlite-wasm (реплика клиента в OPFS). Без него
+         компиляция wasm падает по CSP и оболочка не стартует вовсе. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Матрица РМЗ — веб-оболочка</title>
   </head>

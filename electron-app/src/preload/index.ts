@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import type { CardExportSpec, ChatDeepLinkPayload, EngineBulkIntakeApplyInput, FileRef, FileSearchFolderSearchScope, FileSearchFolderSource, FileSearchSource, FolderIndexProgress, ListExportFormat, ListExportSpec, PartMetadata, ScanProgressEvent, ScanSettings, SearchProgressEvent, ValentinkiProgress } from '@matricarmz/shared';
+import type { CardExportSpec, ChatDeepLinkPayload, EngineBulkIntakeApplyInput, FileRef, FileSearchFolderSearchScope, FileSearchFolderSource, FileSearchSource, FolderIndexProgress, ListExportFormat, ListExportSpec, PartMetadata, ScanDeviceState, ScanProgressEvent, ScanSettings, SearchProgressEvent, ValentinkiProgress, ValentinkiSettings } from '@matricarmz/shared';
 import { normalizeValentinkiState } from '@matricarmz/shared';
 import type { MailAttachmentSpec } from '../main/services/mailService.js';
 
@@ -64,8 +64,21 @@ const matricaApi = {
     },
     // Сканер документов: канал живёт в main (WIA — Windows), на планшете мост
     // отвечает отказом с названной причиной (см. android-app/src/core/tabletDomains.ts).
-    // Что умеет сканер — спрашивается при открытии окна настроек (промт #178).
+    // Что умеет сканер — спрашивается при открытии окна скана (промт #178).
     capabilities: async () => ipcRenderer.invoke('scan:capabilities'),
+    /**
+     * Состояние устройства — что программа знает о сканере ПРЯМО СЕЙЧАС:
+     * устройство, его параметры и когда их прочитали. Без новой разведки.
+     */
+    device: async () => ipcRenderer.invoke('scan:device'),
+    /**
+     * Следить за устройством, пока открыто окно скана: параметры перечитываются
+     * на лету, и сканер, который оператор включил, появляется в окне сам.
+     */
+    watch: async (args: { active?: boolean }) => ipcRenderer.invoke('scan:watch', args),
+    /** Настройки оператора — помнятся между съёмками. */
+    settingsGet: async () => ipcRenderer.invoke('scan:settings:get'),
+    settingsSet: async (args: { settings?: unknown }) => ipcRenderer.invoke('scan:settings:set', args),
     document: async (args: { label?: string; settings?: ScanSettings }) =>
       ipcRenderer.invoke('scan:document', args),
     place: async (args: { path: string; fileName: string; label?: string }) =>
@@ -76,6 +89,12 @@ const matricaApi = {
       const wrapped = (_e: unknown, payload: ScanProgressEvent) => handler(payload);
       ipcRenderer.on('scan:progress', wrapped);
       return () => ipcRenderer.removeListener('scan:progress', wrapped);
+    },
+    /** Устройство или его параметры изменились — показать оператору новое. */
+    onDevice: (handler: (state: ScanDeviceState) => void) => {
+      const wrapped = (_e: unknown, payload: ScanDeviceState) => handler(payload);
+      ipcRenderer.on('scan:device', wrapped);
+      return () => ipcRenderer.removeListener('scan:device', wrapped);
     },
   },
   activity: {
@@ -107,6 +126,8 @@ const matricaApi = {
       ipcRenderer.invoke('auth:profileUpdate', args),
     uiProfileGet: async () => ipcRenderer.invoke('auth:uiProfileGet'),
     uiProfileSet: async (args: { profile: unknown }) => ipcRenderer.invoke('auth:uiProfileSet', args),
+    /** Токен для публикации релиза (сервер выдаёт его только админу). */
+    releaseToken: async (ttlHours?: number) => ipcRenderer.invoke('auth:releaseToken', { ttlHours }),
   },
   presence: {
     me: async () => ipcRenderer.invoke('presence:me'),
@@ -148,6 +169,15 @@ const matricaApi = {
       preview: async (args: { text: string }) => ipcRenderer.invoke('engines:bulkIntake:preview', args),
       apply: async (args: EngineBulkIntakeApplyInput) => ipcRenderer.invoke('engines:bulkIntake:apply', args),
     },
+  },
+  // Изделия (продукция) — отдельная сущность рядом с двигателями (заказ
+  // владельца 09.12.2026). Чтение — из локальной реплики, отметка этапа —
+  // в журнал операций.
+  products: {
+    list: async () => ipcRenderer.invoke('products:list'),
+    get: async (id: string) => ipcRenderer.invoke('products:get', id),
+    markStage: async (args: { id: string; code: string; at: number }) =>
+      ipcRenderer.invoke('products:stage', args),
   },
   fileSearch: {
     pick: async () => ipcRenderer.invoke('fileSearch:pick'),
@@ -212,6 +242,22 @@ const matricaApi = {
       /** Собрать сейчас — по кнопке оператора. */
       run: async () => ipcRenderer.invoke('fileSearch:photoCollect:run'),
     },
+    /** Умный перенос данных двигателей из внешних файлов (09.12.2026). */
+    dataImport: {
+      /** Отчёт последнего прохода и вопросы, ждущие оператора. */
+      report: async () => ipcRenderer.invoke('fileSearch:dataImport:report'),
+      /** Идёт ли перенос сейчас и когда был последний проход. */
+      status: async () => ipcRenderer.invoke('fileSearch:dataImport:status'),
+      /** Перенести сейчас — по кнопке оператора. */
+      run: async () => ipcRenderer.invoke('fileSearch:dataImport:run'),
+      /** Ответ оператора на вопрос: «записать» или «не записывать». */
+      answer: async (args: {
+        questionId: string;
+        decision: 'write' | 'skip';
+        fieldCode?: string | undefined;
+        kind?: 'military' | 'civil' | undefined;
+      }) => ipcRenderer.invoke('fileSearch:dataImport:answer', args),
+    },
   },
   desktopTransfer: {
     sendToColleague: async (args: { fileId: string; recipientUserId: string }) => ipcRenderer.invoke('desktopTransfer:send', args),
@@ -228,6 +274,12 @@ const matricaApi = {
       // отказом, и без приведения renderer обещал бы там установку, которой не будет.
       status: async () => normalizeValentinkiState(await ipcRenderer.invoke('clientOps:valentinki:status')),
       launch: async () => ipcRenderer.invoke('clientOps:valentinki:launch'),
+      // Настройки оформления — прямо в «Матрице РМЗ» (заказ владельца 07.12.2026).
+      settings: async () => ipcRenderer.invoke('clientOps:valentinki:settings'),
+      setSettings: async (patch: Partial<ValentinkiSettings>) =>
+        ipcRenderer.invoke('clientOps:valentinki:settings-set', patch),
+      // Проверка опубликованных релизов «Валентинок» — и внедрение нового, если он вышел.
+      checkRelease: async () => ipcRenderer.invoke('clientOps:valentinki:check-release'),
       onProgress: (handler: (progress: ValentinkiProgress) => void) => {
         const wrapped = (_e: Electron.IpcRendererEvent, payload: ValentinkiProgress) => handler(payload);
         ipcRenderer.on('clientOps:valentinki:progress', wrapped);
@@ -514,6 +566,27 @@ const matricaApi = {
         note?: string;
       }) => ipcRenderer.invoke('admin:users:delegationCreate', args),
       delegationRevoke: async (args: { id: string; note?: string }) => ipcRenderer.invoke('admin:users:delegationRevoke', args),
+      // Отчёт о доступах и пересинхронизация сотрудников — экраны админ-консоли
+      // веба переезжают в общий рендерер, и мост должен дотянуть эти два вызова.
+      accessReport: async () => ipcRenderer.invoke('admin:users:accessReport'),
+      resyncEmployees: async () => ipcRenderer.invoke('admin:users:resyncEmployees'),
+    },
+    // Публикация релиза и метаданные обновления — блок «Ledger: публикация
+    // релиза» экрана «Админ». В вебе эти адреса звались напрямую, теперь идут
+    // через мост: тело то же, запрос летит из главного процесса.
+    releases: {
+      publish: async (args: {
+        version: string;
+        notes?: string;
+        sha256?: string;
+        fileName?: string;
+        size?: number;
+        metadata?: Record<string, unknown>;
+      }) => ipcRenderer.invoke('admin:releases:publish', args),
+      latest: async () => ipcRenderer.invoke('admin:releases:latest'),
+    },
+    updates: {
+      latestMeta: async () => ipcRenderer.invoke('admin:updates:latestMeta'),
     },
     audit: {
       list: async (args?: { limit?: number; fromMs?: number; toMs?: number; actor?: string; actionType?: string }) =>
@@ -1419,6 +1492,9 @@ const matricaApi = {
       return () => ipcRenderer.removeListener('files:progress', wrapped);
     },
     progressList: async () => ipcRenderer.invoke('files:progress:list'),
+    // Активная вкладка — к какой вкладке привязана полоса прогресса (владелец
+    // 10.12.2026): полоса видна в той вкладке, из которой вызвана, и не мешает в других.
+    setProgressScope: async (scope: string | null) => ipcRenderer.invoke('files:progress:scope', { scope }),
     meta: async (args: { fileId: string }) => ipcRenderer.invoke('files:meta', args),
     // Переименование файла: меняется имя записи на сервере (скачанная копия
     // называется по нему), список карточки правит сама карточка.
@@ -1498,6 +1574,8 @@ const matricaApi = {
     /** Пометить прочитанным беседу целиком (правило «открыл — прочитал»). */
     markConversationRead: async (args: { mode: 'global' | 'private' | 'room'; withUserId?: string | null; roomId?: string | null }) =>
       ipcRenderer.invoke('chat:markConversationRead', args),
+    /** Пометить прочитанным всё, что оператор видел в чате (владелец 08.12.2026). */
+    markAllRead: async () => ipcRenderer.invoke('chat:markAllRead'),
     unreadCount: async () => ipcRenderer.invoke('chat:unreadCount'),
     roomsList: async () => ipcRenderer.invoke('chat:roomsList'),
     roomSave: async (args: any) => ipcRenderer.invoke('chat:roomSave', args),
@@ -1526,7 +1604,7 @@ const matricaApi = {
   },
   aiChat: {
     list: async () => ipcRenderer.invoke('aiChat:list'),
-    create: async (args: { questionText: string; filePath?: string }) => ipcRenderer.invoke('aiChat:create', args),
+    create: async (args: { questionText: string; filePath?: string; section?: string | null }) => ipcRenderer.invoke('aiChat:create', args),
     update: async (args: { id: string; questionText: string }) => ipcRenderer.invoke('aiChat:update', args),
     delete: async (args: { id: string }) => ipcRenderer.invoke('aiChat:delete', args),
     setVerdict: async (args: { id: string; verdictText: string }) => ipcRenderer.invoke('aiChat:setVerdict', args),
@@ -1547,6 +1625,28 @@ const matricaApi = {
       const wrapped = (_e: Electron.IpcRendererEvent, payload: any) => handler(payload);
       ipcRenderer.on('agentActions:preparedAdd', wrapped);
       return () => ipcRenderer.removeListener('agentActions:preparedAdd', wrapped);
+    },
+    /**
+     * Ответ оператора на запрос подтверждения действия агента.
+     *
+     * Нейросеть спрашивает оператора перед ответственным действием (сохранить, вывести,
+     * скопировать) и ЖДЁТ ответа: действие выполняется только после «да».
+     */
+    answerConfirmation: async (args: { id: string; approved: boolean }) =>
+      ipcRenderer.invoke('agentActions:confirmAnswer', args),
+    /** Событие: нейросеть просит подтвердить действие. */
+    onConfirmation: (handler: (request: any) => void) => {
+      const wrapped = (_e: Electron.IpcRendererEvent, payload: any) => handler(payload);
+      ipcRenderer.on('agentActions:confirmation', wrapped);
+      return () => ipcRenderer.removeListener('agentActions:confirmation', wrapped);
+    },
+    /** Запросы, на которые оператор ещё не ответил (окно после перезагрузки). */
+    pendingConfirmation: async () => ipcRenderer.invoke('agentActions:pendingConfirmation'),
+    /** Событие: агент сделал шаг (или его отменили). */
+    onStep: (handler: (step: any) => void) => {
+      const wrapped = (_e: Electron.IpcRendererEvent, payload: any) => handler(payload);
+      ipcRenderer.on('agentActions:step', wrapped);
+      return () => ipcRenderer.removeListener('agentActions:step', wrapped);
     },
   },
   aiAgent: {

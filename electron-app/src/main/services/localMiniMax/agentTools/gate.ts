@@ -27,10 +27,16 @@ export type AgentToolGateResult = { ok: true } | { ok: false; error: string };
  *
  * Права и раздел берутся У СЕССИИ ОПЕРАТОРА: у агента своих прав нет и быть не
  * должно (совет специалистов, разрез 2) — иначе появился бы второй авторитет.
+ *
+ * `section` — раздел, в котором действие фактически выполняется: у инструмента раздела —
+ * его собственный, у общего инструмента — раздел, из которого оператор пришёл. null —
+ * раздел неизвестен: тогда проверяются права, а раздел не проверяется (действие общее
+ * и оператор пришёл не из раздела).
  */
 export async function gateAgentTool(
   ctx: IpcContext,
   tool: AgentToolDefinition,
+  section: Parameters<typeof checkSectionAccess>[1] | null,
 ): Promise<AgentToolGateResult> {
   // 1. Право — тем же хелпером, что и двери IPC.
   for (const perm of tool.requires) {
@@ -38,8 +44,10 @@ export async function gateAgentTool(
     if (!gate.ok) return gate;
   }
   // 2. Раздел — тем же гейтом разделов (он же строит текст отказа).
-  const access = await checkSectionAccess(ctx, tool.section, tool.level);
-  if (!access.ok) return access;
+  if (section) {
+    const access = await checkSectionAccess(ctx, section, tool.level);
+    if (!access.ok) return access;
+  }
   // 3. Режим просмотра — тем же ответом, что и двери записи.
   if (isViewMode(ctx)) return viewModeWriteError();
   return { ok: true };

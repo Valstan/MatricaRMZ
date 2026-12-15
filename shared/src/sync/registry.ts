@@ -37,6 +37,8 @@ import {
   erpContractPaymentRowSchema,
   erpEngineCardRowSchema,
   erpEngineNumberRowSchema,
+  erpProductCardRowSchema,
+  erpProductCardNumberRowSchema,
   ppeNormSetRowSchema,
   ppeNormLineRowSchema,
   ppeIssueCardRowSchema,
@@ -524,6 +526,39 @@ const ERP_ENGINE_CARD_FIELDS = withBase(
   { db: 'engineKind', dto: 'engine_kind' },
 );
 
+// Карточки изделий (заказ владельца 09.12.2026): редукторы, каркасы и прочая
+// продукция. Отдельная таблица от `erp_engine_cards` — изделие не двигатель.
+// withBase добавляет id/created_at/updated_at/deleted_at/last_server_seq/sync_status сам.
+//
+// Принадлежность «ремфонд или заказ» полем НЕ везётся: она выводится из
+// `contract_id` (null ⇒ на ремфонде). Слово «в ремфонде» приехало бы отдельным
+// флагом и разошлось бы с договором при первом же переносе изделия в заказ.
+const ERP_PRODUCT_CARD_FIELDS = withBase(
+  { db: 'productNumber', dto: 'product_number' },
+  { db: 'productName', dto: 'product_name' },
+  { db: 'productKind', dto: 'product_kind' },
+  { db: 'nomenclatureId', dto: 'nomenclature_id' },
+  { db: 'contractId', dto: 'contract_id' },
+  { db: 'contractSectionNumber', dto: 'contract_section_number' },
+  { db: 'customerId', dto: 'customer_id' },
+  { db: 'workshopId', dto: 'workshop_id' },
+  { db: 'arrivalDate', dto: 'arrival_date' },
+  { db: 'shippingDate', dto: 'shipping_date' },
+  { db: 'currentStageCode', dto: 'current_stage_code' },
+  { db: 'currentStageAt', dto: 'current_stage_at' },
+  { db: 'productNote', dto: 'product_note' },
+);
+
+// Реестр выданных номеров изделий — по образцу реестра номеров РМЗ: строка =
+// один выданный номер, не удаляется никогда.
+const ERP_PRODUCT_CARD_NUMBER_FIELDS = withBase(
+  { db: 'productNumber', dto: 'product_number' },
+  { db: 'productId', dto: 'product_id' },
+  { db: 'issuedYear', dto: 'issued_year' },
+  { db: 'issuedBy', dto: 'issued_by' },
+  { db: 'issuedAt', dto: 'issued_at' },
+);
+
 // Сквозной программный номер карточки двигателя (план engine-rmz-numbers-2026-10).
 // withBase добавляет id/created_at/updated_at/deleted_at/last_server_seq/sync_status сам;
 // `deleted_at` здесь — штатное поле контракта (строка реестра не удаляется никогда),
@@ -746,6 +781,11 @@ const ERP_PRODUCTION_PROGRAM_ROW_FIELDS = withBase(
   // null — строка про двигателя, как у всех строк, заведённых до миграции 0143.
   { db: 'nomenclatureId', dto: 'nomenclature_id' },
   { db: 'nomenclatureName', dto: 'nomenclature_name' },
+  // Карточка изделия в строке плана — заказ владельца 09.12.2026: третий вид
+  // позиции готовой продукции. null — строка про двигателя или деталь.
+  { db: 'productId', dto: 'product_id' },
+  { db: 'productName', dto: 'product_name' },
+  { db: 'productNumber', dto: 'product_number' },
   { db: 'state', dto: 'state' },
   { db: 'shippingPlanAt', dto: 'shipping_plan_at' },
   { db: 'factors', dto: 'factors' },
@@ -1086,6 +1126,27 @@ const ENTRIES: readonly SyncTableEntry[] = [
     ledgerName: SyncTableName.ErpEngineNumbers,
     schema: erpEngineNumberRowSchema,
     fields: ERP_ENGINE_NUMBER_FIELDS,
+    conflictTarget: ['id'],
+    dependsOn: [],
+  },
+  // Карточки изделий (заказ владельца 09.12.2026). Ссылки — uuid без жёстких FK,
+  // как у карточек двигателей: dependsOn пуст, сирот не чистим, отсутствующий
+  // справочник — прочерк в UI, а не снос строки.
+  {
+    syncName: SyncTableName.ErpProductCards,
+    ledgerName: SyncTableName.ErpProductCards,
+    schema: erpProductCardRowSchema,
+    fields: ERP_PRODUCT_CARD_FIELDS,
+    conflictTarget: ['id'],
+    dependsOn: [],
+  },
+  // Реестр номеров изделий: номер приходит первым синком, не дожидаясь строки
+  // карточки, — поэтому dependsOn пуст.
+  {
+    syncName: SyncTableName.ErpProductCardNumbers,
+    ledgerName: SyncTableName.ErpProductCardNumbers,
+    schema: erpProductCardNumberRowSchema,
+    fields: ERP_PRODUCT_CARD_NUMBER_FIELDS,
     conflictTarget: ['id'],
     dependsOn: [],
   },

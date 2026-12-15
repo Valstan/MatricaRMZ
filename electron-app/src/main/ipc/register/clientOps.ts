@@ -9,7 +9,25 @@ import {
   revealClientOpsBundle,
   saveClientOpsBundleCopy,
 } from '../../services/clientOpsService.js';
-import { getValentinkiState, launchValentinki, valentinkiSupply } from '../../services/valentinkiService.js';
+import {
+  checkValentinkiRelease,
+  getValentinkiState,
+  launchValentinki,
+  matricarmzInstallDir,
+  readValentinkiSettings,
+  valentinkiSupply,
+  writeValentinkiSettings,
+} from '../../services/valentinkiService.js';
+
+/**
+ * Каталог установки «Матрицы РМЗ» — «Валентинки» живут в нём (заказ владельца 07.12.2026).
+ *
+ * В собранной программе — папка, где лежит сам клиент; в запуске для разработки —
+ * стандартный каталог установки (`%LOCALAPPDATA%\Programs\MatricaRMZ`).
+ */
+function valentinkiAppDir(): string {
+  return matricarmzInstallDir({ packagedExePath: app.isPackaged ? app.getPath('exe') : undefined });
+}
 
 /**
  * Скрипты обслуживания машины парка. Доступны ЛЮБОМУ вошедшему: настройка антивируса и
@@ -30,18 +48,64 @@ export function registerClientOpsIpc(_ctx: IpcContext) {
    * «Валентинки» — программа агента «Компик» на машине оператора.
    *
    * Тоже работа на своей машине, поэтому прав администратора не нужно: программа ставится в
-   * профиль пользователя (`%LOCALAPPDATA%\Programs\Валентинки`), а не в `Program Files`.
-   * Гейта по правам здесь нет намеренно — как и у остальных клиентских операций.
+   * каталог установки самой «Матрицы РМЗ» (`%LOCALAPPDATA%\Programs\MatricaRMZ\Валентинки`),
+   * а не в `Program Files`. Гейта по правам здесь нет намеренно — как и у остальных клиентских
+   * операций.
    *
    * Поставка едет ВНУТРИ клиента (зашитый архив в resources), поэтому интернет не нужен:
    * нажатие достаёт установщик из ресурсов и ставит его тихо ключом `--install`.
    */
   ipcMain.handle('clientOps:valentinki:status', async () =>
-    getValentinkiState({ supply: valentinkiSupply(app.getPath('userData')) }),
+    getValentinkiState({ supply: valentinkiSupply(app.getPath('userData')), appDir: valentinkiAppDir() }),
   );
   ipcMain.handle('clientOps:valentinki:launch', async () =>
     launchValentinki({
       supply: valentinkiSupply(app.getPath('userData')),
+      appDir: valentinkiAppDir(),
+      onProgress: (progress) => {
+        try {
+          for (const win of BrowserWindow.getAllWindows()) {
+            if (win.isDestroyed()) continue;
+            win.webContents.send('clientOps:valentinki:progress', progress);
+          }
+        } catch {
+          // окно могло закрыться — оператору состояние уже не нужно
+        }
+      },
+    }),
+  );
+
+  /**
+   * Настройки оформления — прямо в «Матрице РМЗ» (заказ владельца 07.12.2026).
+   *
+   * Хранятся в файле самой программы (`%LOCALAPPDATA%\Валентинки\settings.ini`): своего места
+   * настроек у клиента нет (ADR-0004, п.4). Утилиты перечитывают файл раз в секунду — значит,
+   * переключение действует сразу.
+   */
+  ipcMain.handle('clientOps:valentinki:settings', async () => readValentinkiSettings());
+  ipcMain.handle('clientOps:valentinki:settings-set', async (_e, patch: Record<string, unknown>) => {
+    const allowed: Record<string, boolean | number> = {};
+    if (typeof patch?.calendarWidget === 'boolean') allowed.calendarWidget = patch.calendarWidget;
+    if (typeof patch?.neonEdges === 'boolean') allowed.neonEdges = patch.neonEdges;
+    if (typeof patch?.fireworks === 'boolean') allowed.fireworks = patch.fireworks;
+    if (typeof patch?.fireworksIntervalMinutes === 'number') {
+      allowed.fireworksIntervalMinutes = patch.fireworksIntervalMinutes;
+    }
+    if (typeof patch?.fireworksRandom === 'boolean') allowed.fireworksRandom = patch.fireworksRandom;
+    if (typeof patch?.fireworksRepeatSame === 'boolean') {
+      allowed.fireworksRepeatSame = patch.fireworksRepeatSame;
+    }
+    return writeValentinkiSettings(allowed);
+  });
+
+  /**
+   * Проверка опубликованных релизов «Валентинок»: вышел новый — клиент забирает и внедряет
+   * его сам (заказ владельца 07.12.2026). Отдельного действия оператора не требуется.
+   */
+  ipcMain.handle('clientOps:valentinki:check-release', async () =>
+    checkValentinkiRelease({
+      supply: valentinkiSupply(app.getPath('userData')),
+      appDir: valentinkiAppDir(),
       onProgress: (progress) => {
         try {
           for (const win of BrowserWindow.getAllWindows()) {

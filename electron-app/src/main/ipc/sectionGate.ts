@@ -29,6 +29,9 @@ import { entities, entityTypes } from '../database/schema.js';
 const PREFIX_RULES: ReadonlyArray<readonly [string, AccessSection]> = [
   ['engine:', 'production'],
   ['engines:', 'production'],
+  // Изделия (продукция) — свой раздел в группе «Производство» (заказ владельца
+  // 09.12.2026). Гейтим тем же разделом, что и двигатели: изделие ведёт цех.
+  ['products:', 'production'],
   // Поиск по файлам работает с данными двигателей — раздел тот же.
   ['fileSearch:', 'production'],
   ['ops:', 'production'],
@@ -132,6 +135,9 @@ const WRITE_CHANNELS = new Set([
   'engine:setAttr',
   'engine:dedupe:merge',
   'engines:card:save',
+  // Отметка этапа изделия — запись в журнал (заказ владельца 09.12.2026):
+  // наблюдатель раздела «Производство» этапы изделия не отмечает.
+  'products:stage',
   // Снятие утиля двигателя (промт КАРМАНА #170): меняет состояние движка (флаги карточки
   // и след в истории ремонта) — идёт через write-гейт раздела, как остальные записи.
   'engines:scrap:resolve',

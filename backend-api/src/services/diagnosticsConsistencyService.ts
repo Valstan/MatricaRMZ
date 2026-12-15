@@ -347,22 +347,24 @@ export async function saveSnapshot(snapshot: ConsistencySnapshot) {
 }
 
 async function latestSnapshot(scope: 'server' | 'client', clientId?: string | null) {
-  let q = db
-    .select()
-    .from(diagnosticsSnapshots)
-    .where(eq(diagnosticsSnapshots.scope, scope))
-    .orderBy(desc(diagnosticsSnapshots.createdAt))
-    .limit(1000);
-  if (clientId) {
-    q = db
-      .select()
-      .from(diagnosticsSnapshots)
-      .where(and(eq(diagnosticsSnapshots.scope, scope), eq(diagnosticsSnapshots.clientId, clientId)))
-      .orderBy(desc(diagnosticsSnapshots.createdAt))
-      .limit(1);
-  }
-  const rows = await q;
-  return rows;
+  // Ветку выбираем ДО сборки запроса: прежний вариант строил выборку на 1000 строк
+  // всегда, а при `clientId` — ещё и вторую (на одну строку), и первая уходила в
+  // никуда. На горячем пути (снимок одной машины) это лишняя выборка снимков всего
+  // парка (промт КАРМАНА #1441).
+  const q = clientId
+    ? db
+        .select()
+        .from(diagnosticsSnapshots)
+        .where(and(eq(diagnosticsSnapshots.scope, scope), eq(diagnosticsSnapshots.clientId, clientId)))
+        .orderBy(desc(diagnosticsSnapshots.createdAt))
+        .limit(1)
+    : db
+        .select()
+        .from(diagnosticsSnapshots)
+        .where(eq(diagnosticsSnapshots.scope, scope))
+        .orderBy(desc(diagnosticsSnapshots.createdAt))
+        .limit(1000);
+  return await q;
 }
 
 function isConsistencySnapshotPayload(payload: unknown): payload is ConsistencySnapshot {
@@ -444,25 +446,88 @@ function stuckPendingFromSnapshot(
   return { count, oldestPendingAt };
 }
 
-export async function getConsistencyReport() {
+/**
+ * Последний серверный снимок из базы — без пересчёта.
+ *
+ * Пересчёт (`computeServerSnapshot`) читает журнал целиком. На горячем пути он не
+ * нужен: серверный снимок пишет планировщик (`startConsistencyDiagnostics`) раз в
+ * 10 минут, а пересчёт на каждый запрос машины — это ровно та работа, которая не
+ * укладывалась в таймаут шлюза (промт КАРМАНА #1441).
+ */
+async function loadLatestServerSnapshot(): Promise<ConsistencySnapshot | null> {
   const serverRows = await db
     .select()
     .from(diagnosticsSnapshots)
     .where(and(eq(diagnosticsSnapshots.scope, 'server'), isNull(diagnosticsSnapshots.clientId)))
     .orderBy(desc(diagnosticsSnapshots.createdAt))
     .limit(50);
-  let serverSnapshot: ConsistencySnapshot | null = null;
   for (const row of serverRows as any[]) {
     try {
       const parsed = JSON.parse(String(row.payloadJson));
-      if (isConsistencySnapshotPayload(parsed)) {
-        serverSnapshot = parsed;
-        break;
-      }
+      if (isConsistencySnapshotPayload(parsed)) return parsed;
     } catch {
       // ignore malformed row
     }
   }
+  return null;
+}
+
+/** Последний снимок ОДНОЙ машины — без разбора снимков всего парка. */
+async function loadLatestClientSnapshot(clientId: string): Promise<ConsistencySnapshot | null> {
+  const rows = await latestSnapshot('client', clientId);
+  for (const row of rows as any[]) {
+    try {
+      const parsed = JSON.parse(String(row.payloadJson));
+      if (isConsistencySnapshotPayload(parsed)) return parsed;
+    } catch {
+      // ignore malformed row
+    }
+  }
+  return null;
+}
+
+type ClientReportSource = {
+  clientId: string;
+  server: ConsistencySnapshot;
+  clientSnapshot: ConsistencySnapshot | null;
+  settings: typeof clientSettings.$inferSelect | null;
+  sync: typeof syncState.$inferSelect | null;
+  fullName: string | null;
+  autoheal: ClientAutohealState | null;
+};
+
+/** Отчёт по одной машине из её снимка, настроек и состояния синка. */
+function buildClientReport(source: ClientReportSource): ConsistencyClientReport {
+  const diff = diffSnapshots(source.server, source.clientSnapshot);
+  const settings = source.settings;
+  const sync = source.sync;
+  return {
+    clientId: source.clientId,
+    lastSyncRunId: source.clientSnapshot?.syncRunId ?? null,
+    status: diff.status,
+    lastSeenAt: settings?.lastSeenAt == null ? null : Number(settings.lastSeenAt),
+    lastHostname: settings?.lastHostname ?? null,
+    lastPlatform: settings?.lastPlatform ?? null,
+    lastArch: settings?.lastArch ?? null,
+    lastVersion: settings?.lastVersion ?? null,
+    lastIp: settings?.lastIp ?? null,
+    lastUsername: settings?.lastUsername ?? null,
+    lastFullName: source.fullName,
+    lastPulledServerSeq: sync?.lastPulledServerSeq == null ? null : Number(sync.lastPulledServerSeq),
+    lastPulledAt: sync?.lastPulledAt == null ? null : Number(sync.lastPulledAt),
+    lastPushedAt: sync?.lastPushedAt == null ? null : Number(sync.lastPushedAt),
+    snapshotAt: source.clientSnapshot?.generatedAt ?? null,
+    syncRequestId: settings?.syncRequestId ?? null,
+    syncRequestType: settings?.syncRequestType ?? null,
+    syncRequestAt: settings?.syncRequestAt == null ? null : Number(settings.syncRequestAt),
+    diffs: diff.diffs,
+    stuckPending: stuckPendingFromSnapshot(source.clientSnapshot),
+    autoheal: source.autoheal,
+  };
+}
+
+export async function getConsistencyReport() {
+  let serverSnapshot = await loadLatestServerSnapshot();
   if (!serverSnapshot) {
     serverSnapshot = await computeServerSnapshot();
     await saveSnapshot(serverSnapshot);
@@ -471,7 +536,7 @@ export async function getConsistencyReport() {
 
   const clientRows = await db.select().from(clientSettings).limit(5000);
   const syncRows = await db.select().from(syncState).limit(5000);
-  const syncByClient: Record<string, typeof syncRows[number]> = {};
+  const syncByClient: Record<string, typeof syncRows[number] | undefined> = {};
   for (const s of syncRows as any[]) syncByClient[String(s.clientId)] = s;
 
   const clientIds = Array.from(new Set([...clientRows.map((r) => String(r.clientId)), ...syncRows.map((r) => String(r.clientId))]));
@@ -490,38 +555,67 @@ export async function getConsistencyReport() {
   const clientFullNames = await resolveLoginsToFullNames(clientRows.map((r) => r.lastUsername));
   const autohealStates = await getAutohealStatesForClients();
   const clients: ConsistencyClientReport[] = clientIds.map((clientId) => {
-    const settings = clientRows.find((r) => String(r.clientId) === clientId);
-    const sync = syncByClient[clientId];
+    const settings = clientRows.find((r) => String(r.clientId) === clientId) ?? null;
+    const sync = syncByClient[clientId] ?? null;
     const clientSnapshot = latestByClient.get(clientId) ?? null;
-    const diff = diffSnapshots(serverSnapshot, clientSnapshot);
-    return {
+    const username = settings?.lastUsername ?? null;
+    const fullName = username ? (clientFullNames[String(username).trim().toLowerCase()] ?? null) : null;
+    return buildClientReport({
       clientId,
-      lastSyncRunId: clientSnapshot?.syncRunId ?? null,
-      status: diff.status,
-      lastSeenAt: settings?.lastSeenAt == null ? null : Number(settings.lastSeenAt),
-      lastHostname: settings?.lastHostname ?? null,
-      lastPlatform: settings?.lastPlatform ?? null,
-      lastArch: settings?.lastArch ?? null,
-      lastVersion: settings?.lastVersion ?? null,
-      lastIp: settings?.lastIp ?? null,
-      lastUsername: settings?.lastUsername ?? null,
-      lastFullName: settings?.lastUsername
-        ? (clientFullNames[String(settings.lastUsername).trim().toLowerCase()] ?? null)
-        : null,
-      lastPulledServerSeq: sync?.lastPulledServerSeq == null ? null : Number(sync.lastPulledServerSeq),
-      lastPulledAt: sync?.lastPulledAt == null ? null : Number(sync.lastPulledAt),
-      lastPushedAt: sync?.lastPushedAt == null ? null : Number(sync.lastPushedAt),
-      snapshotAt: clientSnapshot?.generatedAt ?? null,
-      syncRequestId: settings?.syncRequestId ?? null,
-      syncRequestType: settings?.syncRequestType ?? null,
-      syncRequestAt: settings?.syncRequestAt == null ? null : Number(settings.syncRequestAt),
-      diffs: diff.diffs,
-      stuckPending: stuckPendingFromSnapshot(clientSnapshot),
+      server: serverSnapshot,
+      clientSnapshot,
+      settings,
+      sync,
+      fullName,
       autoheal: autohealStates.get(clientId) ?? null,
-    };
+    });
   });
 
   return { server: serverSnapshot, clients };
+}
+
+/**
+ * Отчёт согласованности по ОДНОЙ машине — без разбора парка.
+ *
+ * Зачем: `POST /diagnostics/consistency/report` вызывает каждая машина раз в 10
+ * минут, и раньше он просил отчёт по всему парку целиком (1000 клиентских
+ * снимков, 5000 строк настроек, 5000 строк состояния, 4000 записей автолечения).
+ * На проде такой запрос не укладывался в 30 секунд шлюза ⇒ 504, и машина писала
+ * ложное «снимок не отправлен», хотя снимок в базе уже лежал (инцидент
+ * 07.12.2026, PC79 — промт КАРМАНА #1441).
+ *
+ * Машине нужен только её снимок — читаем только его.
+ */
+export async function getConsistencyReportForClient(clientId: string): Promise<{
+  server: ConsistencySnapshot | null;
+  client: ConsistencyClientReport | null;
+}> {
+  const server = await loadLatestServerSnapshot();
+  const [clientSnapshot, settingsRows, syncRows] = await Promise.all([
+    loadLatestClientSnapshot(clientId),
+    db.select().from(clientSettings).where(eq(clientSettings.clientId, clientId)).limit(1),
+    db.select().from(syncState).where(eq(syncState.clientId, clientId)).limit(1),
+  ]);
+  if (!server) return { server: null, client: null };
+  const settings = settingsRows[0] ?? null;
+  const sync = syncRows[0] ?? null;
+  const username = settings?.lastUsername ?? null;
+  const fullNames = username
+    ? await resolveLoginsToFullNames([username]).catch(() => ({} as Record<string, string>))
+    : ({} as Record<string, string>);
+  const fullName = username ? (fullNames[String(username).trim().toLowerCase()] ?? null) : null;
+  return {
+    server,
+    client: buildClientReport({
+      clientId,
+      server,
+      clientSnapshot,
+      settings,
+      sync,
+      fullName,
+      autoheal: null,
+    }),
+  };
 }
 
 export async function storeClientSnapshot(clientId: string, payload: Partial<ConsistencySnapshot>) {

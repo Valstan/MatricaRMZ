@@ -18,6 +18,7 @@ const PANEL = src('./ChatPanel.tsx');
 const APP = src('../App.tsx');
 const SERVICE = src('../../../../main/services/chatService.ts');
 const SYNC = src('../../../../main/services/syncService.ts');
+const SHARED_CHAT_ROOMS = src('../../../../../../shared/src/domain/chatRooms.ts');
 const RECOVERY = src('../../../../main/services/sync/errorRecovery.ts');
 const IPC = src('../../../../main/ipc/register/chat.ts');
 
@@ -120,5 +121,49 @@ describe('колокольчик на вкладке «Верстак» гасн
 
   it('число для пометки берётся свежим, а не из прошлого рендера', () => {
     expect(PANEL).toContain('conversationUnreadRef.current = Number(res.global ?? 0);');
+  });
+});
+
+/**
+ * Чат по заказу владельца от 08.12.2026 (голосовое 15:07).
+ *
+ * Сторож держит четыре вещи, которые легко откатить тихо:
+ *  1) колокольчик непрочитанных гаснет — отметка ставится по ВСЕМУ, что оператор
+ *     видел, а не только по открытой беседе (иначе беседы, куда не заходили, держали
+ *     колокольчик вечно, а с ним и «надоедливую мелодию»);
+ *  2) порядок списка — сначала «в сети», потом по последнему обращению;
+ *  3) «прочитано» — у СВОИХ сообщений, с временем отправки и прочтения;
+ *  4) действия сообщения — в контекстном меню «⋯» и по правой кнопке мыши, а не
+ *     кнопками под каждым сообщением.
+ */
+describe('заказ владельца 08.12.2026: чат по-новому', () => {
+  it('отметка о прочтении ставится по всему, что оператор видел — колокольчик гаснет', () => {
+    expect(PANEL, 'без общей отметки колокольчик висит вечно').toContain('markAllRead');
+    expect(SERVICE).toContain('export async function chatMarkAllRead');
+    expect(IPC).toContain("ipcMain.handle('chat:markAllRead'");
+  });
+
+  it('порядок списка: сначала «в сети», потом по последнему обращению', () => {
+    // Правило живёт в общем домене — там же, где «прочитано».
+    expect(src('../../../../../../shared/src/domain/chatRooms.ts')).toContain('export function compareChatConversations');
+    expect(SHARED_CHAT_ROOMS).toContain('a.online === true');
+  });
+
+  it('статус «прочитано» — у своих сообщений, с временем отправки и прочтения', () => {
+    expect(PANEL).toContain('Отправлено в');
+    expect(PANEL).toContain('прочитано в');
+    expect(PANEL).toContain('data-chat-message-read');
+    // Галочка «прочитано» больше не рисуется у ВХОДЯЩИХ сообщений.
+    expect(PANEL).not.toContain('!mine && !adminMode ? (');
+  });
+
+  it('действия сообщения — в контекстном меню «⋯» и по правой кнопке мыши', () => {
+    expect(PANEL).toContain('data-chat-message-menu');
+    expect(PANEL).toContain('data-chat-message-menu-btn');
+    expect(PANEL).toContain('onContextMenu');
+    expect(PANEL).toContain('Копировать');
+    // Кнопок действий под сообщением больше нет.
+    expect(PANEL).not.toContain('data-chat-actions');
+    expect(PANEL).not.toContain('ChatActionLink');
   });
 });

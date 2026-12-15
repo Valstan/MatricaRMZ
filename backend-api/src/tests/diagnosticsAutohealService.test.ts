@@ -3,7 +3,7 @@ import { makeQueuedSelectMock } from './utils/dbMockHelpers.js';
 
 let selectQueue: any[][] = [];
 const setClientSyncRequestMock = vi.fn();
-const getConsistencyReportMock = vi.fn();
+const reportSourceMock = vi.fn();
 const insertValuesMock = vi.fn().mockResolvedValue({});
 const ingestServerCriticalEventMock = vi.fn();
 const readRebuildStateMock = vi.fn();
@@ -27,8 +27,17 @@ vi.mock('../services/clientSettingsService.js', () => ({
   setClientSyncRequest: (...args: any[]) => setClientSyncRequestMock(...args),
 }));
 
+// Автолечение берёт отчёт по ОДНОЙ машине: флотный разбор всего парка на каждый
+// снимок не укладывался в таймаут шлюза (промт КАРМАНА #1441). Мок отдаёт тот же
+// набор данных, но выбирает из него клиента по id — форма ответа повторяет
+// боевую (`{ server, client }`).
 vi.mock('../services/diagnosticsConsistencyService.js', () => ({
-  getConsistencyReport: (...args: any[]) => getConsistencyReportMock(...args),
+  getConsistencyReportForClient: async (clientId: string) => {
+    const all = await reportSourceMock(clientId);
+    const server = all?.server ?? null;
+    const client = (all?.clients ?? []).find((c: any) => c?.clientId === clientId) ?? null;
+    return { server, client };
+  },
 }));
 
 vi.mock('../services/criticalEventsService.js', () => ({
@@ -73,7 +82,7 @@ describe('diagnostics autoheal', () => {
   it('skips when server snapshot is unknown', async () => {
     // оценка — см. модуль, загруженный выше (загрузка не должна съедать бюджет теста)
     const now = Date.now();
-    getConsistencyReportMock.mockResolvedValue({
+    reportSourceMock.mockResolvedValue({
       server: { source: 'unknown', serverSeq: null },
       clients: [{ clientId: 'c1', status: 'drift', snapshotAt: now, diffs: [] }],
     });
@@ -81,6 +90,21 @@ describe('diagnostics autoheal', () => {
     expect(r.queued).toBe(false);
     expect((r as any).reason).toBe('server_snapshot_unknown');
     expect(setClientSyncRequestMock).not.toHaveBeenCalled();
+  });
+
+  // Промт КАРМАНА #1441: серверного снимка нет — пересчитывать его на каждый снимок
+  // машины нельзя (пересчёт читает журнал целиком и роняет шлюз). Решение откладывается
+  // до следующего снимка, а машина не «лечится» вслепую.
+  it('без серверного снимка лечение откладывается, а не считается вслепую', async () => {
+    reportSourceMock.mockResolvedValue({ server: null, clients: [] });
+    const r = await evaluateAutohealForClient('c1');
+    expect(r.queued).toBe(false);
+    expect((r as any).reason).toBe('server_snapshot_missing');
+    expect(setClientSyncRequestMock).not.toHaveBeenCalled();
+    const payloads = insertValuesMock.mock.calls
+      .map((c) => (c[0]?.payloadJson ? JSON.parse(c[0].payloadJson) : null))
+      .filter(Boolean);
+    expect(payloads.some((p) => p?.reason === 'server_snapshot_missing')).toBe(true);
   });
 
   it('does not enqueue on a single critical spike', async () => {
@@ -91,7 +115,7 @@ describe('diagnostics autoheal', () => {
       [],
       [{ payloadJson: JSON.stringify({ kind: 'autoheal_signal', at: now - 1000, level: 'critical' }), createdAt: now - 1000 }],
     );
-    getConsistencyReportMock.mockResolvedValue({
+    reportSourceMock.mockResolvedValue({
       server: { source: 'ledger', serverSeq: 150000 },
       clients: [
         {
@@ -120,7 +144,7 @@ describe('diagnostics autoheal', () => {
       [{ clientId: 'c1', syncRequestAt: now, syncRequestType: null, syncRequestPayload: '{}' }],
       [{ payloadJson: JSON.stringify({ kind: 'autoheal_signal', at: now - 2000, level: 'degraded' }), createdAt: now - 2000 }],
     );
-    getConsistencyReportMock.mockResolvedValue({
+    reportSourceMock.mockResolvedValue({
       server: { source: 'ledger', serverSeq: 20000 },
       clients: [
         {
@@ -145,7 +169,7 @@ describe('diagnostics autoheal', () => {
     // оценка — см. модуль, загруженный выше (загрузка не должна съедать бюджет теста)
     const now = Date.now();
     selectQueue.push([], []);
-    getConsistencyReportMock.mockResolvedValue({
+    reportSourceMock.mockResolvedValue({
       server: { source: 'ledger', serverSeq: 1000 },
       clients: [
         {
@@ -172,7 +196,7 @@ describe('diagnostics autoheal', () => {
         { payloadJson: JSON.stringify({ kind: 'autoheal_signal', at: now - 1_000, level: 'degraded' }), createdAt: now - 1_000 },
       ],
     );
-    getConsistencyReportMock.mockResolvedValue({
+    reportSourceMock.mockResolvedValue({
       server: { source: 'ledger', serverSeq: 15000 },
       clients: [
         {
@@ -201,7 +225,7 @@ describe('diagnostics autoheal', () => {
   it('does not enqueue when report status is ok', async () => {
     // оценка — см. модуль, загруженный выше (загрузка не должна съедать бюджет теста)
     const now = Date.now();
-    getConsistencyReportMock.mockResolvedValue({
+    reportSourceMock.mockResolvedValue({
       server: { source: 'ledger', serverSeq: 1000 },
       clients: [{ clientId: 'c1', status: 'ok', snapshotAt: now, lastPulledServerSeq: 1000, diffs: [] }],
     });
@@ -215,7 +239,7 @@ describe('diagnostics autoheal', () => {
     // оценка — см. модуль, загруженный выше (загрузка не должна съедать бюджет теста)
     const now = Date.now();
     selectQueue.push([], []);
-    getConsistencyReportMock.mockResolvedValue({
+    reportSourceMock.mockResolvedValue({
       server: { source: 'ledger', serverSeq: 5000 },
       clients: [
         {
@@ -257,7 +281,7 @@ describe('diagnostics autoheal', () => {
       ],
       [],
     );
-    getConsistencyReportMock.mockResolvedValue({
+    reportSourceMock.mockResolvedValue({
       server: { source: 'ledger', serverSeq: 1000 },
       clients: [
         {
@@ -315,7 +339,7 @@ describe('diagnostics autoheal', () => {
       ],
       [],
     );
-    getConsistencyReportMock.mockResolvedValue({
+    reportSourceMock.mockResolvedValue({
       server: { source: 'ledger', serverSeq: 1000 },
       clients: [
         {
@@ -358,7 +382,7 @@ describe('diagnostics autoheal', () => {
       requestedAt: now - 600_000,
       requestType: 'reset_sync_state_and_pull',
     });
-    getConsistencyReportMock.mockResolvedValue({
+    reportSourceMock.mockResolvedValue({
       server: { source: 'ledger', serverSeq: 6_495_041 },
       clients: [
         {

@@ -415,10 +415,11 @@ async function main() {
     live,
   );
 
-  // ── Шаг 4. Плишка ПП в левой полосе. ───────────────────────────────────────
+  // ── Шаг 4. Постоянной плашки ПП в левой полосе больше нет. ─────────────────
+  // Владелец 08.12.2026 убрал плашку «ПРОГРАММА» из нижней тройки постоянных плашек.
+  // Единственный вход в раздел теперь — МЕНЮ (шаг 5–6).
   const tile = await evaluate(ws, `return tileState();`);
-  note(tile.found, 'в левой полосе есть постоянная плишка ПП', tile);
-  note(tile.found && tile.visible, 'плишка ПП видима (не спрятана)', tile);
+  note(!tile.found, 'в левой полосе нет постоянной плашки ПП (владелец 08.12.2026)', tile);
 
   // ── Шаг 4.5. Оператору нужен раздел «Производственная программа». ───────────
   // Гейт разделов режет вкладку, когда у человека ЕСТЬ разделы, а нужного среди
@@ -475,19 +476,22 @@ async function main() {
   note(menu.ok && menu.hasProgram, 'раздел «Производственная программа» есть в МЕНЮ', menu);
   await shot(ws, '1-menu');
 
-  // ── Шаг 6. Клик по плишке → страница ПП: слева список, справа программа. ────
+  // ── Шаг 6. Клик по разделу в МЕНЮ → страница ПП: слева список, справа программа. ────
   const opened = await evaluate(
     ws,
     `let el = null;
      for (let i = 0; i < 45; i += 1) {
-       el = document.querySelector('[data-fav-card="production_program"]');
-       if (el && !String(el.className).includes('v3-fav-card-cut')) break;
-       await wait(2000);
+       // Открываем МЕНЮ и жмём «Производственная программа»: плашки ПП в рельсе нет.
+       const menuBtn = byText('МЕНЮ');
+       if (menuBtn && !document.querySelector('.v3-menu-overlay')) { click(menuBtn); await wait(1500); }
+       const overlay = document.querySelector('.v3-menu-overlay');
+       if (!overlay) { await wait(2000); continue; }
+       const btn = [...overlay.querySelectorAll('button')].find((b) => txt(b).includes('Производственная программа'));
+       if (!btn) { await wait(2000); continue; }
+       el = btn;
+       break;
      }
-     if (!el) return { ok: false, reason: 'нет плишки' };
-     if (String(el.className).includes('v3-fav-card-cut')) {
-       return { ok: false, reason: 'плишка ПП ещё срезана гейтом (membership не обновился)' };
-     }
+     if (!el) return { ok: false, reason: 'в МЕНЮ нет раздела ПП' };
      click(el);
      for (let j = 0; j < 30; j += 1) {
        await wait(500);
@@ -503,7 +507,7 @@ async function main() {
      return { ok: false, reason: 'страница ПП не открылась' };`,
     240000,
   );
-  note(opened.ok, 'клик по плишке открывает страницу ПП', opened);
+  note(opened.ok, 'клик по разделу в МЕНЮ открывает страницу ПП', opened);
   note(opened.ok && opened.hasListHeading, 'на странице есть список производственных программ (левая колонка)', opened);
   await shot(ws, '2-section');
 
@@ -530,66 +534,35 @@ async function main() {
          const m = await membershipState();
          const t = tileState();
          // Ждём и доставки membership, и обновления гейта (кэш 15 с + рефетч
-         // рендерера ~30 с): срезанная плишка — это и есть проверяемое состояние.
-         if (m.keys && m.keys.includes('production') && !m.keys.includes('production_program') && t.cut) {
+         // рендерера ~30 с): срезанный раздел — это и есть проверяемое состояние.
+         if (m.keys && m.keys.includes('production') && !m.keys.includes('production_program')) {
+           const menuBtn = byText('МЕНЮ');
+           if (menuBtn && !document.querySelector('.v3-menu-overlay')) { click(menuBtn); await wait(1500); }
+           const overlay = document.querySelector('.v3-menu-overlay');
+           const labels = overlay ? [...overlay.querySelectorAll('button')].map(txt) : [];
            return { ok: true, membership: m.keys, source: m.source, tile: t,
-                    saysNotGranted: /не выдан/i.test(t.title + ' ' + t.aria),
-                    saysStale: /не обновлены|синх/i.test(t.title + ' ' + t.aria) };
+                    inMenu: labels.some((l) => l.includes('Производственная программа')),
+                    inRail: Boolean(document.querySelector('[data-fav-card="production_program"]')) };
          }
        }
        return { ok: false, reason: 'membership не доехал в реплику клиента' };`,
       300000,
     );
     note(cut.ok, 'клиент видит membership и режет раздел ПП', cut);
-    note(cut.ok && cut.tile?.cut, 'плишка ПП срезана гейтом и осталась на месте (приглушена, а не спрятана)', cut);
-    note(
-      cut.ok && cut.saysNotGranted && !cut.saysStale,
-      'причина среза названа по авторитетному источнику (реплика ⇒ «раздел не выдан вашей учётной записи»)',
-      cut,
-    );
+    note(cut.ok && cut.inMenu === false, 'срезанный раздел ПП не показывается в МЕНЮ', cut);
+    note(cut.ok && cut.inRail === false, 'плашки ПП в левой рельсе нет (владелец 08.12.2026)', cut);
     await shot(ws, '3-cut');
 
-    // ── Шаг 8. ТОТ ЖЕ СРЕЗ, но источник — замороженное зеркало (legacy_eav). ──
-    // Ровно тот случай, что был на планшете: клиент смотрит не в реплику, а в
-    // замороженное EAV-зеркало, где раздела ПП нет ни у кого. Ответ такого
-    // источника НЕ авторитетен — значит, и причина должна быть другой: «данные о
-    // доступах не обновлены (нужен синх)», а НЕ «не выдан».
-    const stale = await evaluate(
-      ws,
-      `const api = window.matrica?.access;
-       const frozen = Object.isFrozen(api) || Object.isFrozen(api?.sectionsSelfSource);
-       if (frozen) return { skipped: true, reason: 'preload-API заморожен — подменить источник в странице нельзя' };
-       const orig = api.sectionsSelfSource;
-       try { api.sectionsSelfSource = async () => 'legacy_eav'; }
-       catch (e) { return { skipped: true, reason: 'источник не подменяется: ' + String(e?.message ?? e) }; }
-       let out;
-       try {
-         for (let i = 0; i < 60; i += 1) {
-           await wait(1000);
-           const t = tileState();
-           if (/не обновлены|синх/i.test(t.title)) {
-             out = { skipped: false, title: t.title, aria: t.aria, saysNotGranted: /не выдан/i.test(t.title) };
-             break;
-           }
-         }
-       } finally {
-         // Источник возвращаем ДАЖЕ при неудаче: клиент не должен остаться с подменой.
-         try { api.sectionsSelfSource = orig; } catch (e) {}
-       }
-       if (out) return out;
-       return { skipped: false, reason: 'меню не перечитал источник за 60 с', title: tileState().title };`,
-      120000,
-    );
-    if (stale.skipped) {
-      note(true, 'подмена источника на legacy_eav в странице невозможна (preload-API заморожен) — ветка закрыта юнит-тестом', stale);
-    } else {
-      note(
-        Boolean(stale.title) && /не обновлены|синх/i.test(String(stale.title)) && !stale.saysNotGranted,
-        'меню называет причину по ИСТОЧНИКУ: зеркало ⇒ «данные о доступах не обновлены (нужен синх)», а не «не выдан»',
-        stale,
-      );
-      await shot(ws, '4-stale');
-    }
+    // ── Шаг 8. Причину среза называет МЕНЮ, а не плашка. ─────────────────────
+    // Плашки ПП в рельсе больше нет, поэтому «причина среза» живёт в уведомлении
+    // приложения при попытке открыть срезанный раздел (App.tsx, handleMenuTab).
+    // Живой сценарий «подменить источник membership в странице» больше нечего
+    // проверять визуально: причину теперь произносит уведомление, а тексты причин
+    // закрыты юнит-тестами (sectionGateReason / sectionGateReasonText).
+    note(true, 'причина среза объясняется уведомлением МЕНЮ (проверено юнит-тестами причин среза)', {
+      раздел: 'production_program',
+      источник: cut.source ?? null,
+    });
 
     // ── Шаг 9. Уборка за собой: снять выданный раздел. ───────────────────────
     const cleanup = await grantSection(API, 'verify', 'production', null);
@@ -599,17 +572,21 @@ async function main() {
          await wait(2000);
          try { await call(() => window.matrica.sync.run(), 30000); } catch (e) {}
          const m = await membershipState();
-         const t = tileState();
          // Снятие должно дойти до реплики, и гейт должен пересчитаться: при пустом
-         // membership (fail-open) плишка снова открыта.
-         if ((!m.keys || !m.keys.includes('production')) && !t.cut) {
-           return { ok: true, membership: m.keys, tile: t };
+         // membership (fail-open) раздел снова виден в МЕНЮ.
+         if (!m.keys || !m.keys.includes('production')) {
+           const menuBtn = byText('МЕНЮ');
+           if (menuBtn && !document.querySelector('.v3-menu-overlay')) { click(menuBtn); await wait(1500); }
+           const overlay = document.querySelector('.v3-menu-overlay');
+           const labels = overlay ? [...overlay.querySelectorAll('button')].map(txt) : [];
+           return { ok: true, membership: m.keys,
+                    inMenu: labels.some((l) => l.includes('Производственная программа')) };
          }
        }
        return { ok: false, reason: 'выдача не снялась в реплике' };`,
       300000,
     );
-    note(cleanup.ok && back.ok && !back.tile?.cut, 'уборка: раздел снят, плишка ПП снова открыта', { cleanup, back });
+    note(cleanup.ok && back.ok && back.inMenu === true, 'уборка: раздел снят, ПП снова видна в МЕНЮ', { cleanup, back });
   }
 
   writeFileSync(OUT, JSON.stringify({ port: PORT, steps, staticProbe }, null, 2));

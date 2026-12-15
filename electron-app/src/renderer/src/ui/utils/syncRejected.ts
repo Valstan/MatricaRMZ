@@ -8,7 +8,7 @@
  * одна — а лечатся они по-разному (промт КАРМАНА #883, п.7).
  */
 
-import { invalidReferenceReasonKind } from '@matricarmz/shared';
+import { describeSyncSkipReason, invalidReferenceReasonKind } from '@matricarmz/shared';
 
 const TABLE_LABELS: Record<string, string> = {
   operations: 'Операция',
@@ -53,3 +53,26 @@ export function describeRejectedRow(row: { table: string; rowId: string; reason:
   const short = id.length > 8 ? `${id.slice(0, 8)}…` : id;
   return `${syncTableLabel(row.table)} ${short} — ${syncRejectReasonLabel(row.reason)}`;
 }
+
+/**
+ * Подпись строки, отбитой как УСТАРЕВШАЯ (`lww_rejected`).
+ *
+ * Чем она отличается от rejected-строки: данные НЕ потеряны — на сервере лежит
+ * БОЛЕЕ НОВАЯ копия, и она приедет pull'ом. Но правка оператора при этом ТИХО
+ * пропадает: её затрёт серверная версия, а оператор об этом не узнает. Особенно
+ * опасно в браузере-писателе: там правка уходит в офлайн-реплику, и её
+ * затирание необратимо для пользователя (совет веб-паритета, п. 6: «отказ
+ * должен быть виден»).
+ *
+ * Слова про причину берём из ОБЩЕГО разборчика (`@matricarmz/shared`,
+ * `describeSyncSkipReason`) — формулировка «серверная копия строки новее»
+ * написана там один раз, для серверного журнала и клиентского лога. Свою
+ * вторую копию этой фразы здесь не заводим.
+ */
+export function describeSupersededRow(row: { table: string; rowId: string; reason: string }): string {
+  const id = String(row.rowId ?? '');
+  const short = id.length > 8 ? `${id.slice(0, 8)}…` : id;
+  const reason = describeSyncSkipReason(row.reason) || 'серверная копия строки новее';
+  return `${syncTableLabel(row.table)} ${short} — ${reason}`;
+}
+

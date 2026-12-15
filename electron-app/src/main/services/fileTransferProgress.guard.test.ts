@@ -70,11 +70,26 @@ describe('прогресс передачи файлов', () => {
     expect(CHAT_PANEL).toContain('transferById(running)');
   });
 
-  it('полоса видна на любом экране и показывает неопределённое состояние честно', () => {
-    expect(SHELL).toContain('<FileTransferProgressPanel />');
+  it('полоса видна в той вкладке, из которой вызвана, и по центру её области', () => {
+    // Владелец 10.12.2026: полоса загрузки больше не висит в углу поверх всего окна —
+    // она живёт в панели ВКЛАДКИ, из которой пошла передача, и в других вкладках её нет.
+    expect(SHELL).toContain('<FileTransferProgressPanel scope={tab.id} />');
+    // В корне оболочки полосы больше нет — иначе она была бы видна всегда.
+    expect(SHELL).not.toMatch(/^\s*<FileTransferProgressPanel \/>$/m);
+    // Окно — по центру: абсолютное позиционирование внутри вьюпорта вкладки.
     expect(PANEL).toContain('data-file-progress-panel');
+    expect(PANEL).toContain('alignItems: \'center\'');
+    expect(PANEL).toContain('justifyContent: \'center\'');
     // Процент известен не всегда — тогда «крутилка», а не выдуманные нули.
     expect(PANEL).toContain('fileTransferPercent');
     expect(PANEL).toContain('mx-file-progress-indeterminate');
+  });
+
+  it('передача знает вкладку, из которой пошла, — и по ней же отбирается', () => {
+    expect(BUS).toContain('scope');
+    expect(BUS).toContain('setActiveFileTransferScope');
+    expect(FILES_IPC).toContain("ipcMain.handle('files:progress:scope'");
+    expect(PRELOAD).toContain('setProgressScope');
+    expect(PANEL).toContain('transfersForScope');
   });
 });

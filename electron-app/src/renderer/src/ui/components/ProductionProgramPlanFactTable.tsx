@@ -2,6 +2,8 @@ import React from 'react';
 
 import {
   formatProductionProgramPeriod,
+  productionProgramHierarchyPaletteTarget,
+  productionProgramPaletteTone,
   type ProductionProgramHierarchy,
   type ProductionProgramPlanFact,
 } from '@matricarmz/shared';
@@ -47,27 +49,49 @@ const CELL_STYLE: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
-function factCells(stats: ProductionProgramPlanFact): React.JSX.Element {
+/**
+ * Числа строки.
+ *
+ * На залитой строке (уровень каталога) цвет текста — **тон плашки**: иначе тёмно-зелёный
+ * «выполнено» или серый «повторов» на тёмной заливке стал бы нечитаемым. Без заливки
+ * (строка программы) цвета прежние — привычные.
+ */
+function factCells(stats: ProductionProgramPlanFact, text?: string): React.JSX.Element {
   return (
     <>
-      <td style={{ ...CELL_STYLE, textAlign: 'right' }} title="Строк плана: двигатели и детали">
+      <td style={{ ...CELL_STYLE, textAlign: 'right', ...(text ? { color: text } : {}) }} title="Строк плана: двигатели и детали">
         {stats.planned}
         {stats.plannedParts > 0 ? (
-          <span className="ui-muted"> ({stats.plannedEngines} дв. + {stats.plannedParts} дет.)</span>
+          <span style={{ opacity: 0.8 }}> ({stats.plannedEngines} дв. + {stats.plannedParts} дет.)</span>
         ) : (
-          <span className="ui-muted"> ({stats.plannedEngines} дв.)</span>
+          <span style={{ opacity: 0.8 }}> ({stats.plannedEngines} дв.)</span>
         )}
       </td>
-      <td style={{ ...CELL_STYLE, textAlign: 'right', color: stats.done > 0 ? '#166534' : 'var(--muted)' }}>
+      <td
+        style={{
+          ...CELL_STYLE,
+          textAlign: 'right',
+          color: text ? text : stats.done > 0 ? '#166534' : 'var(--muted)',
+        }}
+      >
         {stats.done}
       </td>
-      <td style={{ ...CELL_STYLE, textAlign: 'right', color: stats.repeats > 0 ? 'var(--muted)' : 'inherit' }}>
+      <td
+        style={{
+          ...CELL_STYLE,
+          textAlign: 'right',
+          color: text ? text : stats.repeats > 0 ? 'var(--muted)' : 'inherit',
+        }}
+      >
         {stats.repeats > 0 ? stats.repeats : '—'}
       </td>
-      <td style={{ ...CELL_STYLE, textAlign: 'right' }}>
+      <td style={{ ...CELL_STYLE, textAlign: 'right', ...(text ? { color: text } : {}) }}>
         {stats.onTimeByRow}
         {stats.overdueByRow > 0 ? (
-          <span style={{ color: 'var(--danger)' }}> / просрочено {stats.overdueByRow}</span>
+          <span style={{ color: text ? text : 'var(--danger)', fontWeight: text ? 700 : undefined }}>
+            {' '}
+            / просрочено {stats.overdueByRow}
+          </span>
         ) : null}
       </td>
     </>
@@ -93,25 +117,32 @@ export function ProductionProgramPlanFactTable(props: ProductionProgramPlanFactT
         <tbody>
           {items.map((item) => {
             if (item.kind === 'group') {
+              // Заливка строки — тот же тон, что и на плашке дерева каталога
+              // (владелец 09.12.2026): правило одно в домене, две отрисовки.
+              // Маркер `data-pp-period-row` в коде уже был — не хватало только
+              // стилей по нему.
+              const tone = productionProgramPaletteTone(productionProgramHierarchyPaletteTarget(item));
               return (
-                <tr key={item.key} data-pp-period-row={item.level}>
+                <tr key={item.key} data-pp-period-row={item.level} style={{ background: tone.background }}>
                   <td
                     style={{
                       ...CELL_STYLE,
                       position: 'sticky',
                       left: 0,
-                      background: 'var(--surface)',
+                      background: tone.background,
+                      color: tone.text,
+                      borderLeft: `3px solid ${tone.border}`,
                       fontWeight: 700,
                       paddingLeft: 8 + item.depth * 14,
                     }}
                   >
                     {item.label}
-                    <span className="ui-muted" style={{ fontWeight: 400, marginLeft: 6, fontSize: 11 }}>
+                    <span style={{ fontWeight: 400, marginLeft: 6, fontSize: 11, color: tone.text, opacity: 0.75 }}>
                       {item.programCount} прогр.
                     </span>
                   </td>
                   <td style={CELL_STYLE}>{item.level === 'shop' ? item.shop ?? '' : ''}</td>
-                  {factCells(item.stats)}
+                  {factCells(item.stats, tone.text)}
                 </tr>
               );
             }

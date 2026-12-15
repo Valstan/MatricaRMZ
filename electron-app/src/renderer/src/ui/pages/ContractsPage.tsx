@@ -1,16 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { Button } from '../components/Button.js';
-import { ListColumnChips, type ColumnDescriptor } from '../components/ListColumnChips.js';
+import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
 import { ContractNumberText } from '../components/ContractNumberText.js';
+import { ContractShortNumberText } from '../components/ContractShortNumberText.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListPrintDialog } from '../components/ListPrintDialog.js';
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
-import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
-import { ColumnResizeHandle, manualThAnchor, manualWidth, manualWidthAttr } from '../components/ColumnResizeHandle.js';
 import { useConfirm } from '../components/ConfirmContext.js';
 import { ToolbarSearchField } from '../components/ToolbarSearchField.js';
 import { ListContextMenu } from '../components/ListContextMenu.js';
@@ -52,6 +51,7 @@ import {
   parseContractSections,
   searchFieldOptionsForRows,
   type SearchFieldOption,
+  shortContractDigits,
 } from '@matricarmz/shared';
 
 import { FacetFilter } from '../components/FacetFilter.js';
@@ -79,7 +79,7 @@ import { matchesQueryInRecord, matchesQueryInSearchField } from '../utils/search
 import { safeJsonObject } from '../utils/safeJson.js';
 import { isAndroidPlatform, tabletColumnLabel } from '../platform.js';
 import { getContractProgressVisual } from '../utils/contractProgressVisual.js';
-import { listHeaderKindProps, listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
+import { listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
 import { ListCount } from '../components/ListCount.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
 type Row = {
@@ -681,6 +681,23 @@ export function ContractsPage(props: {
         render: (row) => (row.number ? <ContractNumberText value={row.number} /> : '(без номера)'),
       },
       {
+        // Сокращённый номер контракта — отдельной колонкой (владелец 09.12.2026):
+        // «нужна отдельная колонка со сокращённым номером (эти три цифры), выделенным
+        // жирным, с полным номером контракта по наведению (tooltip), чтобы оператор мог
+        // быстро сверить, тот ли это контракт или другая ДС-ка».
+        //
+        // Номер ДС-ки здесь не нужен (владелец 09.12.2026): контракт один, ДС-ки внутри
+        // него. Правило сокращения — из домена (`shortContractDigits`), то же, что у
+        // печатной метки `*239` и у колонки «Договор» в списке двигателей.
+        id: 'shortNumber',
+        label: 'Сокращённый номер',
+        tabletLabel: 'Сокр. №',
+        sortable: false,
+        kind: 'name',
+        printValue: (row) => shortContractDigits(row.number) || row.number || '',
+        render: (row) => <ContractShortNumberText value={row.number} fallback="—" />,
+      },
+      {
         id: 'internalNumber',
         label: 'Внутренний номер контракта',
         tabletLabel: 'Вн.№ контр.',
@@ -904,7 +921,7 @@ export function ContractsPage(props: {
     [columnLayout.order, columnLayout.hidden, columnsById],
   );
   const columnDescriptors = useMemo<ColumnDescriptor[]>(
-    () => allColumns.map((col) => ({ id: col.id, label: col.label, ...(col.tabletLabel ? { tabletLabel: col.tabletLabel } : {}) })),
+    () => allColumns.map((col) => ({ id: col.id, label: col.label, ...(col.alwaysVisible ? { alwaysVisible: true } : {}), ...(col.tabletLabel ? { tabletLabel: col.tabletLabel } : {}) })),
     [allColumns],
   );
   // Ячейки договоров рисуются с цветом строки; печати цвет безразличен, поэтому подставляем
@@ -1001,37 +1018,30 @@ export function ContractsPage(props: {
             if (!visible) return null;
             const align = col.headerAlign ?? 'left';
             const baseStyle: React.CSSProperties = {
-              ...manualThAnchor(),
               ...headerThBase,
               textAlign: align,
-              cursor: col.sortable ? 'pointer' : 'default',
               ...(col.width ? { width: col.width } : {}),
-              ...manualWidth(columnLayout.widthOf(col.id)),
             };
             const arrow = col.sortable && col.sortKey ? sortArrow(listState.sortKey as SortKey, listState.sortDir, col.sortKey) : '';
             return (
-              <th
+              <ListColumnHeaderCell
                 key={col.id}
-                {...{ ...listHeaderKindProps(col.kind, col.label), ...(col.title ? { title: col.title } : {}) }}
-                {...manualWidthAttr(columnLayout.widthOf(col.id))}
+                columnId={col.id}
+                label={col.label}
+                kind={col.kind}
+                title={col.title}
+                alwaysVisible={col.alwaysVisible}
+                layout={columnLayout}
+                columns={columnDescriptors}
                 style={baseStyle}
                 onClick={col.sortable && col.sortKey ? () => onSort(col.sortKey as SortKey) : undefined}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                  <span>{tabletColumnLabel(col.label, col.tabletLabel)}</span>
-                  <ColumnToggleButton
-                    colId={col.id}
-                    visible
-                    alwaysVisible={col.alwaysVisible}
-                    onToggle={() => columnLayout.setVisible(col.id, false)}
-                  />
-                </span>
+                {tabletColumnLabel(col.label, col.tabletLabel)}
                 {arrow ? ` ${arrow}` : ''}
-                <ColumnResizeHandle columnId={col.id} layout={columnLayout} />
-              </th>
+              </ListColumnHeaderCell>
             );
           })}
-          <th className="list-col-filler" aria-hidden="true" />
+
         </tr>
       </thead>
     );
@@ -1082,7 +1092,7 @@ export function ContractsPage(props: {
             </td>
           );
         })}
-        <td className="list-col-filler" aria-hidden="true" />
+
       </tr>
     );
   }
@@ -1121,7 +1131,7 @@ export function ContractsPage(props: {
   return (
     <div data-list-root="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       <PageToolbar layoutId="toolbar:list:contracts">
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Контракты». */}
         <AiSectionButton key="ai" section="contracts" />
         {props.canCreate && (
@@ -1196,6 +1206,7 @@ export function ContractsPage(props: {
           title="Список договоров"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={sorted}
           selectedRows={sorted.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:contracts:printFields"
@@ -1212,6 +1223,7 @@ export function ContractsPage(props: {
           title="Список договоров"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={sorted}
           selectedRows={sorted.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:contracts:printFields"
@@ -1246,14 +1258,7 @@ export function ContractsPage(props: {
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
-        <ListColumnChips
-          columns={columnDescriptors}
-          order={columnLayout.order}
-          isVisible={columnLayout.isVisible}
-          onToggleVisible={columnLayout.setVisible}
-          onMoveTo={columnLayout.moveColumnTo}
-          onReset={columnLayout.resetToDefault}
-        />
+
       </div>
       <div ref={containerRef} onScroll={onScroll} style={{ marginTop: 2, flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
         <TwoColumnList items={sorted} enabled={twoCol} renderColumn={(items, _c, _n, startIndex) => renderTable(items, startIndex)} />

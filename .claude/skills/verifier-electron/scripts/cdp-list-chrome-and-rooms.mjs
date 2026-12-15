@@ -446,7 +446,9 @@ async function main() {
   await sleep(1200);
 
   console.log('\n[6] Чат: комната создаётся и принимает сообщения');
-  await cdp.evalAsync("window.__mv.click(window.__mv.byExact('button', 'Верстак'))");
+  await cdp.evalAsync(
+    "(() => { const card = document.querySelector('[data-fav-card=\"chat\"]'); if (card) { card.click(); return 'плашка'; } const tab = Array.from(document.querySelectorAll('.v3-tab')).find((t) => /^(Чат|Верстак)/.test((t.textContent || '').trim())); if (!tab) return 'нет-чата'; const b = tab.querySelector('.v3-tab-label') || tab; b.click(); return 'вкладка'; })()",
+  );
   await sleep(2500);
   await ensureHelpers(cdp);
   const chatOpen = await cdp.evalAsync("Boolean(window.__mv.all('[data-chat-people]')[0])");

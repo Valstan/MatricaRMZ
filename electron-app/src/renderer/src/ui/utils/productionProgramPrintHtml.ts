@@ -6,8 +6,15 @@ import {
   formatProductionProgramPeriod,
   parseProductionProgramState,
   productionProgramPagination,
-  productionProgramStageText,
+  productionProgramPrintColumnWidthsMm,
+  productionProgramPrintNumberDigits,
+  productionProgramStageNameText,
   PRODUCTION_PROGRAM_DEFAULT_MARGIN_MM,
+  PRODUCTION_PROGRAM_PRINT_NOTE_COLUMN_INDEX,
+  PRODUCTION_PROGRAM_PRINT_SIGNATURE_GAP_PX,
+  PRODUCTION_PROGRAM_PAGE_WIDTH_MM,
+  productionProgramSignatureCellUsableMm,
+  productionProgramSignatureLayout,
   type ProductionProgramPrintInput,
   type ProductionProgramSignatureSlot,
   type ProductionProgramPrintModel,
@@ -18,9 +25,9 @@ import {
 /**
  * Печатная форма производственной программы (ПП) — по образцу «ПП Цех № 1».
  *
- * Метрики образца: A4 landscape, поля 12,7 мм, Times New Roman, пять колонок
- * шириной 21,0 / 84,0 / 46,0 / 54,0 / 66,0 мм (в сумме — печатная ширина полосы
- * 271 мм при полях 12,7 мм).
+ * Метрики образца: A4 landscape, поля 12,7 мм, Times New Roman, семь колонок
+ * шириной 16,0 / 16,0 / 68,0 / 42,0 / 52,0 / 24,0 / 53,0 мм (в сумме — печатная
+ * ширина полосы 271 мм при полях 12,7 мм).
  *
  * Оформление строк — инлайном (классы не читаются при выгрузке в Word).
  *
@@ -32,46 +39,50 @@ import {
  */
 
 /**
- * Ширины колонок в мм — из образца, пересчитаны после убора колонки «Организация»
- * (промт КАРМАНА #876, п.6).
+ * Ширины колонок в мм — из ОБЩЕГО слоя раскладки
+ * (`shared/src/domain/productionProgramPrintLayout.ts`).
  *
- * Колонка «Организация» убрана: она дублировала шапку группы (организация и
- * договор написаны там же), и в ней же вылезал КОД договора вместо наименования
- * контрагента, когда заказчик в карточке двигателя не находился.
+ * Схема колонок (заказ владельца 07.12.2026, 17:06) — семь колонок:
  *
- * Освободившиеся 58 мм ушли в «Марка и номер / наименование» — теперь там
- * печатается и деталь (номенклатура), у которой наименование длиннее марки, —
- * и в «Примечание» (единственная колонка с переносом).
- *
- * | Колонка | Что в неё влезает | Стало |
+ * | Колонка | Что в ней | Ширина, мм |
  * |---|---|---|
- * | № п/п | составной номер «12 / 3» | **21,0** |
- * | Марка и номер / наименование | шапка (≈72 мм) и наименование детали | **84,0** |
- * | Состояние | «Капитальный ремонт» | **46,0** |
- * | Этап | «Выходной контроль ОТК» | **54,0** |
- * | Примечание | свободный текст — единственная колонка с переносом | **66,0** |
+ * | № п/п | сквозной номер двигателя по программе | 16,0 |
+ * | № в договоре | номер двигателя внутри своего контракта | 16,0 |
+ * | Марка и номер / наименование | марка и номер двигателя либо наименование детали | 68,0 |
+ * | Состояние | «Капитальный ремонт» | 42,0 |
+ * | Этап | название этапа, на какой стадии двигатель сейчас | 52,0 |
+ * | Дата этапа | когда этот этап произведён в последний раз | 24,0 |
+ * | Примечание | свободный текст — единственная колонка с переносом | 53,0 |
  *
- * Сумма — те же **271 мм** (полоса A4 landscape при полях 12,7 мм): сумма не
+ * Сумма — ровно **271 мм** (полоса A4 landscape при полях 12,7 мм): не
  * «примерно», а точно ширина полосы, иначе таблица уезжает на второй лист.
+ *
+ * ⚠️ Ширины НЕ копируются здесь: их считает общий слой раскладки
+ * (`productionProgramPrintColumnWidthsMm`) — под реальную полосу набора листа
+ * (поля оператора могут отличаться от 12,7 мм) и под фактические номера
+ * программы. Копия массива здесь была бы расхождением, ожидаемым на другой
+ * машине. Модель разбивки берёт те же ширины — иначе перенос «Примечаний»
+ * посчитается по другой колонке, чем нарисуется.
  */
-const COL_WIDTHS_MM = [21.0, 84.0, 46.0, 54.0, 66.0] as const;
 
 const HEADERS = [
   '№ п/п',
+  '№ в договоре',
   'Марка и номер / наименование',
   'Состояние',
   'Этап',
+  'Дата этапа',
   'Примечание',
 ] as const;
 
 /**
- * Пояснение к составному номеру в колонке «№ п/п» («12 / 3»).
+ * Пояснение к нумерации в шапке формы.
  *
- * Без пояснения на бумаге пара чисел читается как дробь: на экране рядом стоят
- * две подписанные колонки, а на листе одна. Пояснение стоит в шапке формы —
- * там, где оператор всё равно смотрит при чтении плана.
+ * Раньше сквозной номер и номер внутри договора печатались одной ячейкой через
+ * дробь («12 / 3»), и на бумаге пара чисел читалась как дробь. Теперь это две
+ * отдельные колонки, поэтому и пояснение — под каждой своей.
  */
-const NUMBERING_LEGEND = '№ п/п — сквозной / внутри договора';
+const NUMBERING_LEGEND = '№ п/п — по программе · № в договоре — по своему контракту';
 
 function escapeHtml(s: unknown): string {
   return String(s ?? '')
@@ -123,21 +134,45 @@ const BREAK_AFTER_AVOID = 'break-after:avoid;page-break-after:avoid';
 const PAGE_BREAK_AFTER = 'break-after:page;page-break-after:always';
 
 /**
- * Сетка подписей: должность и ФИО из документа или из карточки сотрудника.
+ * Сетка подписей: расшифровка и должность из документа или из карточки сотрудника.
  *
  * Подписи идут ВЕРТИКАЛЬНО в два столбца (владелец 10.11.2026: «подписи размещай не
  * в горизонтальном виде, а и в вертикальном, то есть подписи должны идти друг под
  * дружкой… может быть, в два столбца»): все подписи в одну строку занимали
  * половину листа, а в два столбца занимают четверть.
+ *
+ * РАСКЛАДКА БЛОКА (заказ владельца 07.12.2026, 17:06) — одна строка:
+ *
+ *   Должность сотрудника  ____________________  И.О. Фамилия
+ *
+ *  · **Должность — первой**, потом черта (место для подписи рукой), в конце
+ *    расшифровка («И.О. Фамилия»). Раньше было наоборот (расшифровка + черта
+ *    справа, должность под ней) — владелец переставил части местами.
+ *  · **Все три части — в одной строке**, а не в двух: строка подписи стала ниже,
+ *    блок подписей — компактнее, и на лист влезает больше строк плана.
+ *  · Ширины частей считает ОБЩИЙ слой раскладки
+ *    (`productionProgramSignatureLayout`): модель разбивки и рендер берут одни
+ *    и те же числа — иначе они снова разойдутся (тот самый дефект «предпросмотр
+ *    показывает 2 листа, печать идёт на 3»).
  */
 function signaturesHtml(model: ProductionProgramPrintModel, fontSize: number): string {
-  const cells = model.signatures.map(
-    (s) =>
-      `<td style="border:0;padding:0 12px 10px 0;vertical-align:top;width:50%">` +
-      `<div style="font-size:${fontSize}pt">${escapeHtml(s.caption)}</div>` +
-      `<div style="font-size:${fontSize}pt;border-bottom:1px solid #111827;margin-top:22px">${escapeHtml(s.name)}</div>` +
-      `</td>`,
-  );
+  const cellMm = productionProgramSignatureCellUsableMm();
+  const gapPx = PRODUCTION_PROGRAM_PRINT_SIGNATURE_GAP_PX;
+  /** Миллиметры в разметке — два знака, чтобы HTML не пух от длинных дробей. */
+  const mm = (value: number): string => String(Math.round(value * 100) / 100);
+  const cells = model.signatures.map((s) => {
+    const layout = productionProgramSignatureLayout(s.caption, s.name, fontSize);
+    return (
+      `<td style="border:0;padding:0 14px 18px 0;vertical-align:top;width:50%">` +
+      // Строка подписи: должность — черта — расшифровка.
+      `<div style="display:flex;align-items:baseline;gap:${gapPx}px;width:${mm(cellMm)}mm;font-size:${fontSize}pt;line-height:1.2">` +
+      `<div style="flex:0 0 ${mm(layout.captionWidthMm)}mm;width:${mm(layout.captionWidthMm)}mm">${escapeHtml(s.caption)}</div>` +
+      `<div style="flex:0 0 ${mm(layout.ruleWidthMm)}mm;width:${mm(layout.ruleWidthMm)}mm;border-bottom:1px solid #111827"></div>` +
+      `<div style="flex:0 0 ${mm(layout.nameWidthMm)}mm;width:${mm(layout.nameWidthMm)}mm;white-space:nowrap">${escapeHtml(s.name)}</div>` +
+      `</div>` +
+      `</td>`
+    );
+  });
   const rows: string[] = [];
   for (let i = 0; i < cells.length; i += 2) {
     const pair = cells.slice(i, i + 2);
@@ -220,12 +255,21 @@ export function productionProgramPrintHtml(
     typeof options?.marginMm === 'number' && Number.isFinite(options.marginMm)
       ? options.marginMm
       : PRODUCTION_PROGRAM_DEFAULT_MARGIN_MM;
-  const colgroup = `<colgroup>${COL_WIDTHS_MM.map((w) => `<col style="width:${w}mm"/>`).join('')}</colgroup>`;
+  // Ширины колонок — под РЕАЛЬНУЮ полосу набора этого листа и под фактические
+  // номера программы: колонка «№» получает столько миллиметров, сколько нужно
+  // её номеру, а не зашитые 16 (иначе цифры уезжали в многоточие).
+  // Те же ширины считает модель разбивки (`productionProgramPagination`).
+  const colWidthsMm = productionProgramPrintColumnWidthsMm({
+    stripWidthMm: PRODUCTION_PROGRAM_PAGE_WIDTH_MM - 2 * marginMm,
+    fontSizePt: tableSize,
+    ...productionProgramPrintNumberDigits(model),
+  });
+  const colgroup = `<colgroup>${colWidthsMm.map((w) => `<col style="width:${w}mm"/>`).join('')}</colgroup>`;
   const header = HEADERS.map(
     (h, i) =>
       // Заголовок — одна строка (промт #72): ширины колонок рассчитаны под него,
       // а перенос сделал бы шапку выше и сбил «шапка + строки».
-      `<th style="border:1px solid #111827;padding:4px 5px;font-size:${tableSize}pt;text-align:center;white-space:nowrap;${i === 4 ? 'text-align:left' : ''}">${escapeHtml(h)}</th>`,
+      `<th style="border:1px solid #111827;padding:4px 5px;font-size:${tableSize}pt;text-align:center;white-space:nowrap;${i === PRODUCTION_PROGRAM_PRINT_NOTE_COLUMN_INDEX ? 'text-align:left' : ''}">${escapeHtml(h)}</th>`,
   ).join('');
 
   const pagination = productionProgramPagination(model, {
@@ -267,13 +311,23 @@ export function productionProgramPrintHtml(
       for (const row of rows) {
         const ready = row.highlight === 'ready';
         const bg = ready ? 'background:#dcfce7' : '';
-        const stageText = productionProgramStageText(row);
+        // Этап разделён на две колонки: «Этап» — на какой стадии двигатель
+        // сейчас, «Дата этапа» — когда этот этап произведён в последний раз.
+        const stageName = productionProgramStageNameText(row);
+        const stageDate = String(row.stageDateLabel ?? '').trim();
         groupRows.push(
           `<tr style="${[bg, 'break-inside:avoid'].filter(Boolean).join(';')}">` +
-            `<td style="${oneLineCellStyle('text-align:center')}">${row.orderNo} / ${row.inContractNo}</td>` +
+            // № п/п — сквозной по программе; № в договоре — внутри контракта.
+            // Раньше это была одна ячейка через дробь («34 / 10»), теперь — две.
+            // Класс `pp-num` — чтобы замер печати (скрипт `pp-print-measure.mjs`)
+            // умел отличить колонки номеров от остальных: именно они раньше
+            // превращались в многоточие.
+            `<td class="pp-num" style="${oneLineCellStyle('text-align:center')}">${row.orderNo}</td>` +
+            `<td class="pp-num" style="${oneLineCellStyle('text-align:center')}">${row.inContractNo}</td>` +
             `<td style="${oneLineCellStyle()}">${escapeHtml(row.itemTitle)}</td>` +
             `<td style="${oneLineCellStyle()}">${stateCell(row.state)}</td>` +
-            `<td style="${oneLineCellStyle()}">${escapeHtml(stageText)}</td>` +
+            `<td style="${oneLineCellStyle()}">${escapeHtml(stageName)}</td>` +
+            `<td style="${oneLineCellStyle('text-align:center')}">${escapeHtml(stageDate)}</td>` +
             `<td style="${CELL_STYLE}">${escapeHtml(row.note)}</td>` +
             `</tr>`,
         );
@@ -331,11 +385,13 @@ table.pp-table th { background: #f3f4f6; }
 /* Промт #74: шапка колонок повторяется на каждом листе, строка не рвётся пополам. */
 table.pp-table thead { display: table-header-group; }
 table.pp-table tr { break-inside: avoid; }
-/* На экране лист выглядит листом: белый прямоугольник с тенью. На печати полосы
-   задаёт @page (поля), поэтому эти отступы только для экрана. */
+/* На экране лист выглядит листом: белый прямоугольник с тенью. Поля — ТЕ ЖЕ, что
+   у @page: иначе предпросмотр рисует одну полосу набора, а печать — другую
+   (было: на экране 12,7 мм зашито, на печати — поля из настроек печати), и
+   колонки уезжали под обрез именно на бумаге. */
 @media screen {
   body { background: #f1f5f9; }
-  .pp-page { box-sizing: border-box; width: 297mm; min-height: 210mm; margin: 0 auto 12px; padding: 12.7mm; background: #fff; box-shadow: 0 2px 12px rgba(15, 23, 42, 0.18); }
+  .pp-page { box-sizing: border-box; width: 297mm; min-height: 210mm; margin: 0 auto 12px; padding: ${marginMm}mm; background: #fff; box-shadow: 0 2px 12px rgba(15, 23, 42, 0.18); }
 }
 </style>
 </head><body>

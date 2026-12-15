@@ -24,6 +24,29 @@ const FINISHED_TTL_MS = 10_000;
 
 const transfers = new Map<string, FileTransferProgress>();
 
+/**
+ * Активная область (вкладка программы), из которой сейчас идут передачи.
+ *
+ * Нужна для передач, которые начинает САМ главный процесс (автосбор фотографий по
+ * папкам): у них нет инициатора в renderer, но оператор всё равно должен видеть
+ * прогресс — в той вкладке, где он находился в момент старта (владелец 10.12.2026:
+ * полоса загрузки должна жить в контексте вызвавшей вкладки, а не поверх всего окна).
+ *
+ * Renderer публикует активную вкладку каналом `files:progress:scope`.
+ */
+let activeScope: string | null = null;
+
+/** Запомнить активную вкладку (пустая строка — привязки нет). */
+export function setActiveFileTransferScope(scope: string | null | undefined): void {
+  const next = String(scope ?? '').trim();
+  activeScope = next ? next : null;
+}
+
+/** Текущая активная область — для диагностики и тестов. */
+export function activeFileTransferScope(): string | null {
+  return activeScope;
+}
+
 function broadcast(state: FileTransferProgress): void {
   try {
     for (const win of BrowserWindow.getAllWindows()) {
@@ -46,14 +69,18 @@ function pruneFinished(now: number): void {
 /** Начать передачу. Идентификатор можно задать инициатором (renderer). */
 export function beginFileTransfer(init: {
   id?: string | undefined;
+  /** Вкладка, из которой пошла передача. Не задана — берётся активная вкладка. */
+  scope?: string | null | undefined;
   direction: FileTransferDirection;
   fileName: string;
   label: string;
   bytesTotal?: number | null | undefined;
 }): FileTransferProgress {
   const now = Date.now();
+  const scope = String(init.scope ?? '').trim() || activeScope;
   const state: FileTransferProgress = {
     id: String(init.id ?? '').trim() || randomUUID(),
+    scope: scope || null,
     direction: init.direction,
     phase: 'preparing',
     fileName: String(init.fileName ?? '').trim() || 'файл',
@@ -116,7 +143,14 @@ export function listFileTransfers(): FileTransferProgress[] {
  * Возвращает результат операции как есть.
  */
 export async function withFileTransfer<T>(
-  init: { id?: string; direction: FileTransferDirection; fileName: string; label: string; bytesTotal?: number | null },
+  init: {
+    id?: string;
+    scope?: string | null;
+    direction: FileTransferDirection;
+    fileName: string;
+    label: string;
+    bytesTotal?: number | null;
+  },
   run: (transferId: string) => Promise<T>,
 ): Promise<T> {
   const state = beginFileTransfer(init);

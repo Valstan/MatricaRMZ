@@ -18,7 +18,6 @@ const read = (rel: string) => readFileSync(resolve(HERE, rel), 'utf8');
 
 const ENGINES_REPORT = read('./EnginesReportPage.tsx');
 const ENGINES_LIST = read('../EnginesPage.tsx');
-const WEB_ADMIN_LIST = read('../../../../../../../web-admin/src/ui/EnginesPage.tsx');
 const TAG_QUEUE = read('../../components/EngineTagPrintDialog.tsx');
 const PRINT_DIALOG = read('../../components/ListPrintDialog.tsx');
 
@@ -33,16 +32,19 @@ describe('розовая пометка утильного двигателя', 
     expect(ENGINES_LIST).toContain('engineScrapRowStyle');
   });
 
-  it('список двигателей, веб-админка и очередь бирок берут общее правило', () => {
-    // Вид у всех трёх один: цвет живёт в `shared`, а не в файле экрана. Иначе пометки
+  it('список двигателей и очередь бирок берут общее правило', () => {
+    // Вид у всех один: цвет живёт в `shared`, а не в файле экрана. Иначе пометки
     // снова разъедутся — так уже было с «Забракован» против «Признан утильным».
+    //
+    // Отдельной копии списка в веб-админе больше нет: веб-админ переключён на
+    // общий рендерер (этап 6 нити веб-паритета), значит список двигателей в вебе —
+    // ТОТ ЖЕ экран, а не второй.
     expect(ENGINES_LIST).toContain('engineScrapRowStyle');
-    expect(WEB_ADMIN_LIST).toContain('engineScrapRowStyle');
     expect(TAG_QUEUE).toContain('engineScrapRowStyle');
   });
 
   it('литерал цвета не копируется по файлам: берётся общее правило', () => {
-    for (const src of [ENGINES_LIST, ENGINES_REPORT, WEB_ADMIN_LIST]) {
+    for (const src of [ENGINES_LIST, ENGINES_REPORT]) {
       expect(src).not.toContain('rgba(239, 68, 68, 0.18)');
     }
   });

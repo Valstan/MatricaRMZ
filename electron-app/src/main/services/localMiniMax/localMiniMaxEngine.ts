@@ -22,9 +22,11 @@
 // иначе ответили бы оба.
 
 import type { AiChatLocalCause, AiChatLocalStatus } from '@matricarmz/shared';
+import { MENU_TAB_LABELS, accessSectionForMenuTab } from '@matricarmz/shared';
 
 import { clearCredential, materializeRuntimeCredential, readCredentialState, profileDirs, readDeadAccountIds, rememberDeadAccount, writeCredential, type AgentProfile, type StoredCredential } from './agentProfile.js';
-import { runAgent } from './agentRunner.js';
+import { runAgent, type AgentActionBrief } from './agentRunner.js';
+import { agentToolsForSection } from './agentTools/registry.js';
 import { loadLocalMiniMaxConfig, localSafeStorage, type LocalMiniMaxConfig } from './config.js';
 import { callDeepSeek } from './deepseekClient.js';
 import { KarmanPoolClient } from './karmanPool.js';
@@ -57,6 +59,14 @@ export type LocalMiniMaxEngineDeps = {
   now?: () => number;
   /** Идентификатор клиента в аудите «Кармана» — «Карман» клиентов внутри комнаты не различает. */
   area?: string;
+  /**
+   * Раздел, из которого оператор пришёл (ключ меню: `engines`, `production_program`, …).
+   *
+   * НУЖЕН ДЛЯ ДВУХ ВЕЩЕЙ: список действий в промпте прогона — модель получает описание
+   * действий СВОЕГО модуля; и гейт раздела — общее действие выполняется под правом и
+   * правилом того раздела, где оператор работает.
+   */
+  section?: string | null;
 };
 
 /** Шифрование секретов: из зависимостей (тесты) или настоящее safeStorage машины. */
@@ -315,6 +325,17 @@ export async function answerQuestionLocally(
   const deepseek = deps.deepseek ?? callDeepSeek;
   const nowMs = (): number => deps.now?.() ?? Date.now();
 
+  // РАЗДЕЛ ОПЕРАТОРА. Из него — и список действий для модели, и гейт раздела для
+  // общих инструментов («скопировать», «подготовить данные для вывода»).
+  const sectionKey = String(deps.section ?? '').trim();
+  const accessSection = accessSectionForMenuTab(sectionKey);
+  const sectionTitle = (MENU_TAB_LABELS as Record<string, string>)[sectionKey] ?? null;
+  const actions: AgentActionBrief[] = agentToolsForSection(accessSection).map((tool) => ({
+    name: tool.id,
+    descriptionRu: tool.descriptionRu,
+    requiresConfirm: Boolean(tool.confirm),
+  }));
+
   const credential = await ensureCredential(config, deps, now);
   if (!credential.ok) {
     const empty = poolEmptyCause(credential.cause) !== null;
@@ -343,6 +364,9 @@ export async function answerQuestionLocally(
         env: {
           MATRICA_ACTIONS_PIPE: deps.actionBridge.pipePath,
           MATRICA_ACTIONS_TOKEN: deps.actionBridge.token,
+          // Раздел прогона: по нему приложение отдаёт модели действия ЕЁ модуля
+          // и проверяет раздел общего действия.
+          MATRICA_ACTIONS_SECTION: sectionKey,
         },
       }
     : null;
@@ -366,6 +390,8 @@ export async function answerQuestionLocally(
         profile,
         workspaceDir: config.workspaceDir,
         question,
+        sectionTitle,
+        actions,
         dbMcp,
         actionsMcp,
       });

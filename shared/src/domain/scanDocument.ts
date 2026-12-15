@@ -50,16 +50,30 @@ export interface ScanSettings {
 }
 
 /**
+ * Разрешение по умолчанию: 300 dpi.
+ *
+ * Решение владельца (07.12.2026, голосовой заказ): «По умолчанию 300 DPI и А4».
+ * Раньше стоял «максимум сканера» — то есть потолок 600 dpi и максимальная
+ * область стекла: кадр получался тяжёлым, а оператору всё равно приходилось
+ * каждый раз переключать размер.
+ *
+ * 300 dpi — это НЕ обещание: если сканер сообщает меньше, берётся то, что он
+ * сообщает (см. `resolveScanResolution`), а оператор видит фактическое число.
+ */
+export const SCAN_DEFAULT_RESOLUTION_DPI = 300;
+
+/**
  * Настройки по умолчанию.
  *
- * Цвет — по требованию владельца (#178). Разрешение и размер — «максимум сканера»:
- * это единственный выбор, который ничего не теряет (кадр не обрезан листом A4,
- * разрешение не снижено). Владелец может убавить и то и другое одним щелчком.
+ * Цвет — по требованию владельца (#178). Разрешение — 300 dpi, размер — A4
+ * (решение владельца 07.12.2026): оператору не приходится ничего переключать
+ * перед каждой съёмкой. «Максимум сканера» и «во всю доступную величину»
+ * остались выбором оператора — но не умолчанием.
  */
 export const SCAN_DEFAULT_SETTINGS: ScanSettings = {
-  resolution: 'max',
+  resolution: SCAN_DEFAULT_RESOLUTION_DPI,
   mode: 'color',
-  size: 'max',
+  size: 'a4',
 };
 
 /** Разрешения, которые оператор выбирает в окне (плюс «максимум сканера»). */
@@ -80,6 +94,25 @@ export const SCAN_MODE_CHOICES: readonly ScanMode[] = ['color', 'grayscale', 'bl
 
 /** Размеры листа, которые оператор выбирает в окне. */
 export const SCAN_SIZE_CHOICES: readonly ScanSize[] = ['a4', 'a3', 'max'];
+
+/**
+ * Почистить настройки, пришедшие из хранилища или из окна.
+ *
+ * Значения приходят извне (машинная настройка, канал IPC), а правило домена —
+ * одно: умеет ли программа такое значение. Всё незнакомое заменяется
+ * умолчанием, а не «как пришло».
+ */
+export function sanitizeScanSettings(raw: unknown): ScanSettings {
+  const source = (raw ?? {}) as Partial<Record<keyof ScanSettings, unknown>>;
+  const resolution = SCAN_RESOLUTION_CHOICES.find((r) => r === source.resolution);
+  const mode = SCAN_MODE_CHOICES.find((m) => m === source.mode);
+  const size = SCAN_SIZE_CHOICES.find((s) => s === source.size);
+  return {
+    resolution: resolution ?? SCAN_DEFAULT_SETTINGS.resolution,
+    mode: mode ?? SCAN_DEFAULT_SETTINGS.mode,
+    size: size ?? SCAN_DEFAULT_SETTINGS.size,
+  };
+}
 
 /** Названия режимов — словами оператора. */
 export const SCAN_MODE_LABELS: Record<ScanMode, string> = {
@@ -169,6 +202,29 @@ export function buildScanFileStem(label: string, at: Date): string {
 /** Полное имя файла скана: «Двигатель 41-26 - скан 26.11.2026 14-32-07.jpg». */
 export function buildScanFileName(label: string, at: Date): string {
   return `${buildScanFileStem(label, at)}${SCAN_FILE_EXTENSION}`;
+}
+
+/**
+ * Имя для СЛЕДУЮЩЕГО листа — с учётом уже названных.
+ *
+ * Заказ владельца (07.12.2026): «окно после сохранения обновляется — подставляется
+ * следующее имя файла, и следующее сканирование доступно сразу», чтобы можно было
+ * сканировать несколько листов подряд, не закрывая окно.
+ *
+ * Штамп в секундах может совпасть (две съёмки подряд за одну секунду), а совпавшее
+ * имя означало бы, что второй лист затёрл первый: поэтому к повтору добавляется
+ * счётчик. Счётчик идёт перед расширением, а не после — иначе имя получилось бы
+ * «.jpg (2)».
+ */
+export function buildNextScanFileName(label: string, at: Date, used: readonly string[] = []): string {
+  const base = buildScanFileName(label, at);
+  if (!used.includes(base)) return base;
+  const stem = buildScanFileStem(label, at);
+  for (let i = 2; i <= 99; i += 1) {
+    const candidate = `${stem} - ${i}${SCAN_FILE_EXTENSION}`;
+    if (!used.includes(candidate)) return candidate;
+  }
+  return `${stem} - ${at.getTime()}${SCAN_FILE_EXTENSION}`;
 }
 
 /**
@@ -343,6 +399,79 @@ export interface ScanCapabilities {
   supportedModes: ScanMode[];
   /** Размер стекла сканера, мм. */
   bedMm: { width: number; height: number };
+}
+
+/**
+ * Состояние устройства сканирования — что программа знает о сканере ПРЯМО СЕЙЧАС.
+ *
+ * Зачем отдельный контракт, а не одни `ScanCapabilities` (заказ владельца
+ * 07.12.2026): параметры УСТАРЕВАЮТ. Сканер выключен — система видит вместо него
+ * чужое устройство (или не видит ничего) и берёт его параметры: получалось
+ * «200 dpi из параметров какого-то существующего принтера», и файл уезжал на
+ * 200 вместо настоящих 300/600. Теперь состояние — это связка «устройство +
+ * его параметры + когда их прочитали», и устаревшее состояние видно по
+ * `probedAt`, а не выдаётся за свежее.
+ *
+ * `present` — устройство найдено И на него отвечает. Устройство, которое
+ * выключено (или на которое нельзя подключиться), — это НЕ наш сканер: его
+ * параметры мы не показываем и не используем.
+ */
+export interface ScanDeviceState {
+  /** Устройство найдено и на него отвечает. */
+  present: boolean;
+  /** Идентификатор устройства (WIA DeviceID) — по нему видно, что сменилось устройство. */
+  deviceId: string;
+  /** Имя устройства словами оператора («HP LaserJet MFP M437-M443»). */
+  deviceName: string;
+  /** Что умеет устройство — если ответило. */
+  capabilities: ScanCapabilities | null;
+  /** Когда параметры прочитаны (unix-мс). `0` — не читали ни разу. */
+  probedAt: number;
+  /** Почему устройства нет (код ошибки скана). */
+  code: 'no-device' | 'failed' | 'unsupported' | 'cancelled' | null;
+  /** Отказ словами оператора. */
+  error: string;
+}
+
+/** Состояние «устройства нет» — честная пустота, а не «параметры по умолчанию». */
+export const SCAN_DEVICE_ABSENT: ScanDeviceState = {
+  present: false,
+  deviceId: '',
+  deviceName: '',
+  capabilities: null,
+  probedAt: 0,
+  code: 'no-device',
+  error: '',
+};
+
+/**
+ * Подпись устройства словами оператора — что программа видит ПРЯМО СЕЙЧАС.
+ *
+ * Показывается в окне скана, чтобы оператор знал, с какого устройства и с каким
+ * разрешением пойдёт кадр, и видел, когда параметры обновились.
+ */
+export function describeScanDevice(state: ScanDeviceState | null | undefined): string {
+  if (!state || !state.present) {
+    return 'Сканер не найден — включите его, программа подхватит сама.';
+  }
+  const caps = state.capabilities;
+  const parts = [state.deviceName || 'Сканер'];
+  if (caps) {
+    const max = resolveScanMaxResolution(caps);
+    if (max > 0) parts.push(`до ${max} dpi`);
+    if (caps.bedMm?.width > 0 && caps.bedMm?.height > 0) {
+      parts.push(`стекло ${Math.round(caps.bedMm.width)}×${Math.round(caps.bedMm.height)} мм`);
+    }
+  }
+  return parts.join(' · ');
+}
+
+/** Этап сохранения файла — второй слой прогресса (за съёмкой идёт он). */
+export const SCAN_SAVE_STAGE_LABEL = 'Файл сохраняется…';
+
+/** Файл сохранён — с именем, чтобы оператор видел, под чем он лёг в карточку. */
+export function scanSavedLabel(fileName: string): string {
+  return `Сохранено: ${String(fileName || '').trim() || 'файл'}`;
 }
 
 /**

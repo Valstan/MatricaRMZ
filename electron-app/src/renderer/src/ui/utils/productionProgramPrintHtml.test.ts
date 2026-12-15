@@ -71,22 +71,35 @@ describe('печатная форма производственной прог�
     expect(html).not.toContain('font-size:14pt');
   });
 
-  it('пять колонок: «Организация» убрана, ширины пересчитаны под полосу листа', () => {
-    // Промт КАРМАНА #876, п.6: столбец «Организация» дублировал шапку группы, а в
-    // нём же вылезал код договора вместо наименования контрагента. Освободившиеся
-    // 58 мм ушли в «Марка и номер / наименование» (там теперь бывает и деталь) и
-    // в «Примечание» (единственная колонка с переносом).
-    for (const width of [21, 84, 46, 54, 66]) {
-      expect(html).toContain(`width:${width}mm`);
-    }
+  it('семь колонок: номер разделён, этап разделён, ширины пересчитаны под полосу листа', () => {
+    // Заказ владельца 07.12.2026, 17:06: сквозной номер и номер внутри договора
+    // стали двумя колонками, этап — тоже двумя (название + дата). Ширины взяты
+    // с прежней пятёрки (21 / 84 / 46 / 54 / 66 мм) и пересчитаны: новые
+    // колонки отняли место у «Марка и номер», «Состояния», «Этапа» и «Примечания».
     expect(html).toContain('<colgroup>');
-    // Сумма ширин — ровно печатная полоса A4 landscape при полях 12,7 мм: больше —
-    // таблица уедет на второй лист, меньше — пустое поле справа.
+    // Ширина колонки «№» — по своему номеру (заказ 09.12.2026: цифры номера
+    // превращались в многоточие, потому что ширина была константой 16 мм).
+    expect(html).toContain('class="pp-num"');
+    // Сумма ширин — ровно ПЕЧАТНАЯ полоса A4 landscape при полях 12,7 мм
+    // (297 − 2×12,7 = 271,6 мм): больше — таблица уедет на второй лист,
+    // меньше — пустое поле справа.
+    //
+    // Раньше здесь было 271 мм: объявленные ширины были меньше полосы, и
+    // Chromium растягивал их сам — то есть на бумаге колонки были шире
+    // объявленных, и модель разбивки считала по одним числам, а печатала по
+    // другим. Теперь объявленная ширина = настоящая.
     const widths = [...html.matchAll(/<col style="width:([\d.]+)mm"\/>/g)].map((m) => Number(m[1]));
-    expect(widths).toHaveLength(5);
-    expect(widths.reduce((sum, w) => sum + w, 0)).toBeCloseTo(271, 5);
-    // Ширин прежней формы (шесть колонок) больше нет.
-    expect(html).not.toContain('width:58mm');
+    expect(widths).toHaveLength(7);
+    expect(widths.reduce((sum, w) => sum + w, 0)).toBeCloseTo(271.6, 1);
+    // Каждая колонка — базовая, пересчитанная под полосу (база: 16/16/68/42/52/24/53).
+    const base = [16, 16, 68, 42, 52, 24, 53];
+    widths.forEach((width, i) => {
+      expect(width).toBeGreaterThanOrEqual(base[i]! - 0.01);
+      expect(width).toBeLessThan(base[i]! + 0.2);
+    });
+    // Ширин прежней формы (пять колонок) больше нет.
+    expect(html).not.toContain('width:84mm');
+    expect(html).not.toContain('width:66mm');
   });
 
   it('столбца «Организация» нет ни в шапке, ни в строках', () => {
@@ -95,11 +108,26 @@ describe('печатная форма производственной прог�
     expect(html).toContain('ООО «Заказчик» № 125/2026');
   });
 
-  it('в «№ п/п» печатается составной номер: сквозной / внутри договора (промт #104)', () => {
-    // Обе строки фикстуры — из одного договора ⇒ «1 / 1» и «2 / 2».
-    expect(html).toContain('1 / 1');
-    expect(html).toContain('2 / 2');
-    expect(html).toContain('№ п/п — сквозной / внутри договора');
+  it('номер — в двух колонках: сквозной и внутри договора (заказ 07.12.2026)', () => {
+    // Раньше это была одна ячейка через дробь («1 / 1»), и пара чисел читалась
+    // как дробь. Теперь — два числа в двух ячейках.
+    const dataRows = html.split('</tr>').filter((r) => r.includes('padding:3px 4px'));
+    const firstCells = dataRows[0]!.split('<td').slice(1);
+    expect(firstCells[0]).toContain('>1</td>');
+    expect(firstCells[1]).toContain('>1</td>');
+    // Дроби в ячейке номера больше нет.
+    expect(firstCells[0]).not.toMatch(/>\s*\d+\s*\/\s*\d+\s*</);
+    expect(firstCells[1]).not.toMatch(/>\s*\d+\s*\/\s*\d+\s*</);
+    // Пояснение — под каждой своей колонкой.
+    expect(html).toContain('№ п/п — по программе');
+    expect(html).toContain('№ в договоре — по своему контракту');
+  });
+
+  it('этап — в двух колонках: название стадии и дата её произведения', () => {
+    // Первая строка фикстуры: этап «Выходной контроль ОТК» от 13.11.2026.
+    expect(html).toContain('>Дата этапа</th>');
+    expect(html).toContain('Выходной контроль ОТК');
+    expect(html).toContain('13.11.2026');
   });
 
   it('заголовок колонки не переносится', () => {
@@ -107,25 +135,33 @@ describe('печатная форма производственной прог�
   });
 
   it('структурные колонки — в одну строку, «Примечание» переносится', () => {
-    // Четыре колонки не переносятся и обрезаются многоточием: ширины рассчитаны
+    // Шесть колонок не переносятся и обрезаются многоточием: ширины рассчитаны
     // руками (`table-layout: fixed` + `<colgroup>`), поэтому длинное значение
     // иначе расписало бы строку на две.
     const dataRows = html.split('</tr>').filter((r) => r.includes('padding:3px 4px'));
     expect(dataRows).toHaveLength(2);
     for (const row of dataRows) {
       const cells = row.split('<td').slice(1);
-      expect(cells).toHaveLength(5);
-      expect(cells.slice(0, 4).every((c) => c.includes('white-space:nowrap'))).toBe(true);
-      expect(cells.slice(0, 4).every((c) => c.includes('text-overflow:ellipsis'))).toBe(true);
+      expect(cells).toHaveLength(7);
+      expect(cells.slice(0, 6).every((c) => c.includes('white-space:nowrap'))).toBe(true);
+      expect(cells.slice(0, 6).every((c) => c.includes('text-overflow:ellipsis'))).toBe(true);
       // «Примечание» — свободный текст: в нём причина ошибки строки (D-246),
       // обрезать её на бумаге нельзя ⇒ перенос разрешён.
-      expect(cells[4]).not.toContain('white-space:nowrap');
+      expect(cells[6]).not.toContain('white-space:nowrap');
     }
   });
 
   it('заголовки колонок — как в образце, с этапом вместо отгрузки и факторов', () => {
-    for (const head of ['№ п/п', 'Марка и номер / наименование', 'Состояние', 'Этап', 'Примечание']) {
-      expect(html).toContain(head);
+    for (const head of [
+      '№ п/п',
+      '№ в договоре',
+      'Марка и номер / наименование',
+      'Состояние',
+      'Этап',
+      'Дата этапа',
+      'Примечание',
+    ]) {
+      expect(html).toContain(`>${head}</th>`);
     }
     expect(html).not.toContain('Отгрузка');
     expect(html).not.toContain('Факторы');
@@ -247,6 +283,51 @@ describe('настройки печатной формы ПП', () => {
     expect(rows.length).toBeLessThan(8);
   });
 
+  it('блок подписи: должность — черта — расшифровка, всё в одной строке', () => {
+    // Заказ владельца 07.12.2026, 17:06: сначала ДОЛЖНОСТЬ, потом черта (место
+    // для подписи рукой), в конце расшифровка. Раньше было наоборот (сначала
+    // расшифровка, под ней должность) — владелец переставил части местами.
+    const html = productionProgramPrintHtml(INPUT as never, {
+      signatureSlots: [{ caption: 'Старший мастер участка', employeeId: null, fullName: 'П.П. Петров' }],
+    });
+    const cell = html.slice(html.indexOf('Старший мастер участка') - 600, html.indexOf('П.П. Петров') + 200);
+    const captionAt = cell.indexOf('Старший мастер участка');
+    const ruleAt = cell.indexOf('border-bottom:1px solid #111827');
+    const nameAt = cell.indexOf('П.П. Петров');
+    expect(captionAt).toBeGreaterThan(-1);
+    expect(ruleAt).toBeGreaterThan(-1);
+    expect(nameAt).toBeGreaterThan(-1);
+    // Порядок: должность → черта → расшифровка.
+    expect(captionAt).toBeLessThan(ruleAt);
+    expect(ruleAt).toBeLessThan(nameAt);
+    // Всё в ОДНОЙ строке (flex) — второй строки с должностью больше нет.
+    expect(cell).toContain('display:flex');
+    expect(cell).not.toContain('margin-top:2px');
+    expect(html).toContain('padding:0 14px 18px 0');
+  });
+
+  it('ширины частей строки подписи берутся из общего слоя раскладки', () => {
+    // Модель разбивки и рендер обязаны считать одно и то же — иначе блок
+    // подписей не влезет на лист и предпросмотр соврёт (дефект 07.12.2026).
+    const html = productionProgramPrintHtml(INPUT as never, {
+      signatureSlots: [{ caption: 'Старший мастер участка', employeeId: null, fullName: 'П.П. Петров' }],
+    });
+    // Ширина черты — 30 мм, ширины частей заданы явно (flex-basis).
+    expect(html).toContain('flex:0 0 30mm');
+    expect(html).toMatch(/flex:0 0 \d+(\.\d+)?mm;width:\d+(\.\d+)?mm/);
+    // Отбивка между подписантами — на месте.
+    expect(html).toContain('padding:0 14px 18px 0');
+  });
+
+  it('черта подписи не под фамилией: подпись печатается рядом с расшифровкой', () => {
+    // Старая вёрстка клала черту ПОД расшифровкой (border-bottom у блока с ФИО).
+    const html = productionProgramPrintHtml(INPUT as never, {
+      signatureSlots: [{ caption: 'Старший мастер участка', employeeId: null, fullName: 'П.П. Петров' }],
+    });
+    // Имени в блоке с подчёркиванием больше нет — черта отдельная, справа.
+    expect(html).not.toMatch(/border-bottom:1px solid #111827;margin-top:22px/);
+  });
+
   it('кегли разделов настраиваются: шапка, список, подписи', () => {
     const html = productionProgramPrintHtml(INPUT as never, {
       headerFontSize: 18,
@@ -308,5 +389,57 @@ describe('настройки печатной формы ПП', () => {
     );
     expect(html).toContain('П.П. Петров');
     expect(html).not.toContain('Петров П.П.');
+  });
+});
+
+/**
+ * ПОДПИСИ ПП — ЖИВЫЕ У ЧЕРНОВИКА И ЗАФИКСИРОВАННЫЕ У УТВЕРЖДЁННОЙ (заказ
+ * владельца 07.12.2026): черновик подтягивает подпись из текущей базы
+ * сотрудников, утверждённая программа печатается как есть.
+ */
+describe('подписи на листе: черновик — живая, утверждённая — снимок', () => {
+  const EMPLOYEE = {
+    id: 'emp-1',
+    fullName: 'Петров Пётр Петрович',
+    lastName: 'Петров',
+    firstName: 'Пётр',
+    middleName: 'Петрович',
+    position: 'Старший мастер участка',
+    employmentStatus: 'working',
+  };
+  const SLOT = { caption: 'Мастер участка', employeeId: 'emp-1', fullName: 'П.П. Петров' };
+
+  it('черновик: на листе — должность и ФИО из карточки', () => {
+    const html = productionProgramPrintHtml({
+      ...INPUT,
+      status: 'draft',
+      employees: [EMPLOYEE],
+      signatureSlots: [SLOT],
+    } as never);
+    expect(html).toContain('Старший мастер участка');
+    expect(html).toContain('П.П. Петров');
+  });
+
+  it('утверждённая программа: на листе — снимок, карточка её не перебила', () => {
+    const html = productionProgramPrintHtml({
+      ...INPUT,
+      status: 'approved',
+      employees: [EMPLOYEE],
+      signatureSlots: [SLOT],
+    } as never);
+    // Снимок, зафиксированный при утверждении: прежняя должность.
+    expect(html).toContain('Мастер участка');
+    expect(html).not.toContain('Старший мастер участка');
+  });
+
+  it('введённая руками должность печатается как введена — даже у черновика', () => {
+    const html = productionProgramPrintHtml({
+      ...INPUT,
+      status: 'draft',
+      employees: [EMPLOYEE],
+      signatureSlots: [{ ...SLOT, caption: 'Мастер смены', captionManual: true }],
+    } as never);
+    expect(html).toContain('Мастер смены');
+    expect(html).not.toContain('Старший мастер участка');
   });
 });

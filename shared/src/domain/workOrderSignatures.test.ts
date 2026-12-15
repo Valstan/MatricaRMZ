@@ -171,4 +171,19 @@ describe('workOrderSignatures', () => {
     expect(formatEmployeeInitialsSurname({ fullName: 'Сидоров Сергей Сергеевич' })).toBe('С.С. Сидоров');
     expect(formatEmployeeInitialsSurname({})).toBe('');
   });
+
+  it('фамилия печатается целиком: с дефисом и двойная (правило владельца 07.12.2026)', () => {
+    // Дефис — одно слово: «П.П. Петров-Водкин».
+    expect(formatEmployeeInitialsSurname({ lastName: 'Петров-Водкин', firstName: 'Пётр', middleName: 'Петрович' })).toBe(
+      'П.П. Петров-Водкин',
+    );
+    // Двойная фамилия полем карточки — целиком, двумя словами.
+    expect(formatEmployeeInitialsSurname({ lastName: 'Петров Водкин', firstName: 'Пётр', middleName: 'Петрович' })).toBe(
+      'П.П. Петров Водкин',
+    );
+    // Двойная фамилия в ФИО одной строкой: узнаётся по двум первым словам.
+    expect(formatEmployeeInitialsSurname({ fullName: 'Петров Водкин Пётр Петрович' })).toBe('П.П. Петров Водкин');
+    // Обычные три слова — по-прежнему «инициалы от имени и отчества».
+    expect(formatEmployeeInitialsSurname({ fullName: 'Петров Пётр Петрович' })).toBe('П.П. Петров');
+  });
 });

@@ -67,6 +67,7 @@ import { registerWorkSheetsIpc } from './register/workSheets.js';
 import { registerContractPaymentsIpc } from './register/contractPayments.js';
 import { registerContractsIpc } from './register/contracts.js';
 import { registerEngineCardsIpc } from './register/engineCards.js';
+import { registerProductItemsIpc } from './register/productItems.js';
 import { registerEngineBulkIntakeIpc } from './register/engineBulkIntake.js';
 import { registerUpdateIpc } from './register/update.js';
 import { createEngineListSource } from '../services/engineListSource.js';
@@ -275,6 +276,9 @@ export function registerIpc(
   registerContractPaymentsIpc(ctx);
   registerContractsIpc(ctx);
   registerEngineCardsIpc(ctx);
+  // Изделия (продукция) — свой контур рядом с двигателями (заказ владельца
+  // 09.12.2026): чтение из локальной реплики, отметка этапа — в журнал.
+  registerProductItemsIpc(ctx);
   registerEngineBulkIntakeIpc(ctx);
   registerPartsIpc(ctx);
   registerErpIpc(ctx);

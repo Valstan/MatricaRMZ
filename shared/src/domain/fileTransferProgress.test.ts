@@ -5,6 +5,7 @@ import {
   fileTransferPhaseLabel,
   formatFileSize,
   isFileTransferActive,
+  transfersForScope,
 } from './fileTransferProgress.js';
 
 describe('прогресс передачи файла', () => {
@@ -40,5 +41,22 @@ describe('прогресс передачи файла', () => {
     expect(fileTransferPhaseLabel({ phase: 'transferring', direction: 'upload' })).toBe('Отправляем…');
     expect(fileTransferPhaseLabel({ phase: 'transferring', direction: 'download' })).toBe('Скачиваем…');
     expect(fileTransferPhaseLabel({ phase: 'done', direction: 'upload' })).toBe('Готово');
+  });
+
+  // Владелец 10.12.2026: полоса загрузки видна в той вкладке, из которой её вызвали,
+  // и НЕ мешает в других («Список двигателей»). Три правила:
+  // 1. передача своей вкладки — видна;
+  // 2. передача чужой вкладки — не видна;
+  // 3. передача без привязки — видна везде (иначе её потеряли бы).
+  it('полоса видна только в своей вкладке', () => {
+    const list = [
+      { id: '1', scope: 'file_search' },
+      { id: '2', scope: 'engines' },
+      { id: '3', scope: null },
+    ];
+    expect(transfersForScope(list, 'file_search').map((t) => t.id)).toEqual(['1', '3']);
+    expect(transfersForScope(list, 'engines').map((t) => t.id)).toEqual(['2', '3']);
+    // Вкладки без полосы (вне вкладки — например, веб) — видно всё.
+    expect(transfersForScope(list, null).map((t) => t.id)).toEqual(['1', '2', '3']);
   });
 });

@@ -2797,6 +2797,22 @@ export const erpProductionProgramRows = pgTable(
     nomenclatureId: uuid('nomenclature_id'),
     /** Наименование позиции номенклатуры — снимок на момент добавления в план. */
     nomenclatureName: text('nomenclature_name').notNull().default(''),
+    /**
+     * Карточка изделия — заказ владельца 09.12.2026 (третий вид позиции
+     * готовой продукции).
+     *
+     * null — строка про двигателя (как у всех строк, заведённых до миграции) или
+     * про деталь. Не null — строка-изделие: `engine_id` и `nomenclature_id` у неё
+     * пуст, а наименование и номер изделия лежат в `product_name`/`product_number`.
+     *
+     * Отдельного поля «вид позиции» нет: вид выводится из наличия ссылок
+     * (домен `productionProgramItemKind`).
+     */
+    productId: uuid('product_id'),
+    /** Наименование изделия — снимок на момент добавления в план. */
+    productName: text('product_name').notNull().default(''),
+    /** Номер изделия — снимок на момент добавления в план. */
+    productNumber: text('product_number').notNull().default(''),
     /** Состояние строки плана: `restoration` | `repairable` | `capital_repair` (в статусы двигателей не пишется). */
     state: text('state'),
     /** Плановая отгрузка (мс) — ставится вручную, факт отгрузки берётся из карточки двигателя. */
@@ -2824,6 +2840,149 @@ export const erpProductionProgramRows = pgTable(
     orderUq: uniqueIndex('erp_production_program_rows_order_uq')
       .on(t.programId, t.orderNo)
       .where(sql`${t.deletedAt} is null`),
+  }),
+);
+
+/**
+ * Карточка изделия (продукции) — новая доменная сущность рядом с двигателем
+ * (заказ владельца 09.12.2026).
+ *
+ * ИЗДЕЛИЕ — ЭТО НЕ ДВИГАТЕЛЬ: редуктор или каркас, который заводят на ремонт
+ * или изготовление по заказу. Сейчас такие заводят как двигатели, и они попадают
+ * в отчёты по двигателям. Здесь — своя карточка, отдельная от `erp_engine_cards`.
+ *
+ * Почему отдельная таблица, а не признак у карточки двигателя:
+ *  · отчёты по двигателям отбирают карточки ПО ТИПУ СУЩНОСТИ
+ *    (`electron-app/src/main/services/reports/presets/engines.ts:313-314`), поэтому
+ *    изделие в них не попадает по построению — без правок в каждом отчёте;
+ *  · EAV под заморожкой (AGENTS.md §EAV) ⇒ новые данные идут в строгие таблицы;
+ *  · `id` = `entities.id` карточки типа `product_item` — как у `erp_engine_cards`,
+ *    чтобы журнал `operations` (этапы, наряды) работал с изделием без правок
+ *    протокола синка.
+ *
+ * Принадлежность «ремфонд или заказ» ХРАНИТЬ НЕЛЬЗЯ — она выводится из
+ * `contractId`: договора нет ⇒ изделие на ремфонде, договор есть ⇒ по заказу
+ * (домен `shared/src/domain/productItems.ts`).
+ */
+export const erpProductCards = pgTable(
+  'erp_product_cards',
+  {
+    id: uuid('id').primaryKey(),
+    /** Номер изделия — свой, не путать с заводским номером двигателя. */
+    productNumber: text('product_number'),
+    /** Наименование изделия («Редуктор Р-100»). */
+    productName: text('product_name'),
+    /**
+     * Вид изделия: `repair` (ремонт по заказу) | `manufacturing` (изготовление).
+     * Те же два слова, что у видов нарядов (`shared/src/domain/workOrder.ts`).
+     */
+    productKind: text('product_kind'),
+    /**
+     * Позиция номенклатуры изделия — nullable: изделие может быть и без складской
+     * позиции (штучная работа по чертежу). Ссылка мягкая, как у `contract_id`
+     * в движениях: удаление позиции не должно ломать карточку.
+     */
+    nomenclatureId: uuid('nomenclature_id'),
+    /**
+     * Договор заказа. NULL — изделие числится НА РЕМФОНДЕ (складской фонд),
+     * задан — по заказу. Это и есть «к чему оно относится» (владелец 09.12.2026).
+     */
+    contractId: uuid('contract_id'),
+    /** Раздел договора («ДС 1»), как у карточки двигателя. */
+    contractSectionNumber: text('contract_section_number'),
+    /** Заказчик (контрагент). */
+    customerId: uuid('customer_id'),
+    /** Цех исполнения. */
+    workshopId: uuid('workshop_id'),
+    /** Дата приёмки изделия на завод (ms). */
+    arrivalDate: bigint('arrival_date', { mode: 'number' }),
+    /** Дата отгрузки изделия заказчику (ms). */
+    shippingDate: bigint('shipping_date', { mode: 'number' }),
+    /**
+     * Текущий этап изделия — снимок на момент последней отметки.
+     *
+     * Источник истины — этапы в журнале (`operations`, код операции
+     * `product_stage`); здесь денормализованное значение для быстрых списков,
+     * как `current_stage_code` в других карточках программы.
+     */
+    currentStageCode: text('current_stage_code'),
+    /** Дата текущего этапа (ms). */
+    currentStageAt: bigint('current_stage_at', { mode: 'number' }),
+    /** Примечание оператора. */
+    productNote: text('product_note'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+    syncStatus: text('sync_status').notNull().default('synced'),
+    lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
+  },
+  (t) => ({
+    numberIdx: index('erp_product_cards_number_idx').on(t.productNumber),
+    contractIdx: index('erp_product_cards_contract_idx').on(t.contractId),
+    nomenclatureIdx: index('erp_product_cards_nomenclature_idx').on(t.nomenclatureId),
+    seqIdx: index('erp_product_cards_seq_idx').on(t.lastServerSeq),
+  }),
+);
+
+/**
+ * Реестр выданных номеров изделий.
+ *
+ * По образцу `erp_engine_numbers` (`schema.ts:1036`): строка = один выданный
+ * номер, не удаляется никогда. Это и история, и гарантия, что номер не выдадут
+ * второй раз. `deleted_at` — штатное поле контракта; удаление карточки живёт в
+ * карточке и статусе.
+ */
+export const erpProductCardNumbers = pgTable(
+  'erp_product_card_numbers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Номер изделия. */
+    productNumber: text('product_number').notNull(),
+    /** Карточка изделия, которой выдан номер (uuid). */
+    productId: uuid('product_id'),
+    /** Год выдачи — номер уникален в пределах года, как у двигателей. */
+    issuedYear: integer('issued_year'),
+    /** Кто выдал. */
+    issuedBy: text('issued_by'),
+    /** Когда выдали (ms). */
+    issuedAt: bigint('issued_at', { mode: 'number' }).notNull(),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+    syncStatus: text('sync_status').notNull().default('synced'),
+    lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
+  },
+  (t) => ({
+    numberYearUq: uniqueIndex('erp_product_card_numbers_number_year_uq')
+      .on(t.productNumber, t.issuedYear)
+      .where(sql`${t.deletedAt} is null`),
+    seqIdx: index('erp_product_card_numbers_seq_idx').on(t.lastServerSeq),
+  }),
+);
+
+/**
+ * Линейка этапов изделия — справочник (данные, а не код).
+ *
+ * По образцу `repair_stage_templates` (`schema.ts:1302`): живёт только на
+ * сервере, клиент ходит по REST. Набор этапов изделия отличается от движкового
+ * (у изделия нет разборки и обкатки двигателя), поэтому это ОТДЕЛЬНЫЙ
+ * справочник, а не строки в движковом: смешивать линейки нельзя — отчёт по
+ * двигателям читает этапы по коду операции.
+ */
+export const productStageTemplates = pgTable(
+  'product_stage_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    sideBranch: boolean('side_branch').notNull().default(false),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    updatedBy: text('updated_by'),
+    archivedAt: bigint('archived_at', { mode: 'number' }),
+  },
+  (t) => ({
+    codeUq: uniqueIndex('product_stage_templates_code_uq').on(t.code).where(sql`${t.archivedAt} is null`),
   }),
 );
 

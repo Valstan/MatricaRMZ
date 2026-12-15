@@ -328,7 +328,7 @@ export function CustomReportsPage(props: {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 12, height: '100%', minHeight: 0 }}>
-      {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+      {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
           «ИИваныча» с вопросом, в котором едет контекст раздела «Мои отчёты». */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <AiSectionButton section="custom_reports" />

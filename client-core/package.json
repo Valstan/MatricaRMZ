@@ -9,7 +9,15 @@
   "exports": {
     ".": "./src/index.ts",
     "./db/asyncSqlite": "./src/db/asyncSqlite.ts",
+    "./db/drizzleAsync": "./src/db/drizzleAsync.ts",
+    "./db/selectAliasing": "./src/db/selectAliasing.ts",
+    "./db/migrate": "./src/db/migrate.ts",
+    "./db/migrations/clientSchemaCompatible": "./src/db/migrations/clientSchemaCompatible.ts",
+    "./db/migrations/drizzleChain": "./src/db/migrations/drizzleChain.ts",
     "./core/hex": "./src/core/hex.ts",
+    "./core/boot": "./src/core/boot.ts",
+    "./core/syncWiring": "./src/core/syncWiring.ts",
+    "./ipc/filesBridge": "./src/ipc/filesBridge.ts",
     "./shims/fsStore": "./src/shims/fsStore.ts",
     "./shims/nodeCrypto": "./src/shims/nodeCrypto.ts",
     "./shims/nodePath": "./src/shims/nodePath.ts",
@@ -19,6 +27,12 @@
     "./platform/web/browserTypes": "./src/platform/web/browserTypes.ts",
     "./platform/web/failureMap": "./src/platform/web/failureMap.ts",
     "./platform/web/shims": "./src/platform/web/shims.ts",
+    "./platform/web/shimsPlugin": "./src/platform/web/shimsPlugin.ts",
+    "./platform/web/boot": "./src/platform/web/boot.ts",
+    "./platform/web/ipcWiring": "./src/platform/web/ipcWiring.ts",
+    "./platform/web/ipcBus": "./src/platform/web/ipcBus.ts",
+    "./platform/web/electron": "./src/platform/web/electron.ts",
+    "./platform/web/clientId": "./src/platform/web/clientId.ts",
     "./sqlite/sqliteWasmEngine": "./src/sqlite/sqliteWasmEngine.ts",
     "./sqlite/sqliteWasmAdapter": "./src/sqlite/sqliteWasmAdapter.ts",
     "./sqlite/sqliteWasmNode": "./src/sqlite/sqliteWasmNode.ts",
@@ -31,10 +45,15 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@sqlite.org/sqlite-wasm": "3.54.1-build1"
+    "@matricarmz/shared": "workspace:*",
+    "@sqlite.org/sqlite-wasm": "3.54.1-build1",
+    "drizzle-orm": "^0.45.2"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "better-sqlite3": "12.11.1",
     "typescript": "^5.7.2",
+    "vite": "^5.4.11",
     "vitest": "^4.0.17"
   }
 }

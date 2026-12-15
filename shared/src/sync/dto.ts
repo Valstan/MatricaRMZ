@@ -344,6 +344,39 @@ export const erpEngineCardRowSchema = z.object({
   engine_kind: z.string().nullable().optional(),
 });
 
+// Карточки изделий (заказ владельца 09.12.2026). Мягкие намеренно, как
+// `erpEngineCardRowSchema` выше: повторяют ровно форму БД (миграция 0146).
+//
+// Принадлежности «ремфонд или заказ» полем НЕ едет: она выводится из
+// `contract_id` — null ⇒ изделие на ремфонде, задан ⇒ по заказу.
+export const erpProductCardRowSchema = z.object({
+  ...baseRowFields,
+  product_number: z.string().nullable().optional(),
+  product_name: z.string().nullable().optional(),
+  // 'repair' (ремонт по заказу) | 'manufacturing' (изготовление).
+  product_kind: z.string().nullable().optional(),
+  nomenclature_id: z.string().uuid().nullable().optional(),
+  contract_id: z.string().uuid().nullable().optional(),
+  contract_section_number: z.string().nullable().optional(),
+  customer_id: z.string().uuid().nullable().optional(),
+  workshop_id: z.string().uuid().nullable().optional(),
+  arrival_date: z.number().int().nullable().optional(),
+  shipping_date: z.number().int().nullable().optional(),
+  current_stage_code: z.string().nullable().optional(),
+  current_stage_at: z.number().int().nullable().optional(),
+  product_note: z.string().nullable().optional(),
+});
+
+// Реестр выданных номеров изделий: строка = один выданный номер.
+export const erpProductCardNumberRowSchema = z.object({
+  ...baseRowFields,
+  product_number: z.string(),
+  product_id: z.string().uuid().nullable().optional(),
+  issued_year: z.number().int().nullable().optional(),
+  issued_by: z.string().nullable().optional(),
+  issued_at: z.number().int(),
+});
+
 // Сквозной программный номер карточки двигателя (план engine-rmz-numbers-2026-10).
 // Строгая намеренно: строки пишет только сервер целиком (номер + актор + причина),
 // так что неполная строка — это сломанная выдача, и тихо её применять нельзя.
@@ -608,6 +641,12 @@ export const erpProductionProgramLineRowSchema = z.object({
   // Мягкие: строка, заведённая до миграции 0143, приезжает как строка-двигатель.
   nomenclature_id: z.string().nullable().optional(),
   nomenclature_name: z.string().optional(),
+  // Карточка изделия в строке плана — заказ владельца 09.12.2026: третий вид
+  // позиции готовой продукции. Мягкие: строка, заведённая до миграции 0146,
+  // приезжает как строка-двигатель или строка-деталь.
+  product_id: z.string().nullable().optional(),
+  product_name: z.string().optional(),
+  product_number: z.string().optional(),
   state: z.string().nullable().optional(),
   shipping_plan_at: z.number().int().nullable().optional(),
   factors: z.string(),
@@ -718,6 +757,8 @@ export const syncRowSchemaByTable = {
   [SyncTableName.ErpContractPaymentPayments]: erpContractPaymentRowSchema,
   [SyncTableName.ErpEngineCards]: erpEngineCardRowSchema,
   [SyncTableName.ErpEngineNumbers]: erpEngineNumberRowSchema,
+  [SyncTableName.ErpProductCards]: erpProductCardRowSchema,
+  [SyncTableName.ErpProductCardNumbers]: erpProductCardNumberRowSchema,
   [SyncTableName.PpeNormSets]: ppeNormSetRowSchema,
   [SyncTableName.PpeNormLines]: ppeNormLineRowSchema,
   [SyncTableName.PpeIssueCards]: ppeIssueCardRowSchema,

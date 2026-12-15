@@ -85,6 +85,41 @@ describe('половина месяца', () => {
   });
 });
 
+describe('координаты узла для палитры', () => {
+  // Правило цветов живёт в `productionProgramPalette.ts`; здесь — только измерения,
+  // из которых палитра их считает. Если узел перестанет их нести, палитра не
+  // сможет отличить, например, зиму от лета.
+  const programs = [
+    program('p1', 'Цех №1', ms(2026, 12, 1), ms(2026, 12, 15)),
+    program('p2', 'Цех №2', ms(2026, 12, 1), ms(2026, 12, 15)),
+    program('p3', 'Цех №1', ms(2026, 12, 16), ms(2026, 12, 31)),
+  ];
+  const hierarchy = productionProgramHierarchy({ programs, engines: [], now: ms(2026, 12, 20) });
+  const groups = hierarchy.items.filter((i) => i.kind === 'group');
+
+  it('узел несёт свой год, месяц и половину', () => {
+    const year = groups.find((g) => g.kind === 'group' && g.level === 'year');
+    expect(year?.kind === 'group' && year.year).toBe(2026);
+    const month = groups.find((g) => g.kind === 'group' && g.level === 'month');
+    expect(month?.kind === 'group' && month.month).toBe(12);
+    const halves = groups.filter((g) => g.kind === 'group' && g.level === 'half');
+    expect(halves.map((g) => (g.kind === 'group' ? g.half : null)).sort()).toEqual([1, 2]);
+  });
+
+  it('номер цеха — по порядку в своей половине, и в другой половине набор повторяется', () => {
+    const shops = groups
+      .filter((g) => g.kind === 'group' && g.level === 'shop')
+      .map((g) => (g.kind === 'group' ? { half: g.half, shop: g.shop, index: g.shopIndex } : null));
+    // В первой половине два цеха: №1 и №2 — номера 1 и 2.
+    const firstHalf = shops.filter((s) => s?.half === 1);
+    expect(firstHalf.map((s) => s?.index)).toEqual([1, 2]);
+    // Во второй половине набор повторяется: тот же цех №1 — снова номер 1.
+    const secondHalf = shops.filter((s) => s?.half === 2);
+    expect(secondHalf.map((s) => s?.index)).toEqual([1]);
+    expect(secondHalf[0]?.shop).toBe('Цех №1');
+  });
+});
+
 describe('счётчики: заложено, выполнено в периоде, повторы', () => {
   const firstHalf = program('p1', 'Цех № 1', ms(2026, 11, 1), ms(2026, 11, 15));
   const secondHalf = program('p2', 'Цех № 1', ms(2026, 11, 16), ms(2026, 11, 30));

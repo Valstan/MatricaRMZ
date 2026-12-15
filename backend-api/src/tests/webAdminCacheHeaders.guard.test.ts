@@ -25,4 +25,19 @@ describe('кэш статики админки', () => {
     );
     expect(APP, 'index.html из SPA-фолбэка — тоже no-cache').toContain("app.get('/admin-ui/*'");
   });
+
+  it('CSP админки разрешает WebAssembly — иначе оболочка не стартует вовсе', () => {
+    // Реплика клиента в браузере живёт в OPFS через sqlite-wasm, а компиляция
+    // wasm без 'wasm-unsafe-eval' падает по CSP: страница показывает
+    // «Не удалось запустить веб-оболочку» — и это молчаливый отказ всей программы.
+    // На стенде (vite preview) заголовка CSP нет, поэтому поломка видна только на проде.
+    expect(APP, "CSP админки запрещает wasm — sqlite-wasm не скомпилируется").toContain(
+      "'wasm-unsafe-eval'",
+    );
+  });
+
+  it('COOP/COEP на месте — без них нет SharedArrayBuffer, а с ним OPFS-VFS', () => {
+    expect(APP).toContain("Cross-Origin-Opener-Policy', 'same-origin'");
+    expect(APP).toContain("Cross-Origin-Embedder-Policy', 'require-corp'");
+  });
 });

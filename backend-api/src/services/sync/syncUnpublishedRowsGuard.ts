@@ -141,6 +141,8 @@ export const GUARDED_SYNC_TABLES: readonly GuardedSyncTable[] = [
   { table: 'erp_contract_payment_slots', kind: 'canonical', why: 'платёжные слоты договора: публикуются вместе с записью — номера нет ⇒ слоты не доехали' },
   { table: 'erp_contract_payments', kind: 'canonical', why: 'платежи договора: публикуются вместе с записью — номера нет ⇒ платежи не доехали' },
   { table: 'erp_engine_cards', kind: 'canonical', why: 'карточка двигателя (E3): публикуется вместе с записью — номера нет ⇒ карточка не доехала' },
+  { table: 'erp_product_cards', kind: 'canonical', why: 'карточка изделия (заказ 09.12.2026): публикуется вместе с записью — номера нет ⇒ карточка не доехала' },
+  { table: 'erp_product_card_numbers', kind: 'mirror', why: 'реестр номеров изделий: сервер выдаёт номер, публикатор зеркала ведёт строку в журнал' },
 
   // ── Зеркала серверных дверей: номер даёт публикатор зеркала ─────────────
   { table: 'users', kind: 'mirror', why: 'зеркало аккаунтов: публикатор B3/R3 снимает флаг только после проштамповки seq' },

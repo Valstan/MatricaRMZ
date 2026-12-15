@@ -186,6 +186,25 @@ describe('criticalEventsService alert hygiene', () => {
     expect(events.map((e) => e.eventCode)).not.toContain('client.sync.blocked_rows');
   });
 
+  // Промт КАРМАНА #1441: надпись «снимок не отправлен» была неправдой — сервер
+  // сохраняет снимок первым действием маршрута, и при 504 шлюза он в базе уже лежал.
+  // Свой код события читается как «сервер не ответил вовремя», и машина названа.
+  it('records an unanswered diagnostics snapshot as its own incident, not a generic flag', () => {
+    ingestClientLogForCriticalEvent({
+      username: 'tester',
+      level: 'error',
+      message: 'diagnostics snapshot not acknowledged',
+      metadata: { component: 'sync', action: 'diagnostics', critical: true, status: 504, clientId: 'pc-79' },
+      timestamp: Date.now(),
+    });
+
+    const events = listCriticalEvents({ days: 1, limit: 20 });
+    expect(events).toHaveLength(1);
+    expect(events[0]?.eventCode).toBe('client.diagnostics.snapshot_not_acknowledged');
+    expect(events[0]?.severity).toBe('error');
+    expect(events[0]?.clientId).toBe('pc-79');
+  });
+
   it('demotes transient pipeline bot polling failures to warn', () => {
     ingestServerLogForCriticalEvent({
       level: 'warn',
