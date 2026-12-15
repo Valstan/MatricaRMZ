@@ -273,12 +273,15 @@ const matricaApi = {
       // Ответ канала приводим к честному состоянию: на планшете канала нет, мост отвечает
       // отказом, и без приведения renderer обещал бы там установку, которой не будет.
       status: async () => normalizeValentinkiState(await ipcRenderer.invoke('clientOps:valentinki:status')),
+      // Открыть окно настроек уже установленной программы — установщик отсюда не запускается.
       launch: async () => ipcRenderer.invoke('clientOps:valentinki:launch'),
+      // Явное действие оператора: поставить или обновить оформление. Только здесь.
+      install: async () => ipcRenderer.invoke('clientOps:valentinki:install'),
       // Настройки оформления — прямо в «Матрице РМЗ» (заказ владельца 07.12.2026).
       settings: async () => ipcRenderer.invoke('clientOps:valentinki:settings'),
       setSettings: async (patch: Partial<ValentinkiSettings>) =>
         ipcRenderer.invoke('clientOps:valentinki:settings-set', patch),
-      // Проверка опубликованных релизов «Валентинок» — и внедрение нового, если он вышел.
+      // Проверка опубликованных релизов «Валентинок» — только проверка: ничего не ставит.
       checkRelease: async () => ipcRenderer.invoke('clientOps:valentinki:check-release'),
       onProgress: (handler: (progress: ValentinkiProgress) => void) => {
         const wrapped = (_e: Electron.IpcRendererEvent, payload: ValentinkiProgress) => handler(payload);

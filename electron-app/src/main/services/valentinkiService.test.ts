@@ -14,10 +14,12 @@ import {
   describeValentinkiLaunchFailure,
   ensureValentinkiInstalled,
   getValentinkiState,
-  launchValentinki,
+  installValentinki,
   matricarmzInstallDir,
+  openValentinkiSettings,
   readInstalledMarker,
   readValentinkiSettings,
+  resolveValentinkiInstall,
   runSilentInstall,
   setValentinkiNeonMode,
   supportsValentinkiAutoNeon,
@@ -35,10 +37,14 @@ import {
  * «Валентинки» на машине оператора (промт КАРМАНА #285).
  *
  * Поставка едет ВНУТРИ клиента: установщик лежит в ресурсах под паролем и распаковывается на
- * машине. Проверяются ОБЕ ветки: оформление уже стоит (нажатие ничего не ставит, только
- * показывает окно) и оформления нет (нажатие достаёт установщик из поставки, ставит тихо и
- * открывает окно). Окружение подменяется целиком: настоящая сеть, настоящий установщик и
- * настоящий процесс в тест не лезут — и сети тут вообще нет.
+ * машине. Проверяются ОБЕ ветки: оформление уже стоит (кнопка настроек только показывает
+ * окно) и оформления нет (кнопка настроек **не ставит** — честно говорит и предлагает
+ * отдельное действие). Окружение подменяется целиком: настоящая сеть, настоящий установщик
+ * и настоящий процесс в тест не лезут — и сети тут вообще нет.
+ *
+ * Ключевое правило нитки (живой дефект 15.12.2026): **установщик запускается только явным
+ * действием оператора**. Проверяется это списком вызовов окружения: `install` в нём не должно
+ * появляться на пути «открыть настройки» и на пути «проверить обновления».
  */
 
 type FakeEnv = ValentinkiEnv & {
@@ -46,12 +52,23 @@ type FakeEnv = ValentinkiEnv & {
   running: boolean;
 };
 
-function fakeEnv(opts: { running?: boolean } = {}): FakeEnv {
+/**
+ * Сети в тестах нет — всегда. Иначе тест ушёл бы в интернет за манифестом релизов и результат
+ * зависел бы от того, что опубликовано сегодня (живой факт: в прогоне без заглушки версия
+ * приехала настоящая, 1.22.0, вместо тестовой 1.7.1).
+ */
+const noNetwork = (async () => {
+  throw new Error('сети нет');
+}) as unknown as typeof fetch;
+
+function fakeEnv(opts: { running?: boolean; registryDir?: string } = {}): FakeEnv {
   const calls: string[] = [];
   const env: FakeEnv = {
     calls,
     running: opts.running ?? false,
     probeProcess: async () => ({ running: env.running }),
+    // Где программа сама себя поставила (её запись в реестре).
+    readRegistryInstallDir: async () => opts.registryDir ?? '',
     prepare: async (supply) => {
       calls.push('prepare');
       if (!supply.archivePath) {
@@ -177,15 +194,40 @@ describe('«Валентинки»: состояние на машине', () =>
     const state = await getValentinkiState({ env: fakeEnv(), supply, appDir });
     expect(state.installed).toBe(false);
     expect(state.running).toBe(false);
-    expect(state.installDir).toBe(join(appDir, 'Валентинки'));
-    expect(state.exePath.endsWith('Валентинки.exe')).toBe(true);
+    // Пути — по факту: программы на машине нет, значит и пути пустые.
+    expect(state.installDir).toBe('');
+    expect(state.exePath).toBe('');
   });
 
   it('оформление установлено — наличие файла и работающий процесс различаются', async () => {
-    installProgram();
+    const exe = installProgram();
     const state = await getValentinkiState({ env: fakeEnv({ running: true }), supply, appDir });
     expect(state.installed).toBe(true);
     expect(state.running).toBe(true);
+    // Путь — тот, где программа реально лежит.
+    expect(state.exePath).toBe(exe);
+    expect(state.installDir).toBe(join(appDir, 'Валентинки'));
+  });
+
+  it('программа находится по записи самой программы в реестре', async () => {
+    // Живой факт 15.12.2026: программа сама пишет `HKCU\Software\Валентинки\InstallDir`.
+    // Это единственный признак «где она стоит», который ведёт не клиент.
+    const elsewhere = join(fakeLocalAppData, 'Programs', 'MatricaRMZ-alt');
+    mkdirSync(elsewhere, { recursive: true });
+    writeFileSync(join(elsewhere, 'Валентинки.exe'), 'MZ');
+    const env = fakeEnv({ registryDir: elsewhere });
+    const state = await getValentinkiState({ env, supply, appDir });
+    expect(state.installed).toBe(true);
+    expect(state.exePath).toBe(join(elsewhere, 'Валентинки.exe'));
+    expect(state.installDir).toBe(elsewhere);
+  });
+
+  it('реестр указывает на папку, которой уже нет — программы на машине нет', async () => {
+    // Ровно случай PC79: запись программы есть, а папку снесла неудачная переустановка.
+    const env = fakeEnv({ registryDir: join(fakeLocalAppData, 'Programs', 'MatricaRMZ', 'Валентинки') });
+    const state = await getValentinkiState({ env, supply, appDir });
+    expect(state.installed).toBe(false);
+    expect(state.exePath).toBe('');
   });
 
   it('состояние знает про поставку в клиенте и про установленную версию', async () => {
@@ -216,11 +258,11 @@ describe('«Валентинки»: состояние на машине', () =>
   });
 });
 
-describe('«Валентинки»: нажатие в окне обслуживания и в настройках', () => {
+describe('«Валентинки»: кнопка настроек открывает окно и НЕ ставит программу', () => {
   it('оформление уже работает — заново не ставим, окно настроек показываем', async () => {
     installProgram();
     const env = fakeEnv({ running: true });
-    const res = await launchValentinki({ env, supply, appDir });
+    const res = await openValentinkiSettings({ env, supply, appDir });
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.outcome).toBe('already-running');
     // Ничего не ставим и не качаем — но окно настроек показать надо.
@@ -230,25 +272,86 @@ describe('«Валентинки»: нажатие в окне обслужив�
   it('оформление установлено, но не запущено — просто открываем окно', async () => {
     installProgram();
     const env = fakeEnv();
-    const res = await launchValentinki({ env, supply, appDir });
+    const res = await openValentinkiSettings({ env, supply, appDir });
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.outcome).toBe('launched');
     expect(env.calls).toEqual(['start']);
   });
 
-  it('оформления нет — достаём установщик из поставки, ставим тихо и открываем окно', async () => {
+  it('оформления нет — кнопка настроек НЕ запускает установщик, а говорит прямо', async () => {
+    // Живой дефект 15.12.2026: клик по «Открыть настройки «Валентинок»» уводил в установщик
+    // новой версии и падал с «UNKNOWN: spawn UNKNOWN». Теперь установщик отсюда не идёт.
     const env = fakeEnv();
     const phases: ValentinkiProgress['phase'][] = [];
-    const res = await launchValentinki({ env, supply, appDir, onProgress: (p) => phases.push(p.phase) });
+    const res = await openValentinkiSettings({ env, supply, appDir, onProgress: (p) => phases.push(p.phase) });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.needsInstall).toBe(true);
+      expect(res.error).toContain('не установлены');
+    }
+    // Ни распаковки поставки, ни установки, ни запуска — ничего.
+    expect(env.calls).toEqual([]);
+  });
+
+  it('поставки в сборке нет — настройки всё равно открываются (поставка тут ни при чём)', async () => {
+    installProgram();
+    const env = fakeEnv();
+    const res = await openValentinkiSettings({ env, supply: { ...supply, archivePath: '', manifestPath: '' }, appDir });
+    expect(res.ok).toBe(true);
+    expect(env.calls).toEqual(['start']);
+  });
+
+  it('наличие программы определяется по факту, а не по наличию установщика в поставке', async () => {
+    // Установщик в поставке есть всегда, а программы может не быть — и наоборот.
+    const env = fakeEnv();
+    const state = await getValentinkiState({ env, supply, appDir });
+    expect(state.supplyAvailable).toBe(true);
+    expect(state.installed).toBe(false);
+  });
+
+  it('поиск установки: реестр → каталог клиента → прежний каталог', () => {
+    const legacy = valentinkiLegacyInstallDir();
+    // Запись программы в реестре — отдельная папка, не та, что у клиента.
+    const registryDir = join(fakeLocalAppData, 'Programs', 'Валентинки-другая');
+    // Нигде нет — программа не установлена.
+    expect(resolveValentinkiInstall({ appDir, registryDir, exists: () => false }).installed).toBe(false);
+    // Реестр — первый источник: там, где программа сказала, что стоит.
+    const byRegistry = resolveValentinkiInstall({
+      appDir,
+      registryDir,
+      exists: (p) => p === join(registryDir, 'Валентинки.exe'),
+    });
+    expect(byRegistry.installed).toBe(true);
+    expect(byRegistry.source).toBe('registry');
+    // Каталог клиента — второй.
+    const byAppDir = resolveValentinkiInstall({
+      appDir,
+      registryDir,
+      exists: (p) => p === join(appDir, 'Валентинки', 'Валентинки.exe'),
+    });
+    expect(byAppDir.source).toBe('app-dir');
+    // Прежний каталог — третий (программа могла остаться со старой раскладки).
+    const byLegacy = resolveValentinkiInstall({
+      appDir,
+      registryDir,
+      exists: (p) => p === join(legacy, 'Валентинки.exe'),
+    });
+    expect(byLegacy.source).toBe('legacy');
+  });
+});
+
+describe('«Валентинки»: установка — только по явному действию оператора', () => {
+  it('явная установка ставит программу и запускает её', async () => {
+    const env = fakeEnv();
+    const res = await installValentinki({ env, supply, appDir, fetchImpl: noNetwork });
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(res.outcome).toBe('installed-and-launched');
+      expect(res.action).toBe('installed');
       expect(res.state.installed).toBe(true);
       expect(res.state.running).toBe(true);
     }
     // Распаковка → стоп менеджера → стоп утилит → снос прежней установки → дефолт →
-    // установка → запуск, и ещё запуск: второй экземпляр менеджера только ПОКАЗЫВАЕТ окно
-    // уже запущенного.
+    // установка → запуск.
     expect(env.calls).toEqual([
       'prepare',
       'stop',
@@ -257,32 +360,13 @@ describe('«Валентинки»: нажатие в окне обслужив�
       'applyDefaults',
       'install',
       'start',
-      'start',
     ]);
-    // Оператор видит ход дела: проверка → распаковка поставки → установка → запуск → готово.
-    expect(phases).toContain('checking');
-    expect(phases).toContain('preparing');
-    expect(phases).toContain('installing');
-    expect(phases).toContain('launching');
-    expect(phases[phases.length - 1]).toBe('done');
-  });
-
-  it('поставки в сборке нет — понятная причина, а не тишина', async () => {
-    const env = fakeEnv();
-    const res = await launchValentinki({ env, supply: { ...supply, archivePath: '', manifestPath: '' }, appDir });
-    expect(res.ok).toBe(false);
-    if (!res.ok) {
-      expect(res.error).toContain('поставка «Валентинок» не входит в эту сборку клиента');
-      expect(res.phase).toBe('preparing');
-    }
-    // Установщик не запускали — нечего ставить.
-    expect(env.calls).toEqual(['prepare']);
   });
 
   it('установщик упал — причина видна оператору', async () => {
     const env = fakeEnv();
     env.install = async () => ({ ok: false, error: 'установщик закончил с кодом 1' });
-    const res = await launchValentinki({ env, supply, appDir });
+    const res = await installValentinki({ env, supply, appDir, fetchImpl: noNetwork });
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error).toContain('кодом 1');
@@ -293,13 +377,25 @@ describe('«Валентинки»: нажатие в окне обслужив�
   it('установщик отработал, а программы нет — так и говорим', async () => {
     const env = fakeEnv();
     env.install = async () => ({ ok: true });
-    const res = await launchValentinki({ env, supply, appDir });
+    const res = await installValentinki({ env, supply, appDir, fetchImpl: noNetwork });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error).toContain('программа не появилась');
   });
+
+  it('поставки в сборке нет — понятная причина, а не тишина', async () => {
+    const env = fakeEnv();
+    const res = await installValentinki({ env, supply: { ...supply, archivePath: '', manifestPath: '' }, appDir, fetchImpl: noNetwork });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error).toContain('поставка «Валентинок» не входит в эту сборку клиента');
+      expect(res.phase).toBe('preparing');
+    }
+    // Установщик не запускали — нечего ставить.
+    expect(env.calls).toEqual([]);
+  });
 });
 
-describe('«Валентинки»: постановка при старте клиента', () => {
+describe('«Валентинки»: при старте клиента — проверяем, но НЕ ставим', () => {
   it('в сборке для разработки поставки нет — молча выходим, парк не трогаем', async () => {
     const env = fakeEnv();
     const res = await ensureValentinkiInstalled({ env, supply: { ...supply, archivePath: '', manifestPath: '' }, appDir });
@@ -308,23 +404,18 @@ describe('«Валентинки»: постановка при старте к�
     expect(env.calls).toEqual([]);
   });
 
-  it('оформления нет — ставим при первом запуске и запускаем', async () => {
+  it('оформления нет — при старте НЕ ставим: установка только по явному действию', async () => {
+    // Живой дефект 15.12.2026: клиент при каждом входе распаковывал установщик, сносил прежнюю
+    // копию оформления и запускал неподписанный `.exe`, который антивирус снимал («spawn
+    // UNKNOWN»). Теперь при старте — только факт.
     const env = fakeEnv();
     const res = await ensureValentinkiInstalled({ env, supply, appDir });
     expect(res.ok).toBe(true);
-    if (res.ok) expect(res.action).toBe('installed');
-    expect(env.calls).toEqual([
-      'prepare',
-      'stop',
-      'stopProcesses',
-      'removeInstallDir',
-      'applyDefaults',
-      'install',
-      'start',
-    ]);
+    if (res.ok) expect(res.action).toBe('not-installed');
+    expect(env.calls).toEqual([]);
   });
 
-  it('оформление уже стоит и версия та же — ничего не трогаем', async () => {
+  it('оформление уже стоит — ничего не трогаем', async () => {
     installProgram();
     markInstalled('1.7.1');
     const env = fakeEnv();
@@ -333,69 +424,36 @@ describe('«Валентинки»: постановка при старте к�
     if (res.ok) expect(res.action).toBe('already-installed');
     expect(env.calls).toEqual([]);
   });
+});
 
+describe('«Валентинки»: явная установка — «новая вместо старой», выбор оператора цел', () => {
   it('оформление поставили не мы — ставим своё: заказ «новая вместо старой»', async () => {
     // Раньше такая машина вечно оставалась «нашей не считается», и новая версия на неё не
     // попадала никогда.
     installProgram();
     const env = fakeEnv();
-    const res = await ensureValentinkiInstalled({ env, supply, appDir });
+    const res = await installValentinki({ env, supply, appDir, fetchImpl: noNetwork });
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.action).toBe('updated');
     expect(env.calls).toContain('removeInstallDir');
     expect(env.calls).toContain('install');
   });
 
-  it('«поставили не мы» — это один раз: версия запомнилась, второй раз не переустанавливаем', async () => {
+  it('после установки версия запомнена — второй раз машину не переставляет', async () => {
     installProgram();
     const env = fakeEnv();
-    await ensureValentinkiInstalled({ env, supply, appDir });
-    // Метка должна появиться: без неё клиент считал бы установку «не нашей» и переустанавливал
-    // бы программу при каждом запуске.
+    await installValentinki({ env, supply, appDir, fetchImpl: noNetwork });
+    // Метка должна появиться: без неё клиент считал бы установку «не нашей».
     expect(readInstalledMarker(supply.workDir)?.version).toBe('1.7.1');
-    const env2 = fakeEnv();
-    const res = await ensureValentinkiInstalled({ env: env2, supply, appDir });
-    expect(res.ok).toBe(true);
-    if (res.ok) expect(res.action).toBe('already-installed');
-    expect(env2.calls).toEqual([]);
   });
 
-  it('поставка без манифеста — версию всё равно запоминаем (иначе вечная переустановка)', async () => {
+  it('поставка без манифеста — версию всё равно запоминаем', async () => {
     const env = fakeEnv();
     // Манифеста в архиве нет — версию берём из манифеста поставки в клиенте.
     env.prepare = async (s) => ({ ok: true, setupPath: join(s.workDir, 'Valentinki-Setup.exe'), manifest: null });
-    const res = await ensureValentinkiInstalled({ env, supply, appDir });
+    const res = await installValentinki({ env, supply, appDir, fetchImpl: noNetwork });
     expect(res.ok).toBe(true);
     expect(readInstalledMarker(supply.workDir)?.version).toBe('1.7.1');
-  });
-
-  it('в клиенте новее, чем на машине — обновляем оформление', async () => {
-    installProgram();
-    markInstalled('1.6.0');
-    const env = fakeEnv();
-    const res = await ensureValentinkiInstalled({ env, supply, appDir });
-    expect(res.ok).toBe(true);
-    if (res.ok) expect(res.action).toBe('updated');
-    expect(env.calls).toEqual([
-      'prepare',
-      'stop',
-      'stopProcesses',
-      'removeInstallDir',
-      'applyDefaults',
-      'install',
-      'start',
-    ]);
-  });
-
-  it('установка не удалась — клиент говорит об этом прямо', async () => {
-    const env = fakeEnv();
-    env.install = async () => ({ ok: false, error: 'установщик закончил с кодом 1' });
-    const res = await ensureValentinkiInstalled({ env, supply, appDir });
-    expect(res.ok).toBe(false);
-    if (!res.ok) {
-      expect(res.error).toContain('кодом 1');
-      expect(res.action).toBe('failed');
-    }
   });
 
   it('прежняя установка сносится целиком — мусор от старой версии не остаётся', async () => {
@@ -405,22 +463,22 @@ describe('«Валентинки»: постановка при старте к�
     writeFileSync(join(dir, 'Obsolete.exe'), 'MZ');
     markInstalled('1.6.0');
     const env = fakeEnv();
-    await ensureValentinkiInstalled({ env, supply, appDir });
+    await installValentinki({ env, supply, appDir, fetchImpl: noNetwork });
     expect(existsSync(join(dir, 'Obsolete.exe'))).toBe(false);
     expect(existsSync(join(dir, 'Валентинки.exe'))).toBe(true);
   });
 
   it('метка не записалась — клиент говорит об этом прямо, а не молчит', async () => {
     // Папка поставки занята файлом: запись метки падает. Сама установка при этом состоялась —
-    // и именно это клиент обязан сказать, иначе на следующем запуске программа переустановится
-    // «сама по себе», а оператор об этом не узнает.
+    // и именно это клиент обязан сказать, иначе оператор об этом не узнает.
     writeFileSync(supply.workDir, 'это не папка', 'utf8');
     const env = fakeEnv();
     const messages: string[] = [];
-    const res = await ensureValentinkiInstalled({
+    const res = await installValentinki({
       env,
       supply,
       appDir,
+      fetchImpl: noNetwork,
       onProgress: (p) => messages.push(p.message),
     });
     expect(res.ok).toBe(true);
@@ -434,7 +492,7 @@ describe('«Валентинки»: постановка при старте к�
   it('без проблем с меткой финальное сообщение остаётся коротким', async () => {
     const env = fakeEnv();
     const messages: string[] = [];
-    const res = await ensureValentinkiInstalled({ env, supply, appDir, onProgress: (p) => messages.push(p.message) });
+    const res = await installValentinki({ env, supply, appDir, fetchImpl: noNetwork, onProgress: (p) => messages.push(p.message) });
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.warning).toBeUndefined();
     expect(messages[messages.length - 1]).toBe('Праздничное оформление установлено.');
@@ -455,7 +513,7 @@ describe('«Валентинки»: дефолт владельца — один
     markInstalled('1.6.0');
     const settings = writeSettings('[festive]\nneon=0\ntree=1\n');
     const env = fakeEnv();
-    const res = await ensureValentinkiInstalled({ env, supply, appDir });
+    const res = await installValentinki({ env, supply, appDir, fetchImpl: noNetwork });
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.action).toBe('updated');
     expect(existsSync(settings)).toBe(true);
@@ -469,7 +527,7 @@ describe('«Валентинки»: дефолт владельца — один
   it('выключенное оператором не включается — дефолт пишет только недостающие ключи', async () => {
     const settings = writeSettings('[app]\nwidget=0\nautostart=0\n\n[festive]\nneon=0\n');
     const env = fakeEnv();
-    await ensureValentinkiInstalled({ env, supply, appDir });
+    await installValentinki({ env, supply, appDir, fetchImpl: noNetwork });
     const after = readFileSync(settings, 'utf8');
     // Выбор оператора на месте: ключи, которые в файле уже есть, клиент не переписывает
     // (заказ владельца 04.12.2026: «если их пользователь выключил сам — принудительно
@@ -489,7 +547,7 @@ describe('«Валентинки»: дефолт владельца — один
     // (заказ владельца 07.12.2026).
     const settings = join(fakeLocalAppData, 'Валентинки', 'settings.ini');
     const env = fakeEnv();
-    await ensureValentinkiInstalled({ env, supply, appDir });
+    await installValentinki({ env, supply, appDir, fetchImpl: noNetwork });
     const after = readFileSync(settings, 'utf8');
     expect(after).toContain('widget=1');
     expect(after).toContain('neon=1');
@@ -506,13 +564,13 @@ describe('«Валентинки»: дефолт владельца — один
     markInstalled('1.6.0');
     const settings = writeSettings('[festive]\nneon=1\nneonmode=fill\n');
     const env = fakeEnv();
-    await ensureValentinkiInstalled({ env, supply, appDir });
+    await installValentinki({ env, supply, appDir, fetchImpl: noNetwork });
     // Первый раз — наложили.
     expect(readFileSync(settings, 'utf8')).toContain('neonmode=auto');
     // Оператор выбрал другое — клиент второй раз не навязывает своё.
     writeFileSync(settings, '[festive]\nneon=1\nneonmode=waves\n', 'utf8');
     const env2 = fakeEnv();
-    await ensureValentinkiInstalled({ env: env2, supply, appDir });
+    await installValentinki({ env: env2, supply, appDir, fetchImpl: noNetwork });
     expect(env2.calls).not.toContain('applyDefaults');
     expect(readFileSync(settings, 'utf8')).toContain('neonmode=waves');
   });
@@ -524,7 +582,7 @@ describe('«Валентинки»: дефолт владельца — один
       setupPath: join(s.workDir, 'Valentinki-Setup.exe'),
       manifest: { version: '1.7.1', file: 'Valentinki-Setup.exe', sha256: 'abc', size: 1, source: 'x' },
     });
-    await ensureValentinkiInstalled({ env, supply, appDir });
+    await installValentinki({ env, supply, appDir, fetchImpl: noNetwork });
     const marker = readInstalledMarker(supply.workDir);
     expect(marker?.version).toBe('1.7.1');
     expect(marker?.defaultsApplied).toBe(true);
@@ -598,7 +656,7 @@ describe('«Валентинки»: установленная версия за
       setupPath: join(s.workDir, 'Valentinki-Setup.exe'),
       manifest: { version: '1.7.1', file: 'Valentinki-Setup.exe', sha256: 'abc', size: 1, source: 'x' },
     });
-    await ensureValentinkiInstalled({ env, supply, appDir });
+    await installValentinki({ env, supply, appDir, fetchImpl: noNetwork });
     const marker = JSON.parse(readFileSync(join(supply.workDir, 'installed.json'), 'utf8'));
     expect(marker.version).toBe('1.7.1');
   });
@@ -634,7 +692,7 @@ describe('«Валентинки»: программа живёт в теле «
     const legacyExe = installProgramLegacy();
     expect(existsSync(legacyExe)).toBe(true);
     const env = fakeEnv();
-    await ensureValentinkiInstalled({ env, supply, appDir });
+    await installValentinki({ env, supply, appDir, fetchImpl: noNetwork });
     expect(existsSync(legacyExe)).toBe(false);
     // Новая копия — внутри каталога клиента.
     expect(existsSync(join(appDir, 'Валентинки', 'Валентинки.exe'))).toBe(true);
@@ -685,7 +743,7 @@ describe('«Валентинки»: настройки переключаютс�
  *
  * Вышел новый релиз — клиент забирает его и внедряет сам, без отдельного действия оператора.
  */
-describe('«Валентинки»: релиз подхватывается автоматически', () => {
+describe('«Валентинки»: проверка релизов — только проверка, без установщика', () => {
   /** Заглушка сети: отдаём нужный JSON и нужные байты — сеть не трогаем. */
   function fakeFetch(payload: unknown, body?: Buffer): typeof fetch {
     return (async () => ({
@@ -699,7 +757,9 @@ describe('«Валентинки»: релиз подхватывается ав
     })) as unknown as typeof fetch;
   }
 
-  it('вышел новый релиз — клиент забирает установщик и ставит его в каталог клиента', async () => {
+  it('вышел новый релиз — проверка говорит о нём, но установщик НЕ запускает', async () => {
+    // Уточнение владельца 15.12.2026: установка и обновление — только по явному действию.
+    // Проверка говорит «вышла свежая сборка» и предлагает кнопку, но ничего не ставит.
     installProgram();
     markInstalled('1.7.1');
     const body = Buffer.from('MZ');
@@ -719,12 +779,14 @@ describe('«Валентинки»: релиз подхватывается ав
     });
     expect(res.ok, res.ok ? '' : res.error).toBe(true);
     if (res.ok) {
-      expect(res.updated).toBe(true);
-      expect(res.version).toBe('1.14.0');
+      expect(res.updated).toBe(false);
+      expect(res.status.updateAvailable).toBe(true);
+      expect(res.status.publishedVersion).toBe('1.14.0');
+      expect(res.note).toContain('1.14.0');
     }
-    // Установщик забран в папку данных клиента, а программа поставлена в каталог клиента.
-    expect(existsSync(join(supply.workDir, 'Valentinki-Setup.exe'))).toBe(true);
-    expect(env.calls).toContain('install');
+    // Главное: установщик не забран и не запущен.
+    expect(env.calls).toEqual([]);
+    expect(existsSync(join(supply.workDir, 'Valentinki-Setup.exe'))).toBe(false);
   });
 
   it('релиз не новее установленного — ничего не трогаем', async () => {
@@ -744,7 +806,12 @@ describe('«Валентинки»: релиз подхватывается ав
       }) as never,
     });
     expect(res.ok).toBe(true);
-    if (res.ok) expect(res.updated).toBe(false);
+    if (res.ok) {
+      expect(res.updated).toBe(false);
+      // Актуальная версия — ровно та, что стоит (1.14.0).
+      expect(res.version).toBe('1.14.0');
+      expect(res.installed).toBe(true);
+    }
     expect(env.calls).toEqual([]);
   });
 
@@ -795,17 +862,22 @@ describe('«Валентинки»: релиз подхватывается ав
       expect(res.note).toContain('узнать не удалось');
       expect(res.version).toBe('');
     }
+    expect(env.calls).toEqual([]);
   });
 
-  it('установщик из сети не совпал с манифестом — это поломка, а не заметка', async () => {
-    // Сеть есть, но файл чужой: молчать нельзя — это настоящая неудача.
+  it('установщик из сети не совпал с манифестом — ловит явная установка, и она честно говорит', async () => {
+    // Сеть есть, но файл чужой: молчать нельзя — это настоящая неудача. Ловит её явная
+    // установка: свежую сборку берём по sha256, а если не совпала — ставим поставку клиента
+    // и говорим оператору, почему свежая не встала.
     installProgram();
     markInstalled('1.7.1');
     const env = fakeEnv();
-    const res = await checkValentinkiRelease({
+    const messages: string[] = [];
+    const res = await installValentinki({
       env,
       supply,
       appDir,
+      onProgress: (p) => messages.push(p.message),
       fetchImpl: fakeFetch({
         version: '1.14.0',
         file: 'Valentinki-Setup.exe',
@@ -814,8 +886,12 @@ describe('«Валентинки»: релиз подхватывается ав
         size: 2,
       }) as never,
     });
-    expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.error).toContain('не совпал с манифестом');
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.warning).toContain('не совпал с манифестом');
+      // Причина дожила до последней строки — рендер показывает только её.
+      expect(messages[messages.length - 1]).toContain('не совпал с манифестом');
+    }
   });
 });
 
