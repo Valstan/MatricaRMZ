@@ -534,6 +534,9 @@ async function checkValentinkiReleaseInBackground(): Promise<void> {
       logToFile(
         `valentinki release check: published ${res.status.publishedVersion || '?'}, updated=${res.updated}`,
       );
+      // Проверка без сети — не поломка: клиент ответил тем, что знает, и объяснил, что
+      // свежие сборки не проверены. В лог это идёт заметкой, а не «failed».
+      if (res.note) logToFile(`valentinki release check note: ${res.note}`);
     } else {
       logToFile(`valentinki release check failed: ${res.error}`);
     }

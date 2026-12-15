@@ -121,7 +121,12 @@ export async function fetchValentinkiReleaseManifest(opts?: {
     if (!manifest) return { ok: false, error: 'манифест релизов «Валентинок» нечитаем' };
     return { ok: true, manifest };
   } catch (e) {
-    return { ok: false, error: `не удалось взять манифест релизов «Валентинок»: ${String(e)}` };
+    // Адрес — в тексте: на парковых машинах соединение рвётся по разным причинам (TUN,
+    // прокси, TLS), и без адреса оператор и разработчик гадают, куда вообще ходили.
+    return {
+      ok: false,
+      error: `не удалось взять манифест релизов «Валентинок» (${url}): ${String(e)}`,
+    };
   }
 }
 

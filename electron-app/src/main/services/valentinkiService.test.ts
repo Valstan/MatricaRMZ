@@ -11,12 +11,14 @@ import {
   VALENTINKI_PROCESS_NAME,
   applyValentinkiDefaults,
   checkValentinkiRelease,
+  describeValentinkiLaunchFailure,
   ensureValentinkiInstalled,
   getValentinkiState,
   launchValentinki,
   matricarmzInstallDir,
   readInstalledMarker,
   readValentinkiSettings,
+  runSilentInstall,
   setValentinkiNeonMode,
   supportsValentinkiAutoNeon,
   valentinkiInstallDir,
@@ -746,8 +748,13 @@ describe('«Валентинки»: релиз подхватывается ав
     expect(env.calls).toEqual([]);
   });
 
-  it('проверка не удалась — остаётся рабочая версия, а причина видна', async () => {
+  it('сети нет — кнопка всё равно отвечает: остаётся рабочая версия, причина видна', async () => {
+    // Живой факт 15.12.2026: на парковой машине `fetch` к манифесту рвался (TUN/TLS), и
+    // оператор видел «не удалось взять манифест релизов» — будто программа сломалась. Проверка
+    // обязана работать и без сети: ответ по машине берётся из поставки клиента, а сеть — только
+    // подсказка «есть свежая сборка».
     installProgram();
+    markInstalled('1.14.0');
     const env = fakeEnv();
     const res = await checkValentinkiRelease({
       env,
@@ -757,8 +764,103 @@ describe('«Валентинки»: релиз подхватывается ав
         throw new Error('сети нет');
       }) as unknown as typeof fetch,
     });
-    expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.error).toContain('сети нет');
+    // Поломкой это не считается: ответ есть, и он честный.
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.updated).toBe(false);
+      expect(res.note).toContain('не прошла');
+      expect(res.note).toContain('сети нет');
+      // Что стоит на машине — известно и без сети.
+      expect(res.note).toContain('1.14.0');
+      expect(res.version).toBe('1.14.0');
+      expect(res.status.error).toContain('сети нет');
+    }
+    // Ничего не ставили и не ломали: нечего было брать — сети не было.
     expect(env.calls).toEqual([]);
+  });
+
+  it('сеть недоступна, а поставки в клиенте нет — версия неизвестна, и это сказано прямо', async () => {
+    const env = fakeEnv();
+    const res = await checkValentinkiRelease({
+      env,
+      supply: { ...supply, manifestPath: '' },
+      appDir,
+      fetchImpl: (async () => {
+        throw new TypeError('fetch failed');
+      }) as unknown as typeof fetch,
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.note).toContain('fetch failed');
+      expect(res.note).toContain('узнать не удалось');
+      expect(res.version).toBe('');
+    }
+  });
+
+  it('установщик из сети не совпал с манифестом — это поломка, а не заметка', async () => {
+    // Сеть есть, но файл чужой: молчать нельзя — это настоящая неудача.
+    installProgram();
+    markInstalled('1.7.1');
+    const env = fakeEnv();
+    const res = await checkValentinkiRelease({
+      env,
+      supply,
+      appDir,
+      fetchImpl: fakeFetch({
+        version: '1.14.0',
+        file: 'Valentinki-Setup.exe',
+        url: 'https://example.invalid/Valentinki-Setup.exe',
+        sha256: 'abc',
+        size: 2,
+      }) as never,
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toContain('не совпал с манифестом');
+  });
+});
+
+/**
+ * Запуск установщика: ошибка должна быть читаемой (живой факт 15.12.2026).
+ *
+ * Оператор увидел «не удалось запустить установщик: Error: spawn UNKNOWN» — ни пути, ни кода,
+ * ни причины. На деле на этой машине **Windows Defender** снимал неподписанный установщик с
+ * диска сразу после распаковки (`Trojan:Win32/Yomal!rfn`, журнал 1116/1117). Клиент обязан
+ * называть путь и говорить, что с файлом.
+ */
+describe('«Валентинки»: запуск установщика — ошибка читаемая', () => {
+  it('файла нет — называем путь, а не «spawn UNKNOWN»', async () => {
+    const missing = join(supplyDir, 'Valentinki-Setup.exe');
+    const res = await runSilentInstall(missing, appDir);
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error).toContain(missing);
+      expect(res.error).toContain('не найден');
+      expect(res.error).toContain('антивирус');
+      expect(res.error).not.toContain('spawn UNKNOWN');
+    }
+  });
+
+  it('ошибка запуска называет путь, код и что с файлом', () => {
+    const file = join(supplyDir, 'Valentinki-Setup.exe');
+    const text = describeValentinkiLaunchFailure('установщик «Валентинок»', file, {
+      code: 'UNKNOWN',
+      message: 'spawn UNKNOWN',
+    });
+    expect(text).toContain(file);
+    expect(text).toContain('UNKNOWN');
+    expect(text).toContain('антивирус');
+    // Голое «spawn UNKNOWN» без пути — ровно то, что бесило оператора.
+    expect(text).not.toBe('Error: spawn UNKNOWN');
+  });
+
+  it('файл на месте, но его держат — об этом тоже сказано', () => {
+    const file = join(supplyDir, 'Valentinki-Setup.exe');
+    writeFileSync(file, 'MZ');
+    const text = describeValentinkiLaunchFailure('установщик «Валентинок»', file, {
+      code: 'EBUSY',
+      message: 'spawn EBUSY',
+    });
+    expect(text).toContain('файл на месте');
+    expect(text).toContain('EBUSY');
   });
 });
