@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  FILE_TRANSFER_SCOPE_FILE_SEARCH,
+  FILE_TRANSFER_WINDOW_SECTION,
   fileTransferPercent,
   fileTransferPhaseLabel,
+  fileTransferTotals,
   formatFileSize,
   isFileTransferActive,
-  transfersForScope,
+  transfersForProgressWindow,
 } from './fileTransferProgress.js';
 
 describe('прогресс передачи файла', () => {
@@ -43,20 +46,97 @@ describe('прогресс передачи файла', () => {
     expect(fileTransferPhaseLabel({ phase: 'done', direction: 'upload' })).toBe('Готово');
   });
 
-  // Владелец 10.12.2026: полоса загрузки видна в той вкладке, из которой её вызвали,
-  // и НЕ мешает в других («Список двигателей»). Три правила:
-  // 1. передача своей вкладки — видна;
-  // 2. передача чужой вкладки — не видна;
-  // 3. передача без привязки — видна везде (иначе её потеряли бы).
-  it('полоса видна только в своей вкладке', () => {
-    const list = [
-      { id: '1', scope: 'file_search' },
-      { id: '2', scope: 'engines' },
-      { id: '3', scope: null },
-    ];
-    expect(transfersForScope(list, 'file_search').map((t) => t.id)).toEqual(['1', '3']);
-    expect(transfersForScope(list, 'engines').map((t) => t.id)).toEqual(['2', '3']);
-    // Вкладки без полосы (вне вкладки — например, веб) — видно всё.
-    expect(transfersForScope(list, null).map((t) => t.id)).toEqual(['1', '2', '3']);
+  // Владелец 15.12.2026: «окна прогресса должны появляться только во вкладке “Поиск
+  // файлов”, но они появляются везде и в других вкладках, мешают работать».
+  // Четыре правила, которые легко сломать правкой панели:
+  // 1. развёрнутое окно — только в разделе «Поиск файлов»;
+  // 2. фоновая автозакачка фото видна в «Поиске по файлам» и НИГДЕ больше;
+  // 3. в других вкладках — только то, что начато в них самих (правило 10.12.2026);
+  // 4. передача без привязки — тоже только в «Поиске по файлам» (прежде «везде»).
+  const LIST = [
+    { id: 'search', scope: 'tab-file-search' },
+    { id: 'auto', scope: FILE_TRANSFER_SCOPE_FILE_SEARCH },
+    { id: 'engines', scope: 'tab-engines' },
+    { id: 'loose', scope: null },
+  ];
+
+  it('развёрнутое окно живёт только в разделе «Поиск файлов»', () => {
+    expect(FILE_TRANSFER_WINDOW_SECTION).toBe('file_search');
+    const inSearch = transfersForProgressWindow(LIST, {
+      tabScope: 'tab-file-search',
+      section: FILE_TRANSFER_WINDOW_SECTION,
+    }).map((t) => t.id);
+    // Своя передача + фоновая автозакачка + без привязки.
+    expect(inSearch).toEqual(['search', 'auto', 'loose']);
+  });
+
+  it('фоновая автозакачка не светится в других вкладках', () => {
+    const inEngines = transfersForProgressWindow(LIST, {
+      tabScope: 'tab-engines',
+      section: 'engines',
+    }).map((t) => t.id);
+    // Только своя передача: ни автозакачки, ни «без привязки», ни чужих.
+    expect(inEngines).toEqual(['engines']);
+    expect(inEngines).not.toContain('auto');
+  });
+
+  it('в чужой вкладке чужая передача тоже не видна', () => {
+    const inChat = transfersForProgressWindow(LIST, { tabScope: 'tab-chat', section: 'chat' });
+    expect(inChat).toEqual([]);
+  });
+
+  // Узкая полоса внизу окна: общий прогресс по всем файлам и цифра «сколько качается
+  // сейчас». Процент честный — при неизвестном объёме его нет вовсе.
+  const T = (patch: Partial<Parameters<typeof fileTransferTotals>[0][number]>) =>
+    ({
+      id: 'x',
+      direction: 'upload',
+      phase: 'transferring',
+      fileName: 'f',
+      label: 'l',
+      bytesTotal: null,
+      bytesDone: 0,
+      error: null,
+      startedAt: 0,
+      updatedAt: 0,
+      ...patch,
+    }) as Parameters<typeof fileTransferTotals>[0][number];
+
+  it('счётчик считает, сколько файлов качается одновременно', () => {
+    const totals = fileTransferTotals([
+      T({ id: '1', phase: 'transferring' }),
+      T({ id: '2', phase: 'preparing' }),
+      T({ id: '3', phase: 'done' }),
+    ]);
+    expect(totals.active).toBe(2);
+    expect(totals.total).toBe(3);
+  });
+
+  it('общий процент по всем файлам считается по сумме байт', () => {
+    const totals = fileTransferTotals([
+      T({ id: '1', bytesDone: 50, bytesTotal: 100 }),
+      T({ id: '2', bytesDone: 50, bytesTotal: 100 }),
+    ]);
+    expect(totals.percent).toBe(50);
+    expect(totals.bytesDone).toBe(100);
+    expect(totals.bytesTotal).toBe(200);
+  });
+
+  it('общий процент не выдумывается, если объём хотя бы одного файла неизвестен', () => {
+    const totals = fileTransferTotals([
+      T({ id: '1', bytesDone: 50, bytesTotal: 100 }),
+      T({ id: '2', bytesDone: 10, bytesTotal: null }),
+    ]);
+    expect(totals.percent).toBeNull();
+    expect(totals.bytesTotal).toBeNull();
+    // Число одновременных загрузок при этом известно точно.
+    expect(totals.active).toBe(2);
+  });
+
+  it('пустой список — ноль и никакого процента', () => {
+    const totals = fileTransferTotals([]);
+    expect(totals.total).toBe(0);
+    expect(totals.active).toBe(0);
+    expect(totals.percent).toBeNull();
   });
 });

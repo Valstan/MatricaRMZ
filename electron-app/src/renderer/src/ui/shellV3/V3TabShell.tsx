@@ -1,9 +1,10 @@
 ﻿import React, { useMemo } from 'react';
 import { Group, Panel, Separator, type Layout, type LayoutChangedMeta } from 'react-resizable-panels';
-import { formatEtaSeconds, shouldWarnTabsCount } from '@matricarmz/shared';
+import { formatEtaSeconds, shouldWarnTabsCount, FILE_TRANSFER_WINDOW_SECTION } from '@matricarmz/shared';
 
 import { resolveMenuTab, MENU_TAB_LABELS, type MenuTabId, type TabId } from '../layout/Tabs.js';
 import { FileTransferProgressPanel } from '../components/FileTransferProgressPanel.js';
+import { FileTransferProgressBar } from '../components/FileTransferProgressBar.js';
 import { ButtonPanel } from '../shellV2/ButtonPanel.js';
 import type { V2ButtonLayout } from '@matricarmz/shared';
 import { buildV2Buttons } from '../shellV2/v2ButtonCatalog.js';
@@ -298,14 +299,20 @@ export function V3TabShell(props: {
         node
       );
     // Панель вкладки: внешний слой (absolute) и ВЬЮПОРТ, в котором рядом с
-    // прокручиваемым содержимым живёт окно прогресса передачи файлов. Полоса — в
-    // контексте своей вкладки: в других вкладках её нет (владелец 10.12.2026).
+    // прокручиваемым содержимым живёт окно прогресса передачи файлов.
+    //
+    // ОКНО ПРОГРЕССА — ТОЛЬКО В РАЗДЕЛЕ «ПОИСК ПО ФАЙЛАМ» (владелец 15.12.2026:
+    // «окна прогресса должны появляться только во вкладке “Поиск файлов”, но они
+    // появляются везде и в других вкладках, мешают работать»). Поэтому окно
+    // получает раздел-хозяина (`tabId`): в «Поиске по файлам» оно показывает и
+    // фоновую автозакачку фото, и то, что начато в самой вкладке, а в прочих
+    // вкладках — только то, что начато в них самих (правило 10.12.2026).
     const paneShell = (content: React.ReactNode) =>
       opts.pane ? (
         <div key={tab.id} className="v3-tab-pane" {...paneAttrs}>
           <div className="v3-tab-viewport">
             {content}
-            <FileTransferProgressPanel scope={tab.id} />
+            <FileTransferProgressPanel scope={tab.id} section={tab.tabId ?? null} />
           </div>
         </div>
       ) : (
@@ -550,8 +557,13 @@ export function V3TabShell(props: {
 
   // Активная вкладка — к какой вкладке привязать полосу прогресса передачи файлов
   // (владелец 10.12.2026: полоса видна в той вкладке, из которой вызвана, и не мешает
-  // в других). Главному процессу это нужно и для передач, которые он начинает сам
-  // (автосбор фотографий): у них нет инициатора в renderer — привязка берётся отсюда.
+  // в других). Главному процессу это нужно и для передач, которые он начинает сам:
+  // привязка берётся отсюда.
+  //
+  // ФОНОВАЯ АВТОЗАКАЧКА ФОТО — ИСКЛЮЧЕНИЕ (владелец 15.12.2026). Её передачи
+  // привязываются к постоянному дому — разделу «Поиск по файлам» (см.
+  // `FILE_TRANSFER_SCOPE_FILE_SEARCH`), а не к вкладке, активной в момент старта:
+  // иначе окно прогресса «гуляло» за оператором по всей программе.
   React.useEffect(() => {
     const scope = props.activeTabId || null;
     const api = window.matrica?.files;
@@ -559,11 +571,21 @@ export function V3TabShell(props: {
     void api.setProgressScope(scope).catch(() => {});
   }, [props.activeTabId]);
 
+  // Развернуть окно прогресса из полосы: развёрнутое окно живёт в разделе «Поиск по
+  // файлам» (владелец 15.12.2026) — если оператор в другой вкладке, открываем нужную,
+  // иначе кнопка «Развернуть» выглядела бы как ничего не делающая.
+  const { openTabs, onSelectTab, onMenuTab } = props;
+  const expandProgressWindow = React.useCallback(() => {
+    const searchTab = openTabs.find((t) => t.tabId === FILE_TRANSFER_WINDOW_SECTION);
+    if (searchTab) onSelectTab(searchTab.id);
+    else onMenuTab(FILE_TRANSFER_WINDOW_SECTION);
+  }, [openTabs, onSelectTab, onMenuTab]);
+
   return (
     <div className="v3-shell">
-      {/* Прогресс загрузки/скачивания файлов живёт В ПАНЕЛИ ВКЛАДКИ, из которой вызвана
-          передача (владелец 10.12.2026): в других вкладках его не видно, а в своей —
-          по центру видимой области. Поэтому в корне оболочки его нет. */}
+      {/* Окно прогресса передачи файлов живёт в панели вкладки — и только в разделе
+          «Поиск по файлам» (владелец 15.12.2026). Свёрнутое оно живёт узкой полосой
+          внизу окна программы (см. `FileTransferProgressBar` в конце оболочки). */}
       {/* Обновление программы — одна тонкая полоса посреди экрана (владелец 08.11.2026):
           «Матрица X → Y», процент и сколько секунд осталось. Раньше полос было несколько
           (заливка под вкладками + окно апдейтера) и процент прыгал назад между этапами. */}
@@ -866,8 +888,10 @@ export function V3TabShell(props: {
               <Panel id="v3-compare-primary" className="v3-panel-body" minSize={220}>
                 <div className="v3-compare-pane">
                   {activeTab && renderTabBody(activeTab, { pane: false, active: true })}
-                  {/* Полоса прогресса и в сравнении — в своей вкладке, по центру. */}
-                  {activeTab ? <FileTransferProgressPanel scope={activeTab.id} /> : null}
+                  {/* Окно прогресса и в сравнении — в своей вкладке, по центру. */}
+                  {activeTab ? (
+                    <FileTransferProgressPanel scope={activeTab.id} section={activeTab.tabId ?? null} />
+                  ) : null}
                 </div>
               </Panel>
               <Separator className="v3-resize-handle" />
@@ -914,6 +938,14 @@ export function V3TabShell(props: {
         )}
         </div>
       </div>
+      {/* Свёрнутое окно прогресса — узкая полоса ВНИЗУ окна программы (владелец
+          15.12.2026: «окно прогресса сворачивалось вниз окна программы, и там
+          показывало узкую полосу прогресса с общим прогрессом закачки всех файлов и
+          количеством цифрой сколько файлов сейчас одновременно закачиваются»).
+          Полоса — ПОСЛЕДНИЙ элемент колонки оболочки: она занимает свою высоту, а
+          содержимое вкладки становится на неё меньше. Поэтому она ничего не
+          перекрывает, не перехватывает клики и не забирает фокус. */}
+      <FileTransferProgressBar onExpand={expandProgressWindow} />
     </div>
   );
 }

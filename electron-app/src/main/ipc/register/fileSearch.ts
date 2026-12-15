@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 
 import {
   FILE_SEARCH_DIALOG_FILTERS,
+  FILE_TRANSFER_SCOPE_FILE_SEARCH,
   engineDataImportCardValueText,
   engineDataImportFieldsFor,
   engineDataImportPayload,
@@ -944,6 +945,10 @@ export function registerFileSearchIpc(
             path: args.path,
             fileName: args.fileName,
             scope: args.scope,
+            // Фоновая автозакачка: окно прогресса живёт в разделе «Поиск файлов» и
+            // больше нигде (владелец 15.12.2026). Без этой области передача цеплялась
+            // к вкладке, активной в момент старта, — и окно «гуляло» по программе.
+            transferScope: FILE_TRANSFER_SCOPE_FILE_SEARCH,
           });
           if (!res.ok) return { ok: false as const, error: res.error };
           // Дедуп сервера: байты совпали с чужим файлом — в карточку его класть
