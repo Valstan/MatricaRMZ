@@ -7,6 +7,7 @@ import {
   scenarioNoTokens,
   scenarioRenewal,
   scenarioSuccess,
+  scenarioVendorUnavailable,
 } from './scenario.js';
 
 /**
@@ -48,6 +49,17 @@ describe('стенд воркера MiniMax', () => {
 
     expect(result.facts.status).toBe(503);
     expect(result.facts.body.reason).toBe('pool_no_tokens');
+    expect(Number(result.facts.body.retryAfterMs)).toBeGreaterThan(0);
+    expect(result.facts.agentRuns).toBe(0);
+    expect(result.facts.pool.available).toBe(1);
+    expect(result.ok).toBe(true);
+  });
+
+  it('поставщик отказал в суточной клетке: 503 с причиной vendor_unavailable', async () => {
+    const result = await scenarioVendorUnavailable();
+
+    expect(result.facts.status).toBe(503);
+    expect(result.facts.body.reason).toBe('vendor_unavailable');
     expect(Number(result.facts.body.retryAfterMs)).toBeGreaterThan(0);
     expect(result.facts.agentRuns).toBe(0);
     expect(result.facts.pool.available).toBe(1);

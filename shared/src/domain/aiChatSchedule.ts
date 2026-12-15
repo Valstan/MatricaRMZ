@@ -99,15 +99,16 @@ export type AiChatLocalLinkState = 'off' | 'ready' | 'working' | 'no_accounts' |
  * «Карман», «токен») доезжают до экрана оператора (промт КАРМАНА #176, пп. 3–4).
  *
  * Коды пустоты совпадают с тем, что шлёт «Карман»: `no_free_accounts` ·
- * `no_tokens_ready` · `no_handable_accounts`. Своя копия словаря расходится молча,
- * и тогда третья причина не сойдётся никогда, а оператор всё время видит «свободных
- * аккаунтов нет» (ADR-0011).
+ * `no_tokens_ready` · `no_handable_accounts` · `vendor_unavailable`. Своя копия
+ * словаря расходится молча, и тогда третья причина не сойдётся никогда, а
+ * оператор всё время видит «свободных аккаунтов нет» (ADR-0011).
  */
 export type AiChatLocalCause =
   | 'not_configured'
   | 'no_free_accounts'
   | 'no_tokens_ready'
   | 'no_handable_accounts'
+  | 'vendor_unavailable'
   | 'pool_unavailable'
   | 'quota_exhausted'
   | 'module_failed';
@@ -134,6 +135,7 @@ export const AI_CHAT_LOCAL_CAUSE_TEXT: Record<AiChatLocalCause, string> = {
   no_free_accounts: 'бесплатных аккаунтов не осталось',
   no_tokens_ready: 'аккаунты есть, но входы в них ещё не готовы — подождите',
   no_handable_accounts: 'подходящих аккаунтов не нашлось — попробуем позже',
+  vendor_unavailable: 'поставщик аккаунтов отказал выдавать — попробуем позже',
   pool_unavailable: 'сервис аккаунтов недоступен',
   quota_exhausted: 'аккаунты есть, но баланса на них нет',
   module_failed: 'расчёт на этом компьютере не работает',
@@ -154,6 +156,7 @@ const AI_CHAT_LOCAL_CAUSE_TITLE: Record<AiChatLocalCause, string> = {
   no_free_accounts: 'Аккаунты закончились, новых пока нет',
   no_tokens_ready: 'Аккаунты есть, но входы в них ещё не готовы — подождите',
   no_handable_accounts: 'Подходящих аккаунтов не нашлось — попробуем позже',
+  vendor_unavailable: 'Поставщик аккаунтов отказал выдавать — попробуем позже',
   pool_unavailable: 'Отвечает сервер',
   quota_exhausted: 'Аккаунты без баланса закончились',
   module_failed: 'Отвечает сервер',

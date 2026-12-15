@@ -39,7 +39,10 @@ export type LocalAnswerSource = 'local_minimax' | 'deepseek_client';
 
 export type LocalAnswerOutcome =
   | { ok: true; source: LocalAnswerSource; answer: string }
-  | { ok: false; reason: string; message: string };
+  /**
+   * Отказ звена: причина машинным кодом (её читает домен), текст — для инженера.
+   */
+  | { ok: false; reason: string; message: string; cause?: AiChatLocalCause };
 
 export type LocalMiniMaxEngineDeps = {
   config?: LocalMiniMaxConfig;
@@ -103,8 +106,16 @@ const FAILURE_TTL_MS = 15 * 60 * 1000;
  * Своя копия словаря расходится молча, и тогда третья причина («все кандидаты
  * отбракованы») не сойдётся никогда, а оператор всё время видит «свободных
  * аккаунтов нет» (ADR-0011). Эталон — серверный словарь причин.
+ *
+ * `vendor_unavailable` — тоже пустота пула (аккаунт сейчас не дадут), но причина
+ * другая: поставщик не пускает «Карман» с нашего адреса.
  */
-const POOL_EMPTY_CAUSES = new Set<string>(['no_free_accounts', 'no_tokens_ready', 'no_handable_accounts']);
+const POOL_EMPTY_CAUSES = new Set<string>([
+  'no_free_accounts',
+  'no_tokens_ready',
+  'no_handable_accounts',
+  'vendor_unavailable',
+]);
 
 /** Признаки того, что вход протух и запись токен-стора надо переписать. */
 const AUTH_FAILURE_MARKERS = [
@@ -317,7 +328,7 @@ export async function answerQuestionLocally(
     const cause = config.cause ?? 'not_configured';
     console.warn('[local-minimax] модуль не готов:', cause, config.reason);
     setState('off', cause, now);
-    return { ok: false, reason: cause, message: config.reason };
+    return { ok: false, reason: cause, message: config.reason, cause };
   }
   const runtime = config.runtime;
   const profile = profileOf(config);
@@ -342,7 +353,7 @@ export async function answerQuestionLocally(
     setState(empty ? 'no_accounts' : 'broken', credential.cause, now);
     // Подробность — в лог клиента: оператору она не поможет, инженеру нужна.
     console.warn('[local-minimax] вход в аккаунт не получен:', credential.reason, credential.message);
-    return { ok: false, reason: credential.reason, message: credential.message };
+    return { ok: false, reason: credential.reason, message: credential.message, cause: credential.cause };
   }
 
   setState('working', null, now);
@@ -505,5 +516,5 @@ export async function answerQuestionLocally(
   // квота» — свойства выданного аккаунта (brain G619: это разные причины).
   const cause: AiChatLocalCause = emptyCause ?? (quotaCause ? 'quota_exhausted' : 'module_failed');
   setState(emptyCause ? 'no_accounts' : 'broken', cause, nowMs());
-  return { ok: false, reason: attempt.reason, message: attempt.message };
+  return { ok: false, reason: attempt.reason, message: attempt.message, cause };
 }

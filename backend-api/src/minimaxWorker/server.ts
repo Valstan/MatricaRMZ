@@ -172,6 +172,7 @@ function statusForFailure(error: KarmanPoolError): number {
     case 'pool_empty':
     case 'pool_no_tokens':
     case 'pool_no_handable':
+    case 'vendor_unavailable':
     case 'karman_unavailable':
     case 'token_read_only':
     case 'token_unauthorized':

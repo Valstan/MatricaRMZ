@@ -29,6 +29,27 @@ describe('PoolBackoff', () => {
     expect(capped.noteFailure('karman_unavailable')).toBe(2500);
   });
 
+  it('отказ поставщика — короткая пауза, как у недоступного Кармана', () => {
+    const backoff = new PoolBackoff();
+    const vendor = backoff.noteFailure('vendor_unavailable');
+    const down = backoff.noteFailure('karman_unavailable');
+    expect(vendor).toBe(down);
+    // И НЕ как пустой пул на сутки: отказ поставщика короткий.
+    expect(vendor).toBeLessThan(backoff.noteFailure('pool_empty'));
+  });
+
+  it('пауза отказа поставщика растёт, как у недоступного Кармана, и упирается в свой потолок', () => {
+    const backoff = new PoolBackoff();
+    const first = backoff.noteFailure('vendor_unavailable');
+    const second = backoff.noteFailure('vendor_unavailable');
+    expect(second).toBeGreaterThan(first);
+
+    const capped = new PoolBackoff({ baseMs: { vendor_unavailable: 1000 }, maxMs: { vendor_unavailable: 2500 } });
+    capped.noteFailure('vendor_unavailable');
+    capped.noteFailure('vendor_unavailable');
+    expect(capped.noteFailure('vendor_unavailable')).toBe(2500);
+  });
+
   it('счётчики разных причин не мешают друг другу', () => {
     const backoff = new PoolBackoff({ baseMs: { karman_unavailable: 1000, pool_empty: 5000 } });
     backoff.noteFailure('karman_unavailable');

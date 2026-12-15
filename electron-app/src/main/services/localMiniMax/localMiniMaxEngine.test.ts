@@ -371,6 +371,28 @@ describe('локальное звено ИИваныча', () => {
     expect(status.cause).toBe('no_tokens_ready');
   });
 
+  it('отказ поставщика доезжает как своя причина, а не «нет свободных»', async () => {
+    const cfg = config();
+    const outcome = await answerQuestionLocally('вопрос', {
+      config: cfg,
+      pool: fakePool({
+        available: async () => ({
+          ok: true as const,
+          value: { account: null, reason: 'vendor_unavailable', accessToken: null, expiresAtMs: null },
+        }),
+      }),
+      run: async () => ({ ok: true as const, answer: 'не должно случиться', details: {} }),
+    });
+
+    expect(outcome.ok).toBe(false);
+    if (outcome.ok) return;
+    expect(outcome.reason).toBe('vendor_unavailable');
+    expect(outcome.cause).toBe('vendor_unavailable');
+    const status = getLocalLinkStatus({ config: cfg });
+    expect(status.state).toBe('no_accounts');
+    expect(status.cause).toBe('vendor_unavailable');
+  });
+
   it('пул недоступен — это поломка, а не «аккаунтов нет»', async () => {
     const cfg = config();
     const outcome = await answerQuestionLocally('вопрос', {

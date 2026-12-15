@@ -20,7 +20,11 @@
  *    причинами, а не по записи на каждый запрос;
  *  - событие с серьёзностью `warn`: живёт в разделе «Критические события», но не
  *    уходит в Telegram/МАКС и не сыпет корзину промтов (та же мера, что у сторожа
- *    неопубликованных строк, `syncUnpublishedRowsGuard`).
+ *    неопубликованных строк, `syncUnpublishedRowsGuard`);
+ *  - отдельное событие `server.ai.minimax_pool_unavailable` (`error`): «аккаунт
+ *    взять нечем» — это задача разработчику, и она уходит в корзину промтов
+ *    КАРМАНА. Своё событие, а не сводка: сводка говорит «вопросы обслужил
+ *    страхователь» (это штатно), а эта — «пул пуст, наполняйте».
  *
  * Счётчики живут в памяти процесса: это счётчик отказов за окно, а не журнал
  * событий — перезапуск бэкенда сбрасывает его, и это честно (окно короткое, а
@@ -32,6 +36,33 @@ import { logInfo } from '../../utils/logger.js';
 
 /** Код события в «Критических событиях». Свой — чтобы отличить от чужих. */
 export const LLM_FAILOVER_EVENT_CODE = 'server.ai.karman_failover';
+
+/**
+ * Код события «пул аккаунтов MiniMax не дал аккаунт».
+ *
+ * Отдельное от сводного fail-over: сводка (`server.ai.karman_failover`) — это
+ * «запросы ушли на платного страхователя», и она `warn` (в корзину промтов не
+ * идёт). А вот «аккаунт взять нечем» — это уже задача разработчику: пул надо
+ * наполнять либо чинить вендора. Поэтому событие своё, с серьёзностью `error`,
+ * и оно уходит в корзину промтов КАРМАНА.
+ */
+export const MINIMAX_POOL_UNAVAILABLE_EVENT_CODE = 'server.ai.minimax_pool_unavailable';
+
+/**
+ * Причины отказа, за которыми стоит «аккаунт взять нечем».
+ *
+ * `pool_empty` / `pool_no_tokens` / `pool_no_handable` — честная пустота пула,
+ * `vendor_unavailable` — вендор не пускает Карман с нашего адреса (клетку забрать
+ * нельзя), `karman_unavailable` — сеть или сервис Кармана. Отказ страхователя
+ * (платного звена) сюда не входит: он означает, что вопрос остался без ответа.
+ */
+const POOL_UNAVAILABLE_REASONS = new Set([
+  'pool_empty',
+  'pool_no_tokens',
+  'pool_no_handable',
+  'vendor_unavailable',
+  'karman_unavailable',
+]);
 
 /** Интервал прохода по умолчанию: 15 минут. */
 export const DEFAULT_FAILOVER_GUARD_INTERVAL_MS = 15 * 60_000;
@@ -126,6 +157,12 @@ function formatSummary(reasons: LlmFailoverReason[]): string {
  * прохода, и обнуляет счётчики.
  *
  * Отказов не было — события нет (пустой отчёт хуже отсутствия отчёта).
+ *
+ * ⚠️ Событий может быть два: сводка о fail-over (`warn`, «вопросы обслужил
+ * страхователь») и — если аккаунт взять было нечем — `error` с кодом
+ * `server.ai.minimax_pool_unavailable`. Второе уходит в корзину промтов: это
+ * задача разработчику, а не шум в ленте. Оба события — одно на окно, а не на
+ * каждый запрос.
  */
 export async function runLlmFailoverGuardOnce(): Promise<{ raised: number; total: number }> {
   const reasons = listPendingFailovers();
@@ -146,7 +183,29 @@ export async function runLlmFailoverGuardOnce(): Promise<{ raised: number; total
       reasons: reasons.map((r) => ({ scope: r.scope, reason: r.reason, count: r.count, firstAt: r.firstAt, lastAt: r.lastAt })),
     },
   });
-  return { raised: 1, total };
+  let raised = 1;
+  const poolFailures = reasons.filter((r) => POOL_UNAVAILABLE_REASONS.has(r.reason));
+  if (poolFailures.length > 0) {
+    raised += 1;
+    const poolTotal = poolFailures.reduce((sum, r) => sum + r.count, 0);
+    const causeText = [...new Set(poolFailures.map((r) => r.reason))].sort().join(', ');
+    ingestServerCriticalEvent({
+      eventCode: MINIMAX_POOL_UNAVAILABLE_EVENT_CODE,
+      title: 'Пул аккаунтов MiniMax не дал аккаунт',
+      humanMessage:
+        `Пул аккаунтов MiniMax не дал аккаунт (${causeText}) — ${poolTotal} отказов за окно. ` +
+        'Запросы оператора обслуживает платный страхователь (DeepSeek), но бесплатный пул надо наполнять.',
+      category: 'backend',
+      severity: 'error',
+      // Отпечаток без числа отказов: одна и та же беда не должна плодить записи в корзине.
+      dedupMessage: `minimax_pool_unavailable:${causeText}`,
+      aiDetails: {
+        total: poolTotal,
+        reasons: poolFailures.map((r) => ({ scope: r.scope, reason: r.reason, count: r.count, firstAt: r.firstAt, lastAt: r.lastAt })),
+      },
+    });
+  }
+  return { raised, total };
 }
 
 function guardEnabled() {

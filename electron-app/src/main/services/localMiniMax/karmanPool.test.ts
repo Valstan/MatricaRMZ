@@ -80,6 +80,17 @@ describe('пул MiniMax в «Кармане»', () => {
     expect(offer.value.reason).toBe('no_free_accounts');
   });
 
+  it('отказ поставщика не переписывается в «нет свободных аккаунтов»', async () => {
+    // Поставщик не пускает «Карман» с нашего адреса — это своя причина, и оператор
+    // должен увидеть именно её, а не «свободных аккаунтов не осталось».
+    const pool = client(async () => jsonResponse({ account: null, reason: 'vendor_unavailable' }));
+    const offer = await pool.available();
+    expect(offer.ok).toBe(true);
+    if (!offer.ok) return;
+    expect(offer.value.account).toBeNull();
+    expect(offer.value.reason).toBe('vendor_unavailable');
+  });
+
   it('токен только для чтения — отказ «нет права записи»', async () => {
     const pool = client(async () => jsonResponse({ error: 'read-only' }, 403));
     const offer = await pool.available();

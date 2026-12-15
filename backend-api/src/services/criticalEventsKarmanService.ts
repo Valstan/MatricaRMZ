@@ -101,6 +101,9 @@ export const CRITICAL_EVENTS_TO_BASKET: readonly BasketRule[] = [
   { code: 'client.sync.stuck_pending', severity: 'error' },
   { code: 'client.diagnostics.snapshot_not_acknowledged', severity: 'error' },
   { code: 'client.critical.flagged', severity: 'error' },
+  { code: 'client.minimax.pool_unavailable', severity: 'error' },
+  { code: 'client.minimax.quota_exhausted', severity: 'error' },
+  { code: 'server.ai.minimax_pool_unavailable', severity: 'error' },
   { code: 'server.', severity: 'error', prefix: true },
 ];
 
@@ -148,6 +151,12 @@ const PLAYBOOK: Record<string, string> = {
     'Сбой диагностического снимка на сервере. Снимок нужен для сверки и для авто-аларма застрявшей очереди — без него алармы не поднимаются.',
   'server.ai.learning_failed':
     'Сбой фонового обучения чата ИИваныча. Проверить очередь обучения и доступность модели.',
+  'server.ai.minimax_pool_unavailable':
+    'Пул аккаунтов MiniMax не дал аккаунт: запросы оператора обслуживает платный страхователь (DeepSeek). Проверить наполнение бесплатного пула в «Кармане» и, если причина в вендоре (vendor_unavailable), — состояние поставщика: он может не пускать «Карман» с нашего адреса.',
+  'client.minimax.pool_unavailable':
+    'На машине оператора локальный MiniMax не получил аккаунт: пул пуст, поставщик отказал или сеть до «Кармана» легла. Проверить по подробностям состояние пула в «Кармане» и связь машины с ним.',
+  'client.minimax.quota_exhausted':
+    'На выданных аккаунтах MiniMax кончился баланс (код 50110): локальный расчёт на машине не идёт. Проверить аккаунты в «Кармане» и то, берёт ли клиент свежий аккаунт после отказа.',
 };
 
 const DEFAULT_PLAYBOOK =

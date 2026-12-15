@@ -35,6 +35,8 @@ export type PoolBackoffOptions = {
  *   (вход владельца не появится мгновенно);
  * - `pool_no_handable` — кандидаты были, но все отбракованы: Карман сам разберётся
  *   через минуты, пробовать часто бессмысленно;
+ * - `vendor_unavailable` — вендор не пускает Карман с нашего адреса: клетку забрать
+ *   нельзя, но это короткая беда (как у недоступного сервиса), а не «пул на сутки»;
  * - `karman_unavailable` — сеть/сервис: короткая пауза, вопрос не срочный;
  * - `rate_limited` — нас самого залимитили: пауза не меньше окна лимита;
  * - `token_*` — не наша ошибка конфигурации: ждать долго, чинить должен владелец.
@@ -43,6 +45,7 @@ const DEFAULT_BASE_MS: Record<KarmanFailureReason, number> = {
   pool_empty: 60_000,
   pool_no_tokens: 300_000,
   pool_no_handable: 60_000,
+  vendor_unavailable: 15_000,
   karman_unavailable: 15_000,
   rate_limited: 65_000,
   token_unauthorized: 300_000,
@@ -56,6 +59,7 @@ const DEFAULT_MAX_MS: Record<KarmanFailureReason, number> = {
   pool_empty: 15 * 60_000,
   pool_no_tokens: 30 * 60_000,
   pool_no_handable: 15 * 60_000,
+  vendor_unavailable: 5 * 60_000,
   karman_unavailable: 5 * 60_000,
   rate_limited: 15 * 60_000,
   token_unauthorized: 60 * 60_000,

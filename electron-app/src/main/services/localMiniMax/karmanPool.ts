@@ -19,7 +19,8 @@ export type KarmanAccount = {
 export type KarmanOffer = {
   account: KarmanAccount | null;
   /**
-   * Причина пустоты: no_free_accounts | no_tokens_ready | no_handable_accounts.
+   * Причина пустоты: no_free_accounts | no_tokens_ready | no_handable_accounts |
+   * vendor_unavailable.
    *
    * Написание — как у сервера (`backend-api/src/minimaxWorker/karmanPool.ts`): своя
    * копия словаря расходится молча, и тогда третья причина не сойдётся никогда,
@@ -35,6 +36,8 @@ export type KarmanOffer = {
 export type KarmanFailureReason =
   | 'not_configured'
   | 'no_free_accounts'
+  /** Поставщик отказал в суточной клетке: «Карман» сейчас аккаунт не даст. */
+  | 'vendor_unavailable'
   | 'forbidden'
   | 'rate_limited'
   | 'conflict'
@@ -44,7 +47,12 @@ export type KarmanFailureReason =
 
 export type KarmanResult<T> = { ok: true; value: T } | { ok: false; reason: KarmanFailureReason; message: string };
 
-const EMPTY_REASONS = new Set(['no_free_accounts', 'no_tokens_ready', 'no_handable_accounts']);
+const EMPTY_REASONS = new Set([
+  'no_free_accounts',
+  'no_tokens_ready',
+  'no_handable_accounts',
+  'vendor_unavailable',
+]);
 
 function describe(status: number, body: string): { reason: KarmanFailureReason; message: string } {
   if (status === 401) return { reason: 'forbidden', message: 'токен клиентской комнаты отвергнут' };

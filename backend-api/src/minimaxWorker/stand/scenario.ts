@@ -417,6 +417,32 @@ export async function scenarioNoTokens(): Promise<ScenarioResult> {
   };
 }
 
+/** Сценарий c2: поставщик отказал в суточной клетке — аккаунт сейчас не дадут. */
+export async function scenarioVendorUnavailable(): Promise<ScenarioResult> {
+  const facts = await runScenario({
+    stub: {
+      emptyReason: 'vendor_unavailable',
+      accounts: [{ id: 401, email: 'stand-401@example.invalid' }],
+    },
+    plans: [],
+  });
+  const checks: ScenarioCheck[] = [
+    { label: 'воркер ответил 503', ok: facts.status === 503 },
+    { label: 'причина в ответе — vendor_unavailable', ok: facts.body.reason === 'vendor_unavailable' },
+    { label: 'сказано, когда повторить', ok: Number(facts.body.retryAfterMs ?? 0) > 0 },
+    { label: 'агент не запускался', ok: facts.agentRuns === 0 },
+    { label: 'пул опрошен один раз', ok: facts.pool.available === 1 },
+  ];
+  return {
+    key: 'vendor_unavailable',
+    title: 'поставщик отказал: суточную клетку не дали',
+    facts,
+    checks,
+    ok: checks.every((c) => c.ok),
+    lines: [...commonLines(facts), reasonLine(facts)],
+  };
+}
+
 /** Сценарий d: аккаунт отказал (401) — воркер выбрасывает его и берёт следующий. */
 export async function scenarioAccountRejected(): Promise<ScenarioResult> {
   const facts = await runScenario({
@@ -492,6 +518,11 @@ export const STAND_SCENARIOS: StandScenario[] = [
   { key: 'success', title: 'успех: аккаунт взят, агент ответил', run: scenarioSuccess },
   { key: 'pool_empty', title: 'пустой пул: свободных аккаунтов нет', run: scenarioEmptyPool },
   { key: 'pool_no_tokens', title: 'нет пары токенов: вход ждёт владельца', run: scenarioNoTokens },
+  {
+    key: 'vendor_unavailable',
+    title: 'поставщик отказал: суточную клетку не дали',
+    run: scenarioVendorUnavailable,
+  },
   {
     key: 'account_rejected',
     title: 'отказ аккаунта: берём следующий и повторяем',

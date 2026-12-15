@@ -1,21 +1,43 @@
-// Клиент пула аккаунтов MiniMax в КАРМАНе (контракт ручек — plan #57, сверено с кодом
-// Кармана 22.11.2026).
+// Клиент пула аккаунтов MiniMax в КАРМАНе (контракт ручек — plan #57; пересмотрен
+// под выдачу по окну суток, решение владельца 15.12.2026 14:54, сервер в бою
+// `origin/main` = 5b98b27).
 //
-// Три ручки, и только три: `accounts/available` (выдача), `renew` (продление цепочки
-// токенов), `activations` (наблюдение: сколько очков было на токене).
+// Две ручки, и только две: `accounts/available` (выдача) и `activations`
+// (наблюдение: сколько очков было на токене).
 //
 // ⚠️ Свой пул и свою логику подбора здесь не заводим — это зона Кармана (D-214, D-216).
-// Ручки `release` у Кармана нет: выдача = погашение.
+// Ручки `release` у Кармана нет: выдача = погашение, отказы серверу не отправляем.
+//
+// ⚠️ **Контракт выдачи (15.12.2026):**
+//   - `accounts/available` НЕ ходит к вендору за клеткой и никогда не отвечает
+//     `vendor_unavailable`/`network_unavailable`. Ответ всегда 200: либо аккаунт,
+//     либо `account: null` с честной причиной;
+//   - каждый запрос = одна выдача: аккаунт сразу помечается использованным в окне
+//     05:00→05:00 МСК и в это окно повторно не выдаётся (на следующем окне — снова
+//     доступен);
+//   - `points_next` и `activation_index` теперь `null` (клетку и очки потребитель
+//     берёт у себя в своей сети), `tier` = `unverified`, `hint_source` = `model`;
+//   - токен у аккаунта ОДИН: access на 12 часов, refresh не используется ⇒ ручка
+//     `renew` потребителю не нужна. Истёкший или уже отданный другому access в
+//     выдачу не попадает — сервер берёт следующего;
+//   - не сработал у потребителя — просто запрашивает следующий.
 
 export type KarmanPoolAccount = {
   id: number;
   title?: string | null;
   email?: string | null;
+  /**
+   * Клетка и очки — теперь всегда `null`: клетку и очки потребитель берёт у себя,
+   * в своей сети. Это НОРМА нового контракта, а не поломка ответа.
+   */
   activation_index?: number | null;
   points_next?: number | null;
   streak?: number | null;
   next_bonus_in_days?: number | null;
+  /** Окно выдачи, в котором аккаунт отдан ('YYYY-MM-DD'), — граница 05:00 МСК. */
   used_on?: string | null;
+  /** Срок жизни access-токена (ISO) — сколько ещё живёт выданный вход. */
+  token_expires_at?: string | null;
   quota_exhausted?: boolean | null;
   unverified?: boolean | null;
   hint_source?: string | null;
@@ -29,7 +51,15 @@ export type KarmanPoolAccount = {
  * разные вещи, а не одно «пусто» (ADR-0017 «Сарафана»: «кончились аккаунты»
  * и «кончилась квота» — разные причины и разные сообщения; brain G619).
  */
-export type KarmanEmptyReason = 'no_free_accounts' | 'no_tokens_ready' | 'no_handable_accounts';
+export type KarmanEmptyReason =
+  | 'no_free_accounts'
+  | 'no_tokens_ready'
+  | 'no_handable_accounts'
+  /**
+   * В окне суток (05:00 → 05:00 МСК) все аккаунты уже отданы: до 05:00 брать
+   * нечего. Причина НОВАЯ (сервер в бою 15.12.2026, `origin/main` = 5b98b27).
+   */
+  | 'accounts_exhausted';
 
 export type KarmanOffer = {
   account: KarmanPoolAccount | null;
@@ -47,14 +77,6 @@ export type KarmanOffer = {
   expires_at_ms?: number | null;
 };
 
-export type KarmanRenewal = {
-  account_id: number;
-  email?: string;
-  access_token: string;
-  expires_at_ms: number;
-  renewed: boolean;
-};
-
 /** Причины отказа — различаются намеренно: «аккаунтов нет» и «сервис сломался» — разные вещи. */
 export type KarmanFailureReason =
   | 'karman_unavailable'
@@ -67,6 +89,12 @@ export type KarmanFailureReason =
   | 'pool_no_tokens'
   /** Кандидаты есть, но все непригодны (`no_handable_accounts`). */
   | 'pool_no_handable'
+  /**
+   * В окне суток все аккаунты уже отданы (`accounts_exhausted`): до 05:00 МСК
+   * брать нечего. Вендор в пути выдачи не участвует — отказаться «из-за вендора»
+   * в нём нечем.
+   */
+  | 'accounts_exhausted'
   | 'account_not_found'
   | 'account_not_ours'
   | 'bad_request';
@@ -171,7 +199,9 @@ async function request(
  *   - `no_free_accounts`     — свободных аккаунтов нет (пул исчерпан на сутки);
  *   - `no_tokens_ready`      — аккаунты есть, а пары токенов нет (отдавать нечего);
  *   - `no_handable_accounts` — кандидаты были, но все отбракованы (оборванная
- *     цепочка токенов, клетку забрали, вендор не ответил).
+ *     цепочка токенов, клетку забрали, вендор не ответил);
+ *   - `vendor_unavailable`     — вендор не пускает Карман с нашего адреса
+ *     (клетку забрать нельзя), аккаунт сейчас не выдадут.
  * Схлопывать их в одно «пусто» нельзя: у них разные сроки ожидания и разные
  * причины (ADR-0017 «Сарафана», brain G619).
  */
@@ -195,6 +225,7 @@ export async function takeAccount(
 export function emptyReasonToFailure(reason: string): KarmanFailureReason {
   if (reason === 'no_tokens_ready') return 'pool_no_tokens';
   if (reason === 'no_handable_accounts') return 'pool_no_handable';
+  if (reason === 'vendor_unavailable') return 'vendor_unavailable';
   return 'pool_empty';
 }
 

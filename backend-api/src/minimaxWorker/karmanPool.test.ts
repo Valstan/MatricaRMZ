@@ -61,6 +61,16 @@ describe('takeAccount', () => {
     await expect(takeAccount(client(noHandable))).rejects.toMatchObject({ reason: 'pool_no_handable' });
   });
 
+  it('поставщик отказал в суточной клетке — своя причина, а не «аккаунтов нет»', async () => {
+    const fetchImpl = (async () =>
+      jsonResponse(200, { account: null, reason: 'vendor_unavailable' })) as unknown as typeof fetch;
+
+    await expect(takeAccount(client(fetchImpl))).rejects.toMatchObject({
+      reason: 'vendor_unavailable',
+      status: 200,
+    });
+  });
+
   it('причина пустоты сохраняется в detail — по ней видно, что именно кончилось', async () => {
     const fetchImpl = (async () =>
       jsonResponse(200, { account: null, reason: 'no_handable_accounts' })) as unknown as typeof fetch;
@@ -68,6 +78,16 @@ describe('takeAccount', () => {
     await expect(takeAccount(client(fetchImpl))).rejects.toMatchObject({
       reason: 'pool_no_handable',
       detail: 'no_handable_accounts',
+    });
+  });
+
+  it('причина отказа поставщика сохраняется в detail как есть', async () => {
+    const fetchImpl = (async () =>
+      jsonResponse(200, { account: null, reason: 'vendor_unavailable' })) as unknown as typeof fetch;
+
+    await expect(takeAccount(client(fetchImpl))).rejects.toMatchObject({
+      reason: 'vendor_unavailable',
+      detail: 'vendor_unavailable',
     });
   });
 
