@@ -138,10 +138,10 @@ lint shared → lint electron-app → lint:release → `pnpm test` (моноре
 
 ## Найдено при сверке 14.12.2026: релизный PR #2448 был красный — 15.12.2026 разрешено
 
-Релизная ветка `release/v3.166.0` (релиз **v3.166.0**) не проходит гейт форм памяти:
+Релизная ветка `release/v3.166.0` (релиз **v3.166.0**) **не проходила** гейт форм памяти:
 `docs/SESSION_HANDOFF.md` там — **17 607 Б при потолке 16 384 Б**. Сторож
-`docsMemoryLayout.guard.test.ts` и `closeSessionCheck.guard.test.ts` падают именно на этом
-(«handoff — стикер: не толще 16 КБ»), остальные 4 405 тестов зелёные. PR в состоянии
+`docsMemoryLayout.guard.test.ts` и `closeSessionCheck.guard.test.ts` падали именно на этом
+(«handoff — стикер: не толще 16 КБ»), остальные 4 405 тестов зелёные. PR был в состоянии
 `CONFLICTING`, конфликты — только в `docs/` (`PENDING_FOLLOWUPS.md`, `SESSION_HANDOFF.md`).
 
 **Вклад нитки — 2 249 Б из этих 17 607 Б:** строки «Мастер печати…» в разделах «Текущая нитка» и
