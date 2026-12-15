@@ -49,10 +49,32 @@ describe('точный поиск по умолчанию', () => {
     expect(SEARCH_SCREENS.length).toBeGreaterThanOrEqual(14);
   });
 
-  it('каждый экран с поиском даёт кнопку «Похожие»', () => {
+  it('режим «похожее» на экране либо доступен кнопкой, либо ведёт в глобальный поиск', () => {
     for (const { name, code } of SEARCH_SCREENS) {
-      expect(code, `${name}: поиск есть, а вернуть похожие нечем`).toContain('<SearchModeToggle');
-      expect(code, `${name}: кнопка есть, а режим не проброшен`).toContain('searchModeOf');
+      expect(code, `${name}: режим не проброшен`).toContain('searchModeOf');
+      const hasToggle = code.includes('<SearchModeToggle');
+      // Экран без кнопки (общий ряд управляющих кнопок, 10.12.2026) — подсказка пустой
+      // выдачи уводит в глобальный поиск, где кнопка «≈ Похожие» осталась.
+      const hasGlobalHint = /searchModeEmptyText\([^)]*hasToggle: false/.test(code);
+      expect(
+        hasToggle || hasGlobalHint,
+        `${name}: ни кнопки «Похожие», ни подсказки про глобальный поиск — оператору нечем искать по опечатке`,
+      ).toBe(true);
+    }
+  });
+
+  it('в общем ряду управляющих кнопок кнопки «Похожие» больше нет (10.12.2026)', () => {
+    // Кнопка наезжала на поле поиска: ряд из «Везде» и «Похожие» выглядел неопрятно,
+    // а поле под ней ещё и уезжало под кнопку. Функция осталась в глобальном поиске
+    // (Ctrl+K) и в диалогах; вернуть кнопку в ряд — одна строка на экран.
+    for (const { name, code } of SEARCH_SCREENS) {
+      const start = code.indexOf('<PageToolbar');
+      if (start === -1) continue;
+      const end = code.indexOf('</PageToolbar>', start);
+      if (end === -1) continue;
+      expect(code.slice(start, end), `${name}: кнопка «Похожие» вернулась в общий ряд`).not.toContain(
+        '<SearchModeToggle',
+      );
     }
   });
 
@@ -140,10 +162,16 @@ describe('точный поиск по умолчанию', () => {
     }
   });
 
-  it('пустая выдача на любом экране подсказывает кнопку «Похожие»', () => {
+  it('пустая выдача на любом экране подсказывает, где искать похожее', () => {
     for (const { name, code } of SEARCH_SCREENS) {
       expect(code, `${name}: пустая выдача молчит — оператор не знает, чем искать`).toMatch(
         /searchModeEmptyText|SearchModeEmptyHint|SEARCH_MODE_HINT/,
+      );
+      // Экрана без кнопки «≈ Похожие» (общий ряд списков) подсказка звать её не может —
+      // она уводит в глобальный поиск, где кнопка есть.
+      if (code.includes('<SearchModeToggle')) continue;
+      expect(code, `${name}: кнопки «Похожие» нет, а подсказка зовёт её нажать`).toMatch(
+        /hasToggle: false|SEARCH_MODE_HINT_GLOBAL/,
       );
     }
   });

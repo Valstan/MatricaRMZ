@@ -21,6 +21,7 @@ function src(rel: string): string {
 
 const PICKER = src('../components/SearchFieldPicker.tsx');
 const TOOLBAR = src('../components/ToolbarSearchField.tsx');
+const PAGE_TOOLBAR = src('../components/PageToolbar.tsx');
 const FIELD_HOOK = src('../hooks/useSearchField.ts');
 const PALETTE = src('../components/GlobalSearchOverlay.tsx');
 const ENGINES = src('../pages/EnginesPage.tsx');
@@ -61,18 +62,27 @@ describe('кнопка «где искать»', () => {
   it('в панели кнопок отдельной кнопки «Искать везде» больше нет (промт КАРМАНА #881)', () => {
     // «Искать везде» — это режим по умолчанию (пустое поле = искать везде), а кнопка
     // занимала место в ряду, ничего не добавляя. Выбор поля переехал ВНУТРЬ поля:
-    // переключатель слева и правая кнопка мыши по полю.
+    // переключатель слева.
     expect(TOOLBAR, 'в поле вернулась отдельная кнопка «Искать везде»').not.toContain('<SearchFieldPicker');
     expect(TOOLBAR, 'в поле нет переключателя выбора поля').toContain('<SearchFieldScope');
-    // Правая кнопка мыши по полю открывает то же меню.
-    expect(TOOLBAR).toContain('onContextMenu');
-    expect(TOOLBAR).toContain('scopeRef.current?.click()');
     // Подпись режима по умолчанию и в глобальном поиске — одна и та же строка.
     expect(PICKER).toContain("export const SEARCH_FIELD_EVERYWHERE = 'Искать везде';");
     expect(PICKER).toContain('data-search-field-option="all"');
     // Метка переключателя в DOM — смоук ищет по ней, а не по типу компонента.
     expect(PICKER).toContain('data-search-field="scope"');
     expect(PICKER).toContain('data-search-field-state');
+  });
+
+  it('правая кнопка в поле — обычное контекстное меню, выбор поля только по кнопке (10.12.2026)', () => {
+    // Владелец 10.12.2026: «мы хотим вставить через правую кнопку… чтобы выскакивало
+    // контекстное меню, чтобы нажать “Вставить” скопированное из буфера обмена».
+    // Значит: поле НЕ перехватывает правую кнопку, а выбор поля открывается кнопкой «Везде».
+    expect(TOOLBAR, 'поле снова перехватывает правую кнопку мыши').not.toContain('onContextMenu');
+    expect(TOOLBAR, 'правой кнопкой снова открывается меню выбора поля').not.toContain('scopeRef.current?.click()');
+    // Ряд управляющих кнопок тоже не перехватывает правую кнопку в текстовом поле.
+    expect(PAGE_TOOLBAR).toContain('isTextEntryTarget');
+    // Кнопка «Везде» открывает меню сама и не уводит курсор из поля.
+    expect(PICKER).toContain('onMouseDown={(event) => event.preventDefault()}');
   });
 
   it('по умолчанию — «искать везде», и сброс в него — одним кликом', () => {
