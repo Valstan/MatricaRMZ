@@ -2,20 +2,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 
 /**
- * Админские функции веб-админа — ТОЛЬКО супер-админ (решение владельца 15.12.2026:
- * «функции вебадмина доступны только суперадмину Valstan»).
+ * Разграничение по ролям после решения владельца 15.12.2026 (~14:38).
  *
- * Что тут проверяется — границу, а не вид:
- *   * сервер отказывает клиенту БЕЗ роли супер-админа на дверях управления
- *     пользователями и клиентами (HTTP 403), даже если право кто-то выдал поимённо;
- *   * супер-админ проходит;
- *   * граница держится на РОЛИ, поэтому «выдать право мимо роли» не работает.
+ * Правило одно: ИНТЕРФЕЙС одинаков для всех (разделы открыты всем, кому открыт
+ * доступ к программе), а РОЛЬ применяется к выдаче ДАННЫХ — на сервере.
  *
- * Права берутся из НАСТОЯЩЕГО `defaultPermissionsForRole` — иначе тест проверял бы
- * сам себя (замоканный набор прав ничего не говорит о серверной границе).
+ * Здесь проверяется серверная половина:
+ *   * данные отдаются по правам роли (журнал — по `audit.view`, у админа его нет);
+ *   * АДМИНИСТРАТИВНЫЕ ДЕЙСТВИЯ (добавление и одобрение пользователей) остаются
+ *     за суперадмином — это единственное исключение из правила «интерфейс общий»,
+ *     отдельное решение владельца от 15.12;
+ *   * граница — по роли и на сервере: некомпанионный клиент получает 403.
  */
 
-const effectiveRole = vi.hoisted(() => ({ current: 'admin' as string }));
+const { effectiveRole } = vi.hoisted(() => ({ effectiveRole: { current: 'admin' as string } }));
 
 function chainable(): unknown {
   const target = () => undefined;
@@ -66,7 +66,9 @@ vi.mock('../auth/permissions.js', async (importOriginal) => {
     ...actual,
     // Решения — из настоящей функции: право считается по РОЛИ, как на сервере.
     getEffectivePermissionsForUser: vi.fn(async () => actual.defaultPermissionsForRole(effectiveRole.current)),
-    hasPermission: vi.fn(async (_id: string, perm: string) => actual.defaultPermissionsForRole(effectiveRole.current)[perm] === true),
+    hasPermission: vi.fn(
+      async (_id: string, perm: string) => actual.defaultPermissionsForRole(effectiveRole.current)[perm] === true,
+    ),
   };
 });
 
@@ -90,43 +92,69 @@ import { defaultPermissionsForRole } from '../auth/permissions.js';
 import { PermissionCode } from '@matricarmz/shared';
 
 const AUTH = { Authorization: 'Bearer test-token' };
+const PENDING_ID = '33333333-3333-4333-8333-333333333333';
 
-describe('админские функции веб-админа — только супер-админ', () => {
+describe('роль применяется к данным, не к интерфейсу', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     effectiveRole.current = 'admin';
   });
 
-  it('роль admin больше не даёт права управления пользователями и клиентами', () => {
+  it('роль admin снова видит данные админ-контура (интерфейс общий — данные по роли)', () => {
     const admin = defaultPermissionsForRole('admin');
-    expect(admin[PermissionCode.AdminUsersManage]).toBe(false);
-    expect(admin[PermissionCode.ClientsManage]).toBe(false);
+    expect(admin[PermissionCode.AdminUsersManage]).toBe(true);
+    expect(admin[PermissionCode.ClientsManage]).toBe(true);
   });
 
-  it('супер-админу обе двери остаются', () => {
+  it('супер-админ видит те же права и права журнала', () => {
     const superadmin = defaultPermissionsForRole('superadmin');
     expect(superadmin[PermissionCode.AdminUsersManage]).toBe(true);
     expect(superadmin[PermissionCode.ClientsManage]).toBe(true);
+    expect(superadmin[PermissionCode.AuditView]).toBe(true);
   });
 
-  it('не-супер-админ получает отказ на списке пользователей', async () => {
+  it('у обычного админа журнала данных нет — права audit.view у него нет', async () => {
     const app = createApp();
-    const res = await request(app).get('/admin/users').set(AUTH);
+    const res = await request(app).get('/admin/audit/list').set(AUTH);
     expect(res.status).toBe(403);
-    expect(res.body.error).toBe('forbidden');
   });
 
-  it('не-супер-админ получает отказ на списке клиентов', async () => {
-    const app = createApp();
-    const res = await request(app).get('/admin/clients').set(AUTH);
-    expect(res.status).toBe(403);
-    expect(res.body.error).toBe('forbidden');
-  });
-
-  it('супер-админ проходит', async () => {
+  it('супер-админ журналом данных получает', async () => {
     effectiveRole.current = 'superadmin';
     const app = createApp();
-    const res = await request(app).get('/admin/users').set(AUTH);
+    const res = await request(app).get('/admin/audit/list').set(AUTH);
     expect(res.status).not.toBe(403);
+  });
+
+  it('АДМИНИСТРАТИВНОЕ ДЕЙСТВИЕ: обычный админ не может добавить пользователя', async () => {
+    const app = createApp();
+    const res = await request(app)
+      .post('/admin/users')
+      .set(AUTH)
+      .send({ login: 'novichok', password: 'parol123', role: 'viewer' });
+    expect(res.status).toBe(403);
+    expect(String(res.body?.error ?? '')).toMatch(/только супер-админ/i);
+  });
+
+  it('АДМИНИСТРАТИВНОЕ ДЕЙСТВИЕ: обычный админ не может одобрить пользователя', async () => {
+    const app = createApp();
+    const res = await request(app)
+      .post('/admin/users/pending/approve')
+      .set(AUTH)
+      .send({ pendingUserId: PENDING_ID, action: 'approve', role: 'viewer' });
+    expect(res.status).toBe(403);
+    expect(String(res.body?.error ?? '')).toMatch(/только супер-админ/i);
+  });
+
+  it('супер-админ проходит административные действия дальше (гейт роли не отказывает)', async () => {
+    effectiveRole.current = 'superadmin';
+    const app = createApp();
+    const res = await request(app)
+      .post('/admin/users/pending/approve')
+      .set(AUTH)
+      .send({ pendingUserId: PENDING_ID, action: 'approve', role: 'viewer' });
+    // Дальше гейта идёт работа с pending-пользователем; нам важно, что отказа
+    // «только супер-админ» НЕТ — то есть граница по роли пропустила суперадмина.
+    expect(String(res.body?.error ?? '')).not.toMatch(/только супер-админ/i);
   });
 });

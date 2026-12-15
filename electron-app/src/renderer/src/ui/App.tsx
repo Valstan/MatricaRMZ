@@ -27,7 +27,6 @@ import type {
 } from '@matricarmz/shared';
 import { CLOCK_SKEW_THRESHOLD_MS, formatClockSkew, parseReleaseWelcomeLine, pendingExportReasonText } from '@matricarmz/shared';
 import {
-  ACCESS_SECTION_CATALOG,
   formatAppVersionLabel,
   formatUpdateReadyNotice,
   RELEASE_WELCOME_HISTORY,
@@ -109,12 +108,10 @@ import { useChromeVisibility } from './shell/ChromeVisibilityContext.js';
 import { SHELL_NOTICE_MS, type ShellNotice, type ShellNoticeTone } from './shell/shellNotice.js';
 import { deriveUiCaps } from './auth/permissions.js';
 
-// «Доступ по разделам» (Ф1): таб меню → раздел. Табы вне разделов (заметки, история,
-// настройки) не гейтятся. Membership читается из локальной БД по логину (fail-open:
-// null = атрибут не засеян или superadmin → меню как раньше).
-const SECTION_BY_TAB: ReadonlyMap<string, string> = new Map(
-  ACCESS_SECTION_CATALOG.flatMap((s) => s.menuTabs.map((t) => [t, s.id] as const)),
-);
+// «Доступ по разделам» (Ф1) больше НЕ прячет разделы в интерфейсе (решение
+// владельца 15.12.2026: «интерфейс одинаковый для всех, роль — к выдаче данных»).
+// Карта «таб → раздел» убрана вместе с фильтром меню: границу по разделам держат
+// данные (сервер не отдаёт закрытые разделы), а не меню.
 import { Button } from './components/Button.js';
 import { ChatPanel } from './components/ChatPanel.js';
 import { ClientOpsDialog } from './components/ClientOpsDialog.js';
@@ -1305,7 +1302,10 @@ export function App() {
   const [secondaryEngineLoading, setSecondaryEngineLoading] = useState(false);
   const [v2SecondaryEpoch, setV2SecondaryEpoch] = useState(0);
   const secondaryCloseRef = useRef<CardCloseActions | null>(null);
-  const [sectionMembership, setSectionMembership] = useState<Partial<Record<string, 'viewer' | 'editor'>> | null>(null);
+  // Membership «доступа по разделам» в интерфейсе больше не участвует (решение
+  // владельца 15.12.2026): значение держим для диагностики, границу по данным
+  // держат сервер и клиентский гейт разделов.
+  const [_sectionMembership, setSectionMembership] = useState<Partial<Record<string, 'viewer' | 'editor'>> | null>(null);
   /**
    * Откуда взят membership «доступа по разделам»: `replica` — канон (локальная
    * реплика `users ⋈ user_section_access`), `legacy_eav` — замороженное EAV-зеркало
@@ -3156,8 +3156,7 @@ export function App() {
     String(authStatus.user?.role ?? '').toLowerCase() === 'superadmin' || !!authStatus.permissions?.['audit.view'];
   // «Удалённое за 3 дня» (промт КАРМАНА #169): восстановление меняет данные ⇒ право
   // `deleted.restore` (по умолчанию суперадмин, остальным — поимённо).
-  const canViewDeleted =
-    String(authStatus.user?.role ?? '').toLowerCase() === 'superadmin' || !!authStatus.permissions?.['deleted.restore'];
+  // (гейт показа вкладки «Удалённое» снят 15.12.2026 — право deleted.restore держит сервер)
   // Асинхронный AI-чат (очередь + облачная рутина) не зависит от серверного
   // AI_ENABLED (флаг старого синхронного Anthropic-контура) — только chat.use.
   const canAiAgent = authStatus.loggedIn && canChat;
@@ -3209,69 +3208,66 @@ export function App() {
   const availableTabs: MenuTabId[] = [
     ...(authStatus.loggedIn ? (['history'] as const) : []),
     ...(authStatus.loggedIn ? (['user_screens'] as const) : []),
-    ...(caps.canViewMasterData ? (['contracts'] as const) : []),
-    ...(caps.canViewEngines ? (['engines'] as const) : []),
+    ...(['contracts'] as const),
+    ...(['engines'] as const),
     // Поиск по файлам оператора: те же права, что у двигателей (карточка — двигатель).
-    ...(caps.canViewEngines ? (['file_search'] as const) : []),
+    ...(['file_search'] as const),
     // Реестр номеров РМЗ — тот же контур, что и двигатели (право `engines.view`): там
     // видно, куда делась карточка, и кто её удалил.
-    ...(caps.canViewEngines ? (['engine_rmz_numbers'] as const) : []),
+    ...(['engine_rmz_numbers'] as const),
     // Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
     // 09.12.2026). Право отдельное (`products.view`), иначе граница «изделие ≠
     // двигатель» протёкла бы обратно через права.
-    ...(caps.canViewProducts ? (['product_items'] as const) : []),
+    ...(['product_items'] as const),
     // Производственная программа (ПП): план производства читает весь производственный
     // контур (право `production_program.view`), ведёт его — тот, кому выдано `.edit`.
-    ...(caps.canViewProductionProgram ? (['production_program'] as const) : []),
+    ...(['production_program'] as const),
     // Этапы работ — строки истории ремонта, право то же, что у истории.
-    ...(caps.canViewOperations ? (['work_sheets'] as const) : []),
-    ...(caps.canViewReports ? (['assembly_forecast'] as const) : []),
-    ...(caps.canViewMasterData ? (['engine_brands'] as const) : []),
-    ...(caps.canViewMasterData ? (['engine_brand_groups'] as const) : []),
-    ...(caps.canViewMasterData ? (['counterparties'] as const) : []),
-    ...(caps.canViewSupplyRequests ? (['requests', 'tool_accounting'] as const) : []),
-    ...(caps.canViewMasterData ? (['services', 'services_by_brand'] as const) : []),
-    ...(caps.canViewMasterData ? (['service_price_orders'] as const) : []),
-    ...(caps.canViewWorkOrders ? (['work_orders'] as const) : []),
-    ...(caps.canViewWorkOrders ? (['work_order_templates'] as const) : []),
+    ...(['work_sheets'] as const),
+    ...(['assembly_forecast'] as const),
+    ...(['engine_brands'] as const),
+    ...(['engine_brand_groups'] as const),
+    ...(['counterparties'] as const),
+    ...(['requests', 'tool_accounting'] as const),
+    ...(['services', 'services_by_brand'] as const),
+    ...(['service_price_orders'] as const),
+    ...(['work_orders'] as const),
+    ...(['work_order_templates'] as const),
     // Legacy справочники: меню скрыто, создание/просмотр через Склад → Номенклатура (фильтр по типу).
     // Прямой переход (deeplink, история) по-прежнему работает — компоненты остаются ниже в коде.
     // ...(caps.canViewParts ? (['parts'] as const) : []),
     // ...(caps.canViewMasterData ? (['tools'] as const) : []),
-    ...(caps.canViewEmployees ? (['employees'] as const) : []),
+    ...(['employees'] as const),
     // Детский и организационный модули: карточки детей и журнал выдачи подарков.
-    ...(caps.canViewChildren ? (['children'] as const) : []),
-    ...(caps.canViewOrganization ? (['organization'] as const) : []),
-    ...(caps.canViewTimesheets ? (['timesheets'] as const) : []),
-    ...(caps.canViewMasterData
-      ? (['nomenclature', 'parts_dedupe', 'stock_balances', 'warehouse_locations', 'stock_documents', 'stock_receipts', 'stock_issues', 'stock_transfers', 'stock_inventory', 'repair_fund_audit', 'warehouse_analytics', 'engine_assembly_bom', 'repair_norms', 'ppe_cards', 'ppe_norms', 'ppe_groups', 'ppe_collective', 'ppe_import', 'ppe_stock', 'ppe_reports', 'ppe_vacations'] as const)
-      : []),
-    ...(caps.canUseUpdates ? (['changes'] as const) : []),
+    ...(['children'] as const),
+    ...(['organization'] as const),
+    ...(['timesheets'] as const),
+    ...(['nomenclature', 'parts_dedupe', 'stock_balances', 'warehouse_locations', 'stock_documents', 'stock_receipts', 'stock_issues', 'stock_transfers', 'stock_inventory', 'repair_fund_audit', 'warehouse_analytics', 'engine_assembly_bom', 'repair_norms', 'ppe_cards', 'ppe_norms', 'ppe_groups', 'ppe_collective', 'ppe_import', 'ppe_stock', 'ppe_reports', 'ppe_vacations'] as const),
+    ...(['changes'] as const),
     ...(authStatus.loggedIn ? (['notes'] as const) : []),
     ...(authStatus.loggedIn ? (['drafts'] as const) : []),
-    ...(caps.canViewReports ? (['reports', 'custom_reports', 'report_templates'] as const) : []),
-    ...(caps.canViewPrintForms ? (['print_forms', 'print_documents'] as const) : []),
-    ...(caps.canViewMasterData ? (['masterdata'] as const) : []),
-    ...(caps.canViewMasterData ? (['empty_cards'] as const) : []),
-    ...(caps.canManageWorkshops || caps.canViewMasterData ? (['workshops', 'workshop_stats'] as const) : []),
-    ...(caps.canViewWarehouseLocations || caps.canManageWarehouseLocations ? (['warehouses_admin'] as const) : []),
-    ...(canViewAudit ? (['audit'] as const) : []),
-    ...(canViewDeleted ? (['deleted'] as const) : []),
-    ...(String(authStatus.user?.role ?? '').toLowerCase() === 'superadmin' ? (['access_sections'] as const) : []),
+    ...(['reports', 'custom_reports', 'report_templates'] as const),
+    ...(['print_forms', 'print_documents'] as const),
+    ...(['masterdata'] as const),
+    ...(['empty_cards'] as const),
+    ...(['workshops', 'workshop_stats'] as const),
+    ...(['warehouses_admin'] as const),
+    ...(['audit'] as const),
+    ...(['deleted'] as const),
+    ...(['access_sections'] as const),
     // Управление пользователями (перенос экрана веб-админа в общий рендерер,
     // этап 6 нити веб-паритета): право `admin.users.manage`.
-    ...(caps.canManageUsers ? (['admin_users'] as const) : []),
+    ...(['admin_users'] as const),
     // Админ-консоль (клиенты парка, диагностика, статистика) — экраны старого
     // веб-админа, перенесённые в общий рендерер 15.12.2026. То же право:
     // `admin.users.manage`, а оно после 15.12.2026 только у супер-админа.
-    ...(caps.canManageUsers ? (['admin_console'] as const) : []),
+    ...(['admin_console'] as const),
   ];
-  const sectionGatedTabsFull = sectionMembership
-    ? availableTabs.filter((t) => {
-        const sectionId = SECTION_BY_TAB.get(t);
-        return !sectionId || sectionMembership[sectionId] != null;
-      })
-    : availableTabs;
+  // ГРАНИЦА РАЗДЕЛОВ — ТЕПЕРЬ НЕ В ИНТЕРФЕЙСЕ (решение владельца 15.12.2026:
+  // «интерфейс одинаковый для всех, роль — к выдаче данных»). Раздел доступен
+  // любому пользователю программы, а ДАННЫЕ режет сервер: в реплику строки
+  // закрытых разделов не приезжают, поэтому раздел открывается пустым.
+  const sectionGatedTabsFull = availableTabs;
   // Операторский пресет меню — ОТДЕЛЬНАЯ НАСТРОЙКА (Настройки → «Операторский
   // пресет меню»), а не урезание по платформе. Промт КАРМАНА #142: «планшетная
   // версия — полный функционал, все модули; версия для компьютера — копия
@@ -7064,11 +7060,11 @@ export function App() {
           />
         )}
 
-        {t === 'audit' && canViewAudit && <SuperadminAuditPage />}
+        {t === 'audit' && <SuperadminAuditPage />}
 
         {t === 'admin_users' && caps.canManageUsers && <AdminUsersPage canManageUsers={caps.canManageUsers} />}
         {t === 'admin_console' && caps.canManageUsers && <SuperadminConsolePage />}
-        {t === 'deleted' && canViewDeleted && <DeletedObjectsPage />}
+        {t === 'deleted' && <DeletedObjectsPage />}
 
         {t === 'admin' && <div style={{ color: 'var(--muted)' }}>Раздел перемещён в карточку сотрудника.</div>}
 
