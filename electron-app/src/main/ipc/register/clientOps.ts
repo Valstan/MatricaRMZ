@@ -59,22 +59,37 @@ export function registerClientOpsIpc(_ctx: IpcContext) {
   ipcMain.handle('clientOps:valentinki:status', async () =>
     getValentinkiState({ supply: valentinkiSupply(app.getPath('userData')), appDir: valentinkiAppDir() }),
   );
-  ipcMain.handle('clientOps:valentinki:launch', async () =>
-    launchValentinki({
-      supply: valentinkiSupply(app.getPath('userData')),
-      appDir: valentinkiAppDir(),
-      onProgress: (progress) => {
-        try {
-          for (const win of BrowserWindow.getAllWindows()) {
-            if (win.isDestroyed()) continue;
-            win.webContents.send('clientOps:valentinki:progress', progress);
+  ipcMain.handle('clientOps:valentinki:launch', async () => {
+    // След в журнале: нажатие «Открыть настройки „Валентинок“» — это тоже действие оператора
+    // (живой факт 15.12.2026, 15:35 МСК: нажатие было, а в журнале — пусто). Без следа разбор
+    // «что делала кнопка» после приёмки невозможен.
+    const { logToFile } = createFileLogger(app);
+    try {
+      const res = await launchValentinki({
+        supply: valentinkiSupply(app.getPath('userData')),
+        appDir: valentinkiAppDir(),
+        onProgress: (progress) => {
+          try {
+            for (const win of BrowserWindow.getAllWindows()) {
+              if (win.isDestroyed()) continue;
+              win.webContents.send('clientOps:valentinki:progress', progress);
+            }
+          } catch {
+            // окно могло закрыться — оператору состояние уже не нужно
           }
-        } catch {
-          // окно могло закрыться — оператору состояние уже не нужно
-        }
-      },
-    }),
-  );
+        },
+      });
+      if (res.ok) {
+        logToFile(`valentinki launch: outcome=${res.outcome}, version=${res.state?.installedVersion || '?'}`);
+      } else {
+        logToFile(`valentinki launch failed: ${res.error}`);
+      }
+      return res;
+    } catch (e) {
+      logToFile(`valentinki launch error: ${String(e)}`);
+      throw e;
+    }
+  });
 
   /**
    * Настройки оформления — прямо в «Матрице РМЗ» (заказ владельца 07.12.2026).
