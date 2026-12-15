@@ -112,12 +112,71 @@ const HELPERS = `
   };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const byText = (label) => [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b).includes(label));
+  /**
+   * Дождаться кнопки. Одноразовая проверка не катит: кнопка «Новый план»
+   * рисуется только при canEdit, а карта прав рендерера доезжает ПОСЛЕ входа
+   * (грабля PC79) — на холодном клиенте кнопки ещё нет, а через пару
+   * секунд она уже на экране. Поэтому ждём, а не ругаемся сразу.
+   */
+  const waitForText = async (label, ms = 40000) => {
+    const deadline = Date.now() + ms;
+    while (Date.now() < deadline) {
+      const b = byText(label);
+      if (b) return b;
+      await wait(500);
+    }
+    return null;
+  };
+  /**
+   * Кнопка «Новый план» живёт в списке программ. Пока открыта карточка,
+   * левая панель — узкий рельс, и кнопки там нет: сначала возвращаемся к
+   * списку («Вернуться к списку производственных программ»), потом ищем.
+   */
+  const waitForNewPlanButton = async (ms = 40000) => {
+    const deadline = Date.now() + ms;
+    while (Date.now() < deadline) {
+      const b = byText('Новый план');
+      if (b) return b;
+      const back = document.querySelector('[data-pp-action="back-to-list"]');
+      if (back) { click(back); await wait(2000); }
+      else { await wait(500); }
+    }
+    return null;
+  };
   const dismissModals = async () => {
     for (let i = 0; i < 8; i++) {
       const b = byText('За работу!') ?? byText('Отклонить');
       if (!b) break;
       click(b); await wait(300);
     }
+  };
+  /**
+   * Кастомный диалог ввода имени (ConfirmContext) — в Electron системный
+   * window.prompt не работает, поэтому код спрашивает имя через него.
+   * Заполняем поле и жмём «Сохранить».
+   */
+  const fillPromptText = async (value) => {
+    for (let i = 0; i < 30; i++) {
+      const title = document.querySelector('#prompt-text-title');
+      if (title) {
+        // Кнопки ищем ВНУТРИ диалога: в самой программе есть своя кнопка
+        // «Сохранить», и по всему документу смоук кликал не ту.
+        const card = title.parentElement;
+        const input = card.querySelector('input');
+        if (input) {
+          const proto = window.HTMLInputElement.prototype;
+          Object.getOwnPropertyDescriptor(proto, 'value').set.call(input, value);
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          await wait(400);
+          const ok = [...card.querySelectorAll('button')].find((b) => txt(b) === 'Сохранить');
+          if (ok) { click(ok); await wait(900); return { ok: true }; }
+          return { ok: false, reason: 'кнопки «Сохранить» в диалоге нет', buttons: [...card.querySelectorAll('button')].map((b) => txt(b)) };
+        }
+        return { ok: false, reason: 'в диалоге нет поля ввода' };
+      }
+      await wait(300);
+    }
+    return { ok: false, reason: 'диалог ввода имени не открылся' };
   };
   const parseSlots = (raw) => { try { const v = JSON.parse(raw); return Array.isArray(v) ? v.map((s) => ({ caption: String(s.caption ?? ''), employeeId: s.employeeId ?? null, fullName: String(s.fullName ?? '') })) : null; } catch (e) { return null; } };
   const sameSlots = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -138,6 +197,24 @@ const HELPERS = `
     it.click(); await wait(2500);
     return { ok: true };
   };
+  /**
+   * Открыть карточку программы по её id.
+   *
+   * Нужно с тех пор, как вид раздела стал «каталогом» (PR #2398): программа,
+   * созданная серверной дверью, больше не открывается сама — в правой колонке
+   * остаётся «Выберите программу слева», и кнопок карточки («Печать») на экране
+   * нет. Смоук обязан открыть плитку сам, как это делает оператор.
+   */
+  const openProgramById = async (id) => {
+    const res = await window.matrica.productionProgram.list();
+    const row = (res.ok ? res.rows : []).find((r) => r.id === id);
+    const title = String(row?.title ?? '').trim();
+    const tiles = [...document.querySelectorAll('[data-pp-tile="card"]')].filter(visible);
+    const tile = tiles.find((t) => title && txt(t).includes(title));
+    if (!tile) return { ok: false, reason: 'плитка программы не найдена', title, tiles: tiles.length };
+    click(tile); await wait(2500);
+    return { ok: true, title };
+  };
 `;
 
 const C1 = [
@@ -156,11 +233,24 @@ async function main() {
   await send(ws, 'Page.reload', { ignoreCache: true });
   await sleep(5000);
 
-  // 1. Вход суперадмином (у него есть право на шаблон по роли).
+  // 1. Вход СУПЕРАДМИНОМ (у него есть право на шаблон по роли).
+  //
+  // ⚠️ Раньше смоук принимал «уже залогинен» — кем угодно. Но после прошлого
+  // прогона сессия остаётся за `verify` (admin), а у admin НЕТ права
+  // `production_program.edit` ⇒ кнопки «Новый план» на экране нет, и прогон
+  // падал на ровном месте. Поэтому вход строгий: роль должна быть superadmin,
+  // иначе входим заново мостом `auth.login` (форма после logout не появляется,
+  // а `Page.reload` роняет клиент — грабли скилла).
   const login = await evaluate(
     ws,
     `const st = await window.matrica.auth.status();
-     if (st?.loggedIn) return { ok: true, already: true, role: st?.user?.role ?? null };
+     const isSuper = st?.loggedIn && st?.user?.role === 'superadmin';
+     if (isSuper) return { ok: true, already: true, role: st?.user?.role ?? null, who: st?.user?.username ?? null };
+     if (st?.loggedIn) {
+       const r = await window.matrica.auth.login({ username: 'valstan', password: 'valstan-dev' });
+       const s2 = await window.matrica.auth.status();
+       return { ok: Boolean(s2?.loggedIn) && s2?.user?.role === 'superadmin', relogin: true, role: s2?.user?.role ?? null, who: s2?.user?.username ?? null, error: r?.error ?? null };
+     }
      const inputs = [...document.querySelectorAll('input')].filter(visible);
      const pwd = inputs.find((i) => i.type === 'password');
      const user = inputs.find((i) => i.type !== 'password');
@@ -175,6 +265,13 @@ async function main() {
   );
   note(login.ok, 'вход суперадмином', login);
   if (!login.ok) throw new Error('логин не прошёл');
+  // ⚠️ После мостового входа карта прав РЕНДЕРЕРА не освежается: сессия уже
+  // суперадмин, а кнопка «Новый план» (нужна права production_program.edit)
+  // ещё не появилась — проверено на стенде. Лечится перезагрузкой страницы.
+  if (login.relogin) {
+    await send(ws, 'Page.reload', { ignoreCache: true });
+    await sleep(6000);
+  }
   await sleep(1500);
   await evaluate(ws, `await dismissModals(); return true;`);
 
@@ -204,8 +301,8 @@ async function main() {
   const before = await evaluate(ws, `const res = await window.matrica.productionProgram.list(); return res.ok ? res.rows.map((r) => r.id) : [];`);
   const created1 = await evaluate(
     ws,
-    `const b = byText('Новый план');
-     if (!b) return { ok: false, reason: 'кнопки «Новый план» нет' };
+    `const b = await waitForText('Новый план');
+     if (!b) return { ok: false, reason: 'кнопки «Новый план» нет (не дождались прав)' };
      click(b); await wait(3000);
      for (let i = 0; i < 40; i++) {
        const res = await window.matrica.productionProgram.list();
@@ -253,26 +350,37 @@ async function main() {
   );
   note(replicaC1.ok, 'реплика показала ручной состав C1', replicaC1);
 
-  // 7. Окно печати: кнопка шаблона видна (право есть) + «Сохранить как шаблон по умолчанию».
+  // 7. Открываем карточку программы (вид-каталог сам её не открывает) —
+  //    иначе кнопок карточки («Печать») на экране нет.
+  const openCard = await evaluate(
+    ws,
+    `return await openProgramById(${JSON.stringify(p1Id)});`,
+    60000,
+  );
+  note(openCard.ok, 'карточка программы открыта', openCard.ok ? undefined : openCard);
+  if (!openCard.ok) throw new Error(`карточка программы не открылась: ${openCard.reason}`);
+
+  // 8. Окно печати: кнопка шаблона видна (право есть) + «Сохранить как шаблон по умолчанию».
   const openPreview = await evaluate(
     ws,
-    `const b = document.querySelector('[data-pp-action="print"]');
-     if (!b) return { ok: false, reason: 'кнопка «Печать» не найдена' };
-     click(b); await wait(2500);
-     const sel = document.querySelector('[data-pp-signature-template-select]');
-     const apply = document.querySelector('[data-pp-signature-template-apply]');
+    `const sel = document.querySelector('[data-pp-signature-template-select]');
      const save = document.querySelector('[data-pp-signature-template-save-default]');
-     return { ok: true, hasSelect: !!sel, hasApply: !!apply, hasSave: !!save };`,
+     // Отдельной кнопки «Применить шаблон» больше нет: применение идёт через
+     // onChange селекта (PR #2386). Проверяем, что селект на месте.
+     const options = sel ? [...sel.options].map((o) => o.value).filter(Boolean) : [];
+     return { ok: true, hasSelect: !!sel, hasSave: !!save, options };`,
   );
-  note(openPreview.ok && openPreview.hasSelect && openPreview.hasApply && openPreview.hasSave, 'окно печати открылось, блок шаблона виден (право есть)', openPreview);
+  note(openPreview.ok && openPreview.hasSelect && openPreview.hasSave, 'блок шаблона подписей виден (право есть)', openPreview);
   const shots = [await shot(ws, 'template-block')];
 
   const saved = await evaluate(
     ws,
-    `window.prompt = () => ${JSON.stringify(TPL_NAME)};
-     const b = document.querySelector('[data-pp-signature-template-save-default]');
+    `const b = document.querySelector('[data-pp-signature-template-save-default]');
      if (!b) return { ok: false, reason: 'кнопки «Сохранить как шаблон по умолчанию» нет' };
-     click(b); await wait(3500);
+     click(b); await wait(1200);
+     const filled = await fillPromptText(${JSON.stringify(TPL_NAME)});
+     if (!filled.ok) return { ok: false, reason: filled.reason };
+     await wait(2500);
      const res = await window.matrica.productionProgram.listSignatureTemplates();
      if (!res.ok) return { ok: false, reason: 'список шаблонов не прочитан' };
      const t = res.rows.find((x) => x.name === ${JSON.stringify(TPL_NAME)});
@@ -296,7 +404,7 @@ async function main() {
   );
   const tplId = saved.tpl?.id ?? null;
 
-  // 8. Ручная правка P1 ПОСЛЕ шаблона (C2) — дефолт её перетирать не должен.
+  // 9. Ручная правка P1 ПОСЛЕ шаблона (C2) — дефолт её перетирать не должен.
   const setC2 = await evaluate(
     ws,
     `const r = await window.matrica.productionProgram.update({ id: ${JSON.stringify(p1Id)}, signatureSlots: JSON.stringify(${JSON.stringify(C2)}), signatureTemplateId: null });
@@ -304,12 +412,12 @@ async function main() {
   );
   note(setC2.ok, 'состав P1 заменён вручную на C2 (ссылка на шаблон снята)', setC2);
 
-  // 9. Новый план P2 — он обязан прийти с подписями шаблона (критерий 1).
+  // 10. Новый план P2 — он обязан прийти с подписями шаблона (критерий 1).
   const before2 = await evaluate(ws, `const res = await window.matrica.productionProgram.list(); return res.ok ? res.rows.map((r) => r.id) : [];`);
   const created2 = await evaluate(
     ws,
-    `const b = byText('Новый план');
-     if (!b) return { ok: false, reason: 'кнопки «Новый план» нет' };
+    `const b = await waitForNewPlanButton();
+     if (!b) return { ok: false, reason: 'кнопки «Новый план» нет (не дождались прав)' };
      click(b); await wait(3000);
      for (let i = 0; i < 40; i++) {
        const res = await window.matrica.productionProgram.list();
@@ -337,7 +445,7 @@ async function main() {
   note(p2.ok && JSON.stringify(p2.slots) === JSON.stringify(C1), 'критерий 1: новая программа пришла с подписями шаблона', { slots: p2.slots ?? null });
   note(p2.ok && p2.templateId === tplId, 'критерий 1: у новой программы стоит ссылка на шаблон', { templateId: p2.templateId ?? null, tplId });
 
-  // 10. Критерий 4: ручная правка P1 не перетёрта дефолтом.
+  // 11. Критерий 4: ручная правка P1 не перетёрта дефолтом.
   const p1After = await evaluate(
     ws,
     `const one = await window.matrica.productionProgram.get(${JSON.stringify(p1Id)});
@@ -347,7 +455,7 @@ async function main() {
   note(p1After.ok && JSON.stringify(p1After.slots) === JSON.stringify(C2), 'критерий 4: ручная правка P1 не перетёрта дефолтом', { slots: p1After.slots ?? null });
   note(p1After.ok && (p1After.templateId ?? null) === null, 'критерий 4: у ручной правки ссылка на шаблон снята', { templateId: p1After.templateId ?? null });
 
-  // 11. Критерий 2: «Применить шаблон» — кнопка в окне печати.
+  // 12. Критерий 2: «Применить шаблон» — кнопка в окне печати.
   await evaluate(ws, `await dismissModals(); return true;`);
   const applied = await evaluate(
     ws,
@@ -365,14 +473,13 @@ async function main() {
      if (!sel) return { ok: false, reason: 'список шаблонов не найден' };
      const opt = [...sel.options].find((o) => o.value === ${JSON.stringify(tplId)});
      if (!opt) return { ok: false, reason: 'шаблон не найден в списке', options: [...sel.options].map((o) => o.textContent) };
-     setVal(sel, ${JSON.stringify(tplId)}); await wait(600);
-     const apply = document.querySelector('[data-pp-signature-template-apply]');
-     if (!apply) return { ok: false, reason: 'кнопка «Применить шаблон» не найдена' };
-     click(apply); await wait(3000);
-     return { ok: true };`,
+     // Отдельной кнопки «Применить шаблон» нет: применение идёт по onChange
+     // селекта (PR #2386). Ставим значение и шлём change — это и есть действие.
+     setVal(sel, ${JSON.stringify(tplId)}); await wait(3000);
+     return { ok: true, selected: sel.value };`,
     90000,
   );
-  note(applied.ok, 'кнопка «Применить шаблон» нажата', applied);
+  note(applied.ok, 'шаблон применён выбором в списке', applied);
 
   const p1Applied = await evaluate(
     ws,
@@ -392,7 +499,7 @@ async function main() {
   note(p1Applied.ok && p1Applied.templateId === tplId, 'критерий 2: у программы стоит ссылка на применённый шаблон', { templateId: p1Applied.templateId ?? null });
   shots.push(await shot(ws, 'applied'));
 
-  // 12. Критерий 8: архив программы шаблоны не трогает.
+  // 13. Критерий 8: архив программы шаблоны не трогает.
   const archived = await evaluate(
     ws,
     `const r = await window.matrica.productionProgram.remove(${JSON.stringify(p1Id)});
@@ -403,7 +510,7 @@ async function main() {
   );
   note(archived.ok && archived.templateAlive, 'критерий 8: архив программы не тронул шаблоны', archived);
 
-  // 13. Критерий 7 и 6: другой пользователь (verify, админ) — шаблон виден (общий),
+  // 14. Критерий 7 и 6: другой пользователь (verify, админ) — шаблон виден (общий),
   //     а кнопок нет и сервер отказывает.
   await evaluate(ws, `try { await window.matrica.auth.logout(); } catch (e) {} return true;`);
   await send(ws, 'Page.reload', { ignoreCache: true });
@@ -436,7 +543,9 @@ async function main() {
      if (target) { click(target); await wait(2000); }
      const printBtn = document.querySelector('[data-pp-action="print"]');
      if (printBtn) { click(printBtn); await wait(2500); }
-     const hasBlock = !!document.querySelector('[data-pp-signature-template-apply]');
+     // Блока шаблона (список + кнопка сохранения) без права быть не должно.
+     const hasBlock = !!document.querySelector('[data-pp-signature-template-select]')
+       || !!document.querySelector('[data-pp-signature-template-save-default]');
      return { ok: true, templateVisible: !!t, ownerId: t?.ownerId ?? null, refused: { ok: Boolean(refused?.ok), error: refused?.error ?? null }, hasBlock };`,
     90000,
   );
@@ -444,7 +553,7 @@ async function main() {
   note(asVerify.refused?.ok === false, 'критерий 7: сервер отказал в правке шаблона без права', asVerify.refused ?? null);
   note(asVerify.hasBlock === false, 'критерий 7: без права кнопок шаблона нет вовсе', { hasBlock: asVerify.hasBlock });
 
-  // 14. Уборка: программы и шаблон прогона.
+  // 15. Уборка: программы и шаблон прогона.
   const cleanup = await evaluate(
     ws,
     `const res = await window.matrica.productionProgram.list();

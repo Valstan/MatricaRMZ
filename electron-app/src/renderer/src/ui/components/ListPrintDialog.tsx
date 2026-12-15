@@ -4,6 +4,7 @@ import {
   DEFAULT_LIST_NUMBER_COLUMNS,
   parsePrintTemplateLayout,
   printSectionTypographyCss,
+  printTemplateDisabledColumns,
   resolvePrintTemplate,
   resolvePrintTypographySizes,
   type ListExportSpec,
@@ -14,7 +15,12 @@ import {
 
 import { Button } from './Button.js';
 import { PrintColumnWidthEditor, type PrintColumnWidthEditorColumn } from './PrintColumnWidthEditor.js';
-import { persistPrintColumnIds, resolvePrintColumnIds } from '../utils/listColumnSelection.js';
+import {
+  persistPrintColumnIds,
+  persistPrintListLayout,
+  resolvePrintColumnIds,
+  type PrintSortState,
+} from '../utils/listColumnSelection.js';
 import {
   hasPrintColumnMismatch,
   printColumnIdsWithMissing,
@@ -210,10 +216,33 @@ export function ListPrintDialog<T>(props: {
    * Не задан — печать работает как раньше: ширины считает раскладка, без шаблона.
    */
   templateEntityKey?: string;
+  /**
+   * Параметры отображения списка глазами оператора: сортировка и группировка.
+   *
+   * Мастер печати их ПОМНИТ — в своей записи и в шаблоне печатной формы, — а
+   * вывод идёт по строкам, которые страница уже отсортировала и сгруппировала.
+   * Правило владельца (10.12.2026): «что видит оператор на экране, то и должно
+   * выводиться» — и на лист, и в файл, и в письмо.
+   */
+  listUiState?: {
+    /** Поле сортировки списка. */
+    sortKey?: string;
+    /** Направление сортировки. */
+    sortDir?: 'asc' | 'desc';
+    /** Поле группировки списка. */
+    groupBy?: string;
+  };
 }) {
   const [columnIds, setColumnIds] = useState<string[]>(() =>
     resolvePrintColumnIds({ storageKey: props.storageKey, columns: props.columns, visibleColumnIds: props.visibleColumnIds }),
   );
+  /**
+   * Колонки, снятые печатной формой (шаблоном): их нет ни на листе, ни в файле.
+   *
+   * Форма может колонку убрать — но не может ни добавить, ни переставить: порядок и
+   * состав — это раскладка СПИСКА оператора (правило владельца 10.12.2026).
+   */
+  const [templateDisabledColumns, setTemplateDisabledColumns] = useState<string[]>([]);
   /**
    * Блоки печатной формы (владелец 05.12.2026): что выводить, а что не выводить.
    * По умолчанию всё включено — снятая галочка убирает блок совсем (и с листа, и из файла).
@@ -251,6 +280,50 @@ export function ListPrintDialog<T>(props: {
   /** Ориентацию оператор ещё не трогал — тогда её можно взять из настройки печати. */
   const orientationTouched = useRef(false);
 
+  /**
+   * Сортировка и группировка списка — как их видит оператор (заказ 10.12.2026).
+   *
+   * Мастер печати их ПОМНИТ: записывает в свою запись и в шаблон печатной формы.
+   * Сами строки уже отсортированы и сгруппированы страницей — мастер берёт их
+   * готовыми, поэтому «что видит оператор, то и выводится» сходится без пересчёта.
+   */
+  const listSort: PrintSortState | undefined = props.listUiState?.sortKey
+    ? {
+        key: String(props.listUiState.sortKey),
+        dir: props.listUiState.sortDir === 'desc' ? 'desc' : 'asc',
+      }
+    : undefined;
+  /** Группировка «none» — это «без группировки», а не поле группировки. */
+  const listGroupBy =
+    props.listUiState?.groupBy && props.listUiState.groupBy !== 'none'
+      ? String(props.listUiState.groupBy)
+      : undefined;
+  /**
+   * Ключ раскладки списка: видимые колонки одной строкой.
+   *
+   * Сам массив `visibleColumnIds` страница собирает заново каждый рендер, и следить
+   * за ним в зависимостях — значит писать в хранилище на каждом рендере. Ключ меняется
+   * только когда меняется состав или порядок колонок.
+   */
+  const screenColumnKey = props.visibleColumnIds.join('|');
+
+  /**
+   * Запомнить сортировку и группировку рядом с набором колонок: одна запись — одна
+   * раскладка. Без этого форма знала бы набор колонок, но не знала бы, в каком
+   * порядке и по каким группам шли строки.
+   */
+  useEffect(() => {
+    persistPrintListLayout(
+      props.storageKey,
+      {
+        ...(listSort ? { sort: listSort } : {}),
+        ...(listGroupBy ? { groupBy: listGroupBy } : {}),
+      },
+      props.visibleColumnIds,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `props.visibleColumnIds` — новый массив каждый рендер; следим за ключом
+  }, [props.storageKey, screenColumnKey, listSort?.key, listSort?.dir, listGroupBy]);
+
   useEffect(() => {
     let alive = true;
     void loadPrintTypography().then((loaded) => {
@@ -281,7 +354,8 @@ export function ListPrintDialog<T>(props: {
   }, []);
 
   /**
-   * Шаблон печатной формы: ширины колонок из него едут в печать.
+   * Шаблон печатной формы: из него едут в печать ширины колонок и снятые формой
+   * колонки.
    *
    * Шаблон выбирается общим правилом (`resolvePrintTemplate`): личный перекрывает
    * общий, внутри уровня — помеченный «по умолчанию». Без шаблона печать
@@ -308,7 +382,11 @@ export function ListPrintDialog<T>(props: {
         // Типографика по разделам — тоже из шаблона: «список одним шрифтом, шапка другим».
         const sectionPatch = layout.sectionTypography ?? {};
         if (Object.keys(sectionPatch).length) setSectionTypography(sectionPatch);
-        if (Object.keys(widths).length || Object.keys(sectionPatch).length) setTemplateApplied(true);
+        // Колонки, которые форма сняла, не печатаются. Порядок шаблон НЕ задаёт:
+        // порядок — это раскладка списка оператора (правило владельца 10.12.2026).
+        const disabled = printTemplateDisabledColumns(layout);
+        if (disabled.length) setTemplateDisabledColumns(disabled);
+        if (Object.keys(widths).length || Object.keys(sectionPatch).length || disabled.length) setTemplateApplied(true);
       })
       .catch(() => undefined);
     return () => {
@@ -316,22 +394,51 @@ export function ListPrintDialog<T>(props: {
     };
   }, [props.templateEntityKey]);
 
-  /** Сохранить текущие ширины как личный шаблон формы — «в следующий раз уже так». */
+  /**
+   * Сохранить раскладку печати как личный шаблон формы — «в следующий раз уже так».
+   *
+   * В шаблон едут: ширины колонок, СОСТАВ и ПОРЯДОК колонок, сортировка и
+   * группировка. Заказ владельца 10.12.2026: «мастер печати должен запоминать»
+   * эти параметры — а сохранить их больше некуда, кроме формы.
+   *
+   * Название шаблона прежнее («Ширины колонок»): иначе рядом появился бы второй
+   * личный шаблон по умолчанию, а сервер берёт по умолчанию ровно один на пару
+   * «владелец + вид объекта + форма» — новый вытеснил бы старый, а тот остался
+   * бы в списке форм.
+   */
   const saveColumnWidthsAsTemplate = async () => {
     const entityKey = props.templateEntityKey;
     if (!entityKey) return;
     setTemplateSaving(true);
     setTemplateError('');
     try {
-      const columns = printedColumnIds
-        .map((id) => ({ id, enabled: true, width: Math.round((columnWidths[id] ?? 0) * 10) / 10 }))
-        .filter((c) => c.width > 0);
+      const printed = new Set(printedColumnIds);
+      const columns: Array<{ id: string; enabled: boolean; order?: number; width?: number }> = printedColumnIds.map(
+        (id, index) => {
+          const width = columnWidths[id];
+          return {
+            id,
+            enabled: true,
+            order: index + 1,
+            ...(typeof width === 'number' && width > 0 ? { width: Math.round(width * 10) / 10 } : {}),
+          };
+        },
+      );
+      // Колонки, снятые формой, — тоже в шаблоне: форма помнит свой состав.
+      for (const column of props.columns) {
+        if (printed.has(column.id)) continue;
+        columns.push({ id: column.id, enabled: false });
+      }
       const result = await window.matrica.printForms.templates.save({
         ownerId: 'personal',
         entityKey,
         formKey: entityKey,
         name: 'Ширины колонок',
-        layoutJson: JSON.stringify({ columns }),
+        layoutJson: JSON.stringify({
+          columns,
+          ...(listSort ? { sort: listSort } : {}),
+          ...(listGroupBy ? { groupBy: listGroupBy } : {}),
+        }),
         isDefault: true,
       });
       if (!result.ok) {
@@ -350,7 +457,32 @@ export function ListPrintDialog<T>(props: {
   const limit = Math.max(1, Math.trunc(Number(limitText) || 0));
   const rows = limitEnabled && Number.isFinite(limit) ? scopeRows.slice(0, limit) : scopeRows;
 
-  const fields = props.columns.filter((c) => columnIds.includes(c.id));
+  /**
+   * Колонки печати — в ПОРЯДКЕ ПЕЧАТИ.
+   *
+   * Порядок берётся из раскладки списка оператора (`columnIds` — их принёс
+   * `resolvePrintColumnIds`), а не из порядка объявления колонок в коде страницы.
+   * Раньше порядок объявления и побеждал, и перестановка колонок мышью в списке до
+   * печати не доезжала вовсе — ни на лист, ни в Excel, ни в письмо.
+   */
+  const printColumnIds = columnIds.filter((id) => !templateDisabledColumns.includes(id));
+  const fields = printColumnIds
+    .map((id) => props.columns.find((c) => c.id === id))
+    .filter((c): c is ListPrintColumn<T> => Boolean(c));
+  /**
+   * Все колонки мастера — сначала видимые в списке (в его порядке), потом остальные.
+   *
+   * Так список галочек в мастере читается как сам список: видно, что порядок
+   * колонок — тот же, что на экране.
+   */
+  const orderedColumns: ListPrintColumn<T>[] = (() => {
+    const byId = new Map(props.columns.map((c) => [c.id, c]));
+    const visible = props.visibleColumnIds
+      .map((id) => byId.get(id))
+      .filter((c): c is ListPrintColumn<T> => Boolean(c));
+    const visibleIds = new Set(visible.map((c) => c.id));
+    return [...visible, ...props.columns.filter((c) => !visibleIds.has(c.id))];
+  })();
   /**
    * Колонки-номера на листе. По умолчанию — сквозная «№» (как печатали все списки до сих
    * пор). Список может прислать свои: нумерация стала обычной колонкой, значит, её можно
@@ -467,7 +599,7 @@ export function ListPrintDialog<T>(props: {
         const nextIds = prev.filter((id) => !removed.has(id));
         for (const id of added) if (!nextIds.includes(id)) nextIds.push(id);
         if (nextIds.length === prev.length && nextIds.every((id, i) => id === prev[i])) return prev;
-        persistPrintColumnIds(props.storageKey, nextIds);
+        persistPrintColumnIds(props.storageKey, nextIds, props.visibleColumnIds);
         return nextIds;
       });
     }
@@ -485,30 +617,39 @@ export function ListPrintDialog<T>(props: {
     }
   };
 
+  /**
+   * Включить/выключить колонку в мастере.
+   *
+   * Отсчёт идёт от НАПЕЧАТАННОГО набора: колонку, снятую формой, оператор всё равно
+   * может включить — его действие сильнее сохранённого в шаблоне.
+   */
   const toggleColumn = (id: string) => {
+    const isPrinted = printColumnIds.includes(id);
     setColumnIds((prev) => {
-      const next = prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id];
-      persistPrintColumnIds(props.storageKey, next);
+      const next = isPrinted ? prev.filter((v) => v !== id) : [...prev, id];
+      persistPrintColumnIds(props.storageKey, next, props.visibleColumnIds);
       return next;
     });
+    if (!isPrinted) setTemplateDisabledColumns((prev) => prev.filter((v) => v !== id));
   };
 
   /**
    * Расхождение между тем, что видно в списке, и тем, что пойдёт на печать (владелец
-   * 12.11.2026). Печать помнит свой набор колонок, и без вопроса оператор выводит файл,
-   * состав которого он уже не сверяет с экраном. Вопрос задаём прямо здесь: показываем
-   * разницу и предлагаем включить недостающие или отключить лишние.
+   * 12.11.2026). Теперь печать идёт по раскладке списка, и разница — это ровно
+   * сознательный выбор оператора: снял колонку в мастере или оставил в печати то,
+   * чего в списке нет. Вопрос задаём прямо здесь: показываем разницу и предлагаем
+   * включить недостающие или отключить лишние.
    */
   const mismatch = printColumnMismatch({
     columns: props.columns,
-    printColumnIds: columnIds,
+    printColumnIds: printColumnIds,
     visibleColumnIds: props.visibleColumnIds,
   });
   const mismatchVisible = hasPrintColumnMismatch(mismatch);
 
   /** Заменить набор печати и запомнить его: печать и выгрузка держат один и тот же набор. */
   const applyPrintColumnIds = (next: string[]) => {
-    persistPrintColumnIds(props.storageKey, next);
+    persistPrintColumnIds(props.storageKey, next, props.visibleColumnIds);
     setColumnIds(next);
   };
 
@@ -913,7 +1054,7 @@ ${blocks.total ? `<div class="muted" style="margin-top:8px">Итого: ${rows.l
                 onClick={() => void saveColumnWidthsAsTemplate()}
                 disabled={templateSaving || Object.keys(columnWidths).length === 0}
                 data-print-column-template-save="1"
-                title="Сохранить ширины как шаблон — в следующий раз применятся сами"
+                title="Сохранить раскладку печати как шаблон — колонки, порядок, ширины, сортировка и группировка применятся сами"
               >
                 {templateSaving ? 'Сохраняем…' : 'Сохранить как шаблон'}
               </Button>
@@ -981,7 +1122,11 @@ ${blocks.total ? `<div class="muted" style="margin-top:8px">Итого: ${rows.l
             Колонки ({fields.length} из {props.columns.length})
           </div>
           <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>
-            По умолчанию — те же, что показаны в списке.
+            Те же, что в списке, и в том же порядке.
+            {listSort
+              ? ` Сортировка: ${listSort.key}, ${listSort.dir === 'desc' ? 'по убыванию' : 'по возрастанию'}.`
+              : ''}
+            {listGroupBy ? ` Группировка: ${listGroupBy}.` : ''}
           </div>
           {mismatchVisible ? (
             <div
@@ -1036,9 +1181,9 @@ ${blocks.total ? `<div class="muted" style="margin-top:8px">Итого: ${rows.l
             </div>
           ) : null}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, maxHeight: 240, overflowY: 'auto' }}>
-            {props.columns.map((c) => (
+            {orderedColumns.map((c) => (
               <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 13 }}>
-                <input type="checkbox" checked={columnIds.includes(c.id)} onChange={() => toggleColumn(c.id)} />
+                <input type="checkbox" checked={printColumnIds.includes(c.id)} onChange={() => toggleColumn(c.id)} />
                 {c.label}
               </label>
             ))}

@@ -41,12 +41,22 @@ make_repo() {
   git -C "$dir" tag v2.0.0
 }
 
-run_rollout() { # enabled repo latestTag currentVersion
+run_rollout() { # enabled repo latestTag currentVersion [updatesDir]
   MATRICA_AUTO_RELEASE_ENABLED="$1" \
   MATRICA_REPO_DIR="$2" \
   MATRICA_LATEST_TAG="$3" \
   MATRICA_CURRENT_VERSION="$4" \
+  MATRICA_UPDATES_DIR="${5:-$ROOT/updates-empty}" \
   bash "$SUT" --dry-run 2>&1
+}
+
+# Каталог обновлений с ПОЛНЫМ набором артефактов релиза $1 (exe + blockmap +
+# latest.yml): состояние «клиент уже на этой версии».
+make_updates_dir() { # $1 = каталог, $2 = версия
+  mkdir -p "$1"
+  : > "$1/MatricaRMZ-Setup-$2.exe"
+  : > "$1/MatricaRMZ-Setup-$2.exe.blockmap"
+  : > "$1/latest.yml"
 }
 
 # 1. Тормоз: выкатка выключена — ничего не делаем.
@@ -65,14 +75,36 @@ else
   fail "нет репозитория — нет внятной причины: $out"
 fi
 
-# 3. Версии равны — выкатывать нечего.
+# 3. Версии равны, артефакты клиента на месте — выкатывать нечего.
 REPO="$(mktemp -d -t auto-rollout-repo.XXXXXX)"
 make_repo "$REPO" additive
-out="$(run_rollout 1 "$REPO" v2.0.0 2.0.0)"
+UPDATES_FULL="$ROOT/updates-full"; make_updates_dir "$UPDATES_FULL" "2.0.0"
+out="$(run_rollout 1 "$REPO" v2.0.0 2.0.0 "$UPDATES_FULL")"
 if [[ "$out" == *"нечего"* ]]; then
-  ok "версия та же — выкатка не идёт"
+  ok "версия та же и артефакты на месте — выкатка не идёт"
 else
-  fail "версия та же, а скрипт пошёл дальше: $out"
+  fail "версия та же и артефакты на месте, а скрипт пошёл дальше: $out"
+fi
+
+# 3a. Версии равны, но артефакты клиента НЕ на месте (живой случай v3.164.0,
+#     грабля M276): первый прогон упал на шаге 4, бэкенд уже новой версии —
+#     дальнейшие прогоны не должны говорить «нечего», иначе клиент молчит
+#     до следующего релиза. Скрипт обязан докаты шаги 4–5.
+out="$(run_rollout 1 "$REPO" v2.0.0 2.0.0 "$ROOT/updates-empty")"
+if [[ "$out" == *"докатываю шаги 4"* ]]; then
+  ok "версия та же, но артефактов нет — шаги 4–5 докатываются"
+else
+  fail "артефакты потеряны, а скрипт сказал «нечего» — клиент останется на прошлой сборке: $out"
+fi
+if [[ "$out" == *"fetch-client-artifacts.sh"* && "$out" == *"fetch-android-apk.sh"* ]]; then
+  ok "в плане докаты — и артефакты клиента, и APK"
+else
+  fail "в плане докаты нет шагов 4–5: $out"
+fi
+if [[ "$out" != *"deploy-backend.sh"* ]]; then
+  ok "бэкенд той же версии — перевыкладка не запускается"
+else
+  fail "бэкенд уже новой версии, а скрипт перевыкладывает его заново: $out"
 fi
 
 # 4. Новый тег — план выкатки печатается (dry-run).
@@ -93,7 +125,8 @@ else
   fail "в плане нет приёмки: $out"
 fi
 
-# 5. Старый тег (номер меньше установленного) — выкатывать нечего.
+# 5. Старый тег (номер меньше установленного) — выкатывать нечего: катить
+#    назад нельзя (это откат, решение владельца).
 out="$(run_rollout 1 "$REPO" v1.0.0 2.0.0)"
 if [[ "$out" == *"нечего"* ]]; then
   ok "тег старее установленного — выкатка не идёт"
