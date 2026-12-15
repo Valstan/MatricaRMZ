@@ -29,9 +29,12 @@ describe('audit.view — выдаваемое право, не роль', () => 
     expect(defaultPermissionsForRole('pending')).toEqual({});
   });
 
-  it('admin сохраняет свои админские права — сузили ровно одно', () => {
+  it('admin сохраняет свои админские права, но двери веб-админа ушли супер-админу', () => {
+    // Решение владельца 15.12.2026: «функции вебадмина доступны только суперадмину»
+    // ⇒ управление пользователями и клиентами — только у супер-админа.
     const admin = defaultPermissionsForRole('admin');
-    expect(admin[PermissionCode.AdminUsersManage]).toBe(true);
+    expect(admin[PermissionCode.AdminUsersManage]).toBe(false);
+    expect(admin[PermissionCode.ClientsManage]).toBe(false);
     expect(admin[PermissionCode.ChatAdminView]).toBe(true);
   });
 });

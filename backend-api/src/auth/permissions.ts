@@ -33,8 +33,6 @@ export function defaultPermissionsForRole(role: string): Record<string, boolean>
   const all: Record<string, boolean> = {};
   for (const code of Object.values(PermissionCode)) all[code] = true;
   if (r !== 'admin' && r !== 'superadmin') {
-    all[PermissionCode.AdminUsersManage] = false;
-    all[PermissionCode.ClientsManage] = false;
     all[PermissionCode.ChatAdminView] = false;
     all[PermissionCode.ChatExport] = false;
     all[PermissionCode.WorkshopsManage] = false;
@@ -42,6 +40,13 @@ export function defaultPermissionsForRole(role: string): Record<string, boolean>
     all[PermissionCode.WarehouseLocationsManage] = false;
     all[PermissionCode.MovementsRevert] = false;
   }
+  // АДМИНСКИЕ ФУНКЦИИ ВЕБ-АДМИНА — ТОЛЬКО СУПЕРАДМИН (решение владельца 15.12.2026:
+  // «функции вебадмина доступны только суперадмину»). Две двери, которые держал
+  // веб-админ: управление пользователями (добавление и одобрение) и управление
+  // клиентами. Роль `admin` больше их не даёт: пока давала, завести пользователя
+  // можно было в обход супер-админа, а веб-админ для этого и был.
+  all[PermissionCode.AdminUsersManage] = r === 'superadmin';
+  all[PermissionCode.ClientsManage] = r === 'superadmin';
   // Журнал действий выдаётся поимённо (решение владельца 2026-08-19: «супер-админ
   // и один названный им сотрудник, пока больше никто»). Поэтому по умолчанию он есть только у
   // супер-админа, а остальным — точечным разрешением в админке; иначе всякий admin
@@ -109,8 +114,6 @@ export async function getEffectivePermissionsForUser(userId: string): Promise<Re
   for (const d of delegations) base[d.permCode] = true;
 
   // Политика безопасности: admin-only коды доступны только admin/superadmin.
-  if (role !== 'admin' && role !== 'superadmin') base[PermissionCode.AdminUsersManage] = false;
-  if (role !== 'admin' && role !== 'superadmin') base[PermissionCode.ClientsManage] = false;
   if (role !== 'admin' && role !== 'superadmin') {
     base[PermissionCode.ChatAdminView] = false;
     base[PermissionCode.ChatExport] = false;
@@ -122,6 +125,12 @@ export async function getEffectivePermissionsForUser(userId: string): Promise<Re
     base[PermissionCode.ChatAdminView] = true;
     base[PermissionCode.ChatExport] = true;
   }
+  // Граница по РОЛИ, а не по праву: админские двери веб-админа (пользователи и
+  // клиенты) — только супер-админ (решение владельца 15.12.2026). Поимённое
+  // выдание права их НЕ обходит: иначе «только суперадмин» держалось бы ровно
+  // до первого выданного права, а граница должна быть одна.
+  if (role !== 'superadmin') base[PermissionCode.AdminUsersManage] = false;
+  if (role !== 'superadmin') base[PermissionCode.ClientsManage] = false;
 
   return base;
 }
