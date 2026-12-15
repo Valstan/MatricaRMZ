@@ -492,6 +492,24 @@ const matricaApi = {
     print: async (args: any) => ipcRenderer.invoke('reportsBuilder:print', args),
   },
   admin: {
+    // Админ-консоль: клиенты парка, диагностика, статистика журнала.
+    // Экраны старого веб-админа, перенесённые в общий рендерер (15.12.2026):
+    // дверь одна и та же (сервер), копии интерфейса нет.
+    clients: {
+      list: async () => ipcRenderer.invoke('admin:clients:list'),
+      update: async (args: { clientId: string; updatesEnabled?: boolean; torrentEnabled?: boolean; loggingEnabled?: boolean; loggingMode?: string }) =>
+        ipcRenderer.invoke('admin:clients:update', args),
+      syncRequest: async (args: { clientId: string; type: string; payload?: unknown }) =>
+        ipcRenderer.invoke('admin:clients:syncRequest', args),
+      remove: async (args: { clientId: string }) => ipcRenderer.invoke('admin:clients:remove', args),
+    },
+    diagnostics: {
+      consistency: async () => ipcRenderer.invoke('admin:diagnostics:consistency'),
+      runConsistency: async () => ipcRenderer.invoke('admin:diagnostics:runConsistency'),
+      pipelineHealth: async () => ipcRenderer.invoke('admin:diagnostics:pipelineHealth'),
+      clientLastError: async (args: { clientId: string }) => ipcRenderer.invoke('admin:diagnostics:clientLastError', args),
+    },
+    statisticsStatus: async () => ipcRenderer.invoke('admin:statistics:status'),
     entityTypes: {
       list: async () => ipcRenderer.invoke('admin:entityTypes:list'),
       upsert: async (args: { id?: string; code: string; name: string }) => ipcRenderer.invoke('admin:entityTypes:upsert', args),

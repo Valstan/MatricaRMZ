@@ -356,6 +356,9 @@ const SuperadminAuditPage = lazyPage('./pages/SuperadminAuditPage.tsx', 'Superad
 // веб-паритета): веб-админ теперь оболочка над общим рендерером, и его
 // собственная копия экрана удалена.
 const AdminUsersPage = lazyPage('./pages/AdminUsersPage.tsx', 'AdminUsersPage');
+// Админ-консоль супер-админа (клиенты парка, диагностика, статистика) —
+// экраны старого веб-админа, перенесённые в общий рендерер 15.12.2026.
+const SuperadminConsolePage = lazyPage('./pages/SuperadminConsolePage.tsx', 'SuperadminConsolePage');
 // «Удалённое за 3 дня» (промт КАРМАНА #169) — рядом с журналом действий.
 const DeletedObjectsPage = lazyPage('./pages/DeletedObjectsPage.tsx', 'DeletedObjectsPage');
 
@@ -717,6 +720,9 @@ const MENU_LABELS: Record<MenuTabId, string> = {
   print_forms: 'Печатные формы',
   print_documents: 'Документы и заявки',
   admin_users: 'Пользователи',
+  // Админ-консоль: клиенты парка, диагностика, статистика — экраны старого
+  // веб-админа, перенесённые в общий рендерер (15.12.2026).
+  admin_console: 'Администрирование',
   history: 'История',
   user_screens: 'Мои экраны',
   masterdata: 'Справочники',
@@ -3255,6 +3261,10 @@ export function App() {
     // Управление пользователями (перенос экрана веб-админа в общий рендерер,
     // этап 6 нити веб-паритета): право `admin.users.manage`.
     ...(caps.canManageUsers ? (['admin_users'] as const) : []),
+    // Админ-консоль (клиенты парка, диагностика, статистика) — экраны старого
+    // веб-админа, перенесённые в общий рендерер 15.12.2026. То же право:
+    // `admin.users.manage`, а оно после 15.12.2026 только у супер-админа.
+    ...(caps.canManageUsers ? (['admin_console'] as const) : []),
   ];
   const sectionGatedTabsFull = sectionMembership
     ? availableTabs.filter((t) => {
@@ -7057,6 +7067,7 @@ export function App() {
         {t === 'audit' && canViewAudit && <SuperadminAuditPage />}
 
         {t === 'admin_users' && caps.canManageUsers && <AdminUsersPage canManageUsers={caps.canManageUsers} />}
+        {t === 'admin_console' && caps.canManageUsers && <SuperadminConsolePage />}
         {t === 'deleted' && canViewDeleted && <DeletedObjectsPage />}
 
         {t === 'admin' && <div style={{ color: 'var(--muted)' }}>Раздел перемещён в карточку сотрудника.</div>}

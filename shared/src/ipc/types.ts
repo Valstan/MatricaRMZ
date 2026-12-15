@@ -1511,6 +1511,27 @@ export type UserChangeRequestItem = {
   createdAt: number;
 };
 
+/**
+ * Строка клиента парка в админ-консоли (экран «Клиенты» старого веб-админа,
+ * перенесён в общий рендерер 15.12.2026).
+ */
+export type AdminClientRow = {
+  clientId?: string;
+  lastSeenAt?: number | null;
+  lastVersion?: string | null;
+  lastUsername?: string | null;
+  lastPlatform?: string | null;
+  lastIp?: string | null;
+  updatesEnabled?: boolean | null;
+  torrentEnabled?: boolean | null;
+  loggingEnabled?: boolean | null;
+  loggingMode?: string | null;
+  [key: string]: unknown;
+};
+
+/** Ответ диагностической двери: ок — и payload, причина — и текст. */
+export type AdminConsoleResult = { ok: boolean; error?: string } & Record<string, unknown>;
+
 export type MatricaApi = {
   ping: () => Promise<{ ok: boolean; ts: number }>;
   app: {
@@ -2339,6 +2360,33 @@ export type MatricaApi = {
     meta: () => Promise<{ ok: true; tables: Array<{ name: string; label: string; columns: ReportBuilderColumnMeta[] }> } | { ok: false; error: string }>;
   };
   admin: {
+    /**
+     * Клиенты парка (экран «Клиенты» старого веб-админа).
+     *
+     * Дверь серверная, право `clients.manage`, а оно после 15.12.2026 только у
+     * супер-админа (backend-api/src/auth/permissions.ts).
+     */
+    clients: {
+      list: () => Promise<{ ok: boolean; rows?: AdminClientRow[]; error?: string }>;
+      update: (args: {
+        clientId: string;
+        updatesEnabled?: boolean;
+        torrentEnabled?: boolean;
+        loggingEnabled?: boolean;
+        loggingMode?: string;
+      }) => Promise<{ ok: boolean; error?: string }>;
+      syncRequest: (args: { clientId: string; type: string; payload?: unknown }) => Promise<{ ok: boolean; error?: string }>;
+      remove: (args: { clientId: string }) => Promise<{ ok: boolean; error?: string }>;
+    };
+    /** Диагностика парка (экран «Диагностика» старого веб-админа). */
+    diagnostics: {
+      consistency: () => Promise<AdminConsoleResult>;
+      runConsistency: () => Promise<AdminConsoleResult>;
+      pipelineHealth: () => Promise<AdminConsoleResult>;
+      clientLastError: (args: { clientId: string }) => Promise<AdminConsoleResult>;
+    };
+    /** Статистика журнала действий (экран «Статистика» старого веб-админа). */
+    statisticsStatus: () => Promise<{ ok: boolean; status?: unknown; error?: string }>;
     entityTypes: {
       list: () => Promise<{ id: string; code: string; name: string; updatedAt: number; deletedAt: number | null }[]>;
       upsert: (args: { id?: string; code: string; name: string }) => Promise<{ ok: boolean; id?: string; error?: string }>;
