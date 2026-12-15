@@ -1,6 +1,6 @@
 # 🔴 «Валентинки»: кнопка «Открыть настройки «Валентинок»» не уводит в установщик; установка — только по явной кнопке 🗓 since:2026-12-15
 
-**Статус:** код и живая приёмка сделаны; PR открыт — ждёт выкатки и отключения Defender
+**Статус:** код и живая приёмка сделаны; PR [#2464](https://github.com/Valstan/MatricaRMZ/pull/2464) открыт — ждёт выкатки и отключения Defender
 **Заведено:** 15.12.2026 (жалоба владельца на боевой машине PC79)
 **Где сделано:** `electron-app/src/main/services/valentinkiService.ts` (`resolveValentinkiInstall`, `openValentinkiSettings`, `installValentinki`, `readValentinkiRegistryInstallDir`), `electron-app/src/main/ipc/register/clientOps.ts` (каналы `clientOps:valentinki:launch` и новый `clientOps:valentinki:install`), `electron-app/src/preload/index.ts`, `shared/src/ipc/types.ts`, `electron-app/src/renderer/src/ui/pages/SettingsPage.tsx`, `electron-app/src/renderer/src/ui/components/ClientOpsDialog.tsx`, `electron-app/src/main/index.ts` (постановка на старте), `android-app/src/core/tabletDomains.ts` (отказ на планшете), сценарий `.claude/skills/verifier-electron/scripts/cdp-valentinki-settings.mjs`
 **Отчёт нитки:** [`reports/valentinki-settings-button-fix-2026-12-15.md`](../reports/valentinki-settings-button-fix-2026-12-15.md)
