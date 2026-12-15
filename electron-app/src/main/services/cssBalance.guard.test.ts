@@ -11,7 +11,7 @@
 // комментарии и строки, чтобы не считать фигурные скобки внутри них.
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
