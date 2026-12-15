@@ -1,5 +1,7 @@
 import { BrowserWindow, app, ipcMain } from 'electron';
 
+import type { ValentinkiProgress } from '@matricarmz/shared';
+
 import type { IpcContext } from '../ipcContext.js';
 
 import {
@@ -12,8 +14,9 @@ import {
 import {
   checkValentinkiRelease,
   getValentinkiState,
-  launchValentinki,
+  installValentinki,
   matricarmzInstallDir,
+  openValentinkiSettings,
   readValentinkiSettings,
   valentinkiSupply,
   writeValentinkiSettings,
@@ -27,6 +30,22 @@ import {
  */
 function valentinkiAppDir(): string {
   return matricarmzInstallDir({ packagedExePath: app.isPackaged ? app.getPath('exe') : undefined });
+}
+
+/**
+ * Рассказать всем окнам, что происходит с «Валентинками» («проверяю…», «ставлю…»).
+ *
+ * Окно могло закрыться — оператору состояние уже не нужно, поэтому ошибку молча гасим.
+ */
+function broadcastValentinkiProgress(progress: ValentinkiProgress): void {
+  try {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (win.isDestroyed()) continue;
+      win.webContents.send('clientOps:valentinki:progress', progress);
+    }
+  } catch {
+    // окно могло закрыться — оператору состояние уже не нужно
+  }
 }
 
 /**
@@ -58,20 +77,32 @@ export function registerClientOpsIpc(_ctx: IpcContext) {
   ipcMain.handle('clientOps:valentinki:status', async () =>
     getValentinkiState({ supply: valentinkiSupply(app.getPath('userData')), appDir: valentinkiAppDir() }),
   );
+  /**
+   * Открыть окно настроек **уже установленной** программы.
+   *
+   * Установщик отсюда не запускается НИКОГДА — живой факт 15.12.2026: клик по кнопке
+   * «Открыть настройки „Валентинок“» вместо окна с галочками уходил в установщик новой
+   * версии и падал с «UNKNOWN: spawn UNKNOWN». Если программы на машине нет — приходит
+   * честный отказ с `needsInstall`, и интерфейс предлагает отдельное действие.
+   */
   ipcMain.handle('clientOps:valentinki:launch', async () =>
-    launchValentinki({
+    openValentinkiSettings({
       supply: valentinkiSupply(app.getPath('userData')),
       appDir: valentinkiAppDir(),
-      onProgress: (progress) => {
-        try {
-          for (const win of BrowserWindow.getAllWindows()) {
-            if (win.isDestroyed()) continue;
-            win.webContents.send('clientOps:valentinki:progress', progress);
-          }
-        } catch {
-          // окно могло закрыться — оператору состояние уже не нужно
-        }
-      },
+      onProgress: broadcastValentinkiProgress,
+    }),
+  );
+  /**
+   * Явное действие оператора: поставить или обновить праздничное оформление.
+   *
+   * Только здесь запускается установщик — по нажатию оператора (уточнение владельца
+   * 15.12.2026: установка и обновление — только по явному действию пользователя).
+   */
+  ipcMain.handle('clientOps:valentinki:install', async () =>
+    installValentinki({
+      supply: valentinkiSupply(app.getPath('userData')),
+      appDir: valentinkiAppDir(),
+      onProgress: broadcastValentinkiProgress,
     }),
   );
 
@@ -99,23 +130,15 @@ export function registerClientOpsIpc(_ctx: IpcContext) {
   });
 
   /**
-   * Проверка опубликованных релизов «Валентинок»: вышел новый — клиент забирает и внедряет
-   * его сам (заказ владельца 07.12.2026). Отдельного действия оператора не требуется.
+   * Проверка опубликованных релизов «Валентинок»: только проверка — **ничего не ставит**.
+   *
+   * Свежая сборка предлагается кнопкой «Обновить оформление» (явное действие оператора),
+   * а не молчаливой установкой (уточнение владельца 15.12.2026).
    */
   ipcMain.handle('clientOps:valentinki:check-release', async () =>
     checkValentinkiRelease({
       supply: valentinkiSupply(app.getPath('userData')),
       appDir: valentinkiAppDir(),
-      onProgress: (progress) => {
-        try {
-          for (const win of BrowserWindow.getAllWindows()) {
-            if (win.isDestroyed()) continue;
-            win.webContents.send('clientOps:valentinki:progress', progress);
-          }
-        } catch {
-          // окно могло закрыться — оператору состояние уже не нужно
-        }
-      },
     }),
   );
 }

@@ -312,8 +312,8 @@ describe('пункт «Валентинки» в настройках клиен
   });
 
   it('проверка релизов «Валентинок» — на месте и с обеих сторон', () => {
-    // Заказ владельца 07.12.2026: программа сама проверяет релизы «Валентинок» и внедряет
-    // обновления — без отдельного действия оператора.
+    // Заказ владельца 07.12.2026: программа сама проверяет релизы «Валентинок». Уточнение
+    // 15.12.2026: проверка только проверяет — ставит оператор, отдельной кнопкой.
     expect(SERVICE).toContain('checkValentinkiRelease');
     expect(IPC).toContain('clientOps:valentinki:check-release');
     expect(PRELOAD).toContain('clientOps:valentinki:check-release');
@@ -339,16 +339,29 @@ describe('пункт «Валентинки» в настройках клиен
   });
 });
 
-describe('«Валентинки» ставятся вместе с клиентом, а не «когда-нибудь потом»', () => {
-  it('клиент ставит оформление при первом запуске', () => {
+describe('«Валентинки» ставятся по явному действию, а не «когда-нибудь потом»', () => {
+  it('при старте клиент только проверяет — установщик не запускается', () => {
+    // Живой дефект 15.12.2026: клиент при каждом входе распаковывал установщик, сносил прежнюю
+    // копию оформления и запускал неподписанный `.exe`, который снимал антивирус («spawn
+    // UNKNOWN»). Уточнение владельца: установка и обновление — только по явному действию.
     expect(MAIN).toContain('ensureValentinkiOnBoot');
     expect(MAIN).toContain('ensureValentinkiInstalled');
     expect(MAIN).toMatch(/void ensureValentinkiOnBoot\(\)/);
+    // У стартовой проверки нет права трогать установщик.
+    const boot = functionBody(SERVICE, 'ensureValentinkiInstalled');
+    expect(boot, 'ensureValentinkiInstalled не найдена').not.toBe('');
+    expect(boot).not.toContain('reinstallValentinki');
+    expect(boot).not.toContain('env.install');
   });
 
-  it('об отказе клиент говорит прямо, а не молчит', () => {
-    expect(MAIN).toContain('dialog.showMessageBox');
-    expect(MAIN).toContain('Праздничное оформление не поставилось');
+  it('установка и обновление — только отдельной кнопкой оператора', () => {
+    expect(SERVICE).toContain('installValentinki');
+    expect(IPC).toContain('clientOps:valentinki:install');
+    expect(PRELOAD).toContain('clientOps:valentinki:install');
+    expect(TYPES).toContain('ValentinkiInstallResult');
+    // Кнопка установки — в настройках, и она явно называется.
+    expect(SETTINGS).toContain('clientOps.valentinki.install');
+    expect(SETTINGS).toContain('Установить оформление');
   });
 
   it('при удалении клиента оформление и ярлыки убираются — мусор на парке не копится', () => {
@@ -372,6 +385,56 @@ describe('«Валентинки» ставятся вместе с клиент
     // И в главном процессе, и в канале настроек каталог берётся один и тот же.
     expect(MAIN).toContain('matricarmzInstallDir');
     expect(IPC).toContain('matricarmzInstallDir');
+  });
+});
+
+/**
+ * Кнопка «Открыть настройки «Валентинок»» — это «покажи окно», а не «поставь программу».
+ *
+ * Живой факт 15.12.2026 (жалоба владельца): клик по кнопке «Открыть настройки «Валентинок»»
+ * вместо окна с галочками пытался запустить установщик новой версии и упал с
+ * «не удалось запустить установщик „Валентинок“: … — UNKNOWN: spawn UNKNOWN». Проверка
+ * удостоверяет, что установщик на этом пути появиться не может — ни в одной ветке.
+ */
+describe('кнопка настроек открывает окно и не запускает установщик', () => {
+  it('на пути «открыть настройки» нет ни установки, ни переустановки', () => {
+    const body = functionBody(SERVICE, 'openValentinkiSettings');
+    expect(body, 'openValentinkiSettings не найдена').not.toBe('');
+    expect(body).not.toContain('reinstallValentinki');
+    expect(body).not.toContain('env.install');
+    expect(body).not.toContain('env.prepare');
+    expect(body).not.toContain('VALENTINKI_SETUP_FILE');
+  });
+
+  it('программы нет — честный отказ с предложением поставить её', () => {
+    const body = functionBody(SERVICE, 'openValentinkiSettings');
+    expect(body).toContain('needsInstall');
+    expect(body).toContain('не установлены');
+  });
+
+  it('наличие программы определяется по факту — по записи программы в реестре и по файлу', () => {
+    // «Валентинки» сама пишет свой путь в `HKCU\Software\Валентинки\InstallDir`. Это и есть
+    // признак «установлена»: не наличие установщика в поставке, а наличие самой программы.
+    expect(SERVICE).toContain('VALENTINKI_REGISTRY_KEY');
+    expect(SERVICE).toContain('VALENTINKI_REGISTRY_VALUE');
+    expect(SERVICE).toContain('readValentinkiRegistryInstallDir');
+    expect(SERVICE).toContain('resolveValentinkiInstall');
+    // Проверка — по файлу менеджера, а не по установщику.
+    expect(SERVICE).toContain('VALENTINKI_EXE_NAME');
+  });
+
+  it('проверка обновлений ничего не ставит — ни забора установщика, ни установки', () => {
+    const body = functionBody(SERVICE, 'checkValentinkiRelease');
+    expect(body, 'checkValentinkiRelease не найдена').not.toBe('');
+    expect(body).not.toContain('reinstallValentinki');
+    expect(body).not.toContain('env.install');
+    expect(body).not.toContain('downloadValentinkiInstaller');
+  });
+
+  it('установщик запускается только из явного действия установки', () => {
+    const body = functionBody(SERVICE, 'installValentinki');
+    expect(body, 'installValentinki не найдена').not.toBe('');
+    expect(body).toContain('reinstallValentinki');
   });
 });
 
@@ -442,8 +505,10 @@ describe('планшету не обещают то, чего на планше�
   it('настройки не обещают установку там, где оформления нет', () => {
     expect(SETTINGS).toContain('valentinki?.unavailable ? null : (');
     expect(SETTINGS).toContain('state.unavailable');
-    // Обещание установки остаётся — но только для устройства, где установка бывает.
-    expect(SETTINGS).toContain('поставится из поставки клиента');
+    // Обещание «поставится само» убрано: установка — явное действие оператора, а на
+    // устройствах, где оформления нет, её не бывает вовсе.
+    expect(SETTINGS).not.toContain('поставится из поставки клиента');
+    expect(SETTINGS).toContain('поставьте его кнопкой ниже');
   });
 
   it('окно обслуживания — тоже: на планшете кнопки запуска нет', () => {

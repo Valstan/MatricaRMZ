@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage } f
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { rename, rm } from 'node:fs/promises';
 import type { ChatDeepLinkPayload } from '@matricarmz/shared';
 import { formatAppVersionLabel } from '@matricarmz/shared';
 import { dispatcherCheckin } from './services/dispatcherClient.js';
@@ -460,51 +460,34 @@ function valentinkiAppDir(): string {
 }
 
 /**
- * «Валентинки» в поставке клиента (промт КАРМАНА #285): праздничное оформление едет внутри
- * клиента и ставится при первом запуске — тихо, без вопросов оператору и без интернета.
+ * «Валентинки» при старте клиента: **проверяем факт — и не ставим**.
  *
- * Неудача показывается ОДИН раз: модальный диалог на каждом входе в систему превращается в
- * помеху, а молчать нельзя — оператор должен знать, что оформления нет. Показ повторится, если
- * причина изменилась.
+ * Раньше здесь стояла постановка оформления при каждом входе («на чистой машине оформление
+ * должно быть уже готово»), и она стояла неверно: клиент при входе распаковывал установщик,
+ * сносил прежнюю копию и запускал неподписанный `.exe`, который антивирус на машинах парка
+ * снимает. Живой факт 15.12.2026 (PC79): три попытки за утро, в журнале «spawn UNKNOWN», а
+ * прежняя копия оформления при этом уже снесена — программы не осталось.
+ *
+ * Теперь при старте мы только смотрим, стоит ли программа, и пишем это в журнал.
+ * Установка — только по явному действию оператора (Настройки → Валентинки → «Установить
+ * оформление»).
  */
 async function ensureValentinkiOnBoot(): Promise<void> {
   const supply = valentinkiSupply(app.getPath('userData'));
   try {
     const res = await ensureValentinkiInstalled({ supply, appDir: valentinkiAppDir() });
-    if (res.ok) {
-      logToFile(`valentinki: ${res.action}`);
-      // Установка состоялась, но метку версии записать не удалось ⇒ без метки клиент
-      // на следующем запуске поставит программу заново. Прогресс-строку на старте никто
-      // не видит (окна ещё нет) — значит, предупреждение надо показать здесь. Показываем
-      // ОДИН раз на ту же причину: диалог на каждом входе — помеха, а молчать нельзя.
-      if (res.warning) await reportValentinkiWarning(supply, res.warning);
+    if (!res.ok) {
+      logToFile(`valentinki check failed: ${res.error}`);
       return;
     }
-    logToFile(`valentinki install failed: ${res.error}`);
-    const marker = join(supply.workDir, 'install-failure.txt');
-    let alreadyReported = false;
-    try {
-      alreadyReported = (await readFile(marker, 'utf8')).trim() === res.error;
-    } catch {
-      alreadyReported = false;
+    logToFile(`valentinki: ${res.action}`);
+    if (res.action === 'not-installed') {
+      // Не ставим сами: установщик неподписанный, антивирус его снимает. Оператор увидит
+      // в настройках честную строку и кнопку «Установить оформление».
+      logToFile('valentinki: не установлено — установка только по явному действию оператора');
     }
-    if (alreadyReported) return;
-    try {
-      await mkdir(supply.workDir, { recursive: true });
-      await writeFile(marker, res.error, 'utf8');
-    } catch {
-      // Пометка — вспомогательная: без неё сообщение просто покажется снова.
-    }
-    const options = {
-      type: 'warning' as const,
-      title: 'Праздничное оформление не поставилось',
-      message: 'Не удалось поставить «Валентинки» — праздничное оформление рабочего стола.',
-      detail: `${res.error}\n\nОформление можно поставить позже: Настройки → Валентинки.\n\nЛог: ${getLogPath()}`,
-    };
-    if (mainWindow && !mainWindow.isDestroyed()) await dialog.showMessageBox(mainWindow, options);
-    else await dialog.showMessageBox(options);
   } catch (e) {
-    logToFile(`valentinki install error: ${String(e)}`);
+    logToFile(`valentinki check error: ${String(e)}`);
   }
 }
 
@@ -519,9 +502,9 @@ const VALENTINKI_RELEASE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 /**
  * Проверка опубликованных релизов «Валентинок» — в фоне, без вопросов оператору.
  *
- * Заказ владельца 07.12.2026: «при релизе программы Матрицы РМЗ, чтобы она проверяла релизы
- * Валентинок, если там обновления выходили, то она их забирала и внедряла в свою программу
- * автоматически».
+ * Проверка **ничего не ставит**: она говорит, есть ли свежая сборка, а ставит её оператор
+ * явной кнопкой (уточнение владельца 15.12.2026: установка и обновление — только по явному
+ * действию пользователя).
  *
  * Неудача — не повод для модального окна: оформление работает и на прежней версии. Пишем
  * в журнал, а оператору показываем честную строку в настройках («Валентинки»).
@@ -532,7 +515,7 @@ async function checkValentinkiReleaseInBackground(): Promise<void> {
     const res = await checkValentinkiRelease({ supply, appDir: valentinkiAppDir() });
     if (res.ok) {
       logToFile(
-        `valentinki release check: published ${res.status.publishedVersion || '?'}, updated=${res.updated}`,
+        `valentinki release check: published ${res.status.publishedVersion || '?'}, installed=${res.installed}, updateAvailable=${res.status.updateAvailable}`,
       );
       // Проверка без сети — не поломка: клиент ответил тем, что знает, и объяснил, что
       // свежие сборки не проверены. В лог это идёт заметкой, а не «failed».
@@ -548,35 +531,11 @@ async function checkValentinkiReleaseInBackground(): Promise<void> {
 /**
  * Предупреждение о праздничном оформлении при старте клиента — один раз на причину.
  *
- * Отдельный файл-метка: у неудачной установки своя метка (`install-failure.txt`), и
- * смешивать их нельзя — иначе предупреждение переживёт неудачу и наоборот.
+ * Установка теперь по явному действию оператора, и её предупреждение показывает сама
+ * настройка (кнопка «Установить оформление»). Здесь остаётся только случай, когда клиент
+ * ставил программу сам, — а такого пути больше нет, поэтому функция убрана: мёртвый код
+ * «на всякий случай» — это место, где правило однажды разойдётся с реальностью.
  */
-async function reportValentinkiWarning(
-  supply: { workDir: string },
-  warning: string,
-): Promise<void> {
-  logToFile(`valentinki warning: ${warning}`);
-  const marker = join(supply.workDir, 'install-warning.txt');
-  try {
-    if ((await readFile(marker, 'utf8')).trim() === warning) return;
-  } catch {
-    // Метки нет — показываем.
-  }
-  try {
-    await mkdir(supply.workDir, { recursive: true });
-    await writeFile(marker, warning, 'utf8');
-  } catch {
-    // Метка — вспомогательная: без неё предупреждение просто покажется снова.
-  }
-  const options = {
-    type: 'warning' as const,
-    title: 'Праздничное оформление установлено с оговоркой',
-    message: '«Валентинки» поставлены, но клиент не запомнил их версию.',
-    detail: `${warning}.\n\nОформление можно переставить вручную: Настройки → Валентинки.\n\nЛог: ${getLogPath()}`,
-  };
-  if (mainWindow && !mainWindow.isDestroyed()) await dialog.showMessageBox(mainWindow, options);
-  else await dialog.showMessageBox(options);
-}
 
 function getUpdateHelperArgs(argv: string[]) {
   if (!argv.includes('--update-helper')) return null;

@@ -204,8 +204,15 @@ export type ValentinkiReleaseCheckResult =
   | {
       ok: true;
       status: ValentinkiReleaseInfo;
-      /** Обновили ли оформление на месте. */
+      /**
+       * Обновили ли оформление на месте.
+       *
+       * Всегда `false`: проверка **ничего не ставит** — установка и обновление только по
+       * явному действию оператора (уточнение владельца 15.12.2026).
+       */
       updated: boolean;
+      /** Стоит ли программа на машине (факт: менеджер есть на диске). */
+      installed: boolean;
       version: string;
       /**
        * Заметка оператору — НЕ поломка, а честный ответ.
@@ -267,15 +274,48 @@ export type ValentinkiProgress = {
   message: string;
 };
 
-/** Что сделало нажатие кнопки «Валентинки». */
-export type ValentinkiOutcome = 'already-running' | 'launched' | 'installed-and-launched';
+/**
+ * Что сделало нажатие кнопки «Открыть настройки «Валентинок»».
+ *
+ * Отдельного «установил и открыл» больше нет: открытие настроек **не ставит** программу
+ * (живой факт 15.12.2026: клик по кнопке настроек уводил в установщик и падал с
+ * «UNKNOWN: spawn UNKNOWN»).
+ */
+export type ValentinkiOutcome = 'already-running' | 'launched';
 
 export type ValentinkiLaunchResult =
   | { ok: true; outcome: ValentinkiOutcome; state: ValentinkiState }
+  | {
+      ok: false;
+      error: string;
+      phase: ValentinkiPhase;
+      /**
+       * Программы на машине нет — показать оператору отдельное действие «установить».
+       *
+       * Флаг для интерфейса: он не запускает установщик сам, а предлагает нажать кнопку.
+       */
+      needsInstall?: boolean;
+    };
+
+/** Что сделало явное действие «Установить/Обновить оформление». */
+export type ValentinkiInstallResult =
+  | {
+      ok: true;
+      /** Поставили заново или обновили поверх прежней копии. */
+      action: 'installed' | 'updated';
+      state: ValentinkiState;
+      /** Предупреждение, которое должно дожить до экрана (метка версии и т.п.). */
+      warning?: string | undefined;
+    }
   | { ok: false; error: string; phase: ValentinkiPhase };
 
 /** Что сделала проверка «Валентинок» при старте клиента. */
-export type ValentinkiEnsureAction = 'no-supply' | 'already-installed' | 'installed' | 'updated';
+export type ValentinkiEnsureAction =
+  | 'no-supply'
+  | 'not-installed'
+  | 'already-installed'
+  | 'installed'
+  | 'updated';
 
 export type ValentinkiEnsureResult =
   | { ok: true; action: ValentinkiEnsureAction; warning?: string | undefined }
@@ -2087,8 +2127,18 @@ export type MatricaApi = {
     valentinki: {
       /** Состояние программы на машине — «установлена / запущена». */
       status: () => Promise<ValentinkiState>;
-      /** Проверить → запустить или поставить тихо → запустить. */
+      /**
+       * Открыть окно настроек **уже установленной** программы.
+       *
+       * Никогда не ставит: если программы на машине нет — честный отказ с `needsInstall`.
+       */
       launch: () => Promise<ValentinkiLaunchResult>;
+      /**
+       * Явное действие оператора: поставить или обновить оформление.
+       *
+       * Только здесь запускается установщик — и только по нажатию оператора.
+       */
+      install: () => Promise<ValentinkiInstallResult>;
       /** Что происходит прямо сейчас: «проверяю…», «ставлю…», «запущено». */
       onProgress: (handler: (progress: ValentinkiProgress) => void) => () => void;
       /** Настройки оформления — из файла самой программы. */
@@ -2097,7 +2147,12 @@ export type MatricaApi = {
       setSettings: (
         patch: Partial<ValentinkiSettings>,
       ) => Promise<{ ok: true; settings: ValentinkiSettings } | { ok: false; error: string }>;
-      /** Проверить опубликованные релизы «Валентинок» и внедрить новый, если он вышел. */
+      /**
+       * Проверить опубликованные релизы «Валентинок».
+       *
+       * Только проверка: ничего не забирает и не ставит (уточнение владельца 15.12.2026 —
+       * установка и обновление только по явному действию).
+       */
       checkRelease: () => Promise<ValentinkiReleaseCheckResult>;
     };
   };

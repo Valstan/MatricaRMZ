@@ -5,7 +5,19 @@
 //   2) кнопка открывает окно настроек украшений (живой процесс «Валентинки» на машине);
 //   3) состояние программы приходит из поставки клиента, а не из интернета.
 //
+// Правка 15.12.2026 (нитка «Открыть настройки «Валентинок»»): кнопка настроек НЕ запускает
+// установщик — ни при каких состояниях машины; установка запускается только отдельной явной
+// кнопкой. Поэтому смоук смотрит ещё и на процессы установщика (tasklist) и на текст в окне:
+// «открыли окно» и «увели в установку» — разные вещи, и по скриншоту их не отличить.
+//
+// Обе ветки честного ответа равноправны:
+//   * программа на месте  → «Окно «Валентинок» открыто.» + живой процесс;
+//   * программы нет (Defender снял файлы — живой факт 15.12.2026) → «не установлены»
+//     и отдельная кнопка «Установить оформление».
+// Установщик не запускается ни в одной из них.
+//
 //   node .claude/skills/verifier-electron/scripts/cdp-valentinki-settings.mjs
+import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -83,6 +95,11 @@ function makeSession(ws) {
       msg = JSON.parse(String(raw));
     } catch {
       return;
+    }
+    // Модальный JS-диалог блокирует страницу целиком (даже Runtime.enable не отвечает).
+    // Его снимает браузерная сторона — мимо зависшего рендерера.
+    if (msg.method === 'Page.javascriptDialogOpening') {
+      ws.send(JSON.stringify({ id: ++seq, method: 'Page.handleJavaScriptDialog', params: { accept: true } }));
     }
     if (msg.id && pending.has(msg.id)) {
       const { resolve, reject } = pending.get(msg.id);
@@ -177,12 +194,79 @@ async function dismissOverlays(call) {
   }
 }
 
+/**
+ * Процессы установщика «Валентинок» на этой машине.
+ *
+ * Смотрим весь список задач и ищем подстроку в имени образа: имя установщика ASCII
+ * («Valentinki-Setup.exe»), поэтому проверка не зависит от языка системы.
+ */
+function installerProcesses() {
+  return new Promise((resolve) => {
+    execFile('tasklist.exe', ['/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 15000 }, (err, stdout) => {
+      if (err) {
+        resolve([]);
+        return;
+      }
+      const rows = String(stdout).split(/\r?\n/).filter((l) => /Valentinki-Setup/i.test(l));
+      resolve(rows.map((l) => (l.split(',')[0] || '').replace(/^"|"$/g, '').trim()).filter(Boolean));
+    });
+  });
+}
+
+/**
+ * Следить за появлением установщика, пока идёт клик.
+ *
+ * Пустой список — установщик не запускался. Это главный признак, который отличает
+ * «открыли окно настроек» от «увели в установку»: по тексту окна разницы не видно.
+ */
+async function watchInstaller(ms = 15000) {
+  const seen = new Set();
+  const started = Date.now();
+  while (Date.now() - started < ms) {
+    for (const name of await installerProcesses()) seen.add(name);
+    await sleep(500);
+  }
+  return [...seen];
+}
+
+/** Клик по кнопке с точным текстом. */
+const CLICK_BTN = (label) => `(() => {
+  const btn = Array.from(document.querySelectorAll('button')).find(
+    (b) => (b.textContent || '').trim() === ${JSON.stringify(label)},
+  );
+  if (!btn) return false;
+  btn.scrollIntoView({ block: 'center' });
+  for (const t of ['mousedown', 'mouseup', 'click']) {
+    btn.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }));
+  }
+  return true;
+})()`;
+
+/** Текст блока «Валентинки» в настройках. */
+const BLOCK_TEXT = `(() => {
+  const h = Array.from(document.querySelectorAll('h3')).find((e) => (e.textContent || '').trim() === 'Валентинки');
+  if (!h) return null;
+  return (h.closest('div')?.innerText || '').replace(/\\n{2,}/g, '\\n');
+})()`;
+
+/** Следы установки в окне — их быть не должно: установка только по явной кнопке. */
+const INSTALL_TRACES = /Установка идёт|Распаковываю поставку|Устанавливаю программу|Устанавливаю праздничное|Останавливаю праздничное|Сношу прежнюю установку/;
+
 async function main() {
   const list = await targets();
   if (!list.length) throw new Error('нет ни одной вкладки Electron в CDP');
   const ws = await connect(list[0].webSocketDebuggerUrl);
   const call = makeSession(ws);
-  await call('Runtime.enable');
+  try {
+    await call('Runtime.enable');
+  } catch {
+    // Рендерер мог остаться залипшим после прошлого прогона — навигация обрабатывается
+    // браузерной стороной и оживляет его.
+    console.log('рендерер не отвечает — будим навигацией');
+    await call('Page.navigate', { url: list[0].url });
+    await sleep(7000);
+    await call('Runtime.enable');
+  }
   await call('Page.enable');
 
   // ── 1. Логин ────────────────────────────────────────────────────────────
@@ -245,7 +329,7 @@ async function main() {
   );
   note(Boolean(block), 'пункт «Валентинки» есть в настройках клиента', { начало: String(block?.text ?? '').slice(0, 160) });
   note(
-    String(block?.text ?? '').includes('Оформление'),
+    /оформлени/i.test(String(block?.text ?? '')),
     'блок показывает состояние оформления словами',
     { строка: String(block?.text ?? '').split('\n').slice(1, 4).join(' | ') },
   );
@@ -265,44 +349,82 @@ async function main() {
   );
   await shot(call, '01-settings-block');
 
-  // ── 3. Состояние программы приходит из поставки клиента ────────────────
+  // ── 3. Состояние программы: по факту, а не по установщику в поставке ─────
   const state = await evaluate(call, `window.matrica.clientOps.valentinki.status()`);
+  const programPresent = state?.installed === true;
   note(
-    Boolean(state) && state.installed === true && state.supplyAvailable === true,
-    'программа стоит, и поставка есть в сборке клиента (интернет не нужен)',
-    { installed: state?.installed, running: state?.running, supplyVersion: state?.supplyVersion ?? null },
+    typeof state?.installed === 'boolean' && state?.supplyAvailable === true,
+    'состояние программы читается по факту (реестр + файл менеджера), поставка в клиенте есть',
+    {
+      installed: state?.installed,
+      running: state?.running,
+      exePath: state?.exePath ?? '',
+      installedVersion: state?.installedVersion ?? '',
+      supplyVersion: state?.supplyVersion ?? null,
+    },
   );
 
-  // ── 4. Кнопка открывает окно настроек украшений ────────────────────────
-  const clicked = await evaluate(
-    call,
-    `(() => {
-      const btn = Array.from(document.querySelectorAll('button')).find(
-        (b) => (b.textContent || '').trim() === 'Открыть настройки «Валентинок»',
-      );
-      if (!btn) return false;
-      btn.scrollIntoView({ block: 'center' });
-      for (const t of ['mousedown', 'mouseup', 'click']) {
-        btn.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }));
-      }
-      return true;
-    })()`,
-  );
+  // ── 4. Кнопка открывает окно настроек и НЕ запускает установщик ─────────
+  const clicked = await evaluate(call, CLICK_BTN('Открыть настройки «Валентинок»'));
   note(clicked === true, 'кнопка «Открыть настройки „Валентинок“» нажата');
+  const installerSeen = await watchInstaller(15000);
   const after = await waitFor(
     call,
     `(() => {
       const t = document.body.innerText;
-      const m = t.match(/Окно «Валентинок» открыто\\.|Оформление поставлено, окно открыто\\./);
+      const m = t.match(/Окно «Валентинок» открыто\\.|Оформление поставлено, окно открыто\\.|не установлены/);
       return m ? m[0] : null;
     })()`,
-    'программа отчиталась, что окно открыто',
+    'программа отчиталась: окно открыто (или честно сказала, что программы нет)',
     40000,
   );
   note(Boolean(after), 'клиент открыл окно «Валентинок» и отчитался об этом', { строка: after });
-  const running = await evaluate(call, `window.matrica.clientOps.valentinki.status()`);
-  note(running?.running === true, 'процесс «Валентинок» на машине живой', { running: running?.running ?? null });
+  note(
+    installerSeen.length === 0,
+    'установщик не запускался (в списке задач нет Valentinki-Setup)',
+    { процессы: installerSeen },
+  );
+  const openText = String(await evaluate(call, BLOCK_TEXT));
+  note(
+    !INSTALL_TRACES.test(openText),
+    'в окне нет следов установки (прогресс установки не показывался)',
+    { строки: openText.split('\n').filter((l) => l.trim()).slice(0, 6) },
+  );
+  if (programPresent) {
+    const running = await evaluate(call, `window.matrica.clientOps.valentinki.status()`);
+    note(running?.running === true, 'процесс «Валентинок» на машине живой', { running: running?.running ?? null });
+  } else {
+    // Программы на машине нет (Defender снял файлы) — клиент обязан честно сказать об этом
+    // и предложить ОТДЕЛЬНОЕ действие установки.
+    const hasInstallBtn = await evaluate(
+      call,
+      `Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === 'Установить оформление')`,
+    );
+    note(
+      hasInstallBtn === true,
+      'программы нет — клиент предложил отдельную кнопку «Установить оформление» (и не поставил сам)',
+      { есть_кнопка_установки: hasInstallBtn },
+    );
+  }
   await shot(call, '02-after-click');
+
+  // ── 5. Проверка обновлений: только проверка, установку не запускает ──────
+  const checked = await evaluate(call, CLICK_BTN('Проверить обновления оформления'));
+  note(checked === true, 'кнопка «Проверить обновления оформления» нажата');
+  const installerSeenAfterCheck = await watchInstaller(12000);
+  const checkText = String(await evaluate(call, BLOCK_TEXT));
+  note(
+    /Установлена актуальная версия|установлена актуальная версия/.test(checkText),
+    'проверка обновлений печатает «Установлена актуальная версия»',
+    { строки: checkText.split('\n').filter((l) => l.trim()).slice(-3) },
+  );
+  note(
+    installerSeenAfterCheck.length === 0,
+    'проверка обновлений установщик не запускала',
+    { процессы: installerSeenAfterCheck },
+  );
+  note(!INSTALL_TRACES.test(checkText), 'в окне нет следов установки после проверки обновлений');
+  await shot(call, '03-after-check');
 
   const failed = steps.filter((s) => !s.ok);
   writeFileSync(

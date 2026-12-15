@@ -24,7 +24,8 @@ function valentinkiStateText(state: ValentinkiState | null): string {
   if (state.unavailable) return state.unavailableReason || 'На этом устройстве оформление недоступно.';
   if (state.running) return 'Программа запущена.';
   if (state.installed) return 'Программа установлена, но не запущена.';
-  return 'Программа не установлена — поставится из поставки клиента, без вопросов.';
+  // Программы нет — честно: она ставится явным действием (кнопкой), а не сама.
+  return 'Программа не установлена — поставьте её отдельной кнопкой.';
 }
 export function ClientOpsDialog(props: {
   open: boolean;
@@ -97,6 +98,41 @@ export function ClientOpsDialog(props: {
       props.notify?.('Валентинки запущены.');
     } catch (e) {
       const text = `Не удалось запустить «Валентинки»: ${String(e)}`;
+      setValentinkiError(text);
+      setValentinkiStatus('');
+      props.notify?.(text, 'error');
+    } finally {
+      setValentinkiBusy(false);
+    }
+  };
+
+  /**
+   * Явное действие оператора: поставить или обновить праздничное оформление.
+   *
+   * Только здесь запускается установщик — по нажатию (уточнение владельца 15.12.2026:
+   * установка и обновление — только по явному действию пользователя).
+   */
+  const installValentinki = async () => {
+    setValentinkiBusy(true);
+    setValentinkiError('');
+    setValentinkiStatus('Ставлю праздничное оформление…');
+    try {
+      const res = await window.matrica.clientOps.valentinki.install();
+      if (!res.ok) {
+        setValentinkiError(res.error);
+        setValentinkiStatus('');
+        props.notify?.(res.error, 'error');
+        return;
+      }
+      setValentinki(res.state);
+      setValentinkiStatus(
+        res.action === 'updated'
+          ? 'Праздничное оформление обновлено.'
+          : 'Праздничное оформление установлено.',
+      );
+      props.notify?.('Праздничное оформление поставлено.');
+    } catch (e) {
+      const text = `Не удалось поставить «Валентинки»: ${String(e)}`;
       setValentinkiError(text);
       setValentinkiStatus('');
       props.notify?.(text, 'error');
@@ -197,6 +233,13 @@ export function ClientOpsDialog(props: {
                 💌 Валентинки
               </Button>
             )}
+            {/* Установка — отдельное явное действие: кнопка «Валентинки» только открывает
+                окно уже установленной программы и никогда не запускает установщик сама. */}
+            {valentinki && !valentinki.unavailable && !valentinki.installed ? (
+              <Button data-valentinki-install="1" onClick={() => void installValentinki()} disabled={valentinkiBusy}>
+                Установить оформление
+              </Button>
+            ) : null}
             <span style={{ color: 'var(--subtle)', fontSize: 13 }}>{valentinkiStateText(valentinki)}</span>
           </div>
           {valentinkiStatus ? (
