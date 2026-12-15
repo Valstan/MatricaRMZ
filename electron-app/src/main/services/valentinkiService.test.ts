@@ -820,6 +820,154 @@ describe('«Валентинки»: релиз подхватывается ав
 });
 
 /**
+ * Кнопка «Проверить обновления оформления»: оформления на машине нет — **ставим** (живой
+ * факт 15.12.2026).
+ *
+ * Метка «installed.json» переживает обновление клиента, а программа живёт в каталоге установки,
+ * который обновление переписывает. Поэтому «в метке стоит 1.22.0» не значит «программа стоит»:
+ * на боевой машине (3.168.0) метка была от 10.12, а папки с программой уже не было — и кнопка
+ * отвечала «обновлений нет». Оператор жмёт кнопку, чтобы оформление появилось: значит, оно
+ * должно появиться. Ставить можно без сети — установщик едет в ресурсах клиента.
+ */
+describe('«Валентинки»: кнопка ставит оформление, которого на машине нет', () => {
+  /** Заглушка сети: отдаём нужный JSON и нужные байты — сеть не трогаем. */
+  function fakeFetch(payload: unknown, body?: Buffer): typeof fetch {
+    return (async () => ({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify(payload),
+      arrayBuffer: async () =>
+        body
+          ? body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength)
+          : new ArrayBuffer(0),
+    })) as unknown as typeof fetch;
+  }
+
+  it('программы нет, а метка врёт — ставим из поставки клиента, даже без сети', async () => {
+    // Метка от прежней установки: программу снёс апдейт клиента, метка осталась.
+    markInstalled('1.22.0');
+    const env = fakeEnv();
+    const res = await checkValentinkiRelease({
+      env,
+      supply,
+      appDir,
+      installIfMissing: true,
+      fetchImpl: (async () => {
+        throw new TypeError('fetch failed');
+      }) as unknown as typeof fetch,
+    });
+    expect(res.ok, res.ok ? '' : res.error).toBe(true);
+    if (res.ok) {
+      expect(res.installed).toBe(true);
+      expect(res.updated).toBe(false);
+      // Версия — та, что едет в клиенте (сети не было, свежие сборки не проверены).
+      expect(res.version).toBe('1.7.1');
+      expect(res.note).toContain('fetch failed');
+      expect(res.note).toContain('поставки клиента');
+    }
+    // Поставку распаковали и поставили — без сети.
+    expect(env.calls).toContain('prepare');
+    expect(env.calls).toContain('install');
+    expect(existsSync(join(appDir, 'Валентинки', 'Валентинки.exe'))).toBe(true);
+  });
+
+  it('сеть ответила и релиз новее поставки — ставим свежий, а не из клиента', async () => {
+    const body = Buffer.from('MZ');
+    const manifest = {
+      version: '1.30.0',
+      file: 'Valentinki-Setup.exe',
+      url: 'https://example.invalid/Valentinki-Setup.exe',
+      sha256: createHash('sha256').update(body).digest('hex'),
+      size: body.length,
+    };
+    const env = fakeEnv();
+    const res = await checkValentinkiRelease({
+      env,
+      supply,
+      appDir,
+      installIfMissing: true,
+      fetchImpl: fakeFetch(manifest, body) as never,
+    });
+    expect(res.ok, res.ok ? '' : res.error).toBe(true);
+    if (res.ok) {
+      expect(res.installed).toBe(true);
+      expect(res.version).toBe('1.30.0');
+    }
+    // Установщик забран из сети — поставку из клиента не распаковывали.
+    expect(env.calls).not.toContain('prepare');
+    expect(env.calls).toContain('install');
+    expect(existsSync(join(supply.workDir, 'Valentinki-Setup.exe'))).toBe(true);
+  });
+
+  it('программа на месте — прежнее поведение: только сверка версий, ничего не ставим', async () => {
+    installProgram();
+    markInstalled('1.7.1');
+    const env = fakeEnv();
+    const res = await checkValentinkiRelease({
+      env,
+      supply,
+      appDir,
+      installIfMissing: true,
+      fetchImpl: fakeFetch({
+        version: '1.7.1',
+        file: 'Valentinki-Setup.exe',
+        url: 'https://example.invalid/Valentinki-Setup.exe',
+        sha256: 'abc',
+        size: 2,
+      }) as never,
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.installed).toBeUndefined();
+      expect(res.updated).toBe(false);
+    }
+    expect(env.calls).toEqual([]);
+  });
+
+  it('фоновая сверка (без installIfMissing) оформление не ставит — только смотрит версии', async () => {
+    // Фоновая проверка идёт раз в шесть часов: ставить там нечего, поставку клиента и так
+    // ставит старт клиента. Лишние попытки установки только шумят в журнале антивируса.
+    const env = fakeEnv();
+    const res = await checkValentinkiRelease({
+      env,
+      supply,
+      appDir,
+      fetchImpl: fakeFetch({
+        version: '1.7.1',
+        file: 'Valentinki-Setup.exe',
+        url: 'https://example.invalid/Valentinki-Setup.exe',
+        sha256: 'abc',
+        size: 2,
+      }) as never,
+    });
+    expect(res.ok).toBe(true);
+    expect(env.calls).toEqual([]);
+  });
+
+  it('установщика нет (антивирус забрал) — оператор получает внятную ошибку, а не «установлено»', async () => {
+    const env = fakeEnv();
+    env.install = async () => ({
+      ok: false as const,
+      error: 'установщик «Валентинок» не найден: C:\\...\\Valentinki-Setup.exe. Файла на месте нет.',
+    });
+    const res = await checkValentinkiRelease({
+      env,
+      supply,
+      appDir,
+      installIfMissing: true,
+      fetchImpl: (async () => {
+        throw new TypeError('fetch failed');
+      }) as unknown as typeof fetch,
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.error).toContain('не найден');
+      expect(res.status.error).toContain('не найден');
+    }
+  });
+});
+
+/**
  * Запуск установщика: ошибка должна быть читаемой (живой факт 15.12.2026).
  *
  * Оператор увидел «не удалось запустить установщик: Error: spawn UNKNOWN» — ни пути, ни кода,

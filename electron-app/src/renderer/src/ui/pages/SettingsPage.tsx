@@ -603,16 +603,17 @@ export function SettingsPage(props: {
         return;
       }
       // Проверка прошла, но сеть была недоступна: это заметка, а не поломка.
-      if (res.note) {
-        setValentinkiNote(res.note);
-        setValentinkiStatus('');
-      } else {
-        setValentinkiStatus(
-          res.updated
+      if (res.note) setValentinkiNote(res.note);
+      // Что сделано — говорим прямо: поставили (оформления на машине не было) / обновили /
+      // всё актуально. Раньше здесь стояло одно «установлена актуальная версия» — и на
+      // машине, где программы нет, кнопка врала (метка версии переживает обновление клиента).
+      setValentinkiStatus(
+        res.installed
+          ? `Праздничное оформление установлено${res.version ? ` (версия ${res.version})` : ''}.`
+          : res.updated
             ? `Оформление обновлено до версии ${res.version}.`
             : `Установлена актуальная версия${res.version ? ` (${res.version})` : ''}.`,
-        );
-      }
+      );
       setValentinki(await window.matrica.clientOps.valentinki.status());
     } catch (e) {
       setValentinkiError(`Не удалось проверить обновления оформления: ${formatError(e)}`);

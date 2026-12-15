@@ -1166,6 +1166,15 @@ export async function checkValentinkiRelease(opts: {
   appDir: string;
   onProgress?: (p: ValentinkiProgress) => void;
   fetchImpl?: FetchLike;
+  /**
+   * Ставить ли оформление, **которого на машине нет**.
+   *
+   * Фоновая проверка (раз в шесть часов) — только сверяет версии: поставку из клиента и так
+   * ставит старт клиента. А кнопка оператора «Проверить обновления оформления» — это явная
+   * просьба «поставь/обнови оформление»: оформления нет — молчать об этом нельзя (живой факт
+   * 15.12.2026: программы на машине нет, метка врёт, а кнопка отвечала «обновлений нет»).
+   */
+  installIfMissing?: boolean;
 }): Promise<ValentinkiReleaseCheckResult> {
   const env: ValentinkiEnv = { ...REAL_ENV, ...opts.env };
   const report = opts.onProgress ?? (() => {});
@@ -1181,6 +1190,13 @@ export async function checkValentinkiRelease(opts: {
     error: '',
     ...patch,
   });
+
+  // Оформления на машине нет — метка («installed.json») тут врёт: она переживает обновление
+  // клиента, а программа живёт в каталоге установки, который обновление переписывает.
+  // Ответ «обновлений нет» в этом случае — враньё: оформление надо поставить.
+  if (opts.installIfMissing && !state.installed) {
+    return installMissingValentinki({ env, supply: opts.supply, state, report, fetchImpl: opts.fetchImpl, status });
+  }
 
   const fetched = await fetchValentinkiReleaseManifest({ fetchImpl: opts.fetchImpl });
   if (!fetched.ok) {
@@ -1255,6 +1271,92 @@ export async function checkValentinkiRelease(opts: {
     updated: true,
     version: manifest.version,
     status: status({ publishedVersion: manifest.version, updateAvailable: true }),
+  };
+}
+
+/**
+ * Поставить оформление, **которого на машине нет**.
+ *
+ * Откуда берём: сначала свежий опубликованный релиз (если сеть ответила и он новее того, что
+ * едет в клиенте), иначе — поставку из самого клиента. **Сеть для этого не нужна**: установщик
+ * лежит в ресурсах клиента, и кнопка «Проверить обновления оформления» обязана работать без
+ * сети (живой факт 15.12.2026: сеть на парковой машине рвётся, а оформление надо поставить).
+ *
+ * Метка «installed.json» в этом сценарии — враньё: она переживает обновление клиента, а
+ * программа живёт в каталоге установки, который обновление переписывает. Поэтому «поставили»
+ * здесь означает «на машине появилась программа», а не «в метке стоит версия».
+ */
+async function installMissingValentinki(args: {
+  env: ValentinkiEnv;
+  supply: ValentinkiSupply;
+  state: ValentinkiState;
+  report: (p: ValentinkiProgress) => void;
+  fetchImpl?: FetchLike | undefined;
+  status: (patch: Partial<ValentinkiReleaseInfo>) => ValentinkiReleaseInfo;
+}): Promise<ValentinkiReleaseCheckResult> {
+  const { env, supply, state, report, status } = args;
+
+  let installerPath = '';
+  let manifest: ValentinkiSupplyManifest | null = null;
+  let publishedVersion = '';
+  let note = '';
+
+  const fetched = await fetchValentinkiReleaseManifest({ fetchImpl: args.fetchImpl });
+  if (fetched.ok) {
+    publishedVersion = fetched.manifest.version;
+    // Опубликованный релиз новее того, что едет в клиенте — берём его (он свежее).
+    if (isNewerValentinkiVersion(publishedVersion, state.supplyVersion)) {
+      const downloaded = await downloadValentinkiInstaller(fetched.manifest, supply.workDir, {
+        fetchImpl: args.fetchImpl,
+      });
+      if (!downloaded.ok) {
+        return {
+          ok: false,
+          error: downloaded.error,
+          status: status({ publishedVersion, updateAvailable: true, error: downloaded.error }),
+        };
+      }
+      installerPath = downloaded.path;
+      manifest = {
+        version: fetched.manifest.version,
+        file: fetched.manifest.file,
+        sha256: fetched.manifest.sha256,
+        size: fetched.manifest.size,
+        source: fetched.manifest.url,
+      };
+    }
+  } else {
+    // Сети нет — это не поломка: ставим поставку из клиента и говорим, что свежие сборки
+    // не проверены (отдельной тихой строкой, а не красной полосой).
+    note = `Проверка свежих сборок не прошла: ${fetched.error}. Оформление поставлено из поставки клиента.`;
+  }
+
+  report({ phase: 'preparing', message: 'Ставлю праздничное оформление…' });
+  const reinstalled = await reinstallValentinki({
+    env,
+    supply,
+    state,
+    report,
+    installerPath,
+    manifest,
+  });
+  if (!reinstalled.ok) {
+    return {
+      ok: false,
+      error: reinstalled.error,
+      status: status({ publishedVersion, updateAvailable: Boolean(installerPath), error: reinstalled.error }),
+    };
+  }
+
+  const version = manifest?.version || state.supplyVersion;
+  report({ phase: 'done', message: `Праздничное оформление установлено (версия ${version}).` });
+  return {
+    ok: true,
+    updated: false,
+    installed: true,
+    version,
+    note,
+    status: status({ publishedVersion, updateAvailable: false }),
   };
 }
 

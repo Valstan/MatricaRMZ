@@ -36,13 +36,21 @@ failed» и «не удалось запустить установщик: Error
 
 1. **Антивирус — главное.** Без решения оформление не поставится ни на одной машине парка с
    работающим Defender:
-   - **а)** исключение Defender для `%LOCALAPPDATA%\@matricarmz\electron-app` и
-     `%LOCALAPPDATA%\Programs\MatricaRMZ` — **решение владельца 15.12.2026: «исключение»**.
+   - **а)** исключение Defender для **папки данных клиента** (`%APPDATA%\@matricarmz` — это
+     Roaming, именно туда клиент распаковывает установщик), каталога установки клиента
+     (`%LOCALAPPDATA%\Programs\MatricaRMZ`) и прежней раскладки установщика
+     (`%LOCALAPPDATA%\Temp\ValentinkiUpdate`) — **решение владельца 15.12.2026: «исключение»**.
      Прав администратора с агентской сессии нет (`Get-MpPreference` → «Must be an administrator»),
      поэтому добавляет владелец, командой (PowerShell от администратора):
-     `Add-MpPreference -ExclusionPath "$env:LOCALAPPDATA\@matricarmz\electron-app","$env:LOCALAPPDATA\Programs\MatricaRMZ"`.
+     `Add-MpPreference -ExclusionPath "$env:APPDATA\@matricarmz","$env:LOCALAPPDATA\Programs\MatricaRMZ","$env:LOCALAPPDATA\Temp\ValentinkiUpdate"`.
+     ⚠️ **В прежней версии команды пути были неверны** (исправлено 15.12.2026 по журналу
+     Defender на PC79): исключался `%LOCALAPPDATA%\@matricarmz\electron-app`, а такой папки на
+     машине нет (`Test-Path` → False) — установщик лежит в `%APPDATA%\@matricarmz\electron-app`,
+     и Defender продолжал его забирать (ThreatID 2147927549; срабатывания 15.12 09:02 и 10:27;
+     стенды разработки — `…\electron-app-cdp-9232\…` и `…-cdp-9235\…`, 14.12 17:26).
      Либо тихим помощником из артефактов нитки (`Запустить-исключения-Defender.vbs` +
-     `defender-exclusions-matricarmz.ps1` — без окна терминала, с UAC, лог рядом).
+     `defender-exclusions-matricrmz.ps1` — без окна терминала, с UAC, лог рядом; **помощник
+     перезаписан 15.12.2026 с исправленными путями**).
      **Проверка:** Настройки → Валентинки → «Проверить обновления оформления» — оформление
      ставится, а установщик не исчезает в карантине (`Get-MpThreatDetection` пусто по
      `Valentinki-Setup.exe`; в журнале Defender нет 1116/1117 по этому пути);
