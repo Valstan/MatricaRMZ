@@ -19,7 +19,6 @@ function deps(overrides: Partial<WorkerDeps> = {}): Partial<WorkerDeps> {
       access_token: 'access-1',
       expires_at_ms: 9_999_999_999_999,
     }),
-    renewAccount: async () => ({ access_token: 'a', expires_at_ms: 1, renewed: false }),
     reportActivation: async () => undefined,
     materializeProfile: (async () => ({
       root: '/tmp/area',
@@ -217,32 +216,33 @@ describe('аренда аккаунта', () => {
     expect(taken).toEqual([1, 2]);
   });
 
-  it('вход скоро истечёт — цепочка продлевается тем же аккаунтом, новый не берётся', async () => {    const renewed: number[] = [];
-    let takes = 0;
+  it('вход скоро истечёт — берётся следующий аккаунт: продлений нет', async () => {
+    const taken: number[] = [];
     const { app } = createWorkerApp(
       config,
       deps({
         takeAccount: async () => {
-          takes += 1;
+          const id = taken.length + 1;
+          taken.push(id);
           return {
-            account: { id: 5, email: 'pool@example.com' },
-            access_token: 'old-token',
+            account: { id, email: 'pool@example.com' },
+            access_token: `access-${id}`,
+            // Вход истекает через минуту: живой access «Карман» не обещает.
             expires_at_ms: Date.now() + 60_000,
           };
         },
-        renewAccount: async (_options, accountId) => {
-          renewed.push(accountId);
-          return { access_token: 'new-token', expires_at_ms: Date.now() + 3_600_000, renewed: true };
-        },
       }),
     );
-    const res = await request(app)
-      .post('/v1/messages')
-      .set('Authorization', 'Bearer worker-token')
-      .send(MESSAGES);
-    expect(res.status).toBe(200);
-    expect(renewed).toEqual([5]);
-    expect(takes).toBe(1);
+    for (let i = 0; i < 2; i += 1) {
+      const res = await request(app)
+        .post('/v1/messages')
+        .set('Authorization', 'Bearer worker-token')
+        .send(MESSAGES);
+      expect(res.status).toBe(200);
+    }
+    // Продлений нет (контракт выдачи от 15.12.2026): истёкший вход заменяется
+    // следующим аккаунтом по кругу, а не обновляется тем же.
+    expect(taken).toEqual([1, 2]);
   });
 });
 

@@ -8,9 +8,10 @@
 
 ## Текущая нитка
 
-0. **Иконка «ЧАТ»: три самолётика с эмблемой РМЗ — СЛИТО (PR #2452, #2465).** Смоук 15/15; ждёт выкатки и приёмки глазами оператора.
+0. **Иконка «ЧАТ» — СЛИТО (PR #2452, #2465).** Ждёт выкатки и приёмки глазами оператора.
+0. **Нитка «контракт выдачи КАРМАНА» — код в этой ветке, ждёт PR.** План-отчёт — [plans/karman-roundrobin-issuance-contract-2026-12.md](plans/karman-roundrobin-issuance-contract-2026-12.md).
 0. **Кнопка «Нейросеть» → «ИИваныч» — СЛИТО (PR #2438).** Выкатка на боевую машину — за владельцем.
-1. **⚠️ Локальный рантайм MiniMax Code не попал в инсталлятор** (находка выкатки v3.165.0) — пункт [`pending/lokalnyy-runtaym-minimax-ne-popal-v-installer.md`](pending/lokalnyy-runtaym-minimax-ne-popal-v-installer.md): electron-builder бандл не подхватывает ⇒ без разложенного вручную модуля **кнопки «ИИваныч» не будет**.
+1. **⚠️ Локальный рантайм MiniMax Code не попал в инсталлятор** — пункт [pending/lokalnyy-runtaym-minimax-ne-popal-v-installer.md](pending/lokalnyy-runtaym-minimax-ne-popal-v-installer.md).
 2. **Авто-выкатка: выбор APK и докат артефактов — починено и слито (PR #2443, merge `691b192d`), ждёт установки на боксе.** Старый APK выигрывал по имени ⇒ файл от 21.11 мог уехать как 3.160.0 ([M278](gotchas/M278.md)); теперь выбор — по манифесту ассета, sha256 сверяется **до** переноса. Отчёт — [`reports/auto-rollout-apk-pick-fix-2026-12-14.md`](reports/auto-rollout-apk-pick-fix-2026-12-14.md).
 3. **Промт КАРМАНА #1441 — починен кодом, ждёт выкатки.** Снимок не терялся — не дошёл только ответ (таймаут шлюза). Грабля — [M274](gotchas/M274.md).
 4. **«Валентинки» в теле «Матрицы РМЗ» — починка слита (PR #2458), ждёт исключений Defender.** Defender снимает установщик как `Trojan:Win32/Yomal!rfn` ⇒ оформление не ставится. **Доработка 15.12 (PR #2462):** кнопка сама ставит отсутствующее оформление из поставки клиента + след в журнале; исключения Defender — по **верным** путям (`%APPDATA%\@matricarmz`). Отчёт — [`reports/valentinki-check-fixes-2026-12-15.md`](reports/valentinki-check-fixes-2026-12-15.md).
@@ -33,7 +34,7 @@
 5. **Полевая приёмка «Валентинок»** — [`pending/valentinki-polevaya-priemka.md`](pending/valentinki-polevaya-priemka.md) и новая находка 15.12 (Defender снимает установщик — пункт 12).
 6. **Пересчёт `skippedRows24h`** на проде после выкатки — за владельцем ([`pending/orphan-branch-seq-stamp-1289.md`](pending/orphan-branch-seq-stamp-1289.md)).
 7. **Авто-выкатка — починена и слита (PR #2443), ждёт установки на боксе.** **За владельцем: переустановить скрипт на боксе** (`bash deploy/systemd/install-auto-release.sh`) — копия от 08.12. Остаётся: повтор/ожидание перескана манифеста (гонка M40). Отчёт — [`reports/auto-rollout-apk-pick-fix-2026-12-14.md`](reports/auto-rollout-apk-pick-fix-2026-12-14.md).
-8. **⚠️ Рантайм MiniMax Code — в инсталлятор (за владельцем).** Пункт — [`pending/lokalnyy-runtaym-minimax-ne-popal-v-installer.md`](pending/lokalnyy-runtaym-minimax-ne-popal-v-installer.md): electron-builder не подхватывает `build/local-minimax` ⇒ на парке кнопки «ИИваныч» не будет.
+8. **⚠️ Рантайм MiniMax Code — в инсталлятор (за владельцем)** — пункт [pending/lokalnyy-runtaym-minimax-ne-popal-v-installer.md](pending/lokalnyy-runtaym-minimax-ne-popal-v-installer.md).
 9. **Авто-релиз — заменить секрет `AUTO_RELEASE_TOKEN`** (за владельцем): он заведён, но не отвечает — «Bad credentials». Проверка: `gh api repos/Valstan/MatricaRMZ --jq .full_name`.
 10. **Вопросы владельца, ждущие ответа**, — в секции «Открытые вопросы» ниже; остальные — в [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md).
 11. **Релизы:** v3.166.0 выкачен (15.12.2026) и сломал интерфейс (потерянная скобка в CSS); **v3.167.0 и v3.168.0 выкачены и приняты живьём** — интерфейс на месте, модуль отработал.

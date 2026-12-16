@@ -98,16 +98,25 @@ export type AiChatLocalLinkState = 'off' | 'ready' | 'working' | 'no_accounts' |
  * панели: иначе текст размножается по трём местам, и служебные слова («агент»,
  * «Карман», «токен») доезжают до экрана оператора (промт КАРМАНА #176, пп. 3–4).
  *
- * Коды пустоты совпадают с тем, что шлёт «Карман»: `no_free_accounts` ·
- * `no_tokens_ready` · `no_handable_accounts`. Своя копия словаря расходится молча,
- * и тогда третья причина не сойдётся никогда, а оператор всё время видит «свободных
- * аккаунтов нет» (ADR-0011).
+ * Коды пустоты совпадают с тем, что шлёт «Карман» (контракт выдачи от 15.12.2026):
+ * `no_free_accounts` · `no_tokens_ready` · `no_handable_accounts` ·
+ * `accounts_exhausted`. Своя копия словаря расходится молча, и тогда третья
+ * причина не сойдётся никогда, а оператор всё время видит «свободных аккаунтов
+ * нет» (ADR-0011).
+ *
+ * ⚠️ `vendor_unavailable` — причина НЕ от «Кармана»: выдача к вендору не ходит и
+ * такой код не отдаёт. Это наша причина: **вендор (MiniMax) не ответил с этой
+ * машины** — сеть или IP-лимит вендора. Аккаунт при этом выдан.
  */
 export type AiChatLocalCause =
   | 'not_configured'
   | 'no_free_accounts'
   | 'no_tokens_ready'
   | 'no_handable_accounts'
+  /** В окне суток (05:00 → 05:00 МСК) все аккаунты уже отданы: до 05:00 нечего брать. */
+  | 'accounts_exhausted'
+  /** Вендор (MiniMax) не ответил с этой машины: аккаунт выдан, а сеть не прошла. */
+  | 'vendor_unavailable'
   | 'pool_unavailable'
   | 'quota_exhausted'
   | 'module_failed';
@@ -134,6 +143,8 @@ export const AI_CHAT_LOCAL_CAUSE_TEXT: Record<AiChatLocalCause, string> = {
   no_free_accounts: 'бесплатных аккаунтов не осталось',
   no_tokens_ready: 'аккаунты есть, но входы в них ещё не готовы — подождите',
   no_handable_accounts: 'подходящих аккаунтов не нашлось — попробуем позже',
+  accounts_exhausted: 'на сегодня аккаунты закончились — вернутся в 05:00',
+  vendor_unavailable: 'поставщик не отвечает — попробуем позже',
   pool_unavailable: 'сервис аккаунтов недоступен',
   quota_exhausted: 'аккаунты есть, но баланса на них нет',
   module_failed: 'расчёт на этом компьютере не работает',
@@ -154,6 +165,8 @@ const AI_CHAT_LOCAL_CAUSE_TITLE: Record<AiChatLocalCause, string> = {
   no_free_accounts: 'Аккаунты закончились, новых пока нет',
   no_tokens_ready: 'Аккаунты есть, но входы в них ещё не готовы — подождите',
   no_handable_accounts: 'Подходящих аккаунтов не нашлось — попробуем позже',
+  accounts_exhausted: 'На сегодня аккаунты закончились — вернутся в 05:00',
+  vendor_unavailable: 'Поставщик не отвечает — попробуем позже',
   pool_unavailable: 'Отвечает сервер',
   quota_exhausted: 'Аккаунты без баланса закончились',
   module_failed: 'Отвечает сервер',

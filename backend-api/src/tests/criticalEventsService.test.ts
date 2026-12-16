@@ -205,6 +205,51 @@ describe('criticalEventsService alert hygiene', () => {
     expect(events[0]?.clientId).toBe('pc-79');
   });
 
+  it('a client that got no MiniMax account raises its own incident', () => {
+    // Локальный MiniMax на машине оператора не получил аккаунт (пул пуст,
+    // поставщик отказал или сеть легла). Клиент шлёт строку с флагом `critical`
+    // — сервер заводит из неё событие, а в корзину промтов его несёт сборщик.
+    ingestClientLogForCriticalEvent({
+      username: 'tester',
+      level: 'error',
+      message: 'local-minimax pool unavailable: accounts_exhausted',
+      metadata: {
+        component: 'local-minimax',
+        critical: true,
+        code: 'client.minimax.pool_unavailable',
+        cause: 'accounts_exhausted',
+        reason: 'accounts_exhausted',
+      },
+      timestamp: Date.now(),
+    });
+
+    const events = listCriticalEvents({ days: 1, limit: 20 });
+    expect(events).toHaveLength(1);
+    expect(events[0]?.eventCode).toBe('client.minimax.pool_unavailable');
+    expect(events[0]?.severity).toBe('error');
+    expect(String(events[0]?.aiDetails)).toContain('accounts_exhausted');
+  });
+
+  it('a client whose MiniMax account ran out of balance raises its own incident', () => {
+    ingestClientLogForCriticalEvent({
+      username: 'tester',
+      level: 'error',
+      message: 'local-minimax quota exhausted: quota_exhausted',
+      metadata: {
+        component: 'local-minimax',
+        critical: true,
+        code: 'client.minimax.quota_exhausted',
+        cause: 'quota_exhausted',
+      },
+      timestamp: Date.now(),
+    });
+
+    const events = listCriticalEvents({ days: 1, limit: 20 });
+    expect(events).toHaveLength(1);
+    expect(events[0]?.eventCode).toBe('client.minimax.quota_exhausted');
+    expect(events[0]?.severity).toBe('error');
+  });
+
   it('demotes transient pipeline bot polling failures to warn', () => {
     ingestServerLogForCriticalEvent({
       level: 'warn',

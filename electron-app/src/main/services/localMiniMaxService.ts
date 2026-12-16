@@ -7,12 +7,14 @@
 
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 
-import type { AiChatLocalStatus } from '@matricarmz/shared';
+import type { AiChatLocalCause, AiChatLocalStatus } from '@matricarmz/shared';
 
 import { aiChatAnswerLocally, aiChatReleaseQuestion } from './aiChatService.js';
 import { startActionBridge, type ActionBridge } from './localMiniMax/actionBridge.js';
 import { createSqliteReader, startLocalDbBridge, type LocalDbBridge } from './localMiniMax/dbBridge.js';
 import { answerQuestionLocally, getLocalLinkStatus } from './localMiniMax/localMiniMaxEngine.js';
+import { logMessage } from './logService.js';
+import { SettingsKey, settingsGetString } from './settingsStore.js';
 import type { IpcContext } from '../ipc/ipcContext.js';
 
 let bridge: LocalDbBridge | null = null;
@@ -52,6 +54,81 @@ export function localLinkStatus(): AiChatLocalStatus {
 }
 
 /**
+ * Коды клиентских событий о локальном звене MiniMax.
+ *
+ * Клиент про корзину промтов КАРМАНА не знает ничего (сторож
+ * `App.operatorCriticalMessages.guard.test.ts`): путь один — строка в журнал
+ * клиента (`POST /logs/client`), а сервер заводит из неё событие и несёт его в
+ * корзину сам (`criticalEventsKarmanService`).
+ *
+ * Три беды — три кода: пул пуст (ёмкость), кончился баланс (свойства аккаунта) и
+ * не отвечает поставщик (сеть/IP вендора). Задачи у них разные, и в корзине
+ * промтов они должны читаться по-разному.
+ */
+const LOCAL_MINIMAX_POOL_EVENT_CODE = 'client.minimax.pool_unavailable';
+const LOCAL_MINIMAX_QUOTA_EVENT_CODE = 'client.minimax.quota_exhausted';
+const LOCAL_MINIMAX_VENDOR_EVENT_CODE = 'client.minimax.vendor_unavailable';
+
+/**
+ * Причины, за которыми локальный пул не дал аккаунт.
+ *
+ * `pool_unavailable` — сеть или сам «Карман»; остальные — честная пустота пула
+ * (`accounts_exhausted` — на сегодня все аккаунты уже отданы, вернутся в 05:00).
+ */
+const LOCAL_MINIMAX_POOL_CAUSES = new Set<AiChatLocalCause>([
+  'no_free_accounts',
+  'no_tokens_ready',
+  'no_handable_accounts',
+  'accounts_exhausted',
+  'pool_unavailable',
+]);
+
+/**
+ * Отказ локального звена — в журнал критических событий сервера.
+ *
+ * Текст строки несёт метку, по которой сервер узнаёт код события (паттерны в
+ * `criticalEventsService.ts`), подробности — в метаданных. Флаг `critical` —
+ * чтобы строка ушла на сервер даже в prod-режиме журналирования.
+ *
+ * ⚠️ Не настроенный и сломанный модуль сюда НЕ идут: «этот компьютер не считает»
+ * — штатное состояние машины, а не задача разработчику (иначе каждая машина без
+ * модуля писала бы в корзину промтов на каждом вопросе).
+ */
+async function reportLocalMiniMaxFailure(params: {
+  ctx: IpcContext | undefined;
+  cause: AiChatLocalCause;
+  reason: string;
+  message: string;
+}): Promise<void> {
+  const ctx = params.ctx;
+  if (!ctx) return;
+  const quota = params.cause === 'quota_exhausted';
+  const vendor = params.cause === 'vendor_unavailable';
+  if (!quota && !vendor && !LOCAL_MINIMAX_POOL_CAUSES.has(params.cause)) return;
+  const code = quota
+    ? LOCAL_MINIMAX_QUOTA_EVENT_CODE
+    : vendor
+      ? LOCAL_MINIMAX_VENDOR_EVENT_CODE
+      : LOCAL_MINIMAX_POOL_EVENT_CODE;
+  const line = quota
+    ? 'local-minimax quota exhausted'
+    : vendor
+      ? 'local-minimax vendor unavailable'
+      : 'local-minimax pool unavailable';
+  // Машина в подписи события: без неё записи разных машин слипаются в одну.
+  const clientId = await settingsGetString(ctx.sysDb, SettingsKey.ClientId).catch(() => null);
+  await logMessage(ctx.sysDb, ctx.mgr.getApiBaseUrl(), 'error', `${line}: ${params.cause}`, {
+    component: 'local-minimax',
+    critical: true,
+    code,
+    cause: params.cause,
+    reason: params.reason,
+    ...(clientId ? { clientId } : {}),
+    ...(params.message ? { detail: params.message } : {}),
+  }).catch(() => undefined);
+}
+
+/**
  * Считать ответ локально и положить его в строку вопроса.
  *
  * Возвращает, каким звеном посчитан ответ. Ошибка локального звена — не ошибка
@@ -74,6 +151,12 @@ export async function runLocalAnswer(params: {
     section: params.section ?? null,
   });
   if (!outcome.ok) {
+    void reportLocalMiniMaxFailure({
+      ctx: params.ctx,
+      cause: outcome.cause ?? 'module_failed',
+      reason: outcome.reason,
+      message: outcome.message,
+    });
     const released = await aiChatReleaseQuestion(params.db, { id: params.id });
     // Отказ локального звена виден только в логе: оператору он ничего не скажет,
     // а инженеру — всё (пул пуст? рантайм упал? вопрос не отпущен?). Раньше этот

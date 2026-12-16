@@ -293,7 +293,22 @@ function uploadOwnership(json: unknown): { deduped?: true; canOpen?: boolean } {
 export async function filesUpload(
   db: BetterSQLite3Database,
   apiBaseUrl: string,
-  args: { path: string; fileName?: string; scope?: UploadScope; transferId?: string | undefined },
+  args: {
+    path: string;
+    fileName?: string;
+    scope?: UploadScope;
+    transferId?: string | undefined;
+    /**
+     * Область ПРОГРЕССА передачи (не путать с `scope` выше — это принадлежность
+     * файла: кому и в какую карточку он принадлежит).
+     *
+     * Задаётся для передач, которые начинает главный процесс: фоновая автозакачка
+     * фотографий двигателей. Без явной области такая передача цепляется к вкладке,
+     * активной в момент старта, — и окно прогресса «гуляет» по программе (владелец
+     * 15.12.2026). С явной областью у неё постоянный дом: раздел «Поиск файлов».
+     */
+    transferScope?: string | null | undefined;
+  },
 ): Promise<{ ok: true; file: FileRef; deduped?: true; canOpen?: boolean } | { ok: false; error: string }> {
   // Передача отчитывается оператору: без неё «отправил файл» и «зависло» выглядят
   // одинаково. Идентификатор задаёт инициатор (renderer) — по нему оператор узнаёт
@@ -316,6 +331,7 @@ export async function filesUpload(
 
     const transfer = beginFileTransfer({
       id: transferId || undefined,
+      scope: args.transferScope ?? null,
       direction: 'upload',
       fileName: name,
       label: 'Отправка файла',

@@ -15,6 +15,17 @@
 //   * оператор не видит служебных подробностей: статус несёт МАШИННЫЙ код причины,
 //     а слова оператору собирает домен (`shared/src/domain/aiChatSchedule.ts`).
 //
+// ⚠️ **Контракт выдачи от 15.12.2026** (решение владельца): «Карман» отдаёт
+// аккаунты ПО КРУГУ и без предварительной проверки — каждый запрос одна выдача,
+// аккаунт сразу помечается использованным в окне суток (05:00 → 05:00 МСК).
+// Отсюда два следствия для клиента:
+//   - **продлений нет**: у аккаунта ОДИН токен (access на 12 часов), истёкший вход
+//     заменяется следующим аккаунтом, а не обновляется;
+//   - **работоспособность проверяет потребитель — у себя, в своей сети**: не
+//     сработал аккаунт ⇒ просто запрашиваем следующий. Вендор режет запросы по IP,
+//     поэтому отказ вендора — отдельная причина: аккаунты тут ни при чём, и жчь
+//     их впустую нельзя.
+//
 // Порядок звеньев и отступление от формулировки D-243 (prod-MiniMax вторым звеном)
 // разобраны в PR этой нитки: локальный MiniMax берёт аккаунт из ТОГО ЖЕ бесплатного
 // пула, что и прод-MiniMax, поэтому при пустом пуле второе звено всё равно не
@@ -39,7 +50,10 @@ export type LocalAnswerSource = 'local_minimax' | 'deepseek_client';
 
 export type LocalAnswerOutcome =
   | { ok: true; source: LocalAnswerSource; answer: string }
-  | { ok: false; reason: string; message: string };
+  /**
+   * Отказ звена: причина машинным кодом (её читает домен), текст — для инженера.
+   */
+  | { ok: false; reason: string; message: string; cause?: AiChatLocalCause };
 
 export type LocalMiniMaxEngineDeps = {
   config?: LocalMiniMaxConfig;
@@ -74,8 +88,12 @@ function storageOf(deps: LocalMiniMaxEngineDeps): SafeStorageLike | null {
   return deps.storage !== undefined ? deps.storage : localSafeStorage();
 }
 
-/** Access протухает ~12 ч; обновляем, когда осталось меньше двух часов. */
-const RENEW_THRESHOLD_MS = 2 * 60 * 60 * 1000;
+/**
+ * Access живёт ~12 ч. Продлений нет (контракт «Кармана» от 15.12.2026): вход,
+ * который скоро истечёт, не «обновляем», а заменяем — берём следующий аккаунт по
+ * кругу. Запас — на время прогона, чтобы отказ не пришёл молча посреди вопроса.
+ */
+const CREDENTIAL_EXPIRY_MARGIN_MS = 5 * 60 * 1000;
 
 /**
  * Бюджет ожидания оператора.
@@ -103,8 +121,16 @@ const FAILURE_TTL_MS = 15 * 60 * 1000;
  * Своя копия словаря расходится молча, и тогда третья причина («все кандидаты
  * отбракованы») не сойдётся никогда, а оператор всё время видит «свободных
  * аккаунтов нет» (ADR-0011). Эталон — серверный словарь причин.
+ *
+ * `accounts_exhausted` — в окне суток (05:00 → 05:00 МСК) все аккаунты уже отданы:
+ * до 05:00 брать нечего. Это НЕ «аккаунтов нет вообще» — в 05:00 они вернутся.
  */
-const POOL_EMPTY_CAUSES = new Set<string>(['no_free_accounts', 'no_tokens_ready', 'no_handable_accounts']);
+const POOL_EMPTY_CAUSES = new Set<string>([
+  'no_free_accounts',
+  'no_tokens_ready',
+  'no_handable_accounts',
+  'accounts_exhausted',
+]);
 
 /** Признаки того, что вход протух и запись токен-стора надо переписать. */
 const AUTH_FAILURE_MARKERS = [
@@ -171,6 +197,48 @@ function isAuthFailure(attempt: { reason?: string; message?: string; details?: u
 function isQuotaFailure(attempt: { reason?: string; message?: string; details?: unknown }): boolean {
   const text = failureText(attempt);
   return QUOTA_FAILURE_MARKERS.some((marker) => text.includes(marker));
+}
+
+/**
+ * Признаки того, что отказ — от вендора, а не от аккаунта.
+ *
+ * Вендор (MiniMax) режет запросы по IP: с одной сети проходит, с другой — 429 или
+ * 5xx (живой случай 15.12.2026 у «Кармана»: 25 ответов 429 подряд при полном
+ * пуле). Аккаунт тут ни при чём, и следующий не поможет: поэтому клиент не жжёт
+ * аккаунты впустую, а честно говорит «поставщик не отвечает».
+ *
+ * ⚠️ Набор — как у серверного воркера (`backend-api/src/minimaxWorker/server.ts`):
+ * свой список разошёлся бы с ним молча, и одна и та же поломка выглядела бы на
+ * клиенте и на сервере по-разному.
+ *
+ * ⚠️ Проверка идёт ПОСЛЕ проверок аккаунта (вход, баланс): там следующий помогает.
+ */
+const VENDOR_FAILURE_MARKERS = [
+  '429',
+  'too many requests',
+  'rate limit',
+  '500',
+  '502',
+  '503',
+  '504',
+  'internal server error',
+  'bad gateway',
+  'service unavailable',
+  'econnrefused',
+  'econnreset',
+  'enotfound',
+  'etimedout',
+  'socket hang up',
+  'fetch failed',
+  // Коды вендора: 1400011431 — лимит по сети, 1406010471 — 5xx вендора.
+  '1400011431',
+  '1406010471',
+];
+
+/** Отказ от вендора: сеть или IP-лимит, а не аккаунт. */
+function isVendorFailure(attempt: { reason?: string; message?: string; details?: unknown }): boolean {
+  const text = failureText(attempt);
+  return VENDOR_FAILURE_MARKERS.some((marker) => text.includes(marker));
 }
 
 /**
@@ -266,12 +334,13 @@ async function ensureCredential(
     console.warn('[local-minimax] вход в профиле агента не читается:', state.reason, '— берём свежий аккаунт');
   }
   const existing = state.status === 'ready' ? state.credential : null;
-  if (existing && existing.expiresAtMs - now > RENEW_THRESHOLD_MS) {
+  if (existing && existing.expiresAtMs - now > CREDENTIAL_EXPIRY_MARGIN_MS) {
     return { ok: true, credential: existing };
   }
   const pool = poolOf(config, deps);
-  // Мёртвые (кончившиеся очками) в выдачу не идут: «Карман» отдаёт «любой
-  // свободный» и без списка отдаст тот же id, на котором баланса нет.
+  // Мёртвые (кончившиеся очками) в выдачу не идут: «Карман» в окне суток их и не
+  // отдаст, но список остаётся страховкой — иначе можно сесть на тот же id, на
+  // котором баланса нет.
   const offer = await pool.available(readDeadAccountIds(profile));
   if (!offer.ok) {
     return {
@@ -317,7 +386,7 @@ export async function answerQuestionLocally(
     const cause = config.cause ?? 'not_configured';
     console.warn('[local-minimax] модуль не готов:', cause, config.reason);
     setState('off', cause, now);
-    return { ok: false, reason: cause, message: config.reason };
+    return { ok: false, reason: cause, message: config.reason, cause };
   }
   const runtime = config.runtime;
   const profile = profileOf(config);
@@ -342,7 +411,7 @@ export async function answerQuestionLocally(
     setState(empty ? 'no_accounts' : 'broken', credential.cause, now);
     // Подробность — в лог клиента: оператору она не поможет, инженеру нужна.
     console.warn('[local-minimax] вход в аккаунт не получен:', credential.reason, credential.message);
-    return { ok: false, reason: credential.reason, message: credential.message };
+    return { ok: false, reason: credential.reason, message: credential.message, cause: credential.cause };
   }
 
   setState('working', null, now);
@@ -412,9 +481,9 @@ export async function answerQuestionLocally(
   /**
    * Взять свежий аккаунт у пула и повторить задание.
    *
-   * Мёртвые (кончившиеся очками) в выдачу не идут — иначе «Карман» отдаст тот же
-   * id снова, и мы опять получим «insufficient balance» (живой факт 16.11:
-   * 69 → 70 → 71 подряд, у каждого баланс ноль).
+   * Мёртвые (кончившиеся очками или отказавшие во входе) в выдачу не идут — иначе
+   * «Карман» отдаст тот же id снова, и мы опять получим «insufficient balance»
+   * (живой факт 16.11: 69 → 70 → 71 подряд, у каждого баланс ноль).
    */
   const takeFresh = async (): Promise<void> => {
     const offer = await pool.available(readDeadAccountIds(profile));
@@ -431,6 +500,9 @@ export async function answerQuestionLocally(
       console.warn('[local-minimax] пул вернул тот же аккаунт — дальше не крутимся');
       return;
     }
+    // Прежний аккаунт не годится (вход отказал или очки кончились) — запоминаем,
+    // чтобы пул не отдал его снова ни в этом окне, ни после перезапуска клиента.
+    if (currentAccountId) rememberDeadAccount(profile, currentAccountId);
     currentAccountId = offer.value.account.id;
     currentCredential = {
       accessToken: offer.value.accessToken,
@@ -442,25 +514,11 @@ export async function answerQuestionLocally(
   };
 
   if (!attempt.ok && isAuthFailure(attempt)) {
-    // 1. Продлеваем СВОЙ аккаунт: это не съедает ёмкость пула.
-    if (currentAccountId) {
-      const renewed = await pool.renew(currentAccountId);
-      if (renewed.ok) {
-        const next = {
-          accessToken: renewed.value.accessToken,
-          expiresAtMs: renewed.value.expiresAtMs ?? now + 8 * 60 * 60 * 1000,
-          accountId: currentAccountId,
-        };
-        currentCredential = next;
-        writeCredential(profile, next, storageOf(deps));
-        attempt = await runOnce();
-      } else {
-        console.warn('[local-minimax] свой аккаунт продлить не вышло:', renewed.reason, renewed.message);
-      }
-    }
-    // 2. Не помогло — берём СВЕЖИЙ аккаунт у пула и доводим задание (промт #176, п. 3).
-    //    Ограничения: не крутимся на том же аккаунте, успеваем в бюджет ожидания.
-    if (!attempt.ok && isAuthFailure(attempt) && nowMs() - now < LOCAL_ANSWER_BUDGET_MS) {
+    // Вход отказал — свой аккаунт больше не годится. Продлений нет (контракт
+    // «Кармана» от 15.12.2026: у аккаунта ОДИН токен), поэтому берём СВЕЖИЙ
+    // аккаунт у пула и доводим задание (промт #176, п. 3). Ограничения: не крутимся
+    // на том же аккаунте, успеваем в бюджет ожидания.
+    if (nowMs() - now < LOCAL_ANSWER_BUDGET_MS) {
       await takeFresh();
     }
     // Отказавший вход в профиле не оставляем: следующий вопрос не должен
@@ -503,7 +561,16 @@ export async function answerQuestionLocally(
   console.warn('[local-minimax] локальный агент не ответил:', attempt.reason, attempt.message, agentDetail(attempt));
   // Причина пустоты пула важнее прочих: «аккаунтов нет» — это ёмкость, а «кончилась
   // квота» — свойства выданного аккаунта (brain G619: это разные причины).
-  const cause: AiChatLocalCause = emptyCause ?? (quotaCause ? 'quota_exhausted' : 'module_failed');
+  // Отказ вендора — тоже своя причина: аккаунт выдан, а сеть до вендора не прошла.
+  //
+  // ⚠️ Порядок тот же, что у серверного воркера (`backend-api/src/minimaxWorker/server.ts`):
+  // отказ аккаунта (во входе или по балансу) — это про аккаунт, и там следующий
+  // помогает. Отказ вендора засчитывается только когда дело не в аккаунте —
+  // иначе «HTTP 500 … token has expired» уехал бы в «вендор не отвечает».
+  const vendorCause =
+    !attempt.ok && !isAuthFailure(attempt) && !isQuotaFailure(attempt) && isVendorFailure(attempt);
+  const cause: AiChatLocalCause =
+    emptyCause ?? (quotaCause ? 'quota_exhausted' : vendorCause ? 'vendor_unavailable' : 'module_failed');
   setState(emptyCause ? 'no_accounts' : 'broken', cause, nowMs());
-  return { ok: false, reason: attempt.reason, message: attempt.message };
+  return { ok: false, reason: attempt.reason, message: attempt.message, cause };
 }
