@@ -57,7 +57,7 @@ import {
 import { EngineFacetFilter } from '../components/EngineFacetFilter.js';
 import { FacetPanelToggle } from '../components/FacetPanelToggle.js';
 import { EngineQrScanButton } from '../components/EngineQrScanButton.js';
-import { SearchModeToggle, searchModeOf } from '../components/SearchModeToggle.js';
+import { searchModeOf } from '../components/SearchModeToggle.js';
 import { SEARCH_MODE_HINT, searchModeEmptyText } from '../components/SearchModeHint.js';
 import { useSearchMode } from '../hooks/useSearchMode.js';
 import { Button } from '../components/Button.js';
@@ -68,7 +68,7 @@ import { ProductionProgramAddEnginesDialog } from '../components/ProductionProgr
 import { useTagPrintQueue } from '../hooks/useTagPrintQueue.js';
 import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ToolbarSearchField } from '../components/ToolbarSearchField.js';
 import { ListRowThumbs } from '../components/ListRowThumbs.js';
@@ -107,7 +107,6 @@ import { ListPrintDialog } from '../components/ListPrintDialog.js';
 import { EngineBulkIntakeDialog } from '../components/EngineBulkIntakeDialog.js';
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
 import { isAndroidPlatform, tabletColumnLabel } from '../platform.js';
-import { ListCount } from '../components/ListCount.js';
 import { ContractShortNumberText } from '../components/ContractShortNumberText.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
 
@@ -775,7 +774,7 @@ export function EnginesPage(props: {
     },
     [selectedStageCode, stageDateRange],
   );
-  const { similar: searchSimilar, toggle: toggleSearchMode, reset: resetSearchMode } = useSearchMode({ query });
+  const { similar: searchSimilar, reset: resetSearchMode } = useSearchMode({ query });
   // Выбор поля — «где искать» (промт КАРМАНА #138): сужает выдачу до совпадений ПО
   // ВЫБРАННОМУ полю (номер двигателя, внутренний номер, номер контракта…). Отдельный
   // переключатель от режима поиска: одно не ломает другое.
@@ -1418,10 +1417,16 @@ export function EnginesPage(props: {
    * тот же, что и печать из тулбара, — с заголовками групп и в порядке групп. Печать из меню,
    * собиравшая плоскую таблицу, теряла связь «эти строки — под этим заказчиком».
    */
-  const menuPrintFields = useMemo(
-    () => printColumns.filter((c) => visibleColumns.some((v) => v.id === c.id)),
-    [printColumns, visibleColumns],
-  );
+  const menuPrintFields = useMemo(() => {
+    const byId = new Map(printColumns.map((c) => [c.id, c]));
+    // Порядок — как в списке. Раньше здесь был порядок ОБЪЯВЛЕНИЯ колонок, и
+    // перестановка мышью в списке не доезжала ни до печати из контекстного меню, ни до
+    // копирования в буфер (заказ владельца 10.12.2026: «что видит оператор на экране,
+    // то и должно выводиться»).
+    return visibleColumns
+      .map((v) => byId.get(v.id))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c));
+  }, [printColumns, visibleColumns]);
 
   const printGroupedRows = (rows: EngineListItem[]) => {
     const items = filterPrintItemsBySelection(groupedItems, rows);
@@ -1719,7 +1724,7 @@ export function EnginesPage(props: {
             {items.length === 0 && (
               <tr>
                 <td style={{ padding: 10, color: '#6b7280' }} colSpan={Math.max(1, visibleColumns.length) + 1 + numberColumnCount}>
-                  {searchModeEmptyText(searchSimilar, query)}
+                  {searchModeEmptyText(searchSimilar, query, 'Ничего не найдено', { hasToggle: false })}
                 </td>
               </tr>
             )}
@@ -1865,7 +1870,7 @@ export function EnginesPage(props: {
             +Списком
           </Button>
         )}
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Двигатели». */}
         <AiSectionButton key="ai" section="engines" />
         {/* Поиск и то, что им управляет, в меню не уезжают: без них список неуправляем.
@@ -1882,13 +1887,7 @@ export function EnginesPage(props: {
             onSelectField={selectField}
           />
         </ToolbarPin>
-        {/* «Похожие» — РЯДОМ с поиском (владелец 30.11.2026, промт КАРМАНА #281): на заводе
-            режим совпадения нужен постоянно, а стоял далеко от кнопки «искать везде».
-            Закреплён — в ряду остаётся всегда; спрятать его под спойлер оператор может
-            (это обычная кнопка, а не спутник поиска). */}
-        <ToolbarPin key="similar">
-          <SearchModeToggle similar={searchSimilar} onToggle={() => { toggleSearchMode(); patchState({ page: 0 }); }} />
-        </ToolbarPin>
+
         {/* Шаблоны фильтров и кнопка «Фильтры» уехали из ряда управляющих кнопок в ряд
             шапки (промт КАРМАНА #493): шапка сворачивается по частям и целиком, и кнопки
             шаблонов обязаны пережить сворачивание — из ряда они бы не пережили. */}
@@ -1953,6 +1952,7 @@ export function EnginesPage(props: {
           title={printTitle}
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={displayRows}
           selectedRows={displayRows.filter((e) => selection.isSelected(String(e.id)))}
           storageKey="list:engines:printFields"
@@ -1995,6 +1995,7 @@ export function EnginesPage(props: {
               page: 0,
             });
           }}
+          count={{ total: props.engines.length, shown: displayRows.length }}
         />
         {whereNowActive ? (
           <div className="ui-muted" style={{ fontSize: 12, marginTop: 4 }}>
@@ -2059,8 +2060,6 @@ export function EnginesPage(props: {
       )}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'nowrap' }}>
-        <ListCount total={props.engines.length} shown={displayRows.length} style={{ marginTop: 6, flex: '0 0 auto' }} />
-
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
@@ -2120,7 +2119,7 @@ export function EnginesPage(props: {
             }}
             colCount={Math.max(1, visibleColumns.length) + 1 + numberColumnCount}
             estimateSize={previewsVisible ? 64 : 40}
-            emptyState={searchModeEmptyText(searchSimilar, query, 'Ничего не найдено')}
+            emptyState={searchModeEmptyText(searchSimilar, query, 'Ничего не найдено', { hasToggle: false })}
             columnWidths={visibleColumns.map((c) => ({ id: c.id, width: columnLayout.widthOf(c.id) }))}
             leadingColumns={1 + numberColumnCount}
           />
@@ -2224,6 +2223,7 @@ export function EnginesPage(props: {
           title={printTitle}
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={displayRows}
           selectedRows={displayRows.filter((e) => selection.isSelected(String(e.id)))}
           storageKey="list:engines:printFields"

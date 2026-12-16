@@ -47,6 +47,14 @@ export type EngineDataImportTarget = EngineCardTransferTarget & {
   auto: boolean;
   /** Этап-флаг, который поднимается вместе с датой (дата отгрузки → «отгружен заказчику»). */
   stageFlag?: { code: string; label: string };
+  /**
+   * Ссылка на справочник: значение поля — это запись справочника, а не текст.
+   *
+   * Пишутся обе колонки: `idCode` — идентификатор записи (её и видят отчёты),
+   * `nameCode` — подпись для экрана. Решение владельца 11.12.2026: вид двигателя
+   * из файла — не «набранный текст», а ссылка на существующую марку в базе.
+   */
+  reference?: { idCode: string; nameCode: string; label: string };
 };
 
 /**
@@ -129,7 +137,19 @@ export const ENGINE_DATA_IMPORT_TARGETS: readonly EngineDataImportTarget[] = [
   // вида. Значение приводится к 'military'/'civil' правилом
   // `parseEngineKindFromText` — «ГОЗ» в файле это не то же самое, что «ГОЗ» в
   // базе, и молча записать слово в поле вида нельзя.
-  { code: 'engine_kind', label: 'Вид двигателя', kind: 'text', auto: true },
+  //
+  // Решение владельца 11.12.2026: «вид» из файла — это МАРКА двигателя, и в
+  // карточке она должна лежать ССЫЛКОЙ на запись справочника марок
+  // (`engine_brand_id` + подпись `engine_brand`), а не набранным текстом: по
+  // ссылке работают отчёты. Если марки в справочнике нет — выдуманный текст
+  // молча не пишем (спросим модель, потом оператора).
+  {
+    code: 'engine_kind',
+    label: 'Вид двигателя',
+    kind: 'text',
+    auto: true,
+    reference: { idCode: 'engine_brand_id', nameCode: 'engine_brand', label: 'Марка двигателя (справочник)' },
+  },
 ];
 
 /**
@@ -145,6 +165,11 @@ const ENGINE_KIND_HEADER_RULES: readonly RegExp[] = [
   /(^|\s)гоз(\s|$)/i,
   /го\s*оборон/i,
   /военн[а-яё]*\s+двигател/i,
+  // Марка двигателя — тот же столбец: значение из файла ищем в справочнике
+  // марок (решение владельца 11.12.2026), а не пишем текстом.
+  /(^|\s)марк(а|и|у|е)\s+двигател/i,
+  /(^|\s)марка(\s|$)/i,
+  /(^|\s)бренд(\s|$)/i,
 ];
 
 /** Похож ли заголовок столбца на вид двигателя. */
@@ -328,7 +353,8 @@ export type EngineDataImportDoubt =
   | 'target_unknown'
   | 'field_not_auto'
   | 'kind_required'
-  | 'kind_unparsed';
+  | 'kind_unparsed'
+  | 'brand_unknown';
 
 /** Допустимые сомнения — клиент и сервер читают один список. */
 export const ENGINE_DATA_IMPORT_DOUBTS: readonly EngineDataImportDoubt[] = [
@@ -342,6 +368,7 @@ export const ENGINE_DATA_IMPORT_DOUBTS: readonly EngineDataImportDoubt[] = [
   'field_not_auto',
   'kind_required',
   'kind_unparsed',
+  'brand_unknown',
 ];
 
 /** Человеческий текст сомнения — его видит оператор в вопросе. */
@@ -367,6 +394,8 @@ export function engineDataImportDoubtText(doubt: EngineDataImportDoubt): string 
       return 'для заведения карточки нужен вид двигателя (ГОЗ или гражданский)';
     case 'kind_unparsed':
       return 'значение вида двигателя не разобралось — что это, спросим нейросеть';
+    case 'brand_unknown':
+      return 'марки двигателя нет в справочнике — выдуманный текст не пишем, спросим нейросеть';
     default:
       return 'сомнение';
   }
@@ -376,6 +405,18 @@ export function engineDataImportDoubtText(doubt: EngineDataImportDoubt): string 
 export type EngineDataImportEngineCandidate = {
   engineId: string;
   engineNumber: string;
+};
+
+/**
+ * Найденная запись справочника: id и подпись.
+ *
+ * Для вида двигателя это марка из справочника марок (`directory_engine_brands`):
+ * в карточку пишется ССЫЛКА на неё, а не набранный текст (решение владельца
+ * 11.12.2026).
+ */
+export type EngineDataImportReferenceMatch = {
+  id: string;
+  name: string;
 };
 
 /**
@@ -422,6 +463,13 @@ export type EngineDataImportGap = {
   payload: string | number | null;
   /** В чём сомнение. */
   doubt: EngineDataImportDoubt;
+  /**
+   * Запись справочника, в которую переносится значение (марка двигателя).
+   *
+   * null — соответствия в справочнике нет: тогда значение молча не пишется,
+   * а расхождение уходит на разбор (нейросеть → оператор).
+   */
+  reference: EngineDataImportReferenceMatch | null;
   /**
    * Карточки двигателя нет — её предлагается завести.
    *
@@ -490,6 +538,40 @@ export function engineDataImportGapId(args: {
 }
 
 /**
+ * Поля карточки для записи — с учётом вида двигателя и ссылки на справочник.
+ *
+ * Единственное место, где собираются поля для записи: и правило, и совет
+ * нейросети, и ответ оператора идут через него. Иначе вид двигателя в одном
+ * пути стал бы 'military', а в другом — набранным текстом («ГОЗ»).
+ *
+ * null — записать нечего: значение не приводится к виду поля и ссылки на
+ * справочник нет.
+ */
+export function engineDataImportFieldsFor(args: {
+  target: EngineDataImportTarget;
+  value: string;
+  reference?: EngineDataImportReferenceMatch | null;
+}): Record<string, unknown> | null {
+  const reference = args.reference ?? null;
+  const hasReference = !!(reference && args.target.reference);
+  const payload =
+    args.target.code === 'engine_kind'
+      ? parseEngineKindFromText(args.value)
+      : engineDataImportPayload(args.target, args.value);
+  if (payload == null && !hasReference) return null;
+  const fields: Record<string, unknown> = {};
+  if (payload != null) {
+    fields[args.target.code] = payload;
+    if (args.target.stageFlag) fields[args.target.stageFlag.code] = true;
+  }
+  if (hasReference && reference) {
+    fields[args.target.reference!.idCode] = reference.id;
+    fields[args.target.reference!.nameCode] = reference.name;
+  }
+  return fields;
+}
+
+/**
  * Расхождения строки файла с карточкой двигателя.
  *
  * По каждому столбцу строки решается одно: какое поле карточки оно заполняет
@@ -500,6 +582,13 @@ export function buildEngineDataImportGaps(args: {
   row: EngineDataImportRow;
   match: EngineDataImportEngineMatch;
   sourcePath: string;
+  /**
+   * Поиск записи справочника по значению из файла (марка двигателя).
+   *
+   * null — соответствия нет: тогда значение молча не пишется, а расхождение
+   * уходит на разбор (сначала нейросеть, потом оператор).
+   */
+  resolveReference?: (target: EngineDataImportTarget, text: string) => EngineDataImportReferenceMatch | null;
 }): EngineDataImportGap[] {
   const out: EngineDataImportGap[] = [];
   const card = args.match?.card ?? null;
@@ -525,12 +614,22 @@ export function buildEngineDataImportGaps(args: {
     // `parseEngineKindFromText`. Не разобралось — это сомнение, а не вид.
     const kindParsed = target?.code === 'engine_kind' ? parseEngineKindFromText(cell.value) : null;
 
+    // Ссылка на справочник: вид двигателя из файла — это марка, и в карточке
+    // она должна лежать ссылкой на запись справочника марок (решение владельца
+    // 11.12.2026). Нет соответствия — выдуманный текст молча не пишем.
+    const reference =
+      target && target.reference ? (args.resolveReference?.(target, cell.value) ?? null) : null;
+
     let doubt: EngineDataImportDoubt = 'none';
     let payload: string | number | null = null;
 
     if (target?.code === 'engine_kind') {
       payload = kindParsed;
+      // Значение даже не похоже на вид — это сомнение нейросети.
       if (!kindParsed) doubt = 'kind_unparsed';
+      // Вид разобрался, а марки в справочнике нет: выдуманный текст молча не
+      // пишем (решение владельца 11.12.2026) — уходит на разбор.
+      else if (!reference) doubt = 'brand_unknown';
       // Вид в карточке уже стоит и другой — это сомнение, а не запись.
       else if (currentValue != null && currentValue !== kindParsed) doubt = 'field_taken';
     } else {
@@ -574,6 +673,7 @@ export function buildEngineDataImportGaps(args: {
       newValue: cell.value,
       payload,
       doubt,
+      reference,
       cardMissing,
       rowCells,
     });
@@ -794,6 +894,13 @@ export type EngineDataImportReport = {
   cardsCreated: number;
   /** Сколько раз спрашивали нейросеть. */
   aiConsulted: number;
+  /**
+   * Сколько расхождений уже было перенесено в прошлом проходе.
+   *
+   * Их модуль не переносит заново и не спрашивает про них ни модель, ни
+   * оператора (память переноса).
+   */
+  alreadyDone: number;
   /** Что записали. */
   appliedList: EngineDataImportApplied[];
   /** Какие карточки завели. */
@@ -1004,6 +1111,7 @@ export function emptyEngineDataImportReport(nowMs = Date.now()): EngineDataImpor
     applied: 0,
     cardsCreated: 0,
     aiConsulted: 0,
+    alreadyDone: 0,
     appliedList: [],
     createdList: [],
     questions: [],
@@ -1011,6 +1119,113 @@ export function emptyEngineDataImportReport(nowMs = Date.now()): EngineDataImpor
     pauses: [],
     notes: [],
   };
+}
+
+// ── Память переноса ─────────────────────────────────────────────────────────
+
+/**
+ * Что модуль уже сделал по конкретному расхождению.
+ *
+ * Память переживает проход: лежит на диске рядом с отчётами (машинно-локальная
+ * папка программы) и перечитывается при следующем проходе. Без неё каждый
+ * проход заново спрашивал модель и оператора про одни и те же строки — а
+ * оператор не отличал «новое» от «уже перенесённого» (аудит 10.12.2026).
+ */
+export type EngineDataImportMemoryEntry = {
+  /** Значение из файла, которое уже разбирали: файл изменился — разбираем заново. */
+  newValue: string;
+  /** Что сделали: записали, спросили или отказались. */
+  status: 'applied' | 'asked' | 'skipped';
+  /** Что записали в карточку (текстом, как его видит оператор). */
+  writtenValue: string | null;
+  /** Карточка, в которую записали. */
+  engineId: string | null;
+  /** Чем решено: правилом, нейросетью или оператором. */
+  decidedBy: 'rule' | 'ai' | 'operator' | null;
+  /** Когда (мс). */
+  at: number;
+};
+
+/** Память переноса: ключ расхождения → что с ним сделали. */
+export type EngineDataImportMemory = {
+  version: 1;
+  entries: Record<string, EngineDataImportMemoryEntry>;
+};
+
+/** Пустая память переноса. */
+export function emptyEngineDataImportMemory(): EngineDataImportMemory {
+  return { version: 1, entries: {} };
+}
+
+/**
+ * Запись памяти по расхождению — если значение в файле с тех пор не менялось.
+ *
+ * null — этого расхождения в памяти нет (или книгу поправили) ⇒ разбираем
+ * заново: перенос новых данных из того же файла память блокировать не должна.
+ */
+export function engineDataImportMemoryEntry(
+  memory: EngineDataImportMemory | null | undefined,
+  gap: EngineDataImportGap,
+): EngineDataImportMemoryEntry | null {
+  const entry = memory?.entries?.[gap.id];
+  if (!entry) return null;
+  if (entry.newValue !== gap.newValue) return null;
+  return entry;
+}
+
+/**
+ * Уже сделано — повторно не спрашиваем и не переписываем.
+ *
+ * `applied` — записали: повторять нечего, пока в карточке лежит то же
+ * значение (карточку правили руками — тогда разберём заново).
+ * `asked` / `skipped` — вопрос уже задан или снят: второй раз не спрашиваем.
+ */
+export function engineDataImportMemoryDone(args: {
+  entry: EngineDataImportMemoryEntry | null;
+  currentValue: string | null;
+}): boolean {
+  const entry = args.entry;
+  if (!entry) return false;
+  if (entry.status === 'asked' || entry.status === 'skipped') return true;
+  if (entry.status !== 'applied') return false;
+  return entry.writtenValue == null || entry.writtenValue === args.currentValue;
+}
+
+/** Запомнить, что сделали с расхождением. */
+export function engineDataImportMemoryRemember(args: {
+  memory: EngineDataImportMemory;
+  gapId: string;
+  newValue: string;
+  status: EngineDataImportMemoryEntry['status'];
+  writtenValue?: string | null;
+  engineId?: string | null;
+  decidedBy?: EngineDataImportMemoryEntry['decidedBy'];
+  now: number;
+}): EngineDataImportMemory {
+  const entries = { ...args.memory.entries };
+  entries[args.gapId] = {
+    newValue: args.newValue,
+    status: args.status,
+    writtenValue: args.writtenValue ?? null,
+    engineId: args.engineId ?? null,
+    decidedBy: args.decidedBy ?? null,
+    at: args.now,
+  };
+  return { version: 1, entries };
+}
+
+/** Сколько записей в памяти держим (лишнее — вычищаем). */
+export const ENGINE_DATA_IMPORT_MEMORY_LIMIT = 5000;
+
+/** Обрезать память: самые старые записи уходят. */
+export function engineDataImportMemoryTrim(memory: EngineDataImportMemory): EngineDataImportMemory {
+  const ids = Object.keys(memory.entries);
+  if (ids.length <= ENGINE_DATA_IMPORT_MEMORY_LIMIT) return memory;
+  const sorted = ids.sort((a, b) => (memory.entries[a]?.at ?? 0) - (memory.entries[b]?.at ?? 0));
+  const keep = new Set(sorted.slice(sorted.length - ENGINE_DATA_IMPORT_MEMORY_LIMIT));
+  const entries: Record<string, EngineDataImportMemoryEntry> = {};
+  for (const id of ids) if (keep.has(id)) entries[id] = memory.entries[id]!;
+  return { version: 1, entries };
 }
 
 // ── Расписание и пауза ─────────────────────────────────────────────────────

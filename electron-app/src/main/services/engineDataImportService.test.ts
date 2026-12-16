@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  emptyEngineDataImportMemory,
   type EngineDataImportAdvice,
   type EngineDataImportAiRequest,
   type EngineDataImportEngineMatch,
+  type EngineDataImportMemory,
   type FileSearchExcelSheet,
   type FileSearchSource,
 } from '@matricarmz/shared';
@@ -54,15 +56,37 @@ function harness(args: {
   const writes: { engineId: string; fields: Record<string, unknown> }[] = [];
   const created: { engineNumber: string; fields: Record<string, unknown> }[] = [];
   const aiRequests: EngineDataImportAiRequest[] = [];
+  let memory: EngineDataImportMemory = emptyEngineDataImportMemory();
+  // Карточка в тесте живая: запись видна в следующем проходе — как в бою,
+  // где память переноса сверяется с тем, что реально лежит в карточке.
+  const cardState: Record<string, unknown> = {
+    ...(args.match?.card ?? { engine_number: 'Э06АТ0889' }),
+  };
   const ports: EngineDataImportPorts = {
     readSourceSheets: async () => args.sheets ?? [],
-    findEngines: async () => args.match ?? engine({ engine_number: 'Э06АТ0889' }),
+    findEngines: async () => {
+      const base = args.match ?? engine({ engine_number: 'Э06АТ0889' });
+      return base.card ? { ...base, card: { ...cardState } } : base;
+    },
+    // Справочник марок на время теста: «ГОЗ» есть, остального нет.
+    resolveReference: async (target, text) =>
+      target.code === 'engine_kind' && text.trim().toLowerCase() === 'гоз'
+        ? { id: 'brand-goz', name: 'ГОЗ' }
+        : null,
+    // Память переноса: живёт между проходами в тесте.
+    memory: {
+      load: async () => memory,
+      save: async (next) => {
+        memory = next;
+      },
+    },
     createEngineCard: async ({ engineNumber, fields }) => {
       created.push({ engineNumber, fields });
       return { ok: true as const, engineId: 'new-1' };
     },
     writeEngineFields: async (engineId, fields) => {
       writes.push({ engineId, fields });
+      Object.assign(cardState, fields);
     },
     askAi: async (request) => {
       aiRequests.push(request);
@@ -230,15 +254,16 @@ describe('runEngineDataImport', () => {
   });
 
   it('нейросеть сняла сомнение — поле записано, и видно, что решила она', async () => {
+    // Столбец «Номер накладной» без уточнения — сомнение: и приход, и отгрузка.
     const h = harness({
-      sheets: [sheet(['Номер двигателя', 'Дт. отгр.'], [['Э06АТ0889', '15.11.2026']])],
+      sheets: [sheet(['Номер двигателя', 'Номер накладной'], [['Э06АТ0889', 'Н-77']])],
       advice: {
         disposition: 'write',
-        whatItIs: 'дата отгрузки двигателя',
-        fieldCode: 'status_customer_sent_date',
+        whatItIs: 'номер накладной отгрузки',
+        fieldCode: 'shipment_invoice',
         shouldEnter: true,
         targetEngineId: 'e1',
-        reason: 'это дата отгрузки',
+        reason: 'это накладная отгрузки',
         confidence: 0.9,
         source: 'ai',
         askedAt: 0,
@@ -246,14 +271,15 @@ describe('runEngineDataImport', () => {
     });
     const report = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
     expect(h.aiRequests).toHaveLength(1);
+    expect(h.aiRequests[0]!.doubt).toBe('target_ambiguous');
     expect(report.applied).toBe(1);
     expect(report.appliedList[0]!.decidedBy).toBe('ai');
-    expect(h.writes[0]!.fields.status_customer_sent_date).toBeTypeOf('number');
+    expect(h.writes[0]!.fields.shipment_invoice).toBe('Н-77');
   });
 
   it('нейросеть не ответила — вопрос остаётся оператору', async () => {
     const h = harness({
-      sheets: [sheet(['Номер двигателя', 'Дт. отгр.'], [['Э06АТ0889', '15.11.2026']])],
+      sheets: [sheet(['Номер двигателя', 'Отметка о движении'], [['Э06АТ0889', '15.11.2026']])],
       advice: null,
     });
     const report = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
@@ -356,6 +382,141 @@ describe('карточки, которых нет в программе', () => 
     const report = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
     expect(h.created).toHaveLength(1);
     expect(report.questions).toHaveLength(0);
+  });
+});
+
+describe('заголовки, которые модуль раньше не узнавал', () => {
+  it('«Дт. отгр.» — дата отгрузки: пишется сама, без вопроса', async () => {
+    const h = harness({
+      sheets: [sheet(['Номер двигателя', 'Дт. отгр.'], [['Э06АТ0889', '15.11.2026']])],
+    });
+    const report = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+    expect(report.applied).toBe(1);
+    expect(report.questions).toHaveLength(0);
+    expect(h.aiRequests).toHaveLength(0);
+    expect(h.writes[0]!.fields.status_customer_sent_date).toBeTypeOf('number');
+    // Дата отгрузки тянет за собой флаг этапа «отгружен заказчику».
+    expect(h.writes[0]!.fields.status_customer_sent).toBe(true);
+  });
+
+  it('«Номер накладной» без уточнения — сомнение: модель, потом оператор', async () => {
+    const h = harness({
+      sheets: [sheet(['Номер двигателя', 'Номер накладной'], [['Э06АТ0889', 'Н-77']])],
+      advice: null,
+    });
+    const report = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+    expect(h.aiRequests).toHaveLength(1);
+    expect(h.aiRequests[0]!.doubt).toBe('target_ambiguous');
+    expect(report.applied).toBe(0);
+    expect(report.questions).toHaveLength(1);
+  });
+});
+
+describe('память переноса', () => {
+  it('повторный проход по той же книге не спрашивает ни модель, ни оператора', async () => {
+    const h = harness({
+      sheets: [sheet(['Номер двигателя', 'Дата отгрузки'], [['Э06АТ0889', '15.11.2026']])],
+    });
+    const first = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+    expect(first.applied).toBe(1);
+    expect(first.alreadyDone).toBe(0);
+
+    const second = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+    expect(second.alreadyDone).toBe(1);
+    expect(second.applied).toBe(0);
+    expect(second.questions).toHaveLength(0);
+    expect(h.aiRequests).toHaveLength(0);
+    // И второй раз не записывали.
+    expect(h.writes).toHaveLength(1);
+  });
+
+  it('вопрос, заданный в прошлом проходе, заново не задаётся', async () => {
+    const h = harness({
+      sheets: [sheet(['Номер двигателя', 'Отметка о движении'], [['Э06АТ0889', 'х']])],
+      advice: null,
+    });
+    const first = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+    expect(first.questions).toHaveLength(1);
+    expect(h.aiRequests).toHaveLength(1);
+
+    const second = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+    expect(second.questions).toHaveLength(0);
+    expect(second.alreadyDone).toBe(1);
+    // Модель про то же самое второй раз не спрашивали.
+    expect(h.aiRequests).toHaveLength(1);
+  });
+
+  it('книга поправилась — новое значение разбирается заново (память не мешает)', async () => {
+    const args = {
+      sheets: [sheet(['Номер двигателя', 'Дата отгрузки'], [['Э06АТ0889', '15.11.2026']])],
+    };
+    const h = harness(args);
+    await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+    args.sheets = [sheet(['Номер двигателя', 'Дата отгрузки'], [['Э06АТ0889', '16.11.2026']])];
+    const second = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+    expect(second.alreadyDone).toBe(0);
+  });
+});
+
+describe('вид двигателя — ссылка на марку из справочника', () => {
+  it('марка из справочника пишется ссылкой, а не набранным текстом', async () => {
+    const h = harness({
+      sheets: [sheet(['Номер двигателя', 'Вид двигателя'], [['Э06АТ0889', 'ГОЗ']])],
+      match: engine({ engine_number: 'Э06АТ0889' }),
+    });
+    const report = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+    expect(report.applied).toBe(1);
+    expect(h.writes[0]!.fields.engine_brand_id).toBe('brand-goz');
+    expect(h.writes[0]!.fields.engine_brand).toBe('ГОЗ');
+    expect(h.writes[0]!.fields.engine_kind).toBe('military');
+  });
+
+  it('марки нет в справочнике — молча не пишем: сначала модель, потом оператор', async () => {
+    const h = harness({
+      sheets: [sheet(['Номер двигателя', 'Вид двигателя'], [['Э06АТ0889', 'военный']])],
+      match: engine({ engine_number: 'Э06АТ0889' }),
+      advice: null,
+    });
+    const report = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+    expect(h.writes).toHaveLength(0);
+    expect(h.aiRequests).toHaveLength(1);
+    expect(h.aiRequests[0]!.doubt).toBe('brand_unknown');
+    expect(report.questions).toHaveLength(1);
+    expect(report.questions[0]!.doubt).toBe('brand_unknown');
+  });
+});
+
+describe('номер двигателя подходит нескольким карточкам', () => {
+  const AMBIGUOUS = {
+    engineNumber: 'Э06АТ0889',
+    candidates: [
+      { engineId: 'e1', engineNumber: 'Э06АТ0889' },
+      { engineId: 'e2', engineNumber: 'Э06АТ0889' },
+    ],
+    card: null,
+  };
+
+  it('карточка не выбирается молча: модель получает кандидатов, вопрос — оператору', async () => {
+    const h = harness({
+      sheets: [sheet(['Номер двигателя', 'Дата отгрузки'], [['Э06АТ0889', '15.11.2026']])],
+      match: AMBIGUOUS,
+      advice: null,
+    });
+    const report = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+    // Ничего не записали и карточку не завели.
+    expect(h.writes).toHaveLength(0);
+    expect(h.created).toHaveLength(0);
+    expect(report.enginesMatched).toBe(0);
+    // Модель спрошена, и она видит обоих кандидатов.
+    expect(h.aiRequests).toHaveLength(1);
+    expect(h.aiRequests[0]!.doubt).toBe('engine_ambiguous');
+    expect(h.aiRequests[0]!.engineCandidates).toHaveLength(2);
+    // Вопрос оператору: источник и цель показаны.
+    expect(report.questions).toHaveLength(1);
+    const question = report.questions[0]!;
+    expect(question.doubt).toBe('engine_ambiguous');
+    expect(question.sourceName).toBe('книга.xlsx');
+    expect(question.fieldLabel).toBe('Дата отгрузки');
   });
 });
 

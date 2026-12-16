@@ -34,12 +34,11 @@ import { FacetFilter } from '../../components/FacetFilter.js';
 import { FacetPanelToggle } from '../../components/FacetPanelToggle.js';
 import { KindQuickFilter } from '../../components/KindQuickFilter.js';
 import { ToolbarSearchField } from '../../components/ToolbarSearchField.js';
-import { ListCount } from '../../components/ListCount.js';
 import { ListExportButtons } from '../../components/ListExportButtons.js';
 import { ListPrintDialog } from '../../components/ListPrintDialog.js';
 import { PageToolbar, ToolbarPin } from '../../components/PageToolbar.js';
 import { RowNumberHeaderCell } from '../../components/RowNumberCell.js';
-import { SearchModeToggle, searchModeOf } from '../../components/SearchModeToggle.js';
+import { searchModeOf } from '../../components/SearchModeToggle.js';
 import { searchModeEmptyText } from '../../components/SearchModeHint.js';
 import { useSearchMode } from '../../hooks/useSearchMode.js';
 import { VirtualTable, type VirtualTableRowProps } from '../../components/VirtualTable.js';
@@ -226,7 +225,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
     return whereNowActive ? all.filter((f) => f.id !== 'stageDate') : all;
   }, [types, stageTemplates, whereNowActive, activeFacets]);
 
-  const { similar: searchSimilar, toggle: toggleSearchMode, reset: resetSearchMode } = useSearchMode({ query: ui.query });
+  const { similar: searchSimilar, reset: resetSearchMode } = useSearchMode({ query: ui.query });
   const deep = useListDeepFilter(
     rows,
     (r) => r.id,
@@ -396,10 +395,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
         <ToolbarPin key="search" keep>
           <ToolbarSearchField value={ui.query} onChange={(v) => patchState({ query: v })} placeholder="Поиск по двигателям…" />
         </ToolbarPin>
-        {/* «Похожие» — рядом с поиском (промт КАРМАНА #281). */}
-        <ToolbarPin key="similar">
-          <SearchModeToggle similar={searchSimilar} onToggle={toggleSearchMode} />
-        </ToolbarPin>
+
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
             промт КАРМАНА #151). */}
         <ToolbarPin key="filters">
@@ -437,6 +433,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
           title="Двигатели"
           columns={buildListPrintColumns(columns)}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={ui}
           rows={sorted.length > 0 ? items.filter((it) => it.kind === 'row').map((it) => (it.kind === 'row' ? it.row : null)!).filter(Boolean) : []}
           selectedRows={listKit.selectedRows}
           storageKey="report:engines:printFields"
@@ -460,6 +457,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
             resetSearchMode();
             patchState({ facets: {}, facetFields: [] });
           }}
+          count={{ total: rows.length, shown: sorted.length }}
         />
         {whereNowActive ? (
           <div className="ui-muted" style={{ fontSize: 12, marginTop: 4 }}>
@@ -470,8 +468,6 @@ export function EnginesReportPage(props: ListReportPageProps) {
 
       {status ? <div style={{ marginTop: 10, color: status.startsWith('Ошибка') ? '#b91c1c' : '#6b7280' }}>{status}</div> : null}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'nowrap' }}>
-        <ListCount total={rows.length} shown={sorted.length} style={{ marginTop: 6, flex: '0 0 auto' }} />
-
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
@@ -495,7 +491,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
           colCount={Math.max(1, visibleColumns.length) + 1}
           rowNumbers
           estimateSize={40}
-          emptyState={rows.length === 0 ? 'В каталоге пока нет двигателей' : searchModeEmptyText(searchSimilar, ui.query, 'Ничего не найдено')}
+          emptyState={rows.length === 0 ? 'В каталоге пока нет двигателей' : searchModeEmptyText(searchSimilar, ui.query, 'Ничего не найдено', { hasToggle: false })}
           columnWidths={visibleColumns.map((c) => ({ id: c.id, width: columnLayout.widthOf(c.id) }))}
         />
       </div>
@@ -505,6 +501,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
           title="Двигатели"
           columns={buildListPrintColumns(columns)}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={ui}
           rows={sorted.length > 0 ? items.filter((it) => it.kind === 'row').map((it) => (it.kind === 'row' ? it.row : null)!).filter(Boolean) : []}
           selectedRows={printScopeRows ?? listKit.selectedRows}
           storageKey="report:engines:printFields"

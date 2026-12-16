@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Button } from '../components/Button.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { Input } from '../components/Input.js';
 import { SuggestInput } from '../components/SuggestInput.js';
@@ -107,7 +107,7 @@ export function ToolPropertyDetailsPage(props: {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, height: '100%', minHeight: 0 }}>
       <CardActionBar
         canEdit={props.canEdit}
-        // Нейросеть в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке карточки,
+        // ИИваныч в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке карточки,
         // рядом с прочими действиями карточки.
         extraActionsLeft={<AiSectionButton section="tools" />}
         actions={buildCardActions({

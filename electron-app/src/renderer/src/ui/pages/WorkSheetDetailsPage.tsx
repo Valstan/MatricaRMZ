@@ -4,7 +4,7 @@ import { formatWorkSheetValue, mergeWorkSheetColumns, type EngineListItem, type 
 
 import type { CardCloseActions } from '../cardCloseTypes.js';
 import { Button } from '../components/Button.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { CardActionBar } from '../components/CardActionBar.js';
 import { EntityCardShell } from '../components/EntityCardShell.js';
@@ -318,7 +318,7 @@ export function WorkSheetDetailsPage(props: {
         <CardActionBar
           canEdit={props.canEdit && !busy}
           cardLabel={title}
-          // Нейросеть в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке карточки,
+          // ИИваныч в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке карточки,
           // рядом с прочими действиями карточки.
           extraActionsLeft={<AiSectionButton section="work_sheets" />}
           // Кнопки карточки — из каталога действий по объекту: кнопка есть только там,

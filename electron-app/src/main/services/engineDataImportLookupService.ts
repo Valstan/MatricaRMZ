@@ -17,9 +17,13 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 
-import { normalizeLookupCompact, type EngineDataImportEngineMatch } from '@matricarmz/shared';
+import {
+  normalizeLookupCompact,
+  type EngineDataImportEngineMatch,
+  type EngineDataImportReferenceMatch,
+} from '@matricarmz/shared';
 
-import { attributeDefs, attributeValues, entities } from '../database/schema.js';
+import { attributeDefs, attributeValues, directoryEngineBrands, entities } from '../database/schema.js';
 import { getEngineDetails } from './engineService.js';
 
 /** Код атрибута с номером двигателя. */
@@ -93,4 +97,32 @@ export async function findEnginesForDataImport(
   const details = await getEngineDetails(db, candidates[0]!.engineId).catch(() => null);
   const card = (details?.attributes ?? {}) as Record<string, unknown>;
   return { engineNumber: String(engineNumber ?? '').trim(), candidates, card };
+}
+
+/**
+ * Найти марку двигателя в справочнике по значению из файла.
+ *
+ * Справочник марок — `directory_engine_brands`: на сервере это
+ * `directory_engine_brands`, на клиенте — его реплика (сервер публикует, клиент
+ * читает). Сравнение каноническое — `normalizeLookupCompact`, тот же ключ, что
+ * у гейта дублей: «ГОЗ » и «гоз» — одна марка.
+ *
+ * null — соответствия нет (или оно неоднозначно): тогда значение из файла
+ * молча не пишется, а расхождение уходит на разбор (сначала нейросеть, потом
+ * оператор) — решение владельца 11.12.2026: вид двигателя в карточке это
+ * ССЫЛКА на существующую марку, а не набранный текст.
+ */
+export async function findEngineBrandByName(
+  db: BetterSQLite3Database,
+  text: string,
+): Promise<EngineDataImportReferenceMatch | null> {
+  const key = normalizeLookupCompact(text);
+  if (!key) return null;
+  const rows = await db
+    .select({ id: directoryEngineBrands.id, name: directoryEngineBrands.name })
+    .from(directoryEngineBrands)
+    .where(and(isNull(directoryEngineBrands.deletedAt), eq(directoryEngineBrands.isActive, true)));
+  const hits = rows.filter((row) => normalizeLookupCompact(row.name) === key);
+  if (hits.length !== 1) return null;
+  return { id: String(hits[0]!.id), name: String(hits[0]!.name) };
 }

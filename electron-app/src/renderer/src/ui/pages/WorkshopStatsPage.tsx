@@ -70,7 +70,7 @@ export function WorkshopStatsPage(): React.JSX.Element {
     <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div>
         <h2 style={{ margin: '0 0 4px' }}>📊 Статистика цехов</h2>
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Статистика цехов». */}
         <AiSectionButton section="workshop_stats" />
         <div style={{ fontSize: 13, color: '#64748b' }}>

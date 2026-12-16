@@ -193,7 +193,7 @@ export function PrintFormsPage(props: { canEdit: boolean; canEditShared: boolean
   return (
     <div style={{ padding: 12 }}>
       <h2 style={{ marginTop: 0 }}>Печатные формы</h2>
-      {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+      {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
           «ИИваныча» с вопросом, в котором едет контекст раздела «Печатные формы». */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
         <AiSectionButton section="print_forms" />

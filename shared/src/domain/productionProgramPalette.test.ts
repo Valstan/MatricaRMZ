@@ -39,7 +39,9 @@ function lightness(hex: string): number {
   const [r, g, b] = [(num >> 16) & 255, (num >> 8) & 255, num & 255].map((v) => v / 255);
   const max = Math.max(r, g, b);
   const min = Math.min(r, g, b);
-  if (max === min) return 0;
+  // Светлота HSL у серого — это сам серый, а не ноль: у белого 100, у #e4e4e4 — 89.
+  // (Раньше здесь стояло «max === min → 0»: для цветных гамм это было незаметно,
+  // а на бледной серой палитре цеха давало бы 0 вместо 85..100.)
   return ((max + min) / 2) * 100;
 }
 
@@ -55,7 +57,35 @@ function saturation(hex: string): number {
   return (max - min) / (1 - Math.abs(2 * l - 1)) * 100;
 }
 
-const ALL_SHADES: { label: string; background: string }[] = [
+/**
+ * Различие двух заливок в ΔE (CIE76, через Lab).
+ *
+ * Зачем: «цеха различимы между собой» — утверждение о ГЛАЗЕ, а не о числах в файле.
+ * Порог ~2.3 ΔE — «заметно на глаз»; ниже глаз не отличает одну ступень от другой.
+ *
+ * Считаем здесь, а не в домене: это мера для ПРОВЕРКИ правила, а не часть палитры.
+ */
+function deltaE(a: string, b: string): number {
+  const lab = (hex: string): [number, number, number] => {
+    const raw = hex.replace('#', '');
+    const num = Number.parseInt(raw, 16);
+    const [r, g, b] = [(num >> 16) & 255, (num >> 8) & 255, num & 255].map((v) => {
+      const c = v / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    const f = (t: number): number => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+    const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
+    const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+    const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+  };
+  const [l1, a1, b1] = lab(a);
+  const [l2, a2, b2] = lab(b);
+  return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
+}
+
+/** Градации периода (год, месяц, половина) — общая бледная полоса. */
+const PERIOD_SHADES: { label: string; background: string }[] = [
   ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({
     label: `год ${2020 + i}`,
     background: productionProgramPaletteYearTone(2020 + i).background,
@@ -65,11 +95,15 @@ const ALL_SHADES: { label: string; background: string }[] = [
     background: productionProgramPaletteMonthTone(i + 1).background,
   })),
   ...[1, 2].map((h) => ({ label: `половина ${h}`, background: productionProgramPaletteHalfTone(h).background })),
-  ...Array.from({ length: PRODUCTION_PROGRAM_SHOP_GRADATIONS }, (_, i) => ({
-    label: `цех ${i + 1}`,
-    background: productionProgramPaletteShopTone(i + 1).background,
-  })),
 ];
+
+/** Градации цеха — своя, ещё бледнее полоса (заказ владельца 10.12.2026). */
+const SHOP_SHADES: { label: string; background: string }[] = Array.from(
+  { length: PRODUCTION_PROGRAM_SHOP_GRADATIONS },
+  (_, i) => ({ label: `цех ${i + 1}`, background: productionProgramPaletteShopTone(i + 1).background }),
+);
+
+const ALL_SHADES: { label: string; background: string }[] = [...PERIOD_SHADES, ...SHOP_SHADES];
 
 describe('палитра каталога ПП: гаммы уровней', () => {
   it('уровни не путаются между собой — четыре разные гаммы', () => {
@@ -111,12 +145,27 @@ describe('палитра каталога ПП: приглушение (зака
   // Заказ: «слишком яркие, слишком насыщенные… нужно постельными, бледными, чтобы
   // чёрный текст на них был виден». Палитра (гаммы и порядок градаций) сохраняется,
   // приглушение — одно на все четыре уровня.
+  //
+  // Дальше (заказ владельца 10.12.2026) цех выведен из общей полосы в СВОЮ, ещё
+  // бледнее — общая полоса для цеха была «темноватой». Год, месяц и половина месяца
+  // в общей полосе остаются.
 
-  it('каждая градация бледная: светлота лежит в общей полосе', () => {
-    for (const shade of ALL_SHADES) {
+  it('год, месяц и половина бледные: светлота лежит в общей полосе', () => {
+    for (const shade of PERIOD_SHADES) {
       const value = lightness(shade.background);
       expect(value, `${shade.label}: светлота ${value.toFixed(1)} вне бледной полосы`).toBeGreaterThanOrEqual(63);
       expect(value, `${shade.label}: светлота ${value.toFixed(1)} вне бледной полосы`).toBeLessThanOrEqual(91);
+    }
+  });
+
+  it('цех бледнее общей полосы — самая тёмная ступень остаётся светлой', () => {
+    // Заказ владельца 10.12.2026: цеха должны быть «бледные-бледные», и самая тёмная
+    // ступень — тоже светлая. Прежняя фиолетовая гамма давала 63.9 — это и был
+    // «темноватый» цех, на который указал владелец.
+    for (const shade of SHOP_SHADES) {
+      const value = lightness(shade.background);
+      expect(value, `${shade.label}: светлота ${value.toFixed(1)} темновата`).toBeGreaterThanOrEqual(85);
+      expect(value, `${shade.label}: светлота ${value.toFixed(1)} вне бледной полосы`).toBeLessThanOrEqual(100);
     }
   });
 
@@ -140,7 +189,7 @@ describe('палитра каталога ПП: приглушение (зака
     }
   });
 
-  it('приглушение ОДИНАКОВО для года, месяца, половины и цеха', () => {
+  it('год, месяц и половина бледнеют в общую полосу, цех — в свою, ещё бледнее', () => {
     const levels: { label: string; shades: string[] }[] = [
       { label: 'год', shades: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => productionProgramPaletteYearTone(2020 + i).background) },
       { label: 'месяц', shades: Array.from({ length: 12 }, (_, i) => productionProgramPaletteMonthTone(i + 1).background) },
@@ -154,15 +203,21 @@ describe('палитра каталога ПП: приглушение (зака
       const ls = l.shades.map(lightness);
       return { label: l.label, min: Math.min(...ls), max: Math.max(...ls) };
     });
-    const minOfMin = Math.min(...spans.map((s) => s.min));
-    const maxOfMax = Math.max(...spans.map((s) => s.max));
-    for (const span of spans) {
-      // Уровень бледнеет в ту же полосу, что и остальные: его крайние градации не
-      // выходят за общий диапазон.
+    // Три уровня периода делят одну полосу — их градации не выходят за общий диапазон.
+    const periodSpans = spans.filter((s) => s.label !== 'цех');
+    const minOfMin = Math.min(...periodSpans.map((s) => s.min));
+    const maxOfMax = Math.max(...periodSpans.map((s) => s.max));
+    for (const span of periodSpans) {
       expect(span.min, `${span.label}: самая тёмная градация темнее общей полосы`).toBeGreaterThanOrEqual(minOfMin - 1);
       expect(span.max, `${span.label}: самая светлая градация светлее общей полосы`).toBeLessThanOrEqual(maxOfMax + 1);
       expect(span.min, `${span.label}: самая тёмная градация не бледная`).toBeGreaterThanOrEqual(63);
     }
+    // Цех — бледнее общей полосы: его самая тёмная ступень светлее самой тёмной
+    // ступени периода (иначе цех снова был бы «темноватым»).
+    const shop = spans.find((s) => s.label === 'цех')!;
+    const darkestPeriod = Math.max(...periodSpans.map((s) => s.min));
+    expect(shop.min, 'цех не бледнее периода').toBeGreaterThan(darkestPeriod);
+    expect(shop.max, 'цех не бледнее периода').toBeLessThanOrEqual(100);
     // Ни одна гамма не выходит за общий предел насыщенности.
     for (const l of levels) {
       for (const fill of l.shades) {
@@ -272,11 +327,55 @@ describe('палитра каталога ПП: градации цеха', () =
     expect(december.background).toBe(may.background);
   });
 
-  it('цеха остаются в фиолетовой гамме', () => {
-    const raw = productionProgramPaletteShopTone(4).background.replace('#', '');
-    const num = Number.parseInt(raw, 16);
-    const r = (num >> 16) & 255;
-    const b = num & 255;
-    expect(b).toBeGreaterThan(r);
+  it('цеха бледные: белый и светло-серые ступени, а не фиолетовые', () => {
+    // Заказ владельца 10.12.2026 (голосовой): «цеха у нас разукрашены в фиолетовый
+    // цвет, как-то темновато смотрится… сделать градацией серого… бледные-бледные».
+    const first = productionProgramPaletteShopTone(1).background;
+    expect(first, 'первый цех должен быть белым').toBe('#ffffff');
+    // Ни одна ступень не уходит в фиолетовую гамму: синий канал не «перевешивает»
+    // красный так сильно, как в прежней гамме (hue 268).
+    for (const shade of SHOP_SHADES) {
+      const raw = shade.background.replace('#', '');
+      const num = Number.parseInt(raw, 16);
+      const r = (num >> 16) & 255;
+      const b = num & 255;
+      expect(b - r, `${shade.label}: ступень ушла в фиолетовый`).toBeLessThan(14);
+    }
+  });
+
+  it('цеха различимы между собой — соседние ступени различимы глазом', () => {
+    // «Различать цеха по-разному надо по цвету» (владелец). Порог — 2.3 ΔE: ниже
+    // глаз ступени не отличает. Чистая серая градация в бледной полосе не даёт
+    // столько (шаг светлоты слишком мал), поэтому в правило и добавлены слабые
+    // подмалёвки.
+    const shades = SHOP_SHADES.map((s) => s.background);
+    for (let i = 1; i < shades.length; i += 1) {
+      const d = deltaE(shades[i - 1]!, shades[i]!);
+      expect(d, `цех ${i} и цех ${i + 1}: ΔE ${d.toFixed(2)} — глаз не отличит`).toBeGreaterThan(2.3);
+    }
+    // И любые две ступени, не только соседние, — иначе «цех 2» совпал бы с «цех 7».
+    for (let i = 0; i < shades.length; i += 1) {
+      for (let j = i + 1; j < shades.length; j += 1) {
+        const d = deltaE(shades[i]!, shades[j]!);
+        expect(d, `цех ${i + 1} и цех ${j + 1}: ΔE ${d.toFixed(2)} — глаз не отличит`).toBeGreaterThan(2.3);
+      }
+    }
+  });
+
+  it('самая тёмная ступень цеха остаётся светлой — «бледные-бледные»', () => {
+    const shades = SHOP_SHADES.map((s) => s.background);
+    const darkest = shades.reduce((a, b) => (lightness(a) <= lightness(b) ? a : b));
+    expect(lightness(darkest), `самая тёмная ступень ${darkest} темновата`).toBeGreaterThanOrEqual(85);
+    // Контраст тёмного текста на бледной плашке — заметно выше, чем был на прежней
+    // фиолетовой ступени (6.1:1).
+    for (const shade of SHOP_SHADES) {
+      const contrast = productionProgramPaletteContrast(shade.background, INK);
+      expect(contrast, `${shade.label}: контраст ${contrast.toFixed(2)}`).toBeGreaterThan(9);
+    }
+  });
+
+  it('рамка плашек цеха одна на весь ряд — бледная палитра не кричит', () => {
+    const borders = Array.from({ length: 8 }, (_, i) => productionProgramPaletteShopTone(i + 1).border);
+    expect(new Set(borders).size, 'рамки разъехались').toBe(1);
   });
 });

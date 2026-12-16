@@ -8,10 +8,10 @@ import { Button } from '../components/Button.js';
 import { Input } from '../components/Input.js';
 import { ListCount } from '../components/ListCount.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
-import { SearchModeToggle, searchModeOf } from '../components/SearchModeToggle.js';
+import { searchModeOf } from '../components/SearchModeToggle.js';
 import { searchModeEmptyText } from '../components/SearchModeHint.js';
 import { useSearchMode } from '../hooks/useSearchMode.js';
 import { SearchSelect } from '../components/SearchSelect.js';
@@ -54,7 +54,7 @@ export function RepairFundAuditPage(props: {
   const [status, setStatus] = useState('');
   const [reason, setReason] = useState('Ревизия ремонтного фонда');
   const [query, setQuery] = useState('');
-  const { similar: searchSimilar, toggle: toggleSearchSimilar } = useSearchMode({ query });
+  const { similar: searchSimilar } = useSearchMode({ query });
   const [rows, setRows] = useState<FundLine[]>([]);
   const [loadingRows, setLoadingRows] = useState(false);
   const [posting, setPosting] = useState(false);
@@ -283,7 +283,7 @@ export function RepairFundAuditPage(props: {
             Ряд собран общим PageToolbar: свой flex-ряд не умеет переполнение, и кнопки
             уезжали бы за правый край окна. */}
         <PageToolbar layoutId="toolbar:list:repair-fund-audit">
-          {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+          {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
               «ИИваныча» с вопросом, в котором едет контекст раздела «Ревизия ремфонда». */}
           <AiSectionButton key="ai" section="repair_fund_audit" />
           <ToolbarPin key="title">
@@ -296,9 +296,7 @@ export function RepairFundAuditPage(props: {
               placeholder="Поиск по коду и наименованию..."
             />
           </ToolbarPin>
-          <ToolbarPin key="similar">
-            <SearchModeToggle similar={searchSimilar} onToggle={toggleSearchSimilar} />
-          </ToolbarPin>
+          
         </PageToolbar>
         {/* Без виртуализации — редактируемое поле «Факт» не должно размонтироваться при прокрутке. */}
         <ListCount total={rows.length} shown={visibleRows.length} />
@@ -322,7 +320,7 @@ export function RepairFundAuditPage(props: {
                   <tr>
                     <td style={{ padding: 10, color: '#6b7280' }} colSpan={8}>
                       {query.trim()
-                        ? searchModeEmptyText(searchSimilar, query)
+                        ? searchModeEmptyText(searchSimilar, query, 'Ничего не найдено', { hasToggle: false })
                         : 'Список пуст. Добавьте детали через поле «Добавить деталь» выше.'}
                     </td>
                   </tr>

@@ -27,7 +27,6 @@ import { Button } from '../components/Button.js';
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { FacetFilter } from '../components/FacetFilter.js';
 import { FacetPanelToggle } from '../components/FacetPanelToggle.js';
-import { ListCount } from '../components/ListCount.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
 import { useConfirm } from '../components/ConfirmContext.js';
 import { useListUiState } from '../hooks/useListBehavior.js';
@@ -255,7 +254,7 @@ export function ChildrenPage(props: { canEdit: boolean; refreshKey?: number }) {
     <div style={{ padding: 4 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
         <h2 style={{ margin: 0 }}>Дети сотрудников</h2>
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Дети». */}
         <AiSectionButton section="children" />
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
@@ -324,9 +323,8 @@ export function ChildrenPage(props: { canEdit: boolean; refreshKey?: number }) {
         onChangeSelection={(next) => patchState({ facets: next as ChildFacetSelection })}
         onChangeFields={(next) => patchState({ facetFields: next })}
         onReset={() => patchState({ facets: {}, facetFields: [] })}
+        count={{ total: rows.length, shown: shown.length }}
       />
-
-      <ListCount total={rows.length} shown={shown.length} />
 
       <div style={{ border: '1px solid #e5e7eb', borderRadius: 12, overflow: 'clip' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>

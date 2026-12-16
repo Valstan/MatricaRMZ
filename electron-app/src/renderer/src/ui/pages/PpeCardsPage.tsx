@@ -19,13 +19,12 @@ import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListC
 import { FacetFilter } from '../components/FacetFilter.js';
 import { FacetPanelToggle } from '../components/FacetPanelToggle.js';
 import { ToolbarSearchField } from '../components/ToolbarSearchField.js';
-import { ListCount } from '../components/ListCount.js';
 import { ListContextMenu, type ListContextMenuItem } from '../components/ListContextMenu.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListLassoLayer } from '../components/ListLassoLayer.js';
 import { ListPrintDialog } from '../components/ListPrintDialog.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { RowNumberHeaderCell } from '../components/RowNumberCell.js';
 import { VirtualTable, type VirtualTableRowProps } from '../components/VirtualTable.js';
@@ -556,7 +555,7 @@ export function PpeCardsPage(props: { onOpen: (employeeId: string) => void }) {
   return (
     <div data-list-root="true" style={{ display: 'flex', flexDirection: 'column', gap: 10, height: '100%', minHeight: 0 }}>
       <PageToolbar layoutId="toolbar:list:ppe-cards">
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Карточки СИЗ». */}
         <AiSectionButton key="ai" section="ppe_cards" />
         <ToolbarPin key="search" keep>
@@ -593,6 +592,7 @@ export function PpeCardsPage(props: { onOpen: (employeeId: string) => void }) {
           title="Карточки СИЗ"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={state}
           rows={sorted}
           selectedRows={selectedRows}
           storageKey="list:ppe-cards:printFields"
@@ -608,6 +608,7 @@ export function PpeCardsPage(props: { onOpen: (employeeId: string) => void }) {
           title="Карточки СИЗ"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={state}
           rows={sorted}
           selectedRows={printScopeRows ?? selectedRows}
           storageKey="list:ppe-cards:printFields"
@@ -628,6 +629,7 @@ export function PpeCardsPage(props: { onOpen: (employeeId: string) => void }) {
           onChangeSelection={(next) => patchState({ facets: next as PpeCardsFacetSelection })}
           onChangeFields={(next) => patchState({ facetFields: next })}
           onReset={() => patchState({ facets: {}, facetFields: [] })}
+          count={{ total: rows.length, shown: sorted.length }}
         />
       </div>
 
@@ -636,8 +638,6 @@ export function PpeCardsPage(props: { onOpen: (employeeId: string) => void }) {
       ) : null}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'nowrap' }}>
-        <ListCount total={rows.length} shown={sorted.length} />
-
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}

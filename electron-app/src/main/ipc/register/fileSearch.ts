@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path';
 
 import {
   FILE_SEARCH_DIALOG_FILTERS,
+  engineDataImportCardValueText,
+  engineDataImportFieldsFor,
   engineDataImportPayload,
   engineDataImportTarget,
   normalizeFileSearchFolderScope,
@@ -56,7 +58,15 @@ import {
   runEngineDataImport,
   saveEngineDataImportReport,
 } from '../../services/engineDataImportService.js';
-import { findEnginesForDataImport } from '../../services/engineDataImportLookupService.js';
+import {
+  findEngineBrandByName,
+  findEnginesForDataImport,
+} from '../../services/engineDataImportLookupService.js';
+import {
+  loadEngineDataImportMemory,
+  rememberEngineDataImportDecision,
+  saveEngineDataImportMemory,
+} from '../../services/engineDataImportMemoryStore.js';
 import { readExcelSheets } from '../../services/fileContentReader.js';
 import { saveEngineCardGated } from '../../services/engineCardWrite.js';
 import { operatorActivity } from '../../services/operatorActivityService.js';
@@ -1263,6 +1273,18 @@ export function registerFileSearchIpc(
           return sheets;
         },
         findEngines: async (engineNumber) => findEnginesForDataImport(db, engineNumber),
+        // Ссылка на справочник: вид двигателя из файла ищем в справочнике марок
+        // (решение владельца 11.12.2026) — в карточку пишется ссылка на марку,
+        // а не набранный текст. Нет соответствия — пишем молча не будем.
+        resolveReference: async (target, text) => {
+          if (target.code !== 'engine_kind') return null;
+          return findEngineBrandByName(db, text);
+        },
+        // Память переноса: что уже сделано (лежит на диске, переживает проход).
+        memory: {
+          load: () => loadEngineDataImportMemory(dataImportDir),
+          save: (memory) => saveEngineDataImportMemory(dataImportDir, memory),
+        },
         createEngineCard: async ({ engineNumber, fields }) => {
           // Заведение карточки — той же дверью, что и правка: гейты дублей,
           // гейт вида двигателя и авто-этапы живут внутри неё. Номер двигателя
@@ -1499,6 +1521,15 @@ export function registerFileSearchIpc(
         const decision = args?.decision === 'write' ? 'write' : 'skip';
         if (decision === 'skip') {
           dataImportQuestions = dataImportQuestions.filter((item) => item.id !== questionId);
+          // Вопрос снят — запомнили: в следующем проходе он не задаётся заново.
+          await rememberEngineDataImportDecision({
+            storageDir: dataImportDir,
+            gapId: question.gapId,
+            newValue: question.newValue,
+            status: 'skipped',
+            engineId: question.engineId,
+            decidedBy: 'operator',
+          });
           appendMainLogLine(
             app,
             `engine-data-import: оператор отказался — ${question.sourceName}, строка ${question.rowNumber}, «${question.columnHeader}»`,
@@ -1541,6 +1572,17 @@ export function registerFileSearchIpc(
           );
           if (!res.ok) return { ok: false, error: res.error };
           dataImportQuestions = dataImportQuestions.filter((item) => item.id !== questionId);
+          // Карточка заведена — запомнили: повторный проход не заведёт её заново
+          // и не спросит про то же самое.
+          await rememberEngineDataImportDecision({
+            storageDir: dataImportDir,
+            gapId: question.gapId,
+            newValue: question.newValue,
+            status: 'applied',
+            writtenValue: question.newValue,
+            engineId: engineId,
+            decidedBy: 'operator',
+          });
           appendMainLogLine(
             app,
             `engine-data-import: оператор завёл карточку — ${question.engineNumber}, вид ${kind === 'military' ? 'ГОЗ' : 'гражданский'}, ` +
@@ -1568,12 +1610,16 @@ export function registerFileSearchIpc(
           return { ok: false, error: 'двигатель не найден — записывать некуда' };
         }
 
-        const payload = engineDataImportPayload(target, question.newValue);
-        if (payload == null) {
+        // Значение вида двигателя идёт ссылкой на марку из справочника, а не
+        // набранным текстом (решение владельца 11.12.2026): тот же сборщик полей,
+        // что и в автоматическом пути (engineDataImportFieldsFor).
+        const reference = target.reference
+          ? await findEngineBrandByName(db, question.newValue).catch(() => null)
+          : null;
+        const fields = engineDataImportFieldsFor({ target, value: question.newValue, reference });
+        if (!fields) {
           return { ok: false, error: `значение «${question.newValue}» не подходит полю «${target.label}»` };
         }
-        const fields: Record<string, unknown> = { [target.code]: payload };
-        if (target.stageFlag) fields[target.stageFlag.code] = true;
 
         const res = await saveEngineCardGated(
           {
@@ -1588,6 +1634,17 @@ export function registerFileSearchIpc(
         if (!res.ok) return { ok: false, error: res.error };
 
         dataImportQuestions = dataImportQuestions.filter((item) => item.id !== questionId);
+        // Оператор ответил — запомнили: в следующем проходе тот же вопрос ни
+        // модели, ни оператору не задаётся заново.
+        await rememberEngineDataImportDecision({
+          storageDir: dataImportDir,
+          gapId: question.gapId,
+          newValue: question.newValue,
+          status: 'applied',
+          writtenValue: engineDataImportCardValueText(fields[target.code] ?? null),
+          engineId: question.engineId,
+          decidedBy: 'operator',
+        });
         appendMainLogLine(
           app,
           `engine-data-import: оператор подтвердил — ${question.sourceName}, строка ${question.rowNumber}, ` +

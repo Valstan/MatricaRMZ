@@ -25,7 +25,7 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { useConfirm } from '../components/ConfirmContext.js';
 import { FormField } from '../components/FormField.js';
@@ -1356,7 +1356,7 @@ export function PpeCardDetailsPage(props: {
       </div>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): кнопка в панели действий
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): кнопка в панели действий
             карточки, рядом с прочими действиями. */}
         <AiSectionButton section="ppe_cards" />
         <Button variant="ghost" onClick={() => printCard()} disabled={busy}>

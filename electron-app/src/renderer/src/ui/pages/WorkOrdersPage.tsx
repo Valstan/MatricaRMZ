@@ -17,7 +17,7 @@ import {
 import { Button } from '../components/Button.js';
 import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListPrintDialog } from '../components/ListPrintDialog.js';
@@ -553,7 +553,7 @@ export function WorkOrdersPage(props: { onOpen: (id: string, opts?: { initialPay
     <div data-list-root="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       {/* mx-page-toolbar — планшетный режим убирает ряд при прокрутке списка. */}
       <PageToolbar layoutId="toolbar:list:work-orders">
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Наряды». */}
         <AiSectionButton key="ai" section="work_orders" />
         {props.canCreate && (
@@ -620,6 +620,7 @@ export function WorkOrdersPage(props: { onOpen: (id: string, opts?: { initialPay
           title="Список нарядов"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={displayRows}
           selectedRows={displayRows.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:work-orders:printFields"
@@ -641,6 +642,7 @@ export function WorkOrdersPage(props: { onOpen: (id: string, opts?: { initialPay
           title="Список нарядов"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={displayRows}
           selectedRows={displayRows.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:work-orders:printFields"

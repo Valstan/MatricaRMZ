@@ -5,7 +5,7 @@ import { DeletionIntentDialog } from '../components/DeletionIntentDialog.js';
 import { Button } from '../components/Button.js';
 import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListPrintDialog } from '../components/ListPrintDialog.js';
@@ -23,7 +23,7 @@ import { ListLassoLayer } from '../components/ListLassoLayer.js';
 import { useWindowWidth } from '../hooks/useWindowWidth.js';
 import { useListColumnsMode } from '../hooks/useListColumnsMode.js';
 import { useColumnLayout } from '../hooks/useColumnLayout.js';
-import { SearchModeToggle, searchModeOf } from '../components/SearchModeToggle.js';
+import { searchModeOf } from '../components/SearchModeToggle.js';
 import { searchModeEmptyText } from '../components/SearchModeHint.js';
 import { useSearchMode } from '../hooks/useSearchMode.js';
 import { sortArrow, toggleSort, useListUiState, usePersistedScrollTop, useSortedItems } from '../hooks/useListBehavior.js';
@@ -47,7 +47,6 @@ import { listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds
 import { isAndroidPlatform, tabletColumnLabel } from '../platform.js';
 import { safeJsonObject } from '../utils/safeJson.js';
 import { loadCounterpartySources } from '../utils/counterpartyOptions.js';
-import { ListCount } from '../components/ListCount.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
 import { FacetFilter } from '../components/FacetFilter.js';
 import { FacetPanelToggle } from '../components/FacetPanelToggle.js';
@@ -193,7 +192,7 @@ export function CounterpartiesPage(props: {
   });
   const { containerRef, onScroll } = usePersistedScrollTop('list:counterparties');
   const query = String(listState.query ?? '');
-  const { similar: searchSimilar, toggle: toggleSearchMode, reset: resetSearchMode } = useSearchMode({ query });
+  const { similar: searchSimilar, reset: resetSearchMode } = useSearchMode({ query });
   const searchMode = searchModeOf(searchSimilar);
   const [typeId, setTypeId] = useState<string>('');
   const width = useWindowWidth();
@@ -599,7 +598,7 @@ export function CounterpartiesPage(props: {
             {items.length === 0 && (
               <tr>
                 <td colSpan={Math.max(1, visibleColumns.length) + 2} style={{ padding: '16px 12px', textAlign: 'center', color: '#6b7280', fontSize: 14 }}>
-                  {rows.length === 0 ? 'Нет контрагентов' : searchModeEmptyText(searchSimilar, query, 'Не найдено')}
+                  {rows.length === 0 ? 'Нет контрагентов' : searchModeEmptyText(searchSimilar, query, 'Не найдено', { hasToggle: false })}
                 </td>
               </tr>
             )}
@@ -618,7 +617,7 @@ export function CounterpartiesPage(props: {
   return (
     <div data-list-root="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       <PageToolbar layoutId="toolbar:list:counterparties">
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Контрагенты». */}
         <AiSectionButton key="ai" section="counterparties" />
         {props.canCreate && (
@@ -642,10 +641,7 @@ export function CounterpartiesPage(props: {
         <ToolbarPin key="search" keep>
           <ToolbarSearchField value={query} onChange={(v) => patchState({ query: v, pageIndex: 0 })} placeholder="Поиск по всем данным контрагента…" />
         </ToolbarPin>
-        {/* «Похожие» — рядом с поиском (промт КАРМАНА #281). */}
-        <ToolbarPin key="similar">
-          <SearchModeToggle similar={searchSimilar} onToggle={() => { toggleSearchMode(); patchState({ pageIndex: 0 }); }} />
-        </ToolbarPin>
+
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
             промт КАРМАНА #151). */}
         <ToolbarPin key="filters">
@@ -678,6 +674,7 @@ export function CounterpartiesPage(props: {
           title="Список контрагентов"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={sorted}
           selectedRows={sorted.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:counterparties:printFields"
@@ -705,6 +702,7 @@ export function CounterpartiesPage(props: {
             resetSearchMode();
             patchState({ facets: {}, facetFields: [] });
           }}
+          count={{ total: rows.length, shown: sorted.length }}
         />
       </div>
 
@@ -715,6 +713,7 @@ export function CounterpartiesPage(props: {
           title="Список контрагентов"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={sorted}
           selectedRows={sorted.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:counterparties:printFields"
@@ -730,8 +729,6 @@ export function CounterpartiesPage(props: {
 
       {status && <div style={{ marginTop: 10, color: status.startsWith('Ошибка') ? '#b91c1c' : '#6b7280' }}>{status}</div>}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'nowrap' }}>
-        <ListCount total={rows.length} shown={sorted.length} style={{ marginTop: 6, flex: '0 0 auto' }} />
-
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
@@ -751,7 +748,7 @@ export function CounterpartiesPage(props: {
             colCount={Math.max(1, visibleColumns.length) + 1}
             rowNumbers
             estimateSize={showPreviews ? 52 : 44}
-            emptyState={rows.length === 0 ? 'Нет контрагентов' : searchModeEmptyText(searchSimilar, query, 'Не найдено')}
+            emptyState={rows.length === 0 ? 'Нет контрагентов' : searchModeEmptyText(searchSimilar, query, 'Не найдено', { hasToggle: false })}
             columnWidths={visibleColumns.map((c) => ({ id: c.id, width: columnLayout.widthOf(c.id) }))}
           />
         )}
