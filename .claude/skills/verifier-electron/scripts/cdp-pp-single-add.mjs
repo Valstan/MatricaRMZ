@@ -328,10 +328,16 @@ async function main() {
   const nav = await evaluate(
     ws,
     `const ok = await openSection('Производственная программа', 'Производственные программы');
-     await wait(2000);
-     const body = document.body.innerText.replace(/\\s+/g, ' ');
+     // На холодном профиле раздел едет дольше двух секунд («Загрузка раздела…»):
+     // ждём, пока он доедет, — иначе смоук краснеет на ровном месте.
+     let body = '';
+     for (let i = 0; i < 30; i++) {
+       await wait(2000);
+       body = document.body.innerText.replace(/\\s+/g, ' ');
+       if (!body.includes('Загрузка раздела')) break;
+     }
      return { ok, has: body.includes('Производственные программы'), body: body.slice(0, 200) };`,
-    90000,
+    120000,
   );
   note(nav.ok && nav.has, 'модуль «Производственная программа» открыт', nav);
   if (!nav.ok) throw new Error('модуль ПП не открылся');
@@ -346,7 +352,13 @@ async function main() {
      const tile = [...document.querySelectorAll('[data-pp-tile="card"], [data-pp-tile="strip"]')].filter(visible)
        .find((t) => txt(t).includes('Смоук: одиночное добавление'));
      if (tile) { click(tile); await wait(4000); }
-     const input = searchInput();
+     // Поле поиска появляется, когда программа открылась: ждём до 30 с.
+     let input = null;
+     for (let i = 0; i < 15; i++) {
+       input = searchInput();
+       if (input) break;
+       await wait(2000);
+     }
      return { ok: Boolean(input), hasInput: Boolean(input), tile: Boolean(tile),
               body: document.body.innerText.replace(/\\s+/g, ' ').slice(0, 300) };`,
     90000,
