@@ -23,6 +23,7 @@
 - В новом worktree (`git worktree add .claude/worktrees/<имя> -b <ветка> origin/main`) ставится **стандартно**: `corepack pnpm install --frozen-lockfile` (~2 мин, всё из локального store), без `--ignore-scripts` — тогда `better-sqlite3` сразу под Node-ABI и тесты идут без свапа.
 - После установки обязательно собрать `shared` и `ledger` (`corepack pnpm --filter @matricarmz/shared --filter @matricarmz/ledger build`) — иначе `typecheck` красный на «Cannot find module».
 - Ветку создавать **от `origin/main`**, а не от `main` в корне: корень репозитория на этой машине может быть занят чужой ниткой с незакоммиченными правками.
+- **Бинарь Electron в свежем worktree не качается** ⇒ `electron-vite dev` падает с «Electron uninstall». **Быстрый путь без копирования** (14.12.2026): `electron-vite` берёт путь из `ELECTRON_EXEC_PATH`, а сам `electron` — из `ELECTRON_OVERRIDE_DIST_PATH`; обе переменные можно указать на **чужой** распакованный electron соседнего worktree (тот же 43.0.0) — каталог читается, ничего не копируется (357 МБ) и гейт не режет рекурсивную копию внутрь workspace. Штатный путь (скопировать `dist` + `path.txt`) описан в [`stand.md`](stand.md).
 
 ### ⚠️ `pnpm -r typecheck` в свежем worktree: web-admin красный из-за гонки сборки `shared` (03.12.2026)
 

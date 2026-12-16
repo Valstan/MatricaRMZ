@@ -1348,6 +1348,7 @@ table.list-table th[data-list-col-header] {
 table.list-table th[data-list-col-dragging='true'] {
   cursor: grabbing !important;
   opacity: 0.6;
+}
 /* Заголовок превью-колонки обрезается, как остальные: без этого подпись
    «Превью» вылезала за ячейку (вместе с ручкой ресайза) и тянет за собой
    горизонтальную прокрутку списка (владелец 09.12.2026). Сами миниатюры в

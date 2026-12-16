@@ -50,7 +50,7 @@ import type { FileSearchFolderResult, FileSearchFolderSearchScope, FileSearchFol
 import type { FolderIndexProgress } from '../domain/fileSearchFolderIndex.js';
 import type { FileSearchEngineSuggestion } from '../domain/fileSearchEngineSuggest.js';
 import type { EnginePhotoCollectReport } from '../domain/enginePhotoCollect.js';
-import type { EngineDataImportQuestion, EngineDataImportReport } from '../domain/engineDataImport.js';
+import type { EngineDataImportProgress, EngineDataImportQuestion, EngineDataImportReport } from '../domain/engineDataImport.js';
 import type { SearchProgressEvent } from '../domain/searchProgress.js';
 import type { PrintTemplateRow } from '../domain/printTemplate.js';
 import type { PrintDocumentDto } from '../domain/printDocuments.js';
@@ -222,7 +222,31 @@ export type ValentinkiReleaseInfo = {
 
 /** Что сделала проверка релизов «Валентинок». */
 export type ValentinkiReleaseCheckResult =
-  | { ok: true; status: ValentinkiReleaseInfo; /** Обновили ли оформление на месте. */ updated: boolean; version: string }
+  | {
+      ok: true;
+      status: ValentinkiReleaseInfo;
+      /** Обновили ли оформление на месте. */
+      updated: boolean;
+      /**
+       * Поставили ли оформление, **которого на машине не было**.
+       *
+       * Отдельный признак от `updated`: «поставили» — оформления не было (метка версии при
+       * этом врёт — она переживает обновление клиента, а программа живёт в каталоге
+       * установки, который обновление переписывает), «обновили» — было, но старая версия.
+       */
+      installed?: boolean;
+      version: string;
+      /**
+       * Заметка оператору — НЕ поломка, а честный ответ.
+       *
+       * Пусто — проверка прошла. Непусто — например: «сеть недоступна, свежие сборки не
+       * проверены; на машине версия 1.22.0». Кнопка «Проверить обновления оформления»
+       * обязана работать и без сети: манифест поставки едет в самом клиенте, а сеть —
+       * только подсказка «есть свежая сборка». Показывать недоступность сети как поломку
+       * нельзя: оператору кажется, что программа сломалась.
+       */
+      note?: string;
+    }
   | { ok: false; error: string; status: ValentinkiReleaseInfo };
 
 /** Состояние программы «Валентинки» на машине оператора. */
@@ -2064,6 +2088,17 @@ export type MatricaApi = {
       status: () => Promise<
         { ok: true; running: boolean; lastStartedAt: number } | { ok: false; error: string }
       >;
+      /**
+       * Текущий снимок хода переноса: что модуль реально сделал.
+       *
+       * Отдаёт и то, что уже сделано (в т.ч. в фоновом проходе, который
+       * начался до открытия панели) — подписка ниже даёт только будущее.
+       */
+      progress: () => Promise<
+        { ok: true; progress: EngineDataImportProgress | null } | { ok: false; error: string }
+      >;
+      /** Снимок хода по ходу работы — из главного процесса. */
+      onProgress: (handler: (progress: EngineDataImportProgress) => void) => () => void;
       run: () => Promise<{ ok: true; report: EngineDataImportReport } | { ok: false; error: string }>;
       answer: (args: {
         questionId: string;

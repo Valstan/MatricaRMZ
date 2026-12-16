@@ -49,7 +49,11 @@ describe('отчёт-список «Этапы работ»', () => {
   it('страница — на общей обвязке списка: колонки, счётчик, «№», группировка с итогами, печать с заголовками', () => {
     expect(PAGE).toContain('<FacetFilter<WorkSheetRow>');
     expect(PAGE).toContain("useColumnLayout(\n    'report:workSheets:columns'");
-    expect(PAGE).toContain('<ListCount');
+    // Счётчик — в панели фильтров (владелец 10.12.2026), вместе с хвостом «двигателей: N».
+    expect(PAGE).toContain('count={{');
+    expect(PAGE).toContain('total: rows.length,');
+    expect(PAGE).toContain('shown: sorted.length,');
+    expect(PAGE, 'счётчик остался отдельной строкой под панелью').not.toContain('<ListCount');
     expect(PAGE).toContain('<RowNumberHeaderCell');
     expect(PAGE).toContain('flattenGrouped(sorted, levels)');
     expect(PAGE, 'заголовок группы без номера').toContain("it.kind === 'group' ? null : it.number");
