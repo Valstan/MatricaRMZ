@@ -2,6 +2,13 @@
   "steps": [
     {
       "ok": true,
+      "what": "мост window.matrica на месте",
+      "extra": {
+        "ok": true
+      }
+    },
+    {
+      "ok": true,
       "what": "вход verify на стенде",
       "extra": {
         "ok": true,
@@ -23,8 +30,8 @@
         "hasSvg": true,
         "hasOldEmoji": false,
         "polys": 9,
-        "reds": 1,
-        "blacks": 1,
+        "reds": 2,
+        "blacks": 2,
         "svgRect": {
           "x": 30,
           "y": 912,
@@ -81,8 +88,8 @@
         "hasSvg": true,
         "hasOldEmoji": false,
         "polys": 9,
-        "reds": 1,
-        "blacks": 1,
+        "reds": 2,
+        "blacks": 2,
         "svgRect": {
           "x": 30,
           "y": 912,
@@ -140,10 +147,10 @@
     },
     {
       "ok": true,
-      "what": "на главном самолёте — эмблема РМЗ (красный диск в чёрной плитке)",
+      "what": "на каждом крыле главного — эмблема РМЗ (красный диск в чёрной плитке)",
       "extra": {
-        "reds": 1,
-        "blacks": 1
+        "reds": 2,
+        "blacks": 2
       }
     },
     {
