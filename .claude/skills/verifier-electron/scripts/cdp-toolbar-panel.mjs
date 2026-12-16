@@ -146,6 +146,9 @@ async function main() {
   const ws = await connect(target.webSocketDebuggerUrl);
   await send(ws, 'Runtime.enable');
   await send(ws, 'Page.enable');
+  // Клиент, поднятый без окна (в фоне/в трее), троттлит таймеры рендерера — и все
+  // `await wait(...)` в смоуке зависают. Окно будим: без этого смоук не идёт вовсе.
+  await send(ws, 'Page.bringToFront');
 
   // 1. Вход формой (мостовой login рендерер не переключает).
   const login = await evaluate(
@@ -204,49 +207,74 @@ async function main() {
   note(!labels.some((l) => l.startsWith('Бирки на')), 'длинной подписи «Бирки на двигатели» в панели нет');
   note(!labels.some((l) => l.startsWith('Печать списка')), 'длинной подписи «Печать списка» в панели нет');
 
-  // 4. Поле раздвигается при фокусе и сжимается обратно.
+  // 4. Поле поиска: всплывает над рядом, кнопок не перекрывает, растёт под длинный текст.
   const field = await evaluate(
     ws,
     `const input = searchInput();
      if (!input) return { ok: false, reason: 'поле поиска не найдено' };
+     const card = input.closest('[data-toolbar-search]');
+     const row = bar();
+     const buttons = () => [...row.querySelectorAll('button')].filter(visible).filter((b) => !card.contains(b));
      input.blur(); await wait(300);
      const base = input.getBoundingClientRect().width;
-     const toggle = similarBtn();
-     const toggleLeft = toggle ? toggle.getBoundingClientRect().left : null;
-     input.focus(); await wait(500);
+     const rowBefore = buttons().map((b) => Math.round(b.getBoundingClientRect().left));
+     input.focus(); await wait(600);
      const expanded = input.getBoundingClientRect().width;
-     const expandedRight = input.getBoundingClientRect().right;
-     const position = getComputedStyle(input).position;
-     const zIndex = getComputedStyle(input).zIndex;
-     // Кто лежит поверх кнопки «≈ Похожие», пока поле раздвинуто.
-     let onTop = null;
-     if (toggle) {
-       const tr = toggle.getBoundingClientRect();
-       const el = document.elementFromPoint(tr.left + tr.width / 2, tr.top + tr.height / 2);
-       onTop = Boolean(el && (el === toggle || toggle.contains(el) || el.contains(toggle)));
-     }
+     const cardRect = card.getBoundingClientRect();
+     const rowRect = row.getBoundingClientRect();
+     const position = getComputedStyle(card).position;
+     // Перекрывает ли плавающее поле хоть одну кнопку РЯДА (кнопки самого поля — это поле,
+     // а не ряд: ручка ⠿ и переключатель «Везде» живут внутри карточки).
+     const hit = buttons().filter((b) => {
+       const r = b.getBoundingClientRect();
+       return r.left < cardRect.right && r.right > cardRect.left && r.top < cardRect.bottom && r.bottom > cardRect.top;
+     });
+     const rowAfter = buttons().map((b) => Math.round(b.getBoundingClientRect().left));
      const long = 'ПРОБА-ОБРЕЗКИ-ДЛИННОГО-ТЕКСТА-В-ПОЛЕ-ПОИСКА-1234567890';
-     setVal(input, long); await wait(400);
+     setVal(input, long); await wait(500);
      const valueWhileExpanded = input.value;
+     const grown = Math.round(card.getBoundingClientRect().width);
      const clipped = input.scrollWidth >= input.clientWidth;
      input.blur(); await wait(500);
      const after = input.getBoundingClientRect().width;
+     const positionAfter = getComputedStyle(card).position;
+     const rowAfterBlur = buttons().map((b) => Math.round(b.getBoundingClientRect().left));
      return {
        ok: true, base: Math.round(base), expanded: Math.round(expanded), after: Math.round(after),
-       position, zIndex, onTop, toggleLeft: toggleLeft ? Math.round(toggleLeft) : null,
-       expandedRight: Math.round(expandedRight), valueWhileExpanded, valueAfter: input.value, clipped,
+       position, positionAfter, grown,
+       hitCount: hit.length, hitLabels: hit.map((b) => txt(b).slice(0, 18)),
+       cardBottom: Math.round(cardRect.bottom), rowTop: Math.round(rowRect.top),
+       valueWhileExpanded, valueAfter: input.value, clipped,
+       rowShifted: rowBefore.join('|') !== rowAfter.join('|'),
+       rowShiftedAfterBlur: rowBefore.join('|') !== rowAfterBlur.join('|'),
      };`,
   );
   note(field.ok, 'поле поиска найдено в панели', field.ok ? undefined : field);
   if (field.ok) {
-    note(field.expanded > field.base, 'при фокусе поле раздвигается', { base: field.base, expanded: field.expanded });
-    note(field.position === 'absolute', 'развёрнутое поле — накладка поверх кнопок', { position: field.position, zIndex: field.zIndex });
-    note(field.expandedRight > (field.toggleLeft ?? 0), 'накладка накрывает соседние кнопки', {
-      expandedRight: field.expandedRight,
-      toggleLeft: field.toggleLeft,
+    note(field.position === 'fixed', 'развёрнутое поле уходит из потока (плавает над рядом)', {
+      position: field.position,
     });
-    note(field.onTop === true, 'кнопка «≈ Похожие» осталась доступной под полем', { onTop: field.onTop });
-    note(field.clipped, 'длинный текст обрезан по месту (поле не растянулось)', { clipped: field.clipped });
+    note(
+      field.cardBottom <= field.rowTop + 1,
+      'плавающее поле стоит НАД рядом кнопок, а не поверх них',
+      { cardBottom: field.cardBottom, rowTop: field.rowTop },
+    );
+    note(field.hitCount === 0, 'плавающее поле не перекрывает ни одной кнопки ряда', {
+      hitCount: field.hitCount,
+      hit: field.hitLabels,
+    });
+    note(!field.rowShifted, 'ряд кнопок не сдвинулся при фокусе поля', { rowShifted: field.rowShifted });
+    note(!field.rowShiftedAfterBlur, 'ряд кнопок не сдвинулся и после сворачивания поля', {
+      rowShiftedAfterBlur: field.rowShiftedAfterBlur,
+    });
+    note(field.grown > field.expanded, 'под длинный текст поле расширилось', {
+      expanded: field.expanded,
+      grown: field.grown,
+    });
+    note(field.clipped, 'текст в поле прокручивается, а не выпирает', { clipped: field.clipped });
+    note(field.positionAfter === 'static', 'без фокуса поле вернулось в ряд', {
+      positionAfter: field.positionAfter,
+    });
     note(Math.abs(field.after - field.base) <= 2, 'без фокуса поле вернулось к базовой ширине', {
       base: field.base,
       after: field.after,
@@ -256,6 +284,57 @@ async function main() {
     });
   }
   await shot(ws, 'panel');
+
+  // 4a. Правая кнопка в поле — обычное контекстное меню, а выбор поля — по кнопке «Везде».
+  const ctx = await evaluate(
+    ws,
+    `const input = searchInput();
+     if (!input) return { ok: false, reason: 'поле поиска не найдено' };
+     input.focus(); await wait(400);
+     // dispatchEvent возвращает false, если событие отменили (preventDefault) — то есть
+     // если приложение перехватило правую кнопку. Настоящее меню браузера от этого не гасится.
+     const notCanceled = input.dispatchEvent(
+       new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 120 }));
+     await wait(500);
+     const menuAfterRightClick = Boolean(document.querySelector('[data-search-field-menu]'));
+     // А теперь — по кнопке «Везде»: меню обязано открыться.
+     const scope = input.closest('[data-toolbar-search]').querySelector('[data-search-field="scope"]');
+     if (scope) { scope.click(); await wait(600); }
+     const menuAfterButton = Boolean(document.querySelector('[data-search-field-menu]'));
+     const menuOptions = [...document.querySelectorAll('[data-search-field-option]')].map((b) => txt(b));
+     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+     await wait(300);
+     input.blur(); await wait(300);
+     return { ok: true, notCanceled, menuAfterRightClick, menuAfterButton, menuOptions };`,
+  );
+  note(ctx.ok, 'поле поиска найдено (проверка правой кнопки)', ctx.ok ? undefined : ctx);
+  if (ctx.ok) {
+    note(ctx.notCanceled === true, 'правую кнопку в поле никто не перехватывает — будет штатное меню', {
+      notCanceled: ctx.notCanceled,
+    });
+    note(!ctx.menuAfterRightClick, 'правой кнопкой меню «где искать» не открывается', {
+      menuAfterRightClick: ctx.menuAfterRightClick,
+    });
+    note(ctx.menuAfterButton === true, 'кнопка «Везде» открывает меню выбора поля', {
+      menuAfterButton: ctx.menuAfterButton,
+      options: ctx.menuOptions,
+    });
+  }
+  await shot(ws, 'contextmenu');
+
+  // 4b. Кнопки «≈ Похожие» в общем ряду управляющих кнопок больше нет (10.12.2026).
+  const similar = await evaluate(
+    ws,
+    `const b = bar();
+     return {
+       ok: true,
+       inRow: Boolean(b.querySelector('[data-search-similar]')),
+       labels: [...b.querySelectorAll('button')].filter(visible).map(txt),
+     };`,
+  );
+  note(similar.ok && !similar.inRow, 'кнопки «≈ Похожие» в ряду управляющих кнопок нет', {
+    labels: similar.labels,
+  });
 
   // 5. Меню переполнения: одно, и закреплённого в нём нет.
   const menu = await evaluate(
@@ -276,7 +355,7 @@ async function main() {
     console.log('      переполнения в этом окне нет — меню «⋯» не проверяем');
   } else if (menu.ok) {
     note(!menu.hasSearch, 'поиск в меню переполнения не попал (закреплён)', { items: menu.items });
-    note(!menu.hasSimilar, 'кнопка «≈ Похожие» в меню переполнения не попала (закреплена)', { items: menu.items });
+    note(!menu.hasSimilar, 'кнопки «≈ Похожие» в меню переполнения тоже нет (убрана из общего ряда)', { items: menu.items });
   } else {
     note(false, 'меню переполнения', menu);
   }
@@ -320,7 +399,7 @@ async function main() {
     paneRight: narrow.paneRight,
   } : undefined);
   note(narrow && narrow.searchInRow, 'узкое окно: поиск остался в строке (закреплён)', narrow ? { rowLabels: narrow.rowLabels } : undefined);
-  note(narrow && narrow.similarInRow, 'узкое окно: «≈ Похожие» остался в строке (закреплён)', narrow ? { rowLabels: narrow.rowLabels } : undefined);
+  note(narrow && !narrow.similarInRow, 'узкое окно: «≈ Похожие» в ряду нет (убрана из общего ряда)', narrow ? { rowLabels: narrow.rowLabels } : undefined);
   if (narrow && narrow.overflowCount === 1) {
     note(narrow.overflowRight !== null && narrow.overflowRight <= narrow.paneRight + 1, 'узкое окно: кнопка «⋯» видна целиком', {
       width: narrow.width,

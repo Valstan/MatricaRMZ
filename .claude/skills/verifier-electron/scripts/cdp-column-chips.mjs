@@ -194,6 +194,8 @@ async function main() {
   if (list.length === 0) throw new Error('renderer-таргет не найден — стек с -Cdp поднят?');
   const ws = await connect(list[0].webSocketDebuggerUrl);
   await send(ws, 'Runtime.enable');
+  // Клиент, поднятый без окна, троттлит таймеры рендерера — `await wait(...)` зависает.
+  await send(ws, 'Page.bringToFront');
 
   console.log('== подготовка ==');
   // Оверлей МЕНЮ перекрывает всю рабочую область (он модальный) — пока он открыт, под ним

@@ -128,6 +128,9 @@ electron-app/build/trust/
 # Рантайм локального звена MiniMax + конфиг клиентской комнаты «Кармана» (в нём токен) —
 # готовит CI, в git ему не место НИКОГДА.
 electron-app/build/local-minimax/
+# Карта функций программы (docs/feature-map/modules.json) — копия канона в сборке
+# (beforePack output), bundled as extraResources — not committed.
+electron-app/build/feature-map/
 
 
 
@@ -137,6 +140,10 @@ electron-app/.delta-blockmaps/
 
 # Scratch / voice-note temp files at repo root (e.g. tmp_golosovye_*.txt) — never commit.
 /tmp_*
+
+# Служебный каталог нитки: скрипты подъёма стенда, превью и обрезки кадров —
+# черновик агента, в коммит ему не место (правило «временное — в скретчпад»).
+/tmp-artifacts/
 
 # Копии прежнего dist, которые deploy-backend.sh кладёт на прод-боксе перед заменой (для отката).
 # Живут внутри клона, потому что клон и есть каталог выката; в Git им делать нечего.

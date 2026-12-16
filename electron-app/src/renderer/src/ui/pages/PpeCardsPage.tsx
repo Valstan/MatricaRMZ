@@ -19,7 +19,6 @@ import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListC
 import { FacetFilter } from '../components/FacetFilter.js';
 import { FacetPanelToggle } from '../components/FacetPanelToggle.js';
 import { ToolbarSearchField } from '../components/ToolbarSearchField.js';
-import { ListCount } from '../components/ListCount.js';
 import { ListContextMenu, type ListContextMenuItem } from '../components/ListContextMenu.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListLassoLayer } from '../components/ListLassoLayer.js';
@@ -630,6 +629,7 @@ export function PpeCardsPage(props: { onOpen: (employeeId: string) => void }) {
           onChangeSelection={(next) => patchState({ facets: next as PpeCardsFacetSelection })}
           onChangeFields={(next) => patchState({ facetFields: next })}
           onReset={() => patchState({ facets: {}, facetFields: [] })}
+          count={{ total: rows.length, shown: sorted.length }}
         />
       </div>
 
@@ -638,8 +638,6 @@ export function PpeCardsPage(props: { onOpen: (employeeId: string) => void }) {
       ) : null}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'nowrap' }}>
-        <ListCount total={rows.length} shown={sorted.length} />
-
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
