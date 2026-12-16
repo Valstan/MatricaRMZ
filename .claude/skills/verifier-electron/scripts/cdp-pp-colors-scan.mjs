@@ -101,6 +101,25 @@ async function shot(ws, name) {
   return p;
 }
 
+/**
+ * Снимок куска экрана (по прямоугольнику в CSS-пикселях).
+ *
+ * Зачем: полный кадр окна перекрывает раскрытое меню «МЕНЮ», и колонка каталога —
+ * единственное, ради чего снимается доказательство, — под меню не видна. Отдельный
+ * снимок прямоугольника дерева показывает именно плашки.
+ */
+async function shotClip(ws, name, rect) {
+  const s = await send(ws, 'Page.captureScreenshot', {
+    format: 'png',
+    clip: { x: rect.x, y: rect.y, width: rect.width, height: rect.height, scale: 2 },
+  });
+  const p = `${OUT_DIR}/cdp-pp-colors-scan-${name}.png`;
+  writeFileSync(p, Buffer.from(s.data, 'base64'));
+  shots.push(p);
+  console.log(`      скриншот: ${p}`);
+  return p;
+}
+
 const HELPERS = `
   const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const txt = (el) => (el?.textContent ?? '').replace(/\\s+/g, ' ').trim();
@@ -156,6 +175,40 @@ const HELPERS = `
     return { ok: false, reason: 'вход не состоялся' };
   };
   const menuButton = () => [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b).includes('МЕНЮ'));
+  /**
+   * Закрыть раскрытое меню «МЕНЮ».
+   *
+   * Зачем: после перехода в раздел меню остаётся раскрытым и перекрывает колонку
+   * каталога — на кадре не видно самих плашек, ради которых снимается доказательство.
+   */
+  const closeMenu = async () => {
+    if (!document.querySelector('.v3-menu-overlay')) return true;
+    const btn = menuButton();
+    if (btn) { click(btn); await wait(1200); }
+    return !document.querySelector('.v3-menu-overlay');
+  };
+  /**
+   * Прямоугольник дерева каталога — по нему снимается отдельный кадр плашек.
+   */
+  const catalogRect = () => {
+    const nodes = [...document.querySelectorAll('[data-pp-level]')].filter(visible);
+    if (!nodes.length) return null;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const el of nodes) {
+      const tile = el.closest('[data-pp-tile]') ?? el;
+      const r = tile.getBoundingClientRect();
+      minX = Math.min(minX, r.left); minY = Math.min(minY, r.top);
+      maxX = Math.max(maxX, r.right); maxY = Math.max(maxY, r.bottom);
+    }
+    const pad = 12;
+    const x = Math.max(0, minX - pad);
+    const y = Math.max(0, minY - pad);
+    return {
+      x, y,
+      width: Math.min(window.innerWidth - x, maxX - minX + pad * 2),
+      height: Math.min(window.innerHeight - y, maxY - minY + pad * 2),
+    };
+  };
   const openSection = async (itemText, alreadyOpenMarker) => {
     if (alreadyOpenMarker && document.body.innerText.includes(alreadyOpenMarker)) return true;
     const menuBtn = menuButton();
@@ -198,6 +251,28 @@ const HELPERS = `
       label: txt(el).slice(0, 40),
       bg: getComputedStyle(el).backgroundColor,
     }));
+  /**
+   * Развернуть дерево каталога.
+   *
+   * Зачем: узлы свёрнуты по умолчанию, и без развёрнутого «месяца»/«половины» на
+   * экране нет уровня «цех» — проверять палитру цехов было бы не на чем. Раскрытие
+   * состояния читаем по transform стрелки (▶ повёрнута на 90° у открытого узла).
+   */
+  const isNodeOpen = (el) => {
+    const arrow = el.querySelector('span');
+    if (!arrow) return false;
+    const t = getComputedStyle(arrow).transform;
+    return !!t && t !== 'none';
+  };
+  const expandTree = async () => {
+    for (let round = 0; round < 24; round += 1) {
+      const closed = [...document.querySelectorAll('[data-pp-level]')].filter(visible).filter((el) => !isNodeOpen(el));
+      if (!closed.length) break;
+      click(closed[0]);
+      await wait(450);
+    }
+    return [...document.querySelectorAll('[data-pp-level]')].filter(visible).map((el) => el.getAttribute('data-pp-level'));
+  };
 `;
 
 async function main() {
@@ -286,17 +361,30 @@ async function main() {
      const secondStart = new Date(y, m, 16, 12, 0, 0).getTime();
      const secondEnd = new Date(y, m + 1, 0, 12, 0, 0).getTime();
      const programIds = [];
+     // Созданные программы — с ТОЧНЫМ названием: по нему потом выбирается
+     // конкретная программа, а не «любая с похожим заголовком». Раньше выбор шёл
+     // по общему префиксу ('СМОУК ЦВЕТ <метка>'), а у программ первой и второй
+     // половин названия различаются только последним символом — тогда утверждалась
+     // одна программа, а проверялась другая, и шаг «переведён в Утверждён» падал.
+     const created = [];
      for (const [suffix, from, to] of [['1', firstStart, firstEnd], ['2', secondStart, secondEnd]]) {
        for (const shop of shopNames) {
+         const programTitle = title + ' ' + suffix;
          const prog = await call(() => window.matrica.productionProgram.create({
            periodStart: from, periodEnd: to,
-           shop, title: title + ' ' + suffix, status: 'draft', signatureSlots: null,
+           shop, title: programTitle, status: 'draft', signatureSlots: null,
          }), 20000);
-         if (prog && prog.ok && prog.id) programIds.push(prog.id);
+         if (prog && prog.ok && prog.id) {
+           programIds.push(prog.id);
+           created.push({ id: prog.id, title: programTitle, shop, half: suffix });
+         }
        }
      }
      if (!programIds.length) return { ok: false, reason: 'программы не созданы', shopName: shopNames[0] };
-     return { ok: true, programId: programIds[0], programIds, title, shopName: shopNames[0], shopNames, createdShopIds };`,
+     return { ok: true, programId: programIds[0], programIds, created,
+              // Цель проверок — первая программа первой половины (цех №1).
+              target: created[0] ?? null,
+              title, shopName: shopNames[0], shopNames, createdShopIds };`,
     180000,
   );
   note(fixture.ok, 'фикстура: восемь цехов и две половины месяца', fixture);
@@ -319,21 +407,29 @@ async function main() {
      // Программы фикстуры созданы на СЕРВЕРЕ, а дерево рисуется по реплике
      // клиента — поэтому в ожидании есть pull: без него каталог останется пустым.
      for (let i = 0; i < 40; i++) {
-       const nodes = document.querySelectorAll('[data-pp-level]');
-       if (nodes.length > 0) return { ok: true, catalogNodes: nodes.length };
        const toCatalog = [...document.querySelectorAll('button')]
          .filter(visible)
          .find((b) => b.getAttribute('data-pp-action') === 'toggle-catalog' && txt(b).includes('Каталог'));
-       if (toCatalog) { click(toCatalog); await wait(2000); continue; }
-       try { await call(() => window.matrica.sync.run(), 20000); } catch (e) {}
-       await wait(1000);
+       if (toCatalog) { click(toCatalog); await wait(2000); }
+       // План живёт в pull-only реплике: программы, заведённые на сервере, попадают
+       // в дерево только после полной тяги. Без неё уровня «цех» на экране нет —
+       // и проверять палитру цехов было бы не на чем.
+       try { await call(() => window.matrica.sync.fullPull(), 120000); } catch (e) {}
+       const levels = await expandTree();
+       if (levels.includes('shop')) return { ok: true, levels: [...new Set(levels)] };
+       await wait(800);
      }
-     return { ok: false, reason: 'каталог не появился' };`,
+     return { ok: false, reason: 'каталог с цехами не появился' };`,
     420000,
   );
   note(nav.ok, 'раздел ПП открыт, каталог на экране', nav);
   if (!nav.ok) throw new Error(nav.reason);
   await sleep(1500);
+
+  // 3a-0. Меню «МЕНЮ» закрываем: раскрытое меню перекрывает колонку каталога,
+  //       и на кадре не видно самих плашек.
+  const menuClosed = await evaluate(ws, `return await closeMenu();`);
+  note(menuClosed !== false, 'меню «МЕНЮ» закрыто — каталог не перекрыт', { closed: menuClosed });
 
   // 3a. Каталог: узлы уровней подсвечены РАЗНЫМИ цветами.
   const catalog = await evaluate(
@@ -446,14 +542,109 @@ async function main() {
     'подсветка бледная: тёмный текст на заливке читается (контраст ≥ 4.5:1)',
     { count: pale.count, darkText: pale.darkText, minContrast: pale.minContrast },
   );
+
+  // 3a-4. ЦЕХА БЛЕДНЫЕ (заказ владельца 10.12.2026, голосовой): «цеха у нас
+  //        разукрашены в фиолетовый цвет, как-то темновато смотрится… сделать
+  //        градацией серого… бледные-бледные» — но различимы между собой.
+  //        Проверяем на ЖИВОМ клиенте: светлота заливки плашки цеха и различимость
+  //        соседних ступеней (ΔE — «заметно на глаз» от 2.3).
+  const shopPale = await evaluate(
+    ws,
+    `const toRgb = (c) => {
+       const m = String(c ?? '').match(/rgba?\\(([^)]+)\\)/);
+       if (!m) return null;
+       const parts = m[1].split(',').map((x) => parseFloat(x));
+       return { r: parts[0], g: parts[1], b: parts[2] };
+     };
+     const hslL = (c) => {
+       const max = Math.max(c.r, c.g, c.b) / 255;
+       const min = Math.min(c.r, c.g, c.b) / 255;
+       return ((max + min) / 2) * 100;
+     };
+     const lab = (c) => {
+       const ch = [c.r, c.g, c.b].map((v) => {
+         const x = v / 255;
+         return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+       });
+       const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+       const x = f((0.4124 * ch[0] + 0.3576 * ch[1] + 0.1805 * ch[2]) / 0.95047);
+       const y = f(0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]);
+       const z = f((0.0193 * ch[0] + 0.1192 * ch[1] + 0.9505 * ch[2]) / 1.08883);
+       return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+     };
+     const deltaE = (a, b) => {
+       const la = lab(a); const lb = lab(b);
+       return Math.hypot(la[0] - lb[0], la[1] - lb[1], la[2] - lb[2]);
+     };
+     const shops = [];
+     for (const el of [...document.querySelectorAll('[data-pp-level]')].filter(visible)) {
+       if (el.getAttribute('data-pp-level') !== 'shop') continue;
+       const tile = el.closest('[data-pp-tile]');
+       if (!tile) continue;
+       const rgb = toRgb(getComputedStyle(tile).backgroundColor);
+       if (!rgb) continue;
+       shops.push({ label: txt(el).slice(0, 26), rgb, lightness: Math.round(hslL(rgb) * 10) / 10 });
+     }
+     const distinct = new Map();
+     for (const s of shops) distinct.set(s.rgb.r + ',' + s.rgb.g + ',' + s.rgb.b, s);
+     const uniq = [...distinct.values()];
+     let worstAdjacent = Infinity;
+     let worstPair = Infinity;
+     for (let i = 1; i < uniq.length; i += 1) {
+       worstAdjacent = Math.min(worstAdjacent, deltaE(uniq[i - 1].rgb, uniq[i].rgb));
+     }
+     for (let i = 0; i < uniq.length; i += 1) {
+       for (let j = i + 1; j < uniq.length; j += 1) {
+         worstPair = Math.min(worstPair, deltaE(uniq[i].rgb, uniq[j].rgb));
+       }
+     }
+     const lightnesses = uniq.map((s) => s.lightness);
+     return {
+       ok: uniq.length > 0,
+       count: uniq.length,
+       minLightness: lightnesses.length ? Math.min(...lightnesses) : 0,
+       maxLightness: lightnesses.length ? Math.max(...lightnesses) : 0,
+       worstAdjacentDeltaE: worstAdjacent === Infinity ? 0 : Math.round(worstAdjacent * 100) / 100,
+       worstPairDeltaE: worstPair === Infinity ? 0 : Math.round(worstPair * 100) / 100,
+       samples: uniq.slice(0, 8).map((s) => ({ label: s.label, lightness: s.lightness })),
+     };`,
+    30000,
+  );
+  note(
+    shopPale.ok && shopPale.minLightness >= 85,
+    'цеха бледные: самая тёмная плашка цеха — светлая (L ≥ 85)',
+    { count: shopPale.count, minLightness: shopPale.minLightness, maxLightness: shopPale.maxLightness },
+  );
+  note(
+    shopPale.ok && shopPale.worstPairDeltaE > 2.3,
+    'цеха различимы между собой (любые две ступени — ΔE > 2.3, «заметно на глаз»)',
+    { worstAdjacentDeltaE: shopPale.worstAdjacentDeltaE, worstPairDeltaE: shopPale.worstPairDeltaE },
+  );
   await shot(ws, 'catalog');
+  // Отдельный кадр колонки каталога: на нём видны сами плашки — год, месяц,
+  // половина месяца и восемь плашек цеха (уровни вложенности по вертикали).
+  const rect = await evaluate(ws, `return catalogRect();`);
+  if (rect) await shotClip(ws, 'catalog-column', rect);
 
   // 3b. Выбираем наш план — программа открывается на весь экран.
   const picked = await evaluate(
     ws,
-    `for (let i = 0; i < 30; i++) {
-       const tile = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b).includes(${JSON.stringify(fixture.title)}));
-       if (tile) { click(tile); await wait(2500); return { ok: true }; }
+    `const targetTitle = ${JSON.stringify(fixture.target?.title ?? fixture.title)};
+     // Плашка выбирается по ТОЧНОМУ названию программы: у двух половин месяца
+     // названия отличаются последним символом (' 1' / ' 2'), и выбор по общему
+     // префиксу открывал не ту карточку, которую потом утверждали и проверяли.
+     for (let i = 0; i < 30; i++) {
+       const tile = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b).includes(targetTitle));
+       if (tile) {
+         click(tile);
+         await wait(2500);
+         // Сверяем, что открылась ИМЕННО та программа: заголовок карточки.
+         const titleField = [...document.querySelectorAll('label')]
+           .find((l) => txt(l.querySelector('span')).includes('Название программы'));
+         const input = titleField ? titleField.querySelector('input') : null;
+         const openedTitle = input ? String(input.value ?? '').trim() : '';
+         return { ok: openedTitle === targetTitle, targetTitle, openedTitle };
+       }
        try { await call(() => window.matrica.sync.run(), 20000); } catch (e) {}
        await wait(5000);
      }
@@ -488,29 +679,46 @@ async function main() {
      const byHalf = {};
      for (const el of rows) {
        const level = el.getAttribute('data-pp-period-row');
-       const bg = getComputedStyle(el).backgroundColor;
-       if (level === 'half') { half = txt(el).slice(0, 22); byHalf[half] = byHalf[half] ?? []; continue; }
-       if (level === 'shop' && half) byHalf[half].push({ label: txt(el).slice(0, 22), bg });
+       if (level === 'half') {
+         // Ключ половины — её НАЗВАНИЕ без счётчика программ (счётчик лежит в
+         // отдельном span и в разных половинах разный). Раньше ключ брался из
+         // текста всей строки, и половины не сопоставлялись.
+         const cell = el.querySelector('td');
+         const label = String(cell?.childNodes?.[0]?.textContent ?? txt(cell)).replace(/\\s+/g, ' ').trim();
+         half = label;
+         byHalf[half] = byHalf[half] ?? [];
+         continue;
+       }
+       if (level === 'shop' && half) {
+         // Имя цеха — во второй ячейке (колонка «Цех»): текст всей строки
+         // обрезался по длине и имя цеха в него не попадало.
+         const cells = el.querySelectorAll('td');
+         const shop = String(cells[1]?.textContent ?? '').replace(/\\s+/g, ' ').trim();
+         byHalf[half].push({ shop, bg: getComputedStyle(el).backgroundColor, label: txt(el).slice(0, 40) });
+       }
      }
+     // Опорная половина — та, где цехов больше всего (в фикстуре — восемь).
      const halves = Object.keys(byHalf);
-     const first = byHalf[halves[0]] ?? [];
-     const distinctInFirst = new Set(first.map((s) => s.bg)).size;
+     const reference = halves.slice().sort((a, b) => byHalf[b].length - byHalf[a].length)[0] ?? '';
+     const ref = byHalf[reference] ?? [];
+     const distinctInFirst = new Set(ref.map((s) => s.bg)).size;
      // Тот же цех в другой половине — тот же оттенок (набор повторяется).
      const repeats = [];
-     for (const h of halves.slice(1)) {
+     for (const h of halves.filter((x) => x !== reference)) {
        for (const s of byHalf[h] ?? []) {
-         const same = first.find((x) => x.label === s.label);
-         repeats.push({ shop: s.label, half: h, sameColor: same ? same.bg === s.bg : null });
+         const same = ref.find((x) => x.shop === s.shop);
+         repeats.push({ shop: s.shop, half: h, sameColor: same ? same.bg === s.bg : null });
        }
      }
      return {
        ok: halves.length > 0,
-       halves,
-       shopCountInFirstHalf: first.length,
+       halves, reference,
+       shopCountInFirstHalf: ref.length,
        distinctInFirst,
        repeatsChecked: repeats.length,
        repeatsSameColor: repeats.filter((r) => r.sameColor === true).length,
-       repeats: repeats.slice(0, 10),
+       repeatsMissing: repeats.filter((r) => r.sameColor === null).length,
+       repeats: repeats.slice(0, 12),
      };`,
     60000,
   );
@@ -519,6 +727,7 @@ async function main() {
     'цеха внутри половины — восемь РАЗНЫХ градаций',
     {
       halves: gradations.halves,
+      reference: gradations.reference,
       shops: gradations.shopCountInFirstHalf,
       distinct: gradations.distinctInFirst,
     },
@@ -526,7 +735,11 @@ async function main() {
   note(
     gradations.repeatsChecked > 0 && gradations.repeatsSameColor === gradations.repeatsChecked,
     'тот же цех в другой половине — тот же оттенок (набор повторяется)',
-    { checked: gradations.repeatsChecked, sameColor: gradations.repeatsSameColor },
+    {
+      checked: gradations.repeatsChecked,
+      sameColor: gradations.repeatsSameColor,
+      missing: gradations.repeatsMissing,
+    },
   );
   await shot(ws, 'periods-table');
 
