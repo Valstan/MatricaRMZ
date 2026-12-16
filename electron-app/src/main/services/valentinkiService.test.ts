@@ -994,7 +994,8 @@ describe('«Валентинки»: кнопка ставит оформлени
     });
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(res.installed).toBeUndefined();
+      // installed — факт: программа на месте (установку проверка больше не делает).
+      expect(res.installed).toBe(true);
       expect(res.updated).toBe(false);
     }
     expect(env.calls).toEqual([]);

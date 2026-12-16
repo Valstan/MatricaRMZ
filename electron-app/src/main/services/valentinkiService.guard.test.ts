@@ -46,6 +46,15 @@ function functionBody(text: string, name: string): string {
   return next < 0 ? rest : rest.slice(0, next);
 }
 
+/** Тело функции — до её собственной закрывающей скобки (в отличие от functionBody: та берёт до следующей экспортируемой). */
+function ownFunctionBody(text: string, name: string): string {
+  const start = text.indexOf(`export async function ${name}`);
+  if (start < 0) return '';
+  const rest = text.slice(start);
+  const match = /\n\}\r?\n/.exec(rest);
+  return match ? rest.slice(0, match.index + match[0].length) : rest;
+}
+
 describe('поставка «Валентинок» едет вместе с клиентом', () => {
   it('поставка НЕ качается с GitHub на машине парка — она едет в ресурсах', () => {
     // Способ доставки один на весь клиент: запароленный архив в ресурсах. Возврат скачивания
@@ -423,12 +432,19 @@ describe('кнопка настроек открывает окно и не за
     expect(SERVICE).toContain('VALENTINKI_EXE_NAME');
   });
 
-  it('проверка обновлений ничего не ставит — ни забора установщика, ни установки', () => {
-    const body = functionBody(SERVICE, 'checkValentinkiRelease');
+  it('проверка обновлений не обновляет молча: свежий релиз — только сообщение', () => {
+    const body = ownFunctionBody(SERVICE, 'checkValentinkiRelease');
     expect(body, 'checkValentinkiRelease не найдена').not.toBe('');
-    expect(body).not.toContain('reinstallValentinki');
-    expect(body).not.toContain('env.install');
-    expect(body).not.toContain('downloadValentinkiInstaller');
+    // Недостающее оформление кнопка проверки ставит (заказ владельца, PR #2462) — это явное
+    // действие оператора.
+    expect(body).toContain('installMissingValentinki');
+    // А вот обновление уже стоящего — только сообщение: скачивать и запускать установщик
+    // без явного действия нельзя (уточнение владельца 15.12.2026).
+    const reportOnly = body.slice(body.indexOf('const fetched = await fetchValentinkiReleaseManifest'));
+    expect(reportOnly, 'не нашёл ветку «после забора манифеста»').not.toBe('');
+    expect(reportOnly).not.toContain('downloadValentinkiInstaller');
+    expect(reportOnly).not.toContain('reinstallValentinki');
+    expect(body).toContain('Вышла свежая сборка оформления');
   });
 
   it('установщик запускается только из явного действия установки', () => {
@@ -498,7 +514,7 @@ describe('кнопка проверки оформления ставит офо
     expect(SERVICE).toContain('installIfMissing');
     expect(SERVICE).toContain('installMissingValentinki');
     expect(SERVICE).toContain('!state.installed');
-    expect(TYPES).toContain('installed?: boolean');
+    expect(TYPES).toContain('installed: boolean');
   });
 
   it('кнопка оператора ставит, а фоновая сверка — только смотрит версии', () => {

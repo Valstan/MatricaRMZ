@@ -287,6 +287,7 @@ export function resolveValentinkiInstall(opts: {
   return { installed: false, dir: '', exePath: '', source: 'none' };
 }
 
+
 /**
  * Файл настроек самой программы — тот же путь, что и у неё самой
  * (`%LOCALAPPDATA%\Валентинки\settings.ini`).
@@ -920,15 +921,7 @@ export async function startValentinki(exePath: string): Promise<{ ok: true } | {
   });
 }
 
-export type {
-  ValentinkiEnsureResult,
-  ValentinkiInstallResult,
-  ValentinkiLaunchResult,
-  ValentinkiOutcome,
-  ValentinkiPhase,
-  ValentinkiProgress,
-  ValentinkiState,
-};
+export type { ValentinkiEnsureResult, ValentinkiLaunchResult, ValentinkiOutcome, ValentinkiPhase, ValentinkiProgress, ValentinkiState };
 
 /**
  * Окружение, через которое сервис говорит с машиной. По умолчанию — настоящее; тесты подставляют
@@ -1034,10 +1027,8 @@ export async function getValentinkiState(opts: {
 export async function reinstallValentinki(opts: {
   env: ValentinkiEnv;
   supply: ValentinkiSupply;
-  /**
-   * Каталог установки «Матрицы РМЗ» — «Валентинки» ставятся в него (заказ владельца
-   * 07.12.2026: «в тот же каталог, где и сама программа»).
-   */
+  state: ValentinkiState;
+  /** Каталог установки «Матрицы РМЗ» — куда ставим, если программы на машине нет. */
   appDir: string;
   report: (p: ValentinkiProgress) => void;
   /**
@@ -1051,12 +1042,14 @@ export async function reinstallValentinki(opts: {
 }): Promise<
   { ok: true; warning?: string | undefined } | { ok: false; error: string; phase: ValentinkiPhase }
 > {
-  const { env, supply, report } = opts;
-
-  // Куда ставим — в каталог установки клиента. Именно он, а не «где программа оказалась»:
-  // каталог установки известен заранее, и снос/установка идут по одному и тому же пути.
+  const { env, supply, state, report } = opts;
+  // Ставим в каталог установки «Матрицы РМЗ» (заказ владельца 07.12.2026: «в тот же
+  // каталог, где и сама программа»). Прежние копии — те, что нашлись по факту, — сносим.
   const targetDir = valentinkiInstallDir(opts.appDir);
   const targetExe = valentinkiExePath(opts.appDir);
+  const previousDirs = [valentinkiLegacyInstallDir(), state.installDir].filter(
+    (dir): dir is string => Boolean(dir) && dir !== targetDir,
+  );
 
   let setupPath = opts.installerPath ?? '';
   let manifest = opts.manifest ?? null;
@@ -1075,16 +1068,17 @@ export async function reinstallValentinki(opts: {
   const stoppedAll = await env.stopProcesses(targetDir);
   if (!stoppedAll.ok) return { ok: false, error: stoppedAll.error, phase: 'installing' };
 
-  // Прежняя раскладка — программа стояла рядом с клиентом, а не в нём (до 07.12.2026).
-  // Снимаем её тем же порядком: сначала процессы из той папки (они держат файлы), потом папку.
-  // Иначе на парке остаются две копии, и оператор не понимает, какая из них работает.
-  const legacyDir = valentinkiLegacyInstallDir();
-  if (legacyDir !== targetDir && existsSync(legacyDir)) {
+  // Прежняя раскладка — программа стояла рядом с клиентом, а не в нём (до 07.12.2026), —
+  // либо в папке, о которой программа сама записала в реестр. Снимаем её тем же порядком:
+  // сначала процессы из той папки (они держат файлы), потом папку. Иначе на парке остаются
+  // две копии, и оператор не понимает, какая из них работает.
+  for (const previousDir of previousDirs) {
+    if (!existsSync(previousDir)) continue;
     report({ phase: 'installing', message: 'Убираю прежнюю установку оформления…' });
-    const stoppedLegacy = await env.stopProcesses(legacyDir);
-    if (!stoppedLegacy.ok) return { ok: false, error: stoppedLegacy.error, phase: 'installing' };
-    const removedLegacy = await env.removeInstallDir(legacyDir);
-    if (!removedLegacy.ok) return { ok: false, error: removedLegacy.error, phase: 'installing' };
+    const stoppedPrevious = await env.stopProcesses(previousDir);
+    if (!stoppedPrevious.ok) return { ok: false, error: stoppedPrevious.error, phase: 'installing' };
+    const removedPrevious = await env.removeInstallDir(previousDir);
+    if (!removedPrevious.ok) return { ok: false, error: removedPrevious.error, phase: 'installing' };
   }
 
   report({ phase: 'installing', message: 'Сношу прежнюю установку…' });
@@ -1257,6 +1251,7 @@ export async function installValentinki(opts: {
   const reinstalled = await reinstallValentinki({
     env,
     supply: opts.supply,
+    state,
     appDir: opts.appDir,
     report,
     installerPath,
@@ -1364,6 +1359,7 @@ export async function checkValentinkiRelease(opts: {
   supply: ValentinkiSupply;
   /** Каталог установки «Матрицы РМЗ» — туда ставится обновлённая программа. */
   appDir: string;
+  onProgress?: (p: ValentinkiProgress) => void;
   fetchImpl?: FetchLike;
   /**
    * Ставить ли оформление, **которого на машине нет**.
@@ -1376,6 +1372,7 @@ export async function checkValentinkiRelease(opts: {
   installIfMissing?: boolean;
 }): Promise<ValentinkiReleaseCheckResult> {
   const env: ValentinkiEnv = { ...REAL_ENV, ...opts.env };
+  const report = opts.onProgress ?? (() => {});
   const checkedAt = new Date().toISOString();
 
   const state = await getValentinkiState({ env, supply: opts.supply, appDir: opts.appDir });
@@ -1393,7 +1390,15 @@ export async function checkValentinkiRelease(opts: {
   // клиента, а программа живёт в каталоге установки, который обновление переписывает.
   // Ответ «обновлений нет» в этом случае — враньё: оформление надо поставить.
   if (opts.installIfMissing && !state.installed) {
-    return installMissingValentinki({ env, supply: opts.supply, state, report, fetchImpl: opts.fetchImpl, status });
+    return installMissingValentinki({
+      env,
+      supply: opts.supply,
+      state,
+      appDir: opts.appDir,
+      report,
+      fetchImpl: opts.fetchImpl,
+      status,
+    });
   }
 
   const fetched = await fetchValentinkiReleaseManifest({ fetchImpl: opts.fetchImpl });
@@ -1458,6 +1463,8 @@ async function installMissingValentinki(args: {
   env: ValentinkiEnv;
   supply: ValentinkiSupply;
   state: ValentinkiState;
+  /** Каталог установки «Матрицы РМЗ» — куда ставим, если программы на машине нет. */
+  appDir: string;
   report: (p: ValentinkiProgress) => void;
   fetchImpl?: FetchLike | undefined;
   status: (patch: Partial<ValentinkiReleaseInfo>) => ValentinkiReleaseInfo;
@@ -1504,6 +1511,7 @@ async function installMissingValentinki(args: {
     env,
     supply,
     state,
+    appDir: args.appDir,
     report,
     installerPath,
     manifest,
