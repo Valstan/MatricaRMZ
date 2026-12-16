@@ -994,3 +994,95 @@
   text-align: center;
   padding: 8px 4px;
 }
+
+/* Свёрнутое окно прогресса передачи файлов — узкая полоса ВНИЗУ окна программы
+   (владелец 15.12.2026: «окно прогресса сворачивалось вниз окна программы… узкая
+   полоса прогресса с общим прогрессом закачки всех файлов и количеством цифрой
+   сколько файлов сейчас одновременно закачиваются»).
+
+   ПОЧЕМУ НЕ НАКЛАДКА. Полоса — ПОСЛЕДНИЙ элемент колонки `.v3-shell` (flex-column),
+   поэтому она занимает СВОЮ высоту, а содержимое вкладки просто становится на неё
+   меньше. Ничего не перекрывается, клики по содержимому проходят насквозь, фокус
+   полоса не забирает (автофокуса нет, кнопка — только по нажатию оператора).
+
+   ВЫСОТА — МИНИМАЛЬНАЯ (26 px): полоса должна читаться, а не занимать экран. */
+.v3-file-progress-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 10px;
+  min-height: 26px;
+  background: var(--surface, #f8fafc);
+  border-top: 1px solid var(--input-border, #e2e8f0);
+  color: var(--text, #0b1220);
+  font-size: 12px;
+  user-select: none;
+  overflow: hidden;
+}
+
+.v3-file-progress-bar-label {
+  white-space: nowrap;
+  color: var(--muted, #64748b);
+}
+
+/* Дорожка полосы: узкая, без rounded-«пилюли» — полоса не должна выглядеть как
+   отдельное окно поверх содержимого. */
+.v3-file-progress-bar-track {
+  flex: 1 1 auto;
+  min-width: 40px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.12);
+  overflow: hidden;
+  position: relative;
+}
+
+.v3-file-progress-bar-fill {
+  height: 100%;
+  background: var(--button-primary-bg, #2563eb);
+  transition: width 120ms linear;
+}
+
+/* Объём неизвестен — честная «крутилка» вместо выдуманного процента. */
+.v3-file-progress-bar-indeterminate {
+  width: 35%;
+  height: 100%;
+  background: var(--button-primary-bg, #2563eb);
+  animation: mx-file-progress-bar-indeterminate 1.2s linear infinite;
+}
+
+.v3-file-progress-bar-pct {
+  min-width: 32px;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--muted, #64748b);
+}
+
+/* Счётчик одновременных загрузок — цифрой (владелец 15.12.2026). */
+.v3-file-progress-bar-count {
+  white-space: nowrap;
+  color: var(--muted, #64748b);
+}
+
+.v3-file-progress-bar-count b {
+  color: var(--text, #0b1220);
+  font-size: 13px;
+}
+
+.v3-file-progress-bar-expand {
+  flex: 0 0 auto;
+  cursor: pointer;
+  border: 1px solid var(--button-ghost-border, #cbd5e1);
+  background: var(--button-ghost-bg, #f1f5f9);
+  color: var(--button-ghost-text, #0b1220);
+  border-radius: var(--ui-radius-sm, 6px);
+  padding: 1px 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.v3-file-progress-bar-expand:hover {
+  background: var(--button-ghost-bg-hover, #e2e8f0);
+}
