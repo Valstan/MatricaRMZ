@@ -74,7 +74,11 @@ describe('этапы работ — экран', () => {
 
   it('вкладка заведена в реестре разделов, меню и приложении под правом на операции', () => {
     expect(SECTIONS).toContain("work_sheets: 'Этапы ремонта'");
-    expect(SECTIONS).toContain("production: ['engines', 'file_search', 'engine_rmz_numbers', 'production_program', 'work_sheets'");
+    // Изделия (заказ владельца 09.12.2026) встали в группу «Производство» рядом с
+    // двигателями — состав группы изменился, проверка «вкладка в группе» остаётся.
+    expect(SECTIONS).toContain(
+      "production: ['engines', 'product_items', 'file_search', 'engine_rmz_numbers', 'production_program', 'work_sheets'",
+    );
     expect(ACCESS).toContain("menuTabs: ['engines', 'file_search', 'engine_rmz_numbers', 'work_sheets'");
     expect(APP).toContain("...(caps.canViewOperations ? (['work_sheets'] as const) : [])");
     expect(APP).toContain("{t === 'work_sheets' && (");
@@ -212,7 +216,7 @@ describe('этапы работ — экран', () => {
     expect(PAGE, 'строка кликабельна в карточку').toContain("'data-work-sheet-row': r.id,");
     expect(PAGE, 'карточка открывается вкладкой приложения').toContain('props.onOpenSheet(');
     expect(PAGE, 'служебных рядов нет: счётчик и печать берут выборку').toContain(
-      'total={rows.length} shown={sorted.length}',
+      'total: rows.length, shown: sorted.length',
     );
     expect(APP, 'приложение не просит правку у сводки').not.toMatch(/<WorkSheetsPage[^>]*canEdit=/);
   });
@@ -252,7 +256,9 @@ describe('этапы работ — экран', () => {
   });
 
   it('список — на общей обвязке: счётчик, «№», виртуализация', () => {
-    expect(PAGE).toContain('<ListCount');
+    // Счётчик живёт в панели фильтров (владелец 10.12.2026) — отдельной строки под панелью нет.
+    expect(PAGE).toContain('count={{ total: rows.length, shown: sorted.length }}');
+    expect(PAGE, 'счётчик остался отдельной строкой под панелью').not.toContain('<ListCount');
     expect(PAGE).toContain('<RowNumberHeaderCell');
     expect(PAGE).toContain('rowNumbers');
   });

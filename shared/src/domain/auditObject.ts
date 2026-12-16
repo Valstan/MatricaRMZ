@@ -31,6 +31,14 @@ export type AuditObjectKind =
   | 'stock_document'
   | 'engine_brand'
   | 'product'
+  /**
+   * Изделие (продукция) — заказ владельца 09.12.2026.
+   *
+   * ⚠️ НЕ `product`: тот вид — номенклатура/товары (`erp_nomenclature`). Изделие —
+   * отдельная доменная сущность со своим разделом, и в журнале действий изделие
+   * должно называться «Изделия», а не «Товары».
+   */
+  | 'product_item'
   | 'service'
   | 'ppe_card'
   | 'nomenclature_item'
@@ -63,6 +71,7 @@ export const AUDIT_OBJECT_SECTIONS: Record<AuditObjectKind, string> = {
   stock_document: 'Документы',
   engine_brand: 'Марки двигателей',
   product: 'Товары',
+  product_item: 'Изделия',
   service: 'Услуги',
   ppe_card: 'Карточки СИЗ',
   nomenclature_item: 'Номенклатура',
@@ -92,6 +101,7 @@ export const AUDIT_OBJECT_KIND_BY_ENTITY_TYPE: Record<string, AuditObjectKind> =
   work_order: 'work_order',
   engine_brand: 'engine_brand',
   product: 'product',
+  product_item: 'product_item',
   service: 'service',
 };
 
@@ -102,6 +112,12 @@ export const AUDIT_OBJECT_KIND_BY_TABLE: Record<string, AuditObjectKind> = {
   erp_engine_cards: 'engine',
   engine: 'engine',
   engines: 'engine',
+  // Карточки изделий (заказ владельца 09.12.2026) — отдельный вид, а не `engine`:
+  // в журнале действий изделие должно называться «Изделия».
+  erp_product_cards: 'product_item',
+  erp_product_card_numbers: 'product_item',
+  product_item: 'product_item',
+  product_items: 'product_item',
   erp_contracts: 'contract',
   contract: 'contract',
   contracts: 'contract',
@@ -163,6 +179,10 @@ export const AUDIT_OBJECT_KIND_BY_CARD_KEY: Record<string, AuditObjectKind> = {
   engine_brands: 'engine_brand',
   product: 'product',
   products: 'product',
+  // Изделие (продукция) — заказ владельца 09.12.2026. Отдельный вид от `product`
+  // (номенклатура): в журнале действий изделие — раздел «Изделия».
+  product_item: 'product_item',
+  product_items: 'product_item',
   service: 'service',
   services: 'service',
   files: 'file',

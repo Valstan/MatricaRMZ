@@ -20,6 +20,11 @@ import { buildDiagnosticsSnapshot, sendDiagnosticsSnapshot } from './diagnostics
 // этом опоздании класс «ложная тревога о застрявшей очереди» и жил (промт КАРМАНА
 // #687, PC79).
 const facts = vi.hoisted(() => ({ rebuildStartedAt: Date.now() - 60_000 }));
+const logMessageMock = vi.hoisted(() => vi.fn(async (..._args: any[]) => {}));
+
+vi.mock('../logService.js', () => ({
+  logMessage: (...args: any[]) => logMessageMock(...args),
+}));
 
 vi.mock('../settingsStore.js', () => ({
   SettingsKey: {
@@ -190,5 +195,32 @@ describe('снимок диагностики клиента', () => {
     );
     expect(sent).toHaveLength(1);
     expect(sent[0]?.rebuildStartedAt).toBe(facts.rebuildStartedAt);
+  });
+
+  // Промт КАРМАНА #1441 (PC79, 07.12.2026): шлюз отдал 504, и клиент написал
+  // «diagnostics snapshot not sent». Это неправда — сервер сохраняет снимок первым
+  // действием маршрута, и в базе он лежал уже в 00:00:21, а 504 пришёл в 00:00:51.
+  // Не дошёл ОТВЕТ, а не снимок: ложь в журнале уводила и разбор, и владельца.
+  // Плюс машина названа — иначе запись в корзине промтов остаётся «машина неизвестна».
+  it('при 504 клиент пишет «не подтверждён», а не «не отправлен», и называет машину', async () => {
+    logMessageMock.mockClear();
+    await sendDiagnosticsSnapshot(
+      makeDb() as never,
+      'http://127.0.0.1:3001',
+      'PC79-3c27dbde-9cec-44cf-8f54-64129e647d35',
+      5,
+      'run-1',
+      async () => ({ ok: false, status: 504 }) as Response,
+    );
+
+    expect(logMessageMock).toHaveBeenCalledTimes(1);
+    const [, , level, message, metadata] = logMessageMock.mock.calls[0] as any[];
+    expect(level).toBe('error');
+    expect(message).toBe('diagnostics snapshot not acknowledged');
+    expect(message).not.toBe('diagnostics snapshot not sent');
+    expect(metadata?.status).toBe(504);
+    expect(metadata?.clientId).toBe('PC79-3c27dbde-9cec-44cf-8f54-64129e647d35');
+    expect(metadata?.critical).toBe(true);
+    expect(metadata?.gatewayTimeout).toBe(true);
   });
 });

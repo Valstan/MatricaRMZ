@@ -10,7 +10,7 @@ import { Input } from './Input.js';
 import { ListCount } from './ListCount.js';
 import { PopupLayer } from './PopupLayer.js';
 import { RowNumberCell, RowNumberHeaderCell } from './RowNumberCell.js';
-import { ScanSettingsDialog } from './ScanSettingsDialog.js';
+import { ScanModule } from './ScanModule.js';
 import { SendFileToColleagueDialog } from './SendFileToColleagueDialog.js';
 import { useConfirm } from './ConfirmContext.js';
 import { useDesktopFiles } from './DesktopFilesContext.js';
@@ -118,21 +118,6 @@ function renameCameraShot(file: File): File {
   const stamp = `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
   const ext = fileExt(file.name) || 'jpg';
   return new File([file], `Фото ${stamp}.${ext}`, { type: file.type });
-}
-
-/**
- * Причина отказа моста планшета без служебной приставки.
- *
- * Шим отвечает «канал не заведён на планшете: scan:document — <причина>». Первая
- * часть — для инженера; оператору нужна причина, а он видит «Скан не получился:
- * канал не заведён на планшете» и решает, что программа сломалась. Поэтому
- * приставку отбрасываем (формат ответа задан шимом,
- * android-app/src/shims/electron.ts).
- */
-function humanReason(error: string): string {
-  const text = String(error || '');
-  const at = text.lastIndexOf('— ');
-  return at >= 0 ? text.slice(at + 2).trim() : text;
 }
 
 const LIST_TOGGLE_STYLE: React.CSSProperties = {
@@ -297,6 +282,11 @@ type AttachmentsPanelProps = {
   selected?: Set<string>;
   onSelectedChange?: (next: Set<string>) => void;
   hideBulkBar?: boolean;
+  /**
+   * Внешний запрос «открыть окно скана» — СЧЁТЧИК (каждый новый запрос = новое
+   * открытие). Проходит в `ScanModule` (общая система сканирования).
+   */
+  scanRequest?: number;
 };
 
 export function AttachmentsPanel(props: AttachmentsPanelProps) {
@@ -348,13 +338,9 @@ function AttachmentsPanelInner(props: AttachmentsPanelProps) {
   const isAndroid = isAndroidPlatform();
   const androidPickRef = useRef<HTMLInputElement>(null);
   const androidCameraRef = useRef<HTMLInputElement>(null);
-  // Разрулив «с диска / со сканера» (промт КАРМАНА #148): одна кнопка «Добавить
-  // файл» открывает выбор источника, а не две отдельные кнопки — оператору не
-  // надо знать, где сканер, он просто говорит «со сканера».
-  const [addChoiceOpen, setAddChoiceOpen] = useState(false);
-  // Окно скана (промт КАРМАНА #178): настройки съёмки (режим, разрешение, размер),
-  // полоса прогресса, имя файла и кнопка «Сохранить скан в программе».
-  const [scanDialogOpen, setScanDialogOpen] = useState(false);
+  // Окно скана (промт КАРМАНА #178; заказ владельца 07.12.2026) живёт внутри
+  // `ScanModule`: он ставит кнопки «Сканировать» и «Быстрое сканирование» и
+  // открывает одно модальное окно на ВСЕ карточки.
 
   // ── Действия над отмеченными файлами (промт КАРМАНА #160) ─────────────────
   //
@@ -476,9 +462,12 @@ function AttachmentsPanelInner(props: AttachmentsPanelProps) {
    * запись в карточку её же `onChange`. Скан идёт сюда же — иначе он был бы
    * «каким-то другим вложением»: без записи в карточку он и на сервер не уехал бы
    * тем же путём, что остальные файлы.
+   *
+   * Возвращает честный ответ: сохранено — или нет и почему. Модальному окну
+   * скана он нужен, чтобы написать «сохранено» или назвать причину, а не молчать.
    */
-  async function uploadTasks(tasks: UploadTask[]) {
-    if (!props.canUpload || tasks.length === 0) return;
+  async function uploadTasks(tasks: UploadTask[]): Promise<{ ok: boolean; error?: string }> {
+    if (!props.canUpload || tasks.length === 0) return { ok: false, error: 'нет прав на загрузку' };
     setBusy('Загрузка файлов...');
     try {
       const uploadResult = await uploadFlow.runUploads<FileRef>(tasks, async (task, transferId) => {
@@ -507,11 +496,15 @@ function AttachmentsPanelInner(props: AttachmentsPanelProps) {
       // Отказ не гасим таймером: сообщение «не будет сохранено» должно дожить до
       // оператора — иначе он успеет закрыть карточку и потерять вложение.
       if (outcome.tone !== 'error') setTimeout(() => setBusy(''), outcome.tone === 'warn' ? 3200 : 1200);
+      // Правка, ушедшая на утверждение, — файл в карточке ещё не появился, но
+      // оператору сказано честно: окно скана напишет «сохранено» по этому ответу.
+      return { ok: true };
     } catch (e) {
       uploadFlow.setProgress({ active: false, percent: 0, label: '' });
       const reason = e instanceof Error ? e.message : String(e);
       setBusy(`Неуспешно: ${reason}`);
       setTimeout(() => setBusy(''), 4500);
+      return { ok: false, error: reason };
     }
   }
 
@@ -536,29 +529,15 @@ function AttachmentsPanelInner(props: AttachmentsPanelProps) {
   }
 
   /**
-   * Скан документа (промт КАРМАНА #148, настройки — #178).
+   * Кадр скана уехал в объект — грузим его тем же путём, что и файл с диска.
    *
-   * Окно скана само снимает кадр и кладёт его в папку объекта под именем
-   * оператора; панель после этого грузит файл тем же путём, что и файл с диска.
-   * Отказ называет причину, а не молчит: на планшете канала нет вовсе — мост
-   * отвечает, почему (см. android-app/src/core/tabletDomains.ts), и оператор видит
-   * это как «сканер тут не предусмотрен», а не как поломку программы.
+   * Модальное окно сканирования ждёт честного ответа: сохранён файл или нет.
+   * Ответ нужен и окну (оно пишет «сохранено: <имя>» и предлагает следующий лист),
+   * и оператору (ошибка загрузки не должна остаться без слова).
    */
-  async function runScan() {
-    if (!props.canUpload) return;
-    setScanDialogOpen(true);
-  }
-
-  /** Кадр уехал в объект: грузим его тем же путём, что и файл с диска. */
-  async function finishScan(file: { path: string; fileName: string }) {
-    setScanDialogOpen(false);
-    setBusy('Загрузка скана...');
-    try {
-      await uploadTasks([{ path: file.path, fileName: file.fileName }]);
-    } catch (e) {
-      setBusy(`Скан не загрузился: ${e instanceof Error ? e.message : String(e)}`);
-      setTimeout(() => setBusy(''), 9000);
-    }
+  async function saveScanFile(file: { path: string; fileName: string }): Promise<{ ok: boolean; error?: string }> {
+    const result = await uploadTasks([{ path: file.path, fileName: file.fileName }]);
+    return result;
   }
 
   async function toggleObsoleteFlag(fileId: string, nextObsolete: boolean) {
@@ -1249,67 +1228,55 @@ function AttachmentsPanelInner(props: AttachmentsPanelProps) {
                 void uploadCameraShots(picked);
               }}
             />
-            <Button variant="ghost" title="Добавить файл: с диска или со сканера" onClick={() => setAddChoiceOpen((v) => !v)}>
+            <Button
+              variant="ghost"
+              title="Выбрать файл на диске"
+              onClick={() => androidPickRef.current?.click()}
+            >
               Добавить файл
             </Button>
-            {/* Планшет. Тот же выбор источника, но «Со сканера» тут заведомо не
-                работает — и об этом сказано ПРЯМО, а не спрятано под серой кнопкой:
-                сканера на планшете нет, документ сканируется на компьютере, где
-                сканер подключён, и приезжает сюда как обычное вложение. */}
-            {addChoiceOpen && (
-              <div
-                data-attachments-add-choice
-                style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
-              >
-                <Button variant="ghost" onClick={() => { setAddChoiceOpen(false); androidPickRef.current?.click(); }}>
-                  С диска
-                </Button>
-                <Button variant="ghost" onClick={() => { setAddChoiceOpen(false); void runScan(); }}>
-                  🖨 Со сканера
-                </Button>
-                <Button variant="ghost" onClick={() => setAddChoiceOpen(false)}>
-                  Отмена
-                </Button>
-                <div style={{ fontSize: 12, color: '#64748b' }}>
-                  Сканера на планшете нет.
-                </div>
-              </div>
-            )}
+            <Button variant="ghost" title="Загрузить то, что скопировано в буфер обмена" onClick={() => void addFromClipboard()}>
+              Вставить файл из буфера
+            </Button>
             <Button variant="ghost" onClick={() => androidCameraRef.current?.click()}>
               📷 Сделать фото
             </Button>
+            {/* Сканера на планшете нет — сказано ПРЯМО, а не спрятано под серой
+                кнопкой: документ сканируется на компьютере, где сканер подключён,
+                и приезжает сюда как обычное вложение. */}
+            <div style={{ fontSize: 12, color: '#64748b' }}>Сканера на планшете нет.</div>
           </>
         )}
         {props.canUpload && !isAndroid && (
           <>
+            {/* Три кнопки СРАЗУ, без спойлера (заказ владельца 07.12.2026):
+                «Добавить файл» открывает выбор файла на диске, «Вставить файл из
+                буфера» — то, что скопировано, «Сканировать» — модальное окно
+                сканирования. Раньше кнопка скана пряталась под «Добавить файл» и
+                оператор её не видел. */}
             <Button
               variant="ghost"
-              title="Добавить файл: с диска или со сканера"
-              onClick={() => setAddChoiceOpen((v) => !v)}
+              title="Выбрать файл на диске"
+              onClick={() => void pickFilesFromDisk()}
             >
               Добавить файл
             </Button>
-            {/* Выбор источника — рядом с кнопкой, а не в другом экране: оператор
-                говорит «со сканера» и не знает, где сканер (промт КАРМАНА #148). */}
-            {addChoiceOpen && (
-              <div
-                data-attachments-add-choice
-                style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
-              >
-                <Button variant="ghost" onClick={() => { setAddChoiceOpen(false); void pickFilesFromDisk(); }}>
-                  С диска
-                </Button>
-                <Button variant="ghost" onClick={() => { setAddChoiceOpen(false); setScanDialogOpen(true); }}>
-                  🖨 Со сканера
-                </Button>
-                <Button variant="ghost" onClick={() => setAddChoiceOpen(false)}>
-                  Отмена
-                </Button>
-              </div>
-            )}
             <Button variant="ghost" title="Загрузить то, что скопировано в буфер обмена" onClick={() => void addFromClipboard()}>
-              Вставить из буфера
+              Вставить файл из буфера
             </Button>
+            {/* Единая система сканирования — один компонент на все карточки:
+                «Сканировать» и «Быстрое сканирование» открывают одно окно. */}
+            <ScanModule
+              objectLabel={objectLabel}
+              canUpload={props.canUpload}
+              onSaveFile={saveScanFile}
+              saveProgress={uploadFlow.progress}
+              {...(props.scanRequest ? { openRequest: props.scanRequest } : {})}
+              onError={(message) => {
+                setBusy(`Скан не получился: ${message}`);
+                setTimeout(() => setBusy(''), 9000);
+              }}
+            />
             {desktopFiles.length > 0 && (
               <Button
                 variant="ghost"
@@ -1459,22 +1426,9 @@ function AttachmentsPanelInner(props: AttachmentsPanelProps) {
           </div>
         </div>
       )}
-      {/* Окно скана (промт КАРМАНА #178): настройки съёмки (режим, разрешение,
-          размер), полоса прогресса по этапам, имя файла и кнопка «Сохранить скан
-          в программе». Окно одно на все места, где есть «Со сканера»: карточка
-          двигателя, договор, контрагент, модуль вложений. */}
-      {scanDialogOpen && props.canUpload && !isAndroid && (
-        <ScanSettingsDialog
-          open={scanDialogOpen}
-          objectLabel={objectLabel}
-          onCancel={() => setScanDialogOpen(false)}
-          onSaved={(file) => void finishScan(file)}
-          onError={(message) => {
-            setBusy(isAndroid ? `Скан на планшете недоступен: ${humanReason(message)}` : `Скан не получился: ${message}`);
-            setTimeout(() => setBusy(''), 9000);
-          }}
-        />
-      )}
+      {/* Окно скана живёт в `ScanModule` (кнопки + модальное окно) — оно одно на
+          все места, где есть файлы: карточка двигателя, договор, контрагент,
+          модуль вложений. Копии окна по карточкам разъехались бы с первой правкой. */}
       {printDialogOpen && (
         <div style={{ marginTop: 10, padding: 12, border: '1px solid #e5e7eb', borderRadius: 12, background: '#f8fafc' }}>
           <div style={{ fontWeight: 600, marginBottom: 8 }}>Что напечатать по выбранным файлам ({selectedIds.length})?</div>

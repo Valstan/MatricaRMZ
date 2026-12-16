@@ -2,6 +2,8 @@ import React, { useMemo } from 'react';
 
 import {
   formatProductionProgramPeriod,
+  productionProgramHierarchyPaletteTarget,
+  productionProgramPaletteTone,
   productionProgramHalfPeriod,
   type ProductionProgramHierarchy,
   type ProductionProgramHierarchyItem,
@@ -99,6 +101,12 @@ export function ProductionProgramNavigator(props: ProductionProgramNavigatorProp
     const isCurrent = group.key === currentHalfKey;
     const period = group.period;
     const canCreate = props.canEdit && depth >= 2 && !!period;
+    // Заливка плашки целиком (владелец 09.12.2026): тон считает **домен**
+    // (`productionProgramPaletteTone`) — тот же, что и в широкой таблице «по
+    // периодам», поэтому две отрисовки совпадают. Градация зависит от узла:
+    // свой оттенок у года, сезонный у месяца, две ступени у половины и номер
+    // по порядку у цеха.
+    const tone = productionProgramPaletteTone(productionProgramHierarchyPaletteTarget(group));
     return (
       <div style={{ marginLeft: depth === 0 ? 0 : 10, marginBottom: 6 }}>
         <CollapsibleSection
@@ -116,6 +124,8 @@ export function ProductionProgramNavigator(props: ProductionProgramNavigatorProp
           }
           count={group.programCount}
           defaultOpen={openKeys.has(group.key)}
+          tone={tone}
+          dataLevel={group.level}
         >
           <div style={{ display: 'grid', gap: 6 }}>
             {canCreate ? (

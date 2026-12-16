@@ -84,6 +84,9 @@ type TabVisualMeta = {
 export const TAB_VISUALS: Partial<Record<MenuTabId, TabVisualMeta>> = {
   history: { icon: '🎯', subtitle: '', gradient: 'linear-gradient(135deg, #1d4ed8 0%, #0ea5e9 100%)' },
   engines: { icon: '⚙️', image: sectionEnginesImage, subtitle: 'Список и карточки двигателей', gradient: 'linear-gradient(135deg, #1d4ed8 0%, #0ea5e9 100%)' },
+  // Изделия (продукция) — отдельный раздел рядом с двигателями (заказ владельца
+  // 09.12.2026): редукторы, каркасы и прочая продукция по своим этапам.
+  product_items: { icon: '📦', subtitle: 'Редукторы, каркасы и прочая продукция', gradient: 'linear-gradient(135deg, #b45309 0%, #f59e0b 100%)' },
   file_search: { icon: '🔍', subtitle: 'Поиск по своим файлам и перенос в карточку двигателя', gradient: 'linear-gradient(135deg, #0f766e 0%, #22d3ee 100%)' },
   production_program: { icon: '📆', subtitle: 'План производства на две недели', gradient: 'linear-gradient(135deg, #4338ca 0%, #7c3aed 100%)' },
   assembly_forecast: { icon: '🔮', subtitle: 'Прогноз сборки двигателей', gradient: 'linear-gradient(135deg, #4338ca 0%, #6366f1 100%)' },
@@ -131,4 +134,7 @@ export const TAB_VISUALS: Partial<Record<MenuTabId, TabVisualMeta>> = {
   auth: { icon: '🔐', subtitle: 'Вход и авторизация', gradient: 'linear-gradient(135deg, #334155 0%, #64748b 100%)' },
   settings: { icon: '⚙️', subtitle: 'Параметры программы', gradient: 'linear-gradient(135deg, #475569 0%, #94a3b8 100%)' },
   user_screens: { icon: '🧱', subtitle: 'Экраны, собранные операторами', gradient: 'linear-gradient(135deg, #1d4ed8 0%, #7c3aed 100%)' },
+  // Карта функций — экран-карта программы: разделы, модули, списки, действия и
+  // сущности, как они названы в исходниках и как связаны (заказ владельца 10.12.2026).
+  feature_map: { icon: '🗺️', subtitle: 'Карта функций: разделы, модули, действия, сущности', gradient: 'linear-gradient(135deg, #4338ca 0%, #0ea5e9 100%)' },
 };

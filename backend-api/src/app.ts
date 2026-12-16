@@ -52,6 +52,7 @@ import { signatureDefaultsRouter } from './routes/signatureDefaults.js';
 import { productionProgramRouter } from './routes/productionProgram.js';
 import { productionProgramSignatureTemplatesRouter } from './routes/productionProgramSignatureTemplates.js';
 import { engineReclamationsRouter } from './routes/engineReclamations.js';
+import { productsRouter } from './routes/products.js';
 import { childrenRouter } from './routes/children.js';
 import { organizationRouter } from './routes/organization.js';
 import { repairStageTemplatesRouter } from './routes/repairStageTemplates.js';
@@ -211,6 +212,9 @@ export function createApp() {
   app.use('/production-program-signature-templates', requireAuth, productionProgramSignatureTemplatesRouter);
   // Рекламации двигателя: очередь заездов по рекламации (серверная дверь записи).
   app.use('/engine-reclamations', requireAuth, engineReclamationsRouter);
+  // Изделия (продукция): редукторы, каркасы и прочая продукция — отдельная
+  // доменная сущность рядом с двигателем (заказ владельца 09.12.2026).
+  app.use('/products', requireAuth, productsRouter);
   // Детский и организационный модуль: карточки детей, мероприятия и журнал выдачи
   // подарков (серверные двери записи).
   app.use('/children', requireAuth, childrenRouter);
@@ -235,7 +239,12 @@ export function createApp() {
     // а глобальная CSP в helmet выключена именно из-за этой SPA (см. createApp выше).
     const adminUiCsp = [
       "default-src 'self'",
-      "script-src 'self'",
+      // `'wasm-unsafe-eval'` — для WebAssembly: реплика клиента в браузере живёт
+      // в OPFS через sqlite-wasm, а компиляция wasm без этого источника падает
+      // с «violates the following Content Security policy directive» — оболочка
+      // не стартует вовсе. Точечный источник вместо `'unsafe-eval'`: обычный
+      // eval в странице по-прежнему запрещён.
+      "script-src 'self' 'wasm-unsafe-eval'",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob:",
       "font-src 'self' data:",
@@ -246,6 +255,12 @@ export function createApp() {
     ].join('; ');
     app.use('/admin-ui', (_req, res, next) => {
       res.setHeader('Content-Security-Policy', adminUiCsp);
+      // COOP/COEP обязательны для веб-оболочки (этап 6 плана веб-паритета):
+      // реплика клиента в браузере живёт в OPFS через sqlite-wasm, а VFS `opfs`
+      // требует SharedArrayBuffer — он выдаётся только при этих заголовках.
+      // Без них оболочка не поднимет реплику и скажет «нет связи» вместо работы.
+      res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+      res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
       next();
     });
     // Хэшированные ассеты сборки (vite кладёт контент-хэш в имя) неизменяемы —

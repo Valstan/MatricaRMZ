@@ -51,18 +51,14 @@ describe('ступенчатый фильтр доезжает до строк �
     expect(FILTER).toContain('data-facet-reset');
   });
 
-  it('ряд кнопок — одна строка, а выбор колонок — рядом плашек над списком', () => {
+  it('ряд кнопок — одна строка, а управление колонками — в шапках', () => {
     expect(PAGE).toContain('<PageToolbar');
     expect(PAGE).toContain('<ToolbarPin');
-    // Владелец 12.11.2026: кнопка «Колонки списка» из тулбара убрана совсем — колонками
-    // управляет ряд плашек между фильтрами и шапкой списка.
+    // Владелец 12.11.2026: кнопка «Колонки списка» из тулбара убрана совсем.
+    // Владелец 10.12.2026: ряд плашек убран тоже — колонками управляют шапки.
     expect(PAGE, 'кнопка «Колонки списка» вернулась бы в тулбар').not.toContain('ColumnSettingsButton');
-    expect(PAGE, 'ряд плашек колонок на месте').toContain('<ListColumnChips');
-    const toolbar = PAGE.slice(PAGE.indexOf('<PageToolbar'), PAGE.indexOf('</PageToolbar>'));
-    expect(toolbar, 'в тулбаре колонок больше нет').not.toContain('<ListColumnChips');
-    const chips = PAGE.indexOf('<ListColumnChips');
-    expect(chips, 'ряд плашек — под тулбаром').toBeGreaterThan(PAGE.indexOf('</PageToolbar>'));
-    expect(chips, 'ряд плашек — до шапки списка').toBeLessThan(PAGE.indexOf('ref={containerRef}'));
+    expect(PAGE, 'ряд плашек колонок вернулся бы').not.toContain('<ListColumnChips');
+    expect(PAGE, 'шапки колонок на общем компоненте').toContain('<ListColumnHeaderCell');
     expect(PAGE, 'в панель фильтров кнопка больше не отдаётся').not.toContain('columnsControl={');
     expect(FILTER, 'слот колонок из панели убран — иначе останется мёртвая разметка').not.toContain('data-facet-columns');
   });

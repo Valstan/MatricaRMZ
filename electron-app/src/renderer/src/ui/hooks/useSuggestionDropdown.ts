@@ -6,34 +6,63 @@ import { useTabVisible } from '../shell/TabVisibilityContext.js';
 /** Автоскрытие выпадашки после паузы без взаимодействия (решение владельца: как на экране входа — везде). */
 const DEFAULT_AUTO_HIDE_MS = 3000;
 
-type SuggestOption = { id: string; label: string; searchText?: string; hintText?: string };
+type SuggestOption = { id: string; label: string; searchText?: string; hintText?: string; columns?: string[] };
 
 /** Ширина строк подписи/подсказки (приближённо к SearchSelect), плюс отступы и бейдж. */
 const MEASURE_LABEL_FONT = '600 14px system-ui, "Segoe UI", sans-serif';
 const MEASURE_HINT_FONT = '400 11px system-ui, "Segoe UI", sans-serif';
 
-function estimateSuggestListContentWidth(items: ReadonlyArray<{ label: string; hintText?: string }>): number {
+/** Сколько вариантов меряем по колонкам — хватает для оценки ширины, время не тратим. */
+const MEASURE_COLUMN_LIMIT = 120;
+
+function measureTextWidth(ctx: CanvasRenderingContext2D, text: string, font: string): number {
+  if (!text) return 0;
+  ctx.font = font;
+  return ctx.measureText(text).width;
+}
+
+/**
+ * Ширина содержимого выпадашки.
+ *
+ * У варианта с КОЛОНКАМИ ширина строки — это СУММА колонок, а не ширина самой
+ * длинной подписи: иначе таблица («номер двигателя, марка, код договора,
+ * поставщик») сжимается под одну колонку и колонки наезжают друг на друга.
+ */
+function estimateSuggestListContentWidth(items: ReadonlyArray<{ label: string; hintText?: string; columns?: string[] }>): number {
   if (items.length === 0) return 220;
-  let maxPx = 200;
+  const columnCount = items.reduce((max, o) => Math.max(max, Array.isArray(o?.columns) ? o.columns.length : 0), 0);
   if (typeof document !== 'undefined') {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     if (ctx) {
+      if (columnCount > 0) {
+        const widths: number[] = new Array(columnCount).fill(0);
+        const limit = Math.min(items.length, MEASURE_COLUMN_LIMIT);
+        for (let i = 0; i < limit; i++) {
+          const cells = items[i]?.columns ?? [];
+          for (let cell = 0; cell < columnCount; cell++) {
+            const width = measureTextWidth(ctx, String(cells[cell] ?? ''), MEASURE_HINT_FONT);
+            if (width > (widths[cell] ?? 0)) widths[cell] = width;
+          }
+        }
+        const total = widths.reduce((sum, width) => sum + width + 12, 0) + 48;
+        return Math.ceil(total);
+      }
+      let maxPx = 200;
       const limit = Math.min(items.length, 500);
       for (let i = 0; i < limit; i++) {
         const o = items[i];
         const label = String(o?.label ?? '');
         const hint = String(o?.hintText ?? '');
-        ctx.font = MEASURE_LABEL_FONT;
-        maxPx = Math.max(maxPx, ctx.measureText(label).width);
+        maxPx = Math.max(maxPx, measureTextWidth(ctx, label, MEASURE_LABEL_FONT));
         if (hint) {
-          ctx.font = MEASURE_HINT_FONT;
-          maxPx = Math.max(maxPx, ctx.measureText(hint).width);
+          maxPx = Math.max(maxPx, measureTextWidth(ctx, hint, MEASURE_HINT_FONT));
         }
       }
+      return Math.ceil(maxPx) + 140;
     }
   }
-  return Math.ceil(maxPx) + 140;
+  return columnCount > 0 ? columnCount * 140 : 220;
 }
 
 export function useSuggestionDropdown<T extends SuggestOption>(

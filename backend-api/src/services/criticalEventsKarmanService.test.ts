@@ -103,6 +103,69 @@ describe('перечень событий, которые уходят в кор
     expect(rule).toBeTruthy();
     expect(rule?.severity).toBe('error');
   });
+
+  // Промт КАРМАНА #1441: «снимок не подтверждён» — своя запись в корзине и свой
+  // playbook. По общему «критичному флагу» разбор уходил читать несуществующую
+  // потерю снимка (снимок в базе лежал — не дошёл ответ).
+  it('неподтверждённый снимок диагностики идёт в корзину со своим указанием что делать', () => {
+    expect(shouldSendEventToBasket({ eventCode: 'client.diagnostics.snapshot_not_acknowledged', severity: 'error' })).toBe(true);
+    const prompt = buildBasketPrompt(
+      event({
+        eventCode: 'client.diagnostics.snapshot_not_acknowledged',
+        title: 'Сервер не ответил вовремя на снимок диагностики',
+        humanMessage: 'Сервер не ответил вовремя на снимок диагностики: diagnostics snapshot not acknowledged',
+      }),
+      { name: 'PC79', version: '3.159.0', username: 'оператор' },
+    );
+    expect(prompt.body).toContain('client.diagnostics.snapshot_not_acknowledged');
+    expect(prompt.body).toContain('снимок диагностики');
+  });
+});
+
+/**
+ * MiniMax: пул аккаунтов не дал аккаунт.
+ *
+ * Сводка о fail-open (`server.ai.karman_failover`) — это «вопросы обслужил
+ * платный страхователь», и она `warn`: в корзину не идёт. А «аккаунт взять
+ * нечем» — задача разработчику, и она уходит в корзину отдельным событием
+ * `error`. То же — с клиента: локальный MiniMax на машине оператора.
+ */
+describe('MiniMax: пул не дал аккаунт — это задача разработчику', () => {
+  it('серверное событие о пуле уходит в корзину, а сводка о fail-open — нет', () => {
+    expect(shouldSendEventToBasket({ eventCode: 'server.ai.minimax_pool_unavailable', severity: 'error' })).toBe(true);
+    expect(shouldSendEventToBasket({ eventCode: 'server.ai.karman_failover', severity: 'warn' })).toBe(false);
+  });
+
+  it('клиентские беды локального MiniMax тоже уходят в корзину', () => {
+    expect(shouldSendEventToBasket({ eventCode: 'client.minimax.pool_unavailable', severity: 'error' })).toBe(true);
+    expect(shouldSendEventToBasket({ eventCode: 'client.minimax.quota_exhausted', severity: 'error' })).toBe(true);
+  });
+
+  it('запись уходит в раздел «Матрица РМЗ» с кодом события и playbook', async () => {
+    const { impl, calls } = fakeFetch(() => ({ status: 201, body: '{"id":1}' }));
+    const collector = createKarmanBasketCollector(collectorDeps(impl));
+    const result = await collector.handleEvent(
+      event({
+        id: 'evt-pool',
+        source: 'server',
+        severity: 'error',
+        category: 'backend',
+        eventCode: 'server.ai.minimax_pool_unavailable',
+        title: 'Пул аккаунтов MiniMax не дал аккаунт',
+        humanMessage: 'Пул аккаунтов MiniMax не дал аккаунт (vendor_unavailable) — 12 отказов за окно.',
+        aiDetails: JSON.stringify({ source: 'server', eventCode: 'server.ai.minimax_pool_unavailable', total: 12 }),
+        fingerprint: 'fp-pool',
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    const body = String(calls[0]?.init.body ?? '');
+    expect(body).toContain('server.ai.minimax_pool_unavailable');
+    expect(body).toContain('Пул аккаунтов MiniMax не дал аккаунт');
+    // Playbook: что разработчику делать с этой бедой.
+    expect(body).toContain('наполнение бесплатного пула');
+  });
 });
 
 describe('запись читается как заявка', () => {

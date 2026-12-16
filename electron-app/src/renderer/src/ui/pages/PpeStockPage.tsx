@@ -182,7 +182,7 @@ export function PpeStockPage(props: { canPost?: boolean }) {
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <SectionCard title="Склад СИЗ">
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Склад СИЗ». */}
         <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
           <AiSectionButton section="ppe_stock" />

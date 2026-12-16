@@ -31,7 +31,14 @@ vi.mock('./authService.js', () => ({
   getSession: vi.fn(async () => ({ user: { id: ME, username: 'operator', role: 'user' } })),
 }));
 
-import { chatArchiveList, chatList, chatMarkConversationRead, chatSearchMessages, chatUnreadCount } from './chatService.js';
+import {
+  chatArchiveList,
+  chatList,
+  chatMarkAllRead,
+  chatMarkConversationRead,
+  chatSearchMessages,
+  chatUnreadCount,
+} from './chatService.js';
 import { settlePendingChatReads } from './sync/errorRecovery.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -205,5 +212,135 @@ describe('архив переписки', () => {
     const hits = await chatSearchMessages(db, { mode: 'global', query: 'находка' });
     expect((hits as any).hits).toHaveLength(1);
     expect((hits as any).hits[0].archived).toBe(false);
+  });
+});
+
+/**
+ * Колокольчик не гаснет (владелец 08.12.2026) — «прочитано всё, что оператор видел».
+ *
+ * Сценарий, из-за которого колокольчик висел у всех, кроме суперадмина: счётчик
+ * считал непрочитанным чужое сообщение по ВСЕМ беседам, а отметка ставилась только у
+ * ОТКРЫТОЙ беседы. Сообщения личных бесед и комнат, куда оператор не заходил,
+ * оставались непрочитанными навсегда — и колокольчик не мог погаснуть ни при каком
+ * чтении.
+ */
+describe('колокольчик гаснет: отметка по всему, что оператор видел', () => {
+  let db: any;
+  let sqlite: any;
+
+  beforeEach(() => {
+    const made = makeDb();
+    db = made.db;
+    sqlite = made.sqlite;
+  });
+
+  it('непрочитанное в беседе, которую НЕ открывали, гасится общей отметкой', async () => {
+    // Личная беседа от OTHER — оператор в неё не заходил.
+    const id = randomUUID();
+    sqlite
+      .prepare(
+        `INSERT INTO chat_messages (id, sender_user_id, sender_username, recipient_user_id, room_id, message_type, body_text, payload_json, created_at, updated_at, sync_status)
+         VALUES (?, ?, 'other', ?, NULL, 'text', 'пришло в личку', NULL, ?, ?, 'synced')`,
+      )
+      .run(id, OTHER, ME, NOW, NOW);
+
+    const before = await chatUnreadCount(db);
+    expect((before as any).total).toBe(1);
+    expect((before as any).byUser[OTHER]).toBe(1);
+
+    const marked = await chatMarkAllRead(db);
+    expect(marked.ok).toBe(true);
+    expect((marked as any).marked).toBe(1);
+
+    const after = await chatUnreadCount(db);
+    expect((after as any).total, 'колокольчик обязан погаснуть').toBe(0);
+    expect((after as any).byUser[OTHER] ?? 0).toBe(0);
+  });
+
+  it('общая отметка не трогает чужие личные беседы (их оператор не видит)', async () => {
+    const id = randomUUID();
+    sqlite
+      .prepare(
+        `INSERT INTO chat_messages (id, sender_user_id, sender_username, recipient_user_id, room_id, message_type, body_text, payload_json, created_at, updated_at, sync_status)
+         VALUES (?, ?, 'third', ?, NULL, 'text', 'переписка третьих лиц', NULL, ?, ?, 'synced')`,
+      )
+      .run(id, OTHER, '33333333-3333-3333-3333-333333333333', NOW, NOW);
+
+    const before = await chatUnreadCount(db);
+    expect((before as any).total, 'чужая переписка в счёт не идёт').toBe(0);
+
+    await chatMarkAllRead(db);
+    const rows = sqlite.prepare('SELECT COUNT(*) AS n FROM chat_reads').get() as { n: number };
+    expect(rows.n, 'отметка чужой беседы не пишется').toBe(0);
+  });
+
+  it('свои сообщения отметкой не считаются (отметка — это «я прочитал»)', async () => {
+    globalMessage(sqlite, { from: ME });
+    await chatMarkAllRead(db);
+    const rows = sqlite.prepare('SELECT COUNT(*) AS n FROM chat_reads').get() as { n: number };
+    expect(rows.n).toBe(0);
+  });
+
+  it('после общей отметки счётчик остаётся нулём при перезапуске (новая база читает те же строки)', async () => {
+    globalMessage(sqlite);
+    await chatMarkAllRead(db);
+    const after = await chatUnreadCount(db);
+    expect((after as any).total).toBe(0);
+  });
+});
+
+/**
+ * «Прочитано» — у СВОИХ сообщений, с временем прочтения (владелец 08.12.2026).
+ *
+ * Раньше галочка «✓ прочитано» стояла у ВХОДЯЩИХ сообщений: то есть у сообщения,
+ * которое оператор сам и прочитал. Владелец: «мне нужно знать именно „прочитано“,
+ * когда я отсылаю сообщение… прочитано во столько-то».
+ */
+describe('статус «прочитано» у своих сообщений', () => {
+  let db: any;
+  let sqlite: any;
+
+  beforeEach(() => {
+    const made = makeDb();
+    db = made.db;
+    sqlite = made.sqlite;
+  });
+
+  it('у своего сообщения видно время прочтения, у чужого — нет', async () => {
+    const mineId = randomUUID();
+    sqlite
+      .prepare(
+        `INSERT INTO chat_messages (id, sender_user_id, sender_username, recipient_user_id, room_id, message_type, body_text, payload_json, created_at, updated_at, sync_status)
+         VALUES (?, ?, 'me', ?, NULL, 'text', 'моё сообщение', NULL, ?, ?, 'synced')`,
+      )
+      .run(mineId, ME, OTHER, NOW, NOW);
+
+    // Отметка читателя: OTHER прочитал моё сообщение.
+    sqlite
+      .prepare(
+        `INSERT INTO chat_reads (id, message_id, user_id, read_at, created_at, updated_at, sync_status)
+         VALUES (?, ?, ?, ?, ?, ?, 'synced')`,
+      )
+      .run(randomUUID(), mineId, OTHER, NOW + 60_000, NOW + 60_000, NOW + 60_000);
+
+    const feed = await chatList(db, { mode: 'private', withUserId: OTHER, limit: 200 });
+    const mine = (feed as any).messages.find((m: any) => m.id === mineId);
+    expect(mine).toBeTruthy();
+    expect(mine.readAt, 'время прочтения своего сообщения').toBe(NOW + 60_000);
+    expect(mine.readByCount).toBe(1);
+
+    // Чужое сообщение без моей отметки — прочтения нет (и не должно быть).
+    const otherId = randomUUID();
+    sqlite
+      .prepare(
+        `INSERT INTO chat_messages (id, sender_user_id, sender_username, recipient_user_id, room_id, message_type, body_text, payload_json, created_at, updated_at, sync_status)
+         VALUES (?, ?, 'other', ?, NULL, 'text', 'ответ', NULL, ?, ?, 'synced')`,
+      )
+      .run(otherId, OTHER, ME, NOW, NOW);
+
+    const feed2 = await chatList(db, { mode: 'private', withUserId: OTHER, limit: 200 });
+    const theirs = (feed2 as any).messages.find((m: any) => m.id === otherId);
+    expect(theirs.readAt).toBeNull();
+    expect(theirs.readByCount).toBe(0);
   });
 });

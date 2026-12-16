@@ -19,7 +19,6 @@ function src(rel: string): string {
 
 const DOMAIN = src('../../../../../../shared/src/domain/productionProgramSignatureTemplate.ts');
 const PAGE = src('../pages/ProductionProgramPage.tsx');
-const PREVIEW = src('../components/ProductionProgramPrintPreview.tsx');
 const CAPS = src('../auth/permissions.ts');
 
 describe('шаблон подписей ПП по умолчанию', () => {
@@ -46,10 +45,11 @@ describe('шаблон подписей ПП по умолчанию', () => {
 
   it('кнопки шаблона — только при праве на их ведение', () => {
     expect(CAPS).toContain("'production_program.signature_templates.edit'");
-    expect(PREVIEW).toContain('props.canEditTemplates ?');
-    // Блок шаблона не показывается вообще, если права нет.
-    expect(PREVIEW).toContain('data-pp-signature-template-apply');
-    expect(PREVIEW).toContain('data-pp-signature-template-save-default');
+    // Шаблон задаёт СОСТАВ подписантов, а состав живёт в разделе «Подписи»
+    // программы (заказ владельца 07.12.2026) — значит, и кнопки шаблона там же.
+    expect(PAGE).toContain('props.canEditSignatureTemplates ?');
+    expect(PAGE).toContain('data-pp-signature-template-select');
+    expect(PAGE).toContain('data-pp-signature-template-save-default');
   });
 
   it('шаблон не пишется в то же поле, что и состав', () => {

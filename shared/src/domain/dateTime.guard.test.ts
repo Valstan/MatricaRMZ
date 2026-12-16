@@ -66,12 +66,24 @@ function readDomain(fileRel: string): string {
   return readFileSync(resolve(DOMAIN_ROOT, fileRel), 'utf8').replace(/\r\n/g, '\n');
 }
 
+/**
+ * Исходники общего слоя читаются ОДИН раз — на этапе импорта файла, а не внутри теста.
+ *
+ * Почему: поиск копий обходит дерево и читает сотни файлов. Это ПОДГОТОВКА данных к
+ * проверке, а не сама проверка, но внутри тела теста она попадала в его бюджет времени:
+ * на монорепо-прогоне (`pnpm -r test`, четыре набора тестов разом) гейт краснел по
+ * таймауту в 5000 мс ровно на этом месте — при том, что в одиночку проходит за ~2 с.
+ * Тот же приём, что в `electron-app/src/main/services/globalModules.guard.test.ts`
+ * («копии собраны ОДИН раз — на этапе импорта файла»).
+ */
+const SOURCE_FILES: { rel: string; text: string }[] = listFiles(SHARED_ROOT)
+  .filter((file) => !/\.test\.tsx?$/.test(file))
+  .map((file) => ({ rel: rel(file), text: readFileSync(file, 'utf8').replace(/\r\n/g, '\n') }));
+
 /** Где в общем слое встречается кусок кода (тесты-образцы не считаются). */
 function filesWith(marker: string): string[] {
-  return listFiles(SHARED_ROOT)
-    .filter((file) => !/\.test\.tsx?$/.test(file))
-    .filter((file) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n').includes(marker))
-    .map(rel)
+  return SOURCE_FILES.filter((file) => file.text.includes(marker))
+    .map((file) => file.rel)
     .sort();
 }
 
@@ -136,15 +148,11 @@ describe('общие правила даты и времени — копий б
   });
 
   it('в домене не осталось локальных копий правил даты', () => {
-    const offenders = listFiles(DOMAIN_ROOT)
-      .filter((file) => !/\.test\.tsx?$/.test(file))
-      .map((file) => relative(DOMAIN_ROOT, file).replace(/\\/g, '/'))
-      .filter((file) => {
-        const source = readDomain(file);
-        return (
-          /function\s+(dateMs|asEventMs|fmtMoscowDate|formatAssemblyRefDate|reportDateTime)\s*\(/.test(source)
-        );
-      })
+    const offenders = SOURCE_FILES.filter((file) => file.rel.startsWith('domain/'))
+      .filter((file) =>
+        /function\s+(dateMs|asEventMs|fmtMoscowDate|formatAssemblyRefDate|reportDateTime)\s*\(/.test(file.text),
+      )
+      .map((file) => file.rel.replace(/^domain\//, ''))
       .sort();
     expect(offenders, `в домене снова появились свои копии правил даты: ${offenders.join(', ')}`).toEqual([]);
   });

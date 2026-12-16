@@ -10,6 +10,7 @@ import {
   canSeeChatRoom,
   chatArchiveCutoffMs,
   chatMessagesToMarkRead,
+  computeChatMessageReadStates,
   computeChatUnreadCounts,
   parseRoomMembers,
   serializeRoomMembers,
@@ -134,6 +135,44 @@ function toChatMessageItem(r: any): ChatMessageItem {
   };
 }
 
+/**
+ * Состояние прочтения СВОИХ сообщений: когда их прочитали и сколько человек.
+ *
+ * Данные лежат в той же таблице `chat_reads`, но отметки ЧИТАТЕЛЕЙ: у сообщения
+ * отправителя своя отметка «я это прочитал», а чужая — «тот человек это прочитал».
+ * Раньше интерфейс вообще не смотрел в эту таблицу и рисовал «✓ прочитано» у
+ * ВХОДЯЩИХ сообщений (владелец 08.12.2026: «мне нужно знать именно „прочитано“,
+ * когда я отсылаю сообщение»).
+ */
+async function chatReadStatesForMessages(
+  db: BetterSQLite3Database,
+  meId: string,
+  messages: ChatMessageItem[],
+): Promise<Record<string, { readAt: number; readBy: number }>> {
+  const ids = messages.map((m) => String(m.id)).filter(Boolean);
+  if (ids.length === 0) return {};
+  const receipts = await db
+    .select({ messageId: chatReads.messageId, userId: chatReads.userId, readAt: chatReads.readAt })
+    .from(chatReads)
+    .where(inArray(chatReads.messageId, ids))
+    .limit(50_000);
+  return computeChatMessageReadStates({
+    messages: messages.map((m) => ({
+      id: m.id,
+      senderUserId: m.senderUserId,
+      recipientUserId: m.recipientUserId,
+      roomId: m.roomId ?? null,
+      createdAt: m.createdAt,
+    })),
+    receipts: (receipts as any[]).map((r) => ({
+      messageId: String(r.messageId ?? ''),
+      userId: String(r.userId ?? ''),
+      readAt: Number(r.readAt ?? 0) || 0,
+    })),
+    meUserId: meId,
+  });
+}
+
 export async function chatList(
   db: BetterSQLite3Database,
   args: {
@@ -215,6 +254,14 @@ export async function chatList(
 
     const messages: ChatMessageItem[] = rows.map((r: any) => toChatMessageItem(r));
 
+    // Статус «прочитано» — у СВОИХ сообщений: когда их прочитали (владелец 08.12.2026).
+    const readStates = await chatReadStatesForMessages(db, me.id, messages);
+    for (const m of messages) {
+      const st = readStates[m.id];
+      m.readAt = st ? st.readAt : null;
+      m.readByCount = st ? st.readBy : 0;
+    }
+
     return { ok: true, messages };
   } catch (e) {
     return { ok: false, error: String(e) };
@@ -251,6 +298,99 @@ export async function chatMarkConversationRead(
       .limit(50_000);
 
     // Свои сообщения в отметке не участвуют.
+    const candidates = (rows as any[]).filter((r) => String(r.senderUserId) !== me.id);
+    if (candidates.length === 0) return { ok: true, marked: 0 };
+
+    const ids = candidates.map((r) => String(r.id));
+    const existing = await db
+      .select({ messageId: chatReads.messageId })
+      .from(chatReads)
+      .where(and(eq(chatReads.userId, me.id), inArray(chatReads.messageId, ids)))
+      .limit(50_000);
+    const readSet = new Set(existing.map((r) => String((r as any).messageId)));
+
+    const toMark = chatMessagesToMarkRead({
+      messages: candidates.map((r) => ({
+        id: String(r.id),
+        senderUserId: String(r.senderUserId),
+        createdAt: Number(r.createdAt),
+      })),
+      readMessageIds: readSet,
+      meUserId: me.id,
+    });
+    if (toMark.length === 0) return { ok: true, marked: 0 };
+
+    const ts = nowMs();
+    const chunkSize = 500;
+    for (let i = 0; i < toMark.length; i += chunkSize) {
+      const chunk = toMark.slice(i, i + chunkSize);
+      await db.insert(chatReads).values(
+        chunk.map((messageId) => ({
+          id: randomUUID(),
+          messageId,
+          userId: me.id,
+          readAt: ts,
+          createdAt: ts,
+          updatedAt: ts,
+          deletedAt: null,
+          syncStatus: 'pending',
+        })) as any,
+      );
+    }
+    return { ok: true, marked: toMark.length };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+/**
+ * Пометить прочитанным ВСЁ, что оператор видел в чате (владелец 08.12.2026).
+ *
+ * Отчего колокольчик висел у всех, кроме суперадмина, и при этом «непрочитанных
+ * не было»:
+ *
+ *  - СЧЁТ (`chatUnreadCount`) считает непрочитанным чужое сообщение БЕЗ моей строки
+ *    в `chat_reads` — по ВСЕМ беседам сразу (общий чат, личные, комнаты).
+ *  - ПОМЕТКА (`chatMarkConversationRead`) ставила отметку только у ОТКРЫТОЙ беседы.
+ *
+ * Всё, что помечало правило пометки, не покрывало, оставалось непрочитанным навсегда:
+ * сообщения личных бесед и комнат, куда оператор не заходил. Колокольчик не мог
+ * погаснуть ни при каком чтении, а напоминание повторялось каждые 5 минут — это и
+ * была «надоедливая мелодия» (владелец, 08.12.2026).
+ *
+ * Теперь: открытый модуль чата = оператор видел чат → всё, что пришло к нему,
+ * прочитано. Область отметки — РОВНО та же, что и у счётчика (общий чат, личные
+ * беседы, комнаты), поэтому счётчик всегда может стать нулём. Архивные сообщения
+ * (старше отсечки) не трогаются: они и не тревожат.
+ *
+ * Отметка пишется локально (`syncStatus: 'pending'`) и уходит на сервер тем же
+ * путём, что и остальные строки `chat_reads`.
+ */
+export async function chatMarkAllRead(
+  db: BetterSQLite3Database,
+): Promise<{ ok: true; marked: number } | { ok: false; error: string }> {
+  try {
+    const me = await currentUser(db);
+    if (!me) return { ok: false, error: 'auth required' };
+
+    // Область — ровно та же, что у счётчика (`chatUnreadCount`): общий чат и комнаты
+    // (у них адресата-человека нет) плюс личные беседы, где адресат — я. Свои
+    // сообщения отсекаются отдельно: «прочитано» у своего сообщения — это отметка
+    // ЧИТАТЕЛЯ, а не моя.
+    const rows = await db
+      .select({ id: chatMessages.id, senderUserId: chatMessages.senderUserId, createdAt: chatMessages.createdAt })
+      .from(chatMessages)
+      .where(
+        and(
+          isNull(chatMessages.deletedAt),
+          gte(chatMessages.createdAt, chatArchiveCutoffMs()),
+          or(isNull(chatMessages.recipientUserId), eq(chatMessages.recipientUserId, me.id)),
+        ),
+      )
+      .limit(50_000);
+
+    // Свои сообщения в отметке не участвуют: «прочитано» у своего сообщения —
+    // это отметка ЧИТАТЕЛЯ, а не моя.
     const candidates = (rows as any[]).filter((r) => String(r.senderUserId) !== me.id);
     if (candidates.length === 0) return { ok: true, marked: 0 };
 

@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage } f
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { rename, rm } from 'node:fs/promises';
 import type { ChatDeepLinkPayload } from '@matricarmz/shared';
 import { formatAppVersionLabel } from '@matricarmz/shared';
 import { dispatcherCheckin } from './services/dispatcherClient.js';
@@ -29,11 +29,17 @@ import {
   startBackgroundUpdatePolling,
 } from './services/updateService.js';
 import { applyRemoteClientSettings, getCachedClientSettings, setReportedActivity } from './services/clientAdminService.js';
+import { installOperatorActivityWatch } from './services/operatorActivityService.js';
 import { setLanShareEnabled } from './services/lanUpdateService.js';
 import { readSidecarClientId, writeSidecarClientId } from './services/clientIdStore.js';
 import { isSameMigrationFailure } from './services/dbSelfHealLoopDetector.js';
 import { startClockChecks } from './services/clockSkewService.js';
-import { ensureValentinkiInstalled, valentinkiSupply } from './services/valentinkiService.js';
+import {
+  checkValentinkiRelease,
+  ensureValentinkiInstalled,
+  matricarmzInstallDir,
+  valentinkiSupply,
+} from './services/valentinkiService.js';
 import { tryEmergencyUpdate } from './services/emergencyUpdate.js';
 import {
   finishStartupStatus,
@@ -444,86 +450,92 @@ function restoreShortcutsHeadless(): boolean {
 }
 
 /**
- * «Валентинки» в поставке клиента (промт КАРМАНА #285): праздничное оформление едет внутри
- * клиента и ставится при первом запуске — тихо, без вопросов оператору и без интернета.
+ * Каталог установки «Матрицы РМЗ» — «Валентинки» живут в нём (заказ владельца 07.12.2026).
  *
- * Неудача показывается ОДИН раз: модальный диалог на каждом входе в систему превращается в
- * помеху, а молчать нельзя — оператор должен знать, что оформления нет. Показ повторится, если
- * причина изменилась.
+ * В собранной программе — папка, где лежит сам клиент; в запуске для разработки —
+ * стандартный каталог установки (`%LOCALAPPDATA%\Programs\MatricaRMZ`).
+ */
+function valentinkiAppDir(): string {
+  return matricarmzInstallDir({ packagedExePath: app.isPackaged ? app.getPath('exe') : undefined });
+}
+
+/**
+ * «Валентинки» при старте клиента: **проверяем факт — и не ставим**.
+ *
+ * Раньше здесь стояла постановка оформления при каждом входе («на чистой машине оформление
+ * должно быть уже готово»), и она стояла неверно: клиент при входе распаковывал установщик,
+ * сносил прежнюю копию и запускал неподписанный `.exe`, который антивирус на машинах парка
+ * снимает. Живой факт 15.12.2026 (PC79): три попытки за утро, в журнале «spawn UNKNOWN», а
+ * прежняя копия оформления при этом уже снесена — программы не осталось.
+ *
+ * Теперь при старте мы только смотрим, стоит ли программа, и пишем это в журнал.
+ * Установка — только по явному действию оператора (Настройки → Валентинки → «Установить
+ * оформление»).
  */
 async function ensureValentinkiOnBoot(): Promise<void> {
   const supply = valentinkiSupply(app.getPath('userData'));
   try {
-    const res = await ensureValentinkiInstalled({ supply });
-    if (res.ok) {
-      logToFile(`valentinki: ${res.action}`);
-      // Установка состоялась, но метку версии записать не удалось ⇒ без метки клиент
-      // на следующем запуске поставит программу заново. Прогресс-строку на старте никто
-      // не видит (окна ещё нет) — значит, предупреждение надо показать здесь. Показываем
-      // ОДИН раз на ту же причину: диалог на каждом входе — помеха, а молчать нельзя.
-      if (res.warning) await reportValentinkiWarning(supply, res.warning);
+    const res = await ensureValentinkiInstalled({ supply, appDir: valentinkiAppDir() });
+    if (!res.ok) {
+      logToFile(`valentinki check failed: ${res.error}`);
       return;
     }
-    logToFile(`valentinki install failed: ${res.error}`);
-    const marker = join(supply.workDir, 'install-failure.txt');
-    let alreadyReported = false;
-    try {
-      alreadyReported = (await readFile(marker, 'utf8')).trim() === res.error;
-    } catch {
-      alreadyReported = false;
+    logToFile(`valentinki: ${res.action}`);
+    if (res.action === 'not-installed') {
+      // Не ставим сами: установщик неподписанный, антивирус его снимает. Оператор увидит
+      // в настройках честную строку и кнопку «Установить оформление».
+      logToFile('valentinki: не установлено — установка только по явному действию оператора');
     }
-    if (alreadyReported) return;
-    try {
-      await mkdir(supply.workDir, { recursive: true });
-      await writeFile(marker, res.error, 'utf8');
-    } catch {
-      // Пометка — вспомогательная: без неё сообщение просто покажется снова.
-    }
-    const options = {
-      type: 'warning' as const,
-      title: 'Праздничное оформление не поставилось',
-      message: 'Не удалось поставить «Валентинки» — праздничное оформление рабочего стола.',
-      detail: `${res.error}\n\nОформление можно поставить позже: Настройки → Валентинки.\n\nЛог: ${getLogPath()}`,
-    };
-    if (mainWindow && !mainWindow.isDestroyed()) await dialog.showMessageBox(mainWindow, options);
-    else await dialog.showMessageBox(options);
   } catch (e) {
-    logToFile(`valentinki install error: ${String(e)}`);
+    logToFile(`valentinki check error: ${String(e)}`);
+  }
+}
+
+/**
+ * Как часто клиент проверяет опубликованные релизы «Валентинок».
+ *
+ * Раз в шесть часов — тот же ритм, что у самой программы («Компик» проверяет свои обновления
+ * раз в шесть часов). Чаще незачем: релиз «Валентинок» приезжает с обновлением «Матрицы РМЗ».
+ */
+const VALENTINKI_RELEASE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Проверка опубликованных релизов «Валентинок» — в фоне, без вопросов оператору.
+ *
+ * Проверка **ничего не ставит**: она говорит, есть ли свежая сборка, а ставит её оператор
+ * явной кнопкой (уточнение владельца 15.12.2026: установка и обновление — только по явному
+ * действию пользователя).
+ *
+ * Неудача — не повод для модального окна: оформление работает и на прежней версии. Пишем
+ * в журнал, а оператору показываем честную строку в настройках («Валентинки»).
+ */
+async function checkValentinkiReleaseInBackground(): Promise<void> {
+  try {
+    const supply = valentinkiSupply(app.getPath('userData'));
+    const res = await checkValentinkiRelease({ supply, appDir: valentinkiAppDir() });
+    if (res.ok) {
+      logToFile(
+        `valentinki release check: published ${res.status.publishedVersion || '?'}, installed=${res.installed}, updateAvailable=${res.status.updateAvailable}`,
+      );
+      // Проверка без сети — не поломка: клиент ответил тем, что знает, и объяснил, что
+      // свежие сборки не проверены. В лог это идёт заметкой, а не «failed».
+      if (res.note) logToFile(`valentinki release check note: ${res.note}`);
+    } else {
+      logToFile(`valentinki release check failed: ${res.error}`);
+    }
+  } catch (e) {
+    logToFile(`valentinki release check error: ${String(e)}`);
   }
 }
 
 /**
  * Предупреждение о праздничном оформлении при старте клиента — один раз на причину.
  *
- * Отдельный файл-метка: у неудачной установки своя метка (`install-failure.txt`), и
- * смешивать их нельзя — иначе предупреждение переживёт неудачу и наоборот.
+ * Установка теперь по явному действию оператора, и её предупреждение показывает сама
+ * настройка (кнопка «Установить оформление»). Здесь остаётся только случай, когда клиент
+ * ставил программу сам, — а такого пути больше нет, поэтому функция убрана: мёртвый код
+ * «на всякий случай» — это место, где правило однажды разойдётся с реальностью.
  */
-async function reportValentinkiWarning(
-  supply: { workDir: string },
-  warning: string,
-): Promise<void> {
-  logToFile(`valentinki warning: ${warning}`);
-  const marker = join(supply.workDir, 'install-warning.txt');
-  try {
-    if ((await readFile(marker, 'utf8')).trim() === warning) return;
-  } catch {
-    // Метки нет — показываем.
-  }
-  try {
-    await mkdir(supply.workDir, { recursive: true });
-    await writeFile(marker, warning, 'utf8');
-  } catch {
-    // Метка — вспомогательная: без неё предупреждение просто покажется снова.
-  }
-  const options = {
-    type: 'warning' as const,
-    title: 'Праздничное оформление установлено с оговоркой',
-    message: '«Валентинки» поставлены, но клиент не запомнил их версию.',
-    detail: `${warning}.\n\nОформление можно переставить вручную: Настройки → Валентинки.\n\nЛог: ${getLogPath()}`,
-  };
-  if (mainWindow && !mainWindow.isDestroyed()) await dialog.showMessageBox(mainWindow, options);
-  else await dialog.showMessageBox(options);
-}
 
 function getUpdateHelperArgs(argv: string[]) {
   if (!argv.includes('--update-helper')) return null;
@@ -554,6 +566,12 @@ app.whenReady().then(() => {
   // Замер пауз главного потока — до тяжёлого старта базы: иначе первые замирания
   // (миграции, ANALYZE, первый pull) не попадут в гистограмму.
   void import('./services/eventLoopLag.js').then((m) => m.startEventLoopLagMonitor());
+
+  // Детектор активности оператора: сигналы САМОЙ программы (ввод в окне, фокус
+  // окна). По нему автозакачка фотографий двигателей встаёт, пока оператор в
+  // программе работает, и идёт сама, когда тот отошёл. Ставим ДО создания
+  // окна: событие `web-contents-created` иначе прошло бы мимо.
+  installOperatorActivityWatch();
 
   // Временные копии снимков (промт КАРМАНА #158): папки прошлой смены убираем на
   // старте — копиться не должны. Оригиналы остаются у оператора в своих папках.
@@ -949,7 +967,16 @@ app.whenReady().then(() => {
 
       // Праздничное оформление ставится в фоне: запуск клиента не ждёт установщик, а на чистой
       // машине оформление всё равно готово к первому входу оператора.
-      void ensureValentinkiOnBoot();
+      void ensureValentinkiOnBoot().then(() => {
+        // Релизы «Валентинок» (заказ владельца 07.12.2026): проверяем опубликованные
+        // релизы и, если вышел новый, забираем и внедряем его сами — отдельного действия
+        // оператора не требуется. Идёт в фоне, без вопросов и без модальных окон.
+        void checkValentinkiReleaseInBackground();
+        const timer = setInterval(() => {
+          void checkValentinkiReleaseInBackground();
+        }, VALENTINKI_RELEASE_CHECK_INTERVAL_MS);
+        timer.unref?.();
+      });
 
       if (!simUpdate && updatesEnabled) {
         void runAutoUpdateFlow({ reason: 'startup', parentWindow: null })

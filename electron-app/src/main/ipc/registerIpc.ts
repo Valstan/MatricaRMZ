@@ -41,6 +41,7 @@ import { registerNotesIpc } from './register/notes.js';
 import { registerPartsIpc } from './register/parts.js';
 import { registerReportsIpc } from './register/reports.js';
 import { registerSectionFavoritesIpc } from './register/sectionFavorites.js';
+import { registerFeatureMapIpc } from './register/featureMap.js';
 import { registerScrapCriterionIpc } from './register/scrapCriterion.js';
 import { registerEngineScrapIpc } from './register/engineScrap.js';
 import { registerScannerIpc } from './register/scanner.js';
@@ -67,6 +68,7 @@ import { registerWorkSheetsIpc } from './register/workSheets.js';
 import { registerContractPaymentsIpc } from './register/contractPayments.js';
 import { registerContractsIpc } from './register/contracts.js';
 import { registerEngineCardsIpc } from './register/engineCards.js';
+import { registerProductItemsIpc } from './register/productItems.js';
 import { registerEngineBulkIntakeIpc } from './register/engineBulkIntake.js';
 import { registerUpdateIpc } from './register/update.js';
 import { createEngineListSource } from '../services/engineListSource.js';
@@ -239,6 +241,7 @@ export function registerIpc(
   registerAdminIpc(ctx);
   registerReportsIpc(ctx);
   registerSectionFavoritesIpc(ctx);
+  registerFeatureMapIpc(ctx);
   registerScrapCriterionIpc(ctx);
   registerEngineScrapIpc(ctx);
   registerUpdateIpc(ctx);
@@ -275,6 +278,9 @@ export function registerIpc(
   registerContractPaymentsIpc(ctx);
   registerContractsIpc(ctx);
   registerEngineCardsIpc(ctx);
+  // Изделия (продукция) — свой контур рядом с двигателями (заказ владельца
+  // 09.12.2026): чтение из локальной реплики, отметка этапа — в журнал.
+  registerProductItemsIpc(ctx);
   registerEngineBulkIntakeIpc(ctx);
   registerPartsIpc(ctx);
   registerErpIpc(ctx);

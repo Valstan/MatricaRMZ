@@ -16,7 +16,6 @@ function src(rel: string): string {
 }
 
 const TOOLBAR = src('./PageToolbar.tsx');
-const COLUMNS = src('./ListColumnChips.tsx');
 const CSS = src('../global.css');
 const WIDTHS = src('../hooks/useAdaptiveListTables.ts');
 const POPUP = src('./PopupLayer.tsx');
@@ -126,15 +125,40 @@ function toolbarOf(page: string): string {
 }
 
 describe('панель кнопок: общее поле поиска и короткие подписи', () => {
-  it('поле одно на все списки и раздвигается поверх кнопок', () => {
+  it('поле одно на все списки и при фокусе всплывает НАД рядом (10.12.2026)', () => {
     expect(SEARCH_FIELD).toContain('export function ToolbarSearchField');
     expect(SEARCH_FIELD).toContain('data-toolbar-search');
     expect(SEARCH_FIELD).toContain('data-toolbar-search-expanded');
-    // Накладка, а не перестройка ряда: пересчёт ширин по спрятанным элементам отдал бы нули
-    // и схлопнул ряд в одну кнопку (см. комментарий в PageToolbar).
+    // Всплытие, а не перестройка ряда: карточка уходит из потока (`position: fixed`),
+    // пересчёт ширин по спрятанным элементам отдал бы нули и схлопнул ряд в одну кнопку
+    // (см. комментарий в PageToolbar).
+    expect(SEARCH_FIELD).toContain("position: 'fixed'");
     expect(SEARCH_FIELD).toContain("position: 'relative'");
-    expect(SEARCH_FIELD).toContain("position: 'absolute'");
-    expect(SEARCH_FIELD).toContain('zIndex: 5');
+    // Карточка — над рядом, а не поверх кнопок: снизу запас, сверху прижим к краю окна.
+    expect(SEARCH_FIELD).toContain('const FLOAT_GAP = 6;');
+    expect(SEARCH_FIELD).toContain('const EDGE = 8;');
+  });
+
+  it('всплывшее поле не перекрывает кнопки ряда — слот в ряду держит ширину', () => {
+    // Ряд кнопок не прыгает: слот поля в ряду сохраняет ширину, а сама карточка
+    // (с «Везде» и полем ввода) уходит из потока и встаёт над рядом.
+    expect(SEARCH_FIELD).toContain('data-toolbar-search-slot');
+    expect(SEARCH_FIELD).toContain('width: collapsedWidth ?? undefined');
+    expect(SEARCH_FIELD).toContain('const above = s.top - height - FLOAT_GAP;');
+    // Поле растёт по набранному тексту, но не шире потолка.
+    expect(SEARCH_FIELD).toContain('const MAX_WIDTH = 480;');
+    expect(SEARCH_FIELD).toContain('setTextWidth(');
+  });
+
+  it('поле можно перетащить и вернуть на место (10.12.2026)', () => {
+    // Владелец 10.12.2026: «может быть, его куда-то… передвигать, наверное, можно было…
+    // или просто в пустом месте где-то плавать».
+    expect(SEARCH_FIELD).toContain('data-toolbar-search-grip');
+    expect(SEARCH_FIELD).toContain('onPointerDown={onGripDown}');
+    expect(SEARCH_FIELD).toContain('onPointerMove={onGripMove}');
+    expect(SEARCH_FIELD).toContain('onPointerUp={onGripUp}');
+    // Припаркованное место живёт до конца сессии.
+    expect(SEARCH_FIELD).toContain("const PARK_KEY = 'mx:toolbar-search-park';");
   });
 
   it('ширина поля поиска — от содержимого, а не доля от ширины ряда (промт КАРМАНА #881)', () => {
@@ -155,20 +179,30 @@ describe('панель кнопок: общее поле поиска и кор�
   });
 
   it('поле держит ширину при фокусе — ряд не прыгает (промт КАРМАНА #881)', () => {
-    // Развёрнутое поле уходит из потока, но обёртка сохраняет ширину: иначе пункт
+    // Развёрнутое поле уходит из потока, но слот в ряду сохраняет ширину: иначе пункт
     // ряда схлопывается и соседний элемент переносится на вторую строку.
     expect(SEARCH_FIELD).toContain('width: collapsedWidth ?? undefined');
-    expect(SEARCH_FIELD).toContain("position: 'absolute'");
-    expect(SEARCH_FIELD).toContain('onBlur={() => setExpandedWidth(null)}');
+    expect(SEARCH_FIELD).toContain("position: 'fixed'");
+    expect(SEARCH_FIELD).toContain('onBlur={() => setExpanded(false)}');
     // Ширина поля не зависит от ширины окна: подпись замера её не знает.
     expect(SEARCH_FIELD).not.toContain('rowWidth');
-    expect(SEARCH_FIELD).not.toContain('innerWidth');
+    // Ширину задаёт набранный текст; окно участвует только в прижиме карточки к краям.
+    expect(SEARCH_FIELD).toContain('const need = scopeWidth + textWidth + chromeWidth + GRIP_WIDTH;');
+    expect(SEARCH_FIELD).toContain('window.innerWidth - width - EDGE');
   });
 
-  it('кнопка «≈ Похожие» остаётся доступной под раздвинутым полем', () => {
-    // Накладка закрывает соседние кнопки, а переключить режим, не убирая курсор из поиска,
-    // оператор должен иметь возможность.
-    expect(TOGGLE).toContain('zIndex: 6');
+  it('кнопки «≈ Похожие» в общем ряду управляющих кнопок больше нет (10.12.2026)', () => {
+    // Владелец 10.12.2026: кнопка «Похожие» наезжала на поле поиска — ряд выглядел
+    // неопрятно. Кнопка убрана из общего ряда; функция (поиск по опечатке) осталась
+    // в глобальном поиске (Ctrl+K), вернуть кнопку — одна строка на экран.
+    for (const [name, page] of PAGES) {
+      const toolbar = toolbarOf(page);
+      if (!toolbar.includes('<PageToolbar')) continue;
+      expect(toolbar, `${name}: кнопка «Похожие» вернулась в общий ряд`).not.toContain('<SearchModeToggle');
+    }
+    // Сама кнопка не удалена из программы: глобальный поиск и диалоги её используют.
+    expect(TOGGLE).toContain('export function SearchModeToggle');
+    expect(TOGGLE).toContain('data-search-similar');
   });
 
   it('ни один список не заводит своё поле поиска в тулбаре', () => {
@@ -208,39 +242,41 @@ describe('панель кнопок: общее поле поиска и кор�
 });
 
 describe('выбор колонок', () => {
-  it('живёт рядом плашек под шапкой списка, а не кнопкой в тулбаре', () => {
-    // Владелец 12.11.2026: «кнопку колонки списка убрать полностью из панели кнопок
-    // управления списками… теперь этими колонками управляют плашки». Ряд плашек стоит между
-    // панелью фильтров и шапкой списка: белая плашка — колонка выключена, тёмно-серая —
-    // включена (видна в списке и идёт на печать).
-    expect(COLUMNS).toContain('export function ListColumnChips');
-    expect(COLUMNS).toContain('data-list-column-chip={column.id}');
-    expect(COLUMNS).toContain("data-list-column-chip-state={on ? 'on' : 'off'}");
-    expect(COLUMNS, 'белая плашка — колонка не включена').toContain("const CHIP_OFF_BACKGROUND = '#ffffff';");
-    expect(COLUMNS, 'тёмно-серая плашка — колонка включена').toContain('const CHIP_ON_BACKGROUND =');
+  it('управление колонками живёт в шапках, а не отдельным рядом плашек', () => {
+    // Владелец 12.11.2026: кнопка «Колонки списка» из панели убрана, колонками
+    // управлял ряд плашек между фильтрами и шапкой списка.
+    // Владелец 10.12.2026: «не нужно нам такого двойного показа этих колонок» —
+    // ряд плашек убран, всё управление переехало в шапки колонок.
+    const HEADER = src('./ListColumnHeader.tsx');
+    expect(HEADER).toContain('export function ListColumnHeaderCell');
     for (const [name, page] of PAGES) {
-      expect(page, `${name}: ряд плашек колонок на месте`).toContain('<ListColumnChips');
+      expect(page, `${name}: ряд плашек колонок вернулся бы`).not.toContain('<ListColumnChips');
+      expect(page, `${name}: шапки не на общем компоненте`).toContain('<ListColumnHeaderCell');
       expect(page, `${name}: кнопка колонок вернулась бы в тулбар`).not.toContain('ColumnSettingsButton');
     }
   });
 
-  it('плашки стоят в одной строке со статистикой — справа от «Всего/Показано»', () => {
-    // Владелец 12.11.2026: «помести эти плашки на строку "Всего/Показано" справа от
-    // статистики — там много пустого места». Значит, плашки и счётчик — соседи в одном
-    // флекс-ряду: между ними не должно закрываться ни одного `</div>`.
-    for (const [name, page] of PAGES) {
-      const chipsAt = page.indexOf('<ListColumnChips');
-      expect(chipsAt, `${name}: ряд плашек не найден`).toBeGreaterThan(0);
-      const countAt = page.lastIndexOf('<ListCount', chipsAt);
-      expect(countAt, `${name}: счётчик «Всего/Показано» не найден рядом с плашками`).toBeGreaterThan(0);
-      const between = page.slice(countAt, chipsAt);
-      expect(between, `${name}: плашки уехали в отдельную строку от статистики`).not.toContain('</div>');
+  it('статистика списка живёт В ПАНЕЛИ фильтров, а не отдельной строкой под ней (10.12.2026)', () => {
+    // Владелец 10.12.2026: счётчик «Всего: N · Показано: M» переехал ВНУТРЬ панели
+    // фильтров — в её ряд, после плашек и кнопки «Ещё». Отдельной строкой под панелью
+    // список читался как три полосы.
+    const FILTER = src('./FacetFilter.tsx');
+    expect(FILTER, 'счётчика в панели нет').toContain('data-list-count');
+    expect(FILTER, 'счётчик не берёт общий формат подписи').toContain(
+      'listCountLabel(props.count.total, props.count.shown)',
+    );
+    for (const [name, page] of [...PAGES, ...EXTRA_LIST_PAGES]) {
+      const panelAt = [page.indexOf('<FacetFilter'), page.indexOf('<EngineFacetFilter')].filter((i) => i >= 0)[0];
+      if (panelAt === undefined) continue;
+      expect(page, `${name}: счётчик не передан в панель фильтров`).toMatch(/count=\{\{\s*total:/);
+      const countAt = page.indexOf('<ListCount');
+      // Отдельной строки под панелью больше нет: счётчик живёт внутри панели.
+      expect(countAt === -1 || countAt < panelAt, `${name}: счётчик остался отдельной строкой под панелью`).toBe(true);
     }
   });
 
   it('включённая колонка уходит и в список, и в печать', () => {
     // Печать и выгрузка берут по умолчанию ровно те колонки, что видны на экране.
-    expect(COLUMNS).toContain('onToggleVisible(column.id, !on)');
     const PRINT_SELECTION = src('../utils/listColumnSelection.ts');
     expect(PRINT_SELECTION).toContain('config.visibleColumnIds.filter((id) => known.has(id))');
   });
@@ -304,7 +340,11 @@ const COUNTED_PAGES = [
 describe('счётчик и нумерация строк', () => {
   it('у каждого списка счётчик «Всего · Показано» и колонка «№»', () => {
     for (const [name, page] of COUNTED_PAGES) {
-      expect(page, `${name}: нет счётчика ListCount`).toContain('<ListCount');
+      // Счётчик живёт либо отдельной строкой (<ListCount>), либо В ПАНЕЛИ фильтров
+      // (владелец 10.12.2026) — но он есть у каждого списка.
+      const hasPanel = page.includes('<FacetFilter') || page.includes('<EngineFacetFilter');
+      const hasCounter = page.includes('<ListCount') || (hasPanel && /count=\{\{\s*total:/.test(page));
+      expect(hasCounter, `${name}: нет счётчика «Всего · Показано»`).toBe(true);
       expect(page, `${name}: нет заголовка колонки №`).toContain('<RowNumberHeaderCell');
     }
   });
@@ -430,13 +470,18 @@ describe('ширина колонки тянется мышью', () => {
   });
 
   it('все списки рисуют ручку и отдают ширины в таблицу', () => {
+    // Ручку ресайза, якорь шапки и ширины теперь рисует общая шапка (владелец
+    // 10.12.2026): страница зовёт общий компонент, а не собирает шапку сама.
+    const HEADER = src('./ListColumnHeader.tsx');
+    expect(HEADER).toContain('<ColumnResizeHandle columnId={props.columnId} layout={props.layout} />');
+    expect(HEADER).toContain('manualThAnchor()');
+    expect(HEADER).toContain('props.layout.widthOf(props.columnId)');
     for (const [name, text] of PAGES) {
-      expect(text, `${name}: нет ручки ресайза в шапке`).toContain('<ColumnResizeHandle columnId={col.id} layout={columnLayout} />');
-      expect(text, `${name}: шапка не якорь для ручки`).toContain('manualThAnchor()');
+      expect(text, `${name}: шапка не на общем компоненте`).toContain('<ListColumnHeaderCell');
       // Ширина прибивается <col> внутри таблицы: в automatic-раскладке min/max
       // на ячейках резина игнорирует (поймано смоуком: 339px рисовались как 512),
       // а fixed делит остаток поровну и уродует соседей — поэтому auto + colgroup.
-      expect(text, `${name}: ширины не едут в таблицу`).toContain('columnLayout.widthOf(col.id)');
+      expect(text, `${name}: раскладка не передана в шапку`).toContain('layout={columnLayout}');
     }
   });
 });
@@ -480,7 +525,10 @@ describe('печать списка', () => {
     expect(PRINT_PREVIEW).toContain("typeof opts.sections === 'function'");
     expect(PRINT_PREVIEW).toContain("typeof opts.printHeader === 'function'");
     expect(PRINT_PREVIEW).toContain('resolvePlan');
-    expect(PRINT_DIALOG).toContain('extraCss: (state) => listPrintCss(planFor(state))');
+    // CSS листа считается ИЗ ПЛАНА для текущего состояния окна (второй аргумент —
+    // типографика разделов из шаблона; план остаётся первым аргументом).
+    expect(PRINT_DIALOG).toContain('extraCss: (state) => listPrintCss(planFor(state)');
+    expect(PRINT_DIALOG).toContain('sectionCssFor(state)');
     expect(PRINT_DIALOG).toContain('sections: (state) => [');
     expect(PRINT_DIALOG).toContain('orientation: state.orientation,');
   });
@@ -660,9 +708,56 @@ describe('печать спрашивает оператора, когда ко�
   });
 
   it('выравнивание набора запоминается: печать и файл держат один и тот же список', () => {
-    expect(PRINT_DIALOG).toContain('persistPrintColumnIds(props.storageKey, next)');
+    expect(PRINT_DIALOG).toContain('persistPrintColumnIds(props.storageKey, next, props.visibleColumnIds)');
     // Набор хранит печатная форма — одна на печать, на файл и на почту. Своего второго
     // хранилища в кнопках выгрузки нет: иначе печать и файл разъедутся по колонкам.
     expect(EXPORT_BUTTONS).not.toContain('persistPrintColumnIds(');
+  });
+});
+
+// Мастер печати идёт по раскладке СПИСКА оператора (заказ владельца 10.12.2026:
+// «что видит оператор на экране, то и должно выводиться» — на лист, в Word, в Excel,
+// в буфер и почтой). Раньше порядок колонок печати брался из порядка ОБЪЯВЛЕНИЯ
+// колонок в коде страницы, и перестановка мышью в списке не доезжала никуда.
+describe('мастер печати помнит раскладку списка', () => {
+  const PRINT_SELECTION = src('../utils/listColumnSelection.ts');
+
+  it('порядок колонок печати — из раскладки списка, а не из порядка объявления', () => {
+    expect(PRINT_DIALOG).toContain('const printColumnIds = columnIds.filter((id) => !templateDisabledColumns.includes(id));');
+    expect(PRINT_DIALOG).toContain('.map((id) => props.columns.find((c) => c.id === id))');
+    // Прежний способ — порядок объявления страницы — больше не используется.
+    expect(PRINT_DIALOG).not.toContain('const fields = props.columns.filter((c) => columnIds.includes(c.id));');
+  });
+
+  it('состав печати — раскладка списка плюс сознательные отклонения оператора', () => {
+    expect(PRINT_SELECTION).toContain('export function resolvePrintColumnIds');
+    expect(PRINT_SELECTION).toContain('export function persistPrintColumnIds');
+    // Снятое и включённое в мастере — отклонения от раскладки списка, а не свой набор.
+    expect(PRINT_SELECTION).toContain('off: string[]');
+    expect(PRINT_SELECTION).toContain('on: string[]');
+  });
+
+  it('сортировка и группировка запоминаются мастером и уходят в шаблон формы', () => {
+    expect(PRINT_DIALOG).toContain('persistPrintListLayout(');
+    expect(PRINT_DIALOG).toContain('listUiState?: {');
+    expect(PRINT_DIALOG).toContain('...(listSort ? { sort: listSort } : {})');
+    expect(PRINT_DIALOG).toContain('...(listGroupBy ? { groupBy: listGroupBy } : {})');
+  });
+
+  it('форма помнит снятые ею колонки, но не переставляют их', () => {
+    // Форма может убрать колонку; порядок — это раскладка списка, и шаблон его не перебивает.
+    expect(PRINT_DIALOG).toContain('printTemplateDisabledColumns');
+  });
+
+  it('страницы отдают мастеру сортировку и группировку списка', () => {
+    for (const [name, page] of PAGES) {
+      expect(page, `${name}: мастер печати не знает раскладки списка`).toContain('listUiState={');
+    }
+  });
+
+  it('буфер обмена и печать из контекстного меню идут в порядке списка', () => {
+    const engines = src('../pages/EnginesPage.tsx');
+    expect(engines).toContain('.map((v) => byId.get(v.id))');
+    expect(engines).not.toContain('printColumns.filter((c) => visibleColumns.some((v) => v.id === c.id))');
   });
 });

@@ -17,6 +17,9 @@ import { connect } from 'node:net';
 
 const PIPE_PATH = process.env.MATRICA_ACTIONS_PIPE ?? '';
 const TOKEN = process.env.MATRICA_ACTIONS_TOKEN ?? '';
+// Раздел прогона: из него приложение берёт список действий ЭТОГО модуля и проверяет
+// раздел общего действия. Пусто — раздел неизвестен (все действия доступны).
+const SECTION = process.env.MATRICA_ACTIONS_SECTION ?? '';
 
 function send(payload) {
   process.stdout.write(`${JSON.stringify(payload)}\n`);
@@ -73,13 +76,13 @@ function text(value) {
 }
 
 async function listTools() {
-  const answer = await ask({ type: 'tools' });
+  const answer = await ask({ type: 'tools', section: SECTION });
   if (!answer.ok) return null;
   return Array.isArray(answer.tools) ? answer.tools : [];
 }
 
 async function callTool(name, args) {
-  const answer = await ask({ type: 'action', tool: name, args: args ?? {} });
+  const answer = await ask({ type: 'action', tool: name, args: args ?? {}, section: SECTION });
   if (!answer.ok) return { isError: true, ...text(answer.error) };
   const result = answer.result ?? {};
   return text(String(result.summary ?? ''));

@@ -43,20 +43,35 @@ describe('реестр клиентских инструментов агент�
       expect(tool.requires.length, `${tool.id}: нужен список прав`).toBeGreaterThan(0);
       expect(tool.section, `${tool.id}: нужен раздел`).toBeTruthy();
       expect(tool.level === 'viewer' || tool.level === 'editor', `${tool.id}: уровень`).toBe(true);
-      expect(tool.channel, `${tool.id}: нужен канал`).toBeTruthy();
     }
   });
 
   it('инструмент гейтится тем же гейтом, что и дверь его канала', () => {
     // Раздел и уровень инструмента обязаны совпадать с гейтом канала: иначе
     // действие из канала прошло бы мимо гейта разделов (совет специалистов).
+    //
+    // ОБЩИЙ ИНСТРУМЕНТ (`section: '*'`) — исключение из формы, а не из правила:
+    // своей двери у него нет (он уместен в любом разделе), и гейтит его раздел
+    // ТЕКУЩИЙ — тот, из которого оператор пришёл. Проверяется отдельно ниже.
     for (const tool of AGENT_TOOLS) {
-      const section = matchPrefixRule(tool.channel);
+      if (tool.section === '*') {
+        expect(tool.channel, `${tool.id}: у общего инструмента нет своей двери`).toBeFalsy();
+        continue;
+      }
+      const section = matchPrefixRule(tool.channel ?? '');
       expect(section, `${tool.id}: канал ${tool.channel} не гейтится разделом`).toBeTruthy();
       expect(tool.section, `${tool.id}: раздел`).toBe(section);
-      const level = isWriteGatedChannel(tool.channel) ? 'editor' : 'viewer';
+      const level = isWriteGatedChannel(tool.channel ?? '') ? 'editor' : 'viewer';
       expect(tool.level, `${tool.id}: уровень`).toBe(level);
     }
+  });
+
+  it('общий инструмент выполняется под гейтом текущего раздела', async () => {
+    // Инструмент раздела недоступен в чужом разделе, а общий — наоборот: уместен
+    // всюду, но под правом и правилом того раздела, где оператор работает.
+    const чужой = await runAgentTool(ctxWith({ [PermissionCode.ChatUse]: true }), 'productionProgram.prepareAddByNumbers', {}, { section: 'warehouse' });
+    expect(чужой.ok).toBe(false);
+    if (!чужой.ok) expect(чужой.error).toContain('недоступен в этом разделе');
   });
 
   it('инструмент находится по имени, а список для агента — тот же реестр', () => {

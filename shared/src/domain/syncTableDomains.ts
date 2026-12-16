@@ -41,6 +41,8 @@ export type SyncDomain =
   | 'drafts'
   /** Производственная программа (ПП): план производства и его строки. */
   | 'productionProgram'
+  /** Изделия (продукция): редукторы, каркасы и прочая продукция (заказ 09.12.2026). */
+  | 'products'
   /** Детский модуль: карточки детей. */
   | 'children'
   /** Организационный модуль: мероприятия и журнал выдачи подарков. */
@@ -95,6 +97,11 @@ export const TABLE_DOMAINS: Readonly<Record<string, readonly SyncDomain[]>> = {
 
   erp_engine_cards: ['engines'],
   erp_engine_numbers: ['engines'],
+  // Карточки изделий (заказ владельца 09.12.2026): свой домен — изделия НЕ
+  // двигатели, и тянуть их в домен `engines` значило бы смешать их с двигателями
+  // на уровне загрузки реплики.
+  erp_product_cards: ['products'],
+  erp_product_card_numbers: ['products'],
 
   ppe_norm_sets: ['ppe'],
   ppe_norm_lines: ['ppe'],

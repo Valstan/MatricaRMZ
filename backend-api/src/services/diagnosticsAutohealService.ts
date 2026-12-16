@@ -3,7 +3,7 @@ import { and, desc, eq } from 'drizzle-orm';
 
 import { db } from '../database/db.js';
 import { clientSettings, diagnosticsSnapshots } from '../database/schema.js';
-import { getConsistencyReport, type ConsistencyClientReport } from './diagnosticsConsistencyService.js';
+import { getConsistencyReportForClient, type ConsistencyClientReport } from './diagnosticsConsistencyService.js';
 import { setClientSyncRequest } from './clientSettingsService.js';
 import { ingestServerCriticalEvent } from './criticalEventsService.js';
 import { parseJson } from './diagnosticsAutohealState.js';
@@ -404,19 +404,30 @@ function chooseAction(signal: AutohealSignal, history: AutohealSignal[]): Autohe
 export async function evaluateAutohealForClient(clientId: string) {
   if (!isAutohealEnabled()) return { queued: false as const, reason: 'disabled' };
   try {
-    const reportAll = await getConsistencyReport();
-    const report = reportAll.clients.find((c) => c.clientId === clientId) ?? null;
+    // Отчёт берём ТОЛЬКО по этой машине. Флотный разбор (1000 клиентских снимков,
+    // 5000 строк настроек, 5000 строк состояния, 4000 записей автолечения) на каждый
+    // снимок машины не укладывался в 30 секунд шлюза ⇒ 504, и машина писала ложное
+    // «снимок не отправлен» (инцидент 07.12.2026, PC79 — промт КАРМАНА #1441).
+    const { server, client: report } = await getConsistencyReportForClient(clientId);
+    if (!server) {
+      // Серверного снимка нет — сверять не с чем, и пересчитывать его здесь нельзя:
+      // пересчёт читает журнал целиком, и он ровно тот запрос, что ронял шлюз.
+      // Снимок напишет планировщик (раз в 10 минут) — решение вернётся на следующем
+      // снимке машины.
+      await auditAutohealEvent(clientId, { action: 'skip', reason: 'server_snapshot_missing' });
+      return { queued: false as const, reason: 'server_snapshot_missing' };
+    }
     if (!report) return { queued: false as const, reason: 'no_report' };
     const snapshotAt = Number(report.snapshotAt ?? 0);
     if (!snapshotAt || nowMs() - snapshotAt > maxSnapshotAgeMs()) {
       await auditAutohealEvent(clientId, { action: 'skip', reason: 'stale_client_snapshot', snapshotAt });
       return { queued: false as const, reason: 'stale_client_snapshot' };
     }
-    if (reportAll.server?.source === 'unknown') {
+    if (server.source === 'unknown') {
       await auditAutohealEvent(clientId, { action: 'skip', reason: 'server_snapshot_unknown' });
       return { queued: false as const, reason: 'server_snapshot_unknown' };
     }
-    const serverHead = reportAll.server?.serverSeq ?? null;
+    const serverHead = server.serverSeq ?? null;
     // Пересобирает ли машина реплику прямо сейчас. Если да — лечение не трогаем:
     // отставание от головы журнала в этот момент создаёт сама пересборка.
     const rebuild = await readRebuildState(clientId, serverHead);
@@ -540,7 +551,7 @@ export async function evaluateAutohealForClient(clientId: string) {
         lagAbs: signal.lagAbs,
         lagRatio: signal.lagRatio,
         requestedAt: now,
-        serverSeq: reportAll.server?.serverSeq ?? null,
+        serverSeq: server.serverSeq ?? null,
       },
     };
     await setClientSyncRequest(clientId, {

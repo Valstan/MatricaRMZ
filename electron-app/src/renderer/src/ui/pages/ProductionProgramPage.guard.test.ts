@@ -133,8 +133,10 @@ describe('производственная программа — экран п�
     // Прямая печать мимо превью — значит, оператор снова увидит только окно принтера.
     expect(PAGE).not.toContain('openProductionProgramPrint');
     expect(PREVIEW).toContain('data-pp-print-preview');
-    // Галочка «снять подпись» теперь в общем редакторе подписей (23.11.2026).
-    expect(PREVIEW).toContain('PrintSignatureBlockEditor');
+    // Состав подписей задаётся в разделе «Подписи» программы (заказ владельца
+    // 07.12.2026), окно печати только показывает его.
+    expect(PREVIEW).toContain('mode="list"');
+    expect(PAGE).toContain('title="Подписи"');
     expect(SIGNATURE_EDITOR).toContain('type="checkbox"');
     expect(PREVIEW).toContain('Подписи');
     expect(PREVIEW).toContain('Размеры шрифта');
@@ -267,6 +269,66 @@ describe('производственная программа — подписи
 });
 
 /**
+ * Одиночное добавление в производственную программу (заказ владельца 10.12.2026).
+ *
+ * Три вещи, которые молча возвращались:
+ *  1. в меню выбора двигателя не было видно, ЧТО выбирают (номер, марка, код
+ *     договора, поставщик) — выбрать нужный двигатель в потоке одноимённых было
+ *     нечем;
+ *  2. выбор двигателя ничего не добавлял — нужен был отдельный шаг «Добавить в
+ *     план», и оператор его терял;
+ *  3. по договору или поставщику нельзя было взять его двигатели «на заводе»
+ *     списком.
+ */
+describe('производственная программа — одиночное добавление', () => {
+  it('в меню выбора — колонки: № двигателя, марка, код договора, поставщик', () => {
+    expect(PAGE).toContain('const PICKER_COLUMN_HEADERS = [');
+    expect(PAGE).toContain("label: '№ двигателя'");
+    expect(PAGE).toContain("label: 'Марка двигателя'");
+    expect(PAGE).toContain("label: 'Код договора'");
+    expect(PAGE).toContain("label: 'Поставщик'");
+    expect(PAGE).toContain('columnHeaders={PICKER_COLUMN_HEADERS}');
+  });
+
+  it('данные варианта собирает домен, а не страница', () => {
+    // Марка — из карточки двигателя, код договора — тем же правилом, что печать,
+    // поставщик — контрагент договора.
+    expect(PAGE).toContain('productionProgramPickerEngineRow({');
+    expect(PAGE).toContain('productionProgramContractCode(number)');
+    expect(SHARED_DOMAIN).toContain('export function productionProgramContractCode');
+    expect(SHARED_DOMAIN).toContain('export function productionProgramPickerEngineRow');
+  });
+
+  it('выбор двигателя в меню сразу добавляет его в план', () => {
+    expect(PAGE).toContain('async function addEngineToPlan(');
+    expect(PAGE).toContain('void addEngineToPlan(engineId);');
+    // Строка идёт общим путём правки — иначе она не сохранится.
+    expect(PAGE).toContain('applyRows((prev) => [...prev, newRow], selectedId);');
+  });
+
+  it('кнопка «Добавить в план» убрана — добавление по выбору из меню', () => {
+    // У кнопки был свой обработчик: он и остался бы на экране.
+    expect(PAGE, 'у кнопки «Добавить в план» был свой обработчик — значит, кнопка ещё на экране').not.toContain(
+      'onClick={() => void addPickedItem()}',
+    );
+  });
+
+  it('кнопки стоят вплотную к полю, у левого края', () => {
+    // Поле НЕ растягивается (иначе кнопки уезжают к правому краю).
+    expect(PAGE).toContain("{ flex: '0 1 320px' }");
+  });
+
+  it('по договору или поставщику — список двигателей на заводе с галочками', () => {
+    expect(PAGE).toContain('PICKER_SUPPLIER_PREFIX');
+    expect(PAGE).toContain('ProductionProgramAtPlantDialog');
+    expect(PAGE).toContain('setAtPlantPicker({');
+    // «На заводе» — то же правило, что у фильтра программы (домен), не своя копия.
+    expect(PAGE).toContain('productionProgramAtPlantEngines({');
+    expect(SHARED_DOMAIN).toContain('export function productionProgramAtPlantEngines');
+  });
+});
+
+/**
  * Порядок в производственной программе (промты КАРМАНА #48 + #49): перетаскивание
  * двигателей и групп, две нумерации, тон строки по факту из карточки.
  *
@@ -342,14 +404,17 @@ describe('порядок в производственной программе'
     expect(PAGE).toContain("...(isSelected ? { background: 'rgba(37, 99, 235, 0.14)' } : {}),");
   });
 
-  it('печатная форма остаётся по образцу: шесть колонок, вторая нумерация — на бумаге', () => {
-    // Промт КАРМАНА #104 (24.11.2026): «нумерация по контрактам пропадает при печати».
-    // Решение владельца от ноября 2026 («вторую нумерацию в печать не добавляем») —
-    // ПЕРЕВЁРНУТО: номер внутри договора печатается составным в той же колонке
-    // «№ п/п» («сквозной / внутри договора»), без седьмой колонки — образец и
-    // полоса набора (271 мм) те же.
-    expect(PRINT_HTML, 'в колонке «№ п/п» — составной номер').toContain('${row.orderNo} / ${row.inContractNo}');
-    expect(PRINT_HTML, 'пара чисел объяснена в шапке формы').toContain('сквозной / внутри договора');
+  it('печатная форма: номер на две колонки, этап на две части (заказ 07.12.2026)', () => {
+    // Заказ владельца 07.12.2026, 17:06: сквозной номер и номер внутри договора
+    // печатаются ДВУМЯ колонками (было одна ячейка через дробь «34 / 10»), и этап
+    // тоже разделён: название стадии и дата её произведения.
+    expect(PRINT_HTML, 'сквозной номер — своей ячейкой').toContain('${row.orderNo}</td>');
+    expect(PRINT_HTML, 'номер внутри договора — своей ячейкой').toContain('${row.inContractNo}</td>');
+    expect(PRINT_HTML, 'дробь-номера на листе больше нет').not.toContain(
+      '${row.orderNo} / ${row.inContractNo}',
+    );
+    expect(PRINT_HTML, 'пара чисел объяснена в шапке формы').toContain('по программе');
+    expect(PRINT_HTML, 'дата этапа — своей колонкой').toContain("'Дата этапа'");
     expect(SHARED_DOMAIN, 'модель печати несёт номер внутри договора').toContain('inContractNo: number;');
     expect(SHARED_DOMAIN, 'нумерация считается одной считалкой на все места').toContain(
       'productionProgramNumberingCounters',

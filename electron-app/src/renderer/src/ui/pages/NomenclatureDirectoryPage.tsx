@@ -7,15 +7,13 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
-import { ListColumnChips, type ColumnDescriptor } from '../components/ListColumnChips.js';
+import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListPrintDialog } from '../components/ListPrintDialog.js';
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
-import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
-import { ColumnResizeHandle, manualThAnchor, manualWidth, manualWidthAttr } from '../components/ColumnResizeHandle.js';
 import { ToolbarSearchField } from '../components/ToolbarSearchField.js';
 import { VirtualTable, type VirtualTableRowProps } from '../components/VirtualTable.js';
 import { TwoColumnList } from '../components/TwoColumnList.js';
@@ -24,7 +22,7 @@ import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.
 import { useWindowWidth } from '../hooks/useWindowWidth.js';
 import { useListColumnsMode } from '../hooks/useListColumnsMode.js';
 import { useColumnLayout } from '../hooks/useColumnLayout.js';
-import { listHeaderKindProps, listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
+import { listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
 import { useConfirm } from '../components/ConfirmContext.js';
 import { runNomenclatureCreateScenario } from '../utils/nomenclatureCreateScenario.js';
 import { parseIdArray } from '../utils/groupBrandIds.js';
@@ -61,7 +59,7 @@ export function NomenclatureDirectoryPage(props: {
    */
   onCreateDeferred?: () => void;
   /**
-   * Ключ раздела для кнопки «Нейросеть» (промт КАРМАНА #176, разрез 4).
+   * Ключ раздела для кнопки «ИИваныч» (промт КАРМАНА #176, разрез 4).
    *
    * Страницу справочника делят разделы «Детали» и «Инструменты» (и «Товары»/«Услуги»
    * в номенклатуре) — контекст вопроса зависит от раздела, поэтому его передаёт
@@ -612,27 +610,22 @@ export function NomenclatureDirectoryPage(props: {
             // и каждый заголовок за ней вставал над чужими данными.
             if (!columnLayout.isVisible(col.id)) return null;
             return (
-              <th
+              <ListColumnHeaderCell
                 key={col.id}
-                {...listHeaderKindProps(col.kind, col.label)}
-                {...manualWidthAttr(columnLayout.widthOf(col.id))}
-                style={{ ...manualThAnchor(), textAlign: col.align ?? 'left', cursor: 'pointer', ...manualWidth(columnLayout.widthOf(col.id)) }}
+                columnId={col.id}
+                label={col.label}
+                kind={col.kind}
+                alwaysVisible={col.id === 'name'}
+                layout={columnLayout}
+                columns={columnDescriptors}
+                style={{ textAlign: col.align ?? 'left' }}
                 onClick={() => onSort(col.sortKey)}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                  <span>{sortLabel(tabletColumnLabel(col.label, col.tabletLabel), col.sortKey)}</span>
-                  <ColumnToggleButton
-                    colId={col.id}
-                    visible
-                    alwaysVisible={col.id === 'name'}
-                    onToggle={() => columnLayout.setVisible(col.id, false)}
-                  />
-                </span>
-                <ColumnResizeHandle columnId={col.id} layout={columnLayout} />
-              </th>
+                {sortLabel(tabletColumnLabel(col.label, col.tabletLabel), col.sortKey)}
+              </ListColumnHeaderCell>
             );
           })}
-        <th className="list-col-filler" aria-hidden="true" />
+
       </tr>
     </thead>
   );
@@ -649,7 +642,7 @@ export function NomenclatureDirectoryPage(props: {
             {col.render(row)}
           </td>
         ))}
-        <td className="list-col-filler" aria-hidden="true" />
+
       </>
     );
   }
@@ -701,7 +694,7 @@ export function NomenclatureDirectoryPage(props: {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%', minHeight: 0 }}>
       <PageToolbar layoutId={`toolbar:${layoutId}`}>
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): раздел передаёт обёртка
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): раздел передаёт обёртка
             («Детали», «Инструменты»), поэтому контекст вопроса — правильный. */}
         {props.aiSection ? <AiSectionButton key="ai" section={props.aiSection} /> : null}
         {props.canCreate && props.onCreateDeferred ? (
@@ -788,6 +781,7 @@ export function NomenclatureDirectoryPage(props: {
           title={`Справочник: ${directoryLabel}`}
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={{ sortKey, sortDir }}
           rows={sortedRows}
           selectedRows={[]}
           storageKey={`${layoutId}:printFields`}
@@ -805,6 +799,7 @@ export function NomenclatureDirectoryPage(props: {
           title={`Справочник: ${directoryLabel}`}
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={{ sortKey, sortDir }}
           rows={sortedRows}
           selectedRows={[]}
           storageKey={`${layoutId}:printFields`}
@@ -846,14 +841,7 @@ export function NomenclatureDirectoryPage(props: {
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
-        <ListColumnChips
-          columns={columnDescriptors}
-          order={columnLayout.order}
-          isVisible={columnLayout.isVisible}
-          onToggleVisible={columnLayout.setVisible}
-          onMoveTo={columnLayout.moveColumnTo}
-          onReset={columnLayout.resetToDefault}
-        />
+
       </div>
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
         {twoCol ? (

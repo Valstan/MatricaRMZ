@@ -281,6 +281,14 @@ export function buildPrintPreviewDocumentHtml(opts: {
   controlsHtml?: string | undefined;
   /** Типографика с числами по ролям: кегль и начертание каждой роли. */
   typography?: ResolvedPrintTypography | undefined;
+  /**
+   * Типографика ПО РАЗДЕЛАМ формы (из шаблона): кегль и начертание, заданные
+   * для отдельного блока листа.
+   *
+   * Идёт после общей типографики — правило раздела перекрывает её для своего
+   * блока («список двигателей одним шрифтом, шапка — другим, подписи — третьим»).
+   */
+  sectionTypographyCss?: string | undefined;
   /** Поля листа, мм. */
   marginMm?: number | undefined;
 }): string {
@@ -313,6 +321,7 @@ export function buildPrintPreviewDocumentHtml(opts: {
     @page { size: A4 ${opts.orientation}; margin: ${marginMm}mm; }
     @media print { body { margin: 0; } }
     ${typographyCss}
+    ${opts.sectionTypographyCss ?? ''}
     ${opts.extraCss ?? ''}
   </style>
 </head>

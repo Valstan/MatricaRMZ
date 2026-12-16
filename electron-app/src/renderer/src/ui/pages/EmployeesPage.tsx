@@ -15,15 +15,13 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
-import { ListColumnChips, type ColumnDescriptor } from '../components/ListColumnChips.js';
+import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListPrintDialog } from '../components/ListPrintDialog.js';
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
-import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
-import { ColumnResizeHandle, manualThAnchor, manualWidth, manualWidthAttr } from '../components/ColumnResizeHandle.js';
 import { FacetFilter } from '../components/FacetFilter.js';
 import { FacetPanelToggle } from '../components/FacetPanelToggle.js';
 import { useConfirm } from '../components/ConfirmContext.js';
@@ -41,7 +39,7 @@ import { useColumnLayout } from '../hooks/useColumnLayout.js';
 import { useListSelection } from '../hooks/useListSelection.js';
 import { useListBehaviorSettings } from '../hooks/useListBehaviorSettings.js';
 import { ListLassoLayer } from '../components/ListLassoLayer.js';
-import { SearchModeToggle, searchModeOf } from '../components/SearchModeToggle.js';
+import { searchModeOf } from '../components/SearchModeToggle.js';
 import { searchModeEmptyText } from '../components/SearchModeHint.js';
 import { useSearchMode } from '../hooks/useSearchMode.js';
 import { EmployeeDedupeDialog } from '../components/EmployeeDedupeDialog.js';
@@ -61,9 +59,8 @@ import {
 } from '../utils/listContextActions.js';
 import { formatMoscowDateTime } from '../utils/dateUtils.js';
 import { matchesQueryInRecord } from '../utils/search.js';
-import { listHeaderKindProps, listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
+import { listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
 import { isAndroidPlatform, tabletColumnLabel } from '../platform.js';
-import { ListCount } from '../components/ListCount.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
 
 type Row = {
@@ -122,7 +119,7 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
   }, [listState.facetFields, facets]);
   const { containerRef, onScroll } = usePersistedScrollTop('list:employees');
   const query = String(listState.query ?? '');
-  const { similar: searchSimilar, toggle: toggleSearchMode, reset: resetSearchMode } = useSearchMode({ query });
+  const { similar: searchSimilar, reset: resetSearchMode } = useSearchMode({ query });
   const searchMode = searchModeOf(searchSimilar);
   const [rows, setRows] = useState<Row[]>([]);
   const [dedupeOpen, setDedupeOpen] = useState(false);
@@ -400,7 +397,7 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
     [columnLayout.order, columnLayout.hidden, columnsById],
   );
   const showPreviews = useMemo(() => visibleColumns.some((col) => col.requireShowPreviews), [visibleColumns]);
-  const columnDescriptors = useMemo<ColumnDescriptor[]>(() => allColumns.map((c) => ({ id: c.id, label: c.label, ...(c.tabletLabel ? { tabletLabel: c.tabletLabel } : {}) })), [allColumns]);
+  const columnDescriptors = useMemo<ColumnDescriptor[]>(() => allColumns.map((c) => ({ id: c.id, label: c.label, ...(c.alwaysVisible ? { alwaysVisible: true } : {}), ...(c.tabletLabel ? { tabletLabel: c.tabletLabel } : {}) })), [allColumns]);
   const printColumns = useMemo(() => buildListPrintColumns(allColumns), [allColumns]);
   const [printDialogOpen, setPrintDialogOpen] = useState(false);
 
@@ -419,21 +416,21 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
             // header — headers stayed wide while the cells under them narrowed.
             if (!visible) return null;
             return (
-              <th key={col.id} {...listHeaderKindProps(col.kind, col.label)} {...manualWidthAttr(columnLayout.widthOf(col.id))} style={{ ...manualThAnchor(), ...headerCellStyle, textAlign: col.cellAlign ?? 'left', ...(col.width ? { width: col.width } : {}), ...manualWidth(columnLayout.widthOf(col.id)) }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                  <span>{col.sortKey ? renderSortLabel(tabletColumnLabel(col.label, col.tabletLabel), col.sortKey) : tabletColumnLabel(col.label, col.tabletLabel)}</span>
-                  <ColumnToggleButton
-                    colId={col.id}
-                    visible
-                    alwaysVisible={col.alwaysVisible}
-                    onToggle={() => columnLayout.setVisible(col.id, false)}
-                  />
-                </span>
-                <ColumnResizeHandle columnId={col.id} layout={columnLayout} />
-              </th>
+              <ListColumnHeaderCell
+                key={col.id}
+                columnId={col.id}
+                label={col.label}
+                kind={col.kind}
+                alwaysVisible={col.alwaysVisible}
+                layout={columnLayout}
+                columns={columnDescriptors}
+                style={{ ...headerCellStyle, textAlign: col.cellAlign ?? 'left', ...(col.width ? { width: col.width } : {}) }}
+              >
+                {col.sortKey ? renderSortLabel(tabletColumnLabel(col.label, col.tabletLabel), col.sortKey) : tabletColumnLabel(col.label, col.tabletLabel)}
+              </ListColumnHeaderCell>
             );
           })}
-          <th className="list-col-filler" aria-hidden="true" />
+
         </tr>
       </thead>
     );
@@ -544,7 +541,7 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
             {col.render(row)}
           </td>
         ))}
-        <td className="list-col-filler" aria-hidden="true" />
+
       </>
     );
   }
@@ -558,7 +555,7 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
             {items.length === 0 && (
               <tr>
                 <td colSpan={Math.max(1, visibleColumns.length) + 2} style={{ padding: '16px 12px', textAlign: 'center', color: '#6b7280', fontSize: 14 }}>
-                  {rows.length === 0 ? 'Нет сотрудников' : searchModeEmptyText(searchSimilar, query, 'Не найдено')}
+                  {rows.length === 0 ? 'Нет сотрудников' : searchModeEmptyText(searchSimilar, query, 'Не найдено', { hasToggle: false })}
                 </td>
               </tr>
             )}
@@ -577,7 +574,7 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
   return (
     <div data-list-root="true" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       <PageToolbar layoutId="toolbar:list:employees">
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Сотрудники». */}
         <AiSectionButton key="ai" section="employees" />
         {props.canCreate && (
@@ -604,10 +601,7 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
         <ToolbarPin key="search" keep>
           <ToolbarSearchField value={query} onChange={(v) => patchState({ query: v, pageIndex: 0 })} placeholder="Поиск по всем данным сотрудника (и внутри карточек)…" />
         </ToolbarPin>
-        {/* «Похожие» — рядом с поиском (промт КАРМАНА #281). */}
-        <ToolbarPin key="similar">
-          <SearchModeToggle similar={searchSimilar} onToggle={() => { toggleSearchMode(); patchState({ pageIndex: 0 }); }} />
-        </ToolbarPin>
+
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
             промт КАРМАНА #151). */}
         <ToolbarPin key="filters">
@@ -651,6 +645,7 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
           title="Список сотрудников"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={displayRows}
           selectedRows={displayRows.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:employees:printFields"
@@ -665,6 +660,7 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
           title="Список сотрудников"
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={displayRows}
           selectedRows={displayRows.filter((row: any) => selection.isSelected(String(row.id)))}
           storageKey="list:employees:printFields"
@@ -686,24 +682,16 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
             resetSearchMode();
             patchState({ facets: {}, facetFields: [] });
           }}
+          count={{ total: rows.length, shown: displayRows.length }}
         />
       </div>
 
       {status && <div style={{ marginTop: 10, color: status.startsWith('Ошибка') ? '#b91c1c' : '#6b7280' }}>{status}</div>}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'nowrap' }}>
-        <ListCount total={rows.length} shown={displayRows.length} style={{ marginTop: 6, flex: '0 0 auto' }} />
-
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
-        <ListColumnChips
-          columns={columnDescriptors}
-          order={columnLayout.order}
-          isVisible={columnLayout.isVisible}
-          onToggleVisible={columnLayout.setVisible}
-          onMoveTo={columnLayout.moveColumnTo}
-          onReset={columnLayout.resetToDefault}
-        />
+
       </div>
       <div ref={containerRef} onScroll={onScroll} style={{ marginTop: 2, flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
         {twoCol ? (
@@ -719,7 +707,7 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
             colCount={Math.max(1, visibleColumns.length) + 1}
             rowNumbers
             estimateSize={showPreviews ? 56 : 44}
-            emptyState={rows.length === 0 ? 'Нет сотрудников' : searchModeEmptyText(searchSimilar, query, 'Не найдено')}
+            emptyState={rows.length === 0 ? 'Нет сотрудников' : searchModeEmptyText(searchSimilar, query, 'Не найдено', { hasToggle: false })}
             columnWidths={visibleColumns.map((c) => ({ id: c.id, width: columnLayout.widthOf(c.id) }))}
           />
         )}

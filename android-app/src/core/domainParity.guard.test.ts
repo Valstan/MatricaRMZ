@@ -33,8 +33,19 @@ const DESKTOP_REGISTRY = resolve(repoRoot, 'electron-app/src/main/ipc/registerIp
 const TABLET_WIRING = resolve(repoRoot, 'android-app/src/core/ipcWiring.ts');
 const PRELOAD = resolve(repoRoot, 'electron-app/src/preload/index.ts');
 
-/** Домены, которых на десктопе нет, а на планшете есть — свои мосты. */
-const TABLET_NATIVE_DOMAINS: readonly string[] = ['AndroidFiles'];
+/**
+ * Домены, которых на десктопе нет, а на планшете есть — свои мосты.
+ *
+ * `FilesBridge` — мост вложений для платформ БЕЗ ДИСКА (планшет и веб). Тело
+ * моста переехало в `client-core` (09.12.2026, нить веб-паритета), поэтому и
+ * имя стало общим: раньше оно было `AndroidFiles` — «мост андроида», что стало
+ * неправдой, когда тем же мостом поехал веб.
+ *
+ * На десктопе домен `Files` — свой, построен вокруг путей на диске (файловые
+ * диалоги, кэш скачивания, печать через offscreen-окно). Он объявлен
+ * исключением (`TABLET_DOMAIN_EXCEPTIONS`) — с причиной по каждому каналу.
+ */
+const TABLET_NATIVE_DOMAINS: readonly string[] = ['FilesBridge'];
 
 function read(path: string): string {
   return readFileSync(path, 'utf8');
@@ -82,6 +93,15 @@ describe('паритет доменов: десктоп ↔ планшет', () 
   it('исключение не устарело: домен действительно НЕ заведён на планшете', () => {
     const stale = TABLET_DOMAIN_EXCEPTIONS.filter((e) => tablet.has(e.domain)).map((e) => e.domain);
     expect(stale, 'домен объявлен исключением, но на планшете он подключён — уберите исключение').toEqual([]);
+  });
+
+  it('нативный домен действительно заведён на планшете — иначе запись протухла', () => {
+    // Список «своих» доменов планшета — не свалка: запись протухает, когда
+    // домен переименован или убран (мост вложений стал общим — `FilesBridge`
+    // вместо `AndroidFiles`). Протухшая запись прячет расхождение: гейт перестаёт
+    // видеть домен, который есть только на планшете, и «зеленеет» враньё.
+    const stale = TABLET_NATIVE_DOMAINS.filter((d) => !tablet.has(d)).sort();
+    expect(stale, 'нативный домен объявлен, но на планшете его нет — уберите запись').toEqual([]);
   });
 
   it('у каждого исключения есть причина — «нет на планшете» без причины не причина', () => {

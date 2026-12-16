@@ -1,9 +1,22 @@
 import { BrowserWindow, app, clipboard, dialog, ipcMain, shell } from 'electron';
+import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 
 import {
   FILE_SEARCH_DIALOG_FILTERS,
+  FILE_TRANSFER_SCOPE_FILE_SEARCH,
+  engineDataImportCardValueText,
+  engineDataImportFieldsFor,
+  engineDataImportPayload,
+  engineDataImportTarget,
   normalizeFileSearchFolderScope,
+  resolveEngineDataImportIntervalMs,
+  resolveEnginePhotoIdleMs,
+  type EngineDataImportAdvice,
+  type EngineDataImportAiRequest,
+  type EngineDataImportProgress,
+  type EngineDataImportQuestion,
+  type EngineDataImportReport,
   type EnginePhotoAiRequest,
   type EnginePhotoCollectAdvice,
   type EnginePhotoCollectReport,
@@ -40,6 +53,24 @@ import {
   readEnginePhotoCollectReports,
   saveEnginePhotoCollectReport,
 } from '../../services/enginePhotoCollectService.js';
+import {
+  ENGINE_DATA_IMPORT_DIR_NAME,
+  readEngineDataImportReports,
+  runEngineDataImport,
+  saveEngineDataImportReport,
+} from '../../services/engineDataImportService.js';
+import {
+  findEngineBrandByName,
+  findEnginesForDataImport,
+} from '../../services/engineDataImportLookupService.js';
+import {
+  loadEngineDataImportMemory,
+  rememberEngineDataImportDecision,
+  saveEngineDataImportMemory,
+} from '../../services/engineDataImportMemoryStore.js';
+import { readExcelSheets } from '../../services/fileContentReader.js';
+import { saveEngineCardGated } from '../../services/engineCardWrite.js';
+import { operatorActivity } from '../../services/operatorActivityService.js';
 import { getEngineDetails, setEngineAttribute } from '../../services/engineService.js';
 import { filesUpload, photosAssemblePdfLocalPaths } from '../../services/fileService.js';
 import { httpAuthed } from '../../services/httpClient.js';
@@ -59,7 +90,7 @@ import {
   rememberPickedSearchPath,
 } from '../fileSearchPathRegistry.js';
 import { appendMainLogLine } from '../../utils/logger.js';
-import { SettingsKey, settingsGetString, settingsSetString } from '../../services/settingsStore.js';
+import { SettingsKey, settingsGetNumber, settingsGetString, settingsSetString } from '../../services/settingsStore.js';
 
 type Err = { ok: false; error: string };
 
@@ -894,6 +925,19 @@ export function registerFileSearchIpc(
     const perms = await ctx.currentPermissions();
     const folders = await photoCollectFolders();
 
+    // Порог простоя оператора: переменная окружения → настройка этой машины →
+    // умолчание (5 минут). Задаётся в МИНУТАХ.
+    const idle = resolveEnginePhotoIdleMs({
+      envValue: process.env.MATRICA_ENGINE_PHOTO_COLLECT_IDLE_MINUTES ?? null,
+      settingsValue: await settingsGetNumber(
+        ctx.sysDb,
+        SettingsKey.EnginePhotoCollectIdleMinutes,
+        Number.NaN,
+      ),
+    });
+    operatorActivity.setIdleMs(idle.idleMs);
+    appendMainLogLine(app, `engine-photo-collect: порог простоя оператора ${Math.round(idle.idleMs / 1000)} с (${idle.source})`);
+
     const report = await collectEnginePhotos({
       ports: {
         suggestEngines: async (q: string) => suggestEnginesByNumberFragment(db, { q }),
@@ -902,6 +946,10 @@ export function registerFileSearchIpc(
             path: args.path,
             fileName: args.fileName,
             scope: args.scope,
+            // Фоновая автозакачка: окно прогресса живёт в разделе «Поиск файлов» и
+            // больше нигде (владелец 15.12.2026). Без этой области передача цеплялась
+            // к вкладке, активной в момент старта, — и окно «гуляло» по программе.
+            transferScope: FILE_TRANSFER_SCOPE_FILE_SEARCH,
           });
           if (!res.ok) return { ok: false as const, error: res.error };
           // Дедуп сервера: байты совпали с чужим файлом — в карточку его класть
@@ -940,6 +988,14 @@ export function registerFileSearchIpc(
       },
       folders,
       index: indexLookup ?? null,
+      // Пока оператор в программе работает — закачка встаёт. Порог простоя и
+      // сигналы активности — из детектора оператора (сигналы самой программы).
+      activity: {
+        lastActivityAt: () => operatorActivity.snapshot().lastActivityAt,
+        lastActivityKind: () => operatorActivity.snapshot().lastActivityKind,
+        idleMs: () => operatorActivity.idleMs,
+        waitUntilIdle: () => operatorActivity.waitUntilIdle(),
+      },
       log: (line: string) => {
         try {
           appendMainLogLine(app, line);
@@ -1081,6 +1137,528 @@ export function registerFileSearchIpc(
         if (paths.length === 0) return { ok: false, error: 'Не выбрано ни одной картинки' };
         clipboard.writeText(paths.join('\r\n'));
         return { ok: true, count: paths.length };
+      } catch (e) {
+        return { ok: false, error: String(e) };
+      }
+    },
+  );
+
+  // ── Умный перенос данных двигателей из внешних файлов ────────────────────
+  //
+  // Фоновая задача: читает книги с данными по двигателям (те же файлы, что
+  // оператор добавил в «Поиске по файлам»), сверяет их с карточками и
+  // переносит недостающее. Спорное не угадывается: сначала нейросеть, потом
+  // оператор (вопрос с показом источника и цели).
+  //
+  // СОДЕРЖИМОЕ НЕ КЭШИРУЕТСЯ: файлы постоянно обновляются, и закешированное
+  // содержимое было бы враньём. Запоминаются ПУТИ (машинно-локальная
+  // настройка пользователя), а не байты.
+  const dataImportDir = join(app.getPath('userData'), ENGINE_DATA_IMPORT_DIR_NAME);
+  let dataImportRunning = false;
+  let dataImportLastStartedAt = 0;
+  /** Вопросы, ждущие оператора (по последнему проходу). */
+  let dataImportQuestions: EngineDataImportQuestion[] = [];
+  /**
+   * Последний снимок хода переноса — что модуль реально сделал.
+   *
+   * Живёт в главном процессе, а не в отчёте: он нужен ПРОХОДЯЩЕМУ индикатору
+   * в интерфейсе (иначе в фоновом проходе оператор увидит «Идёт перенос…» и
+   * ничего больше). Снимок — те же числа отчёта, см.
+   * `engineDataImportProgressFromReport`.
+   */
+  let dataImportProgress: EngineDataImportProgress | null = null;
+
+  /** Разослать снимок во все окна — индикация обновляется на месте. */
+  function broadcastDataImportProgress(progress: EngineDataImportProgress): void {
+    dataImportProgress = progress;
+    try {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (win.isDestroyed()) continue;
+        win.webContents.send('fileSearch:dataImport:progress', progress);
+      }
+    } catch {
+      // окно могло закрыться — индикация оператору уже не нужна
+    }
+  }
+
+  /**
+   * Учесть запись, которую подтвердил оператор.
+   *
+   * Ответ оператора — такой же факт, как и запись модуля: в карточку поехало
+   * поле. Индикация показывает последнюю такую запись, чтобы оператор мог
+   * сходить и посмотреть именно эту карточку.
+   */
+  function noteDataImportOperatorWrite(engineNumber: string, fieldLabels: string[]): void {
+    const base = dataImportProgress ?? {
+      running: false,
+      sourcesScanned: 0,
+      rowsParsed: 0,
+      enginesFound: 0,
+      cardsCreated: 0,
+      recordsAdded: 0,
+      gapsFound: 0,
+      aiConsulted: 0,
+      lastEngine: null,
+    };
+    const sameEngine = base.lastEngine?.engineNumber === engineNumber ? base.lastEngine : null;
+    const fields = [...(sameEngine?.fields ?? []), ...fieldLabels].filter(
+      (label, i, all) => label && all.indexOf(label) === i,
+    );
+    broadcastDataImportProgress({
+      ...base,
+      recordsAdded: base.recordsAdded + fieldLabels.length,
+      lastEngine: { engineNumber, fields },
+    });
+  }
+
+  /** Источники-файлы этого пользователя на этой машине (машинно-локальная настройка). */
+  async function dataImportSources(): Promise<FileSearchSource[]> {
+    const userId = (await ctx.currentActor()) || 'local';
+    const raw = await settingsGetString(ctx.sysDb, SettingsKey.FileSearchSources);
+    return parseSourceMap(raw)[userId] ?? [];
+  }
+
+  /**
+   * Числовая настройка этой машины.
+   *
+   * Прочитать не удалось — `null`: фон не должен из-за настройки падать. Тогда
+   * работает умолчание (или переменная окружения).
+   */
+  async function machineSettingNumber(key: SettingsKey): Promise<number | null> {
+    try {
+      const value = await settingsGetNumber(ctx.sysDb, key, Number.NaN);
+      return Number.isFinite(value) ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Один проход переноса.
+   *
+   * Права — как у записи в карточку: без `engines.edit` перенос ничего не
+   * меняет, и в отчёте говорится почему.
+   */
+  async function runDataImport(): Promise<EngineDataImportReport> {
+    const db = ctx.dataDb();
+    const apiBaseUrl = ctx.mgr.getApiBaseUrl();
+    const actor = (await ctx.currentActor()) || 'local';
+    const perms = await ctx.currentPermissions();
+    const sources = await dataImportSources();
+
+    // Порог простоя оператора — тот же, что у автосбора фото (5 минут по
+    // умолчанию, настраивается без кода).
+    const idle = resolveEnginePhotoIdleMs({
+      envValue: process.env.MATRICA_ENGINE_PHOTO_COLLECT_IDLE_MINUTES ?? null,
+      settingsValue: await machineSettingNumber(SettingsKey.EnginePhotoCollectIdleMinutes),
+    });
+    operatorActivity.setIdleMs(idle.idleMs);
+
+    /**
+     * Замечания прохода — собираем в отдельный список.
+     *
+     * ПОЧЕМУ НЕ СРАЗУ В ОТЧЁТ. `report` ниже объявлен через `const` и до
+     * завершения этого `await` ещё НЕ ИНИЦИАЛИЗИРОВАН. Обращение к нему из
+     * портов (замечание о книге, предупреждение о записи этапа) давало
+     * `ReferenceError: Cannot access 'report' before initialization` — а этот
+     * отказ ловился как «запись не удалась», хотя запись УЖЕ ПРОШЛА. Оператор
+     * видел «перенесено: 0», а в карточке стояла новая дата (живая проверка
+     * 10.12.2026). Собираем замечания отдельно и кладём в отчёт после прохода.
+     */
+    const passNotes: string[] = [];
+
+    const report = await runEngineDataImport({
+      ports: {
+        readSourceSheets: async (source) => {
+          // Строки двигателей живут в книгах: Word и текст разбирать нечего.
+          if (source.kind !== 'excel') return [];
+          const readNotes: string[] = [];
+          const sheets = await readExcelSheets(source.path, readNotes);
+          for (const note of readNotes) passNotes.push(`«${source.name}»: ${note}`);
+          return sheets;
+        },
+        findEngines: async (engineNumber) => findEnginesForDataImport(db, engineNumber),
+        // Ссылка на справочник: вид двигателя из файла ищем в справочнике марок
+        // (решение владельца 11.12.2026) — в карточку пишется ссылка на марку,
+        // а не набранный текст. Нет соответствия — пишем молча не будем.
+        resolveReference: async (target, text) => {
+          if (target.code !== 'engine_kind') return null;
+          return findEngineBrandByName(db, text);
+        },
+        // Память переноса: что уже сделано (лежит на диске, переживает проход).
+        memory: {
+          load: () => loadEngineDataImportMemory(dataImportDir),
+          save: (memory) => saveEngineDataImportMemory(dataImportDir, memory),
+        },
+        createEngineCard: async ({ engineNumber, fields }) => {
+          // Заведение карточки — той же дверью, что и правка: гейты дублей,
+          // гейт вида двигателя и авто-этапы живут внутри неё. Номер двигателя
+          // берётся из аргумента — он и есть ключ карточки.
+          const engineId = randomUUID();
+          const stageWritePerms = await ctx.currentPermissions();
+          const res = await saveEngineCardGated(
+            {
+              db,
+              actor,
+              canWriteStageRow:
+                stageWritePerms['work_sheets.edit'] === true || stageWritePerms['operations.edit'] === true,
+            },
+            engineId,
+            { engine_number: engineNumber, ...fields },
+          );
+          if (!res.ok) return { ok: false as const, error: res.error };
+          for (const warning of res.warnings ?? []) passNotes.push(warning);
+          return { ok: true as const, engineId };
+        },
+        writeEngineFields: async (engineId, fields) => {
+          // ЕДИНСТВЕННАЯ ДВЕРЬ записи в карточку: гейты дублей и авто-этапы
+          // живут внутри неё.
+          const stageWritePerms = await ctx.currentPermissions();
+          const res = await saveEngineCardGated(
+            {
+              db,
+              actor,
+              canWriteStageRow:
+                stageWritePerms['work_sheets.edit'] === true || stageWritePerms['operations.edit'] === true,
+            },
+            engineId,
+            fields,
+          );
+          if (!res.ok) throw new Error(res.error);
+          for (const warning of res.warnings ?? []) passNotes.push(warning);
+        },
+        askAi: async (request: EngineDataImportAiRequest) => {
+          const res = await httpAuthed(
+            db,
+            apiBaseUrl,
+            '/ai/data-import-advice',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(request),
+            },
+            // Запрос к нейросети не повторяем: повтор — это вторая консультация.
+            { timeoutMs: 60_000, attempts: 1 },
+          );
+          if (!res.ok) return null;
+          const json = res.json as { ok?: boolean; advice?: EngineDataImportAdvice } | undefined;
+          if (!json?.ok || !json.advice) return null;
+          return json.advice;
+        },
+      },
+      sources,
+      activity: {
+        lastActivityAt: () => operatorActivity.snapshot().lastActivityAt,
+        lastActivityKind: () => operatorActivity.snapshot().lastActivityKind,
+        idleMs: () => operatorActivity.idleMs,
+        waitUntilIdle: () => operatorActivity.waitUntilIdle(),
+      },
+      log: (line: string) => {
+        try {
+          appendMainLogLine(app, line);
+        } catch {
+          // журнал не должен ронять программу
+        }
+      },
+      // Индикация оператору обновляется ПО ХОДУ прохода — и по кнопке, и по
+      // расписанию (фоновый проход). Снимок приходит из отчёта, поэтому числа
+      // в строке — это ровно то, что модуль реально сделал.
+      onProgress: (progress) => {
+        broadcastDataImportProgress(progress);
+      },
+    });
+
+    // Замечания, собранные портами, — в отчёт (теперь отчёт уже инициализирован).
+    report.notes.push(...passNotes);
+    if (perms['engines.edit'] !== true) {
+      report.notes.push('нет права на запись в карточку двигателя — перенос ничего не менял');
+    }
+    dataImportQuestions = report.questions;
+    await saveEngineDataImportReport(dataImportDir, report);
+    return report;
+  }
+
+  /** Проход переноса — с защитой от наложения (две задачи одновременно не идут). */
+  async function runDataImportOnce(): Promise<EngineDataImportReport | null> {
+    if (dataImportRunning) return null;
+    dataImportRunning = true;
+    dataImportLastStartedAt = Date.now();
+    try {
+      return await runDataImport();
+    } catch (e) {
+      appendMainLogLine(app, `engine-data-import: проход не удался — ${String(e)}`);
+      return null;
+    } finally {
+      dataImportRunning = false;
+    }
+  }
+
+  /**
+   * Расписание обхода источников.
+   *
+   * Первый проход — через две минуты после старта программы (к этому времени
+   * файлы оператора уже на месте), дальше — по настройке (по умолчанию раз в
+   * шесть часов). Настройка: переменная окружения
+   * `MATRICA_ENGINE_DATA_IMPORT_INTERVAL_MINUTES` → машинная настройка
+   * `engineDataImport.intervalMinutes` → умолчание. Таймер не удерживает
+   * программу: `unref`.
+   */
+  const DATA_IMPORT_FIRST_RUN_MS = 2 * 60_000;
+  let dataImportTimer: ReturnType<typeof setTimeout> | null = null;
+
+  async function scheduleDataImport(delayMs: number | null): Promise<void> {
+    const interval = resolveEngineDataImportIntervalMs({
+      envValue: process.env.MATRICA_ENGINE_DATA_IMPORT_INTERVAL_MINUTES ?? null,
+      settingsValue: await machineSettingNumber(SettingsKey.EngineDataImportIntervalMinutes),
+    });
+    const delay = delayMs ?? interval.intervalMs;
+    dataImportTimer = setTimeout(() => {
+      void (async () => {
+        try {
+          await runDataImportOnce();
+        } finally {
+          await scheduleDataImport(null);
+        }
+      })();
+    }, delay);
+    dataImportTimer.unref?.();
+  }
+
+  void scheduleDataImport(DATA_IMPORT_FIRST_RUN_MS).catch((e) => {
+    appendMainLogLine(app, `engine-data-import: расписание не настроено — ${String(e)}`);
+  });
+
+  /** Отчёт о переносе: что прочитано, что записано, что ждёт оператора. */
+  ipcMain.handle(
+    'fileSearch:dataImport:report',
+    async (): Promise<
+      | {
+          ok: true;
+          report: EngineDataImportReport | null;
+          history: EngineDataImportReport[];
+          questions: EngineDataImportQuestion[];
+        }
+      | Err
+    > => {
+      try {
+        const history = await readEngineDataImportReports(dataImportDir);
+        return { ok: true, report: history[0] ?? null, history, questions: dataImportQuestions };
+      } catch (e) {
+        return { ok: false, error: String(e) };
+      }
+    },
+  );
+
+  /** Состояние фонового переноса: идёт ли сейчас и когда был последний проход. */
+  ipcMain.handle(
+    'fileSearch:dataImport:status',
+    async (): Promise<{ ok: true; running: boolean; lastStartedAt: number } | Err> => {
+      try {
+        return { ok: true, running: dataImportRunning, lastStartedAt: dataImportLastStartedAt };
+      } catch (e) {
+        return { ok: false, error: String(e) };
+      }
+    },
+  );
+
+  /**
+   * Текущий снимок хода переноса — что модуль реально сделал.
+   *
+   * Нужен, чтобы панель показала СВЕЖИЕ значения, даже если оператор открыл её
+   * после начала прохода (особенно фонового, по расписанию): подписка на
+   * событие даст только то, что случится дальше, а этот канал отдаёт и то,
+   * что уже сделано. `null` — проходов ещё не было.
+   */
+  ipcMain.handle(
+    'fileSearch:dataImport:progress',
+    async (): Promise<{ ok: true; progress: EngineDataImportProgress | null } | Err> => {
+      try {
+        return { ok: true, progress: dataImportProgress };
+      } catch (e) {
+        return { ok: false, error: String(e) };
+      }
+    },
+  );
+
+  /** Перенести сейчас — по кнопке оператора (тот же проход, что идёт по расписанию). */
+  ipcMain.handle(
+    'fileSearch:dataImport:run',
+    async (): Promise<{ ok: true; report: EngineDataImportReport } | Err> => {
+      const gate = await requirePermOrResult(ctx, 'engines.edit');
+      if (!gate.ok) return gate as Err;
+      if (isViewMode(ctx)) return viewModeWriteError();
+      const report = await runDataImportOnce();
+      if (!report) return { ok: false, error: 'перенос уже идёт — дождитесь окончания' };
+      return { ok: true, report };
+    },
+  );
+
+  /**
+   * Ответ оператора на вопрос.
+   *
+   * `write` — записать в названное поле карточки (только после подтверждения
+   * оператора, как просил владелец); `skip` — не записывать.
+   *
+   * Вопрос о ЗАВЕДЕНИИ карточки (двигателя не было в программе) — ответ другой:
+   * оператор выбирает вид двигателя, и карточка заводится вместе с однозначными
+   * полями строки.
+   */
+  ipcMain.handle(
+    'fileSearch:dataImport:answer',
+    async (
+      _e,
+      args: {
+        questionId?: string;
+        decision?: 'write' | 'skip';
+        fieldCode?: string;
+        kind?: 'military' | 'civil';
+      },
+    ): Promise<{ ok: true; applied: boolean; message: string } | Err> => {
+      try {
+        const gate = await requirePermOrResult(ctx, 'engines.edit');
+        if (!gate.ok) return gate as Err;
+        if (isViewMode(ctx)) return viewModeWriteError();
+
+        const questionId = String(args?.questionId ?? '').trim();
+        const question = dataImportQuestions.find((item) => item.id === questionId);
+        if (!question) return { ok: false, error: 'вопрос не найден — проход уже завершён' };
+
+        const decision = args?.decision === 'write' ? 'write' : 'skip';
+        if (decision === 'skip') {
+          dataImportQuestions = dataImportQuestions.filter((item) => item.id !== questionId);
+          // Вопрос снят — запомнили: в следующем проходе он не задаётся заново.
+          await rememberEngineDataImportDecision({
+            storageDir: dataImportDir,
+            gapId: question.gapId,
+            newValue: question.newValue,
+            status: 'skipped',
+            engineId: question.engineId,
+            decidedBy: 'operator',
+          });
+          appendMainLogLine(
+            app,
+            `engine-data-import: оператор отказался — ${question.sourceName}, строка ${question.rowNumber}, «${question.columnHeader}»`,
+          );
+          return { ok: true, applied: false, message: 'Записано не будем — вопрос снят' };
+        }
+
+        const db = ctx.dataDb();
+        const actor = (await ctx.currentActor()) || 'local';
+        const stageWritePerms = await ctx.currentPermissions();
+
+        // ── Вопрос о заведении карточки ──────────────────────────────────────
+        if (question.createCard) {
+          const kind = args?.kind === 'civil' ? 'civil' : args?.kind === 'military' ? 'military' : null;
+          if (!kind) {
+            return { ok: false, error: 'выберите вид двигателя — без него карточку завести нельзя' };
+          }
+          const fields: Record<string, unknown> = {
+            engine_number: question.engineNumber,
+            engine_kind: kind,
+          };
+          for (const planned of question.plannedFields ?? []) {
+            const target = engineDataImportTarget(planned.code);
+            if (!target) continue;
+            const payload = engineDataImportPayload(target, planned.value);
+            if (payload == null) continue;
+            fields[target.code] = payload;
+            if (target.stageFlag) fields[target.stageFlag.code] = true;
+          }
+          const engineId = randomUUID();
+          const res = await saveEngineCardGated(
+            {
+              db,
+              actor,
+              canWriteStageRow:
+                stageWritePerms['work_sheets.edit'] === true || stageWritePerms['operations.edit'] === true,
+            },
+            engineId,
+            fields,
+          );
+          if (!res.ok) return { ok: false, error: res.error };
+          dataImportQuestions = dataImportQuestions.filter((item) => item.id !== questionId);
+          // Карточка заведена — запомнили: повторный проход не заведёт её заново
+          // и не спросит про то же самое.
+          await rememberEngineDataImportDecision({
+            storageDir: dataImportDir,
+            gapId: question.gapId,
+            newValue: question.newValue,
+            status: 'applied',
+            writtenValue: question.newValue,
+            engineId: engineId,
+            decidedBy: 'operator',
+          });
+          appendMainLogLine(
+            app,
+            `engine-data-import: оператор завёл карточку — ${question.engineNumber}, вид ${kind === 'military' ? 'ГОЗ' : 'гражданский'}, ` +
+              `полей ${Object.keys(fields).length - 2}; из «${question.sourceName}», строка ${question.rowNumber}`,
+          );
+          // Карточка заведена и наполнена — это факт, который показываем в
+          // индикации (оператор может сходить и посмотреть её глазами).
+          noteDataImportOperatorWrite(
+            question.engineNumber,
+            (question.plannedFields ?? []).map((field) => field.label),
+          );
+          return {
+            ok: true,
+            applied: true,
+            message: `Карточка «${question.engineNumber}» заведена`,
+          };
+        }
+
+        const fieldCode = String(args?.fieldCode ?? question.fieldCode ?? '').trim();
+        const target = engineDataImportTarget(fieldCode);
+        if (!target) {
+          return { ok: false, error: 'выберите поле карточки, куда записать значение' };
+        }
+        if (!question.engineId) {
+          return { ok: false, error: 'двигатель не найден — записывать некуда' };
+        }
+
+        // Значение вида двигателя идёт ссылкой на марку из справочника, а не
+        // набранным текстом (решение владельца 11.12.2026): тот же сборщик полей,
+        // что и в автоматическом пути (engineDataImportFieldsFor).
+        const reference = target.reference
+          ? await findEngineBrandByName(db, question.newValue).catch(() => null)
+          : null;
+        const fields = engineDataImportFieldsFor({ target, value: question.newValue, reference });
+        if (!fields) {
+          return { ok: false, error: `значение «${question.newValue}» не подходит полю «${target.label}»` };
+        }
+
+        const res = await saveEngineCardGated(
+          {
+            db,
+            actor,
+            canWriteStageRow:
+              stageWritePerms['work_sheets.edit'] === true || stageWritePerms['operations.edit'] === true,
+          },
+          question.engineId,
+          fields,
+        );
+        if (!res.ok) return { ok: false, error: res.error };
+
+        dataImportQuestions = dataImportQuestions.filter((item) => item.id !== questionId);
+        // Оператор ответил — запомнили: в следующем проходе тот же вопрос ни
+        // модели, ни оператору не задаётся заново.
+        await rememberEngineDataImportDecision({
+          storageDir: dataImportDir,
+          gapId: question.gapId,
+          newValue: question.newValue,
+          status: 'applied',
+          writtenValue: engineDataImportCardValueText(fields[target.code] ?? null),
+          engineId: question.engineId,
+          decidedBy: 'operator',
+        });
+        appendMainLogLine(
+          app,
+          `engine-data-import: оператор подтвердил — ${question.sourceName}, строка ${question.rowNumber}, ` +
+            `поле «${target.label}» = «${question.newValue}»`,
+        );
+        // Поле записано оператором — показываем это в индикации: карточка
+        // изменилась, оператор может её посмотреть.
+        noteDataImportOperatorWrite(question.engineNumber, [target.label]);
+        return { ok: true, applied: true, message: `Записано в «${target.label}»` };
       } catch (e) {
         return { ok: false, error: String(e) };
       }

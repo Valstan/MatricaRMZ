@@ -465,6 +465,49 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS erp_engine_numbers_status_idx ON erp_engine_numbers(status);
 
+    -- Карточки изделий (заказ владельца 09.12.2026, миграция сервера 0146).
+    -- Реплика не строже сервера: повторяем ровно серверную nullability.
+    -- Принадлежность «ремфонд или заказ» полем НЕ едет — она выводится из
+    -- contract_id (null ⇒ на ремфонде).
+    CREATE TABLE IF NOT EXISTS erp_product_cards (
+      id text PRIMARY KEY NOT NULL,
+      product_number text,
+      product_name text,
+      product_kind text,
+      nomenclature_id text,
+      contract_id text,
+      contract_section_number text,
+      customer_id text,
+      workshop_id text,
+      arrival_date integer,
+      shipping_date integer,
+      current_stage_code text,
+      current_stage_at integer,
+      product_note text,
+      created_at integer NOT NULL,
+      updated_at integer NOT NULL,
+      last_server_seq integer,
+      deleted_at integer,
+      sync_status text NOT NULL DEFAULT 'synced'
+    );
+    CREATE INDEX IF NOT EXISTS erp_product_cards_number_idx ON erp_product_cards(product_number);
+    CREATE INDEX IF NOT EXISTS erp_product_cards_contract_idx ON erp_product_cards(contract_id);
+
+    CREATE TABLE IF NOT EXISTS erp_product_card_numbers (
+      id text PRIMARY KEY NOT NULL,
+      product_number text NOT NULL,
+      product_id text,
+      issued_year integer,
+      issued_by text,
+      issued_at integer NOT NULL,
+      created_at integer NOT NULL,
+      updated_at integer NOT NULL,
+      last_server_seq integer,
+      deleted_at integer,
+      sync_status text NOT NULL DEFAULT 'synced'
+    );
+    CREATE INDEX IF NOT EXISTS erp_product_card_numbers_number_idx ON erp_product_card_numbers(product_number);
+
     CREATE TABLE IF NOT EXISTS ppe_norm_sets (
       id text PRIMARY KEY NOT NULL,
       name text NOT NULL,
@@ -672,6 +715,9 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
       engine_number text NOT NULL,
       nomenclature_id text,
       nomenclature_name text NOT NULL DEFAULT '',
+      product_id text,
+      product_name text NOT NULL DEFAULT '',
+      product_number text NOT NULL DEFAULT '',
       state text,
       shipping_plan_at integer,
       factors text NOT NULL,
@@ -1252,6 +1298,27 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
     }
     if (!columns.has('nomenclature_name')) {
       sqlite.exec(`ALTER TABLE erp_production_program_rows ADD COLUMN nomenclature_name text NOT NULL DEFAULT '';`);
+    }
+  }
+
+  // erp_production_program_rows.product_id / product_name / product_number — карточка
+  // изделия в строке плана (миграция сервера 0146, заказ владельца 09.12.2026):
+  // третий вид позиции готовой продукции. null — строка про двигателя или
+  // деталь, как у всех старых строк.
+  //
+  // Почему ALTER, а не только CREATE TABLE выше: долгоживущая БД парка создана
+  // без этих колонок, а CREATE TABLE IF NOT EXISTS на существующей таблице ничего
+  // не меняет. Здесь — страховка для тех, кто идёт мимо версионной цепочки.
+  if (hasTable('erp_production_program_rows')) {
+    const columns = columnNames('erp_production_program_rows');
+    if (!columns.has('product_id')) {
+      sqlite.exec(`ALTER TABLE erp_production_program_rows ADD COLUMN product_id text;`);
+    }
+    if (!columns.has('product_name')) {
+      sqlite.exec(`ALTER TABLE erp_production_program_rows ADD COLUMN product_name text NOT NULL DEFAULT '';`);
+    }
+    if (!columns.has('product_number')) {
+      sqlite.exec(`ALTER TABLE erp_production_program_rows ADD COLUMN product_number text NOT NULL DEFAULT '';`);
     }
   }
 

@@ -17,7 +17,9 @@ import {
   parseContractSections,
   parseProductionProgramAttachments,
   parseProductionProgramSignatureSlots,
+  productionProgramAtPlantEngines,
   productionProgramCounterpartyLabel,
+  productionProgramContractCode,
   productionProgramEngineHint,
   productionProgramEngineIndex,
   productionProgramEngineStage,
@@ -28,6 +30,7 @@ import {
   productionProgramPagination,
   productionProgramPendingCandidates,
   productionProgramPeriodKind,
+  productionProgramPickerEngineRow,
   productionProgramGroupKey,
   productionProgramHalfKeyParts,
   productionProgramHierarchy,
@@ -40,6 +43,9 @@ import {
   productionProgramRowFromEngine,
   productionProgramRowFromNomenclature,
   productionProgramRowTone,
+  PRODUCTION_PROGRAM_SIGNATURE_SLOTS,
+  productionProgramSignatureSnapshot,
+  productionProgramSignaturesFrozen,
   productionProgramSignatureTemplateSlots,
   productionProgramStageOptions,
   productionProgramTitle,
@@ -48,7 +54,6 @@ import {
   serializeProductionProgramAttachments,
   type EngineListItem,
   type FileRef,
-  type PrintSignatureSlot,
   type ProductionProgramDto,
   type ProductionProgramItemKind,
   type ProductionProgramSignatureTemplate,
@@ -63,7 +68,8 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрезы 3–4).
+import { useConfirm } from '../components/ConfirmContext.js';
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрезы 3–4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 // Единый модуль вложений карточки — общий для всех разделов программы
 // (заказ владельца 04.12.2026: «фото и документы» программы).
@@ -76,10 +82,12 @@ import { ListRowHandle } from '../components/ListRowHandle.js';
 import { MailSendButton } from '../components/MailSendButton.js';
 import { MailComposeDialog } from '../components/MailComposeDialog.js';
 import { PageToolbar } from '../components/PageToolbar.js';
+import { PrintSignatureBlockEditor } from '../components/PrintSignatureBlockEditor.js';
 import {
   ProductionProgramAddEnginesByNumbersDialog,
   type ProductionProgramAddByNumbersResult,
 } from '../components/ProductionProgramAddEnginesByNumbersDialog.js';
+import { ProductionProgramAtPlantDialog } from '../components/ProductionProgramAtPlantDialog.js';
 import {
   ProductionProgramStageDialog,
   type ProductionProgramStageSubmitArgs,
@@ -265,13 +273,15 @@ function sameFileList(a: readonly FileRef[], b: readonly FileRef[]): boolean {
 /**
  * Что выбрано в поле поиска позиции (промт КАРМАНА #876, п.12–13).
  *
- * Одно поле ищет и двигатель, и деталь, и договор: выбор хранит, ЧТО именно
- * выбрано, потому что у трёх сущностей разные id и разные правила добавления.
+ * Одно поле ищет и двигатель, и деталь: выбор хранит, ЧТО именно выбрано,
+ * потому что у сущностей разные id и разные правила добавления.
+ *
+ * Договор и поставщик в выборе НЕ остаются: по ним открывается список их
+ * двигателей на заводе (заказ владельца 10.12.2026) — отдельное окно.
  */
 type PickerSelection =
   | { kind: 'engine'; id: string }
-  | { kind: 'nomenclature'; id: string; name: string }
-  | { kind: 'contract'; id: string };
+  | { kind: 'nomenclature'; id: string; name: string };
 
 /** Деталь (номенклатура), найденная по названию. */
 type NomenclatureMatch = {
@@ -281,10 +291,27 @@ type NomenclatureMatch = {
   sku: string;
 };
 
-/** Префиксы id в поле поиска: одно поле, три вида позиций. */
+/** Префиксы id в поле поиска: одно поле, четыре вида позиций. */
 const PICKER_ENGINE_PREFIX = 'engine:';
 const PICKER_NOMENCLATURE_PREFIX = 'nomenclature:';
 const PICKER_CONTRACT_PREFIX = 'contract:';
+const PICKER_SUPPLIER_PREFIX = 'supplier:';
+
+/**
+ * Колонки выпадающего меню одиночного добавления (заказ владельца 10.12.2026).
+ *
+ * Вид · № двигателя · Марка двигателя · Код договора · Поставщик.
+ *
+ * Ширины — пиксели: колонки должны читаться как таблица, а ширина попапа
+ * считается по ним (см. `SearchSelect`).
+ */
+const PICKER_COLUMN_HEADERS = [
+  { label: 'Вид', width: 84 },
+  { label: '№ двигателя', width: 118 },
+  { label: 'Марка двигателя', width: 132 },
+  { label: 'Код договора', width: 104 },
+  { label: 'Поставщик', width: 210 },
+];
 
 /** Поля шапки программы, которые оператор правит на экране. */
 type ProgramHeaderFields = {
@@ -458,6 +485,9 @@ function programStateLabel(state: string | null | undefined): string {
 }
 
 export function ProductionProgramPage(props: Props) {
+  /** Диалоги программы (подтверждение, ввод строки) — свои, не системный prompt. */
+  const { promptText } = useConfirm();
+
   /**
    * Программы как приехали из реплики (в том порядке, в каком отдал сервер).
    *
@@ -534,13 +564,21 @@ export function ProductionProgramPage(props: Props) {
   const pickerValue = useMemo(() => {
     if (!picker) return null;
     if (picker.kind === 'engine') return `${PICKER_ENGINE_PREFIX}${picker.id}`;
-    if (picker.kind === 'nomenclature') return `${PICKER_NOMENCLATURE_PREFIX}${picker.id}`;
-    return `${PICKER_CONTRACT_PREFIX}${picker.id}`;
+    return `${PICKER_NOMENCLATURE_PREFIX}${picker.id}`;
   }, [picker]);
   /** Найденные по названию детали (номенклатуры) — подгружаются по мере ввода. */
   const [nomenclatureMatches, setNomenclatureMatches] = useState<NomenclatureMatch[]>([]);
   /** Договор, выбранный для детали: деталь может входить в два договора. */
   const [nomenclatureContractId, setNomenclatureContractId] = useState<string>('');
+  /**
+   * Выбор контракта или поставщика → список его двигателей на заводе
+   * (заказ владельца 10.12.2026). null — окно закрыто.
+   */
+  const [atPlantPicker, setAtPlantPicker] = useState<{
+    mode: 'contract' | 'supplier';
+    title: string;
+    contractIds: string[];
+  } | null>(null);
   /** Фильтр списка позиций: «двигатели» / «детали» / все (промт КАРМАНА #876, п.15). */
   const [itemKindFilter, setItemKindFilter] = useState<ProductionProgramItemKind | 'all'>('all');
   // Превью печати открыто? Данные для него — общая модель печати (`programPrintInput`),
@@ -555,6 +593,15 @@ export function ProductionProgramPage(props: Props) {
    * смене программы вкладка возвращается к «Программе» (см. selectProgram).
    */
   const [programTab, setProgramTab] = useState<ProductionProgramTab>('program');
+  /**
+   * Запрос «открыть окно скана» — счётчик (каждый новый запрос = новое открытие).
+   *
+   * Съёмку делает общий модуль вложений (`AttachmentsPanel` → `ScanSettingsDialog` →
+   * `scannerService` в main). Кнопка «Сканировать» в управляющих кнопках программы
+   * не заводит свой сканер: она переключает на вкладку «Фото и документы» и
+   * поднимает счётчик, а панель открывает окно скана у себя.
+   */
+  const [scanRequest, setScanRequest] = useState(0);
   /** Что собираем в файл прямо сейчас («В Word» / «В Excel»). */
   const [exportBusy, setExportBusy] = useState<'docx' | 'xlsx' | null>(null);
   // Вид периода: null — показываем вид, выведенный из самих дат.
@@ -1209,8 +1256,7 @@ export function ProductionProgramPage(props: Props) {
    *
    * Имя спрашивает вызывающий (окно печати): без названия шаблон не найти.
    */
-  const saveSignatureTemplateAsDefault = async (name: string) => {
-    if (!selected) return;
+  const saveSignatureTemplateAsDefault = async (name: string) => {    if (!selected) return;
     // Состав программы: сохранённый — как есть; null («не трогал») — роли по
     // умолчанию, иначе в шаблон ушёл бы ПУСТОЙ набор.
     const saved = selected.signatureSlots
@@ -1237,6 +1283,27 @@ export function ProductionProgramPage(props: Props) {
     } finally {
       setBusy(false);
     }
+  };
+
+  /**
+   * Имя шаблона спрашиваем СВОИМ диалогом программы.
+   *
+   * Системный `window.prompt` в окне Electron не работает: обработчик выходил по
+   * «пустое имя — и всё», и кнопка молча ничего не делала (промт КАРМАНА #876,
+   * п.1). Поэтому диалог — тот же, что у программы (`ConfirmContext`).
+   */
+  const promptSignatureTemplateName = async () => {
+    const name = await promptText({
+      title: 'Название шаблона подписей',
+      detail:
+        'Шаблон сохранится под этим именем и появится в списке выбора. Имя можно поменять позже.',
+      placeholder: 'Подписи ПП',
+      confirmLabel: 'Сохранить',
+    });
+    if (!name) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    await saveSignatureTemplateAsDefault(trimmed);
   };
 
   // План ведёт сервер, клиент читает реплику: только что созданный план приедет
@@ -1474,7 +1541,7 @@ export function ProductionProgramPage(props: Props) {
   }, [hierarchy.currentHalfKey]);
 
   /**
-   * Нейросеть подготовила список — открываем окно «Добавить двигатели списком».
+   * ИИваныч подготовил список — открываем окно «Добавить двигатели списком».
    *
    * Само окно забирает готовый список при открытии (`takePreparedAdd`), поэтому здесь
    * достаточно его открыть. Пачка чужой программы не трогаем: она дождётся своего
@@ -1707,6 +1774,10 @@ export function ProductionProgramPage(props: Props) {
    * Наименование контрагента — ПОЛНОЕ, из карточки двигателя: владелец 02.12.2026
    * (промт КАРМАНА #876, п.7) — «у всех контрагентов программы печатается
    * наименование (в том числе «ММУСТЦ ДОСААФ России»), кода вместо наименования нет».
+   *
+   * Вместе с подписью договор несёт ТРЁХЗНАЧНЫЙ КОД и наименование поставщика —
+   * их показывает выпадающее меню одиночного добавления (заказ владельца
+   * 10.12.2026). Код — тем же правилом, что печать (`productionProgramContractCode`).
    */
   const contracts = useMemo(() => {
     const organizationById = new Map<string, string>();
@@ -1720,13 +1791,19 @@ export function ProductionProgramPage(props: Props) {
       // Полное наименование контрагента — из строгой таблицы (по id договора).
       const counterpartyId = String(contractCounterpartyId[id] ?? '').trim();
       const fullName = counterpartyId ? String(counterpartyNames.get(counterpartyId) ?? '').trim() : '';
+      const number = contractNumberById.get(id) ?? '';
+      // Поставщик (он же контрагент договора): полное наименование из справочника,
+      // а если его нет — имя из карточки двигателя.
+      const supplierName = fullName || organizationById.get(id) || '';
       return {
         id,
         label:
           productionProgramCounterpartyLabel({
-            counterpartyName: fullName || organizationById.get(id),
-            contractNumber: contractNumberById.get(id),
+            counterpartyName: supplierName,
+            contractNumber: number,
           }) || 'Договор без номера',
+        code: productionProgramContractCode(number),
+        supplierName,
       };
     });
   }, [props.engines, contractNumberById, contractCounterpartyId, counterpartyNames]);
@@ -1734,24 +1811,139 @@ export function ProductionProgramPage(props: Props) {
   const contractOptions = useMemo(() => contracts.map((c) => ({ id: c.id, label: c.label })), [contracts]);
 
   /**
+   * ПОСТАВЩИКИ — контрагенты договоров (заказ владельца 10.12.2026).
+   *
+   * Поставщик — это контрагент договора: полное наименование из справочника
+   * `erp_counterparties` («ММУСТЦ ДОСААФ России»), а если его нет — имя из
+   * карточки двигателя. Ключ — id контрагента, а не текст: по тексту два
+   * договора одного контрагента разъезжаются на «ДОСААФ» и «ДОСААФ (Москва)».
+   */
+  const suppliers = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; contractIds: string[] }>();
+    for (const c of contracts) {
+      const name = c.supplierName.trim();
+      if (!name) continue;
+      const counterpartyId = String(contractCounterpartyId[c.id] ?? '').trim();
+      const key = counterpartyId ? `id:${counterpartyId}` : `name:${name.toLowerCase()}`;
+      const existing = map.get(key);
+      if (existing) {
+        if (!existing.contractIds.includes(c.id)) existing.contractIds.push(c.id);
+        continue;
+      }
+      map.set(key, { id: key, name, contractIds: [c.id] });
+    }
+    return [...map.values()];
+  }, [contracts, contractCounterpartyId]);
+
+  /** Сколько двигателей сейчас на заводе — по договору и по поставщику. */
+  const atPlantCountByContract = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of contracts) {
+      map.set(
+        c.id,
+        productionProgramAtPlantEngines({ engines: props.engines, contractIds: [c.id] }).length,
+      );
+    }
+    return map;
+  }, [contracts, props.engines]);
+
+  const atPlantCountBySupplier = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const s of suppliers) {
+      map.set(
+        s.id,
+        productionProgramAtPlantEngines({ engines: props.engines, contractIds: s.contractIds }).length,
+      );
+    }
+    return map;
+  }, [suppliers, props.engines]);
+
+  /** Договор по id: код договора и наименование поставщика — для меню и модалки. */
+  const contractInfoById = useMemo(() => {
+    const map = new Map<string, { id: string; label: string; code: string; supplierName: string }>();
+    for (const c of contracts) {
+      map.set(c.id, { id: c.id, label: c.label, code: c.code, supplierName: c.supplierName });
+    }
+    return map;
+  }, [contracts]);
+
+  /** Договор по id — подпись, код и поставщик (для меню и модалки). */
+  const contractByIdOf = useCallback(
+    (contractId: string) => contractInfoById.get(String(contractId)) ?? null,
+    [contractInfoById],
+  );
+
+  /**
    * ПОИСК — ОДНО ПОЛЕ (промт КАРМАНА #876, п.12–13).
    *
    * В списке — двигатели, детали (номенклатура) и договоры: поле ищет и то, и то,
    * и третье. Отдельного поля «Договор» больше нет — именно из-за него поиск
    * после добавления шёл в рамках старого договора.
+   *
+   * ЧТО ПОКАЗЫВАЕТ МЕНЮ (заказ владельца 10.12.2026): по каждому варианту —
+   * номер двигателя, марку двигателя, трёхзначный код контракта и наименование
+   * поставщика. Раньше в списке была одна строка «марка + номер», и выбрать
+   * нужный двигатель в потоке одноимённых было нечем.
    */
   const pickerOptions = useMemo(() => {
-    const options: Array<{ id: string; label: string; searchText?: string; hintText?: string }> = [];
+    const options: Array<{
+      id: string;
+      label: string;
+      searchText?: string;
+      hintText?: string;
+      columns?: string[];
+      subLabel?: string;
+    }> = [];
+    const contractById = new Map(contracts.map((c) => [c.id, c]));
     for (const c of contracts) {
-      options.push({ id: `${PICKER_CONTRACT_PREFIX}${c.id}`, label: c.label, searchText: c.label, hintText: 'договор' });
+      options.push({
+        id: `${PICKER_CONTRACT_PREFIX}${c.id}`,
+        label: c.label,
+        searchText: c.label,
+        hintText: 'договор',
+        columns: ['договор', '—', '—', c.code || '—', c.supplierName || '—'],
+        subLabel: `на заводе: ${atPlantCountByContract.get(c.id) ?? 0}`,
+      });
+    }
+    // Поставщик (контрагент) — по нему показываем его двигатели на заводе.
+    for (const s of suppliers) {
+      options.push({
+        id: `${PICKER_SUPPLIER_PREFIX}${s.id}`,
+        label: s.name,
+        searchText: s.name,
+        hintText: 'поставщик',
+        columns: ['поставщик', '—', '—', '—', s.name],
+        subLabel: `договоров: ${s.contractIds.length} · на заводе: ${atPlantCountBySupplier.get(s.id) ?? 0}`,
+      });
     }
     for (const e of props.engines) {
-      const label = [e.engineBrand, e.engineNumber].filter(Boolean).join(' ') || String(e.id);
+      const contractId = String(e.contractId ?? '');
+      const contract = contractById.get(contractId);
+      // Данные варианта — доменным правилом: номер, марка, код договора и
+      // поставщик собираются ОДИНАКОВО для меню и для отчёта.
+      const row = productionProgramPickerEngineRow({
+        engineNumber: e.engineNumber,
+        engineBrand: e.engineBrand,
+        contractNumber: contractNumberOf(e),
+        supplierName: contract?.supplierName ?? e.customerName,
+      });
+      const label = [row.engineBrand, row.engineNumber].filter(Boolean).join(' ') || String(e.id);
       options.push({
         id: `${PICKER_ENGINE_PREFIX}${e.id}`,
         label,
-        searchText: [label, e.customerName, e.contractName].filter(Boolean).join(' '),
+        // Поиск идёт и по номеру, и по марке, и по коду договора, и по поставщику.
+        searchText: [
+          row.engineNumber,
+          row.engineBrand,
+          row.contractCode,
+          row.supplierName,
+          e.contractName,
+          e.customerName,
+        ]
+          .filter(Boolean)
+          .join(' '),
         hintText: 'двигатель',
+        columns: ['двигатель', row.engineNumber || '—', row.engineBrand || '—', row.contractCode || '—', row.supplierName || '—'],
       });
     }
     for (const n of nomenclatureMatches) {
@@ -1761,10 +1953,13 @@ export function ProductionProgramPage(props: Props) {
         label,
         searchText: label,
         hintText: 'деталь',
+        columns: ['деталь', '—', '—', '—', '—'],
+        // Название детали — под колонками: в колонках двигателя для неё места нет.
+        subLabel: label,
       });
     }
     return options;
-  }, [contracts, props.engines, nomenclatureMatches]);
+  }, [contracts, suppliers, props.engines, nomenclatureMatches, contractNumberOf, atPlantCountByContract, atPlantCountBySupplier]);
 
   /**
    * Живая подпись договора (шапка группы): контрагент и полный номер.
@@ -2175,6 +2370,31 @@ export function ProductionProgramPage(props: Props) {
   };
 
   /**
+   * Статус программы: при переводе в «Утверждено» подписи ЗАМОРАЖИВАЮТСЯ.
+   *
+   * Правило владельца (07.12.2026): у программы в статусе «Утверждено» подписи
+   * не переобновляются никогда — ни при печати, ни при изменении данных
+   * сотрудника. Чтобы это было правдой и после смены должности сотрудника, в
+   * момент утверждения подписи фиксируются СНИМКОМ: текущие должность и ФИО из
+   * карточек. Дальше утверждённая программа печатается ровно этот снимок.
+   *
+   * Черновик остаётся живым: его подписи пересобираются из текущей базы при
+   * каждой печати (смена должности сотрудника меняет подпись сама).
+   */
+  const applyProgramStatus = (next: string) => {
+    const status = next === 'approved' ? 'approved' : 'draft';
+    if (status === 'approved' && selected?.signatureSlots) {
+      const saved = parseProductionProgramSignatureSlots(selected.signatureSlots);
+      if (saved.length > 0) {
+        const snapshot = productionProgramSignatureSnapshot(saved, employees);
+        setHeader({ status, signatureSlots: serializePrintSignatureSlots(snapshot) });
+        return;
+      }
+    }
+    setHeader({ status });
+  };
+
+  /**
    * Файлы программы — вкладка «Фото и документы» (заказ владельца 04.12.2026).
    *
    * На сервер уходит ДЕЛЬТА (что приложили, что сняли), а не перечень целиком:
@@ -2465,24 +2685,68 @@ export function ProductionProgramPage(props: Props) {
   }, []);
 
   /**
+   * Добавление ДВИГАТЕЛЯ в план — прямо из выпадающего меню (заказ владельца
+   * 10.12.2026).
+   *
+   * Выбор двигателя в меню И ЕСТЬ добавление: второго шага («Добавить в план»)
+   * для двигателя больше нет — иначе оператор выбирал вариант и ничего не
+   * происходило (в меню не было видно, ЧТО он выбрал, и строка не появлялась).
+   *
+   * Строка собирается тем же доменным правилом, что и при добавлении из списка
+   * двигателей, и уходит на сервер тем же путём (`applyRows` → автосохранение).
+   */
+  async function addEngineToPlan(engineId: string): Promise<void> {
+    const engine = engineById.get(engineId);
+    if (!engine) return;
+    // Отгруженный двигатель в план не берём — тем же правилом, что и «Добавить
+    // списком» (домен `productionProgramAddByNumbers`): подсказка «в план не
+    // берём» иначе обещала бы оператору одно, а план получал бы другое.
+    const hint = productionProgramEngineHint(engine);
+    if (hint.tone === 'block') {
+      setError(hint.text);
+      return;
+    }
+    const contractId = String(engine.contractId ?? '');
+    const kind = contractId ? await contractKindOf(contractId) : null;
+    // Шапка группы — человеческое наименование договора (контрагент и номер).
+    // Наименования нет — строку не берём: без группы строки план не складывается.
+    const groupLabel = contractLabelById.get(contractId) ?? '';
+    if (!groupLabel || groupLabel === 'Договор без номера') {
+      setError(
+        'У двигателя нет наименования договора — строка плана без него не имеет группы. Заведите договор (наименование и номер) и повторите.',
+      );
+      return;
+    }
+    const newRow: DraftRow = {
+      ...productionProgramRowFromEngine({ id: crypto.randomUUID(), engine, groupLabel, contractKind: kind }),
+      orderNo: rowsRef.current.length + 1,
+      // Отметки у новой строки нет: её ставит оператор, руками.
+      operatorNote: null,
+    };
+    applyRows((prev) => [...prev, newRow], selectedId);
+    setPicker(null);
+    setPickerQuery('');
+    const engineLabel =
+      [String(engine.engineBrand ?? '').trim(), String(engine.engineNumber ?? '').trim()].filter(Boolean).join(' ') ||
+      String(engine.engineNumber ?? '').trim();
+    setStatus(`Двигатель добавлен в план: ${engineLabel}. ${hint.text}`);
+  }
+
+  /**
    * Добавление выбранного в поле поиска (промт КАРМАНА #876, п.12–13).
    *
-   * Двигатель — как раньше: строка собирается общим доменным правилом.
    * Деталь (номенклатура) — своей строкой: у неё свой договор (деталь может
-   * входить в два договора — выбирает оператор) и своё наименование.
+   * входить в два договора — выбирает оператор) и своё наименование. Двигатель
+   * сюда не попадает: он добавляется сразу при выборе в меню (`addEngineToPlan`).
    *
    * ПОСЛЕ ДОБАВЛЕНИЯ ПОЛЕ ПУСТОЕ (п.12): и выбранное, и набранное. Раньше
    * оставался выбранный договор, и следующий поиск шёл в рамках него — нужный
    * двигатель не находился.
    */
-  async function addPickedItem() {
+  async function addPickedItem(chosenContractId?: string) {
     if (!picker) return;
-    if (picker.kind === 'contract') {
-      setError('Выбран договор. Выберите двигатель или деталь — договор в плане появляется вместе со строкой.');
-      return;
-    }
     if (picker.kind === 'nomenclature') {
-      const contractId = String(nomenclatureContractId ?? '').trim();
+      const contractId = String(chosenContractId ?? nomenclatureContractId ?? '').trim();
       if (!contractId) {
         setError('Выберите договор для детали: деталь может входить в два договора.');
         return;
@@ -2511,33 +2775,9 @@ export function ProductionProgramPage(props: Props) {
       setStatus(`Деталь добавлена в план: ${picker.name}.`);
       return;
     }
-    const engine = engineById.get(picker.id);
-    if (!engine) return;
-    const contractId = String(engine.contractId ?? '');
-    const kind = contractId ? await contractKindOf(contractId) : null;
-    // Шапка группы — человеческое наименование договора (контрагент и номер).
-    // Идентификатор в неё не идёт: в отчёте это «номер вместо наименования».
-    // Наименования нет — строку не берём: без группы строки план не складывается.
-    const groupLabel = contractLabelById.get(contractId) ?? '';
-    if (!groupLabel || groupLabel === 'Договор без номера') {
-      setError(
-        'У двигателя нет наименования договора — строка плана без него не имеет группы. Заведите договор (наименование и номер) и повторите.',
-      );
-      return;
-    }
-    // Строка уходит на сервер сама (автосохранение) и до этого не пропадает:
-    // живое обновление реплики не трогает несохранённое (баг 19.11.2026).
-    // Строка собирается общим доменным правилом — тем же, что и при добавлении
-    // из списка двигателей.
-    const newRow: DraftRow = {
-      ...productionProgramRowFromEngine({ id: crypto.randomUUID(), engine, groupLabel, contractKind: kind }),
-      orderNo: rowsRef.current.length + 1,
-      // Отметки у новой строки нет: её ставит оператор, руками.
-      operatorNote: null,
-    };
-    applyRows((prev) => [...prev, newRow], selectedId);
-    setPicker(null);
-    setPickerQuery('');
+    // Двигатель — на кнопку больше не попадает (выбор в меню добавляет сразу),
+    // но путь остаётся тем же, чтобы правило строки было в одном месте.
+    await addEngineToPlan(picker.id);
   }
 
   /**
@@ -2904,8 +3144,34 @@ export function ProductionProgramPage(props: Props) {
       // Состав подписей — сохранённый оператором. `null` (не задан) — печатаются роли
       // по умолчанию; сохранённый набор заменяет их целиком.
       signatureSlots: selected.signatureSlots ? parseProductionProgramSignatureSlots(selected.signatureSlots) : null,
+      // Статус программы: у черновика подписи живые (собираются из текущей базы
+      // сотрудников), у утверждённой — зафиксированный снимок.
+      status: selected.status,
     };
   }, [selected, rows, props.engines, employees]);
+
+  /**
+   * Состав подписей программы — для раздела «Подписи».
+   *
+   * Тот же разбор, что уходит в печать: `null` (оператор блок не трогал) — роли
+   * по умолчанию, сохранённый набор — как есть. Раздел показывает ровно то, что
+   * уйдёт на бумагу, — и порядок списка = порядок печати.
+   */
+  const programSignatureSlots = useMemo(
+    () =>
+      resolveProductionProgramSignatureSlots(
+        selected?.signatureSlots ? parseProductionProgramSignatureSlots(selected.signatureSlots) : null,
+      ),
+    [selected?.signatureSlots],
+  );
+
+  /**
+   * Зафиксированы ли подписи (программа утверждена).
+   *
+   * У утверждённой программы подписи — снимок: их не переобновляет ни смена
+   * должности в карточке, ни правка состава (заказ владельца 07.12.2026).
+   */
+  const signatureFrozen = productionProgramSignaturesFrozen(selected?.status);
 
   /**
    * Кнопка «Печать» открывает ПРЕВЬЮ, а не принтер (владелец 10.11.2026):
@@ -2916,6 +3182,33 @@ export function ProductionProgramPage(props: Props) {
   function openPrintPreview() {
     if (!selected) return;
     setPrintPreviewOpen(true);
+  }
+
+  /**
+   * «Сканировать» в управляющих кнопках модуля (заказ владельца 09.12.2026):
+   * распечатанную программу с подписями оператор отсканирует и вернёт обратно
+   * в эту же программу — для истории и подтверждения выполнения.
+   *
+   * Съёмку делает общий модуль сканирования из «Фотодокументов» — тот же
+   * `AttachmentsPanel` с `ScanSettingsDialog` и `scannerService` в main. Своего
+   * сканера в программе не заводим: иначе съёмка, загрузка и привязка к карточке
+   * жили бы в двух местах и разошлись бы.
+   *
+   * Поэтому кнопка делает две вещи: открывает вкладку «Фото и документы» (где
+   * скан и будет лежать — оператор видит, куда он попал) и поднимает счётчик
+   * запроса, по которому панель открывает окно скана у себя.
+   *
+   * Подписи программы при этом НЕ трогаются: правка перечня файлов уходит
+   * дельтой (`attachments` без полей шапки), поэтому слоты подписей у
+   * утверждённой программы остаются тем же снимком, что и до скана, а статус
+   * программы не меняется (вложение — доказательство, а не статус; решение
+   * совета 04.12.2026).
+   */
+  function openProgramScan() {
+    if (!selected) return;
+    if (!props.canViewFiles || !props.canUploadFiles || !props.canEdit) return;
+    setProgramTab('files');
+    setScanRequest((n) => n + 1);
   }
 
   /**
@@ -3051,9 +3344,6 @@ export function ProductionProgramPage(props: Props) {
       setError('Не удалось скопировать в буфер обмена');
     }
   }
-
-  const hint =
-    picker?.kind === 'engine' ? productionProgramEngineHint(engineById.get(picker.id) ?? null) : null;
 
   // Подпись — одна строка: подписи одинаковой высоты ⇒ поля стоят на одной линии.
   // Обёртка — грид: подпись и контрол в одной ячейке (два узла в ячейку класть нельзя).
@@ -3263,14 +3553,32 @@ export function ProductionProgramPage(props: Props) {
       {layout.railView === 'catalog' ? (
         <SectionCard
           title="Производственные программы"
-          actions={
-            props.canEdit ? (
+        >
+          {/* Ряд действий — ОТДЕЛЬНОЙ строкой над каталогом, а не в шапке карточки:
+              колонка узкая, в шапке двум кнопкам места не хватает, и «ИИваныч»
+              уезжал на вторую строку. Требование владельца (10.12.2026): «ИИваныч»
+              рядом с «Новый план», на одном уровне в ряду. Ряд переносится на
+              узком экране (кнопки не режутся). */}
+          <div
+            style={{
+              display: 'flex',
+              gap: 8,
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+              flexWrap: 'wrap',
+              marginBottom: 8,
+            }}
+          >
+            {props.canEdit ? (
               <Button onClick={() => void createProgram()} disabled={busy}>
                 Новый план
               </Button>
-            ) : null
-          }
-        >
+            ) : null}
+            <AiSectionButton
+              section="production_program"
+              context={{ programTitle: selected?.title ?? '' }}
+            />
+          </div>
           <div style={{ display: 'grid', gap: 8 }}>
             {/* Переключатель вида списка — рядом с плашками, а не в шапке карточки:
                 в шапке он отбирал бы место у названия раздела. */}
@@ -3306,14 +3614,30 @@ export function ProductionProgramPage(props: Props) {
       ) : layout.railView === 'cards' ? (
         <SectionCard
           title="Производственные программы"
-          actions={
-            props.canEdit ? (
+        >
+          {/* Тот же ряд действий, что и в каталоге: «Новый план» и «ИИваныч»
+              на одном уровне, отдельной строкой (в шапке карточки места на две
+              кнопки не хватает — колонка узкая). */}
+          <div
+            style={{
+              display: 'flex',
+              gap: 8,
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+              flexWrap: 'wrap',
+              marginBottom: 8,
+            }}
+          >
+            {props.canEdit ? (
               <Button onClick={() => void createProgram()} disabled={busy}>
                 Новый план
               </Button>
-            ) : null
-          }
-        >
+            ) : null}
+            <AiSectionButton
+              section="production_program"
+              context={{ programTitle: selected?.title ?? '' }}
+            />
+          </div>
           <div style={{ display: 'grid', gap: 8 }}>
             {/* Переключатель списка — рядом с плашками, а не в шапке карточки:
                 в шапке он отбирал бы место у названия раздела. */}
@@ -3501,6 +3825,32 @@ export function ProductionProgramPage(props: Props) {
                 <Button key="print" variant="ghost" onClick={openPrintPreview} data-pp-action="print">
                   Печать
                 </Button>
+                {/* Сканирование (заказ владельца 09.12.2026): распечатанную программу
+                    с подписями оператор отсканирует и вернёт в эту же программу —
+                    для истории и подтверждения выполнения.
+
+                    Съёмку делает общий модуль сканирования из «Фотодокументов»
+                    (`AttachmentsPanel` → `ScanSettingsDialog` → `scannerService` в
+                    main): своего сканера в программе не заводим. Поэтому кнопка
+                    открывает вкладку «Фото и документы» и просит панель открыть
+                    окно скана — скан уходит в перечень файлов ЭТОЙ программы
+                    (`scope: production_program`, дельта в `attachments`).
+
+                    Подписи программы сканирование не трогает: правка файлов уходит
+                    ДЕЛЬТОЙ (`attachments` без полей шапки), поэтому слоты подписей
+                    у утверждённой программы остаются тем же снимком, что и до
+                    скана, а статус не меняется (вложение — доказательство, а не
+                    статус; решение совета 04.12.2026). */}
+                <Button
+                  key="scan"
+                  variant="ghost"
+                  onClick={openProgramScan}
+                  disabled={!props.canViewFiles || !props.canUploadFiles || !props.canEdit}
+                  title="Отсканировать документ и вернуть его в эту производственную программу"
+                  data-pp-action="scan"
+                >
+                  Сканировать
+                </Button>
                 <Button
                   key="word"
                   variant="ghost"
@@ -3650,7 +4000,7 @@ export function ProductionProgramPage(props: Props) {
                   <select
                     value={selected.status}
                     disabled={!props.canEdit}
-                    onChange={(e) => setHeader({ status: e.target.value })}
+                    onChange={(e) => applyProgramStatus(e.target.value)}
                     style={{ padding: '4px 6px', width: '100%', minWidth: 0, boxSizing: 'border-box' }}
                   >
                     <option value="draft">Черновик</option>
@@ -3709,18 +4059,26 @@ export function ProductionProgramPage(props: Props) {
                       options={pickerOptions}
                       query={pickerQuery}
                       onQueryChange={(next) => setPickerQuery(next)}
-                      placeholder="— двигатель, деталь или договор —"
+                      placeholder="— двигатель, деталь, договор или поставщик —"
                       emptyQueryLimit={40}
+                      // Колонки меню (заказ владельца 10.12.2026): номер двигателя,
+                      // марка, трёхзначный код договора и наименование поставщика.
+                      columnHeaders={PICKER_COLUMN_HEADERS}
                       onChange={(next) => {
                         if (!next) {
                           setPicker(null);
                           setNomenclatureContractId('');
                           return;
                         }
-                        // Одно поле — три вида позиций (промт КАРМАНА #876, п.12).
+                        // Одно поле — виды позиций (промт КАРМАНА #876, п.12).
                         if (next.startsWith(PICKER_ENGINE_PREFIX)) {
-                          setPicker({ kind: 'engine', id: next.slice(PICKER_ENGINE_PREFIX.length) });
+                          // Двигатель — СРАЗУ в план (заказ владельца 10.12.2026):
+                          // выбор варианта в меню и есть добавление, второго шага
+                          // («Добавить в план») не делаем.
+                          const engineId = next.slice(PICKER_ENGINE_PREFIX.length);
+                          setPicker(null);
                           setNomenclatureContractId('');
+                          void addEngineToPlan(engineId);
                           return;
                         }
                         if (next.startsWith(PICKER_NOMENCLATURE_PREFIX)) {
@@ -3731,18 +4089,76 @@ export function ProductionProgramPage(props: Props) {
                           setNomenclatureContractId('');
                           return;
                         }
-                        setPicker({ kind: 'contract', id: next.slice(PICKER_CONTRACT_PREFIX.length) });
+                        if (next.startsWith(PICKER_SUPPLIER_PREFIX)) {
+                          // Поставщик: показываем его двигатели, которые на заводе.
+                          const supplierId = next.slice(PICKER_SUPPLIER_PREFIX.length);
+                          const supplier = suppliers.find((s) => s.id === supplierId);
+                          setPicker(null);
+                          setNomenclatureContractId('');
+                          if (supplier) {
+                            setAtPlantPicker({
+                              mode: 'supplier',
+                              title: supplier.name,
+                              contractIds: supplier.contractIds,
+                            });
+                          }
+                          return;
+                        }
+                        // Договор: показываем его двигатели, которые на заводе.
+                        const contractId = next.slice(PICKER_CONTRACT_PREFIX.length);
+                        const contract = contractByIdOf(contractId);
+                        setPicker(null);
                         setNomenclatureContractId('');
+                        if (contract) {
+                          setAtPlantPicker({
+                            mode: 'contract',
+                            title: contract.label,
+                            contractIds: [contractId],
+                          });
+                        }
                       }}
                     />,
-                    { flex: '1 1 320px' },
+                    // Поле НЕ растягивается: кнопки стоят вплотную к нему, у левого
+                    // края (заказ владельца 10.12.2026). На узком окне строка
+                    // переносится — кнопки остаются под полем, слева.
+                    { flex: '0 1 320px' },
                   )}
+                  {/* Кнопки — у левого края, сразу за полем поиска. */}
+                  <div style={{ display: 'flex', gap: 8, flex: '0 0 auto' }}>
+                    {/* Вариант «списком»: оператор вставляет номера и детали и
+                        видит по каждому, что с ним (промт КАРМАНА #64, #876). */}
+                    <Button
+                      variant="ghost"
+                      onClick={() => setAddByNumbersOpen(true)}
+                      data-pp-action="add-by-numbers"
+                      title="Добавить списком — номера двигателей или названия деталей"
+                    >
+                      Добавить списком
+                    </Button>
+                    {/* Иваныч рядом с «Добавить списком» (промт КАРМАНА #176,
+                        разрез 3): оператор пишет номера (или кладёт файл), агент
+                        готовит список, и это же окно открывается с готовыми номерами.
+                        Кнопка — общая для всех разделов (разрез 4); её нет там, где
+                        нет канала действий (планшет). Подпись у неё общая:
+                        «Спроси у Иваныча». */}
+                    <AiSectionButton
+                      section="production_program"
+                      context={{ programTitle: selected?.title ?? '' }}
+                      dataAction="ai-add-by-numbers"
+                    />
+                  </div>
                   {picker?.kind === 'nomenclature' ? (
                     fieldLabel(
                       'Договор для детали',
                       <select
                         value={nomenclatureContractId}
-                        onChange={(e) => setNomenclatureContractId(String(e.target.value ?? ''))}
+                        onChange={(e) => {
+                          const chosen = String(e.target.value ?? '');
+                          setNomenclatureContractId(chosen);
+                          // Договор выбран — деталь СРАЗУ в план (кнопки «Добавить
+                          // в план» больше нет, заказ владельца 10.12.2026).
+                          void addPickedItem(chosen);
+                        }}
                         style={{ padding: '4px 6px', width: '100%', minWidth: 0, boxSizing: 'border-box' }}
                       >
                         <option value="">— выберите договор —</option>
@@ -3754,38 +4170,6 @@ export function ProductionProgramPage(props: Props) {
                       </select>,
                       { flex: '1 1 260px' },
                     )
-                  ) : null}
-                  <div style={{ display: 'flex', gap: 8, flex: '0 0 auto' }}>
-                    <Button
-                      onClick={() => void addPickedItem()}
-                      disabled={!picker || (picker.kind === 'nomenclature' && !nomenclatureContractId)}
-                    >
-                      Добавить в план
-                    </Button>
-                    {/* Вариант «списком»: оператор вставляет номера и детали и
-                        видит по каждому, что с ним (промт КАРМАНА #64, #876). */}
-                    <Button
-                      variant="ghost"
-                      onClick={() => setAddByNumbersOpen(true)}
-                      data-pp-action="add-by-numbers"
-                      title="Добавить списком — номера двигателей или названия деталей"
-                    >
-                      Добавить списком
-                    </Button>
-                    {/* Нейросеть рядом с «Добавить списком» (промт КАРМАНА #176,
-                        разрез 3): оператор пишет номера (или кладёт файл), агент
-                        готовит список, и это же окно открывается с готовыми номерами.
-                        Кнопка — общая для всех разделов (разрез 4); её нет там, где
-                        нет канала действий (планшет). */}
-                    <AiSectionButton
-                      section="production_program"
-                      context={{ programTitle: selected?.title ?? '' }}
-                      dataAction="ai-add-by-numbers"
-                      title="Нейросеть: спросить про план и подготовить список двигателей"
-                    />
-                  </div>
-                  {hint ? (
-                    <div style={{ fontSize: 12, color: 'var(--subtle)', flex: '1 1 100%' }}>{hint.text}</div>
                   ) : null}
                   </div>
                 </div>
@@ -4162,6 +4546,109 @@ export function ProductionProgramPage(props: Props) {
                 </table>
               </div>
             </SectionCard>
+
+            {/* РАЗДЕЛ «ПОДПИСИ» — выбор подписантов живёт здесь, в программе
+                (заказ владельца 07.12.2026): «давайте перенесём прямо в
+                производственную программу, прямо там, чтобы можно было выбрать,
+                кто будет подписываться, в какой очередности».
+
+                Что в разделе:
+                · список подписантов (слева — тот, кто подписывается, и его
+                  должность из карточки; порядок списка = порядок печати);
+                · выбор сотрудника из базы, добавление, замена, удаление, порядок;
+                · подпись от руки — пустая строка (её подписывают на бумаге).
+
+                ШАПКА (подпись директора вверху листа) в этот список НЕ входит: она
+                печатается отдельно, в грифе «УТВЕРЖДАЮ» (заказ владельца
+                24.11.2026) и к подписантам снизу не относится.
+
+                Правило прежнее: у ЧЕРНОВИКА подписи живые (должность и ФИО берутся
+                из текущей карточки сотрудника — смена должности в базе меняет
+                подпись сама), у УТВЕРЖДЁННОЙ программы — снимок, зафиксированный
+                при утверждении (см. `applyProgramStatus`). */}
+            <SectionCard title="Подписи">
+              <div
+                style={{
+                  display: 'grid',
+                  gap: 8,
+                  marginBottom: 8,
+                  fontSize: 12,
+                  color: 'var(--subtle)',
+                }}
+              >
+                <span>
+                  Кто подписывает лист и в каком порядке. Порядок здесь = порядок печати:
+                  первая строка — первая подпись на бумаге.
+                </span>
+                <span>
+                  Подпись сверху (гриф «УТВЕРЖДАЮ», директор) — в этот список не входит.
+                </span>
+                {signatureFrozen ? (
+                  <span style={{ color: 'var(--muted)' }}>
+                    Программа утверждена — подписи зафиксированы: изменить их нельзя.
+                  </span>
+                ) : null}
+              </div>
+              <PrintSignatureBlockEditor
+                slots={programSignatureSlots}
+                employees={employees}
+                onChange={(next) => {
+                  // Состав подписей — данные программы: правка уходит в документ,
+                  // иначе на бумаге оказалось бы не то, что оператор выбрал.
+                  setHeader({ signatureSlots: serializePrintSignatureSlots(next) });
+                }}
+                suggestions={PRODUCTION_PROGRAM_SIGNATURE_SLOTS.map((def) => def.caption)}
+                disabled={!props.canEdit}
+                frozen={signatureFrozen}
+                rankKey="employee:production-program-signature"
+              />
+
+              {/* ШАБЛОН ПОДПИСЕЙ — тоже состав подписантов, поэтому он живёт
+                  здесь, а не в окне печати (заказ владельца 07.12.2026: выбор
+                  подписантов — в производственной программе).
+
+                  Блок показывается ТОЛЬКО при праве
+                  `production_program.signature_templates.edit`: без права оператор не
+                  видит ни списка шаблонов, ни кнопок их применения. */}
+              {props.canEditSignatureTemplates ? (
+                <div style={{ display: 'grid', gap: 6, marginTop: 10 }}>
+                  <strong style={{ fontSize: 13 }}>Шаблон подписей</strong>
+                  <span style={{ fontSize: 12, color: 'var(--subtle)' }}>
+                    Общий для завода набор подписей: применяется к программе одним движением и
+                    подставляется в новые планы.
+                  </span>
+                  <select
+                    data-pp-signature-template-select
+                    value={selected.signatureTemplateId ?? ''}
+                    onChange={(e) => {
+                      const id = String(e.target.value ?? '');
+                      if (id) applySignatureTemplate(id);
+                    }}
+                    style={{ fontSize: 13, padding: 6, borderRadius: 6, border: '1px solid var(--border)' }}
+                  >
+                    <option value="">— выберите шаблон —</option>
+                    {signatureTemplates.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.name}
+                        {tpl.isDefault ? ' (по умолчанию)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <div>
+                    <Button
+                      variant="ghost"
+                      data-pp-signature-template-save-default
+                      disabled={busy}
+                      onClick={() => {
+                        void promptSignatureTemplateName();
+                      }}
+                    >
+                      Сохранить как шаблон по умолчанию
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+            </SectionCard>
             </div>
 
             {/* ВКЛАДКА «КАК НА ПЕЧАТИ» — тот же живой лист, что уйдёт на бумагу
@@ -4244,6 +4731,7 @@ export function ProductionProgramPage(props: Props) {
                   canUpload={props.canUploadFiles === true && props.canEdit}
                   canDelete={props.canDeleteFiles === true && props.canEdit}
                   scope={{ ownerType: 'production_program', ownerId: selected.id, category: 'attachments' }}
+                  scanRequest={scanRequest}
                   onChange={saveProgramAttachments}
                 />
               </SectionCard>
@@ -4350,21 +4838,13 @@ export function ProductionProgramPage(props: Props) {
         </div>
       ) : null}
 
-      {/* Превью печатной формы — промежуточный этап между «Печать» и принтером. */}
+      {/* Превью печатной формы — промежуточный этап между «Печать» и принтером.
+          Состав и порядок подписей здесь ТОЛЬКО показываются: их задают в разделе
+          «Подписи» программы (заказ владельца 07.12.2026). */}
       {printPreviewOpen && programPrintInput ? (
         <ProductionProgramPrintPreview
           input={programPrintInput}
           onClose={() => setPrintPreviewOpen(false)}
-          onSignatureSlotsChange={(slots: readonly PrintSignatureSlot[]) => {
-            // Состав подписей — данные программы, а не вид печати: правка уходит в
-            // документ, иначе добавленная подпись не печаталась бы в следующий раз.
-            setHeader({ signatureSlots: serializePrintSignatureSlots(slots) });
-          }}
-          signatureTemplates={signatureTemplates}
-          signatureTemplateId={selected?.signatureTemplateId ?? null}
-          canEditTemplates={!!props.canEditSignatureTemplates}
-          onApplyTemplate={(id) => applySignatureTemplate(id)}
-          onSaveAsTemplate={(name) => void saveSignatureTemplateAsDefault(name)}
         />
       ) : null}
 
@@ -4393,6 +4873,23 @@ export function ProductionProgramPage(props: Props) {
           programId={selected.id}
           programTitle={selected.title}
           onClose={() => setAddByNumbersOpen(false)}
+          onDone={addRowsByNumbers}
+        />
+      ) : null}
+
+      {/* Двигатели на заводе по договору или поставщику (заказ владельца 10.12.2026). */}
+      {atPlantPicker && selected ? (
+        <ProductionProgramAtPlantDialog
+          open={Boolean(atPlantPicker)}
+          title={atPlantPicker.title}
+          contractIds={atPlantPicker.contractIds}
+          engines={props.engines}
+          contractLabelOf={(engine) => contractLabelById.get(String(engine.contractId ?? '')) ?? ''}
+          contractCodeOf={(contractId) => contractByIdOf(contractId)?.code ?? ''}
+          supplierNameOf={(contractId) => contractByIdOf(contractId)?.supplierName ?? ''}
+          programId={selected.id}
+          programTitle={selected.title}
+          onClose={() => setAtPlantPicker(null)}
           onDone={addRowsByNumbers}
         />
       ) : null}

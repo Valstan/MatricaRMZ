@@ -37,11 +37,9 @@ import {
 import { Button } from '../components/Button.js';
 
 
-import { ListColumnChips, type ColumnDescriptor } from '../components/ListColumnChips.js';
+import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
 
 
-import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
-import { ColumnResizeHandle, manualThAnchor, manualWidth, manualWidthAttr } from '../components/ColumnResizeHandle.js';
 
 
 import { FacetFilter } from '../components/FacetFilter.js';
@@ -53,7 +51,6 @@ import { EngineQrScanButton } from '../components/EngineQrScanButton.js';
 import { ToolbarSearchField } from '../components/ToolbarSearchField.js';
 
 
-import { ListCount } from '../components/ListCount.js';
 
 
 import { ListExportButtons } from '../components/ListExportButtons.js';
@@ -61,14 +58,14 @@ import { ListPrintDialog } from '../components/ListPrintDialog.js';
 
 
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 
 
 import { RowNumberHeaderCell } from '../components/RowNumberCell.js';
 
 
-import { SearchModeToggle, searchModeOf } from '../components/SearchModeToggle.js';
+import { searchModeOf } from '../components/SearchModeToggle.js';
 import { searchModeEmptyText } from '../components/SearchModeHint.js';
 import { useSearchMode } from '../hooks/useSearchMode.js';
 
@@ -84,7 +81,7 @@ import { useListDeepFilter } from '../hooks/useListDeepFilter.js';
 import { useListUiState } from '../hooks/useListBehavior.js';
 import { useLiveDataRefresh } from '../hooks/useLiveDataRefresh.js';
 import { useRepairStageTemplateRefs } from '../hooks/useRepairStageTemplateRefs.js';
-import { listCellKindProps, listHeaderKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
+import { listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
 
 
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
@@ -761,7 +758,7 @@ export function WorkSheetsPage(props: {
 
 
 
-  const { similar: searchSimilar, toggle: toggleSearchMode, reset: resetSearchMode } = useSearchMode({ query: ui.query });
+  const { similar: searchSimilar, reset: resetSearchMode } = useSearchMode({ query: ui.query });
   const deep = useListDeepFilter(
 
 
@@ -895,24 +892,24 @@ export function WorkSheetsPage(props: {
         {visibleColumns.map((col) => (
 
 
-          <th
+          <ListColumnHeaderCell
             key={col.id}
-            {...listHeaderKindProps(col.kind, col.label)}
-            {...manualWidthAttr(columnLayout.widthOf(col.id))}
-            style={{ ...manualThAnchor(), ...thStyle, cursor: col.sortValue ? 'pointer' : 'default', ...manualWidth(columnLayout.widthOf(col.id)) }}
+            columnId={col.id}
+            label={col.label}
+            kind={col.kind}
+            alwaysVisible={col.alwaysVisible}
+            layout={columnLayout}
+            columns={columns}
+            style={thStyle}
             onClick={col.sortValue ? () => toggleSort(col.id) : undefined}
           >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-              <span>{col.label}</span>
-              <ColumnToggleButton colId={col.id} visible alwaysVisible={col.alwaysVisible} onToggle={() => columnLayout.setVisible(col.id, false)} />
-            </span>
-            <ColumnResizeHandle columnId={col.id} layout={columnLayout} />
+            {col.label}
             {ui.sortKey === col.id ? (ui.sortDir === 'asc' ? ' ▲' : ' ▼') : ''}
-          </th>
+          </ListColumnHeaderCell>
         ))}
 
 
-        <th className="list-col-filler" aria-hidden="true" />
+
       </tr>
     </thead>
   );
@@ -931,7 +928,7 @@ export function WorkSheetsPage(props: {
           {col.render(r)}
         </td>
       ))}
-      <td className="list-col-filler" aria-hidden="true" style={{ borderBottom: '1px solid #f3f4f6' }} />
+
 
 
     </>
@@ -989,17 +986,13 @@ export function WorkSheetsPage(props: {
         <Button onClick={() => setBulkAddOpen(true)} key="bulk-add" title="Добавить этап на несколько двигателей сразу" data-bulk-stage-add-open>
           Добавить этап
         </Button>
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Этапы ремонта». */}
         <AiSectionButton key="ai" section="work_sheets" />
         <ToolbarPin key="search" keep>
           <ToolbarSearchField value={ui.query} onChange={(v) => patchState({ query: v })} placeholder="Поиск по этапам работ…" />
         </ToolbarPin>
-        {/* «Похожие» — рядом с поиском (промт КАРМАНА #281): на заводе режим совпадения
-            нужен постоянно, а стоял далеко от кнопки «искать везде». */}
-        <ToolbarPin key="similar">
-          <SearchModeToggle similar={searchSimilar} onToggle={toggleSearchMode} />
-        </ToolbarPin>
+
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
             промт КАРМАНА #151). */}
         <ToolbarPin key="filters">
@@ -1068,6 +1061,7 @@ export function WorkSheetsPage(props: {
           title="Этапы ремонта"
           columns={buildListPrintColumns(columns)}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={ui}
           rows={sorted}
           selectedRows={[]}
           storageKey="list:workSheets:printFields"
@@ -1173,6 +1167,7 @@ export function WorkSheetsPage(props: {
           }}
 
 
+          count={{ total: rows.length, shown: sorted.length }}
         />
 
 
@@ -1183,19 +1178,10 @@ export function WorkSheetsPage(props: {
 
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'nowrap' }}>
-        <ListCount total={rows.length} shown={sorted.length} style={{ marginTop: 6, flex: '0 0 auto' }} />
-
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
-        <ListColumnChips
-          columns={columns}
-          order={columnLayout.order}
-          isVisible={columnLayout.isVisible}
-          onToggleVisible={columnLayout.setVisible}
-          onMoveTo={columnLayout.moveColumnTo}
-          onReset={columnLayout.resetToDefault}
-        />
+
       </div>
 
 
@@ -1240,7 +1226,7 @@ export function WorkSheetsPage(props: {
           colCount={Math.max(1, visibleColumns.length) + 1}
           rowNumbers
           estimateSize={40}
-          emptyState={rows.length === 0 ? 'Этапов работ пока нет' : searchModeEmptyText(searchSimilar, ui.query, 'Ничего не найдено')}
+          emptyState={rows.length === 0 ? 'Этапов работ пока нет' : searchModeEmptyText(searchSimilar, ui.query, 'Ничего не найдено', { hasToggle: false })}
           columnWidths={visibleColumns.map((c) => ({ id: c.id, width: columnLayout.widthOf(c.id) }))}
         />
       </div>
@@ -1265,6 +1251,7 @@ export function WorkSheetsPage(props: {
 
 
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={ui}
 
 
           rows={sorted}

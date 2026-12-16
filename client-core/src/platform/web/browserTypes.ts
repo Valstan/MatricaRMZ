@@ -23,8 +23,15 @@ export type BrowserWorker = {
   onmessage: WorkerMessageHandler | null;
 };
 
-/** Конструктор воркера: (url, { type: 'module' }). */
-export type BrowserWorkerFactory = (url: string, options?: { type?: string }) => BrowserWorker;
+/**
+ * Конструктор воркера: (url, { type: 'module' }).
+ *
+ * Объявлен как КОНСТРУКТОР (`new`), а не как функция: DOM-объект `Worker`
+ * в браузере требует `new Worker(...)`, и вызов без него падает с
+ * «Please use the 'new' operator». Поэтому тип — конструкттор, и вызов
+ * ниже — с `new`.
+ */
+export type BrowserWorkerFactory = new (url: string, options?: { type?: string }) => BrowserWorker;
 
 /** Глобальное окружение воркера — та часть, которой пользуется Worker-модуль. */
 export type WorkerScope = {
@@ -40,7 +47,7 @@ export function createModuleWorker(url: string): BrowserWorker {
       'рабочий поток недоступен: браузерная реплика БД живёт в Worker (VFS opfs доступен только там)',
     );
   }
-  return g.Worker(url, { type: 'module' });
+  return new g.Worker(url, { type: 'module' });
 }
 
 /** Окружение воркера (внутри самого Worker-модуля). */

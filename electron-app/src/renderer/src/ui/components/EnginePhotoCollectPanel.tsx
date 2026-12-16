@@ -58,8 +58,11 @@ function SkipRow(props: { item: EnginePhotoCollectSkip }) {
  *
  * Сама ничего не собирает по таймеру и не пишет в карточки: сбор живёт в
  * главном процессе (по расписанию и по кнопке), здесь — только его итог.
+ *
+ * `embedded` — вписать без своей карточки (в блок «Автоматические дела» модуля
+ * «Поиск по файлам», владелец 10.12.2026): карточка в карточке смотрится кашей.
  */
-export function EnginePhotoCollectPanel() {
+export function EnginePhotoCollectPanel(props: { embedded?: boolean }) {
   const [report, setReport] = useState<EnginePhotoCollectReport | null>(null);
   const [running, setRunning] = useState(false);
   const [lastStartedAt, setLastStartedAt] = useState(0);
@@ -102,8 +105,8 @@ export function EnginePhotoCollectPanel() {
     }
   }
 
-  return (
-    <SectionCard title="Автодобор фото двигателей">
+  const body = (
+    <>
       <div style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 8 }}>
         Программа сама обходит добавленные папки, берёт фотографии из папок, в имени которых есть номер
         двигателя, и кладёт их в «Фото и документы» карточки. Спорное она не угадывает: спрашивает нейросеть,
@@ -178,6 +181,17 @@ export function EnginePhotoCollectPanel() {
       ) : (
         <div style={{ fontSize: 12, color: 'var(--muted)' }}>Отчёта пока нет — сбор ещё не проходил.</div>
       )}
-    </SectionCard>
+    </>
   );
+
+  if (props.embedded === true) {
+    return (
+      <div data-photo-collect-panel="true">
+        <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Автодобор фото двигателей</div>
+        {body}
+      </div>
+    );
+  }
+
+  return <SectionCard title="Автодобор фото двигателей">{body}</SectionCard>;
 }

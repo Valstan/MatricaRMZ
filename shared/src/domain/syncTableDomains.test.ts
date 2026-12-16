@@ -15,6 +15,9 @@ import {
 
 const DOMAINS: SyncDomain[] = [
   'engines',
+  // Изделия (продукция) — заказ владельца 09.12.2026. Свой домен, а не `engines`:
+  // изделия ведутся по своим этапам и не должны будить экран двигателей.
+  'products',
   'workOrders',
   'workSheets',
   'warehouse',

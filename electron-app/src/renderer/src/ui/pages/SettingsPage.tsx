@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import type { ListBehaviorSettings, UiControlSettings, UiDisplayPrefs, UiPresetId, ValentinkiState } from '@matricarmz/shared';
-import { DEFAULT_LIST_BEHAVIOR_SETTINGS, UI_PRESET_IDS, UI_PRESET_LABELS, formatClientLabel } from '@matricarmz/shared';
+import type { ListBehaviorSettings, UiControlSettings, UiDisplayPrefs, UiPresetId, ValentinkiSettings, ValentinkiState } from '@matricarmz/shared';
+import { DEFAULT_LIST_BEHAVIOR_SETTINGS, UI_PRESET_IDS, UI_PRESET_LABELS, VALENTINKI_FIREWORK_INTERVALS, formatClientLabel } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
 import { AiSectionButton } from '../ai/AiSectionButton.js';
@@ -39,10 +39,32 @@ function valentinkiStateText(state: ValentinkiState | null): string {
   if (!state) return 'Состояние оформления неизвестно.';
   // Планшет: канала нет, мост отвечает отказом — обещать установку там нельзя, её не будет.
   if (state.unavailable) return state.unavailableReason || 'На этом устройстве оформление недоступно.';
-  if (!state.installed) return 'Оформление не установлено — поставится из поставки клиента, без интернета.';
+  // Программы нет — говорим правду: поставить её можно отдельной кнопкой, автоматом она
+  // не появится (установщик неподписанный, антивирус его снимает).
+  if (!state.installed) return 'Оформление не установлено — поставьте его кнопкой ниже.';
   if (state.running) return 'Оформление установлено и работает.';
   return 'Оформление установлено, но программа не запущена.';
 }
+
+/**
+ * Переключатели праздничного оформления в настройках аккаунта клиента.
+ *
+ * Заказ владельца 07.12.2026: «все настройки Валентинок должны быть в настройке аккаунта
+ * клиента Матрицы РМЗ, чтобы он прямо в программе мог эти Валентинки настраивать».
+ *
+ * Список — ровно те возможности, которые реально есть у программы «Валентинки»:
+ * виджет «Календарь РМЗ», неоновые нитки по краям экрана, фейерверки и «рандомизировать всё»
+ * (палитра, форма вспышки, размер и яркость меняются от салюта к салюту).
+ */
+const VALENTINKI_TOGGLES: Array<{
+  key: 'calendarWidget' | 'neonEdges' | 'fireworks' | 'fireworksRandom';
+  label: string;
+}> = [
+  { key: 'calendarWidget', label: 'Виджет «Календарь РМЗ»' },
+  { key: 'neonEdges', label: 'Неоновые нитки по краям экрана' },
+  { key: 'fireworks', label: 'Фейерверки' },
+  { key: 'fireworksRandom', label: 'Фейерверки случайные — цвета, формы и скорости каждый раз разные' },
+];
 
 export function SettingsPage(props: {
   uiPrefs: { theme: 'auto' | 'light' | 'dark' | 'warm'; decor?: 'strict' | 'fancy'; palette?: string; chatSide: 'left' | 'right'; enterAsTab: boolean; displayPrefs: UiDisplayPrefs };
@@ -133,6 +155,27 @@ export function SettingsPage(props: {
   const [valentinkiBusy, setValentinkiBusy] = useState(false);
   const [valentinkiStatus, setValentinkiStatus] = useState('');
   const [valentinkiError, setValentinkiError] = useState('');
+  /**
+   * Заметка о проверке обновлений оформления — НЕ ошибка.
+   *
+   * Живой факт 15.12.2026: на машине без сети кнопка «Проверить обновления оформления» отдала
+   * «не удалось взять манифест релизов» — оператор видел красную полосу и думал, что программа
+   * сломалась. Теперь клиент отвечает тем, что знает наверняка (поставка в клиенте и версия на
+   * машине), а непрошедшую проверку свежих сборок говорит тихо — отдельной строкой.
+   */
+  const [valentinkiNote, setValentinkiNote] = useState('');
+  /**
+   * Программы «Валентинки» на машине нет — показать отдельное действие «Установить оформление».
+   *
+   * Живой факт 15.12.2026: клик по «Открыть настройки «Валентинок»» вместо окна с галочками
+   * уходил в установщик новой версии и падал с «UNKNOWN: spawn UNKNOWN». Теперь кнопка
+   * настроек **не ставит** ничего: программы нет — говорим об этом и предлагаем поставить
+   * её отдельной кнопкой.
+   */
+  const [valentinkiNeedsInstall, setValentinkiNeedsInstall] = useState(false);
+  // Настройки оформления — из файла самой программы «Валентинки» (своего места настроек
+  // у клиента нет). Читаем их отдельным каналом: показ должен отражать файл, а не кэш.
+  const [valentinkiSettingsState, setValentinkiSettingsState] = useState<ValentinkiSettings | null>(null);
 
   function formatError(e: unknown): string {
     if (e == null) return 'unknown error';
@@ -483,7 +526,10 @@ export function SettingsPage(props: {
     });
     void (async () => {
       try {
-        setValentinki(await window.matrica.clientOps.valentinki.status());
+        const state = await window.matrica.clientOps.valentinki.status();
+        setValentinki(state);
+        setValentinkiNeedsInstall(!state.unavailable && !state.installed);
+        setValentinkiSettingsState(await window.matrica.clientOps.valentinki.settings());
       } catch {
         setValentinki(null);
       }
@@ -492,8 +538,12 @@ export function SettingsPage(props: {
   }, []);
 
   /**
-   * Открыть окно настроек украшений. Если оформления на машине нет — клиент поставит его из
-   * поставки (без интернета) и откроет окно; если не вышло — скажет об этом прямо.
+   * Открыть окно настроек украшений — **уже установленной** программы.
+   *
+   * Кнопка ничего не ставит: если программы на машине нет — говорим об этом прямо и
+   * предлагаем отдельное действие «Установить оформление». Живой факт 15.12.2026: клик по
+   * этой кнопке вместо окна с галочками уводил в установщик новой версии и падал с
+   * «не удалось запустить установщик … UNKNOWN: spawn UNKNOWN».
    */
   async function openValentinkiSettings() {
     setValentinkiBusy(true);
@@ -504,17 +554,130 @@ export function SettingsPage(props: {
       if (!res.ok) {
         setValentinkiError(res.error);
         setValentinkiStatus('');
+        setValentinkiNeedsInstall(res.needsInstall === true);
         return;
       }
       setValentinki(res.state);
-      setValentinkiStatus(
-        res.outcome === 'installed-and-launched'
-          ? 'Оформление поставлено, окно открыто.'
-          : 'Окно «Валентинок» открыто.',
-      );
+      setValentinkiNeedsInstall(false);
+      setValentinkiStatus('Окно «Валентинок» открыто.');
     } catch (e) {
       const text = `Не удалось открыть «Валентинки»: ${formatError(e)}`;
       setValentinkiError(text);
+      setValentinkiStatus('');
+    } finally {
+      setValentinkiBusy(false);
+    }
+  }
+
+  /**
+   * Явное действие оператора: **поставить или обновить** праздничное оформление.
+   *
+   * Только здесь запускается установщик — по нажатию оператора (уточнение владельца
+   * 15.12.2026: установка и обновление — только по явному действию пользователя).
+   */
+  async function installValentinki() {
+    setValentinkiBusy(true);
+    setValentinkiError('');
+    setValentinkiNote('');
+    setValentinkiStatus('Ставлю праздничное оформление…');
+    try {
+      const res = await window.matrica.clientOps.valentinki.install();
+      if (!res.ok) {
+        setValentinkiError(res.error);
+        setValentinkiStatus('');
+        return;
+      }
+      setValentinki(res.state);
+      setValentinkiNeedsInstall(false);
+      setValentinkiStatus(
+        res.action === 'updated'
+          ? 'Праздничное оформление обновлено.'
+          : 'Праздничное оформление установлено.',
+      );
+    } catch (e) {
+      const text = `Не удалось поставить «Валентинки»: ${formatError(e)}`;
+      setValentinkiError(text);
+      setValentinkiStatus('');
+    } finally {
+      setValentinkiBusy(false);
+    }
+  }
+
+  /**
+   * Переключить настройку оформления прямо здесь (заказ владельца 07.12.2026).
+   *
+   * Настройки пишутся в файл самой программы «Валентинки» — своего места настроек у клиента
+   * нет (ADR-0004, п.4). Утилиты перечитывают файл раз в секунду: переключение действует
+   * сразу, без перезапуска программы.
+   */
+  async function toggleValentinkiSetting(key: keyof ValentinkiSettings, value: boolean | number) {
+    setValentinkiBusy(true);
+    setValentinkiError('');
+    setValentinkiStatus('Сохраняю настройку оформления…');
+    try {
+      const res = await window.matrica.clientOps.valentinki.setSettings({
+        [key]: value,
+      } as Partial<ValentinkiSettings>);
+      if (!res.ok) {
+        setValentinkiError(res.error);
+        setValentinkiStatus('');
+        return;
+      }
+      setValentinkiSettingsState(res.settings);
+      setValentinkiStatus('Сохранено. Оформление применилось сразу.');
+    } catch (e) {
+      setValentinkiError(`Не удалось сохранить настройку: ${formatError(e)}`);
+      setValentinkiStatus('');
+    } finally {
+      setValentinkiBusy(false);
+    }
+  }
+
+  /**
+   * Проверить опубликованные релизы «Валентинок».
+   *
+   * Проверка **ничего не ставит**: установка и обновление — отдельное явное действие
+   * оператора (уточнение владельца 15.12.2026).
+   */
+  async function checkValentinkiRelease() {
+    setValentinkiBusy(true);
+    setValentinkiError('');
+    setValentinkiNote('');
+    setValentinkiStatus('Проверяю обновления оформления…');
+    try {
+      const res = await window.matrica.clientOps.valentinki.checkRelease();
+      if (!res.ok) {
+        setValentinkiError(res.error);
+        setValentinkiStatus('');
+        return;
+      }
+      // Версия — словами: «установлена актуальная версия (1.22.0)».
+      // Три случая, и каждый говорит правду: «поставили» (оформления на машине не было),
+      // «обновили», «всё актуально». Раньше здесь стояло одно «установлена актуальная
+      // версия» — и на машине, где программы нет, кнопка врала (метка версии переживает
+      // обновление клиента, а программа живёт в каталоге установки, который переписывается).
+      setValentinkiStatus(
+        res.installedNow
+          ? `Праздничное оформление установлено${res.version ? ` (версия ${res.version})` : ''}.`
+          : res.updated
+            ? `Оформление обновлено до версии ${res.version}.`
+            : `Установлена актуальная версия${res.version ? ` (${res.version})` : ''}.`,
+      );
+      const state = await window.matrica.clientOps.valentinki.status();
+      setValentinki(state);
+      setValentinkiNeedsInstall(!state.unavailable && !state.installed);
+      // Заметки — тихой строкой, а не красной полосой: сеть недоступна — не поломка, и
+      // «программы на машине нет» — тоже не поломка, а приглашение поставить её.
+      const notes: string[] = [];
+      if (res.note) notes.push(res.note);
+      if (!state.unavailable && !state.installed) {
+        notes.push(
+          'Программы «Валентинки» на этой машине нет — поставьте оформление отдельной кнопкой.',
+        );
+      }
+      setValentinkiNote(notes.join(' '));
+    } catch (e) {
+      setValentinkiError(`Не удалось проверить обновления оформления: ${formatError(e)}`);
       setValentinkiStatus('');
     } finally {
       setValentinkiBusy(false);
@@ -718,7 +881,7 @@ export function SettingsPage(props: {
   return (
     <div style={{ padding: 20 }}>
       <h2 style={{ marginTop: 0, marginBottom: 14 }}>Настройки</h2>
-      {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+      {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
           «ИИваныча» с вопросом, в котором едет контекст раздела «Настройки». */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
         <AiSectionButton section="settings" />
@@ -1038,17 +1201,100 @@ export function SettingsPage(props: {
                     «Валентинок».
                   </div>
                 ) : null}
+                {/* Настройки оформления — прямо здесь, в «Матрице РМЗ» (заказ владельца
+                    07.12.2026). Хранятся они в файле самой программы «Валентинки», и утилиты
+                    перечитывают его раз в секунду — переключение действует сразу. */}
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <div style={{ color: 'var(--muted)', fontSize: 12 }}>
+                    Настройки оформления — здесь, в «Матрице РМЗ». Переключение действует сразу.
+                  </div>
+                  {valentinkiSettingsState
+                    ? VALENTINKI_TOGGLES.map((item) => (
+                        <div key={item.key} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                          <Button
+                            variant={valentinkiSettingsState[item.key] ? 'primary' : 'ghost'}
+                            disabled={valentinkiBusy}
+                            onClick={() =>
+                              void toggleValentinkiSetting(item.key, !valentinkiSettingsState[item.key])
+                            }
+                          >
+                            {valentinkiSettingsState[item.key] ? 'Включено' : 'Выключено'}
+                          </Button>
+                          <span style={{ fontSize: 12 }}>{item.label}</span>
+                        </div>
+                      ))
+                    : null}
+                  {valentinkiSettingsState ? (
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <span style={{ fontSize: 12 }}>Фейерверки запускаются</span>
+                      <select
+                        value={valentinkiSettingsState.fireworksIntervalMinutes}
+                        disabled={valentinkiBusy}
+                        onChange={(e) =>
+                          void toggleValentinkiSetting(
+                            'fireworksIntervalMinutes',
+                            Number(e.target.value),
+                          )
+                        }
+                        style={{
+                          padding: '6px 10px',
+                          borderRadius: 10,
+                          border: '1px solid var(--input-border)',
+                          background: 'var(--input-bg)',
+                          color: 'var(--text)',
+                        }}
+                      >
+                        {VALENTINKI_FIREWORK_INTERVALS.map((minutes) => (
+                          <option key={minutes} value={minutes}>
+                            {minutes === 30 ? 'раз в полчаса' : `раз в ${minutes} минут`}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+                </div>
                 <div>
                   <Button variant="ghost" onClick={() => void openValentinkiSettings()} disabled={valentinkiBusy}>
                     Открыть настройки «Валентинок»
                   </Button>
                 </div>
+                {/* Установка — отдельное явное действие оператора. Кнопка настроек никогда
+                    не ставит программу сама: живой факт 15.12.2026 — клик по ней уводил в
+                    установщик новой версии и падал с «UNKNOWN: spawn UNKNOWN». */}
+                {valentinkiNeedsInstall ? (
+                  <div>
+                    <Button variant="primary" onClick={() => void installValentinki()} disabled={valentinkiBusy}>
+                      Установить оформление
+                    </Button>
+                  </div>
+                ) : null}
+                <div>
+                  <Button variant="ghost" onClick={() => void checkValentinkiRelease()} disabled={valentinkiBusy}>
+                    Проверить обновления оформления
+                  </Button>
+                </div>
                 <div style={{ color: 'var(--muted)', fontSize: 12 }}>
                   В окне «Валентинки» — галочки каждого украшения. Переключение действует сразу.
                 </div>
+                {/* Честная строка о релизах: проверка только проверяет; поставить свежую
+                    сборку можно явной кнопкой. */}
+                {valentinki?.release?.publishedVersion ? (
+                  <div style={{ color: 'var(--muted)', fontSize: 12 }}>
+                    Опубликованная версия оформления: {valentinki.release.publishedVersion}
+                    {valentinki.release.updateAvailable
+                      ? ' — есть свежая сборка, обновить можно кнопкой установки.'
+                      : ' — установлена актуальная.'}
+                  </div>
+                ) : null}
               </>
             )}
             {valentinkiStatus ? <div style={{ fontSize: 13 }}>{valentinkiStatus}</div> : null}
+            {/* Проверка, которая не прошла из-за сети, — не поломка: тихая строка, а не красная. */}
+            {valentinkiNote ? (
+              <div data-valentinki-note="1" style={{ color: 'var(--muted)', fontSize: 13 }}>
+                {valentinkiNote}
+              </div>
+            ) : null}
             {valentinkiError ? <div style={{ color: 'var(--danger)', fontSize: 13 }}>{valentinkiError}</div> : null}
           </div>
         </div>

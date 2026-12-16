@@ -27,6 +27,7 @@ import {
   stripStageDateWhenWhereNow,
   classifyEngineContractBinding,
   engineBindingLabel,
+  shortContractDigits,
   engineInternalNumberSortKey,
   engineRmzNumberSortKey,
   engineListGroupLevels,
@@ -56,7 +57,7 @@ import {
 import { EngineFacetFilter } from '../components/EngineFacetFilter.js';
 import { FacetPanelToggle } from '../components/FacetPanelToggle.js';
 import { EngineQrScanButton } from '../components/EngineQrScanButton.js';
-import { SearchModeToggle, searchModeOf } from '../components/SearchModeToggle.js';
+import { searchModeOf } from '../components/SearchModeToggle.js';
 import { SEARCH_MODE_HINT, searchModeEmptyText } from '../components/SearchModeHint.js';
 import { useSearchMode } from '../hooks/useSearchMode.js';
 import { Button } from '../components/Button.js';
@@ -65,13 +66,11 @@ import { LabelPrintDialog } from '../components/LabelPrintDialog.js';
 import { EngineTagPrintDialog, type EngineTagInitial } from '../components/EngineTagPrintDialog.js';
 import { ProductionProgramAddEnginesDialog } from '../components/ProductionProgramAddEnginesDialog.js';
 import { useTagPrintQueue } from '../hooks/useTagPrintQueue.js';
-import { ListColumnChips, type ColumnDescriptor } from '../components/ListColumnChips.js';
+import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
 import { PageToolbar, ToolbarPin } from '../components/PageToolbar.js';
-// Кнопка «Нейросеть» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
+// Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
 import { ToolbarSearchField } from '../components/ToolbarSearchField.js';
-import { ColumnToggleButton } from '../components/ColumnToggleButton.js';
-import { ColumnResizeHandle, manualThAnchor, manualWidth, manualWidthAttr } from '../components/ColumnResizeHandle.js';
 import { ListRowThumbs } from '../components/ListRowThumbs.js';
 import { SearchMatchBadge } from '../components/SearchMatchBadge.js';
 import { useListDeepFilter } from '../hooks/useListDeepFilter.js';
@@ -79,7 +78,7 @@ import { useSearchField } from '../hooks/useSearchField.js';
 import { TwoColumnList } from '../components/TwoColumnList.js';
 import { VirtualTable, type VirtualTableRowProps } from '../components/VirtualTable.js';
 import { useColumnLayout } from '../hooks/useColumnLayout.js';
-import { listHeaderKindProps, listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
+import { listCellKindProps, type ListColumnKind } from '../utils/listColumnKinds.js';
 import {
   buildListPrintItemsText,
   buildListPrintTableHtml,
@@ -108,7 +107,7 @@ import { ListPrintDialog } from '../components/ListPrintDialog.js';
 import { EngineBulkIntakeDialog } from '../components/EngineBulkIntakeDialog.js';
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
 import { isAndroidPlatform, tabletColumnLabel } from '../platform.js';
-import { ListCount } from '../components/ListCount.js';
+import { ContractShortNumberText } from '../components/ContractShortNumberText.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
 
 
@@ -637,14 +636,14 @@ export function EnginesPage(props: {
   const visibleFacetFields = whereNowActive ? facetFields.filter((id) => id !== 'stageDate') : facetFields;
 
   /**
-   * Шапка ступени «Этапы и место» (владелец 05.12.2026): ОДИН большой переключатель
-   * «Сейчас на заводе» и переключатель повторных проходов.
+   * Шапка ступени «Этапы и место» — переключатель повторных проходов.
    *
-   * Переключатель «Сейчас на заводе» — ТОТ ЖЕ режим списка (`atPlantOnly`), что был
-   * кнопкой в тулбаре: своего состояния он не заводит и в шаблон фильтров едет тем же
-   * полем `mode`. Включён ⇒ этап значит «стоит СЕЙЧАС» (только последний этап), а
-   * выключен ⇒ «проходил когда-то»; выбранный этап при переключении остаётся тем же
-   * этапом, меняется смысл (`retargetStageSelection`).
+   * Переключатель «Сейчас на заводе» из шапки ступени УБРАН (владелец 09.12.2026,
+   * голосовой): он дублировал ступень «На заводе» и делал фильтр слишком сложным.
+   * Сам срез списка «Сейчас на заводе» как режим НЕ сломан — он живёт в шаблонах
+   * фильтров (поле `mode`) и в сохранённом состоянии списка, поэтому старый шаблон
+   * открывает список так же, как раньше. Убрана только кнопка, которой этот режим
+   * включался вручную.
    *
    * «Повторные проходы» — значение существующей ступени «Повторный заход»: отдельного
    * флага в шаблонах нет, а состояние ступени едет в них само.
@@ -654,16 +653,6 @@ export function EnginesPage(props: {
     const repeatsHidden = Array.isArray(facets.hasRepeatPass) && (facets.hasRepeatPass as string[]).includes('first');
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <Button
-          variant={atPlantOnly ? 'primary' : 'ghost'}
-          onClick={() => patchState({ atPlantOnly: !atPlantOnly, facets: retargetStageSelection(facets, !atPlantOnly), page: 0 })}
-          title="Показывать только двигатели, которые сейчас на заводе, и отбирать этап по текущему: «кто стоит на этом этапе», а не «кто проходил когда-то». Считается текущий заезд: этапы прошлого цикла и сброшенные шагом назад не действуют"
-          data-at-plant-mode={atPlantOnly ? 'on' : 'off'}
-          data-facet-at-plant-toggle="true"
-          style={{ width: '100%', justifyContent: 'center' }}
-        >
-          Сейчас на заводе
-        </Button>
         <label
           style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12 }}
           title="Показывать двигатели, у которых один и тот же этап проходили дважды в одном заезде"
@@ -785,7 +774,7 @@ export function EnginesPage(props: {
     },
     [selectedStageCode, stageDateRange],
   );
-  const { similar: searchSimilar, toggle: toggleSearchMode, reset: resetSearchMode } = useSearchMode({ query });
+  const { similar: searchSimilar, reset: resetSearchMode } = useSearchMode({ query });
   // Выбор поля — «где искать» (промт КАРМАНА #138): сужает выдачу до совпадений ПО
   // ВЫБРАННОМУ полю (номер двигателя, внутренний номер, номер контракта…). Отдельный
   // переключатель от режима поиска: одно не ломает другое.
@@ -1205,6 +1194,23 @@ export function EnginesPage(props: {
         render: (e) => renderBindingCell(e),
       },
       {
+        // Сокращённый номер контракта — отдельной колонкой (владелец 09.12.2026):
+        // «сокращённый номер контракта тоже колонку сделать во всех списках, где участвуют
+        // отбор по контракту» — чтобы оператор ориентировался по договору, не читая полный
+        // номер из двадцати цифр.
+        //
+        // Три цифры — жирным, полный номер — по наведению. Правило сокращения из домена
+        // (`shortContractDigits`): то же, что у печатной метки `*239` и у колонки
+        // «Договор» выше, иначе один договор назывался бы в списке и в печати по-разному.
+        id: 'contractShort',
+        label: 'Сокращённый номер',
+        tabletLabel: 'Сокр. №',
+        sortable: false,
+        kind: 'name',
+        printValue: (e) => shortContractDigits(e.contractName) || e.contractName || '',
+        render: (e) => <ContractShortNumberText value={e.contractName} fallback="—" />,
+      },
+      {
         id: 'kind',
         // Вид двигателя — ГОЗ или гражданский (владелец 18.11.2026): вид должен быть виден
         // в списке и по нему должен быть отбор. Значение приходит готовым в строке
@@ -1400,7 +1406,7 @@ export function EnginesPage(props: {
     () => [
       { id: 'rowNumber', label: LIST_NUMBER_COLUMN_LABELS.rowNumber },
       ...(groupBy !== 'none' ? [{ id: 'groupNumber', label: LIST_NUMBER_COLUMN_LABELS.groupNumber }] : []),
-      ...allColumns.map((c) => ({ id: c.id, label: c.label, ...(c.tabletLabel ? { tabletLabel: c.tabletLabel } : {}) })),
+      ...allColumns.map((c) => ({ id: c.id, label: c.label, ...(c.alwaysVisible ? { alwaysVisible: true } : {}), ...(c.tabletLabel ? { tabletLabel: c.tabletLabel } : {}) })),
     ],
     [allColumns, groupBy],
   );
@@ -1411,10 +1417,16 @@ export function EnginesPage(props: {
    * тот же, что и печать из тулбара, — с заголовками групп и в порядке групп. Печать из меню,
    * собиравшая плоскую таблицу, теряла связь «эти строки — под этим заказчиком».
    */
-  const menuPrintFields = useMemo(
-    () => printColumns.filter((c) => visibleColumns.some((v) => v.id === c.id)),
-    [printColumns, visibleColumns],
-  );
+  const menuPrintFields = useMemo(() => {
+    const byId = new Map(printColumns.map((c) => [c.id, c]));
+    // Порядок — как в списке. Раньше здесь был порядок ОБЪЯВЛЕНИЯ колонок, и
+    // перестановка мышью в списке не доезжала ни до печати из контекстного меню, ни до
+    // копирования в буфер (заказ владельца 10.12.2026: «что видит оператор на экране,
+    // то и должно выводиться»).
+    return visibleColumns
+      .map((v) => byId.get(v.id))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c));
+  }, [printColumns, visibleColumns]);
 
   const printGroupedRows = (rows: EngineListItem[]) => {
     const items = filterPrintItemsBySelection(groupedItems, rows);
@@ -1590,39 +1602,31 @@ export function EnginesPage(props: {
             // header — headers stayed wide while the cells under them narrowed.
             if (!visible) return null;
             return (
-              <th
+              <ListColumnHeaderCell
                 key={col.id}
-                {...listHeaderKindProps(col.kind, col.label)}
-                {...manualWidthAttr(columnLayout.widthOf(col.id))}
+                columnId={col.id}
+                label={col.label}
+                kind={col.kind}
+                alwaysVisible={col.alwaysVisible}
+                layout={columnLayout}
+                columns={columnDescriptors}
                 style={{
-                  ...manualThAnchor(),
                   textAlign: col.headerAlign ?? 'left',
                   borderBottom: '1px solid rgba(255,255,255,0.25)',
                   padding: 8,
                   position: 'sticky',
                   top: 0,
                   zIndex: 2,
-                  cursor: col.sortable ? 'pointer' : 'default',
                   ...(col.width ? { width: col.width } : {}),
-                  ...manualWidth(columnLayout.widthOf(col.id)),
                 }}
                 onClick={col.sortable && col.sortKey ? () => toggleSort(col.sortKey as typeof sortKey) : undefined}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                  <span>{tabletColumnLabel(col.label, col.tabletLabel)}</span>
-                  <ColumnToggleButton
-                    colId={col.id}
-                    visible
-                    alwaysVisible={col.alwaysVisible}
-                    onToggle={() => columnLayout.setVisible(col.id, false)}
-                  />
-                </span>
+                {tabletColumnLabel(col.label, col.tabletLabel)}
                 {col.sortable && col.sortKey && sortArrow(col.sortKey as typeof sortKey) ? ` ${sortArrow(col.sortKey as typeof sortKey)}` : ''}
-                <ColumnResizeHandle columnId={col.id} layout={columnLayout} />
-              </th>
+              </ListColumnHeaderCell>
             );
           })}
-          <th className="list-col-filler" aria-hidden="true" />
+
         </tr>
       </thead>
     );
@@ -1656,7 +1660,7 @@ export function EnginesPage(props: {
             {col.render(e)}
           </td>
         ))}
-        <td className="list-col-filler" aria-hidden="true" style={{ borderBottom: '1px solid #f3f4f6' }} />
+
       </>
     );
   }
@@ -1720,7 +1724,7 @@ export function EnginesPage(props: {
             {items.length === 0 && (
               <tr>
                 <td style={{ padding: 10, color: '#6b7280' }} colSpan={Math.max(1, visibleColumns.length) + 1 + numberColumnCount}>
-                  {searchModeEmptyText(searchSimilar, query)}
+                  {searchModeEmptyText(searchSimilar, query, 'Ничего не найдено', { hasToggle: false })}
                 </td>
               </tr>
             )}
@@ -1866,7 +1870,7 @@ export function EnginesPage(props: {
             +Списком
           </Button>
         )}
-        {/* Нейросеть в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
+        {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
             «ИИваныча» с вопросом, в котором едет контекст раздела «Двигатели». */}
         <AiSectionButton key="ai" section="engines" />
         {/* Поиск и то, что им управляет, в меню не уезжают: без них список неуправляем.
@@ -1883,13 +1887,7 @@ export function EnginesPage(props: {
             onSelectField={selectField}
           />
         </ToolbarPin>
-        {/* «Похожие» — РЯДОМ с поиском (владелец 30.11.2026, промт КАРМАНА #281): на заводе
-            режим совпадения нужен постоянно, а стоял далеко от кнопки «искать везде».
-            Закреплён — в ряду остаётся всегда; спрятать его под спойлер оператор может
-            (это обычная кнопка, а не спутник поиска). */}
-        <ToolbarPin key="similar">
-          <SearchModeToggle similar={searchSimilar} onToggle={() => { toggleSearchMode(); patchState({ page: 0 }); }} />
-        </ToolbarPin>
+
         {/* Шаблоны фильтров и кнопка «Фильтры» уехали из ряда управляющих кнопок в ряд
             шапки (промт КАРМАНА #493): шапка сворачивается по частям и целиком, и кнопки
             шаблонов обязаны пережить сворачивание — из ряда они бы не пережили. */}
@@ -1954,9 +1952,11 @@ export function EnginesPage(props: {
           title={printTitle}
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={displayRows}
           selectedRows={displayRows.filter((e) => selection.isSelected(String(e.id)))}
           storageKey="list:engines:printFields"
+          templateEntityKey="engine_list"
           series={groupedItems}
           numberColumns={numberColumnsVisible}
           rowSelected={(e) => selection.isSelected(String(e.id))}
@@ -1995,6 +1995,7 @@ export function EnginesPage(props: {
               page: 0,
             });
           }}
+          count={{ total: props.engines.length, shown: displayRows.length }}
         />
         {whereNowActive ? (
           <div className="ui-muted" style={{ fontSize: 12, marginTop: 4 }}>
@@ -2059,19 +2060,10 @@ export function EnginesPage(props: {
       )}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'nowrap' }}>
-        <ListCount total={props.engines.length} shown={displayRows.length} style={{ marginTop: 6, flex: '0 0 auto' }} />
-
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
-        <ListColumnChips
-          columns={columnDescriptors}
-          order={columnLayout.order}
-          isVisible={columnLayout.isVisible}
-          onToggleVisible={columnLayout.setVisible}
-          onMoveTo={columnLayout.moveColumnTo}
-          onReset={columnLayout.resetToDefault}
-        />
+
       </div>
       <div
         ref={containerRef}
@@ -2127,7 +2119,7 @@ export function EnginesPage(props: {
             }}
             colCount={Math.max(1, visibleColumns.length) + 1 + numberColumnCount}
             estimateSize={previewsVisible ? 64 : 40}
-            emptyState={searchModeEmptyText(searchSimilar, query, 'Ничего не найдено')}
+            emptyState={searchModeEmptyText(searchSimilar, query, 'Ничего не найдено', { hasToggle: false })}
             columnWidths={visibleColumns.map((c) => ({ id: c.id, width: columnLayout.widthOf(c.id) }))}
             leadingColumns={1 + numberColumnCount}
           />
@@ -2231,9 +2223,11 @@ export function EnginesPage(props: {
           title={printTitle}
           columns={printColumns}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={listState}
           rows={displayRows}
           selectedRows={displayRows.filter((e) => selection.isSelected(String(e.id)))}
           storageKey="list:engines:printFields"
+          templateEntityKey="engine_list"
           series={groupedItems}
           numberColumns={numberColumnsVisible}
           rowSelected={(e) => selection.isSelected(String(e.id))}

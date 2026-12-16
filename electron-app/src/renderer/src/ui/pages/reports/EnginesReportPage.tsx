@@ -29,19 +29,16 @@ import {
 } from '@matricarmz/shared';
 
 import { Button } from '../../components/Button.js';
-import { ListColumnChips, type ColumnDescriptor } from '../../components/ListColumnChips.js';
-import { ColumnToggleButton } from '../../components/ColumnToggleButton.js';
-import { ColumnResizeHandle, manualThAnchor, manualWidth, manualWidthAttr } from '../../components/ColumnResizeHandle.js';
+import { ListColumnHeaderCell, type ColumnDescriptor } from '../../components/ListColumnHeader.js';
 import { FacetFilter } from '../../components/FacetFilter.js';
 import { FacetPanelToggle } from '../../components/FacetPanelToggle.js';
 import { KindQuickFilter } from '../../components/KindQuickFilter.js';
 import { ToolbarSearchField } from '../../components/ToolbarSearchField.js';
-import { ListCount } from '../../components/ListCount.js';
 import { ListExportButtons } from '../../components/ListExportButtons.js';
 import { ListPrintDialog } from '../../components/ListPrintDialog.js';
 import { PageToolbar, ToolbarPin } from '../../components/PageToolbar.js';
 import { RowNumberHeaderCell } from '../../components/RowNumberCell.js';
-import { SearchModeToggle, searchModeOf } from '../../components/SearchModeToggle.js';
+import { searchModeOf } from '../../components/SearchModeToggle.js';
 import { searchModeEmptyText } from '../../components/SearchModeHint.js';
 import { useSearchMode } from '../../hooks/useSearchMode.js';
 import { VirtualTable, type VirtualTableRowProps } from '../../components/VirtualTable.js';
@@ -52,7 +49,7 @@ import { useWorkSheetTypeRefs } from '../../hooks/useWorkSheetTypeRefs.js';
 import { useRepairStageTemplateRefs } from '../../hooks/useRepairStageTemplateRefs.js';
 import { isAndroidPlatform } from '../../platform.js';
 import { formatMoscowDate } from '../../utils/dateUtils.js';
-import { listCellKindProps, listHeaderKindProps, type ListColumnKind } from '../../utils/listColumnKinds.js';
+import { listCellKindProps, type ListColumnKind } from '../../utils/listColumnKinds.js';
 import { buildListPrintColumns } from '../../utils/listPrintColumns.js';
 import { ListContextMenu } from '../../components/ListContextMenu.js';
 import { ListLassoLayer } from '../../components/ListLassoLayer.js';
@@ -228,7 +225,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
     return whereNowActive ? all.filter((f) => f.id !== 'stageDate') : all;
   }, [types, stageTemplates, whereNowActive, activeFacets]);
 
-  const { similar: searchSimilar, toggle: toggleSearchMode, reset: resetSearchMode } = useSearchMode({ query: ui.query });
+  const { similar: searchSimilar, reset: resetSearchMode } = useSearchMode({ query: ui.query });
   const deep = useListDeepFilter(
     rows,
     (r) => r.id,
@@ -327,16 +324,22 @@ export function EnginesReportPage(props: ListReportPageProps) {
       <tr style={{ background: 'linear-gradient(135deg, #1d4ed8 0%, #7c3aed 120%)', color: '#fff' }}>
         <RowNumberHeaderCell style={thStyle} />
         {visibleColumns.map((col) => (
-          <th key={col.id} {...listHeaderKindProps(col.kind, col.label)} {...manualWidthAttr(columnLayout.widthOf(col.id))} style={{ ...manualThAnchor(), ...thStyle, cursor: col.sortValue ? 'pointer' : 'default', ...manualWidth(columnLayout.widthOf(col.id)) }} onClick={col.sortValue ? () => toggleSort(col.id) : undefined}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-              <span>{col.label}</span>
-              <ColumnToggleButton colId={col.id} visible alwaysVisible={col.alwaysVisible} onToggle={() => columnLayout.setVisible(col.id, false)} />
-            </span>
-            <ColumnResizeHandle columnId={col.id} layout={columnLayout} />
+          <ListColumnHeaderCell
+            key={col.id}
+            columnId={col.id}
+            label={col.label}
+            kind={col.kind}
+            alwaysVisible={col.alwaysVisible}
+            layout={columnLayout}
+            columns={columns}
+            style={thStyle}
+            onClick={col.sortValue ? () => toggleSort(col.id) : undefined}
+          >
+            {col.label}
             {ui.sortKey === col.id ? (ui.sortDir === 'asc' ? ' ▲' : ' ▼') : ''}
-          </th>
+          </ListColumnHeaderCell>
         ))}
-        <th className="list-col-filler" aria-hidden="true" />
+
       </tr>
     </thead>
   );
@@ -363,7 +366,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
             {col.render(it.row)}
           </td>
         ))}
-        <td className="list-col-filler" aria-hidden="true" style={{ borderBottom: '1px solid #f3f4f6' }} />
+
       </>
     );
   };
@@ -392,10 +395,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
         <ToolbarPin key="search" keep>
           <ToolbarSearchField value={ui.query} onChange={(v) => patchState({ query: v })} placeholder="Поиск по двигателям…" />
         </ToolbarPin>
-        {/* «Похожие» — рядом с поиском (промт КАРМАНА #281). */}
-        <ToolbarPin key="similar">
-          <SearchModeToggle similar={searchSimilar} onToggle={toggleSearchMode} />
-        </ToolbarPin>
+
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
             промт КАРМАНА #151). */}
         <ToolbarPin key="filters">
@@ -433,6 +433,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
           title="Двигатели"
           columns={buildListPrintColumns(columns)}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={ui}
           rows={sorted.length > 0 ? items.filter((it) => it.kind === 'row').map((it) => (it.kind === 'row' ? it.row : null)!).filter(Boolean) : []}
           selectedRows={listKit.selectedRows}
           storageKey="report:engines:printFields"
@@ -456,6 +457,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
             resetSearchMode();
             patchState({ facets: {}, facetFields: [] });
           }}
+          count={{ total: rows.length, shown: sorted.length }}
         />
         {whereNowActive ? (
           <div className="ui-muted" style={{ fontSize: 12, marginTop: 4 }}>
@@ -466,19 +468,10 @@ export function EnginesReportPage(props: ListReportPageProps) {
 
       {status ? <div style={{ marginTop: 10, color: status.startsWith('Ошибка') ? '#b91c1c' : '#6b7280' }}>{status}</div> : null}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'nowrap' }}>
-        <ListCount total={rows.length} shown={sorted.length} style={{ marginTop: 6, flex: '0 0 auto' }} />
-
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
-        <ListColumnChips
-          columns={columns}
-          order={columnLayout.order}
-          isVisible={columnLayout.isVisible}
-          onToggleVisible={columnLayout.setVisible}
-          onMoveTo={columnLayout.moveColumnTo}
-          onReset={columnLayout.resetToDefault}
-        />
+
       </div>
       <div ref={containerRef} style={{ marginTop: 2, flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>
         <VirtualTable
@@ -498,7 +491,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
           colCount={Math.max(1, visibleColumns.length) + 1}
           rowNumbers
           estimateSize={40}
-          emptyState={rows.length === 0 ? 'В каталоге пока нет двигателей' : searchModeEmptyText(searchSimilar, ui.query, 'Ничего не найдено')}
+          emptyState={rows.length === 0 ? 'В каталоге пока нет двигателей' : searchModeEmptyText(searchSimilar, ui.query, 'Ничего не найдено', { hasToggle: false })}
           columnWidths={visibleColumns.map((c) => ({ id: c.id, width: columnLayout.widthOf(c.id) }))}
         />
       </div>
@@ -508,6 +501,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
           title="Двигатели"
           columns={buildListPrintColumns(columns)}
           visibleColumnIds={visibleColumns.map((c) => c.id)}
+          listUiState={ui}
           rows={sorted.length > 0 ? items.filter((it) => it.kind === 'row').map((it) => (it.kind === 'row' ? it.row : null)!).filter(Boolean) : []}
           selectedRows={printScopeRows ?? listKit.selectedRows}
           storageKey="report:engines:printFields"

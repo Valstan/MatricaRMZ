@@ -8,6 +8,7 @@ import {
   matchWordDocument,
   parseTransferDate,
   suggestTransferTargetCode,
+  suggestTransferTargetCodes,
   type EngineCardTransferTarget,
 } from './fileSearch.js';
 
@@ -138,6 +139,39 @@ describe('suggestTransferTargetCode', () => {
     expect(suggestTransferTargetCode('Внутренний номер')).toBe('engine_internal_number');
     expect(suggestTransferTargetCode('Примечание')).toBe('engine_note');
     expect(suggestTransferTargetCode('Что-то ещё')).toBeNull();
+  });
+});
+
+describe('заголовки столбцов умного переноса', () => {
+  it('«Дт. отгр.» узнаётся: это дата отгрузки', () => {
+    expect(suggestTransferTargetCodes('Дт. отгр.')).toEqual(['status_customer_sent_date']);
+    expect(suggestTransferTargetCodes('Дт.отгр')).toEqual(['status_customer_sent_date']);
+  });
+
+  it('«Номер накладной» без уточнения — сомнение: подходит и приход, и отгрузка', () => {
+    expect([...suggestTransferTargetCodes('Номер накладной')].sort()).toEqual([
+      'arrival_invoice',
+      'shipment_invoice',
+    ]);
+  });
+
+  it('уточнённая накладная опознаётся точно', () => {
+    expect(suggestTransferTargetCodes('Номер накладной (отгрузка)')).toEqual(['shipment_invoice']);
+    expect(suggestTransferTargetCodes('Номер накладной (отгр.)')).toEqual(['shipment_invoice']);
+    expect(suggestTransferTargetCodes('Номер накладной (приход)')).toEqual(['arrival_invoice']);
+  });
+
+  it('слово «год» не цепляет посторонние заголовки', () => {
+    expect(suggestTransferTargetCodes('Год выпуска')).toEqual([]);
+    expect(suggestTransferTargetCodes('Год изготовления')).toEqual([]);
+    expect(suggestTransferTargetCodes('Год завода')).toEqual([]);
+  });
+
+  it('год внутреннего номера — это год, а не сам внутренний номер', () => {
+    expect(suggestTransferTargetCodes('Год внутреннего номера')).toEqual([
+      'engine_internal_number_year',
+    ]);
+    expect(suggestTransferTargetCodes('Внутренний номер')).toEqual(['engine_internal_number']);
   });
 });
 

@@ -70,6 +70,14 @@ const TREE_SCANNING_FILES = [
   'electron-app/src/main/services/globalModules.guard.test.ts',
   'electron-app/src/main/services/docsMemoryLayout.guard.test.ts',
   'electron-app/src/renderer/src/ui/utils/sharedUiHelpers.guard.test.ts',
+  // 10.12.2026: этот сторож обходил дерево `shared/src` трижды — по одному разу на
+  // каждый маркер, — и на монорепо-прогоне краснел по таймауту (M246). Скан вынесен
+  // на этап импорта файла.
+  'shared/src/domain/dateTime.guard.test.ts',
+  // 10.12.2026: тот же класс — прогон инструмента по живому репозиторию и обход
+  // дерева renderer внутри тела теста. Оба вынесены на этап импорта файла.
+  'electron-app/src/main/services/closeSessionCheck.guard.test.ts',
+  'electron-app/src/renderer/src/ui/components/buttonsLeft.guard.test.ts',
 ] as const;
 
 /** Первая строка, с которой начинается измеряемая часть файла (тест или хук). */

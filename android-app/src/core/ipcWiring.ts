@@ -47,11 +47,13 @@ import { registerPartsIpc } from '../../../electron-app/src/main/ipc/register/pa
 import { registerPpeIpc } from '../../../electron-app/src/main/ipc/register/ppe.js';
 import { registerPrintFormsIpc } from '../../../electron-app/src/main/ipc/register/printForms.js';
 import { registerProductionProgramIpc } from '../../../electron-app/src/main/ipc/register/productionProgram.js';
+import { registerProductItemsIpc } from '../../../electron-app/src/main/ipc/register/productItems.js';
 import { registerReportsIpc } from '../../../electron-app/src/main/ipc/register/reports.js';
 import { registerScrapCriterionIpc } from '../../../electron-app/src/main/ipc/register/scrapCriterion.js';
 import { registerEngineScrapIpc } from '../../../electron-app/src/main/ipc/register/engineScrap.js';
 import { registerSearchProgressIpc } from '../../../electron-app/src/main/ipc/register/searchProgress.js';
 import { registerSectionFavoritesIpc } from '../../../electron-app/src/main/ipc/register/sectionFavorites.js';
+import { registerFeatureMapIpc } from '../../../electron-app/src/main/ipc/register/featureMap.js';
 import { registerServicePricingIpc } from '../../../electron-app/src/main/ipc/register/servicePricing.js';
 import { registerSettingsIpc } from '../../../electron-app/src/main/ipc/register/settings.js';
 import { registerSignatureDefaultsIpc } from '../../../electron-app/src/main/ipc/register/signatureDefaults.js';
@@ -68,7 +70,7 @@ import { registerWorkSheetsIpc } from '../../../electron-app/src/main/ipc/regist
 import { registerWorkshopsIpc } from '../../../electron-app/src/main/ipc/register/workshops.js';
 
 import { getAndroidPlatformHooks } from '../shims/platform.js';
-import { registerAndroidFilesIpc } from './filesBridge.js';
+import { registerFilesBridgeIpc } from '@matricarmz/client-core/ipc/filesBridge';
 import { TABLET_CHANNEL_RULES } from './tabletDomains.js';
 import type { AndroidCore } from './boot.js';
 
@@ -131,6 +133,10 @@ export function wireIpcForAndroid(core: AndroidCore): IpcContext {
   // доезжает до сервера при следующем синке.
   registerEngineCardsIpc(ctx);
   registerEngineBulkIntakeIpc(ctx);
+  // Изделия (заказ владельца 09.12.2026): свой домен и своя карточка, читается из
+  // локальной реплики — на планшете домен обязан быть подключён, иначе вкладка
+  // «Изделия» открывалась бы и молча не работала.
+  registerProductItemsIpc(ctx);
   registerDraftsIpc(ctx);
   registerEmployeesIpc(ctx);
   registerAdminIpc(ctx);
@@ -156,6 +162,7 @@ export function wireIpcForAndroid(core: AndroidCore): IpcContext {
   // запись возвращала «недоступно на планшете», и оболочка откатывала выбор.
   // Хранение локальное (как на десктопе) — в локальной БД планшета, по scope пользователя.
   registerSectionFavoritesIpc(ctx);
+  registerFeatureMapIpc(ctx);
   registerNotesIpc(ctx);
   registerPartsIpc(ctx);
   registerErpIpc(ctx);
@@ -175,7 +182,7 @@ export function wireIpcForAndroid(core: AndroidCore): IpcContext {
   registerContractsIpc(ctx);
   // Вложения: свой узкий мост поверх REST (десктопный files.ts построен вокруг
   // путей на диске и на планшете неприменим).
-  registerAndroidFilesIpc(ctx);
+  registerFilesBridgeIpc(ctx);
 
   // ── Полнота планшетной версии (промт КАРМАНА #142) ────────────────────────
   //

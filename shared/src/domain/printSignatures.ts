@@ -29,6 +29,19 @@ export type PrintSignatureSlot = {
   employeeId: string | null;
   /** ФИО, вписанное вручную (или взятое из образца документа), если сотрудник не выбран. */
   fullName: string;
+  /**
+   * Должность вписана РУКАМИ оператором — карточку сотрудника не перечитываем.
+   *
+   * Пока признака нет, должность считается взятой из карточки сотрудника: она
+   * меняется вместе с ним (смена должности в базе — меняется и подпись в
+   * черновике). Оператор, который вписал свою должность руками, помечает её
+   * этим признаком — и тогда её не трогает ни карточка, ни печать.
+   *
+   * Признак НЕ часть подписи как таковой: это пометка «это написано руками».
+   * В программе, переведённой в «Утверждено», подписи зафиксированы, и
+   * признак там просто не читается.
+   */
+  captionManual?: boolean;
 };
 
 /**
@@ -58,6 +71,9 @@ export function parsePrintSignatureSlots(raw: unknown): PrintSignatureSlot[] {
     const employeeId = String(rec.employeeId ?? '').trim();
     const fullName = String(rec.fullName ?? '').trim();
     const caption = String(rec.caption ?? '').trim();
+    // Признак «должность вручную» — только true: мусорный тип не должен
+    // молча превращаться в «написано руками».
+    const captionManual = rec.captionManual === true;
     // Совсем пустой предмет — мусор; пустой слот (ключ `caption` есть, имени нет) —
     // пустая строка под подпись от руки, её сохраняем.
     if (!('caption' in rec) && !employeeId && !fullName) continue;
@@ -65,6 +81,7 @@ export function parsePrintSignatureSlots(raw: unknown): PrintSignatureSlot[] {
       caption,
       employeeId: employeeId || null,
       fullName,
+      ...(captionManual ? { captionManual: true } : {}),
     });
   }
   return out;
@@ -77,6 +94,9 @@ export function serializePrintSignatureSlots(slots: readonly PrintSignatureSlot[
       caption: String(slot.caption ?? '').trim(),
       employeeId: String(slot.employeeId ?? '').trim() || null,
       fullName: String(slot.fullName ?? '').trim(),
+      // Признак «должность вручную» пишем только когда он есть: старые наборы
+      // подписей читаются как есть, без лишнего поля в JSON.
+      ...(slot.captionManual === true ? { captionManual: true } : {}),
     })),
   );
 }
@@ -122,11 +142,16 @@ export function updatePrintSignatureSlot(
 ): PrintSignatureSlot[] {
   return (slots ?? []).map((slot, idx) => {
     if (idx !== index) return slot;
+    // Признак «должность вручную»: false означает «взята из карточки» — в JSON
+    // он не пишется, поэтому слот без признака читается как карточный.
+    const captionManual =
+      patch.captionManual !== undefined ? patch.captionManual === true : slot.captionManual === true;
     return {
       caption: patch.caption !== undefined ? String(patch.caption ?? '').trim() : slot.caption,
       employeeId:
         patch.employeeId !== undefined ? String(patch.employeeId ?? '').trim() || null : slot.employeeId,
       fullName: patch.fullName !== undefined ? String(patch.fullName ?? '').trim() : slot.fullName,
+      ...(captionManual ? { captionManual: true } : {}),
     };
   });
 }

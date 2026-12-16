@@ -10,24 +10,45 @@ import React from 'react';
 export const SEARCH_MODE_HINT = 'Нажмите «≈ Похожие», чтобы показать близкие: опечатки, часть слова, другая раскладка.';
 
 /**
+ * Подсказка для экранов, где кнопки «≈ Похожие» нет (заказ владельца 10.12.2026: кнопка
+ * убрана из общего ряда управляющих кнопок — она наезжала на поле поиска).
+ *
+ * Ссылка на глобальный поиск (Ctrl+K) — не украшение: без неё пустая выдача в списке
+ * была бы тупиком (написать «нажмите «≈ Похожие»» там, где такой кнопки нет, — значит
+ * отправлять оператора по несуществующей кнопке).
+ */
+export const SEARCH_MODE_HINT_GLOBAL =
+  'Ищем точно. Близкие совпадения (опечатки, часть слова, другая раскладка) ищет глобальный поиск — Ctrl+K, там есть «≈ Похожие».';
+
+/**
  * Текст пустой выдачи. В строгом режиме — с подсказкой, в «похожем» — нечего предлагать.
  * Пустое поле — тоже нечего: подсказка про поиск без запроса сбивает с толку.
  *
  * `base` — что писать, когда выдача пуста и подсказка не нужна («Нет контрагентов»,
  * «Нет данных»): пустая выдача без запроса — это не «ничего не найдено», это «список пуст».
+ *
+ * `opts.hasToggle` — есть ли на экране кнопка «≈ Похожие». Где её нет (общий ряд
+ * управляющих кнопок, 10.12.2026), подсказка уводит в глобальный поиск.
  */
-export function searchModeEmptyText(similar: boolean, query: string, base = 'Ничего не найдено'): string {
+export function searchModeEmptyText(
+  similar: boolean,
+  query: string,
+  base = 'Ничего не найдено',
+  opts?: { hasToggle?: boolean },
+): string {
   if (similar || !query.trim()) return base;
   const stem = base.endsWith('.') ? base : `${base}.`;
-  return `${stem} ${SEARCH_MODE_HINT}`;
+  const hint = opts?.hasToggle === false ? SEARCH_MODE_HINT_GLOBAL : SEARCH_MODE_HINT;
+  return `${stem} ${hint}`;
 }
 
 /** Строка-подсказка под полем поиска: выдача пуста и режим строгий. */
-export function SearchModeEmptyHint(props: { similar: boolean; query: string }) {
+export function SearchModeEmptyHint(props: { similar: boolean; query: string; hasToggle?: boolean }) {
   if (props.similar || !props.query.trim()) return null;
+  const hint = props.hasToggle === false ? SEARCH_MODE_HINT_GLOBAL : SEARCH_MODE_HINT;
   return (
     <div data-search-hint="similar" style={{ color: 'var(--muted)', fontSize: 13 }}>
-      {SEARCH_MODE_HINT}
+      {hint}
     </div>
   );
 }

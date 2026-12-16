@@ -92,6 +92,34 @@ export const SettingsKey = {
    * машине невалиден.
    */
   FileSearchFolders: 'fileSearch.folders',
+  /**
+   * Настройки съёмки сканера (JSON: разрешение, режим, размер).
+   *
+   * Локально и МАШИННО: сканер привязан к рабочему месту, а не к человеку.
+   * Хранятся, чтобы «Быстрое сканирование» шло с тем, что оператор выбрал в
+   * последний раз, а не каждый раз спрашивало (заказ владельца 07.12.2026).
+   */
+  ScanSettings: 'scan.settings',
+
+  /**
+   * Порог простоя оператора для автозакачки фотографий двигателей — в МИНУТАХ.
+   *
+   * Столько тишины в программе считается «оператор отошёл», и закачка идёт сама.
+   * По умолчанию 5 минут. Переменная окружения
+   * `MATRICA_ENGINE_PHOTO_COLLECT_IDLE_MINUTES` сильнее: её кладёт тот, кто ставит
+   * программу на машину. Настройка — машинно-локальная (у каждой машины своя).
+   */
+  EnginePhotoCollectIdleMinutes: 'enginePhotoCollect.idleMinutes',
+
+  /**
+   * Интервал обхода источников умного переноса данных двигателей — в МИНУТАХ.
+   *
+   * Как часто программа сама читает книги с данными по двигателям и сверяет их
+   * с карточками. Переменная окружения
+   * `MATRICA_ENGINE_DATA_IMPORT_INTERVAL_MINUTES` сильнее: её кладёт тот, кто
+   * ставит программу на машину. Настройка — машинно-локальная.
+   */
+  EngineDataImportIntervalMinutes: 'engineDataImport.intervalMinutes',
 
   // Client identity (stable per workstation)
   ClientId: 'clientId',
@@ -107,6 +135,16 @@ export const SettingsKey = {
   UiPinnedShortcuts: 'ui.pinnedShortcuts',
   /** Избранные разделы оператора (звёздочки, левая колонка). Локально, per-user scope. */
   SectionFavorites: 'ui.sectionFavorites',
+  /**
+   * Правки названий владельца в карте функций (заказ владельца 10.12.2026): JSON
+   * `{ <id узла карты>: <название> }`.
+   *
+   * Ключ и форма — по согласованной форме (`docs/feature-map/overrides.example.json`):
+   * правки лежат в настройках клиента, локально (на другие машины не уходят), а
+   * канонические названия в `docs/feature-map/modules.json` от них не меняются: сверка
+   * карты с кодом остаётся честной, а на экране видно, что название изменено владельцем.
+   */
+  FeatureMapTitleOverrides: 'featureMap.titleOverrides',
   ReportPresetFavorites: 'reports.presetFavorites',
   /** Избранные шаблоны «Моих отчётов» (B8): id шаблонов, per-user scope. */
   ReportTemplateFavorites: 'reports.templateFavorites',

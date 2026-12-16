@@ -170,6 +170,28 @@ export function insertCompletedRow(text, row) {
   return lines.join('\n');
 }
 
+/**
+ * Темы для машинного текста «что нового».
+ *
+ * Тема merge-коммита техническая («PR #2454 (ветка)») — оператору такая не
+ * годится, а настоящий заголовок PR лежит в API. Для merge-PR берём заголовок
+ * оттуда; если API не ответил — остаётся техническая тема (в окне будет
+ * «PR #2454 …» — не красиво, но честно).
+ *
+ * @param {Array<{merge?: boolean, pr?: number|null, subject: string}>} entries
+ * @param {Map<number, string>} titles — номер PR → заголовок PR
+ */
+export function welcomeSubjects(entries, titles = new Map()) {
+  return entries.map((e) => (e.merge && e.pr && titles.get(e.pr)) || e.subject);
+}
+
+/** Заголовки слитых PR (номер → заголовок) — для текста «что нового». */
+export function mergedPrTitles(api) {
+  const res = api.pullRequests({ state: 'closed' });
+  if (!res.ok) return new Map();
+  return new Map(res.items.map((p) => [p.number, p.title]));
+}
+
 /** Подготовка релизного PR (шаги 1–3 и 5 канона). */
 export async function prepare({ policy, dryRun = false, api = createApi() }) {
   const verdict = evaluate({ policy });
@@ -194,7 +216,8 @@ export async function prepare({ policy, dryRun = false, api = createApi() }) {
   }
 
   // Текст «что нового» — машинный черновик из заголовков слитых PR.
-  const subjects = acc.critical.map((e) => e.subject);
+  // У merge-коммитов заголовок PR лежит в API — подменяем техническую тему.
+  const subjects = welcomeSubjects(acc.critical, mergedPrTitles(api));
   const entry = composeEntry({ version, date, subjects, historyText: readHistoryText() });
 
   const snapshot = buildSnapshot({ root: REPO_ROOT, version });

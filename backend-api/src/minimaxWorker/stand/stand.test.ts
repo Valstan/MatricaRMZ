@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { createKarmanStub, STUB_POOL_TOKEN } from './karmanStub.js';
 import {
   scenarioAccountRejected,
+  scenarioAccountsExhausted,
   scenarioEmptyPool,
+  scenarioExpiredLease,
   scenarioNoTokens,
-  scenarioRenewal,
   scenarioSuccess,
+  scenarioVendorUnavailable,
 } from './scenario.js';
 
 /**
@@ -54,6 +56,29 @@ describe('стенд воркера MiniMax', () => {
     expect(result.ok).toBe(true);
   });
 
+  it('аккаунты на сегодня кончились: 503 с причиной accounts_exhausted', async () => {
+    const result = await scenarioAccountsExhausted();
+
+    expect(result.facts.status).toBe(503);
+    expect(result.facts.body.reason).toBe('accounts_exhausted');
+    expect(Number(result.facts.body.retryAfterMs)).toBeGreaterThan(0);
+    expect(result.facts.agentRuns).toBe(0);
+    expect(result.facts.pool.available).toBe(1);
+    expect(result.ok).toBe(true);
+  });
+
+  it('вендор не ответил: 503 с причиной vendor_unavailable, аккаунты не жгли', async () => {
+    const result = await scenarioVendorUnavailable();
+
+    expect(result.facts.status).toBe(503);
+    expect(result.facts.body.reason).toBe('vendor_unavailable');
+    expect(Number(result.facts.body.retryAfterMs)).toBeGreaterThan(0);
+    expect(result.facts.agentRuns).toBe(1);
+    expect(result.facts.issuedAccountIds).toEqual([401]);
+    expect(result.facts.pool.available).toBe(1);
+    expect(result.ok).toBe(true);
+  });
+
   it('отказ аккаунта: выброшен и взят следующий, запрос повторён', async () => {
     const result = await scenarioAccountRejected();
 
@@ -67,14 +92,14 @@ describe('стенд воркера MiniMax', () => {
     expect(result.ok).toBe(true);
   });
 
-  it('вход скоро истечёт: цепочку продлили, а новый аккаунт не брали', async () => {
-    const result = await scenarioRenewal();
+  it('вход скоро истечёт: взяли следующий аккаунт, цепочку не продлевали', async () => {
+    const result = await scenarioExpiredLease();
 
     expect(result.facts.status).toBe(200);
-    expect(result.facts.pool.renew).toBe(1);
-    expect(result.facts.renewedAccountIds).toEqual([201]);
-    expect(result.facts.pool.available).toBe(1);
-    expect(result.facts.agentRuns).toBe(1);
+    expect(result.facts.pool.renew).toBe(0);
+    expect(result.facts.renewedAccountIds).toEqual([]);
+    expect(result.facts.issuedAccountIds).toContain(202);
+    expect(result.facts.agentRuns).toBe(2);
     expect(result.ok).toBe(true);
   });
 });

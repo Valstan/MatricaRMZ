@@ -1,0 +1,555 @@
+{
+  "verdict": "PASS",
+  "steps": [
+    {
+      "ok": true,
+      "what": "вход verify формой",
+      "extra": {
+        "ok": true,
+        "already": true
+      }
+    },
+    {
+      "ok": true,
+      "what": "меню: Производство → Поиск по файлам"
+    },
+    {
+      "ok": true,
+      "what": "плашки разделов есть (все разделы модуля)",
+      "extra": {
+        "ok": true,
+        "count": 4,
+        "labels": [
+          "Файлы для поиска",
+          "Папки с фотографиями",
+          "Что ищем",
+          "Результаты поиска"
+        ],
+        "stripW": 1796,
+        "parentW": 1796,
+        "ratio": 100,
+        "rows": 1,
+        "clipped": [],
+        "wrap": "wrap"
+      }
+    },
+    {
+      "ok": true,
+      "what": "полоса плашек — во всю ширину экрана",
+      "extra": {
+        "ok": true,
+        "count": 4,
+        "labels": [
+          "Файлы для поиска",
+          "Папки с фотографиями",
+          "Что ищем",
+          "Результаты поиска"
+        ],
+        "stripW": 1796,
+        "parentW": 1796,
+        "ratio": 100,
+        "rows": 1,
+        "clipped": [],
+        "wrap": "wrap"
+      }
+    },
+    {
+      "ok": true,
+      "what": "плашки переносятся по строкам (ничего не обрезано)",
+      "extra": {
+        "ok": true,
+        "count": 4,
+        "labels": [
+          "Файлы для поиска",
+          "Папки с фотографиями",
+          "Что ищем",
+          "Результаты поиска"
+        ],
+        "stripW": 1796,
+        "parentW": 1796,
+        "ratio": 100,
+        "rows": 1,
+        "clipped": [],
+        "wrap": "wrap"
+      }
+    },
+    {
+      "ok": true,
+      "what": "все плашки поместились в один ряд",
+      "extra": {
+        "ok": true,
+        "count": 4,
+        "labels": [
+          "Файлы для поиска",
+          "Папки с фотографиями",
+          "Что ищем",
+          "Результаты поиска"
+        ],
+        "stripW": 1796,
+        "parentW": 1796,
+        "ratio": 100,
+        "rows": 1,
+        "clipped": [],
+        "wrap": "wrap"
+      }
+    },
+    {
+      "ok": true,
+      "what": "ни одна плашка не обрезана",
+      "extra": {
+        "ok": true,
+        "count": 4,
+        "labels": [
+          "Файлы для поиска",
+          "Папки с фотографиями",
+          "Что ищем",
+          "Результаты поиска"
+        ],
+        "stripW": 1796,
+        "parentW": 1796,
+        "ratio": 100,
+        "rows": 1,
+        "clipped": [],
+        "wrap": "wrap"
+      }
+    },
+    {
+      "ok": true,
+      "what": "две половины экрана на месте",
+      "extra": {
+        "ok": true,
+        "left": {
+          "x": 118,
+          "y": 88,
+          "w": 890,
+          "h": 325,
+          "right": 1008,
+          "bottom": 413
+        },
+        "right": {
+          "x": 1024,
+          "y": 88,
+          "w": 890,
+          "h": 149,
+          "right": 1914,
+          "bottom": 237
+        },
+        "cols": {
+          "x": 118,
+          "y": 88,
+          "w": 1796,
+          "h": 325,
+          "right": 1914,
+          "bottom": 413
+        },
+        "leftText": "Файлы для поискаФайлы читаются только на чтение — изменить их из модуля нельзя. Перед каждым поиском файлы перечитываются, поэтому ищется свежая версия. Пути запоминаются на этом компьютере.Добавить ф",
+        "rightText": "Что ищемИщем:В файлахВ папках по названиюФото двигателяИскатьИщем по содержимому выбранных файлов.",
+        "leftHasFiles": true,
+        "leftHasFolders": true,
+        "rightHasQuery": true,
+        "sideBySide": true,
+        "sameTop": true
+      }
+    },
+    {
+      "ok": true,
+      "what": "слева — выбор файлов и папок",
+      "extra": {
+        "ok": true,
+        "left": {
+          "x": 118,
+          "y": 88,
+          "w": 890,
+          "h": 325,
+          "right": 1008,
+          "bottom": 413
+        },
+        "right": {
+          "x": 1024,
+          "y": 88,
+          "w": 890,
+          "h": 149,
+          "right": 1914,
+          "bottom": 237
+        },
+        "cols": {
+          "x": 118,
+          "y": 88,
+          "w": 1796,
+          "h": 325,
+          "right": 1914,
+          "bottom": 413
+        },
+        "leftText": "Файлы для поискаФайлы читаются только на чтение — изменить их из модуля нельзя. Перед каждым поиском файлы перечитываются, поэтому ищется свежая версия. Пути запоминаются на этом компьютере.Добавить ф",
+        "rightText": "Что ищемИщем:В файлахВ папках по названиюФото двигателяИскатьИщем по содержимому выбранных файлов.",
+        "leftHasFiles": true,
+        "leftHasFolders": true,
+        "rightHasQuery": true,
+        "sideBySide": true,
+        "sameTop": true
+      }
+    },
+    {
+      "ok": true,
+      "what": "справа — панель ввода искомого («Что ищем»)",
+      "extra": {
+        "ok": true,
+        "left": {
+          "x": 118,
+          "y": 88,
+          "w": 890,
+          "h": 325,
+          "right": 1008,
+          "bottom": 413
+        },
+        "right": {
+          "x": 1024,
+          "y": 88,
+          "w": 890,
+          "h": 149,
+          "right": 1914,
+          "bottom": 237
+        },
+        "cols": {
+          "x": 118,
+          "y": 88,
+          "w": 1796,
+          "h": 325,
+          "right": 1914,
+          "bottom": 413
+        },
+        "leftText": "Файлы для поискаФайлы читаются только на чтение — изменить их из модуля нельзя. Перед каждым поиском файлы перечитываются, поэтому ищется свежая версия. Пути запоминаются на этом компьютере.Добавить ф",
+        "rightText": "Что ищемИщем:В файлахВ папках по названиюФото двигателяИскатьИщем по содержимому выбранных файлов.",
+        "leftHasFiles": true,
+        "leftHasFolders": true,
+        "rightHasQuery": true,
+        "sideBySide": true,
+        "sameTop": true
+      }
+    },
+    {
+      "ok": true,
+      "what": "половины стоят рядом по горизонтали",
+      "extra": {
+        "ok": true,
+        "left": {
+          "x": 118,
+          "y": 88,
+          "w": 890,
+          "h": 325,
+          "right": 1008,
+          "bottom": 413
+        },
+        "right": {
+          "x": 1024,
+          "y": 88,
+          "w": 890,
+          "h": 149,
+          "right": 1914,
+          "bottom": 237
+        },
+        "cols": {
+          "x": 118,
+          "y": 88,
+          "w": 1796,
+          "h": 325,
+          "right": 1914,
+          "bottom": 413
+        },
+        "leftText": "Файлы для поискаФайлы читаются только на чтение — изменить их из модуля нельзя. Перед каждым поиском файлы перечитываются, поэтому ищется свежая версия. Пути запоминаются на этом компьютере.Добавить ф",
+        "rightText": "Что ищемИщем:В файлахВ папках по названиюФото двигателяИскатьИщем по содержимому выбранных файлов.",
+        "leftHasFiles": true,
+        "leftHasFolders": true,
+        "rightHasQuery": true,
+        "sideBySide": true,
+        "sameTop": true
+      }
+    },
+    {
+      "ok": true,
+      "what": "блок «Автоматические дела» есть",
+      "extra": {
+        "ok": true,
+        "colsBottom": 413,
+        "autoTop": 429,
+        "autoBottom": 809,
+        "autoWidth": 1796,
+        "colsWidth": 1796,
+        "below": true,
+        "fullWidth": true,
+        "hasTransfer": true,
+        "hasPhoto": true
+      }
+    },
+    {
+      "ok": true,
+      "what": "блок автоматических дел — в самом низу модуля",
+      "extra": {
+        "ok": true,
+        "colsBottom": 413,
+        "autoTop": 429,
+        "autoBottom": 809,
+        "autoWidth": 1796,
+        "colsWidth": 1796,
+        "below": true,
+        "fullWidth": true,
+        "hasTransfer": true,
+        "hasPhoto": true
+      }
+    },
+    {
+      "ok": true,
+      "what": "блок автоматических дел — во всю ширину, как две половины",
+      "extra": {
+        "ok": true,
+        "colsBottom": 413,
+        "autoTop": 429,
+        "autoBottom": 809,
+        "autoWidth": 1796,
+        "colsWidth": 1796,
+        "below": true,
+        "fullWidth": true,
+        "hasTransfer": true,
+        "hasPhoto": true
+      }
+    },
+    {
+      "ok": true,
+      "what": "в блоке — умный перенос данных двигателей",
+      "extra": {
+        "ok": true,
+        "colsBottom": 413,
+        "autoTop": 429,
+        "autoBottom": 809,
+        "autoWidth": 1796,
+        "colsWidth": 1796,
+        "below": true,
+        "fullWidth": true,
+        "hasTransfer": true,
+        "hasPhoto": true
+      }
+    },
+    {
+      "ok": true,
+      "what": "в блоке — автоподбор фото двигателей",
+      "extra": {
+        "ok": true,
+        "colsBottom": 413,
+        "autoTop": 429,
+        "autoBottom": 809,
+        "autoWidth": 1796,
+        "colsWidth": 1796,
+        "below": true,
+        "fullWidth": true,
+        "hasTransfer": true,
+        "hasPhoto": true
+      }
+    },
+    {
+      "ok": true,
+      "what": "загрузка файла запущена во вкладке «Поиск по файлам»",
+      "extra": {
+        "ok": true,
+        "path": "D:\\valstan\\REPO\\MatricaRMZ\\.worktrees\\feat-auto-20261210-98e8bc08\\.verifier-electron\\fixtures\\01-large.jpg"
+      }
+    },
+    {
+      "ok": true,
+      "what": "окно прогресса появилось в панели вкладки",
+      "extra": {
+        "ok": true,
+        "shown": true,
+        "inActivePane": true,
+        "dialog": {
+          "x": 786,
+          "y": 445,
+          "w": 460,
+          "h": 151,
+          "right": 1246,
+          "bottom": 597
+        },
+        "pane": {
+          "x": 112,
+          "y": 33,
+          "w": 1808,
+          "h": 976,
+          "right": 1920,
+          "bottom": 1009
+        },
+        "rows": 1,
+        "firstRow": "↑01-large.jpgОшибкаinit HTTP 500: YANDEX_DISK_BASE_PATH не настроен",
+        "centerDx": 0,
+        "centerDy": 0,
+        "rootPanel": false
+      }
+    },
+    {
+      "ok": true,
+      "what": "окно прогресса видно оператору",
+      "extra": {
+        "ok": true,
+        "shown": true,
+        "inActivePane": true,
+        "dialog": {
+          "x": 786,
+          "y": 445,
+          "w": 460,
+          "h": 151,
+          "right": 1246,
+          "bottom": 597
+        },
+        "pane": {
+          "x": 112,
+          "y": 33,
+          "w": 1808,
+          "h": 976,
+          "right": 1920,
+          "bottom": 1009
+        },
+        "rows": 1,
+        "firstRow": "↑01-large.jpgОшибкаinit HTTP 500: YANDEX_DISK_BASE_PATH не настроен",
+        "centerDx": 0,
+        "centerDy": 0,
+        "rootPanel": false
+      }
+    },
+    {
+      "ok": true,
+      "what": "окно прогресса — в АКТИВНОЙ вкладке",
+      "extra": {
+        "ok": true,
+        "shown": true,
+        "inActivePane": true,
+        "dialog": {
+          "x": 786,
+          "y": 445,
+          "w": 460,
+          "h": 151,
+          "right": 1246,
+          "bottom": 597
+        },
+        "pane": {
+          "x": 112,
+          "y": 33,
+          "w": 1808,
+          "h": 976,
+          "right": 1920,
+          "bottom": 1009
+        },
+        "rows": 1,
+        "firstRow": "↑01-large.jpgОшибкаinit HTTP 500: YANDEX_DISK_BASE_PATH не настроен",
+        "centerDx": 0,
+        "centerDy": 0,
+        "rootPanel": false
+      }
+    },
+    {
+      "ok": true,
+      "what": "окно прогресса не висит поверх всего окна программы",
+      "extra": {
+        "ok": true,
+        "shown": true,
+        "inActivePane": true,
+        "dialog": {
+          "x": 786,
+          "y": 445,
+          "w": 460,
+          "h": 151,
+          "right": 1246,
+          "bottom": 597
+        },
+        "pane": {
+          "x": 112,
+          "y": 33,
+          "w": 1808,
+          "h": 976,
+          "right": 1920,
+          "bottom": 1009
+        },
+        "rows": 1,
+        "firstRow": "↑01-large.jpgОшибкаinit HTTP 500: YANDEX_DISK_BASE_PATH не настроен",
+        "centerDx": 0,
+        "centerDy": 0,
+        "rootPanel": false
+      }
+    },
+    {
+      "ok": true,
+      "what": "окно прогресса стоит по центру видимой области вкладки",
+      "extra": {
+        "ok": true,
+        "shown": true,
+        "inActivePane": true,
+        "dialog": {
+          "x": 786,
+          "y": 445,
+          "w": 460,
+          "h": 151,
+          "right": 1246,
+          "bottom": 597
+        },
+        "pane": {
+          "x": 112,
+          "y": 33,
+          "w": 1808,
+          "h": 976,
+          "right": 1920,
+          "bottom": 1009
+        },
+        "rows": 1,
+        "firstRow": "↑01-large.jpgОшибкаinit HTTP 500: YANDEX_DISK_BASE_PATH не настроен",
+        "centerDx": 0,
+        "centerDy": 0,
+        "rootPanel": false
+      }
+    },
+    {
+      "ok": true,
+      "what": "окно прогресса — только в панели своей вкладки",
+      "extra": {
+        "ok": true,
+        "panels": 1,
+        "inActive": 1,
+        "paneLabels": [
+          "Файлы для поискаПапки с фотографиямиЧто ищемРезультаты поиск"
+        ]
+      }
+    },
+    {
+      "ok": true,
+      "what": "переключились на «Список двигателей»",
+      "extra": {
+        "ok": true,
+        "panels": 1,
+        "visiblePanels": 0,
+        "activeIsEngines": false,
+        "activeText": "Свернуть шапкуКнопкиФильтрыШаблоныВсеЗапомнить+Двигатель⠿+Списком⠿⠿ВездеПоиск по всем данным…⠿≈ Похожие⠿⠿По этапу на зав"
+      }
+    },
+    {
+      "ok": true,
+      "what": "в чужой вкладке окно прогресса НЕ видно",
+      "extra": {
+        "ok": true,
+        "panels": 1,
+        "visiblePanels": 0,
+        "activeIsEngines": false,
+        "activeText": "Свернуть шапкуКнопкиФильтрыШаблоныВсеЗапомнить+Двигатель⠿+Списком⠿⠿ВездеПоиск по всем данным…⠿≈ Похожие⠿⠿По этапу на зав"
+      }
+    },
+    {
+      "ok": true,
+      "what": "передача файла дошла до конца (окно показало итог: загружено или ошибка)",
+      "extra": {
+        "ok": false,
+        "error": "init HTTP 500: YANDEX_DISK_BASE_PATH не настроен",
+        "file": null
+      }
+    }
+  ],
+  "screenshots": [
+    ".verifier-electron/cdp-file-search-layout-layout.png",
+    ".verifier-electron/cdp-file-search-layout-progress.png",
+    ".verifier-electron/cdp-file-search-layout-other-tab.png"
+  ]
+}

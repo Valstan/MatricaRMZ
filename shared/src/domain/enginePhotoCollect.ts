@@ -354,6 +354,150 @@ export type EnginePhotoAiRequest = {
   duplicateNote: string | null;
 };
 
+/**
+ * Порог простоя оператора по умолчанию: 5 минут.
+ *
+ * Столько тишины в программе считается «оператор отошёл» — после этого автозакачка
+ * фотографий двигателей идёт сама. Владелец может порог менять (см.
+ * `resolveEnginePhotoIdleMs`).
+ */
+export const ENGINE_PHOTO_COLLECT_IDLE_MINUTES_DEFAULT = 5;
+
+/** Порог простоя по умолчанию в миллисекундах. */
+export const ENGINE_PHOTO_COLLECT_IDLE_MS_DEFAULT = ENGINE_PHOTO_COLLECT_IDLE_MINUTES_DEFAULT * 60_000;
+
+/** Ниже минуты порог бессмыслен: закачка встаёт и тут же встаёт снова. */
+export const ENGINE_PHOTO_COLLECT_IDLE_MS_MIN = 60_000;
+
+/** Выше суток — закачка почти не идёт: так оператору неловко, порог не разумный. */
+export const ENGINE_PHOTO_COLLECT_IDLE_MS_MAX = 24 * 60 * 60_000;
+
+/** Откуда взят порог простоя: переменная окружения, настройка машины или умолчание. */
+export type EnginePhotoIdleSource = 'env' | 'settings' | 'default';
+
+/**
+ * Привести порог простоя к разумным границам.
+ */
+export function clampEnginePhotoIdleMs(ms: number): number {
+  if (!Number.isFinite(ms)) return ENGINE_PHOTO_COLLECT_IDLE_MS_DEFAULT;
+  return Math.min(
+    ENGINE_PHOTO_COLLECT_IDLE_MS_MAX,
+    Math.max(ENGINE_PHOTO_COLLECT_IDLE_MS_MIN, Math.round(ms)),
+  );
+}
+
+/**
+ * Порог простоя оператора: переменная окружения → настройка этой машины → умолчание.
+ *
+ * И то и другое задаётся в МИНУТАХ (так владельцу понятнее): «5» = пять минут.
+ * Переменная окружения сильнее настройки — её кладёт тот, кто ставит программу
+ * на машину; настройка машины — то, что владелец меняет сам.
+ */
+export function resolveEnginePhotoIdleMs(args: {
+  envValue?: string | null;
+  settingsValue?: number | null | undefined;
+  defaultMs?: number;
+}): { idleMs: number; source: EnginePhotoIdleSource } {
+  const env = String(args.envValue ?? '').trim();
+  if (env) {
+    const minutes = Number(env);
+    if (Number.isFinite(minutes) && minutes > 0) {
+      return { idleMs: clampEnginePhotoIdleMs(minutes * 60_000), source: 'env' };
+    }
+  }
+  const settings = Number(args.settingsValue);
+  if (Number.isFinite(settings) && settings > 0) {
+    return { idleMs: clampEnginePhotoIdleMs(settings * 60_000), source: 'settings' };
+  }
+  return {
+    idleMs: clampEnginePhotoIdleMs(args.defaultMs ?? ENGINE_PHOTO_COLLECT_IDLE_MS_DEFAULT),
+    source: 'default',
+  };
+}
+
+/**
+ * Оператор простаивает дольше порога?
+ *
+ * Активности не было ни разу (только что запустили программу) — считаем простой
+ * с самого старта: оператор в программе пока не работал.
+ */
+export function isOperatorIdleSince(args: {
+  lastActivityAt: number;
+  now: number;
+  idleMs: number;
+}): boolean {
+  const idleMs = Math.max(0, Number(args.idleMs) || 0);
+  const now = Number(args.now) || 0;
+  const last = Number(args.lastActivityAt) || 0;
+  if (last <= 0) return true;
+  return now - last >= idleMs;
+}
+
+/**
+ * Вид активности оператора — что именно было видно в программе.
+ *
+ * Только события самой программы: ввод, фокус окна, переход между страницами.
+ * Ни «нагрузка на процесс», ни «двигается мышь»: и то и другое поймает и фоновая
+ * закачка — тогда модуль встанет навсегда.
+ */
+export type EnginePhotoOperatorActivityKind =
+  | 'keyboard'
+  | 'pointer'
+  | 'wheel'
+  | 'focus'
+  | 'navigation';
+
+/** Человеческий текст вида активности — его видно в журнале и в отчёте. */
+export function enginePhotoOperatorActivityKindText(kind: EnginePhotoOperatorActivityKind): string {
+  switch (kind) {
+    case 'keyboard':
+      return 'набор текста';
+    case 'pointer':
+      return 'щелчок мышью';
+    case 'wheel':
+      return 'прокрутка';
+    case 'focus':
+      return 'окно программы в фокусе';
+    case 'navigation':
+      return 'переход между страницами';
+    default:
+      return 'работа в программе';
+  }
+}
+
+/**
+ * Активность оператора — как её видит сбор.
+ *
+ * Порт (а не прямой доступ к детектору): правила сбора проверяются без Electron,
+ * без окна и без таймеров — как и остальные правила этого модуля.
+ */
+export type EnginePhotoOperatorActivity = {
+  /** Когда была последняя активность оператора (unix-мс). `0` — активности не было. */
+  lastActivityAt: () => number;
+  /** Чем была последняя активность (для журнала). */
+  lastActivityKind: () => EnginePhotoOperatorActivityKind | null;
+  /** Порог простоя: столько тишины считается «оператор отошёл» (мс). */
+  idleMs: () => number;
+  /** Дождаться простоя оператора — авто-возобновление закачки. */
+  waitUntilIdle?: () => Promise<{ idleMs: number; at: number }>;
+};
+
+/**
+ * Событие паузы или возобновления автозакачки — видно в журнале и в отчёте.
+ *
+ * `paused` — оператор застал закачку за работой; `resumed` — тишина длилась
+ * дольше порога, закачка пошла сама.
+ */
+export type EnginePhotoCollectPauseEvent = {
+  kind: 'paused' | 'resumed';
+  /** Когда (unix-мс). */
+  at: number;
+  /** Сколько простоя на этот момент (мс). */
+  idleMs: number;
+  /** Почему: что было видно активности оператора. */
+  reason: string;
+};
+
 /** Отчёт о проходе сбора: что собрано, что пропущено и почему. */
 export type EnginePhotoCollectReport = {
   startedAt: number;
@@ -376,6 +520,8 @@ export type EnginePhotoCollectReport = {
   skipped: EnginePhotoCollectSkip[];
   /** Спорные находки, решённые по совету нейросети. */
   advised: EnginePhotoCollectResolved[];
+  /** Паузы и возобновления из-за работы оператора (хронология). */
+  pauses: EnginePhotoCollectPauseEvent[];
   /** Замечания к проходу: «карта папки ещё строится», «нет прав». */
   notes: string[];
 };
@@ -394,6 +540,7 @@ export function emptyEnginePhotoCollectReport(nowMs = Date.now()): EnginePhotoCo
     aiConsulted: 0,
     skipped: [],
     advised: [],
+    pauses: [],
     notes: [],
   };
 }

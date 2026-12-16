@@ -1,15 +1,23 @@
 // Заглушка API «Кармана» — локальный стенд воркера MiniMax.
 //
 // Зачем: контур воркера надо гонять целиком и без настоящих токенов (прод не
-// трогаем, очки пула жалко). Заглушка повторяет контракт трёх ручек Кармана:
-// `GET /accounts/available` (выдача), `POST /renew` (продление цепочки входа)
-// и `POST /activations` (наблюдение: сколько очков было на выданном токене).
+// трогаем, очки пула жалко). Заглушка повторяет контракт ручек Кармана:
+// `GET /accounts/available` (выдача) и `POST /activations` (наблюдение: сколько
+// очков было на выданном токене).
+//
+// ⚠️ **Контракт выдачи от 15.12.2026:** аккаунты отдаются ПО КРУГУ, без проверки
+// вендора, и каждый сразу помечается использованным в окне суток (05:00 → 05:00
+// МСК). Продлений нет: у аккаунта ОДИН токен (access на ~12 ч).
 //
 // ⚠️ Честная пустота — это HTTP 200 с `account: null` и причиной, а не ошибка:
 // у Кармана «сейчас нельзя» — это 200. Причины разные (`no_free_accounts`,
-// `no_tokens_ready`, `no_handable_accounts`), и воркер обязан их различать —
-// иначе «кончились аккаунты» и «нет пары токенов» слипнутся в одно «пусто»
-// (ADR-0017 «Сарафана», brain G619).
+// `no_tokens_ready`, `no_handable_accounts`, `accounts_exhausted`), и воркер обязан
+// их различать — иначе «кончились аккаунты» и «нет пары токенов» слипнутся в одно
+// «пусто» (ADR-0017 «Сарафана», brain G619).
+//
+// ⚠️ Ручку `/renew` в заглушке оставляем **ловушкой**: в контракте её нет, и
+// воркер звать её не должен. Счётчик `renew` покажет попытку — сценарий на неё
+// смотрит, и регресс «вернули продление» будет виден сразу.
 //
 // ⚠️ Секретов здесь нет и быть не должно: токен пула — константа `skm_stub`,
 // заглушка слушает только 127.0.0.1 и никуда сама не ходит.
@@ -27,7 +35,7 @@ export const STUB_POOL_TOKEN = 'skm_stub';
 export type StubAccount = {
   id: number;
   email: string;
-  /** Через сколько мс «протухнет» выданный вход (окно продления у воркера — 5 минут). */
+  /** Через сколько мс «протухнет» выданный вход (запас воркера до замены — 5 минут). */
   expiresInMs?: number;
   /** Очки на аккаунте — из них Карман считает наблюдение `activations`. */
   pointsNext?: number;
@@ -38,7 +46,7 @@ export type KarmanStubOptions = {
   token?: string;
   /** Причина честной пустоты: если задана — пул всегда пуст с этой причиной. */
   emptyReason?: KarmanEmptyReason | null;
-  /** Аккаунты на выдачу — по очереди (выдача = погашение, ручки `release` нет). */
+  /** Аккаунты на выдачу — по кругу, каждый отданный сразу помечается (окно суток). */
   accounts?: StubAccount[];
   /** Сколько следующих выдач уронить (503 «Карман не ответил»). */
   failNext?: number;
@@ -49,6 +57,7 @@ export type KarmanStubOptions = {
 /** Счётчики ручек: по ним сценарий видит, что воркер дёргал то, что надо. */
 export type PoolCallCounts = {
   available: number;
+  /** Ловушка: в контракте продления нет — любое ненулевое значение это регресс. */
   renew: number;
   activations: number;
 };
@@ -60,9 +69,9 @@ export type KarmanStub = {
   /** Остановить заглушку. */
   stop(): Promise<void>;
   calls: PoolCallCounts;
-  /** Аккаунты, выданные по очереди. */
+  /** Аккаунты, выданные по кругу. */
   issuedAccountIds: number[];
-  /** Аккаунты, у которых продлевали цепочку входа. */
+  /** Аккаунты, у которых воркер попытался продлить цепочку входа — ловушка. */
   renewedAccountIds: number[];
   /** `exclude` из последнего запроса `available` — что воркер отбросил. */
   lastExclude: number[];
@@ -122,14 +131,16 @@ export function createKarmanStub(options: KarmanStubOptions = {}): KarmanStub {
     return {
       id: account.id,
       email: account.email,
-      activation_index: 1,
-      points_next: account.pointsNext ?? 1000,
-      streak: 3,
-      next_bonus_in_days: 5,
+      // ⚠️ Клетка и очки — всегда `null`: вендора заглушка не спрашивает, и
+      // потребитель берёт их у себя, в своей сети (контракт 15.12.2026).
+      activation_index: null,
+      points_next: null,
+      streak: null,
+      next_bonus_in_days: null,
       used_on: moscowDate(),
       quota_exhausted: false,
-      unverified: false,
-      hint_source: 'stand',
+      unverified: true,
+      hint_source: 'model',
     };
   }
 
@@ -165,7 +176,9 @@ export function createKarmanStub(options: KarmanStubOptions = {}): KarmanStub {
     // тот же аккаунт снова и уйдёт на страхователя зря.
     const account = accounts.find((a) => !issued.has(a.id) && !state.lastExclude.includes(a.id));
     if (!account) {
-      res.json(emptyOffer('no_free_accounts'));
+      // Пустой пул — это две разные беды: аккаунтов в пуле нет вовсе, либо все
+      // на сегодня уже отданы (до 05:00 МСК новых не будет).
+      res.json(emptyOffer(accounts.length === 0 ? 'no_free_accounts' : 'accounts_exhausted'));
       return;
     }
 
@@ -173,7 +186,9 @@ export function createKarmanStub(options: KarmanStubOptions = {}): KarmanStub {
     issuedAccountIds.push(account.id);
     res.json({
       account: accountPayload(account),
-      tier: 'free',
+      // ⚠️ Уровень — `unverified`: клетку заглушка не забирает, поэтому и
+      // проверить аккаунт нечем (контракт 15.12.2026).
+      tier: 'unverified',
       reason: null,
       free: Math.max(0, accounts.length - issued.size),
       soon: 0,
@@ -184,6 +199,12 @@ export function createKarmanStub(options: KarmanStubOptions = {}): KarmanStub {
     });
   });
 
+  /**
+   * Ловушка: ручки продления в контракте нет.
+   *
+   * Воркер звать её не должен (у аккаунта ОДИН токен, истёкший вход заменяется
+   * следующим аккаунтом по кругу). Счётчик `calls.renew` растёт — значит, регресс.
+   */
   app.post('/renew', (req, res) => {
     calls.renew += 1;
     const body = (req.body ?? {}) as { account_id?: number };

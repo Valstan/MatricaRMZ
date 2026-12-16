@@ -295,6 +295,8 @@ changesRouter.get('/', async (req, res) => {
       [SyncTableName.ErpContractPaymentPayments]: 'Платежи договоров',
       [SyncTableName.ErpEngineCards]: 'Карточки двигателей',
       [SyncTableName.ErpEngineNumbers]: 'Номера РМЗ',
+      [SyncTableName.ErpProductCards]: 'Карточки изделий',
+      [SyncTableName.ErpProductCardNumbers]: 'Номера изделий',
       [SyncTableName.PpeNormSets]: 'Нормы выдачи СИЗ',
       [SyncTableName.PpeNormLines]: 'Строки норм выдачи СИЗ',
       [SyncTableName.PpeIssueCards]: 'Карточки выдачи СИЗ',

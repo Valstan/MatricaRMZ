@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SyncTableName } from '@matricarmz/shared';
+import { makeQueuedSelectMock } from './utils/dbMockHelpers.js';
 
 const loadLedgerTableRowsMock = vi.fn();
 const getLedgerLastSeqMock = vi.fn();
+const selectQueue: any[][] = [];
 
 vi.mock('../ledger/ledgerService.js', () => ({
   loadLedgerTableRows: (...args: any[]) => loadLedgerTableRowsMock(...args),
@@ -12,9 +14,14 @@ vi.mock('../ledger/ledgerService.js', () => ({
 
 vi.mock('../database/db.js', () => ({
   db: {
-    select: vi.fn(),
+    select: makeQueuedSelectMock(selectQueue),
     insert: vi.fn(),
   },
+}));
+
+// ФИО оператора резолвится отдельным модулем (свой запрос к БД) — здесь он не нужен.
+vi.mock('../services/employeeAuthService.js', () => ({
+  resolveLoginsToFullNames: vi.fn(async () => ({})),
 }));
 
 vi.mock('../utils/logger.js', () => ({
@@ -26,6 +33,7 @@ vi.mock('../utils/logger.js', () => ({
 describe('diagnostics consistency snapshot', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    selectQueue.length = 0;
   });
 
   it('computes server snapshot with pending/error items, one read per table', async () => {
@@ -121,6 +129,47 @@ describe('diagnostics consistency snapshot', () => {
     expect(snapshot.degradedReason).toContain('ledger unavailable');
     expect(snapshot.tables).toEqual({});
     expect(snapshot.entityTypes).toEqual({});
+  });
+
+  // Промт КАРМАНА #1441: маршрут снимков звал флотный отчёт на КАЖДЫЙ снимок машины,
+  // и на проде это не укладывалось в 30 секунд шлюза (504 — «снимок не отправлен»,
+  // хотя снимок в базе уже лежал). Машине нужен только её снимок.
+  it('отчёт по одной машине читает её снимок и НЕ пересчитывает серверный', async () => {
+    const now = Date.now();
+    const serverPayload = JSON.stringify({
+      scope: 'server',
+      generatedAt: now,
+      tables: { entities: { count: 10, maxUpdatedAt: 5, checksum: 'x' } },
+      entityTypes: { engine: { count: 10, maxUpdatedAt: 5, checksum: 'x' } },
+    });
+    const clientPayload = JSON.stringify({
+      scope: 'client',
+      clientId: 'c1',
+      generatedAt: now,
+      tables: { entities: { count: 10, maxUpdatedAt: 5, checksum: 'x' } },
+      entityTypes: { engine: { count: 10, maxUpdatedAt: 5, checksum: 'x' } },
+    });
+    selectQueue.push(
+      // 1) последний серверный снимок
+      [{ clientId: null, payloadJson: serverPayload, createdAt: now }],
+      // 2) последний снимок этой машины
+      [{ clientId: 'c1', payloadJson: clientPayload, createdAt: now }],
+      // 3) настройки машины
+      [{ clientId: 'c1', lastUsername: 'oper', lastSeenAt: now }],
+      // 4) состояние синка машины
+      [{ clientId: 'c1', lastPulledServerSeq: 7 }],
+    );
+
+    const { getConsistencyReportForClient } = await import('../services/diagnosticsConsistencyService.js');
+    const result = await getConsistencyReportForClient('c1');
+
+    expect(result.server?.scope).toBe('server');
+    expect(result.client?.clientId).toBe('c1');
+    expect(result.client?.lastPulledServerSeq).toBe(7);
+    expect(result.client?.snapshotAt).toBe(now);
+    // Журнал не читался: пересчёт серверного снимка на горячем пути — это ровно та
+    // работа, которая роняла шлюз (промт КАРМАНА #1441).
+    expect(loadLedgerTableRowsMock).not.toHaveBeenCalled();
   });
 });
 

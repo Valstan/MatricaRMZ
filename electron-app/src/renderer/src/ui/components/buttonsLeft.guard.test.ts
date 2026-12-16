@@ -91,9 +91,26 @@ function scan(): Hit[] {
   return hits;
 }
 
+/**
+ * Скан renderer — ОДИН раз, на этапе импорта файла, а не внутри теста.
+ *
+ * Почему: обход дерева `.tsx` и чтение сотен файлов — это подготовка данных к проверке,
+ * а не сама проверка, но внутри тела теста она попадала в его бюджет времени: на
+ * монорепо-прогоне (`pnpm -r test`, четыре набора разом) гейт краснел по таймауту в
+ * 5000 мс (M246), хотя в одиночку проходит за ~1 с.
+ */
+const SCAN_HITS = scan();
+
+/** Панель ленты истории ремонта — читается на этапе импорта файла. */
+const HISTORY_PANEL = readFileSync(join(UI_ROOT, 'components/EngineHistoryFeedPanel.tsx'), 'utf8');
+const HISTORY_HEADER = HISTORY_PANEL.slice(
+  HISTORY_PANEL.indexOf("emojiAttrs('История ремонта')"),
+  HISTORY_PANEL.indexOf('{/* Перенос этапов при перебивке номера'),
+);
+
 describe('управляющие кнопки влево (владелец 24.11.2026, промты КАРМАНА #118 и #141)', () => {
   it('во всём renderer нет ни одной кнопки, уведённой вправо распоркой', () => {
-    const hits = scan();
+    const hits = SCAN_HITS;
     expect(
       hits.map((h) => `${h.file}:${h.line} — ${h.snippet}`),
       'кнопки уводятся вправо пустой распоркой или marginLeft:auto — на планшете они уезжают за край экрана',
@@ -101,11 +118,7 @@ describe('управляющие кнопки влево (владелец 24.11
   });
 
   it('в шапке ленты «История ремонта» кнопок, уведённых вправо, нет (заказ #141)', () => {
-    const panel = readFileSync(join(UI_ROOT, 'components/EngineHistoryFeedPanel.tsx'), 'utf8');
-    const header = panel.slice(
-      panel.indexOf("emojiAttrs('История ремонта')"),
-      panel.indexOf('{/* Перенос этапов при перебивке номера'),
-    );
+    const header = HISTORY_HEADER;
     expect(header, 'шапка ленты не найдена').not.toBe('');
     expect(header, 'в шапке ленты снова пустая распорка').not.toContain("<div style={{ flex: 1 }} />");
     // Порядок зафиксирован: действие по умолчанию → этап → перенос, чтобы ряд не «прыгал».
@@ -114,7 +127,7 @@ describe('управляющие кнопки влево (владелец 24.11
   });
 
   it('метки, по которым смоуки находят кнопки ленты, на месте', () => {
-    const panel = readFileSync(join(UI_ROOT, 'components/EngineHistoryFeedPanel.tsx'), 'utf8');
+    const panel = HISTORY_PANEL;
     expect(panel).toContain('data-repair-stage-form-open');
     expect(panel).toContain('data-repair-history-add');
     expect(panel).toContain('data-transfer-open');
