@@ -2,7 +2,7 @@
 
 > Symptom-keyed debug-рефлексы MatricaRMZ. **Грепай по симптому** — дешевле, чем переоткрывать. `/start` это **не** читает. Кросс-проектные грабли — `../brain_matrica/cross-project-ideas/GOTCHAS.md`.
 >
-> **Раскладка (D-097, [ADR-0013](../../../brain_matrica/adr/0013-memory-layout-index-plus-chunk-files.md)):** индекс «симптом-якорь → запись»; текст грабли — файлом `gotchas/M<N>.md`.
+> **Раскладка (D-097, [ADR-0013](../../brain_matrica/adr/0013-memory-layout-index-plus-chunk-files.md)):** индекс «симптом-якорь → запись»; текст грабли — файлом `gotchas/M<N>.md`.
 >
 > **Новая грабля:** файл `gotchas/M<N>.md` + строка в индексе — `/close_session`. Потолок индекса (≤ **100 КБ**) держит сторож `docsMemoryLayout.guard.test.ts`: упёрлись — **сначала сокращай формулировки**; сам потолок поднимает владелец (последний раз — 30.11.2026, мандат brain D-265: ×2 к прежним 50 КБ).
 >

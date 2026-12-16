@@ -15,6 +15,8 @@
 0. **Авто-выкатка на боксе — ждёт переустановки скрипта** (копия от 08.12 в `/usr/local`; именно она остановила выкатку v3.169.0 на шаге 4 — грабля M276).
 0. **⚠️ Локальный рантайм MiniMax Code не попал в инсталлятор** — пункт [pending/lokalnyy-runtaym-minimax-ne-popal-v-installer.md](pending/lokalnyy-runtaym-minimax-ne-popal-v-installer.md).
 
+0. **Пред-полёт форм памяти учит относительные ссылки** — нитка в работе: ссылки в файлах памяти (индексы + файлы пунктов и записей) ведут в существующие файлы, гейт ловит это ДО прогонов. План — [`plans/memory-links-preflight-2026-12.md`](plans/memory-links-preflight-2026-12.md).
+
 ## Следующий шаг
 
 0. **Переустановить скрипт авто-выкатки на боксе** (`bash deploy/systemd/install-auto-release.sh`) — за владельцем: запись в `/usr/local` требует sudo, а локальный гейт безопасности сессии такой шаг без подтверждения не пропустил. Пункт — [pending/avto-vykatka-propuskaet-artifakty-klienta.md](pending/avto-vykatka-propuskaet-artifakty-klienta.md).

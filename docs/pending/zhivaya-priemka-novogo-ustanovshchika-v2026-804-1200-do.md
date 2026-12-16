@@ -2,7 +2,7 @@
 
 **Раздел:** [PENDING_FOLLOWUPS](../PENDING_FOLLOWUPS.md) → «⏳ Ждёт внешнего окна / события»
 
-Релиз переносит **весь исполняемый контур** под `%LOCALAPPDATA%\Programs` ([ADR-0002](adr/0002-single-executable-root-not-program-files.md)): сторож уехал из Roaming в `Programs\MatricaRMZ-Watchdog`, кэш обновлений — из «Загрузок» в `Programs\MatricaRMZ-Updates`, из сторожа убраны powershell и tasklist, у всех дочерних процессов появились таймауты. **Ошибки в `installer.nsh` и в Go-стороже не ловятся ни линтером, ни тестами** — только реальной установкой, поэтому парк катим волнами, начиная с одной машины.
+Релиз переносит **весь исполняемый контур** под `%LOCALAPPDATA%\Programs` ([ADR-0002](../adr/0002-single-executable-root-not-program-files.md)): сторож уехал из Roaming в `Programs\MatricaRMZ-Watchdog`, кэш обновлений — из «Загрузок» в `Programs\MatricaRMZ-Updates`, из сторожа убраны powershell и tasklist, у всех дочерних процессов появились таймауты. **Ошибки в `installer.nsh` и в Go-стороже не ловятся ни линтером, ни тестами** — только реальной установкой, поэтому парк катим волнами, начиная с одной машины.
 
 **Часть проверок уже пройдена на PC40 2026-08-04** (ручная установка v2026.804.1200): сторож в `Programs\MatricaRMZ-Watchdog`, задача `Watchdog Periodic` = Ready с верным `/TR`, кэш обновлений создан в `Programs\MatricaRMZ-Updates`, старый каталог в «Загрузках» удалён клиентом, `watchdog.log` без `falling back to reinstall`, ярлыки живые. **Задачи `Watchdog Logon` нет** — как исторически и на rmz4val, то есть установщик её, похоже, не создаёт вовсе. НЕ проверены: починка ярлыков сторожем и раскладка на не-dev машине.
 
