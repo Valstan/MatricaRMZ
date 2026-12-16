@@ -165,6 +165,40 @@ const CLIENT_PATTERNS: Array<{ re: RegExp; info: MatchInfo }> = [
       severity: 'warn',
     },
   },
+  {
+    // Локальный MiniMax на машине оператора не получил аккаунт: пул пуст,
+    // поставщик отказал в суточной клетке или сеть легла. Клиент шлёт такую
+    // строку с флагом `critical` — оттуда событие уходит и в корзину промтов.
+    re: /local-minimax pool unavailable/i,
+    info: {
+      code: 'client.minimax.pool_unavailable',
+      title: 'Локальный пул MiniMax не дал аккаунт',
+      category: 'backend',
+      severity: 'error',
+    },
+  },
+  {
+    // На выданном аккаунте кончился баланс (код 50110 «insufficient balance»):
+    // локальный агент не смог посчитать ответ на этом компьютере.
+    re: /local-minimax quota exhausted/i,
+    info: {
+      code: 'client.minimax.quota_exhausted',
+      title: 'На аккаунтах MiniMax кончился баланс',
+      category: 'backend',
+      severity: 'error',
+    },
+  },
+  {
+    // Поставщик (MiniMax) не ответил с этой машины: аккаунт выдан, а сеть или
+    // IP-лимит вендора не пускают. Аккаунты тут ни при чём — задача сети.
+    re: /local-minimax vendor unavailable/i,
+    info: {
+      code: 'client.minimax.vendor_unavailable',
+      title: 'Поставщик MiniMax не отвечает с машины',
+      category: 'backend',
+      severity: 'error',
+    },
+  },
 ];
 
 // Обрыв связи клиента с сервером: соединение не состоялось или порвалось, сервер ничего не отказывал.

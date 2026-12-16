@@ -22,7 +22,7 @@ import type { Express } from 'express';
 import { materializeProfile } from '../agentProfile.js';
 import type { AnthropicToolDef } from '../agentPrompt.js';
 import { loadConfig } from '../config.js';
-import { renewAccount, reportActivation, takeAccount } from '../karmanPool.js';
+import { takeAccount, reportActivation } from '../karmanPool.js';
 import { runAgent, type SpawnFn } from '../minimaxAgent.js';
 import { createWorkerApp, type WorkerDeps } from '../server.js';
 import {
@@ -217,6 +217,8 @@ async function runScenario(params: {
   stub: KarmanStubOptions;
   plans: AgentPlan[];
   request?: { question?: string; tools?: AnthropicToolDef[] };
+  /** Сколько запросов подряд прогнать (по умолчанию один). */
+  requests?: number;
 }): Promise<ScenarioFacts> {
   const stub = createKarmanStub(params.stub);
   const poolBase = await stub.start();
@@ -239,7 +241,6 @@ async function runScenario(params: {
       resolveToken: async () => STUB_POOL_TOKEN,
       // Клиент пула — настоящий (`karmanPool.ts`); адрес указывает на заглушку.
       takeAccount: (options) => takeAccount(options),
-      renewAccount: (options, accountId) => renewAccount(options, accountId),
       reportActivation: (options, payload) => reportActivation(options, payload),
       // Профиль — настоящий: токен-стор ложится во временный каталог стенда.
       materializeProfile,
@@ -251,27 +252,36 @@ async function runScenario(params: {
     const { app } = createWorkerApp(config, deps);
     worker = await listen(app);
 
-    const res = await fetch(`${worker.base}/v1/messages`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${STAND_SERVICE_TOKEN}`,
-      },
-      body: JSON.stringify({
-        model: 'minimax-m3.1-flash',
-        max_tokens: 512,
-        system: [{ type: 'text', text: 'Ты ИИваныч — помощник по заводу.' }],
-        messages: [
-          {
-            role: 'user',
-            content: params.request?.question ?? 'Сколько двигателей на заводе?',
-          },
-        ],
-        tools: params.request?.tools ?? DEFAULT_TOOLS,
-      }),
+    // Запросов может быть несколько подряд: так видно, что истёкший вход
+    // заменяется следующим аккаунтом (продлений нет). Факты — по последнему
+    // ответу, счётчики — накопительные.
+    const requestBody = JSON.stringify({
+      model: 'minimax-m3.1-flash',
+      max_tokens: 512,
+      system: [{ type: 'text', text: 'Ты ИИваныч — помощник по заводу.' }],
+      messages: [
+        {
+          role: 'user',
+          content: params.request?.question ?? 'Сколько двигателей на заводе?',
+        },
+      ],
+      tools: params.request?.tools ?? DEFAULT_TOOLS,
     });
-
-    const body = parseJson(await res.text());
+    let status = 0;
+    let body: Record<string, unknown> = {};
+    const requests = Math.max(1, Math.trunc(params.requests ?? 1));
+    for (let i = 0; i < requests; i += 1) {
+      const res = await fetch(`${worker.base}/v1/messages`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${STAND_SERVICE_TOKEN}`,
+        },
+        body: requestBody,
+      });
+      status = res.status;
+      body = parseJson(await res.text());
+    }
     const profilePath = path.join(
       accountsDir,
       config.area,
@@ -284,7 +294,7 @@ async function runScenario(params: {
     );
 
     return {
-      status: res.status,
+      status,
       body,
       blocks: Array.isArray(body.content) ? (body.content as Array<Record<string, unknown>>) : [],
       pool: { ...stub.calls },
@@ -417,6 +427,68 @@ export async function scenarioNoTokens(): Promise<ScenarioResult> {
   };
 }
 
+/**
+ * Сценарий c2: вендор не ответил — аккаунт выдан, а сеть до вендора не прошла.
+ *
+ * ⚠️ Это НЕ причина пула: выдача к вендору не ходит (контракт 15.12.2026), и
+ * пул такой причины не отдаёт. Отказ вендора воркер узнаёт сам — по ответу
+ * агента — и тогда аккаунты не жжёт: следующий не поможет, вендор режет по IP.
+ */
+export async function scenarioVendorUnavailable(): Promise<ScenarioResult> {
+  const facts = await runScenario({
+    stub: { accounts: [{ id: 401, email: 'stand-401@example.invalid' }] },
+    // Агент упёрся в лимит вендора: 429 от MiniMax по сети этой машины.
+    plans: [{ status: 'failed', error: '429 Too Many Requests', exitCode: 1 }],
+  });
+  const checks: ScenarioCheck[] = [
+    { label: 'воркер ответил 503', ok: facts.status === 503 },
+    { label: 'причина в ответе — vendor_unavailable', ok: facts.body.reason === 'vendor_unavailable' },
+    { label: 'сказано, когда повторить', ok: Number(facts.body.retryAfterMs ?? 0) > 0 },
+    { label: 'агент запускался один раз', ok: facts.agentRuns === 1 },
+    { label: 'аккаунты не жгли: новых не брали', ok: facts.issuedAccountIds.length === 1 },
+    { label: 'пул опрошен один раз', ok: facts.pool.available === 1 },
+  ];
+  return {
+    key: 'vendor_unavailable',
+    title: 'вендор не ответил: аккаунты не жжём',
+    facts,
+    checks,
+    ok: checks.every((c) => c.ok),
+    lines: [...commonLines(facts), reasonLine(facts)],
+  };
+}
+
+/**
+ * Сценарий c3: аккаунты на сегодня кончились — своя причина, а не «пусто».
+ *
+ * Отличается от «пула нет вообще»: до 05:00 МСК аккаунты вернутся, и ждать
+ * надо долго, а не минуту.
+ */
+export async function scenarioAccountsExhausted(): Promise<ScenarioResult> {
+  const facts = await runScenario({
+    stub: {
+      emptyReason: 'accounts_exhausted',
+      accounts: [{ id: 501, email: 'stand-501@example.invalid' }],
+    },
+    plans: [],
+  });
+  const checks: ScenarioCheck[] = [
+    { label: 'воркер ответил 503', ok: facts.status === 503 },
+    { label: 'причина в ответе — accounts_exhausted', ok: facts.body.reason === 'accounts_exhausted' },
+    { label: 'сказано, когда повторить', ok: Number(facts.body.retryAfterMs ?? 0) > 0 },
+    { label: 'агент не запускался', ok: facts.agentRuns === 0 },
+    { label: 'пул опрошен один раз', ok: facts.pool.available === 1 },
+  ];
+  return {
+    key: 'accounts_exhausted',
+    title: 'аккаунты на сегодня кончились: вернутся в 05:00',
+    facts,
+    checks,
+    ok: checks.every((c) => c.ok),
+    lines: [...commonLines(facts), reasonLine(facts)],
+  };
+}
+
 /** Сценарий d: аккаунт отказал (401) — воркер выбрасывает его и берёт следующий. */
 export async function scenarioAccountRejected(): Promise<ScenarioResult> {
   const facts = await runScenario({
@@ -453,27 +525,40 @@ export async function scenarioAccountRejected(): Promise<ScenarioResult> {
   };
 }
 
-/** Сценарий e: вход скоро истечёт — продлеваем цепочку, а не берём новый аккаунт. */
-export async function scenarioRenewal(): Promise<ScenarioResult> {
+/**
+ * Сценарий e: вход скоро истечёт — берём следующий аккаунт, а не продлеваем.
+ *
+ * ⚠️ Продлений больше нет (контракт выдачи от 15.12.2026): у аккаунта ОДИН
+ * токен, истёкший вход заменяется следующим аккаунтом по кругу.
+ */
+export async function scenarioExpiredLease(): Promise<ScenarioResult> {
   const facts = await runScenario({
     stub: {
-      // Вход почти истёк (минута): окно продления у воркера — 5 минут.
-      accounts: [{ id: 201, email: 'stand-201@example.invalid', expiresInMs: 60_000 }],
+      // Вход почти истёк (минута): запас воркера до замены аккаунта — 5 минут.
+      accounts: [
+        { id: 201, email: 'stand-201@example.invalid', expiresInMs: 60_000 },
+        { id: 202, email: 'stand-202@example.invalid' },
+      ],
     },
-    // Ответ агента приходит файлом (`--output-last-message`) — так тоже умеет
-    // настоящий CLI, и этот путь разбора должен быть проверен наравне с stdout.
-    plans: [{ text: '{"text":"Ответ после продления"}', viaFile: true }],
+    // Два запроса подряд: первый на «умирающем» аккаунте, второй — уже на
+    // следующем по кругу. Ответ агента приходит файлом (`--output-last-message`) —
+    // так тоже умеет настоящий CLI, и этот путь разбора проверен наравне с stdout.
+    requests: 2,
+    plans: [
+      { text: '{"text":"Ответ с первого аккаунта"}', viaFile: true },
+      { text: '{"text":"Ответ со второго аккаунта"}', viaFile: true },
+    ],
   });
   const checks: ScenarioCheck[] = [
     { label: 'воркер ответил 200', ok: facts.status === 200 },
-    { label: 'цепочку входа продлили', ok: facts.pool.renew === 1 },
-    { label: 'продлён тот же аккаунт', ok: facts.renewedAccountIds[0] === 201 },
-    { label: 'новый аккаунт не брали', ok: facts.pool.available === 1 },
-    { label: 'агент запущен один раз', ok: facts.agentRuns === 1 },
+    { label: 'в ответе — ответ со второго аккаунта', ok: textOf(facts).includes('со второго аккаунта') },
+    { label: 'взяли следующий аккаунт по кругу', ok: facts.issuedAccountIds.includes(202) },
+    { label: 'цепочку входа не продлевали', ok: facts.pool.renew === 0 },
+    { label: 'агент запущен дважды', ok: facts.agentRuns === 2 },
   ];
   return {
-    key: 'renewal',
-    title: 'продление цепочки входа: тот же аккаунт',
+    key: 'expired_lease',
+    title: 'вход скоро истечёт: берём следующий аккаунт, не продлеваем',
     facts,
     checks,
     ok: checks.every((c) => c.ok),
@@ -493,11 +578,25 @@ export const STAND_SCENARIOS: StandScenario[] = [
   { key: 'pool_empty', title: 'пустой пул: свободных аккаунтов нет', run: scenarioEmptyPool },
   { key: 'pool_no_tokens', title: 'нет пары токенов: вход ждёт владельца', run: scenarioNoTokens },
   {
+    key: 'accounts_exhausted',
+    title: 'аккаунты на сегодня кончились: вернутся в 05:00',
+    run: scenarioAccountsExhausted,
+  },
+  {
+    key: 'vendor_unavailable',
+    title: 'вендор не ответил: аккаунты не жжём',
+    run: scenarioVendorUnavailable,
+  },
+  {
     key: 'account_rejected',
     title: 'отказ аккаунта: берём следующий и повторяем',
     run: scenarioAccountRejected,
   },
-  { key: 'renewal', title: 'продление цепочки входа: тот же аккаунт', run: scenarioRenewal },
+  {
+    key: 'expired_lease',
+    title: 'вход скоро истечёт: берём следующий аккаунт, не продлеваем',
+    run: scenarioExpiredLease,
+  },
 ];
 
 /** Прогнать все сценарии подряд — так стенд и работает. */

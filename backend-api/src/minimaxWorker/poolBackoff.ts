@@ -1,5 +1,12 @@
 // Паузы между попытками взять аккаунт — по причинам отказа, с ростом.
 //
+// ⚠️ Пауза — только про ПУТЬ ВЫДАЧИ: «когда в следующий раз спросить у Кармана».
+// Причин, которых в выдаче не бывает, здесь нет и быть не должно: например,
+// `vendor_unavailable` (вендор не ответил с нашей машины) — это отказ нашего
+// агента, а не ответ пула. Словори причин разведены типами: `poolBackoff.ts`
+// принимает только `KarmanPoolFailureReason` — и «из пути выдачи» структурно
+// некуда спрятать постороннюю причину.
+//
 // ⚠️ Почему пауза, а не «позвать ещё раз»: у Кармана есть лимит (60 запросов в
 // минуту на токен и IP), а пул на сутки пустеет надолго. Частая переспрашивание
 // пустого пула ⇒ 429 ⇒ и пул не согревается зря. В «Сарафане» те же идеи живут
@@ -14,13 +21,13 @@
 // ответил» — разные вещи, и ждать их надо по-разному (ADR-0017 «Сарафана»;
 // brain G619: «кончились аккаунты» и «кончилась квота» — разные причины).
 
-import type { KarmanFailureReason } from './karmanPool.js';
+import type { KarmanPoolFailureReason } from './karmanPool.js';
 
 export type PoolBackoffOptions = {
   /** Базовая пауза для каждой причины, мс. */
-  baseMs?: Partial<Record<KarmanFailureReason, number>>;
+  baseMs?: Partial<Record<KarmanPoolFailureReason, number>>;
   /** Потолок паузы для каждой причины, мс. */
-  maxMs?: Partial<Record<KarmanFailureReason, number>>;
+  maxMs?: Partial<Record<KarmanPoolFailureReason, number>>;
   /** Множитель роста за каждую неудачу подряд. */
   factor?: number;
   /** Сейчас (для тестов). */
@@ -30,19 +37,26 @@ export type PoolBackoffOptions = {
 /**
  * Базовые паузы, мс.
  *
- * - `pool_empty` — свободных аккаунтов нет: сутки учёта комнаты, ждать долго;
+ * - `pool_empty` — в пуле нет ни одного аккаунта: ждать долго (наполняет владелец);
  * - `pool_no_tokens` — аккаунты есть, а пары токенов нет: ждать ещё дольше
  *   (вход владельца не появится мгновенно);
  * - `pool_no_handable` — кандидаты были, но все отбракованы: Карман сам разберётся
  *   через минуты, пробовать часто бессмысленно;
+ * - `accounts_exhausted` — в окне суток (05:00 → 05:00 МСК) все аккаунты уже
+ *   отданы: до 05:00 брать нечего, поэтому пауза длинная (часами), а не минутами;
  * - `karman_unavailable` — сеть/сервис: короткая пауза, вопрос не срочный;
  * - `rate_limited` — нас самого залимитили: пауза не меньше окна лимита;
  * - `token_*` — не наша ошибка конфигурации: ждать долго, чинить должен владелец.
+ *
+ * ⚠️ `vendor_unavailable` здесь НЕТ и не может быть: вендор в пути выдачи не
+ * участвует (контракт 15.12.2026). Отказ вендора — это ответ нашего агента, а
+ * не пула: глушить им выдачу нельзя, пул здоров.
  */
-const DEFAULT_BASE_MS: Record<KarmanFailureReason, number> = {
+const DEFAULT_BASE_MS: Record<KarmanPoolFailureReason, number> = {
   pool_empty: 60_000,
   pool_no_tokens: 300_000,
   pool_no_handable: 60_000,
+  accounts_exhausted: 30 * 60_000,
   karman_unavailable: 15_000,
   rate_limited: 65_000,
   token_unauthorized: 300_000,
@@ -52,10 +66,11 @@ const DEFAULT_BASE_MS: Record<KarmanFailureReason, number> = {
   bad_request: 60_000,
 };
 
-const DEFAULT_MAX_MS: Record<KarmanFailureReason, number> = {
+const DEFAULT_MAX_MS: Record<KarmanPoolFailureReason, number> = {
   pool_empty: 15 * 60_000,
   pool_no_tokens: 30 * 60_000,
   pool_no_handable: 15 * 60_000,
+  accounts_exhausted: 4 * 60 * 60_000,
   karman_unavailable: 5 * 60_000,
   rate_limited: 15 * 60_000,
   token_unauthorized: 60 * 60_000,
@@ -73,7 +88,7 @@ export type PoolBackoffState = {
   /** Неудач подряд по каждой причине — от него растёт пауза. */
   failures: Record<string, number>;
   /** Последняя причина отказа — для журнала и `/health`. */
-  lastReason: KarmanFailureReason | null;
+  lastReason: KarmanPoolFailureReason | null;
 };
 
 /**
@@ -84,13 +99,13 @@ export type PoolBackoffState = {
  * сутки и на минуту — разные случаи, а одинаковая пауза бьёт по лимиту Кармана.
  */
 export class PoolBackoff {
-  private readonly baseMs: Record<KarmanFailureReason, number>;
-  private readonly maxMs: Record<KarmanFailureReason, number>;
+  private readonly baseMs: Record<KarmanPoolFailureReason, number>;
+  private readonly maxMs: Record<KarmanPoolFailureReason, number>;
   private readonly factor: number;
   private readonly now: () => number;
   private pausedUntilMs = 0;
   private failures: Record<string, number> = {};
-  private lastReason: KarmanFailureReason | null = null;
+  private lastReason: KarmanPoolFailureReason | null = null;
 
   constructor(options: PoolBackoffOptions = {}) {
     this.baseMs = { ...DEFAULT_BASE_MS, ...(options.baseMs ?? {}) };
@@ -99,8 +114,13 @@ export class PoolBackoff {
     this.now = options.now ?? (() => Date.now());
   }
 
-  /** Отказали: отметить причину и вернуть, до какого момента ждать. */
-  noteFailure(reason: KarmanFailureReason): number {
+  /**
+   * Отказали: отметить причину и вернуть, до какого момента ждать.
+   *
+   * ⚠️ Причина — только из пути выдачи (`KarmanPoolFailureReason`): отказ
+   * вендора сюда не попадает и паузу пула не двигает — пул от вендора не зависит.
+   */
+  noteFailure(reason: KarmanPoolFailureReason): number {
     const streak = (this.failures[reason] ?? 0) + 1;
     this.failures = { ...this.failures, [reason]: streak };
     this.lastReason = reason;

@@ -20,7 +20,11 @@
  *    причинами, а не по записи на каждый запрос;
  *  - событие с серьёзностью `warn`: живёт в разделе «Критические события», но не
  *    уходит в Telegram/МАКС и не сыпет корзину промтов (та же мера, что у сторожа
- *    неопубликованных строк, `syncUnpublishedRowsGuard`).
+ *    неопубликованных строк, `syncUnpublishedRowsGuard`);
+ *  - отдельное событие `server.ai.minimax_pool_unavailable` (`error`): «аккаунт
+ *    взять нечем» — это задача разработчику, и она уходит в корзину промтов
+ *    КАРМАНА. Своё событие, а не сводка: сводка говорит «вопросы обслужил
+ *    страхователь» (это штатно), а эта — «пул пуст, наполняйте».
  *
  * Счётчики живут в памяти процесса: это счётчик отказов за окно, а не журнал
  * событий — перезапуск бэкенда сбрасывает его, и это честно (окно короткое, а
@@ -32,6 +36,54 @@ import { logInfo } from '../../utils/logger.js';
 
 /** Код события в «Критических событиях». Свой — чтобы отличить от чужих. */
 export const LLM_FAILOVER_EVENT_CODE = 'server.ai.karman_failover';
+
+/**
+ * Код события «пул аккаунтов MiniMax не дал аккаунт».
+ *
+ * Отдельное от сводного fail-over: сводка (`server.ai.karman_failover`) — это
+ * «запросы ушли на платного страхователя», и она `warn` (в корзину промтов не
+ * идёт). А вот «аккаунт взять нечем» — это уже задача разработчику: пул надо
+ * наполнять либо чинить вендора. Поэтому событие своё, с серьёзностью `error`,
+ * и оно уходит в корзину промтов КАРМАНА.
+ */
+export const MINIMAX_POOL_UNAVAILABLE_EVENT_CODE = 'server.ai.minimax_pool_unavailable';
+
+/**
+ * Код события «вендор (MiniMax) не ответил с этой машины».
+ *
+ * ⚠️ Отдельное от «пул не дал аккаунт»: аккаунт-то КАРМАН отдал — сломался
+ * вендор (сеть или IP-лимит MiniMax). Это поломка поставщика, а не ёмкость
+ * пула, и в корзине промтов она должна читаться по-своему: наполнять пул тут
+ * нечем, надо чинить сеть до вендора.
+ */
+export const MINIMAX_VENDOR_UNAVAILABLE_EVENT_CODE = 'server.ai.minimax_vendor_unavailable';
+
+/**
+ * Причины отказа, за которыми стоит «аккаунт взять нечем».
+ *
+ * `pool_empty` / `pool_no_tokens` / `no_handable_accounts` — честная пустота пула,
+ * `accounts_exhausted` — на сегодня (окно 05:00 → 05:00 МСК) все аккаунты уже
+ * отданы, `karman_unavailable` — сеть или сервис Кармана. Отказ страхователя
+ * (платного звена) сюда не входит: он означает, что вопрос остался без ответа.
+ *
+ * ⚠️ `vendor_unavailable` здесь НЕ входит: по контракту выдачи от 15.12.2026
+ * аккаунт в этом случае выдан, а отказ — от вендора (см. событие выше).
+ */
+const POOL_UNAVAILABLE_REASONS = new Set([
+  'pool_empty',
+  'pool_no_tokens',
+  'pool_no_handable',
+  'accounts_exhausted',
+  'karman_unavailable',
+]);
+
+/**
+ * Причины отказа, за которыми стоит «вендор не ответил с этой машины».
+ *
+ * Отдельная причина с отдельным событием: аккаунт выдан, а работать не с чем —
+ * сеть или IP-лимит MiniMax. Пул тут ни при чём, и наполнять его бесполезно.
+ */
+const VENDOR_UNAVAILABLE_REASONS = new Set(['vendor_unavailable']);
 
 /** Интервал прохода по умолчанию: 15 минут. */
 export const DEFAULT_FAILOVER_GUARD_INTERVAL_MS = 15 * 60_000;
@@ -126,6 +178,12 @@ function formatSummary(reasons: LlmFailoverReason[]): string {
  * прохода, и обнуляет счётчики.
  *
  * Отказов не было — события нет (пустой отчёт хуже отсутствия отчёта).
+ *
+ * ⚠️ Событий может быть два: сводка о fail-over (`warn`, «вопросы обслужил
+ * страхователь») и — если аккаунт взять было нечем — `error` с кодом
+ * `server.ai.minimax_pool_unavailable`. Второе уходит в корзину промтов: это
+ * задача разработчику, а не шум в ленте. Оба события — одно на окно, а не на
+ * каждый запрос.
  */
 export async function runLlmFailoverGuardOnce(): Promise<{ raised: number; total: number }> {
   const reasons = listPendingFailovers();
@@ -146,7 +204,52 @@ export async function runLlmFailoverGuardOnce(): Promise<{ raised: number; total
       reasons: reasons.map((r) => ({ scope: r.scope, reason: r.reason, count: r.count, firstAt: r.firstAt, lastAt: r.lastAt })),
     },
   });
-  return { raised: 1, total };
+  let raised = 1;
+  const poolFailures = reasons.filter((r) => POOL_UNAVAILABLE_REASONS.has(r.reason));
+  if (poolFailures.length > 0) {
+    raised += 1;
+    const poolTotal = poolFailures.reduce((sum, r) => sum + r.count, 0);
+    const causeText = [...new Set(poolFailures.map((r) => r.reason))].sort().join(', ');
+    ingestServerCriticalEvent({
+      eventCode: MINIMAX_POOL_UNAVAILABLE_EVENT_CODE,
+      title: 'Пул аккаунтов MiniMax не дал аккаунт',
+      humanMessage:
+        `Пул аккаунтов MiniMax не дал аккаунт (${causeText}) — ${poolTotal} отказов за окно. ` +
+        'Запросы оператора обслуживает платный страхователь (DeepSeek), но бесплатный пул надо наполнять.',
+      category: 'backend',
+      severity: 'error',
+      // Отпечаток без числа отказов: одна и та же беда не должна плодить записи в корзине.
+      dedupMessage: `minimax_pool_unavailable:${causeText}`,
+      aiDetails: {
+        total: poolTotal,
+        reasons: poolFailures.map((r) => ({ scope: r.scope, reason: r.reason, count: r.count, firstAt: r.firstAt, lastAt: r.lastAt })),
+      },
+    });
+  }
+  // Отказ вендора — отдельное событие: аккаунт КАРМАН отдал, а вендор не ответил
+  // с этой машины (сеть или IP-лимит MiniMax). Наполнять пул тут нечем.
+  const vendorFailures = reasons.filter((r) => VENDOR_UNAVAILABLE_REASONS.has(r.reason));
+  if (vendorFailures.length > 0) {
+    raised += 1;
+    const vendorTotal = vendorFailures.reduce((sum, r) => sum + r.count, 0);
+    ingestServerCriticalEvent({
+      eventCode: MINIMAX_VENDOR_UNAVAILABLE_EVENT_CODE,
+      title: 'Вендор MiniMax не отвечает с этой машины',
+      humanMessage:
+        `Поставщик MiniMax не ответил с этой машины — ${vendorTotal} отказов за окно. ` +
+        'Аккаунты «Карман» отдал, работать не с чем: проверять сеть до вендора и лимит по адресу ' +
+        '(в боксовой сети MiniMax отвечает 429 / код 1400011431 — «Too many free accounts are active ' +
+        'from your current network»). Запросы оператора обслуживает платный страхователь (DeepSeek).',
+      category: 'backend',
+      severity: 'error',
+      dedupMessage: 'minimax_vendor_unavailable',
+      aiDetails: {
+        total: vendorTotal,
+        reasons: vendorFailures.map((r) => ({ scope: r.scope, reason: r.reason, count: r.count, firstAt: r.firstAt, lastAt: r.lastAt })),
+      },
+    });
+  }
+  return { raised, total };
 }
 
 function guardEnabled() {
