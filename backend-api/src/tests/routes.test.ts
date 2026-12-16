@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 
 const {
@@ -7,6 +7,7 @@ const {
   getEmployeeAuthById,
   normalizeRole,
   dbInsert,
+  actorRole,
 } = vi.hoisted(() => ({
   listEmployeesAuth: vi.fn(),
   getEmployeeAuthByLogin: vi.fn(),
@@ -17,11 +18,14 @@ const {
     onConflictDoNothing: vi.fn().mockResolvedValue({}),
     onConflictDoUpdate: vi.fn().mockResolvedValue({}),
   })),
+  // Роль актора в стенде: одобрение пользователя — только суперадмин (решение владельца
+  // 15.12.2026), поэтому для этого сценария актора поднимают до суперадмина.
+  actorRole: { value: 'admin' },
 }));
 
 vi.mock('../auth/middleware.js', () => ({
   requireAuth: (req: any, _res: any, next: any) => {
-    req.user = { id: 'u-admin', username: 'admin', role: 'admin' };
+    req.user = { id: 'u-admin', username: 'admin', role: actorRole.value };
     next();
   },
   requirePermission: () => (_req: any, _res: any, next: any) => next(),
@@ -262,6 +266,8 @@ describe('POST /admin/users/pending/approve — safe role defaults', () => {
   }
 
   it('defaults to read-only viewer, not legacy user', async () => {
+    // Одобрение — административное действие: только суперадмин (решение владельца 15.12.2026).
+    actorRole.value = 'superadmin';
     const res = await approve();
     expect(res.status).toBe(200);
     const { setEmployeeAuth, seedSectionAccessIfMissing } = await import('../services/employeeAuthService.js');
@@ -269,12 +275,21 @@ describe('POST /admin/users/pending/approve — safe role defaults', () => {
     expect(vi.mocked(seedSectionAccessIfMissing)).toHaveBeenCalledWith(PENDING_ID, 'viewer');
   });
 
-  it('accepts an operator role (storekeeper) from a plain admin', async () => {
+  it('accepts an operator role (storekeeper) from an admin', async () => {
+    // Одобрение — административное действие: только суперадмин (решение владельца 15.12.2026).
+    actorRole.value = 'superadmin';
     const res = await approve('storekeeper');
     expect(res.status).toBe(200);
     const { setEmployeeAuth, seedSectionAccessIfMissing } = await import('../services/employeeAuthService.js');
     expect(vi.mocked(setEmployeeAuth)).toHaveBeenCalledWith(PENDING_ID, { systemRole: 'storekeeper', accessEnabled: true });
     expect(vi.mocked(seedSectionAccessIfMissing)).toHaveBeenCalledWith(PENDING_ID, 'storekeeper');
+  });
+
+  it('обычный админ не одобряет пользователя — это действие суперадмина', async () => {
+    const res = await approve();
+    expect(res.status).toBe(403);
+    const { setEmployeeAuth } = await import('../services/employeeAuthService.js');
+    expect(vi.mocked(setEmployeeAuth)).not.toHaveBeenCalled();
   });
 
   it("rejects the legacy 'user' role outright", async () => {
@@ -289,6 +304,10 @@ describe('POST /admin/users/pending/approve — safe role defaults', () => {
     expect(res.status).toBe(403);
     const { setEmployeeAuth } = await import('../services/employeeAuthService.js');
     expect(vi.mocked(setEmployeeAuth)).not.toHaveBeenCalled();
+  });
+
+  afterEach(() => {
+    actorRole.value = 'admin';
   });
 });
 
