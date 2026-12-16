@@ -92,6 +92,8 @@
 | `/dispatcher/update-plan?platform=android&current=3.168.0` | `action: update` → 3.169.0 (APK, sha256) ✅ |
 | APK на проде | `MatricaRMZ-3.169.0.apk` — 48 887 251 Б, sha256 `3247f8f0…e1038` = digest ассета ✅ |
 | Каталог обновлений | 3.168.0 (старая сборка) и APK 3.168.0 вычищены ✅ |
+| `latest.yml` на сервере | `version: 3.169.0`, `size: 145698624`, `sha512 XImdpjr7…u9iiy8b…`, `releaseDate 2026-12-16T17:43:30Z` — совпадает с ассетом релиза ✅ |
+| `latest.json` (манифест) | `version 3.169.0`, `fileName MatricaRMZ-Setup-3.169.0.exe`, `size 145698624` ✅ |
 
 **Парк.** Обновление клиента парк забирает сам: Диспетчер отдаёт `action: update`, клиент кладёт
 `pending-update.json` и ждёт нажатия «Перезапуск» в шапке ([M276](../gotchas/M276.md)) ⇒ на
