@@ -175,6 +175,7 @@
 
 ## ⏳ Ждёт внешнего окна / события
 
+- [⏳ «Карта функций» — раздел в меню программы: ждёт выкатки на боевую машину и полевой приёмки глазами владельца; на планшете и в вебе карта пока пустая 🗓 since:2026-12-14](pending/karta-funkcij-vykatka-i-priemka-2026-12-14.md)
 - [⏳ Мастер печати: полевая приёмка глазами оператора 🗓 since:2026-12-10](pending/print-master-list-layout-polevaya-priemka.md)
 - [⏳ Списки: ширина колонок по содержимому — полевая приёмка глазами оператора (PR #2416) 🗓 since:2026-12-09](pending/spiski-shirina-kolonok-polevaya-priemka.md)
 - [⏳ Фильтры списка двигателей: «На заводе» по истории этапов и порядок плашек по частоте — ждёт полевой приёмки 🗓 since:2026-12-10](pending/filtry-dvigatelej-at-plant-i-plashki-2026-12-10.md)
@@ -288,6 +289,7 @@
 
 ## 🟢 Крупные фичи / решения владельца
 
+- [🟡 «Карта функций»: экран в программе — мерж и полевая приёмка (заказ владельца 10.12.2026) 🗓 since:2026-12-14](pending/karta-funkcij-publikatsiya-i-dannye.md)
 - [🟡 «Удалённое за 3 дня»: решения владельца (промт #169) 🗓 since:2026-11-26](pending/udalennoe-za-tri-dnya-resheniya-vladeltsa.md)
 - [🟢 Карта функций: решения владельца по каноническим названиям 🗓 since:2026-12-10](pending/karta-funkcij-nazvaniya-resheniya-vladeltsa.md)
 - [🟡 Верстак: действия с принятыми файлами — решения владельца (промт #144) 🗓 since:2026-11-26](pending/verstatak-deystviya-s-faylam-resheniya-vladeltsa.md)

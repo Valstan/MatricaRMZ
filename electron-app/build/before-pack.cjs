@@ -51,6 +51,24 @@ exports.default = async function beforePack() {
     execFileSync(process.execPath, [checkScript], { stdio: 'inherit' })
   }
 
+  // Карта функций программы: экран «Карта функций» читает данные карты из файла
+  // `docs/feature-map/modules.json` (его собирает отдельная нитка и сверяет с кодом).
+  // В программу файл едет копией в resources — как есть, без пересборки: иначе карта
+  // в установленной программе разошлась бы с тем, что лежит в репозитории.
+  //
+  // Файла ещё нет — кладём пустой массив: экран покажет пустое состояние, а сборка не
+  // падает (extraResources требует, чтобы файл на месте был).
+  const featureMapSource = path.join(__dirname, '..', '..', 'docs', 'feature-map', 'modules.json')
+  const featureMapDir = path.join(__dirname, 'feature-map')
+  fs.mkdirSync(featureMapDir, { recursive: true })
+  const featureMapTarget = path.join(featureMapDir, 'modules.json')
+  if (fs.existsSync(featureMapSource)) {
+    fs.copyFileSync(featureMapSource, featureMapTarget)
+  } else {
+    fs.writeFileSync(featureMapTarget, '[]\n', 'utf8')
+    console.warn('[beforePack] файла карты функций нет (docs/feature-map/modules.json) — кладём пустую карту')
+  }
+
   // Рантайм локального звена MiniMax (D-243/D-244): рантайм MiniMax Code с Node.js
   // и конфиг клиентской комнаты «Кармана». Настоящий пакет кладёт CI (в нём токен
   // комнаты — секрет, в git ему не место); локальная сборка без него получает пустой

@@ -468,6 +468,15 @@ const matricaApi = {
     favoritesGet: async (args?: { userId?: string }) => ipcRenderer.invoke('sections:favoritesGet', args),
     favoritesSet: async (args: { userId?: string; ids: string[] }) => ipcRenderer.invoke('sections:favoritesSet', args),
   },
+  /**
+   * Карта функций программы: разделы, модули, списки, действия, сущности — как
+   * называются в исходниках и как связаны. Правка названия живёт отдельно от
+   * канонических данных.
+   */
+  featureMap: {
+    list: async () => ipcRenderer.invoke('featureMap:list'),
+    setTitle: async (args: { id: string; title: string }) => ipcRenderer.invoke('featureMap:setTitle', args),
+  },
   scrapCriterion: {
     /** Детали-критерии утиля: помеченные на карточках деталей. */
     /** Наполнить набор критериями по умолчанию (картерные детали) — одноразово. */

@@ -41,6 +41,7 @@ import { registerNotesIpc } from './register/notes.js';
 import { registerPartsIpc } from './register/parts.js';
 import { registerReportsIpc } from './register/reports.js';
 import { registerSectionFavoritesIpc } from './register/sectionFavorites.js';
+import { registerFeatureMapIpc } from './register/featureMap.js';
 import { registerScrapCriterionIpc } from './register/scrapCriterion.js';
 import { registerEngineScrapIpc } from './register/engineScrap.js';
 import { registerScannerIpc } from './register/scanner.js';
@@ -240,6 +241,7 @@ export function registerIpc(
   registerAdminIpc(ctx);
   registerReportsIpc(ctx);
   registerSectionFavoritesIpc(ctx);
+  registerFeatureMapIpc(ctx);
   registerScrapCriterionIpc(ctx);
   registerEngineScrapIpc(ctx);
   registerUpdateIpc(ctx);
