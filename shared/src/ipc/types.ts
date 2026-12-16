@@ -50,13 +50,34 @@ import type { FileSearchFolderResult, FileSearchFolderSearchScope, FileSearchFol
 import type { FolderIndexProgress } from '../domain/fileSearchFolderIndex.js';
 import type { FileSearchEngineSuggestion } from '../domain/fileSearchEngineSuggest.js';
 import type { EnginePhotoCollectReport } from '../domain/enginePhotoCollect.js';
-import type { EngineDataImportQuestion, EngineDataImportReport } from '../domain/engineDataImport.js';
+import type { EngineDataImportProgress, EngineDataImportQuestion, EngineDataImportReport } from '../domain/engineDataImport.js';
 import type { SearchProgressEvent } from '../domain/searchProgress.js';
 import type { PrintTemplateRow } from '../domain/printTemplate.js';
 import type { PrintDocumentDto } from '../domain/printDocuments.js';
+import type { FeatureMapViewNode } from '../domain/featureMap.js';
 
 /** Избранные разделы оператора (левая колонка оболочки). Локально, per-user scope. */
 export type SectionFavoritesResult = { ok: true; ids: MenuTabId[] } | { ok: false; error: string };
+
+/**
+ * Карта функций: узлы с названиями (каноническими и правками владельца), откуда
+ * прочитали и почему карты нет (пустое состояние — не ошибка).
+ */
+export type FeatureMapListResult =
+  | {
+      ok: true;
+      nodes: FeatureMapViewNode[];
+      /** Путь к файлу карты (null — файла нет). */
+      source: string | null;
+      /** Почему карты нет; null — карта есть. */
+      emptyReason: string | null;
+    }
+  | { ok: false; error: string };
+
+/** Правка названия владельцем: пустое название — вернуть каноническое. */
+export type FeatureMapTitleResult =
+  | { ok: true; nodes: FeatureMapViewNode[] }
+  | { ok: false; error: string };
 /** Набор деталей-критериев утиля и сухой прогон по ним. */
 export type ScrapCriterionListResult =
   | { ok: true; parts: ScrapCriterionPartInfo[] }
@@ -2067,6 +2088,17 @@ export type MatricaApi = {
       status: () => Promise<
         { ok: true; running: boolean; lastStartedAt: number } | { ok: false; error: string }
       >;
+      /**
+       * Текущий снимок хода переноса: что модуль реально сделал.
+       *
+       * Отдаёт и то, что уже сделано (в т.ч. в фоновом проходе, который
+       * начался до открытия панели) — подписка ниже даёт только будущее.
+       */
+      progress: () => Promise<
+        { ok: true; progress: EngineDataImportProgress | null } | { ok: false; error: string }
+      >;
+      /** Снимок хода по ходу работы — из главного процесса. */
+      onProgress: (handler: (progress: EngineDataImportProgress) => void) => () => void;
       run: () => Promise<{ ok: true; report: EngineDataImportReport } | { ok: false; error: string }>;
       answer: (args: {
         questionId: string;
@@ -2308,6 +2340,17 @@ export type MatricaApi = {
   sections: {
     favoritesGet: (args?: { userId?: string }) => Promise<SectionFavoritesResult>;
     favoritesSet: (args: { userId?: string; ids: string[] }) => Promise<SectionFavoritesResult>;
+  };
+  /**
+   * Карта функций программы: разделы, модули, списки, действия, сущности — как
+   * называются в исходниках и как связаны. Правка названия владельцем живёт отдельно
+   * от канонических данных.
+   */
+  featureMap: {
+    /** Карта целиком + правки названий владельца. */
+    list: () => Promise<FeatureMapListResult>;
+    /** Переименовать узел (пустое название — вернуть каноническое). */
+    setTitle: (args: { id: string; title: string }) => Promise<FeatureMapTitleResult>;
   };
   scrapCriterion: {
     /** Детали-критерии утиля: помеченные на карточках деталей. */

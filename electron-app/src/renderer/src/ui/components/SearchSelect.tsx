@@ -20,7 +20,20 @@ export type SearchSelectOption = {
    * на человека, которого в цеху нет.
    */
   disabled?: boolean;
+  /**
+   * Значения ячеек колонок строки — по позициям колонок из `columnHeaders`.
+   *
+   * Нужно там, где по варианту нужно показать РАЗНЫЕ поля (заказ владельца
+   * 10.12.2026: номер двигателя, марка, код договора, поставщик). Без колонок
+   * строка показывается по-старому — крупной подписью и подсказкой.
+   */
+  columns?: string[];
+  /** Подпись под строкой колонок — для вариантов, чьи данные в колонки не влезли. */
+  subLabel?: string;
 };
+
+/** Шапка колонок строки меню: подпись и ширина колонки (в пикселях). */
+export type SearchSelectColumnHeader = { label: string; width?: number };
 
 type SourceLabel = 'database' | 'current' | 'autocomplete';
 
@@ -66,6 +79,12 @@ export function SearchSelect(props: {
   onChange: (next: string | null) => void;
   onCreate?: (label: string) => Promise<string | null>;
   createLabel?: string;
+  /**
+   * Шапка колонок строки меню. Задана — варианты с `columns` показываются
+   * колонками (заказ владельца 10.12.2026: в меню выбора двигателя нужны номер
+   * двигателя, марка, код договора и поставщик). Не задана — всё как было.
+   */
+  columnHeaders?: SearchSelectColumnHeader[];
   /**
    * Точка выбора для рейтинга «кого/что оператор выбирает чаще» (§D4). Задан — часто
    * выбираемые поднимаются наверх, и каждый выбор поднимает счётчик. Не задан — порядок
@@ -284,6 +303,20 @@ export function SearchSelect(props: {
   }, [disabled, dropdown, openDropdown, visibleItems, props.onCreate, exactMatch]);
 
   const createBtnHeight = props.onCreate ? 52 : 0;
+  // Шапка колонок — она тоже занимает место в попапе: без её учёта список
+  // позиций уезжает под низ окна.
+  const columnHeaderHeight = props.columnHeaders && props.columnHeaders.length > 0 ? 26 : 0;
+  // Один и тот же шаблон сетки — и для шапки, и для строк: иначе колонки
+  // разъезжаются по ширине и меню перестаёт читаться как таблица.
+  const columnTemplate = (props.columnHeaders ?? []).map((header) => `${header.width ?? 140}px`).join(' ');
+  // Минимальная ширина попапа под колонки: шаблон сетки не должен сжиматься
+  // шириной поля (иначе колонки наезжают друг на друга).
+  const columnMinWidth =
+    columnHeaderHeight > 0
+      ? (props.columnHeaders ?? []).reduce((sum, header) => sum + (header.width ?? 140), 0) +
+        8 * Math.max(0, (props.columnHeaders?.length ?? 0) - 1) +
+        24
+      : 0;
 
   return (
     <div ref={dropdown.rootRef} style={{ position: 'relative', width: '100%', minWidth: 0 }}>
@@ -389,14 +422,22 @@ export function SearchSelect(props: {
                 ...(dropdown.popupRect.placement === 'above'
                   ? { bottom: dropdown.popupRect.bottom }
                   : { top: dropdown.popupRect.top }),
-                width: dropdown.popupRect.width,
+                width: Math.min(
+                  Math.max(dropdown.popupRect.width, columnMinWidth),
+                  Math.max(320, window.innerWidth - 16),
+                ),
+
                 maxHeight: dropdown.popupRect.maxHeight,
                 height: Math.min(
                   POPUP_HEADER_PX
+                    + columnHeaderHeight
                     + createBtnHeight
                     + Math.min(
                         listViewportMaxPx,
-                        Math.max(ROW_APPROX_PX, dropdown.popupRect.maxHeight - createBtnHeight - POPUP_HEADER_PX - 6),
+                        Math.max(
+                          ROW_APPROX_PX,
+                          dropdown.popupRect.maxHeight - createBtnHeight - POPUP_HEADER_PX - columnHeaderHeight - 6,
+                        ),
                       ),
                   dropdown.popupRect.maxHeight,
                 ),
@@ -411,6 +452,38 @@ export function SearchSelect(props: {
               }}
             >
               <ComponentSuggestionsPopupHeader onHide={hideSuggestions} />
+              {/* Шапка колонок — над списком, не в прокрутке: колонки должны
+                  читаться как таблица, а не как часть прокручиваемых строк. */}
+              {columnHeaderHeight > 0 ? (
+                <div
+                  data-search-select-column-headers=""
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: columnTemplate,
+                    gap: 8,
+                    padding: '5px 12px',
+                    borderBottom: '1px solid var(--border)',
+                    background: 'var(--surface)',
+                    flexShrink: 0,
+                  }}
+                >
+                  {(props.columnHeaders ?? []).map((header, headerIdx) => (
+                    <div
+                      key={`${header.label}-${headerIdx}`}
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: 'var(--muted)',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {header.label}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               <div
                 ref={dropdown.listRef}
                 style={{
@@ -418,7 +491,10 @@ export function SearchSelect(props: {
                   minHeight: 0,
                   maxHeight: Math.min(
                     listViewportMaxPx,
-                    Math.max(ROW_APPROX_PX, dropdown.popupRect.maxHeight - createBtnHeight - POPUP_HEADER_PX - 6),
+                    Math.max(
+                      ROW_APPROX_PX,
+                      dropdown.popupRect.maxHeight - createBtnHeight - POPUP_HEADER_PX - columnHeaderHeight - 6,
+                    ),
                   ),
                   overflowY: 'auto',
                 }}
@@ -456,28 +532,85 @@ export function SearchSelect(props: {
                         opacity: unavailable ? 0.6 : 1,
                       }}
                     >
-                      <div style={{ flex: 1, minWidth: 'min-content' }}>
-                        <div style={{ fontWeight: 700, color: unavailable ? 'var(--muted)' : 'var(--text)', whiteSpace: 'nowrap' }}>
-                          {highlightParts.map((part, partIdx) => (
-                            <span
-                              key={`${option.id}-part-${partIdx}`}
-                              style={part.matched && !unavailable ? { background: 'rgba(250, 204, 21, 0.28)', borderRadius: 3 } : undefined}
-                            >
-                              {part.text}
-                            </span>
-                          ))}
-                          {unavailable ? <span style={{ marginLeft: 6, fontSize: 11 }}>· недоступен</span> : null}
-                        </div>
-                        {hintParts && hintParts.some((part) => part.text) ? (
-                          <div style={{ marginTop: 1, fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap' }}>
-                            {hintParts.map((part, partIdx) => (
-                              <span
-                                key={`${option.id}-hint-${partIdx}`}
-                                style={part.matched ? { background: 'rgba(250, 204, 21, 0.2)', borderRadius: 3 } : undefined}
-                              >
-                                {part.text}
-                              </span>
-                            ))}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        {option.columns ? (
+                          // Строка КОЛОНКАМИ: по каждому варианту видно свои поля
+                          // (номер двигателя, марка, код договора, поставщик).
+                          <div
+                            data-search-select-row-columns=""
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns:
+                                columnTemplate || `repeat(${option.columns.length}, minmax(0, 1fr))`,
+                              gap: 8,
+                              alignItems: 'center',
+                            }}
+                          >
+                            {option.columns.map((value, cellIdx) => {
+                              const cellParts = buildLookupHighlightParts(value, dropdown.query);
+                              return (
+                                <div
+                                  key={`${option.id}-cell-${cellIdx}`}
+                                  style={{
+                                    fontSize: 12,
+                                    fontWeight: cellIdx === 0 ? 700 : 500,
+                                    color: unavailable
+                                      ? 'var(--muted)'
+                                      : value === '—' || value === ''
+                                        ? 'var(--muted)'
+                                        : 'var(--text)',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                  title={value}
+                                >
+                                  {cellParts.map((part, partIdx) => (
+                                    <span
+                                      key={`${option.id}-cell-${cellIdx}-part-${partIdx}`}
+                                      style={
+                                        part.matched && !unavailable
+                                          ? { background: 'rgba(250, 204, 21, 0.28)', borderRadius: 3 }
+                                          : undefined
+                                      }
+                                    >
+                                      {part.text}
+                                    </span>
+                                  ))}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div style={{ minWidth: 'min-content' }}>
+                            <div style={{ fontWeight: 700, color: unavailable ? 'var(--muted)' : 'var(--text)', whiteSpace: 'nowrap' }}>
+                              {highlightParts.map((part, partIdx) => (
+                                <span
+                                  key={`${option.id}-part-${partIdx}`}
+                                  style={part.matched && !unavailable ? { background: 'rgba(250, 204, 21, 0.28)', borderRadius: 3 } : undefined}
+                                >
+                                  {part.text}
+                                </span>
+                              ))}
+                              {unavailable ? <span style={{ marginLeft: 6, fontSize: 11 }}>· недоступен</span> : null}
+                            </div>
+                            {hintParts && hintParts.some((part) => part.text) ? (
+                              <div style={{ marginTop: 1, fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap' }}>
+                                {hintParts.map((part, partIdx) => (
+                                  <span
+                                    key={`${option.id}-hint-${partIdx}`}
+                                    style={part.matched ? { background: 'rgba(250, 204, 21, 0.2)', borderRadius: 3 } : undefined}
+                                  >
+                                    {part.text}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : null}
+                          </div>
+                        )}
+                        {option.subLabel ? (
+                          <div style={{ marginTop: 2, fontSize: 11, color: 'var(--muted)', whiteSpace: 'nowrap' }}>
+                            {option.subLabel}
                           </div>
                         ) : null}
                       </div>

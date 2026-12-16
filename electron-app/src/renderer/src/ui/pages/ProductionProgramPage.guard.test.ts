@@ -269,6 +269,66 @@ describe('производственная программа — подписи
 });
 
 /**
+ * Одиночное добавление в производственную программу (заказ владельца 10.12.2026).
+ *
+ * Три вещи, которые молча возвращались:
+ *  1. в меню выбора двигателя не было видно, ЧТО выбирают (номер, марка, код
+ *     договора, поставщик) — выбрать нужный двигатель в потоке одноимённых было
+ *     нечем;
+ *  2. выбор двигателя ничего не добавлял — нужен был отдельный шаг «Добавить в
+ *     план», и оператор его терял;
+ *  3. по договору или поставщику нельзя было взять его двигатели «на заводе»
+ *     списком.
+ */
+describe('производственная программа — одиночное добавление', () => {
+  it('в меню выбора — колонки: № двигателя, марка, код договора, поставщик', () => {
+    expect(PAGE).toContain('const PICKER_COLUMN_HEADERS = [');
+    expect(PAGE).toContain("label: '№ двигателя'");
+    expect(PAGE).toContain("label: 'Марка двигателя'");
+    expect(PAGE).toContain("label: 'Код договора'");
+    expect(PAGE).toContain("label: 'Поставщик'");
+    expect(PAGE).toContain('columnHeaders={PICKER_COLUMN_HEADERS}');
+  });
+
+  it('данные варианта собирает домен, а не страница', () => {
+    // Марка — из карточки двигателя, код договора — тем же правилом, что печать,
+    // поставщик — контрагент договора.
+    expect(PAGE).toContain('productionProgramPickerEngineRow({');
+    expect(PAGE).toContain('productionProgramContractCode(number)');
+    expect(SHARED_DOMAIN).toContain('export function productionProgramContractCode');
+    expect(SHARED_DOMAIN).toContain('export function productionProgramPickerEngineRow');
+  });
+
+  it('выбор двигателя в меню сразу добавляет его в план', () => {
+    expect(PAGE).toContain('async function addEngineToPlan(');
+    expect(PAGE).toContain('void addEngineToPlan(engineId);');
+    // Строка идёт общим путём правки — иначе она не сохранится.
+    expect(PAGE).toContain('applyRows((prev) => [...prev, newRow], selectedId);');
+  });
+
+  it('кнопка «Добавить в план» убрана — добавление по выбору из меню', () => {
+    // У кнопки был свой обработчик: он и остался бы на экране.
+    expect(PAGE, 'у кнопки «Добавить в план» был свой обработчик — значит, кнопка ещё на экране').not.toContain(
+      'onClick={() => void addPickedItem()}',
+    );
+  });
+
+  it('кнопки стоят вплотную к полю, у левого края', () => {
+    // Поле НЕ растягивается (иначе кнопки уезжают к правому краю).
+    expect(PAGE).toContain("{ flex: '0 1 320px' }");
+  });
+
+  it('по договору или поставщику — список двигателей на заводе с галочками', () => {
+    expect(PAGE).toContain('PICKER_SUPPLIER_PREFIX');
+    expect(PAGE).toContain('ProductionProgramAtPlantDialog');
+    expect(PAGE).toContain('setAtPlantPicker({');
+    // «На заводе» — то же правило, что у фильтра программы (домен), не своя копия.
+    expect(PAGE).toContain('productionProgramAtPlantEngines({');
+    expect(SHARED_DOMAIN).toContain('export function productionProgramAtPlantEngines');
+  });
+});
+
+/**
  * Порядок в производственной программе (промты КАРМАНА #48 + #49): перетаскивание
  * двигателей и групп, две нумерации, тон строки по факту из карточки.
  *

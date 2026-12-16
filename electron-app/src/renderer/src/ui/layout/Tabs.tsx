@@ -134,4 +134,7 @@ export const TAB_VISUALS: Partial<Record<MenuTabId, TabVisualMeta>> = {
   auth: { icon: '🔐', subtitle: 'Вход и авторизация', gradient: 'linear-gradient(135deg, #334155 0%, #64748b 100%)' },
   settings: { icon: '⚙️', subtitle: 'Параметры программы', gradient: 'linear-gradient(135deg, #475569 0%, #94a3b8 100%)' },
   user_screens: { icon: '🧱', subtitle: 'Экраны, собранные операторами', gradient: 'linear-gradient(135deg, #1d4ed8 0%, #7c3aed 100%)' },
+  // Карта функций — экран-карта программы: разделы, модули, списки, действия и
+  // сущности, как они названы в исходниках и как связаны (заказ владельца 10.12.2026).
+  feature_map: { icon: '🗺️', subtitle: 'Карта функций: разделы, модули, действия, сущности', gradient: 'linear-gradient(135deg, #4338ca 0%, #0ea5e9 100%)' },
 };

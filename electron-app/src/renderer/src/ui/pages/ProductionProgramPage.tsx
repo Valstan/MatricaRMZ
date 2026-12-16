@@ -17,7 +17,9 @@ import {
   parseContractSections,
   parseProductionProgramAttachments,
   parseProductionProgramSignatureSlots,
+  productionProgramAtPlantEngines,
   productionProgramCounterpartyLabel,
+  productionProgramContractCode,
   productionProgramEngineHint,
   productionProgramEngineIndex,
   productionProgramEngineStage,
@@ -28,6 +30,7 @@ import {
   productionProgramPagination,
   productionProgramPendingCandidates,
   productionProgramPeriodKind,
+  productionProgramPickerEngineRow,
   productionProgramGroupKey,
   productionProgramHalfKeyParts,
   productionProgramHierarchy,
@@ -84,6 +87,7 @@ import {
   ProductionProgramAddEnginesByNumbersDialog,
   type ProductionProgramAddByNumbersResult,
 } from '../components/ProductionProgramAddEnginesByNumbersDialog.js';
+import { ProductionProgramAtPlantDialog } from '../components/ProductionProgramAtPlantDialog.js';
 import {
   ProductionProgramStageDialog,
   type ProductionProgramStageSubmitArgs,
@@ -269,13 +273,15 @@ function sameFileList(a: readonly FileRef[], b: readonly FileRef[]): boolean {
 /**
  * Что выбрано в поле поиска позиции (промт КАРМАНА #876, п.12–13).
  *
- * Одно поле ищет и двигатель, и деталь, и договор: выбор хранит, ЧТО именно
- * выбрано, потому что у трёх сущностей разные id и разные правила добавления.
+ * Одно поле ищет и двигатель, и деталь: выбор хранит, ЧТО именно выбрано,
+ * потому что у сущностей разные id и разные правила добавления.
+ *
+ * Договор и поставщик в выборе НЕ остаются: по ним открывается список их
+ * двигателей на заводе (заказ владельца 10.12.2026) — отдельное окно.
  */
 type PickerSelection =
   | { kind: 'engine'; id: string }
-  | { kind: 'nomenclature'; id: string; name: string }
-  | { kind: 'contract'; id: string };
+  | { kind: 'nomenclature'; id: string; name: string };
 
 /** Деталь (номенклатура), найденная по названию. */
 type NomenclatureMatch = {
@@ -285,10 +291,27 @@ type NomenclatureMatch = {
   sku: string;
 };
 
-/** Префиксы id в поле поиска: одно поле, три вида позиций. */
+/** Префиксы id в поле поиска: одно поле, четыре вида позиций. */
 const PICKER_ENGINE_PREFIX = 'engine:';
 const PICKER_NOMENCLATURE_PREFIX = 'nomenclature:';
 const PICKER_CONTRACT_PREFIX = 'contract:';
+const PICKER_SUPPLIER_PREFIX = 'supplier:';
+
+/**
+ * Колонки выпадающего меню одиночного добавления (заказ владельца 10.12.2026).
+ *
+ * Вид · № двигателя · Марка двигателя · Код договора · Поставщик.
+ *
+ * Ширины — пиксели: колонки должны читаться как таблица, а ширина попапа
+ * считается по ним (см. `SearchSelect`).
+ */
+const PICKER_COLUMN_HEADERS = [
+  { label: 'Вид', width: 84 },
+  { label: '№ двигателя', width: 118 },
+  { label: 'Марка двигателя', width: 132 },
+  { label: 'Код договора', width: 104 },
+  { label: 'Поставщик', width: 210 },
+];
 
 /** Поля шапки программы, которые оператор правит на экране. */
 type ProgramHeaderFields = {
@@ -541,13 +564,21 @@ export function ProductionProgramPage(props: Props) {
   const pickerValue = useMemo(() => {
     if (!picker) return null;
     if (picker.kind === 'engine') return `${PICKER_ENGINE_PREFIX}${picker.id}`;
-    if (picker.kind === 'nomenclature') return `${PICKER_NOMENCLATURE_PREFIX}${picker.id}`;
-    return `${PICKER_CONTRACT_PREFIX}${picker.id}`;
+    return `${PICKER_NOMENCLATURE_PREFIX}${picker.id}`;
   }, [picker]);
   /** Найденные по названию детали (номенклатуры) — подгружаются по мере ввода. */
   const [nomenclatureMatches, setNomenclatureMatches] = useState<NomenclatureMatch[]>([]);
   /** Договор, выбранный для детали: деталь может входить в два договора. */
   const [nomenclatureContractId, setNomenclatureContractId] = useState<string>('');
+  /**
+   * Выбор контракта или поставщика → список его двигателей на заводе
+   * (заказ владельца 10.12.2026). null — окно закрыто.
+   */
+  const [atPlantPicker, setAtPlantPicker] = useState<{
+    mode: 'contract' | 'supplier';
+    title: string;
+    contractIds: string[];
+  } | null>(null);
   /** Фильтр списка позиций: «двигатели» / «детали» / все (промт КАРМАНА #876, п.15). */
   const [itemKindFilter, setItemKindFilter] = useState<ProductionProgramItemKind | 'all'>('all');
   // Превью печати открыто? Данные для него — общая модель печати (`programPrintInput`),
@@ -1743,6 +1774,10 @@ export function ProductionProgramPage(props: Props) {
    * Наименование контрагента — ПОЛНОЕ, из карточки двигателя: владелец 02.12.2026
    * (промт КАРМАНА #876, п.7) — «у всех контрагентов программы печатается
    * наименование (в том числе «ММУСТЦ ДОСААФ России»), кода вместо наименования нет».
+   *
+   * Вместе с подписью договор несёт ТРЁХЗНАЧНЫЙ КОД и наименование поставщика —
+   * их показывает выпадающее меню одиночного добавления (заказ владельца
+   * 10.12.2026). Код — тем же правилом, что печать (`productionProgramContractCode`).
    */
   const contracts = useMemo(() => {
     const organizationById = new Map<string, string>();
@@ -1756,13 +1791,19 @@ export function ProductionProgramPage(props: Props) {
       // Полное наименование контрагента — из строгой таблицы (по id договора).
       const counterpartyId = String(contractCounterpartyId[id] ?? '').trim();
       const fullName = counterpartyId ? String(counterpartyNames.get(counterpartyId) ?? '').trim() : '';
+      const number = contractNumberById.get(id) ?? '';
+      // Поставщик (он же контрагент договора): полное наименование из справочника,
+      // а если его нет — имя из карточки двигателя.
+      const supplierName = fullName || organizationById.get(id) || '';
       return {
         id,
         label:
           productionProgramCounterpartyLabel({
-            counterpartyName: fullName || organizationById.get(id),
-            contractNumber: contractNumberById.get(id),
+            counterpartyName: supplierName,
+            contractNumber: number,
           }) || 'Договор без номера',
+        code: productionProgramContractCode(number),
+        supplierName,
       };
     });
   }, [props.engines, contractNumberById, contractCounterpartyId, counterpartyNames]);
@@ -1770,24 +1811,139 @@ export function ProductionProgramPage(props: Props) {
   const contractOptions = useMemo(() => contracts.map((c) => ({ id: c.id, label: c.label })), [contracts]);
 
   /**
+   * ПОСТАВЩИКИ — контрагенты договоров (заказ владельца 10.12.2026).
+   *
+   * Поставщик — это контрагент договора: полное наименование из справочника
+   * `erp_counterparties` («ММУСТЦ ДОСААФ России»), а если его нет — имя из
+   * карточки двигателя. Ключ — id контрагента, а не текст: по тексту два
+   * договора одного контрагента разъезжаются на «ДОСААФ» и «ДОСААФ (Москва)».
+   */
+  const suppliers = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; contractIds: string[] }>();
+    for (const c of contracts) {
+      const name = c.supplierName.trim();
+      if (!name) continue;
+      const counterpartyId = String(contractCounterpartyId[c.id] ?? '').trim();
+      const key = counterpartyId ? `id:${counterpartyId}` : `name:${name.toLowerCase()}`;
+      const existing = map.get(key);
+      if (existing) {
+        if (!existing.contractIds.includes(c.id)) existing.contractIds.push(c.id);
+        continue;
+      }
+      map.set(key, { id: key, name, contractIds: [c.id] });
+    }
+    return [...map.values()];
+  }, [contracts, contractCounterpartyId]);
+
+  /** Сколько двигателей сейчас на заводе — по договору и по поставщику. */
+  const atPlantCountByContract = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of contracts) {
+      map.set(
+        c.id,
+        productionProgramAtPlantEngines({ engines: props.engines, contractIds: [c.id] }).length,
+      );
+    }
+    return map;
+  }, [contracts, props.engines]);
+
+  const atPlantCountBySupplier = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const s of suppliers) {
+      map.set(
+        s.id,
+        productionProgramAtPlantEngines({ engines: props.engines, contractIds: s.contractIds }).length,
+      );
+    }
+    return map;
+  }, [suppliers, props.engines]);
+
+  /** Договор по id: код договора и наименование поставщика — для меню и модалки. */
+  const contractInfoById = useMemo(() => {
+    const map = new Map<string, { id: string; label: string; code: string; supplierName: string }>();
+    for (const c of contracts) {
+      map.set(c.id, { id: c.id, label: c.label, code: c.code, supplierName: c.supplierName });
+    }
+    return map;
+  }, [contracts]);
+
+  /** Договор по id — подпись, код и поставщик (для меню и модалки). */
+  const contractByIdOf = useCallback(
+    (contractId: string) => contractInfoById.get(String(contractId)) ?? null,
+    [contractInfoById],
+  );
+
+  /**
    * ПОИСК — ОДНО ПОЛЕ (промт КАРМАНА #876, п.12–13).
    *
    * В списке — двигатели, детали (номенклатура) и договоры: поле ищет и то, и то,
    * и третье. Отдельного поля «Договор» больше нет — именно из-за него поиск
    * после добавления шёл в рамках старого договора.
+   *
+   * ЧТО ПОКАЗЫВАЕТ МЕНЮ (заказ владельца 10.12.2026): по каждому варианту —
+   * номер двигателя, марку двигателя, трёхзначный код контракта и наименование
+   * поставщика. Раньше в списке была одна строка «марка + номер», и выбрать
+   * нужный двигатель в потоке одноимённых было нечем.
    */
   const pickerOptions = useMemo(() => {
-    const options: Array<{ id: string; label: string; searchText?: string; hintText?: string }> = [];
+    const options: Array<{
+      id: string;
+      label: string;
+      searchText?: string;
+      hintText?: string;
+      columns?: string[];
+      subLabel?: string;
+    }> = [];
+    const contractById = new Map(contracts.map((c) => [c.id, c]));
     for (const c of contracts) {
-      options.push({ id: `${PICKER_CONTRACT_PREFIX}${c.id}`, label: c.label, searchText: c.label, hintText: 'договор' });
+      options.push({
+        id: `${PICKER_CONTRACT_PREFIX}${c.id}`,
+        label: c.label,
+        searchText: c.label,
+        hintText: 'договор',
+        columns: ['договор', '—', '—', c.code || '—', c.supplierName || '—'],
+        subLabel: `на заводе: ${atPlantCountByContract.get(c.id) ?? 0}`,
+      });
+    }
+    // Поставщик (контрагент) — по нему показываем его двигатели на заводе.
+    for (const s of suppliers) {
+      options.push({
+        id: `${PICKER_SUPPLIER_PREFIX}${s.id}`,
+        label: s.name,
+        searchText: s.name,
+        hintText: 'поставщик',
+        columns: ['поставщик', '—', '—', '—', s.name],
+        subLabel: `договоров: ${s.contractIds.length} · на заводе: ${atPlantCountBySupplier.get(s.id) ?? 0}`,
+      });
     }
     for (const e of props.engines) {
-      const label = [e.engineBrand, e.engineNumber].filter(Boolean).join(' ') || String(e.id);
+      const contractId = String(e.contractId ?? '');
+      const contract = contractById.get(contractId);
+      // Данные варианта — доменным правилом: номер, марка, код договора и
+      // поставщик собираются ОДИНАКОВО для меню и для отчёта.
+      const row = productionProgramPickerEngineRow({
+        engineNumber: e.engineNumber,
+        engineBrand: e.engineBrand,
+        contractNumber: contractNumberOf(e),
+        supplierName: contract?.supplierName ?? e.customerName,
+      });
+      const label = [row.engineBrand, row.engineNumber].filter(Boolean).join(' ') || String(e.id);
       options.push({
         id: `${PICKER_ENGINE_PREFIX}${e.id}`,
         label,
-        searchText: [label, e.customerName, e.contractName].filter(Boolean).join(' '),
+        // Поиск идёт и по номеру, и по марке, и по коду договора, и по поставщику.
+        searchText: [
+          row.engineNumber,
+          row.engineBrand,
+          row.contractCode,
+          row.supplierName,
+          e.contractName,
+          e.customerName,
+        ]
+          .filter(Boolean)
+          .join(' '),
         hintText: 'двигатель',
+        columns: ['двигатель', row.engineNumber || '—', row.engineBrand || '—', row.contractCode || '—', row.supplierName || '—'],
       });
     }
     for (const n of nomenclatureMatches) {
@@ -1797,10 +1953,13 @@ export function ProductionProgramPage(props: Props) {
         label,
         searchText: label,
         hintText: 'деталь',
+        columns: ['деталь', '—', '—', '—', '—'],
+        // Название детали — под колонками: в колонках двигателя для неё места нет.
+        subLabel: label,
       });
     }
     return options;
-  }, [contracts, props.engines, nomenclatureMatches]);
+  }, [contracts, suppliers, props.engines, nomenclatureMatches, contractNumberOf, atPlantCountByContract, atPlantCountBySupplier]);
 
   /**
    * Живая подпись договора (шапка группы): контрагент и полный номер.
@@ -2526,24 +2685,68 @@ export function ProductionProgramPage(props: Props) {
   }, []);
 
   /**
+   * Добавление ДВИГАТЕЛЯ в план — прямо из выпадающего меню (заказ владельца
+   * 10.12.2026).
+   *
+   * Выбор двигателя в меню И ЕСТЬ добавление: второго шага («Добавить в план»)
+   * для двигателя больше нет — иначе оператор выбирал вариант и ничего не
+   * происходило (в меню не было видно, ЧТО он выбрал, и строка не появлялась).
+   *
+   * Строка собирается тем же доменным правилом, что и при добавлении из списка
+   * двигателей, и уходит на сервер тем же путём (`applyRows` → автосохранение).
+   */
+  async function addEngineToPlan(engineId: string): Promise<void> {
+    const engine = engineById.get(engineId);
+    if (!engine) return;
+    // Отгруженный двигатель в план не берём — тем же правилом, что и «Добавить
+    // списком» (домен `productionProgramAddByNumbers`): подсказка «в план не
+    // берём» иначе обещала бы оператору одно, а план получал бы другое.
+    const hint = productionProgramEngineHint(engine);
+    if (hint.tone === 'block') {
+      setError(hint.text);
+      return;
+    }
+    const contractId = String(engine.contractId ?? '');
+    const kind = contractId ? await contractKindOf(contractId) : null;
+    // Шапка группы — человеческое наименование договора (контрагент и номер).
+    // Наименования нет — строку не берём: без группы строки план не складывается.
+    const groupLabel = contractLabelById.get(contractId) ?? '';
+    if (!groupLabel || groupLabel === 'Договор без номера') {
+      setError(
+        'У двигателя нет наименования договора — строка плана без него не имеет группы. Заведите договор (наименование и номер) и повторите.',
+      );
+      return;
+    }
+    const newRow: DraftRow = {
+      ...productionProgramRowFromEngine({ id: crypto.randomUUID(), engine, groupLabel, contractKind: kind }),
+      orderNo: rowsRef.current.length + 1,
+      // Отметки у новой строки нет: её ставит оператор, руками.
+      operatorNote: null,
+    };
+    applyRows((prev) => [...prev, newRow], selectedId);
+    setPicker(null);
+    setPickerQuery('');
+    const engineLabel =
+      [String(engine.engineBrand ?? '').trim(), String(engine.engineNumber ?? '').trim()].filter(Boolean).join(' ') ||
+      String(engine.engineNumber ?? '').trim();
+    setStatus(`Двигатель добавлен в план: ${engineLabel}. ${hint.text}`);
+  }
+
+  /**
    * Добавление выбранного в поле поиска (промт КАРМАНА #876, п.12–13).
    *
-   * Двигатель — как раньше: строка собирается общим доменным правилом.
    * Деталь (номенклатура) — своей строкой: у неё свой договор (деталь может
-   * входить в два договора — выбирает оператор) и своё наименование.
+   * входить в два договора — выбирает оператор) и своё наименование. Двигатель
+   * сюда не попадает: он добавляется сразу при выборе в меню (`addEngineToPlan`).
    *
    * ПОСЛЕ ДОБАВЛЕНИЯ ПОЛЕ ПУСТОЕ (п.12): и выбранное, и набранное. Раньше
    * оставался выбранный договор, и следующий поиск шёл в рамках него — нужный
    * двигатель не находился.
    */
-  async function addPickedItem() {
+  async function addPickedItem(chosenContractId?: string) {
     if (!picker) return;
-    if (picker.kind === 'contract') {
-      setError('Выбран договор. Выберите двигатель или деталь — договор в плане появляется вместе со строкой.');
-      return;
-    }
     if (picker.kind === 'nomenclature') {
-      const contractId = String(nomenclatureContractId ?? '').trim();
+      const contractId = String(chosenContractId ?? nomenclatureContractId ?? '').trim();
       if (!contractId) {
         setError('Выберите договор для детали: деталь может входить в два договора.');
         return;
@@ -2572,33 +2775,9 @@ export function ProductionProgramPage(props: Props) {
       setStatus(`Деталь добавлена в план: ${picker.name}.`);
       return;
     }
-    const engine = engineById.get(picker.id);
-    if (!engine) return;
-    const contractId = String(engine.contractId ?? '');
-    const kind = contractId ? await contractKindOf(contractId) : null;
-    // Шапка группы — человеческое наименование договора (контрагент и номер).
-    // Идентификатор в неё не идёт: в отчёте это «номер вместо наименования».
-    // Наименования нет — строку не берём: без группы строки план не складывается.
-    const groupLabel = contractLabelById.get(contractId) ?? '';
-    if (!groupLabel || groupLabel === 'Договор без номера') {
-      setError(
-        'У двигателя нет наименования договора — строка плана без него не имеет группы. Заведите договор (наименование и номер) и повторите.',
-      );
-      return;
-    }
-    // Строка уходит на сервер сама (автосохранение) и до этого не пропадает:
-    // живое обновление реплики не трогает несохранённое (баг 19.11.2026).
-    // Строка собирается общим доменным правилом — тем же, что и при добавлении
-    // из списка двигателей.
-    const newRow: DraftRow = {
-      ...productionProgramRowFromEngine({ id: crypto.randomUUID(), engine, groupLabel, contractKind: kind }),
-      orderNo: rowsRef.current.length + 1,
-      // Отметки у новой строки нет: её ставит оператор, руками.
-      operatorNote: null,
-    };
-    applyRows((prev) => [...prev, newRow], selectedId);
-    setPicker(null);
-    setPickerQuery('');
+    // Двигатель — на кнопку больше не попадает (выбор в меню добавляет сразу),
+    // но путь остаётся тем же, чтобы правило строки было в одном месте.
+    await addEngineToPlan(picker.id);
   }
 
   /**
@@ -3165,9 +3344,6 @@ export function ProductionProgramPage(props: Props) {
       setError('Не удалось скопировать в буфер обмена');
     }
   }
-
-  const hint =
-    picker?.kind === 'engine' ? productionProgramEngineHint(engineById.get(picker.id) ?? null) : null;
 
   // Подпись — одна строка: подписи одинаковой высоты ⇒ поля стоят на одной линии.
   // Обёртка — грид: подпись и контрол в одной ячейке (два узла в ячейку класть нельзя).
@@ -3883,18 +4059,26 @@ export function ProductionProgramPage(props: Props) {
                       options={pickerOptions}
                       query={pickerQuery}
                       onQueryChange={(next) => setPickerQuery(next)}
-                      placeholder="— двигатель, деталь или договор —"
+                      placeholder="— двигатель, деталь, договор или поставщик —"
                       emptyQueryLimit={40}
+                      // Колонки меню (заказ владельца 10.12.2026): номер двигателя,
+                      // марка, трёхзначный код договора и наименование поставщика.
+                      columnHeaders={PICKER_COLUMN_HEADERS}
                       onChange={(next) => {
                         if (!next) {
                           setPicker(null);
                           setNomenclatureContractId('');
                           return;
                         }
-                        // Одно поле — три вида позиций (промт КАРМАНА #876, п.12).
+                        // Одно поле — виды позиций (промт КАРМАНА #876, п.12).
                         if (next.startsWith(PICKER_ENGINE_PREFIX)) {
-                          setPicker({ kind: 'engine', id: next.slice(PICKER_ENGINE_PREFIX.length) });
+                          // Двигатель — СРАЗУ в план (заказ владельца 10.12.2026):
+                          // выбор варианта в меню и есть добавление, второго шага
+                          // («Добавить в план») не делаем.
+                          const engineId = next.slice(PICKER_ENGINE_PREFIX.length);
+                          setPicker(null);
                           setNomenclatureContractId('');
+                          void addEngineToPlan(engineId);
                           return;
                         }
                         if (next.startsWith(PICKER_NOMENCLATURE_PREFIX)) {
@@ -3905,37 +4089,42 @@ export function ProductionProgramPage(props: Props) {
                           setNomenclatureContractId('');
                           return;
                         }
-                        setPicker({ kind: 'contract', id: next.slice(PICKER_CONTRACT_PREFIX.length) });
+                        if (next.startsWith(PICKER_SUPPLIER_PREFIX)) {
+                          // Поставщик: показываем его двигатели, которые на заводе.
+                          const supplierId = next.slice(PICKER_SUPPLIER_PREFIX.length);
+                          const supplier = suppliers.find((s) => s.id === supplierId);
+                          setPicker(null);
+                          setNomenclatureContractId('');
+                          if (supplier) {
+                            setAtPlantPicker({
+                              mode: 'supplier',
+                              title: supplier.name,
+                              contractIds: supplier.contractIds,
+                            });
+                          }
+                          return;
+                        }
+                        // Договор: показываем его двигатели, которые на заводе.
+                        const contractId = next.slice(PICKER_CONTRACT_PREFIX.length);
+                        const contract = contractByIdOf(contractId);
+                        setPicker(null);
                         setNomenclatureContractId('');
+                        if (contract) {
+                          setAtPlantPicker({
+                            mode: 'contract',
+                            title: contract.label,
+                            contractIds: [contractId],
+                          });
+                        }
                       }}
                     />,
-                    { flex: '1 1 320px' },
+                    // Поле НЕ растягивается: кнопки стоят вплотную к нему, у левого
+                    // края (заказ владельца 10.12.2026). На узком окне строка
+                    // переносится — кнопки остаются под полем, слева.
+                    { flex: '0 1 320px' },
                   )}
-                  {picker?.kind === 'nomenclature' ? (
-                    fieldLabel(
-                      'Договор для детали',
-                      <select
-                        value={nomenclatureContractId}
-                        onChange={(e) => setNomenclatureContractId(String(e.target.value ?? ''))}
-                        style={{ padding: '4px 6px', width: '100%', minWidth: 0, boxSizing: 'border-box' }}
-                      >
-                        <option value="">— выберите договор —</option>
-                        {contractOptions.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </select>,
-                      { flex: '1 1 260px' },
-                    )
-                  ) : null}
+                  {/* Кнопки — у левого края, сразу за полем поиска. */}
                   <div style={{ display: 'flex', gap: 8, flex: '0 0 auto' }}>
-                    <Button
-                      onClick={() => void addPickedItem()}
-                      disabled={!picker || (picker.kind === 'nomenclature' && !nomenclatureContractId)}
-                    >
-                      Добавить в план
-                    </Button>
                     {/* Вариант «списком»: оператор вставляет номера и детали и
                         видит по каждому, что с ним (промт КАРМАНА #64, #876). */}
                     <Button
@@ -3958,8 +4147,29 @@ export function ProductionProgramPage(props: Props) {
                       dataAction="ai-add-by-numbers"
                     />
                   </div>
-                  {hint ? (
-                    <div style={{ fontSize: 12, color: 'var(--subtle)', flex: '1 1 100%' }}>{hint.text}</div>
+                  {picker?.kind === 'nomenclature' ? (
+                    fieldLabel(
+                      'Договор для детали',
+                      <select
+                        value={nomenclatureContractId}
+                        onChange={(e) => {
+                          const chosen = String(e.target.value ?? '');
+                          setNomenclatureContractId(chosen);
+                          // Договор выбран — деталь СРАЗУ в план (кнопки «Добавить
+                          // в план» больше нет, заказ владельца 10.12.2026).
+                          void addPickedItem(chosen);
+                        }}
+                        style={{ padding: '4px 6px', width: '100%', minWidth: 0, boxSizing: 'border-box' }}
+                      >
+                        <option value="">— выберите договор —</option>
+                        {contractOptions.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>,
+                      { flex: '1 1 260px' },
+                    )
                   ) : null}
                   </div>
                 </div>
@@ -4663,6 +4873,23 @@ export function ProductionProgramPage(props: Props) {
           programId={selected.id}
           programTitle={selected.title}
           onClose={() => setAddByNumbersOpen(false)}
+          onDone={addRowsByNumbers}
+        />
+      ) : null}
+
+      {/* Двигатели на заводе по договору или поставщику (заказ владельца 10.12.2026). */}
+      {atPlantPicker && selected ? (
+        <ProductionProgramAtPlantDialog
+          open={Boolean(atPlantPicker)}
+          title={atPlantPicker.title}
+          contractIds={atPlantPicker.contractIds}
+          engines={props.engines}
+          contractLabelOf={(engine) => contractLabelById.get(String(engine.contractId ?? '')) ?? ''}
+          contractCodeOf={(contractId) => contractByIdOf(contractId)?.code ?? ''}
+          supplierNameOf={(contractId) => contractByIdOf(contractId)?.supplierName ?? ''}
+          programId={selected.id}
+          programTitle={selected.title}
+          onClose={() => setAtPlantPicker(null)}
           onDone={addRowsByNumbers}
         />
       ) : null}
