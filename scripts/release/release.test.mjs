@@ -13,14 +13,17 @@
 //   bash scripts/prod-ops/auto-rollout.test.sh   # приёмка боевой стороны
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { classifyFiles, cleanSubject, prNumberFromSubject } from './critical-updates.mjs';
+import { changedFiles, classifyFiles, cleanSubject, isMergeCommit, prNumberFromSubject } from './critical-updates.mjs';
 import { loadPolicy, ruleOf } from './release-policy.mjs';
 import { diffSnapshots } from './capability-snapshot.mjs';
 import { clamp, composeEntry, highlightFromSubject, pickEpigraph, stripSubject } from './compose-release-welcome.mjs';
-import { ensureBuilds, insertCompletedRow, isLiveRun, isWorkflowRun, waitForAssets } from './auto-release.mjs';
+import { ensureBuilds, insertCompletedRow, isLiveRun, isWorkflowRun, welcomeSubjects, waitForAssets } from './auto-release.mjs';
 import { checkCiGreen } from './release-gate.mjs';
 import { httpStatus, releaseByTag, workflowRuns } from './github-api.mjs';
 
@@ -66,6 +69,63 @@ test('правило: документы вместе с кодом — всё �
 test('номер PR берётся из темы squash-коммита', () => {
   assert.equal(prNumberFromSubject('docs(session): handoff (#2262)'), 2262);
   assert.equal(prNumberFromSubject('docs(session): handoff без номера'), null);
+});
+
+test('номер PR берётся и из темы merge-коммита', () => {
+  assert.equal(prNumberFromSubject('Merge pull request #2454 from Valstan/feat/prod-program-single-add'), 2454);
+  assert.equal(prNumberFromSubject('Merge branch \'main\' into feat/x'), null);
+});
+
+test('тема merge-коммита читаема: номер PR и ветка', () => {
+  assert.equal(cleanSubject('Merge pull request #2454 from Valstan/feat/prod-program-single-add'), 'PR #2454 (Valstan/feat/prod-program-single-add)');
+});
+
+test('файлы merge-коммита — диф слитого PR, а не «пустой диф»', () => {
+  // Репозиторий сливает PR и squash-ом, и merge-коммитом (длинные серии).
+  // `git show` для merge-коммита файлов не печатает ⇒ такие PR выпадали из
+  // счёта критических обновлений (16.12.2026: PR #2454, #2436).
+  const dir = mkdtempSync(join(tmpdir(), 'release-merge-'));
+  const run = (args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
+  try {
+    run(['init', '-b', 'main']);
+    run(['config', 'user.email', 'release@example.com']);
+    run(['config', 'user.name', 'Release Test']);
+    writeFileSync(join(dir, 'README.md'), 'base\n');
+    run(['add', '.']);
+    run(['commit', '-m', 'chore: base']);
+    run(['checkout', '-b', 'feat/thing']);
+    mkdirSync(join(dir, 'electron-app', 'src'), { recursive: true });
+    writeFileSync(join(dir, 'electron-app', 'src', 'thing.ts'), 'export const thing = 1;\n');
+    run(['add', '.']);
+    run(['commit', '-m', 'feat(thing): добавлено']);
+    run(['checkout', 'main']);
+    run(['merge', '--no-ff', '-m', 'Merge pull request #999 from Valstan/feat/thing', 'feat/thing']);
+    const mergeSha = run(['rev-parse', 'HEAD']).trim();
+    assert.equal(isMergeCommit(mergeSha, dir), true);
+    const files = changedFiles(mergeSha, dir);
+    assert.ok(files.includes('electron-app/src/thing.ts'), `диф merge-коммита должен содержать файлы PR: ${files.join(', ')}`);
+    const verdict = classifyFiles(files, RULE);
+    assert.equal(verdict.critical, true, 'PR, слитый merge-коммитом, обязан считаться критическим');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('текст «что нового» берёт заголовок PR для merge-коммита', () => {
+  const entries = [
+    { merge: false, pr: 2453, subject: 'feat(pp): бледная палитра плашек цехов' },
+    { merge: true, pr: 2454, subject: 'PR #2454 (Valstan/feat/prod-program-single-add)' },
+  ];
+  const titles = new Map([[2454, 'feat(production-program): одиночное добавление по выбору из меню']]);
+  assert.deepEqual(welcomeSubjects(entries, titles), [
+    'feat(pp): бледная палитра плашек цехов',
+    'feat(production-program): одиночное добавление по выбору из меню',
+  ]);
+  // Без API остаётся техническая тема — окно не должно падать.
+  assert.deepEqual(welcomeSubjects(entries, new Map()), [
+    'feat(pp): бледная палитра плашек цехов',
+    'PR #2454 (Valstan/feat/prod-program-single-add)',
+  ]);
 });
 
 test('служебный хвост и conventional-commit префикс убираются', () => {
