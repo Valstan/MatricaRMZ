@@ -265,7 +265,11 @@ async function main() {
      for (const e of usable) {
        await call(() => window.matrica.engines.setAttr(String(e.id), 'contract_id', contractId), 15000);
        await call(() => window.matrica.engines.setAttr(String(e.id), 'arrival_date', arrival), 15000);
-       try { await call(() => window.matrica.engines.setAttr(String(e.id), 'shipping_date', ''), 15000); } catch (e) {}
+       // Дата отгрузки в списке — статус-дата «Отправлен заказчику», а не колонка
+       // shipping_date (её в атрибутах локального стенда нет). Снимаем обе статус-даты,
+       // чтобы повторный прогон на уже «отгруженном» тестовом двигателе считал его «на заводе».
+       try { await call(() => window.matrica.engines.setAttr(String(e.id), 'status_customer_sent_date', null), 15000); } catch (e) {}
+       try { await call(() => window.matrica.engines.setAttr(String(e.id), 'status_customer_accepted_date', null), 15000); } catch (e) {}
      }
      // Ждём зеркало: привязка и дата заезда едут в клиента.
      for (let i = 0; i < 36; i++) {
@@ -428,6 +432,21 @@ async function main() {
   note(picked.ok, 'выбор двигателя в меню СРАЗУ добавил его в план (строка в списке, счётчики пересчитаны)', picked);
   await shot(ws, '3-added-engine');
 
+  // Перед проверкой окна «на заводе» убираем добавленную строку из плана:
+  // иначе двигатель уже стоит в плане, галочка снята и добавлять нечего —
+  // шаг «добавление отмеченных» проходил бы вхолостую.
+  const clearedForDialog = await evaluate(
+    ws,
+    `const btn = [...document.querySelectorAll('button[title="Убрать строку из плана"]')].filter(visible)[0];
+     if (!btn) return { ok: false, reason: 'кнопка «Убрать строку из плана» не найдена' };
+     click(btn);
+     await wait(4500);
+     const rows = planRows();
+     return { ok: !rows.some((r) => r.includes(${JSON.stringify(engineNo)})), rows: rows.slice(0, 4) };`,
+    30000,
+  );
+  note(clearedForDialog.ok, 'строка убрана из плана перед окном «Двигатели на заводе»', clearedForDialog);
+
   // ── 8. Выбор поставщика → список двигателей на заводе с галочками ─────────
   const supplier = await evaluate(
     ws,
@@ -470,7 +489,7 @@ async function main() {
      const numbers = ${JSON.stringify(fixture.engines.map((e) => e.engineNumber))};
      const inPlan = numbers.filter((n) => rows.some((r) => r.includes(n)));
      return {
-       ok: inPlan.length >= 1,
+       ok: inPlan.length >= 1 && !document.querySelector('[data-production-program-at-plant]'),
        inPlan, rows: rows.slice(0, 10),
        counter: (body.match(/Собрано \\d+ из \\d+/) ?? [''])[0],
        status: (body.match(/Добавлено двигателей: \\d+[^.]*\\./) ?? [''])[0],
