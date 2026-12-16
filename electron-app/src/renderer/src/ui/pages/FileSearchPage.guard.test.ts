@@ -25,6 +25,7 @@ const PAGE = src('../pages/FileSearchPage.tsx');
 const TABS = src('../components/FileSearchSectionTabs.tsx');
 const APP = src('../App.tsx');
 const SECTIONS = src('../../../../../../shared/src/domain/uiSections.ts');
+const TRANSFER_DOMAIN = src('../../../../../../shared/src/domain/fileTransferProgress.ts');
 
 describe('модуль «Поиск по файлам»: сторож формы', () => {
   it('файлы читает главный процесс — в renderer нет ни сборщиков, ни диска', () => {
@@ -297,5 +298,17 @@ describe('модуль «Поиск по файлам»: сторож формы
     // в карточке двигателя (справа), а не уехал вниз.
     expect(PAGE.indexOf('Поля карточки')).toBeLessThan(auto);
     expect(PAGE.indexOf('Скопировать данные в карточку двигателя')).toBeLessThan(auto);
+  });
+
+  // Правка 15.12.2026 (жалоба владельца): «окна прогресса должны появляться только
+  // во вкладке “Поиск файлов”, но они появляются везде и в других вкладках, мешают
+  // работать». Дом РАЗВЁРНУТОГО окна прогресса — раздел «Поиск по файлам»: разъедутся
+  // он и раздел этой страницы — окно переедет в другую вкладку (или исчезнет вовсе).
+  it('дом окна прогресса передачи файлов — этот же раздел', () => {
+    expect(TRANSFER_DOMAIN).toContain("FILE_TRANSFER_WINDOW_SECTION = 'file_search'");
+    expect(SECTIONS).toContain("file_search: 'Поиск по файлам'");
+    // И обратная сторона: фоновая автозакачка фото привязана к тому же дому, а не к
+    // вкладке, на которой оператор оказался в момент старта.
+    expect(TRANSFER_DOMAIN).toContain('FILE_TRANSFER_SCOPE_FILE_SEARCH');
   });
 });

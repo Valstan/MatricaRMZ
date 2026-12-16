@@ -320,6 +320,9 @@ const PpeStockPage = lazyPage('./pages/PpeStockPage.tsx', 'PpeStockPage');
 const PpeReportsPage = lazyPage('./pages/PpeReportsPage.tsx', 'PpeReportsPage');
 const PpeVacationSchedulePage = lazyPage('./pages/PpeVacationSchedulePage.tsx', 'PpeVacationSchedulePage');
 const UserScreensPage = lazyPage('./pages/UserScreensPage.tsx', 'UserScreensPage');
+// Карта функций программы (заказ владельца 10.12.2026): разделы, модули, списки,
+// действия и сущности — как названы в исходниках и как связаны.
+const FeatureMapPage = lazyPage('./pages/FeatureMapPage.tsx', 'FeatureMapPage');
 const UserScreenViewPage = lazyPage('./pages/UserScreenViewPage.tsx', 'UserScreenViewPage');
 const ScreenEditorPage = lazyPage('./pages/ScreenEditorPage.tsx', 'ScreenEditorPage');
 const ServicesByBrandPage = lazyPage('./pages/ServicesByBrandPage.tsx', 'ServicesByBrandPage');
@@ -783,6 +786,8 @@ const MENU_LABELS: Record<MenuTabId, string> = {
   workshops: 'Цеха',
   warehouses_admin: 'Склады и цеха',
   warehouse_locations: 'Локации',
+  // Карта функций — подпись вкладки раздела (заказ владельца 10.12.2026).
+  feature_map: 'Карта функций',
 };
 
 /** Подпись вкладки раздела: у карточных TabId подписи нет — там ярлык даёт v2CardTitle. */
@@ -3243,6 +3248,9 @@ export function App() {
     ...(caps.canUseUpdates ? (['changes'] as const) : []),
     ...(authStatus.loggedIn ? (['notes'] as const) : []),
     ...(authStatus.loggedIn ? (['drafts'] as const) : []),
+    // Карта функций: карта программы нужна тому, кто разбирается в её устройстве
+    // (владелец и разработчик), и вреда от неё нет — это описание самой программы.
+    ...(authStatus.loggedIn ? (['feature_map'] as const) : []),
     ...(caps.canViewReports ? (['reports', 'custom_reports', 'report_templates'] as const) : []),
     ...(caps.canViewPrintForms ? (['print_forms', 'print_documents'] as const) : []),
     ...(caps.canViewMasterData ? (['masterdata'] as const) : []),
@@ -6996,6 +7004,7 @@ export function App() {
         {t === 'user_screens' && (
           <UserScreensPage onOpen={(id: string) => openUserScreen(id)} onEdit={(id: string | null) => editUserScreen(id)} />
         )}
+        {t === 'feature_map' && <FeatureMapPage />}
         {t === 'user_screen' && selectedUserScreenId && (
           userScreenEditMode ? (
             <ScreenEditorPage

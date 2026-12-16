@@ -108,7 +108,11 @@ export type TabId =
   // поэтому у изделия свои ключи `product_items`/`product_item`. Переиспользование
   // показало бы изделие под названием «Товары» и смешало бы два разных раздела.
   | 'product_items'
-  | 'product_item';
+  | 'product_item'
+  // Карта функций программы (заказ владельца 10.12.2026): экран-карта — какие в
+  // программе разделы, модули, списки, действия и сущности, как они называются в
+  // исходниках и как связаны. Данные — `docs/feature-map/modules.json`.
+  | 'feature_map';
 
 export type MenuTabId = Exclude<
   TabId,
@@ -250,6 +254,9 @@ const menuTabSet = new Set<MenuTabId>([
   'warehouses_admin',
   'warehouse_locations',
   'user_screens',
+  // Карта функций — отдельный раздел: владелец открывает её, чтобы дать точное
+  // задание на доработку (как этот раздел называется в исходниках и где лежит).
+  'feature_map',
 ]);
 
 /**
@@ -362,6 +369,9 @@ export const MENU_TAB_LABELS: Record<MenuTabId, string> = {
   workshops: 'Цеха',
   warehouses_admin: 'Склады и цеха',
   warehouse_locations: 'Локации',
+  // Карта функций: как называются разделы, модули, списки, действия и сущности
+  // программы — в меню это обычный раздел «Контроль и аналитика».
+  feature_map: 'Карта функций',
 };
 
 export const DEFAULT_GROUP_ORDER: MenuGroupId[] = ['history', 'production', 'supply', 'warehouse', 'workwear', 'business', 'people', 'control'];
@@ -373,7 +383,7 @@ export const DEFAULT_GROUP_TABS: Record<MenuGroupId, MenuTabId[]> = {
   workwear: ['ppe_cards', 'ppe_norms', 'ppe_groups', 'ppe_collective', 'ppe_import', 'ppe_stock', 'ppe_reports', 'ppe_vacations'],
   business: ['contracts', 'counterparties'],
   people: ['employees', 'children', 'organization', 'timesheets', 'access_sections', 'admin_users'],
-  control: ['reports', 'custom_reports', 'report_templates', 'print_forms', 'print_documents', 'changes', 'audit', 'deleted', 'notes', 'masterdata', 'workshops', 'workshop_stats', 'warehouses_admin', 'empty_cards', 'drafts', 'admin'],
+  control: ['reports', 'custom_reports', 'report_templates', 'print_forms', 'print_documents', 'changes', 'audit', 'deleted', 'notes', 'masterdata', 'workshops', 'workshop_stats', 'warehouses_admin', 'empty_cards', 'drafts', 'admin', 'feature_map'],
 };
 
 export function groupForTab(tab: MenuTabId): MenuGroupId {

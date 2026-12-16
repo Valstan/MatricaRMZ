@@ -5,22 +5,31 @@ import {
   fileTransferPhaseLabel,
   formatFileSize,
   isFileTransferActive,
-  transfersForScope,
+  transfersForProgressWindow,
   type FileTransferProgress,
 } from '@matricarmz/shared';
 
 import { useFileTransfers } from '../hooks/useFileTransfers';
+import { collapseFileTransferWindow, useFileTransferWindowMode } from '../hooks/fileTransferWindowStore';
 
 /**
- * Окно прогресса передачи файлов — В ПАНЕЛИ ВКЛАДКИ, из которой вызвана передача.
+ * Окно прогресса передачи файлов — В ПАНЕЛИ ВКЛАДКИ «Поиск по файлам».
  *
  * ЗАЧЕМ ИНАЧЕ. Прежде полоса жила в углу окна приложения и была видна на любом
  * экране: оператор работал в «Списке двигателей», а ему поверх карточки сыпались
- * плашки загрузки, начатой в «Поиске по файлам» (владелец 10.12.2026). Теперь:
- * 1. полоса видна ТОЛЬКО в той вкладке, из которой пошла передача (`scope`);
- * 2. полоса стоит ПО ЦЕНТРУ видимой области этой вкладки — окно может быть не на
- *    весь экран, и оператор, который сам добавляет файлы, обязан заметить начало
- *    загрузки (иначе он решит, что ничего не происходит, и начнёт заново).
+ * плашки загрузки, начатой в «Поиске по файлам» (владелец 10.12.2026). Потом окно
+ * стало жить в панели той вкладки, из которой пошла передача, — но фоновая
+ * автозакачка фотографий двигателей «прыгала» за оператором: у неё нет своей
+ * вкладки, и она цеплялась к той, что активна в момент старта (владелец 15.12.2026:
+ * «окна прогресса должны появляться только во вкладке “Поиск файлов”, но они
+ * появляются везде и в других вкладках, мешают работать»).
+ *
+ * ТЕПЕРЬ РОВНО ТАК:
+ * 1. развёрнутое окно живёт ТОЛЬКО в разделе «Поиск файлов» (`section`) — в других
+ *    вкладках его нет вовсе, оно там и не рендерится;
+ * 2. в других вкладках окно показывает лишь то, что начато в них самих (правило
+ *    владельца 10.12.2026);
+ * 3. кнопка «Свернуть» уводит окно в узкую полосу внизу окна программы.
  *
  * Окно НЕ блокирует работу: подложка и карточка не перехватывают клики — оператор
  * может уйти в другие дела, пока файл летит.
@@ -41,10 +50,12 @@ function dialogTitle(items: readonly FileTransferProgress[]): string {
   return 'Загрузка файлов';
 }
 
-export function FileTransferProgressPanel(props: { scope?: string | null }) {
+export function FileTransferProgressPanel(props: { scope?: string | null; section?: string | null }) {
   const { transfers } = useFileTransfers();
   const [now, setNow] = useState(() => Date.now());
   const scope = props.scope ?? null;
+  const section = props.section ?? null;
+  const mode = useFileTransferWindowMode();
 
   useEffect(() => {
     // Раз в секунду пересчитываем «пора спрятать завершённое» — иначе готовая
@@ -53,7 +64,12 @@ export function FileTransferProgressPanel(props: { scope?: string | null }) {
     return () => clearInterval(timer);
   }, []);
 
-  const visible = transfersForScope(transfers, scope).filter((t) => isVisible(t, now));
+  // Свёрнутое окно — это полоса внизу окна программы. Здесь его быть не должно.
+  if (mode !== 'expanded') return null;
+
+  const visible = transfersForProgressWindow(transfers, { tabScope: scope, section }).filter((t) =>
+    isVisible(t, now),
+  );
   if (visible.length === 0) return null;
 
   return (
@@ -79,7 +95,7 @@ export function FileTransferProgressPanel(props: { scope?: string | null }) {
       {/* Затемнение — окно заметно, но работать можно: подложка не ловит клики. */}
       <div
         data-file-progress-backdrop="true"
-        style={{ position: 'absolute', inset: 0, background: 'rgba(15, 23, 42, 0.25)' }}
+        style={{ position: 'absolute', inset: 0, background: 'rgba(15, 23, 42, 0.18)' }}
       />
       <div
         data-file-progress-dialog="true"
@@ -106,6 +122,29 @@ export function FileTransferProgressPanel(props: { scope?: string | null }) {
           <span style={{ color: '#cbd5f5', fontSize: 12 }}>
             {visible.length === 1 ? 'файл' : `файлов: ${visible.length}`}
           </span>
+          {/* Свернуть в полосу внизу окна программы (владелец 15.12.2026): окно
+              мешает работать, а оператору нужно знать, что закачка идёт. */}
+          <button
+            type="button"
+            data-file-progress-collapse="true"
+            title="Свернуть в полосу внизу окна"
+            aria-label="Свернуть окно прогресса"
+            onClick={() => collapseFileTransferWindow()}
+            style={{
+              marginLeft: 'auto',
+              pointerEvents: 'auto',
+              cursor: 'pointer',
+              background: 'rgba(255,255,255,0.10)',
+              border: '1px solid rgba(255,255,255,0.22)',
+              color: '#f9fafb',
+              borderRadius: 8,
+              padding: '3px 9px',
+              fontSize: 12,
+              lineHeight: 1.4,
+            }}
+          >
+            ⌄ Свернуть
+          </button>
         </div>
         {visible.map((t) => {
           const pct = fileTransferPercent(t);
@@ -177,7 +216,8 @@ export function FileTransferProgressPanel(props: { scope?: string | null }) {
           );
         })}
         <div style={{ color: '#94a3b8', fontSize: 11 }}>
-          Прогресс виден в этой вкладке — в других вкладках программы его нет.
+          Окно прогресса — в разделе «Поиск по файлам». Сверните его, если мешает: внизу
+          окна программы останется узкая полоса с общим прогрессом.
         </div>
       </div>
     </div>
