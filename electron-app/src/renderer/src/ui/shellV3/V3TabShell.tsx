@@ -18,6 +18,7 @@ import { FavoriteStarButton } from '../components/FavoriteStarButton.js';
 import { ListContextMenu } from '../components/ListContextMenu.js';
 import { emojiAttrs } from '../utils/labelEmoji.js';
 import { shouldKeepAliveTab } from './keepAlive.js';
+import { ChatPlanesIcon } from './ChatPlanesIcon.js';
 import rmzLogo from '../../assets/logo_rmz.png';
 import './shellV3.css';
 
@@ -827,7 +828,9 @@ export function V3TabShell(props: {
               aria-label="Чат"
               onClick={() => { setMenuOverlayOpen(false); props.onAction('chat'); }}
             >
-              <span className="v3-fav-card-icon" aria-hidden="true">🛠️</span>
+              <span className="v3-fav-card-planes" aria-hidden="true">
+                <ChatPlanesIcon />
+              </span>
               <span className="v3-fav-card-label">ЧАТ</span>
             </button>
           </div>

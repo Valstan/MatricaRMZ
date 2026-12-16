@@ -63,6 +63,11 @@ export function EngineFacetFilter(props: {
    * вверху этого списка один большой переключатель, сейчас на заводе»).
    */
   stepHeader?: (facetId: string) => React.ReactNode;
+  /**
+   * Статистика списка — «Всего: N · Показано: M» (владелец 10.12.2026): живёт в ряду панели,
+   * после плашек и кнопки «Ещё». `total` — строк всего (до отбора), `shown` — строк после.
+   */
+  count?: { total?: number | null; shown: number };
   onChangeSelection: (next: EngineFacetSelection) => void;
   onChangeFields: (next: EngineFacetId[]) => void;
   onReset: () => void;
@@ -88,6 +93,7 @@ export function EngineFacetFilter(props: {
       // переключатель ступени (владелец 05.12.2026).
       nowBadge="label"
       {...(props.stepHeader ? { stepHeader: props.stepHeader } : {})}
+      {...(props.count ? { count: props.count } : {})}
       onChangeSelection={(next) => props.onChangeSelection(next as EngineFacetSelection)}
       onChangeFields={(next) => props.onChangeFields(next as EngineFacetId[])}
       onReset={props.onReset}

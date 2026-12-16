@@ -119,6 +119,96 @@ export function productionProgramCounterpartyLabel(input: {
 }
 
 /**
+ * Трёхзначный код договора — рабочий номер, которым договор называют в цеху.
+ *
+ * ТО ЖЕ правило, что у печатной метки `shortContractSuffix` и у колонки
+ * «Организация»: последние три цифры части номера ДО первого «/»
+ * («2325187913551442245231239/27/ГОЗ-24» → «239»). Своего разбора номера здесь
+ * не заводим: второй разбор в проекте разъезжается с печатью, и цех называет
+ * договор по-разному на экране и на бумаге.
+ *
+ * Номера без «/» кода не имеют (владелец 22.09.2026): такой «код» выглядел бы
+ * рабочим и вводил бы цех в заблуждение. Пустая строка — «показывать номер как есть».
+ */
+export function productionProgramContractCode(contractNumber: string | null | undefined): string {
+  return shortContractSuffix(contractNumber).replace(/^\*/, '');
+}
+
+/**
+ * Строка выпадающего меню одиночного добавления: номер двигателя, марка,
+ * трёхзначный код договора и наименование поставщика (заказчик владельца
+ * 10.12.2026).
+ *
+ * Собирается ОДИН раз в домене, чтобы меню, печать и список называли один и тот
+ * же договор и одного и того же поставщика. Пустые значения — прочерк: в меню
+ * видно, чего не хватает, вместо молчаливого прочерка в конце строки.
+ */
+export type ProductionProgramPickerEngineRow = {
+  engineNumber: string;
+  engineBrand: string;
+  contractCode: string;
+  supplierName: string;
+};
+
+export function productionProgramPickerEngineRow(input: {
+  engineNumber?: string | null | undefined;
+  engineBrand?: string | null | undefined;
+  contractNumber?: string | null | undefined;
+  supplierName?: string | null | undefined;
+}): ProductionProgramPickerEngineRow {
+  return {
+    engineNumber: String(input.engineNumber ?? '').trim(),
+    engineBrand: String(input.engineBrand ?? '').trim(),
+    contractCode: productionProgramContractCode(input.contractNumber),
+    supplierName: String(input.supplierName ?? '').trim(),
+  };
+}
+
+/**
+ * Двигатели, которые СЕЙЧАС на заводе, — по договору или по поставщику.
+ *
+ * ПРИЗНАК «НА ЗАВОДЕ» — ТОТ ЖЕ, что у фильтра производственной программы и
+ * списка двигателей: `isProductionProgramEngineAtPlant` (приход есть, отгрузки
+ * нет; по рекламации — приёмка есть, отправки нет). Своей копии правила не
+ * заводим: список «на заводе» и подсказка по двигателю должны говорить одно и
+ * то же, иначе оператор возьмёт в план то, чего в цеху нет.
+ */
+export type ProductionProgramAtPlantEngine = {
+  engine: EngineListItem;
+  engineNumber: string;
+  engineBrand: string;
+  /** Договор двигателя (пусто — двигатель без договора). */
+  contractId: string;
+  /** Этап двигателя (подпись с датой) — пусто, если этапов ещё не было. */
+  stageLabel: string;
+};
+
+export function productionProgramAtPlantEngines(input: {
+  engines: readonly EngineListItem[];
+  /** Договоры выборки: пусто — все договоры (поставщик без договоров не сможет). */
+  contractIds?: readonly string[];
+}): ProductionProgramAtPlantEngine[] {
+  const allowed =
+    input.contractIds && input.contractIds.length > 0
+      ? new Set(input.contractIds.map((id) => String(id)))
+      : null;
+  const rows: ProductionProgramAtPlantEngine[] = [];
+  for (const engine of input.engines ?? []) {
+    const contractId = String(engine.contractId ?? '').trim();
+    if (allowed && !allowed.has(contractId)) continue;
+    if (!isProductionProgramEngineAtPlant(engine)) continue;
+    rows.push({
+      engine,
+      engineNumber: String(engine.engineNumber ?? '').trim(),
+      engineBrand: String(engine.engineBrand ?? '').trim(),
+      contractId,
+      stageLabel: productionProgramEngineStage(engine)?.label ?? '',
+    });
+  }
+  return rows;
+}
+
+/**
  * Даты двигателя по источнику правды (рекламация выше основного цикла).
  * `isEngineAtPlant` смотрит на сырые даты карточки, поэтому для плана ПП
  * «на заводе» считаем здесь — иначе рекламационный двигатель, который сейчас

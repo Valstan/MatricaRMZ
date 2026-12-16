@@ -10,7 +10,11 @@ import { describe, expect, it } from 'vitest';
 //  1) ОДНО правило на обе панели — общий модуль `PanelItems.tsx`, а не две копии;
 //  2) раскладка живёт в профиле пользователя (секция `panelLayouts`) — иначе перестановка
 //     не пережила бы перезапуск и не доехала бы до другой машины;
-//  3) «Похожие» стоит рядом с поиском, а поиск и «искать везде» не улетают под спойлер.
+//  3) поиск и «искать везде» не улетают под спойлер.
+//
+// Отдельно: кнопка «≈ Похожие» из общего ряда убрана (заказ владельца 10.12.2026 —
+// наезжала на поле поиска). Функция осталась в глобальном поиске (Ctrl+K); вернуть
+// кнопку в ряд — одна строка на экран.
 //
 // Перевод строки нормализуется: на копии с CRLF многострочные ожидания не совпали бы ни при
 // какой вёрстке, и сторож краснел бы от настройки Git, а не от кода.
@@ -25,7 +29,7 @@ const STORE = src('../hooks/panelLayoutStore.ts');
 const HOOK = src('../hooks/usePanelLayout.ts');
 const PROFILE = src('../../../../../../shared/src/domain/userUiProfile.ts');
 
-/** Экраны, где «Похожие» обязано стоять рядом с поиском (владелец 30.11.2026). */
+/** Экраны, где в общем ряду стоит поле поиска (владелец 30.11.2026). */
 const PAGES: ReadonlyArray<{ name: string; source: string }> = [
   { name: 'EnginesPage', source: src('../pages/EnginesPage.tsx') },
   { name: 'ContractsPage', source: src('../pages/ContractsPage.tsx') },
@@ -92,20 +96,24 @@ describe('раскладка ряда живёт в профиле пользо�
   });
 });
 
-describe('«Похожие» рядом с поиском, а поиск — под спойлер не уходит', () => {
-  it('на главных списках «Похожие» стоит сразу за полем поиска', () => {
+describe('поиск под спойлер не уходит, а кнопка «Похожие» из ряда убрана (10.12.2026)', () => {
+  it('в общем ряду управляющих кнопок «Похожие» нет — она наезжала на поле поиска', () => {
+    // Заказ владельца 10.12.2026: кнопка «≈ Похожие» убрана из общего ряда (наезжала на
+    // поле поиска). Функция (поиск по опечатке) осталась в глобальном поиске (Ctrl+K) —
+    // вернуть кнопку в ряд можно одной строкой на экран.
     for (const page of PAGES) {
-      const searchAt = page.source.indexOf('<ToolbarSearchField');
-      expect(searchAt, `${page.name}: поля поиска в тулбаре нет`).toBeGreaterThan(-1);
-      const similarAt = page.source.indexOf('<SearchModeToggle');
-      expect(similarAt, `${page.name}: кнопки «Похожие» нет`).toBeGreaterThan(-1);
-      // Между поиском и «Похожие» не должно быть другой кнопки.
-      const between = page.source.slice(searchAt, similarAt);
-      expect(between, `${page.name}: между поиском и «Похожие» что-то встало`).not.toContain('<Button');
+      expect(page.source.indexOf('<SearchModeToggle'), `${page.name}: кнопка «Похожие» вернулась в ряд`).toBe(-1);
     }
   });
 
-  it('поиск помечен «не убирать под спойлер», а «Похожие» — обычная кнопка', () => {
+  it('поле поиска в ряду есть, а «искать везде» живёт внутри него', () => {
+    for (const page of PAGES) {
+      const searchAt = page.source.indexOf('<ToolbarSearchField');
+      expect(searchAt, `${page.name}: поля поиска в тулбаре нет`).toBeGreaterThan(-1);
+    }
+  });
+
+  it('поиск помечен «не убирать под спойлер»', () => {
     expect(TOOLBAR).toContain('data-toolbar-keep');
     expect(TOOLBAR).toContain('if (isKept(id)) return;');
     for (const page of PAGES) {

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import type { CardExportSpec, ChatDeepLinkPayload, EngineBulkIntakeApplyInput, FileRef, FileSearchFolderSearchScope, FileSearchFolderSource, FileSearchSource, FolderIndexProgress, ListExportFormat, ListExportSpec, PartMetadata, ScanDeviceState, ScanProgressEvent, ScanSettings, SearchProgressEvent, ValentinkiProgress, ValentinkiSettings } from '@matricarmz/shared';
+import type { CardExportSpec, ChatDeepLinkPayload, EngineBulkIntakeApplyInput, EngineDataImportProgress, FileRef, FileSearchFolderSearchScope, FileSearchFolderSource, FileSearchSource, FolderIndexProgress, ListExportFormat, ListExportSpec, PartMetadata, ScanDeviceState, ScanProgressEvent, ScanSettings, SearchProgressEvent, ValentinkiProgress, ValentinkiSettings } from '@matricarmz/shared';
 import { normalizeValentinkiState } from '@matricarmz/shared';
 import type { MailAttachmentSpec } from '../main/services/mailService.js';
 
@@ -248,6 +248,20 @@ const matricaApi = {
       report: async () => ipcRenderer.invoke('fileSearch:dataImport:report'),
       /** Идёт ли перенос сейчас и когда был последний проход. */
       status: async () => ipcRenderer.invoke('fileSearch:dataImport:status'),
+      /**
+       * Текущий снимок хода переноса: что модуль реально сделал.
+       *
+       * Отдаёт и то, что уже сделано (в т.ч. в фоновом проходе, который
+       * начался до открытия панели) — подписка ниже даёт только будущее.
+       */
+      progress: async () => ipcRenderer.invoke('fileSearch:dataImport:progress'),
+      /** Снимок хода по ходу работы — из главного процесса. */
+      onProgress: (handler: (progress: EngineDataImportProgress) => void) => {
+        const wrapped = (_e: Electron.IpcRendererEvent, payload: EngineDataImportProgress) =>
+          handler(payload);
+        ipcRenderer.on('fileSearch:dataImport:progress', wrapped);
+        return () => ipcRenderer.removeListener('fileSearch:dataImport:progress', wrapped);
+      },
       /** Перенести сейчас — по кнопке оператора. */
       run: async () => ipcRenderer.invoke('fileSearch:dataImport:run'),
       /** Ответ оператора на вопрос: «записать» или «не записывать». */
@@ -453,6 +467,15 @@ const matricaApi = {
   sections: {
     favoritesGet: async (args?: { userId?: string }) => ipcRenderer.invoke('sections:favoritesGet', args),
     favoritesSet: async (args: { userId?: string; ids: string[] }) => ipcRenderer.invoke('sections:favoritesSet', args),
+  },
+  /**
+   * Карта функций программы: разделы, модули, списки, действия, сущности — как
+   * называются в исходниках и как связаны. Правка названия живёт отдельно от
+   * канонических данных.
+   */
+  featureMap: {
+    list: async () => ipcRenderer.invoke('featureMap:list'),
+    setTitle: async (args: { id: string; title: string }) => ipcRenderer.invoke('featureMap:setTitle', args),
   },
   scrapCriterion: {
     /** Детали-критерии утиля: помеченные на карточках деталей. */

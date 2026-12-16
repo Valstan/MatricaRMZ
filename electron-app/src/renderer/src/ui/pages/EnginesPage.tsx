@@ -57,7 +57,7 @@ import {
 import { EngineFacetFilter } from '../components/EngineFacetFilter.js';
 import { FacetPanelToggle } from '../components/FacetPanelToggle.js';
 import { EngineQrScanButton } from '../components/EngineQrScanButton.js';
-import { SearchModeToggle, searchModeOf } from '../components/SearchModeToggle.js';
+import { searchModeOf } from '../components/SearchModeToggle.js';
 import { SEARCH_MODE_HINT, searchModeEmptyText } from '../components/SearchModeHint.js';
 import { useSearchMode } from '../hooks/useSearchMode.js';
 import { Button } from '../components/Button.js';
@@ -107,7 +107,6 @@ import { ListPrintDialog } from '../components/ListPrintDialog.js';
 import { EngineBulkIntakeDialog } from '../components/EngineBulkIntakeDialog.js';
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
 import { isAndroidPlatform, tabletColumnLabel } from '../platform.js';
-import { ListCount } from '../components/ListCount.js';
 import { ContractShortNumberText } from '../components/ContractShortNumberText.js';
 import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
 
@@ -775,7 +774,7 @@ export function EnginesPage(props: {
     },
     [selectedStageCode, stageDateRange],
   );
-  const { similar: searchSimilar, toggle: toggleSearchMode, reset: resetSearchMode } = useSearchMode({ query });
+  const { similar: searchSimilar, reset: resetSearchMode } = useSearchMode({ query });
   // Выбор поля — «где искать» (промт КАРМАНА #138): сужает выдачу до совпадений ПО
   // ВЫБРАННОМУ полю (номер двигателя, внутренний номер, номер контракта…). Отдельный
   // переключатель от режима поиска: одно не ломает другое.
@@ -1725,7 +1724,7 @@ export function EnginesPage(props: {
             {items.length === 0 && (
               <tr>
                 <td style={{ padding: 10, color: '#6b7280' }} colSpan={Math.max(1, visibleColumns.length) + 1 + numberColumnCount}>
-                  {searchModeEmptyText(searchSimilar, query)}
+                  {searchModeEmptyText(searchSimilar, query, 'Ничего не найдено', { hasToggle: false })}
                 </td>
               </tr>
             )}
@@ -1888,13 +1887,7 @@ export function EnginesPage(props: {
             onSelectField={selectField}
           />
         </ToolbarPin>
-        {/* «Похожие» — РЯДОМ с поиском (владелец 30.11.2026, промт КАРМАНА #281): на заводе
-            режим совпадения нужен постоянно, а стоял далеко от кнопки «искать везде».
-            Закреплён — в ряду остаётся всегда; спрятать его под спойлер оператор может
-            (это обычная кнопка, а не спутник поиска). */}
-        <ToolbarPin key="similar">
-          <SearchModeToggle similar={searchSimilar} onToggle={() => { toggleSearchMode(); patchState({ page: 0 }); }} />
-        </ToolbarPin>
+
         {/* Шаблоны фильтров и кнопка «Фильтры» уехали из ряда управляющих кнопок в ряд
             шапки (промт КАРМАНА #493): шапка сворачивается по частям и целиком, и кнопки
             шаблонов обязаны пережить сворачивание — из ряда они бы не пережили. */}
@@ -2002,6 +1995,7 @@ export function EnginesPage(props: {
               page: 0,
             });
           }}
+          count={{ total: props.engines.length, shown: displayRows.length }}
         />
         {whereNowActive ? (
           <div className="ui-muted" style={{ fontSize: 12, marginTop: 4 }}>
@@ -2066,8 +2060,6 @@ export function EnginesPage(props: {
       )}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'nowrap' }}>
-        <ListCount total={props.engines.length} shown={displayRows.length} style={{ marginTop: 6, flex: '0 0 auto' }} />
-
         {/* Ряд плашек видимости колонок — между панелью фильтров и шапкой списка
             (владелец 12.11.2026): белая плашка — колонка не включена, тёмно-серая — включена
             (видна в списке и идёт на печать). Кнопки «Колонки списка» в тулбаре больше нет. */}
@@ -2127,7 +2119,7 @@ export function EnginesPage(props: {
             }}
             colCount={Math.max(1, visibleColumns.length) + 1 + numberColumnCount}
             estimateSize={previewsVisible ? 64 : 40}
-            emptyState={searchModeEmptyText(searchSimilar, query, 'Ничего не найдено')}
+            emptyState={searchModeEmptyText(searchSimilar, query, 'Ничего не найдено', { hasToggle: false })}
             columnWidths={visibleColumns.map((c) => ({ id: c.id, width: columnLayout.widthOf(c.id) }))}
             leadingColumns={1 + numberColumnCount}
           />

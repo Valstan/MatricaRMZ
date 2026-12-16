@@ -30,10 +30,10 @@ const isMain = process.argv[1] && pathToFileURL(process.argv[1]).href === import
 
 const GIT = 'git';
 
-function git(args, { allowFail = false } = {}) {
+function git(args, { allowFail = false, cwd = REPO_ROOT } = {}) {
   try {
     return execFileSync(GIT, args, {
-      cwd: REPO_ROOT,
+      cwd,
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -51,22 +51,55 @@ export function lastReleaseTag() {
   return out ? out.trim() : null;
 }
 
-/** Номер слитого PR из темы squash-коммита: «… (#2258)» → 2258. */
+/**
+ * Номер слитого PR из темы коммита:
+ *  - squash-коммит: «… (#2258)» → 2258;
+ *  - merge-коммит: «Merge pull request #2454 from Valstan/…» → 2454.
+ *
+ * Merge-мерж в репозитории разрешён (для длинных серий), и такие PR обязаны
+ * попадать в счёт наравне с squash-ными — иначе фича, слитая merge-коммитом,
+ * тихо не доезжает до порога авто-релиза.
+ */
 export function prNumberFromSubject(subject) {
-  const m = String(subject ?? '').match(/\(#(\d+)\)\s*$/);
+  const text = String(subject ?? '');
+  const merge = text.match(/^Merge pull request #(\d+)\b/);
+  if (merge) return Number(merge[1]);
+  const m = text.match(/\(#(\d+)\)\s*$/);
   return m ? Number(m[1]) : null;
 }
 
 /** Тема squash-коммита без номера PR и без технического хвоста. */
 export function cleanSubject(subject) {
-  return String(subject ?? '')
+  const text = String(subject ?? '')
     .replace(/\s*\(#\d+\)\s*$/, '')
     .trim();
+  const merge = text.match(/^Merge pull request #(\d+) from (.+)$/);
+  if (merge) return `PR #${merge[1]} (${merge[2]})`;
+  return text;
 }
 
-/** Файлы, изменённые коммитом (для squash-коммита — весь диф слитого PR). */
-export function changedFiles(sha) {
-  const out = git(['show', '--name-only', '--format=', sha], { allowFail: true });
+/**
+ * Merge-коммит? У него два родителя — `git rev-list --parents` печатает их рядом.
+ */
+export function isMergeCommit(sha, cwd = REPO_ROOT) {
+  const out = git(['rev-list', '--parents', '-n', '1', sha], { allowFail: true, cwd });
+  if (!out) return false;
+  return out.trim().split(/\s+/).length > 2;
+}
+
+/**
+ * Файлы, изменённые коммитом:
+ *  - для squash-коммита — весь диф слитого PR;
+ *  - для merge-коммита — диф против ПЕРВОГО родителя, т.е. тоже диф PR.
+ *
+ * ⚠️ Без `-m` git не печатает diff для merge-коммита ⇒ такой PR выпадал из
+ * счёта как «пустой диф» (16.12.2026: PR #2454 и #2436 не считались).
+ */
+export function changedFiles(sha, cwd = REPO_ROOT) {
+  const args = ['show', '--name-only', '--format='];
+  if (isMergeCommit(sha, cwd)) args.push('-m', '--first-parent');
+  args.push(sha);
+  const out = git(args, { allowFail: true, cwd });
   if (!out) return [];
   return out
     .split('\n')
@@ -163,11 +196,13 @@ export function collectMergedPrs({ since = undefined, sinceDays = null, limit = 
     const sha = trimmed.slice(0, sep).trim();
     const subject = trimmed.slice(sep + 1).trim();
     const pr = prNumberFromSubject(subject);
+    const merge = isMergeCommit(sha);
     const files = changedFiles(sha);
     const verdict = classifyFiles(files, rule);
     entries.push({
       sha: sha.slice(0, 12),
       pr,
+      merge,
       subject: cleanSubject(subject),
       files: files.length,
       critical: verdict.critical,

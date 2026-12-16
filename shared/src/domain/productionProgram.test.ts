@@ -8,6 +8,8 @@ import {
   formatProductionProgramPeriod,
   parseProductionProgramSignatureSlots,
   parseProductionProgramState,
+  productionProgramAtPlantEngines,
+  productionProgramContractCode,
   productionProgramContractLabel,
   productionProgramCounterpartyLabel,
   productionProgramEngineHint,
@@ -18,6 +20,7 @@ import {
   productionProgramNormalizedTitle,
   productionProgramOrganizationLabel,
   productionProgramPeriodKind,
+  productionProgramPickerEngineRow,
   productionProgramRefreshGroupLabels,
   productionProgramRowExecution,
   productionProgramRowFromEngine,
@@ -482,6 +485,90 @@ describe('человеческие наименования в плане', () =
     });
     expect(model.groups[0]?.label).toBe(HUMAN_LABEL_DASH);
     expect(model.groups[0]?.rows[0]?.groupLabel).toBe(HUMAN_LABEL_DASH);
+  });
+});
+
+/**
+ * Одиночное добавление в производственную программу (заказ владельца
+ * 10.12.2026): в меню выбора двигателя показываем номер, марку, трёхзначный код
+ * договора и поставщика; по договору или поставщику — список двигателей, которые
+ * сейчас на заводе.
+ */
+describe('меню выбора позиции: колонки и «на заводе»', () => {
+  it('трёхзначный код договора — последние три цифры части до слэша', () => {
+    expect(productionProgramContractCode('239/27/ГОЗ-24')).toBe('239');
+    expect(productionProgramContractCode('2325187913551442245231239/27/ГОЗ-24')).toBe('239');
+    expect(productionProgramContractCode('125/2026')).toBe('125');
+  });
+
+  it('без слэша кода нет — номер показывается как есть (правило владельца 22.09.2026)', () => {
+    expect(productionProgramContractCode('Письмо № 15 от 03.09.2026')).toBe('');
+    expect(productionProgramContractCode(null)).toBe('');
+    expect(productionProgramContractCode(undefined)).toBe('');
+  });
+
+  it('строка меню собирает номер, марку, код и поставщика', () => {
+    expect(
+      productionProgramPickerEngineRow({
+        engineNumber: '41/26',
+        engineBrand: 'ЯМЗ-238',
+        contractNumber: '239/27/ГОЗ-24',
+        supplierName: 'ММУСТЦ ДОСААФ России',
+      }),
+    ).toEqual({
+      engineNumber: '41/26',
+      engineBrand: 'ЯМЗ-238',
+      contractCode: '239',
+      supplierName: 'ММУСТЦ ДОСААФ России',
+    });
+  });
+
+  it('пустые значения не превращаются в «undefined»', () => {
+    expect(productionProgramPickerEngineRow({})).toEqual({
+      engineNumber: '',
+      engineBrand: '',
+      contractCode: '',
+      supplierName: '',
+    });
+  });
+
+  it('«на заводе» — тот же признак, что у фильтра программы: приход есть, отгрузки нет', () => {
+    const engines = [
+      engine({ id: 'e1', contractId: 'c1', arrivalDate: 1000, shippingDate: null }),
+      engine({ id: 'e2', contractId: 'c1', arrivalDate: 1000, shippingDate: 2000 }),
+      engine({ id: 'e3', contractId: 'c2', arrivalDate: null, shippingDate: null }),
+    ];
+    const rows = productionProgramAtPlantEngines({ engines });
+    expect(rows.map((r) => r.engineNumber)).toEqual(['']);
+    expect(rows.map((r) => r.engine.id)).toEqual(['e1']);
+  });
+
+  it('выборка по договорам: чужие договоры в список не попадают', () => {
+    const engines = [
+      engine({ id: 'e1', contractId: 'c1', arrivalDate: 1000, shippingDate: null }),
+      engine({ id: 'e2', contractId: 'c2', arrivalDate: 1000, shippingDate: null }),
+    ];
+    const rows = productionProgramAtPlantEngines({ engines, contractIds: ['c2'] });
+    expect(rows.map((r) => r.engine.id)).toEqual(['e2']);
+    // Поставщик без списка договоров — все договоры подряд.
+    expect(productionProgramAtPlantEngines({ engines, contractIds: [] }).length).toBe(2);
+  });
+
+  it('этап двигателя едет в строку списка', () => {
+    const rows = productionProgramAtPlantEngines({
+      engines: [
+        engine({
+          id: 'e1',
+          contractId: 'c1',
+          arrivalDate: 1000,
+          shippingDate: null,
+          lastStageCode: 'ukladka',
+          lastStageName: 'Укладка',
+          lastStageAt: 1_700_000_000_000,
+        }),
+      ],
+    });
+    expect(rows[0]?.stageLabel).toContain('Укладка');
   });
 });
 

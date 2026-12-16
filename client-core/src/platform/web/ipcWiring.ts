@@ -61,6 +61,7 @@ import { registerScrapCriterionIpc } from '../../../../electron-app/src/main/ipc
 import { registerEngineScrapIpc } from '../../../../electron-app/src/main/ipc/register/engineScrap.js';
 import { registerSearchProgressIpc } from '../../../../electron-app/src/main/ipc/register/searchProgress.js';
 import { registerSectionFavoritesIpc } from '../../../../electron-app/src/main/ipc/register/sectionFavorites.js';
+import { registerFeatureMapIpc } from '../../../../electron-app/src/main/ipc/register/featureMap.js';
 import { registerServicePricingIpc } from '../../../../electron-app/src/main/ipc/register/servicePricing.js';
 import { registerSettingsIpc } from '../../../../electron-app/src/main/ipc/register/settings.js';
 import { registerSignatureDefaultsIpc } from '../../../../electron-app/src/main/ipc/register/signatureDefaults.js';
@@ -158,6 +159,7 @@ export function wireIpcForWeb(core: WebCore): IpcContext {
   registerWorkSheetsIpc(ctx);
   registerSettingsIpc(ctx);
   registerSectionFavoritesIpc(ctx);
+  registerFeatureMapIpc(ctx);
   registerNotesIpc(ctx);
   registerPartsIpc(ctx);
   registerErpIpc(ctx);
