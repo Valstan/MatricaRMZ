@@ -141,35 +141,64 @@ async function main() {
   await call('Page.enable');
   const evalIn = async (body) => evaluate(call, `(async () => { ${HELPERS} ${body} })()`);
 
+  // Мост window.matrica появляется, когда preload успел загрузиться: без этой
+  // паузы смоук падал на «Cannot read properties of undefined (reading 'auth')»,
+  // не дойдя до иконки.
+  const bridge = await evalIn(`
+    for (let i = 0; i < 60; i += 1) {
+      if (window.matrica?.auth) return { ok: true };
+      await wait(500);
+    }
+    return { ok: false };
+  `);
+  note(bridge.ok, 'мост window.matrica на месте', bridge);
+  if (!bridge.ok) throw new Error('preload не отдал window.matrica');
+
   // Вход.
   // ⚠️ Порядок: сначала спрашиваем сессию, и только если её нет — логинимся.
   // Прежний вариант звал logout() всегда, а logout в клиенте без сохранённого
   // refreshToken падает («Cannot read properties of undefined»), и смоук умирал
   // на ровном месте, не дойдя до иконки.
   const login = await evalIn(`
+    const status = async () => {
+      try { return await withTimeout(window.matrica.auth.status(), 15000); } catch (e) { return null; }
+    };
+    // Сначала мост: он работает и когда экран входа уже нарисован.
+    let st = await status();
+    let mode = 'bridge';
+    if (!st || st.loggedIn !== true) {
+      try {
+        await withTimeout(window.matrica.auth.login({ username: 'verify', password: 'verify123' }), 30000);
+        await wait(2000);
+        st = await status();
+      } catch (e) { st = null; }
+    }
+    if (st?.loggedIn === true) return { ok: true, mode };
+
+    // Мост не сработал (или сессии нет) — вводим в форму входа руками.
+    mode = 'form';
     const inputs = [...document.querySelectorAll('input')].filter(visible);
     const pwd = inputs.find((i) => i.type === 'password');
     const user = inputs.find((i) => i.type !== 'password' && (i.placeholder ?? '').toLowerCase().includes('логин'))
                ?? inputs.find((i) => i.type !== 'password' && i.type !== 'checkbox');
-    if (!pwd || !user) {
-      let st = null;
-      try { st = await withTimeout(window.matrica.auth.status(), 15000); } catch (e) { st = null; }
-      if (!st || st.loggedIn !== true) {
-        await withTimeout(window.matrica.auth.login({ username: 'verify', password: 'verify123' }), 30000);
-        await wait(1500);
-        st = await withTimeout(window.matrica.auth.status(), 15000);
-      }
-      return { ok: st?.loggedIn === true, mode: 'bridge' };
+    if (!pwd || !user) return { ok: false, mode, причина: 'нет полей входа' };
+    setVal(user, 'verify'); await wait(400);
+    setVal(pwd, 'verify123'); await wait(400);
+    const btn = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b).toLowerCase().startsWith('войти'));
+    if (btn) { click(btn); } else { pwd.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); }
+    for (let i = 0; i < 12; i += 1) {
+      await wait(1000);
+      st = await status();
+      if (st?.loggedIn === true) return { ok: true, mode };
     }
-    setVal(user, 'verify'); await wait(300);
-    setVal(pwd, 'verify123'); await wait(300);
-    const btn = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b) === 'Войти');
-    if (btn) { click(btn); await wait(4500); }
-    const st = await withTimeout(window.matrica.auth.status(), 15000);
-    return { ok: st?.loggedIn === true, mode: 'form' };
+    return { ok: false, mode, st: st ?? null };
   `);
   note(login.ok, 'вход verify на стенде', login);
   if (!login.ok) throw new Error('логин не прошёл');
+  // Вход через мост оставляет на экране окно входа: перезагружаем страницу,
+  // чтобы поднялся шелл с полосой плашек (иначе полосы на экране ещё нет).
+  await call('Page.reload', { ignoreCache: false });
+  await sleep(9000);
   await sleep(2500);
 
   // Окно приветствия («Что нового») перекрывает полосу — гасим его.
@@ -220,7 +249,7 @@ async function main() {
   note(plate.ok && plate.hasSvg, 'на плашке чата — векторная иконка', plate);
   note(!plate.hasOldEmoji, 'старый эмодзи-ключ с плашки ушёл', plate);
   note(plate.polys === 9, 'в иконке три самолётика (по три полигона на крылья + кант)', { polys: plate.polys });
-  note(plate.reds >= 1 && plate.blacks >= 1, 'на главном самолёте — эмблема РМЗ (красный диск в чёрной плитке)', { reds: plate.reds, blacks: plate.blacks });
+  note(plate.reds === 2 && plate.blacks === 2, 'на каждом крыле главного — эмблема РМЗ (красный диск в чёрной плитке)', { reds: plate.reds, blacks: plate.blacks });
   note(
     plate.slot && plate.slot.w === 26 && plate.slot.h === 26,
     'слот иконки прежний (26×26, как строка эмодзи)',
