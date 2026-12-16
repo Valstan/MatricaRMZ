@@ -80,15 +80,28 @@ describe('пул MiniMax в «Кармане»', () => {
     expect(offer.value.reason).toBe('no_free_accounts');
   });
 
-  it('отказ поставщика не переписывается в «нет свободных аккаунтов»', async () => {
-    // Поставщик не пускает «Карман» с нашего адреса — это своя причина, и оператор
-    // должен увидеть именно её, а не «свободных аккаунтов не осталось».
+  it('аккаунты на сегодня кончились — причина доезжает как есть', async () => {
+    // В окне суток (05:00 → 05:00 МСК) все аккаунты уже отданы: до 05:00 нечего
+    // брать. Это своя причина, и оператор должен видеть именно её, а не
+    // «свободных аккаунтов не осталось».
+    const pool = client(async () => jsonResponse({ account: null, reason: 'accounts_exhausted' }));
+    const offer = await pool.available();
+    expect(offer.ok).toBe(true);
+    if (!offer.ok) return;
+    expect(offer.value.account).toBeNull();
+    expect(offer.value.reason).toBe('accounts_exhausted');
+  });
+
+  it('причины вендора от пула не бывает — выдача к вендору не ходит', async () => {
+    // Отказ вендора — это наша причина (сеть/IP), её ставит потребитель, когда
+    // агент не отработал. Пула она не касается: если такая причина пришла от
+    // «Кармана» — это обычная пустота, а не «вендор отказал».
     const pool = client(async () => jsonResponse({ account: null, reason: 'vendor_unavailable' }));
     const offer = await pool.available();
     expect(offer.ok).toBe(true);
     if (!offer.ok) return;
     expect(offer.value.account).toBeNull();
-    expect(offer.value.reason).toBe('vendor_unavailable');
+    expect(offer.value.reason).toBe('no_free_accounts');
   });
 
   it('токен только для чтения — отказ «нет права записи»', async () => {
@@ -99,25 +112,12 @@ describe('пул MiniMax в «Кармане»', () => {
     expect(offer.reason).toBe('forbidden');
   });
 
-  it('продление цепочки: свой account_id → свежий access', async () => {
-    let body: any = null;
-    const pool = client(async (_url, init) => {
-      body = JSON.parse(String(init?.body ?? '{}'));
-      return jsonResponse({ account_id: 67, email: 'a@b.c', access_token: 'access-2', expires_at_ms: 42, renewed: true });
-    });
-    const renewed = await pool.renew(67);
-    expect(body).toEqual({ account_id: 67 });
-    expect(renewed.ok).toBe(true);
-    if (!renewed.ok) return;
-    expect(renewed.value.accessToken).toBe('access-2');
-  });
-
   it('аккаунт за другой комнатой — конфликт, а не «пусто»', async () => {
     const pool = client(async () => jsonResponse({ error: 'аккаунт выдан другой комнате' }, 409));
-    const renewed = await pool.renew(67);
-    expect(renewed.ok).toBe(false);
-    if (renewed.ok) return;
-    expect(renewed.reason).toBe('conflict');
+    const offer = await pool.available();
+    expect(offer.ok).toBe(false);
+    if (offer.ok) return;
+    expect(offer.reason).toBe('conflict');
   });
 
   it('сеть лежит — это не «аккаунтов нет»', async () => {

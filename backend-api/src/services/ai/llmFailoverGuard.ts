@@ -49,20 +49,41 @@ export const LLM_FAILOVER_EVENT_CODE = 'server.ai.karman_failover';
 export const MINIMAX_POOL_UNAVAILABLE_EVENT_CODE = 'server.ai.minimax_pool_unavailable';
 
 /**
+ * Код события «вендор (MiniMax) не ответил с этой машины».
+ *
+ * ⚠️ Отдельное от «пул не дал аккаунт»: аккаунт-то КАРМАН отдал — сломался
+ * вендор (сеть или IP-лимит MiniMax). Это поломка поставщика, а не ёмкость
+ * пула, и в корзине промтов она должна читаться по-своему: наполнять пул тут
+ * нечем, надо чинить сеть до вендора.
+ */
+export const MINIMAX_VENDOR_UNAVAILABLE_EVENT_CODE = 'server.ai.minimax_vendor_unavailable';
+
+/**
  * Причины отказа, за которыми стоит «аккаунт взять нечем».
  *
- * `pool_empty` / `pool_no_tokens` / `pool_no_handable` — честная пустота пула,
- * `vendor_unavailable` — вендор не пускает Карман с нашего адреса (клетку забрать
- * нельзя), `karman_unavailable` — сеть или сервис Кармана. Отказ страхователя
+ * `pool_empty` / `pool_no_tokens` / `no_handable_accounts` — честная пустота пула,
+ * `accounts_exhausted` — на сегодня (окно 05:00 → 05:00 МСК) все аккаунты уже
+ * отданы, `karman_unavailable` — сеть или сервис Кармана. Отказ страхователя
  * (платного звена) сюда не входит: он означает, что вопрос остался без ответа.
+ *
+ * ⚠️ `vendor_unavailable` здесь НЕ входит: по контракту выдачи от 15.12.2026
+ * аккаунт в этом случае выдан, а отказ — от вендора (см. событие выше).
  */
 const POOL_UNAVAILABLE_REASONS = new Set([
   'pool_empty',
   'pool_no_tokens',
   'pool_no_handable',
-  'vendor_unavailable',
+  'accounts_exhausted',
   'karman_unavailable',
 ]);
+
+/**
+ * Причины отказа, за которыми стоит «вендор не ответил с этой машины».
+ *
+ * Отдельная причина с отдельным событием: аккаунт выдан, а работать не с чем —
+ * сеть или IP-лимит MiniMax. Пул тут ни при чём, и наполнять его бесполезно.
+ */
+const VENDOR_UNAVAILABLE_REASONS = new Set(['vendor_unavailable']);
 
 /** Интервал прохода по умолчанию: 15 минут. */
 export const DEFAULT_FAILOVER_GUARD_INTERVAL_MS = 15 * 60_000;
@@ -202,6 +223,29 @@ export async function runLlmFailoverGuardOnce(): Promise<{ raised: number; total
       aiDetails: {
         total: poolTotal,
         reasons: poolFailures.map((r) => ({ scope: r.scope, reason: r.reason, count: r.count, firstAt: r.firstAt, lastAt: r.lastAt })),
+      },
+    });
+  }
+  // Отказ вендора — отдельное событие: аккаунт КАРМАН отдал, а вендор не ответил
+  // с этой машины (сеть или IP-лимит MiniMax). Наполнять пул тут нечем.
+  const vendorFailures = reasons.filter((r) => VENDOR_UNAVAILABLE_REASONS.has(r.reason));
+  if (vendorFailures.length > 0) {
+    raised += 1;
+    const vendorTotal = vendorFailures.reduce((sum, r) => sum + r.count, 0);
+    ingestServerCriticalEvent({
+      eventCode: MINIMAX_VENDOR_UNAVAILABLE_EVENT_CODE,
+      title: 'Вендор MiniMax не отвечает с этой машины',
+      humanMessage:
+        `Поставщик MiniMax не ответил с этой машины — ${vendorTotal} отказов за окно. ` +
+        'Аккаунты «Карман» отдал, работать не с чем: проверять сеть до вендора и лимит по адресу ' +
+        '(в боксовой сети MiniMax отвечает 429 / код 1400011431 — «Too many free accounts are active ' +
+        'from your current network»). Запросы оператора обслуживает платный страхователь (DeepSeek).',
+      category: 'backend',
+      severity: 'error',
+      dedupMessage: 'minimax_vendor_unavailable',
+      aiDetails: {
+        total: vendorTotal,
+        reasons: vendorFailures.map((r) => ({ scope: r.scope, reason: r.reason, count: r.count, firstAt: r.firstAt, lastAt: r.lastAt })),
       },
     });
   }

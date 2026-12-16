@@ -60,21 +60,26 @@ export function localLinkStatus(): AiChatLocalStatus {
  * `App.operatorCriticalMessages.guard.test.ts`): путь один — строка в журнал
  * клиента (`POST /logs/client`), а сервер заводит из неё событие и несёт его в
  * корзину сам (`criticalEventsKarmanService`).
+ *
+ * Три беды — три кода: пул пуст (ёмкость), кончился баланс (свойства аккаунта) и
+ * не отвечает поставщик (сеть/IP вендора). Задачи у них разные, и в корзине
+ * промтов они должны читаться по-разному.
  */
 const LOCAL_MINIMAX_POOL_EVENT_CODE = 'client.minimax.pool_unavailable';
 const LOCAL_MINIMAX_QUOTA_EVENT_CODE = 'client.minimax.quota_exhausted';
+const LOCAL_MINIMAX_VENDOR_EVENT_CODE = 'client.minimax.vendor_unavailable';
 
 /**
  * Причины, за которыми локальный пул не дал аккаунт.
  *
  * `pool_unavailable` — сеть или сам «Карман»; остальные — честная пустота пула
- * (включая `vendor_unavailable`: поставщик не пускает «Карман» с нашего адреса).
+ * (`accounts_exhausted` — на сегодня все аккаунты уже отданы, вернутся в 05:00).
  */
 const LOCAL_MINIMAX_POOL_CAUSES = new Set<AiChatLocalCause>([
   'no_free_accounts',
   'no_tokens_ready',
   'no_handable_accounts',
-  'vendor_unavailable',
+  'accounts_exhausted',
   'pool_unavailable',
 ]);
 
@@ -98,9 +103,18 @@ async function reportLocalMiniMaxFailure(params: {
   const ctx = params.ctx;
   if (!ctx) return;
   const quota = params.cause === 'quota_exhausted';
-  if (!quota && !LOCAL_MINIMAX_POOL_CAUSES.has(params.cause)) return;
-  const code = quota ? LOCAL_MINIMAX_QUOTA_EVENT_CODE : LOCAL_MINIMAX_POOL_EVENT_CODE;
-  const line = quota ? 'local-minimax quota exhausted' : 'local-minimax pool unavailable';
+  const vendor = params.cause === 'vendor_unavailable';
+  if (!quota && !vendor && !LOCAL_MINIMAX_POOL_CAUSES.has(params.cause)) return;
+  const code = quota
+    ? LOCAL_MINIMAX_QUOTA_EVENT_CODE
+    : vendor
+      ? LOCAL_MINIMAX_VENDOR_EVENT_CODE
+      : LOCAL_MINIMAX_POOL_EVENT_CODE;
+  const line = quota
+    ? 'local-minimax quota exhausted'
+    : vendor
+      ? 'local-minimax vendor unavailable'
+      : 'local-minimax pool unavailable';
   // Машина в подписи события: без неё записи разных машин слипаются в одну.
   const clientId = await settingsGetString(ctx.sysDb, SettingsKey.ClientId).catch(() => null);
   await logMessage(ctx.sysDb, ctx.mgr.getApiBaseUrl(), 'error', `${line}: ${params.cause}`, {

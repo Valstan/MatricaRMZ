@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import type { KarmanPoolFailureReason } from './karmanPool.js';
 import { PoolBackoff } from './poolBackoff.js';
 
 describe('PoolBackoff', () => {
@@ -13,6 +14,15 @@ describe('PoolBackoff', () => {
   it('нет пары токенов — ждать ещё дольше, чем просто пустой пул', () => {
     const backoff = new PoolBackoff();
     expect(backoff.noteFailure('pool_no_tokens')).toBeGreaterThan(backoff.noteFailure('pool_empty'));
+  });
+
+  it('аккаунты на сегодня кончились — ждать до 05:00, а не минуту', () => {
+    // Окно суток (05:00 → 05:00 МСК): до 05:00 новых аккаунтов не будет, поэтому
+    // пауза длинная — часами, а не минутами.
+    const backoff = new PoolBackoff();
+    const exhausted = backoff.noteFailure('accounts_exhausted');
+    expect(exhausted).toBeGreaterThan(backoff.noteFailure('pool_empty'));
+    expect(exhausted).toBeGreaterThan(backoff.noteFailure('karman_unavailable'));
   });
 
   it('пауза растёт при повторных отказах и упирается в потолок', () => {
@@ -29,25 +39,17 @@ describe('PoolBackoff', () => {
     expect(capped.noteFailure('karman_unavailable')).toBe(2500);
   });
 
-  it('отказ поставщика — короткая пауза, как у недоступного Кармана', () => {
-    const backoff = new PoolBackoff();
-    const vendor = backoff.noteFailure('vendor_unavailable');
-    const down = backoff.noteFailure('karman_unavailable');
-    expect(vendor).toBe(down);
-    // И НЕ как пустой пул на сутки: отказ поставщика короткий.
-    expect(vendor).toBeLessThan(backoff.noteFailure('pool_empty'));
-  });
+  it('отказ поставщика — НЕ причина пула: в паузу выдачи его не передать', () => {
+    // ⚠️ Контракт выдачи от 15.12.2026: выдача к вендору не ходит, поэтому
+    // «вендор не ответил» в пути выдачи не бывает. Проверка — на типах: причина
+    // вендора не входит в словарь причин пула, и пауза выдачи её не касается.
+    const vendorIsNotPoolReason: 'vendor_unavailable' extends KarmanPoolFailureReason ? false : true = true;
+    expect(vendorIsNotPoolReason).toBe(true);
 
-  it('пауза отказа поставщика растёт, как у недоступного Кармана, и упирается в свой потолок', () => {
+    // И пул от такого отказа не встаёт: пауза заводится только причинами выдачи.
     const backoff = new PoolBackoff();
-    const first = backoff.noteFailure('vendor_unavailable');
-    const second = backoff.noteFailure('vendor_unavailable');
-    expect(second).toBeGreaterThan(first);
-
-    const capped = new PoolBackoff({ baseMs: { vendor_unavailable: 1000 }, maxMs: { vendor_unavailable: 2500 } });
-    capped.noteFailure('vendor_unavailable');
-    capped.noteFailure('vendor_unavailable');
-    expect(capped.noteFailure('vendor_unavailable')).toBe(2500);
+    expect(backoff.isPaused()).toBe(false);
+    expect(backoff.snapshot().lastReason).toBeNull();
   });
 
   it('счётчики разных причин не мешают друг другу', () => {

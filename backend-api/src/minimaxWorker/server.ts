@@ -7,12 +7,15 @@
 // «сервис сломался» (503, reason `karman_unavailable`) — разные вещи. Бэкенд по
 // любому из них уходит на платного страхователя (fail-open, D-243).
 //
-// ⚠️ **Аккаунт берётся один и переиспользуется** — как в «Сарафане». У Кармана
-// выдача = погашение (ручки `release` нет), а аккаунт — «один потребитель на
-// сутки»: брать новый на каждый вопрос значило бы сжечь пул за первые же минуты
-// (прецедент 15.11: 15 аккаунтов за две минуты). Поэтому держим «аренду»:
-// следующий аккаунт берём, когда текущий отказал (очки кончились, вход протух)
-// или его access скоро истечёт — тогда продлеваем цепочку (`renew`).
+// ⚠️ **Аккаунт берётся один и переиспользуется** — как в «Сарафане». Аккаунт —
+// «один потребитель на сутки»: брать новый на каждый вопрос значило бы сжечь
+// пул за первые же минуты (прецедент 15.11: 15 аккаунтов за две минуты).
+// Поэтому держим «аренду»: следующий аккаунт берём, когда текущий отказал
+// (очки кончились, вход протух) или его access истёк.
+//
+// ⚠️ **Продлений больше нет** (контракт «Кармана» от 15.12.2026): у аккаунта
+// ОДИН токен — access на 12 часов, refresh не используется. Истёкший вход не
+// продлевается, а заменяется следующим аккаунтом по кругу.
 
 import express from 'express';
 
@@ -28,7 +31,6 @@ import {
 import { materializeProfile, type MinimaxProfile } from './agentProfile.js';
 import {
   KarmanPoolError,
-  renewAccount,
   reportActivation,
   takeAccount,
   type KarmanOffer,
@@ -41,11 +43,6 @@ import type { MinimaxWorkerConfig } from './config.js';
 
 export type WorkerDeps = {
   takeAccount: (options: KarmanPoolClientOptions & { exclude?: number[] }) => Promise<KarmanOffer>;
-  renewAccount: (options: KarmanPoolClientOptions, accountId: number) => Promise<{
-    access_token: string;
-    expires_at_ms: number;
-    renewed: boolean;
-  }>;
   reportActivation: (
     options: KarmanPoolClientOptions,
     payload: { account_id?: number | null; email?: string | null },
@@ -71,11 +68,17 @@ export type WorkerState = {
   pausedUntilMs: number;
   /** Текущая аренда: один аккаунт на много запросов (выдача = погашение). */
   lease: MinimaxLease | null;
+  /**
+   * Когда в последний раз вендор не ответил (epoch мс).
+   *
+   * ⚠️ Это НЕ пауза пула: пул от вендора не зависит. Метка — для `/health` и
+   * для разбора: видно, что причина отказа — вендор, а не пул.
+   */
+  vendorFailureAt: number | null;
 };
 
 const DEFAULT_DEPS: WorkerDeps = {
   takeAccount,
-  renewAccount,
   reportActivation,
   materializeProfile,
   runAgent,
@@ -87,8 +90,14 @@ const DEFAULT_DEPS: WorkerDeps = {
 };
 
 const MAX_DEAD_IDS = 50;
-/** За сколько до истечения access продлеваем цепочку: раньше — отказ придёт молча. */
-const RENEW_WINDOW_MS = 5 * 60_000;
+/**
+ * За сколько до истечения access аккаунт считается «протухшим» и берётся следующий.
+ *
+ * Продлений нет (контракт «Кармана» от 15.12.2026), поэтому истёкший вход —
+ * это просто повод взять другой аккаунт по кругу. Запас — на время прогона,
+ * чтобы отказ не пришёл молча посреди вопроса.
+ */
+const LEASE_EXPIRY_MARGIN_MS = 5 * 60_000;
 
 /**
  * Сколько агентов может работать одновременно.
@@ -99,6 +108,15 @@ const RENEW_WINDOW_MS = 5 * 60_000;
  * Поэтому прогон агента — **строго один**, остальные ждут в очереди.
  */
 const MAX_CONCURRENT_AGENT_RUNS = 1;
+
+/**
+ * Подсказка «повторить позже» в ответе при отказе вендора, мс.
+ *
+ * ⚠️ Это **не пауза пула**: путь выдачи от вендора не зависит, и глушить выдачу
+ * его отказом — значит заблокировать пул, который жив и здоров. Значение живёт
+ * только в ответе (вызывающий сам решит, когда повторить).
+ */
+const VENDOR_RETRY_HINT_MS = 15_000;
 
 /** Признаки «аккаунт больше не годится»: вход протух или очки кончились. */
 const STALE_LEASE_MARKERS = [
@@ -123,6 +141,45 @@ const STALE_LEASE_MARKERS = [
 export function isStaleLeaseFailure(detail: string): boolean {
   const text = String(detail ?? '').toLowerCase();
   return STALE_LEASE_MARKERS.some((marker) => text.includes(marker));
+}
+
+/**
+ * Признаки того, что отказ — от вендора, а не от аккаунта.
+ *
+ * Вендор (MiniMax) режет запросы по IP: с бокса он отвечает 429 или 5xx, а с
+ * домашней сети владельца проходит (живой случай 15.12.2026: 25 ответов 429
+ * подряд при полном пуле). Аккаунт тут ни при чём, и следующий не поможет:
+ * поэтому воркер не жжёт аккаунты впустую, а отвечает «вендор недоступен» и
+ * встаёт на короткую паузу (см. `poolBackoff.ts`).
+ *
+ * ⚠️ Проверка идёт ПОСЛЕ проверки аккаунта (`isStaleLeaseFailure`): отказ входа
+ * или нулевого баланса — это про аккаунт, и там следующий помогает.
+ */
+const VENDOR_FAILURE_MARKERS = [
+  '429',
+  'too many requests',
+  'rate limit',
+  '500',
+  '502',
+  '503',
+  '504',
+  'internal server error',
+  'bad gateway',
+  'service unavailable',
+  'econnrefused',
+  'econnreset',
+  'enotfound',
+  'etimedout',
+  'socket hang up',
+  'fetch failed',
+  // Коды вендора: 1400011431 — лимит по сети, 1406010471 — 5xx вендора.
+  '1400011431',
+  '1406010471',
+];
+
+export function isVendorFailure(detail: string): boolean {
+  const text = String(detail ?? '').toLowerCase();
+  return VENDOR_FAILURE_MARKERS.some((marker) => text.includes(marker));
 }
 
 /**
@@ -172,7 +229,7 @@ function statusForFailure(error: KarmanPoolError): number {
     case 'pool_empty':
     case 'pool_no_tokens':
     case 'pool_no_handable':
-    case 'vendor_unavailable':
+    case 'accounts_exhausted':
     case 'karman_unavailable':
     case 'token_read_only':
     case 'token_unauthorized':
@@ -209,7 +266,7 @@ export function createWorkerApp(
   deps: Partial<WorkerDeps> = {},
 ): { app: express.Express; state: WorkerState } {
   const resolved: WorkerDeps = { ...DEFAULT_DEPS, ...deps };
-  const state: WorkerState = { deadAccountIds: [], pausedUntilMs: 0, lease: null };
+  const state: WorkerState = { deadAccountIds: [], pausedUntilMs: 0, lease: null, vendorFailureAt: null };
   /**
    * Паузы между попытками взять аккаунт.
    *
@@ -253,60 +310,57 @@ export function createWorkerApp(
       paused: backoff.isPaused(),
       /** До какого момента пул не опрашиваем — видно, когда ждать снова. */
       pausedUntilMs: snapshot.pausedUntilMs || null,
-      /** Причина последнего отказа: пул пуст / Карман недоступен / лимит. */
+      /** Причина последнего отказа пула: пул пуст / Карман недоступен / лимит. */
       lastFailure: snapshot.lastReason,
+      /**
+       * Когда вендор не ответил в последний раз (epoch мс).
+       *
+       * ⚠️ Паузы пула это не создаёт (пул от вендора не зависит) — метка нужна,
+       * чтобы отличить «пул кончился» от «вендор не пускает».
+       */
+      vendorFailureAt: state.vendorFailureAt,
       account: state.lease?.accountId ?? null,
       agentsActive: gate.active,
       agentsQueued: gate.queued,
     });
   });
 
-  /** Продлить цепочку входа того же аккаунта и переписать токен в профиль. */
-  async function renewLease(
-    lease: MinimaxLease,
-    poolOptions: KarmanPoolClientOptions,
-  ): Promise<MinimaxLease> {
-    const renewed = await resolved.renewAccount(poolOptions, lease.accountId);
-    const profile = await resolved.materializeProfile({
-      accountsDir: config.accountsDir,
-      area: config.area,
-      accessToken: renewed.access_token,
-      expiresAtMs: renewed.expires_at_ms,
-      accountId: lease.accountId,
-      email: lease.email,
+  /**
+   * Аккаунт не годится: выбрасываем его и говорим «Карману», чтобы не отдали снова.
+   *
+   * ⚠️ «Карман» и сам не отдаст его в этом окне (аккаунт, отданный однажды,
+   * помечен), но список `exclude` остаётся страховкой от повторов и виден в аудите.
+   */
+  function dropLease(lease: MinimaxLease, reason: string): void {
+    state.lease = null;
+    if (lease.accountId) {
+      state.deadAccountIds = [...state.deadAccountIds, lease.accountId].slice(-MAX_DEAD_IDS);
+    }
+    logWarn('minimax worker: аккаунт не годится — беру следующий', {
+      account: lease.accountId,
+      reason,
     });
-    const next: MinimaxLease = {
-      ...lease,
-      accessToken: renewed.access_token,
-      expiresAtMs: renewed.expires_at_ms,
-      profile,
-    };
-    state.lease = next;
-    logInfo('minimax worker: цепочка входа продлена', { account: lease.accountId });
-    return next;
   }
 
   /**
-   * Аккаунт для работы: текущая аренда (продлённая, если подходит) или новый из пула.
+   * Аккаунт для работы: текущая аренда (пока вход жив) или новый из пула.
    *
    * `fresh` —true, когда аккаунт только что взят: тогда его активацию надо отметить
    * в журнале Кармана (наблюдение: сколько очков было на выданном токене).
+   *
+   * ⚠️ Продлений нет: истёкший вход не «обновляем», а заменяем следующим
+   * аккаунтом по кругу (контракт «Кармана» от 15.12.2026 — у аккаунта ОДИН токен).
    */
   async function acquireLease(
     poolOptions: KarmanPoolClientOptions,
   ): Promise<{ lease: MinimaxLease; fresh: boolean }> {
     const current = state.lease;
+    if (current && current.expiresAtMs - Date.now() > LEASE_EXPIRY_MARGIN_MS) {
+      return { lease: current, fresh: false };
+    }
     if (current) {
-      if (current.expiresAtMs - Date.now() > RENEW_WINDOW_MS) return { lease: current, fresh: false };
-      try {
-        return { lease: await renewLease(current, poolOptions), fresh: false };
-      } catch (e) {
-        state.lease = null;
-        logWarn('minimax worker: продлить вход не вышло — беру следующий аккаунт', {
-          account: current.accountId,
-          error: String(e),
-        });
-      }
+      state.lease = null;
+      logInfo('minimax worker: вход аккаунта истёк — беру следующий', { account: current.accountId });
     }
 
     const offer = await resolved.takeAccount({ ...poolOptions, exclude: state.deadAccountIds });
@@ -323,7 +377,7 @@ export function createWorkerApp(
       accountId: account.id,
       email: account.email ?? null,
     });
-    let lease: MinimaxLease = {
+    const lease: MinimaxLease = {
       accountId: account.id,
       email: account.email ?? null,
       accessToken,
@@ -339,17 +393,14 @@ export function createWorkerApp(
       })
       .catch((e) => logWarn('minimax worker: активация не отмечена', { error: String(e) }));
 
-    // Выданный access живёт ~12 ч, но если Карман отдал уже под исход — продлеваем
-    // сразу: иначе отказ придёт молча, на середине вопроса.
-    if (lease.expiresAtMs - Date.now() <= RENEW_WINDOW_MS) {
-      try {
-        lease = await renewLease(lease, poolOptions);
-      } catch (e) {
-        logWarn('minimax worker: свежий вход уже под исход, продлить не вышло', {
-          account: lease.accountId,
-          error: String(e),
-        });
-      }
+    if (lease.expiresAtMs - Date.now() <= LEASE_EXPIRY_MARGIN_MS) {
+      // «Карман» обещает живой access, но пришёл уже под исход: продлить нельзя,
+      // а отказ придёт молча посреди вопроса. Предупреждаем — и идём работать:
+      // если вход не сработает, путь отказа сам возьмёт следующий аккаунт.
+      logWarn('minimax worker: Карман отдал вход уже под исход', {
+        account: lease.accountId,
+        expiresAtMs: lease.expiresAtMs,
+      });
     }
 
     return { lease, fresh: true };
@@ -439,14 +490,7 @@ export function createWorkerApp(
     // Аккаунт отказал (очки кончились / вход протух) — выбрасываем его и берём
     // следующий, один повтор. Иначе вопрос уйдёт в платного страхователя зря.
     if (!run.ok && isStaleLeaseFailure(run.detail)) {
-      state.lease = null;
-      if (lease.accountId) {
-        state.deadAccountIds = [...state.deadAccountIds, lease.accountId].slice(-MAX_DEAD_IDS);
-      }
-      logWarn('minimax worker: аккаунт не годится — беру следующий', {
-        account: lease.accountId,
-        reason: run.reason,
-      });
+      dropLease(lease, run.reason);
       try {
         lease = (await acquireLease(poolOptions)).lease;
         run = await runAgentFor(lease.profile);
@@ -467,6 +511,39 @@ export function createWorkerApp(
         });
         return;
       }
+      // И следующий не годен — выбрасываем и его: на следующий вопрос пул не
+      // отдаст тот же id, иначе клиент будет биться в ту же стену.
+      if (!run.ok && isStaleLeaseFailure(run.detail)) {
+        dropLease(lease, run.reason);
+      }
+    }
+
+    // Отказ вендора: он режет запросы по IP (с бокса — HTTP 429 / код
+    // 1400011431, с домашней сети владельца проходит). Аккаунт тут ни при чём,
+    // и следующий не поможет: жжём аккаунты впустую.
+    //
+    // ⚠️ **Паузы пула тут нет.** Путь выдачи от вендора не зависит (выдача к
+    // вендору не ходит — контракт 15.12.2026), и «глушить выдачу» отказом
+    // вендора — значит заблокировать пул, который жив и здоров. Аккаунт
+    // остаётся в аренде: следующий запрос попробует тот же, а новая выдача
+    // (а с ней и суточная клетка аккаунта) не сгорает зря.
+    //
+    // ⚠️ Проверка вендора — ПОСЛЕ проверки аккаунта: отказ входа или нулевого
+    // баланса это про аккаунт, и там следующий помогает.
+    if (!run.ok && isVendorFailure(run.detail) && !isStaleLeaseFailure(run.detail)) {
+      state.vendorFailureAt = Date.now();
+      logWarn('minimax worker: вендор не ответил — аккаунты не трогаю', {
+        account: lease.accountId,
+        reason: run.reason,
+        retryInMs: VENDOR_RETRY_HINT_MS,
+      });
+      res.status(503).json({
+        error: run.detail,
+        reason: 'vendor_unavailable',
+        // Подсказка вызывающему, а не пауза пула: пул не трогаем.
+        retryAfterMs: VENDOR_RETRY_HINT_MS,
+      });
+      return;
     }
 
     if (!run.ok) {

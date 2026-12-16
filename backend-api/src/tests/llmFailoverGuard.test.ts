@@ -69,13 +69,26 @@ describe('сторож отказов ИИ-звена', () => {
   });
 
   it('пул не дал аккаунт — своё событие error: это задача разработчику, а не шум', async () => {
-    guard.noteLlmFailover({ scope: 'ai_chat', reason: 'vendor_unavailable' });
+    guard.noteLlmFailover({ scope: 'ai_chat', reason: 'accounts_exhausted' });
     const res = await guard.runLlmFailoverGuardOnce();
     expect(res.raised).toBe(2);
     const pool = events.find((e) => e.eventCode === 'server.ai.minimax_pool_unavailable');
     expect(pool).toBeTruthy();
     expect(pool?.severity).toBe('error');
-    expect(String(pool?.humanMessage)).toContain('vendor_unavailable');
+    expect(String(pool?.humanMessage)).toContain('accounts_exhausted');
+  });
+
+  it('вендор не ответил — своё событие, а не «пул не дал аккаунт»', async () => {
+    // ⚠️ Аккаунт «Карман» отдал (контракт выдачи от 15.12.2026): ёмкость пула тут
+    // ни при чём, наполнять пул бесполезно — это поломка поставщика или сети.
+    guard.noteLlmFailover({ scope: 'ai_chat', reason: 'vendor_unavailable' });
+    const res = await guard.runLlmFailoverGuardOnce();
+    expect(res.raised).toBe(2);
+    expect(events.some((e) => e.eventCode === 'server.ai.minimax_pool_unavailable')).toBe(false);
+    const vendor = events.find((e) => e.eventCode === 'server.ai.minimax_vendor_unavailable');
+    expect(vendor).toBeTruthy();
+    expect(vendor?.severity).toBe('error');
+    expect(String(vendor?.humanMessage)).toContain('MiniMax');
   });
 
   it('отказ не про пул (страхователь) — события «пул не дал аккаунт» нет', async () => {

@@ -71,7 +71,27 @@ describe('Ииваныч — локальное звение на клиенте
     expect(LOCAL_ENGINE).toContain('no_tokens_ready');
     expect(LOCAL_ENGINE).toContain('no_handable_accounts');
     expect(LOCAL_ENGINE).not.toContain('no_handleable_accounts');
+    // Окно суток (05:00 → 05:00 МСК) исчерпано — своя причина (контракт выдачи 15.12.2026).
+    expect(LOCAL_ENGINE).toContain('accounts_exhausted');
     expect(DOMAIN).toContain('AI_CHAT_LOCAL_CAUSE_TEXT');
+  });
+
+  it('отказ вендора — своя причина, и она не съедает отказ аккаунта', () => {
+    // Отказ вендора (сеть/IP) и отказ аккаунта (вход/баланс) — разные беды, и
+    // записи у них разные. Порядок проверок обязателен: отказ аккаунта — это
+    // про аккаунт, там следующий помогает, и называть это «вендор не отвечает»
+    // нельзя.
+    expect(LOCAL_ENGINE).toContain('isVendorFailure');
+    expect(LOCAL_ENGINE).toContain('vendor_unavailable');
+    // Ветки отказа аккаунта (вход, баланс) разбираются ДО того, как считается
+    // причина вендора: иначе «HTTP 500 … token has expired» уехал бы в «вендор
+    // не отвечает» ([M279]).
+    expect(LOCAL_ENGINE.indexOf('const vendorCause')).toBeGreaterThan(
+      LOCAL_ENGINE.indexOf('isAuthFailure(attempt)'),
+    );
+    expect(LOCAL_ENGINE.indexOf('const vendorCause')).toBeGreaterThan(
+      LOCAL_ENGINE.indexOf('isQuotaFailure(attempt)'),
+    );
   });
 
   it('аккаунт берётся только вместе с заданием — прогрева нет', () => {

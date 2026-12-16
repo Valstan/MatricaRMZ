@@ -7,20 +7,23 @@
 // Честная пустота — 200 с `account: null` и `reason`: это ёмкость пула, а не поломка.
 // «Аккаунтов нет» и «сервис сломался» оператор должен различать, поэтому причина
 // доезжает до строки статуса панели, а не прячется в лог.
+//
+// ⚠️ **Контракт выдачи от 15.12.2026:** каждый запрос — одна выдача, аккаунт сразу
+// помечается использованным в окне суток (05:00 → 05:00 МСК) и в это окно повторно
+// не выдаётся. Продлений нет: у аккаунта ОДИН токен (access на 12 часов). Не
+// сработал аккаунт — просто запрашиваем следующий (см. `localMiniMaxEngine.ts`).
 
 export type KarmanAccount = {
   id: number;
   email?: string;
   title?: string;
-  activation_index?: number;
-  points_next?: number;
 };
 
 export type KarmanOffer = {
   account: KarmanAccount | null;
   /**
    * Причина пустоты: no_free_accounts | no_tokens_ready | no_handable_accounts |
-   * vendor_unavailable.
+   * accounts_exhausted.
    *
    * Написание — как у сервера (`backend-api/src/minimaxWorker/karmanPool.ts`): своя
    * копия словаря расходится молча, и тогда третья причина не сойдётся никогда,
@@ -36,8 +39,6 @@ export type KarmanOffer = {
 export type KarmanFailureReason =
   | 'not_configured'
   | 'no_free_accounts'
-  /** Поставщик отказал в суточной клетке: «Карман» сейчас аккаунт не даст. */
-  | 'vendor_unavailable'
   | 'forbidden'
   | 'rate_limited'
   | 'conflict'
@@ -51,7 +52,7 @@ const EMPTY_REASONS = new Set([
   'no_free_accounts',
   'no_tokens_ready',
   'no_handable_accounts',
-  'vendor_unavailable',
+  'accounts_exhausted',
 ]);
 
 function describe(status: number, body: string): { reason: KarmanFailureReason; message: string } {
@@ -76,7 +77,7 @@ type PoolClientOptions = {
 };
 
 /**
- * Пул аккаунтов MiniMax: выдача, продление и наблюдение активации.
+ * Пул аккаунтов MiniMax: выдача и наблюдение активации.
  * Область (area) идёт в аудит комнаты — по нему видно, кто и под что брал.
  */
 export class KarmanPoolClient {
@@ -106,9 +107,8 @@ export class KarmanPoolClient {
    * Взять аккаунт из пула. Ответ 200 с `account: null` — честная пустота, не ошибка.
    *
    * `exclude` — id аккаунтов, которые нам не подошли (кончились очки). «Карман»
-   * отдаёт «любой свободный», и без этого списка он выдаст тот же id снова, и мы
-   * опять получим «insufficient balance» (живой факт 16.11 у «Сарафана»: 69 → 70 → 71
-   * подряд, у каждого баланс ноль).
+   * в окне суток их и не отдаст (аккаунт, отданный однажды, помечен), но список
+   * оставляем: он страхует от повторов и виден в аудите.
    */
   async available(exclude: number[] = []): Promise<KarmanResult<KarmanOffer>> {
     const ids = exclude.filter((id) => Number.isInteger(id) && id > 0);
@@ -149,47 +149,9 @@ export class KarmanPoolClient {
           id: Number(account.id),
           email: typeof account.email === 'string' ? account.email : undefined,
           title: typeof account.title === 'string' ? account.title : undefined,
-          activation_index: typeof account.activation_index === 'number' ? account.activation_index : undefined,
-          points_next: typeof account.points_next === 'number' ? account.points_next : undefined,
         },
         reason: null,
         accessToken: typeof parsed?.access_token === 'string' ? parsed.access_token : null,
-        expiresAtMs: typeof parsed?.expires_at_ms === 'number' ? parsed.expires_at_ms : null,
-      },
-    };
-  }
-
-  /** Продлить цепочку токенов своего аккаунта: access живёт ~12 ч, refresh «Карман» не отдаёт. */
-  async renew(accountId: number): Promise<KarmanResult<{ accessToken: string; expiresAtMs: number | null }>> {
-    let response: Response;
-    try {
-      response = await this.fetchImpl(`${this.baseUrl}/api/minimax/renew`, {
-        method: 'POST',
-        headers: { ...this.headers(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ account_id: accountId }),
-      });
-    } catch (e) {
-      return { ok: false, reason: 'network', message: `«Карман» недоступен: ${String(e)}` };
-    }
-    const body = await response.text();
-    if (!response.ok) {
-      const described = describe(response.status, body);
-      return { ok: false, ...described };
-    }
-    let parsed: any;
-    try {
-      parsed = JSON.parse(body);
-    } catch {
-      return { ok: false, reason: 'bad_response', message: '«Карман» ответил неразборчивым JSON' };
-    }
-    const accessToken = typeof parsed?.access_token === 'string' ? parsed.access_token : '';
-    if (!accessToken) {
-      return { ok: false, reason: 'bad_response', message: '«Карман» не вернул access-токен' };
-    }
-    return {
-      ok: true,
-      value: {
-        accessToken,
         expiresAtMs: typeof parsed?.expires_at_ms === 'number' ? parsed.expires_at_ms : null,
       },
     };

@@ -25,12 +25,12 @@ vi.mock('./localMiniMax/localMiniMaxEngine.js', () => ({
   answerQuestionLocally: vi.fn(
     async (): Promise<{ ok: false; reason: string; message: string; cause: AiChatLocalCause }> => ({
       ok: false,
-      reason: 'vendor_unavailable',
-      message: 'пул аккаунтов пуст (vendor_unavailable)',
-      cause: 'vendor_unavailable',
+      reason: 'accounts_exhausted',
+      message: 'аккаунты на сегодня кончились (accounts_exhausted)',
+      cause: 'accounts_exhausted',
     }),
   ),
-  getLocalLinkStatus: vi.fn(() => ({ state: 'no_accounts', cause: 'vendor_unavailable', configured: true })),
+  getLocalLinkStatus: vi.fn(() => ({ state: 'no_accounts', cause: 'accounts_exhausted', configured: true })),
 }));
 vi.mock('./settingsStore.js', () => ({
   SettingsKey: { ClientId: 'clientId' },
@@ -83,6 +83,23 @@ describe('отказ локального MiniMax уходит на сервер
       // Машина в подписи события: без неё записи разных машин слипаются в одну.
       clientId: 'PC20-test',
     });
+  });
+
+  it('поставщик не отвечает — своя строка и свой код, а не «пул пуст»', async () => {
+    // Три беды — три кода: пул пуст (ёмкость), кончился баланс (свойства
+    // аккаунта) и не отвечает поставщик (сеть/IP вендора). Задачи у них разные.
+    engineMock.mockResolvedValueOnce({
+      ok: false,
+      reason: 'vendor_unavailable',
+      message: 'HTTP 429: Too Many Requests',
+      cause: 'vendor_unavailable',
+    });
+    await run();
+
+    expect(logMessageMock).toHaveBeenCalledTimes(1);
+    const call = logMessageMock.mock.calls[0];
+    expect(call?.[3]).toContain('local-minimax vendor unavailable');
+    expect(call?.[4]).toMatchObject({ critical: true, code: 'client.minimax.vendor_unavailable' });
   });
 
   it('кончился баланс на аккаунте — своя строка и свой код', async () => {

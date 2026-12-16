@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   KarmanPoolError,
-  renewAccount,
   reportActivation,
   takeAccount,
   type KarmanPoolClientOptions,
@@ -48,25 +47,28 @@ describe('takeAccount', () => {
     });
   });
 
-  it('причины пустоты различаются: «нет аккаунтов» ≠ «нет пары токенов» ≠ «все непригодны»', async () => {
+  it('причины пустоты различаются: «нет аккаунтов» ≠ «нет пары токенов» ≠ «все непригодны» ≠ «на сегодня кончились»', async () => {
     const empty = (async () =>
       jsonResponse(200, { account: null, reason: 'no_free_accounts' })) as unknown as typeof fetch;
     const noTokens = (async () =>
       jsonResponse(200, { account: null, reason: 'no_tokens_ready' })) as unknown as typeof fetch;
     const noHandable = (async () =>
       jsonResponse(200, { account: null, reason: 'no_handable_accounts' })) as unknown as typeof fetch;
+    const exhausted = (async () =>
+      jsonResponse(200, { account: null, reason: 'accounts_exhausted' })) as unknown as typeof fetch;
 
     await expect(takeAccount(client(empty))).rejects.toMatchObject({ reason: 'pool_empty' });
     await expect(takeAccount(client(noTokens))).rejects.toMatchObject({ reason: 'pool_no_tokens' });
     await expect(takeAccount(client(noHandable))).rejects.toMatchObject({ reason: 'pool_no_handable' });
+    await expect(takeAccount(client(exhausted))).rejects.toMatchObject({ reason: 'accounts_exhausted' });
   });
 
-  it('поставщик отказал в суточной клетке — своя причина, а не «аккаунтов нет»', async () => {
+  it('аккаунты кончились на сутки — своя причина, а не «аккаунтов нет вообще»', async () => {
     const fetchImpl = (async () =>
-      jsonResponse(200, { account: null, reason: 'vendor_unavailable' })) as unknown as typeof fetch;
+      jsonResponse(200, { account: null, reason: 'accounts_exhausted' })) as unknown as typeof fetch;
 
     await expect(takeAccount(client(fetchImpl))).rejects.toMatchObject({
-      reason: 'vendor_unavailable',
+      reason: 'accounts_exhausted',
       status: 200,
     });
   });
@@ -81,12 +83,16 @@ describe('takeAccount', () => {
     });
   });
 
-  it('причина отказа поставщика сохраняется в detail как есть', async () => {
+  it('пул не отдаёт причину вендора: отказ вендора — это наша причина, а не пула', async () => {
+    // Контракт выдачи от 15.12.2026: выдача к вендору не ходит, поэтому причины
+    // `vendor_unavailable` от пула быть не может. Если всё же пришла — это «пусто»,
+    // а не отказ вендора: вендорную причину ставит потребитель, когда агент не
+    // отработал на выданном аккаунте.
     const fetchImpl = (async () =>
       jsonResponse(200, { account: null, reason: 'vendor_unavailable' })) as unknown as typeof fetch;
 
     await expect(takeAccount(client(fetchImpl))).rejects.toMatchObject({
-      reason: 'vendor_unavailable',
+      reason: 'pool_empty',
       detail: 'vendor_unavailable',
     });
   });
@@ -120,32 +126,6 @@ describe('takeAccount', () => {
 
     await takeAccount({ ...client(fetchImpl), exclude: [3, 4, 0, -1] });
     expect(url).toContain('exclude=3%2C4');
-  });
-});
-
-describe('renewAccount', () => {
-  it('продлевает цепочку по account_id', async () => {
-    let body: unknown = null;
-    const fetchImpl = (async (_url: string, init?: RequestInit) => {
-      body = JSON.parse(String(init?.body ?? '{}'));
-      return jsonResponse(200, { account_id: 7, access_token: 'access-2', expires_at_ms: 456, renewed: true });
-    }) as unknown as typeof fetch;
-
-    const renewal = await renewAccount(client(fetchImpl), 7);
-    expect(body).toEqual({ account_id: 7 });
-    expect(renewal.access_token).toBe('access-2');
-  });
-
-  it('чужой аккаунт — 409, а не чужая выдача', async () => {
-    const fetchImpl = (async () => jsonResponse(409, { error: 'не наш' })) as unknown as typeof fetch;
-    await expect(renewAccount(client(fetchImpl), 7)).rejects.toMatchObject({ reason: 'account_not_ours' });
-  });
-
-  it('Карман не вернул вход — это отказ, а не продление без токена', async () => {
-    const fetchImpl = (async () => jsonResponse(200, { account_id: 7, renewed: false })) as unknown as typeof fetch;
-    await expect(renewAccount(client(fetchImpl), 7)).rejects.toMatchObject({
-      reason: 'karman_unavailable',
-    });
   });
 });
 

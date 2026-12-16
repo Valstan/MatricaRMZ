@@ -188,6 +188,17 @@ const CLIENT_PATTERNS: Array<{ re: RegExp; info: MatchInfo }> = [
       severity: 'error',
     },
   },
+  {
+    // Поставщик (MiniMax) не ответил с этой машины: аккаунт выдан, а сеть или
+    // IP-лимит вендора не пускают. Аккаунты тут ни при чём — задача сети.
+    re: /local-minimax vendor unavailable/i,
+    info: {
+      code: 'client.minimax.vendor_unavailable',
+      title: 'Поставщик MiniMax не отвечает с машины',
+      category: 'backend',
+      severity: 'error',
+    },
+  },
 ];
 
 // Обрыв связи клиента с сервером: соединение не состоялось или порвалось, сервер ничего не отказывал.

@@ -77,8 +77,14 @@ export type KarmanOffer = {
   expires_at_ms?: number | null;
 };
 
-/** Причины отказа — различаются намеренно: «аккаунтов нет» и «сервис сломался» — разные вещи. */
-export type KarmanFailureReason =
+/**
+ * Причины отказа **пути выдачи** — те, что может вернуть сам «Карман».
+ *
+ * Различаются намеренно: «аккаунтов нет» и «сервис сломался» — разные вещи.
+ * Словарь ровно тот, что сервер отдаёт в `reason` (ADR-0011: своя копия
+ * расходится молча).
+ */
+export type KarmanPoolFailureReason =
   | 'karman_unavailable'
   | 'token_unauthorized'
   | 'token_read_only'
@@ -90,21 +96,42 @@ export type KarmanFailureReason =
   /** Кандидаты есть, но все непригодны (`no_handable_accounts`). */
   | 'pool_no_handable'
   /**
-   * В окне суток все аккаунты уже отданы (`accounts_exhausted`): до 05:00 МСК
-   * брать нечего. Вендор в пути выдачи не участвует — отказаться «из-за вендора»
-   * в нём нечем.
+   * В окне суток (05:00 → 05:00 МСК) все аккаунты уже отданы
+   * (`accounts_exhausted`): до 05:00 брать нечего. Вендор в пути выдачи не
+   * участвует — отказаться «из-за вендора» в нём нечем.
    */
   | 'accounts_exhausted'
   | 'account_not_found'
   | 'account_not_ours'
   | 'bad_request';
 
+/**
+ * Причины отказа в целом — путь выдачи плюс **наша собственная**.
+ *
+ * ⚠️ `vendor_unavailable` — причина НЕ от «Кармана»: пул эту причину больше не
+ * отдаёт (выдача не ходит к вендору — см. контракт выше). Это наша собственная
+ * причина: **вендор (MiniMax) не ответил с этой машины** — сеть или IP-лимит
+ * вендора. Её ставит потребитель, когда агент не смог отработать на выданном
+ * аккаунте (см. `server.ts`).
+ *
+ * ⚠️ Отдельным словом — не «просто ещё одна причина», а **не из пути выдачи**:
+ * именно поэтому её нет в `KarmanPoolFailureReason` и в паузах пула
+ * (`poolBackoff.ts`). Путь выдачи о вендоре ничего не знает и знать не может.
+ */
+export type KarmanFailureReason = KarmanPoolFailureReason | 'vendor_unavailable';
+
 export class KarmanPoolError extends Error {
-  readonly reason: KarmanFailureReason;
+  /**
+   * Причина — только из пути выдачи.
+   *
+   * ⚠️ `vendor_unavailable` сюда НЕ входит намеренно: это отказ нашего агента,
+   * а не ответ пула. Ошибка пула — про пул, и пауза пула её глушит.
+   */
+  readonly reason: KarmanPoolFailureReason;
   readonly status: number;
   readonly detail: string;
 
-  constructor(reason: KarmanFailureReason, status: number, detail: string) {
+  constructor(reason: KarmanPoolFailureReason, status: number, detail: string) {
     super(`${reason}: ${detail}`);
     this.name = 'KarmanPoolError';
     this.reason = reason;
@@ -191,18 +218,22 @@ async function request(
 /**
  * Взять аккаунт из пула.
  *
- * `exclude` — id аккаунтов, которые нам не подошли (Карман отдаст следующего):
- * без него он вернёт тот же id, и мы снова получим «очки кончились».
+ * `exclude` — id аккаунтов, которые нам не подошли: «Карман» в этом окне их
+ * и не отдаст (аккаунт, отданный однажды, помечен и в следующий запрос не
+ * выдаётся) — но список оставляем: он страхует от повторов и виден в аудите.
  *
  * ⚠️ Честная пустота — это HTTP 200 с `account: null`, а не ошибка: у Кармана
  * так помечается «сейчас нельзя». Причины разные, и различать их надо:
- *   - `no_free_accounts`     — свободных аккаунтов нет (пул исчерпан на сутки);
+ *   - `no_free_accounts`     — в пуле нет ни одного аккаунта;
  *   - `no_tokens_ready`      — аккаунты есть, а пары токенов нет (отдавать нечего);
- *   - `no_handable_accounts` — кандидаты были, но все отбракованы (оборванная
- *     цепочка токенов, клетку забрали, вендор не ответил);
- *   - `vendor_unavailable`     — вендор не пускает Карман с нашего адреса
- *     (клетку забрать нельзя), аккаунт сейчас не выдадут.
- * Схлопывать их в одно «пусто» нельзя: у них разные сроки ожидания и разные
+ *   - `no_handable_accounts` — кандидаты были, но все отбракованы (неделя
+ *     исчерпана или всё отсечено фильтрами запроса);
+ *   - `accounts_exhausted`   — в окне суток (05:00 → 05:00 МСК) все аккаунты уже
+ *     отданы: до 05:00 брать нечего.
+ * ⚠️ `vendor_unavailable` в этом списке НЕТ: выдача к вендору не ходит и такой
+ * причины не отдаёт (контракт 15.12.2026). Отказ вендора — наша собственная
+ * причина, её ставит потребитель, когда агент не отработал на аккаунте.
+ * Схлопывать причины в одно «пусто» нельзя: у них разные сроки ожидания и разные
  * причины (ADR-0017 «Сарафана», brain G619).
  */
 export async function takeAccount(
@@ -222,26 +253,11 @@ export async function takeAccount(
 }
 
 /** Причина пустоты → класс отказа: чем «пустее», тем дольше ждать. */
-export function emptyReasonToFailure(reason: string): KarmanFailureReason {
+export function emptyReasonToFailure(reason: string): KarmanPoolFailureReason {
   if (reason === 'no_tokens_ready') return 'pool_no_tokens';
   if (reason === 'no_handable_accounts') return 'pool_no_handable';
-  if (reason === 'vendor_unavailable') return 'vendor_unavailable';
+  if (reason === 'accounts_exhausted') return 'accounts_exhausted';
   return 'pool_empty';
-}
-
-/** Продлить цепочку токенов того же аккаунта (access живёт ~12 ч). */
-export async function renewAccount(
-  options: KarmanPoolClientOptions,
-  accountId: number,
-): Promise<KarmanRenewal> {
-  const body = await request(options, 'POST', '/renew', { account_id: accountId });
-  const renewal = body as unknown as KarmanRenewal;
-  // Карман обязан вернуть свежий access. Без него продление бессмысленно: профиль
-  // записался бы с пустым токеном, и агент упал бы на входе с «не авторизован».
-  if (!renewal.access_token) {
-    throw new KarmanPoolError('karman_unavailable', 200, 'Карман не вернул вход при продлении');
-  }
-  return renewal;
 }
 
 /**

@@ -222,15 +222,25 @@ describe('локальное звено ИИваныча', () => {
     expect(availableCalls).toBe(1);
   });
 
-  it('вход протух — цепочка продлевается и прогон повторяется', async () => {
-    let renewCalls = 0;
+  it('вход протух — берём свежий аккаунт и повторяем прогон (продлений нет)', async () => {
+    let availableCalls = 0;
     let runs = 0;
     const outcome = await answerQuestionLocally('вопрос', {
       config: config(),
       pool: fakePool({
-        renew: async () => {
-          renewCalls += 1;
-          return { ok: true as const, value: { accessToken: 'access-2', expiresAtMs: Date.now() + 8 * 60 * 60 * 1000 } };
+        available: async () => {
+          availableCalls += 1;
+          // Первый вызов — текущий аккаунт, второй — СВЕЖИЙ (продлить уже нельзя).
+          const id = availableCalls === 1 ? 67 : 68;
+          return {
+            ok: true as const,
+            value: {
+              account: { id },
+              reason: null,
+              accessToken: `access-${id}`,
+              expiresAtMs: Date.now() + 8 * 60 * 60 * 1000,
+            },
+          };
         },
       }),
       run: async () => {
@@ -238,11 +248,13 @@ describe('локальное звено ИИваныча', () => {
         if (runs === 1) {
           return { ok: false as const, reason: 'auth', message: 'stored oauth credential record is invalid', details: {} };
         }
-        return { ok: true as const, answer: 'ответ после продления', details: {} };
+        return { ok: true as const, answer: 'ответ со свежим аккаунтом', details: {} };
       },
     });
 
-    expect(renewCalls).toBe(1);
+    // Продлений нет (контракт выдачи от 15.12.2026): протухший вход заменяется
+    // следующим аккаунтом по кругу, а не обновляется тем же.
+    expect(availableCalls).toBe(2);
     expect(runs).toBe(2);
     expect(outcome.ok).toBe(true);
   });
@@ -313,7 +325,6 @@ describe('локальное звено ИИваныча', () => {
 
   it('перебор ограничен: два отказа подряд — дальше не крутимся', async () => {
     let availableCalls = 0;
-    let renewCalls = 0;
     let runs = 0;
     const pool = fakePool({
       available: async () => {
@@ -328,10 +339,6 @@ describe('локальное звено ИИваныча', () => {
           },
         };
       },
-      renew: async () => {
-        renewCalls += 1;
-        return { ok: true as const, value: { accessToken: 'access-2', expiresAtMs: Date.now() + 8 * 60 * 60 * 1000 } };
-      },
     });
 
     const outcome = await answerQuestionLocally('вопрос', {
@@ -343,10 +350,9 @@ describe('локальное звено ИИваныча', () => {
       },
     });
 
-    // Свой прогон → продление → свежий аккаунт → и всё: дальше крутиться нечем.
-    expect(runs).toBe(3);
+    // Свой прогон → свежий аккаунт → и всё: дальше крутиться нечем.
+    expect(runs).toBe(2);
     expect(availableCalls).toBe(2);
-    expect(renewCalls).toBe(1);
     expect(outcome.ok).toBe(false);
   });
 
@@ -371,26 +377,48 @@ describe('локальное звено ИИваныча', () => {
     expect(status.cause).toBe('no_tokens_ready');
   });
 
-  it('отказ поставщика доезжает как своя причина, а не «нет свободных»', async () => {
+  it('отказ вендора доезжает как своя причина, а не «сломался модуль»', async () => {
+    // Отказ вендора — это не причина пула: аккаунт выдан, а сеть до MiniMax не
+    // прошла (вендор режет по IP). Пул такой причины не отдаёт — её ставим мы.
     const cfg = config();
     const outcome = await answerQuestionLocally('вопрос', {
       config: cfg,
-      pool: fakePool({
-        available: async () => ({
-          ok: true as const,
-          value: { account: null, reason: 'vendor_unavailable', accessToken: null, expiresAtMs: null },
-        }),
+      pool: fakePool(),
+      run: async () => ({
+        ok: false as const,
+        reason: 'exec_failed',
+        message: 'HTTP 429: Too Many Requests',
+        details: {},
       }),
-      run: async () => ({ ok: true as const, answer: 'не должно случиться', details: {} }),
     });
 
     expect(outcome.ok).toBe(false);
     if (outcome.ok) return;
-    expect(outcome.reason).toBe('vendor_unavailable');
     expect(outcome.cause).toBe('vendor_unavailable');
     const status = getLocalLinkStatus({ config: cfg });
-    expect(status.state).toBe('no_accounts');
+    expect(status.state).toBe('broken');
     expect(status.cause).toBe('vendor_unavailable');
+  });
+
+  it('отказ аккаунта не выдаётся за отказ вендора', async () => {
+    // Текст про 500 и протухший вход — это про АККАУНТ: следующий помогает.
+    // Называть это «вендор не отвечает» нельзя — задача у них разная.
+    const cfg = config();
+    const outcome = await answerQuestionLocally('вопрос', {
+      config: cfg,
+      pool: fakePool(),
+      run: async () => ({
+        ok: false as const,
+        reason: 'exec_failed',
+        message: 'HTTP 500: select * from erp_engines — token has expired',
+        details: {},
+      }),
+    });
+
+    expect(outcome.ok).toBe(false);
+    if (outcome.ok) return;
+    expect(outcome.cause).not.toBe('vendor_unavailable');
+    expect(getLocalLinkStatus({ config: cfg }).cause).toBe('module_failed');
   });
 
   it('пул недоступен — это поломка, а не «аккаунтов нет»', async () => {
@@ -491,8 +519,8 @@ describe('локальное звено ИИваныча', () => {
       },
     });
 
-    // Свой прогон → продление → пул вернул тот же id → стоп.
-    expect(runs).toBe(2);
+    // Свой прогон → пул вернул тот же id → стоп (продлений нет).
+    expect(runs).toBe(1);
     expect(availableCalls).toBe(2);
     expect(outcome.ok).toBe(false);
   });

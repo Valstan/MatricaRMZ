@@ -103,7 +103,9 @@ export const CRITICAL_EVENTS_TO_BASKET: readonly BasketRule[] = [
   { code: 'client.critical.flagged', severity: 'error' },
   { code: 'client.minimax.pool_unavailable', severity: 'error' },
   { code: 'client.minimax.quota_exhausted', severity: 'error' },
+  { code: 'client.minimax.vendor_unavailable', severity: 'error' },
   { code: 'server.ai.minimax_pool_unavailable', severity: 'error' },
+  { code: 'server.ai.minimax_vendor_unavailable', severity: 'error' },
   { code: 'server.', severity: 'error', prefix: true },
 ];
 
@@ -152,11 +154,15 @@ const PLAYBOOK: Record<string, string> = {
   'server.ai.learning_failed':
     'Сбой фонового обучения чата ИИваныча. Проверить очередь обучения и доступность модели.',
   'server.ai.minimax_pool_unavailable':
-    'Пул аккаунтов MiniMax не дал аккаунт: запросы оператора обслуживает платный страхователь (DeepSeek). Проверить наполнение бесплатного пула в «Кармане» и, если причина в вендоре (vendor_unavailable), — состояние поставщика: он может не пускать «Карман» с нашего адреса.',
+    'Пул аккаунтов MiniMax не дал аккаунт: запросы оператора обслуживает платный страхователь (DeepSeek). Проверить наполнение бесплатного пула в «Кармане» и окно суток (05:00 → 05:00 МСК): если причина accounts_exhausted, аккаунты вернутся в 05:00.',
+  'server.ai.minimax_vendor_unavailable':
+    'Вендор (MiniMax) не отвечает с этой машины: аккаунт «Карман» отдал, а работать не с чем. Проверить сеть до вендора и лимит по адресу (с бокса MiniMax отвечает 429 / код 1400011431 «Too many free accounts are active from your current network»). Наполнять пул тут нечем — это поломка поставщика или сети, запросы обслуживает платный страхователь (DeepSeek).',
   'client.minimax.pool_unavailable':
-    'На машине оператора локальный MiniMax не получил аккаунт: пул пуст, поставщик отказал или сеть до «Кармана» легла. Проверить по подробностям состояние пула в «Кармане» и связь машины с ним.',
+    'На машине оператора локальный MiniMax не получил аккаунт: пул пуст, аккаунты на сегодня кончились или сеть до «Кармана» легла. Проверить по подробностям состояние пула в «Кармане» и связь машины с ним.',
   'client.minimax.quota_exhausted':
     'На выданных аккаунтах MiniMax кончился баланс (код 50110): локальный расчёт на машине не идёт. Проверить аккаунты в «Кармане» и то, берёт ли клиент свежий аккаунт после отказа.',
+  'client.minimax.vendor_unavailable':
+    'Вендор (MiniMax) не отвечает с машины оператора: аккаунт выдан, а сеть или IP-лимит поставщика не пускают. Проверить сеть до MiniMax с этой машины (с других сетей вендор отвечает).',
 };
 
 const DEFAULT_PLAYBOOK =
