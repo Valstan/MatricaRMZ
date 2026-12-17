@@ -18,9 +18,15 @@ import {
   matricarmzInstallDir,
   openValentinkiSettings,
   readValentinkiSettings,
+  valentinkiSettingsPath,
   valentinkiSupply,
   writeValentinkiSettings,
 } from '../../services/valentinkiService.js';
+import {
+  startValentinkiOverlay,
+  stopValentinkiOverlay,
+  valentinkiOverlayStatus,
+} from '../../services/valentinkiOverlay.js';
 import { createFileLogger } from '../../utils/logger.js';
 
 /**
@@ -194,5 +200,27 @@ export function registerClientOpsIpc(_ctx: IpcContext) {
       logToFile(`valentinki release check error (кнопка): ${String(e)}`);
       throw e;
     }
+  });
+
+  /**
+   * Нативный оверлей оформления (фаза 1 порта) — управление из интерфейса и стенда.
+   *
+   * Сам себя оверлей не запускает: поднимает его явный вызов. Переключение с `.exe` на
+   * натив и вырезка старого контура — фаза 3 плана, поэтому здесь только ручки.
+   *
+   * Настройки оверлей читает из того же файла программы (`settings.ini`) — второго места
+   * настроек у клиента нет.
+   */
+  ipcMain.handle('clientOps:valentinki:overlay-status', async () => valentinkiOverlayStatus());
+  ipcMain.handle('clientOps:valentinki:overlay-start', async () => {
+    const { logToFile } = createFileLogger(app);
+    const res = await startValentinkiOverlay({ settingsPath: valentinkiSettingsPath() });
+    if (res.ok) logToFile('valentinki overlay: запущен');
+    else logToFile(`valentinki overlay failed: ${res.error}`);
+    return res;
+  });
+  ipcMain.handle('clientOps:valentinki:overlay-stop', async () => {
+    stopValentinkiOverlay();
+    return { ok: true };
   });
 }

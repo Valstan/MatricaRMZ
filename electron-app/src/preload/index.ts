@@ -297,6 +297,10 @@ const matricaApi = {
         ipcRenderer.invoke('clientOps:valentinki:settings-set', patch),
       // Проверка опубликованных релизов «Валентинок» — только проверка: ничего не ставит.
       checkRelease: async () => ipcRenderer.invoke('clientOps:valentinki:check-release'),
+      // Нативный оверлей оформления (фаза 1 порта): сам себя не запускает.
+      overlayStatus: async () => ipcRenderer.invoke('clientOps:valentinki:overlay-status'),
+      overlayStart: async () => ipcRenderer.invoke('clientOps:valentinki:overlay-start'),
+      overlayStop: async () => ipcRenderer.invoke('clientOps:valentinki:overlay-stop'),
       onProgress: (handler: (progress: ValentinkiProgress) => void) => {
         const wrapped = (_e: Electron.IpcRendererEvent, payload: ValentinkiProgress) => handler(payload);
         ipcRenderer.on('clientOps:valentinki:progress', wrapped);

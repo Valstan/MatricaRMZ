@@ -305,6 +305,18 @@ export type ValentinkiState = {
 /** Что сейчас происходит с «Валентинками» — оператор видит это в окне обслуживания. */
 export type ValentinkiPhase = 'checking' | 'preparing' | 'installing' | 'launching' | 'done' | 'error';
 
+/**
+ * Состояние нативного оверлея оформления (фаза 1 порта).
+ *
+ * `reason` — почему оверлей сейчас скрыт: «ok», «disabled», «screen-locked»,
+ * «matrix-focused», «idle» или «выключен», когда окно не поднято вовсе.
+ */
+export type ValentinkiOverlayStatus = {
+  running: boolean;
+  visible: boolean;
+  reason: string;
+};
+
 export type ValentinkiProgress = {
   phase: ValentinkiPhase;
   /** Что видит оператор — словами, без технического мусора. */
@@ -2223,6 +2235,12 @@ export type MatricaApi = {
        * установка и обновление только по явному действию).
        */
       checkRelease: () => Promise<ValentinkiReleaseCheckResult>;
+      /** Нативный оверлей оформления: запущен ли и почему сейчас скрыт. */
+      overlayStatus: () => Promise<ValentinkiOverlayStatus>;
+      /** Поднять нативный оверлей (фаза 1 порта; сам себя он не запускает). */
+      overlayStart: () => Promise<{ ok: true } | { ok: false; error: string }>;
+      /** Снять нативный оверлей. */
+      overlayStop: () => Promise<{ ok: true }>;
     };
   };
   maintenance: {
