@@ -1,23 +1,27 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it } from 'vitest';
 
 import {
   VALENTINKI_OVERLAY_DARK_COLOR,
   VALENTINKI_OVERLAY_IDLE_SECONDS,
   VALENTINKI_OVERLAY_LIGHT_COLOR,
-  valentinkiOverlayDataUrl,
   valentinkiOverlayFloorColors,
-  valentinkiOverlayHtml,
   valentinkiOverlayShowDecision,
 } from './valentinkiOverlay.js';
 import { VALENTINKI_WIDGET_DEFAULTS } from './valentinkiSettings.js';
 
 /**
- * Нативный оверлей «Валентинок» — фаза 1 (хост окна + сцена «Календарь РМЗ»).
+ * Нативный оверлей «Валентинок» — хост окна и решение о показе.
  *
  * Electron в тесте не поднимается: проверяются чистые решения модуля — когда оверлей
- * показывается, что уходит в сцену и как страница сцены устроена. Поведение окна
- * (прозрачность, сквозной ввод, always-on-top) проверено стендом Ф0 17.12.2026.
+ * показывается и какие цвета у виджета. Поведение окна (прозрачность, сквозной ввод,
+ * always-on-top) проверено стендом Ф0 17.12.2026, а сама сцена — отдельным тестом.
  */
+
+/** Файл страницы сцены — в репозитории, а не в собранном клиенте. */
+const SCENE_HTML = readFileSync(fileURLToPath(new URL('../../renderer/overlay.html', import.meta.url)), 'utf8');
 
 describe('решение «показывать оверлей или прятать»', () => {
   const base = {
@@ -74,45 +78,6 @@ describe('решение «показывать оверлей или прята
   });
 });
 
-describe('страница сцены', () => {
-  const html = valentinkiOverlayHtml();
-
-  it('самодостаточна: ни файлов, ни сети', () => {
-    expect(html).toContain('<!doctype html>');
-    expect(html).not.toMatch(/src=|href=|https?:\/\//i);
-  });
-
-  it('принимает состояние из главного процесса', () => {
-    expect(html).toContain('window.__valentinkiApply = apply');
-  });
-
-  it('рисует виджет справа над панелью задач', () => {
-    expect(html).toContain('right: 10px');
-    expect(html).toContain('MARGIN_BOTTOM = 28');
-  });
-
-  it('тень та же, что у программы: сдвиг +1/+2 px и полупрозрачный чёрный', () => {
-    expect(html).toContain('text-shadow: 1px 2px 0 rgba(0, 0, 0, 0.51)');
-  });
-
-  it('три этажа: день недели, время, дата — по-русски', () => {
-    expect(html).toContain("weekday: 'long'");
-    expect(html).toContain("month: 'long'");
-    expect(html).toContain("hour: '2-digit', minute: '2-digit', hour12: false");
-    expect(html).toContain("'ru-RU'");
-  });
-
-  it('есть вариант одной строкой', () => {
-    expect(html).toContain('oneline');
-  });
-
-  it('data-URL декодируется обратно в ту же страницу', () => {
-    const url = valentinkiOverlayDataUrl();
-    expect(url.startsWith('data:text/html;charset=utf-8,')).toBe(true);
-    expect(decodeURIComponent(url.slice('data:text/html;charset=utf-8,'.length))).toBe(html);
-  });
-});
-
 describe('цвета этажей', () => {
   it('по умолчанию — цвета программы', () => {
     const colors = valentinkiOverlayFloorColors(VALENTINKI_WIDGET_DEFAULTS, VALENTINKI_OVERLAY_LIGHT_COLOR);
@@ -134,16 +99,35 @@ describe('цвета этажей', () => {
   });
 
   it('невалидный этаж и невалидный общий цвет — цвет темы', () => {
-    const colors = valentinkiOverlayFloorColors(
+    const dark = valentinkiOverlayFloorColors(
       { ...VALENTINKI_WIDGET_DEFAULTS, fg1: '', fg: '' },
       VALENTINKI_OVERLAY_DARK_COLOR,
     );
-    expect(colors.floor1).toBe(VALENTINKI_OVERLAY_DARK_COLOR);
-    // Тема светлая — тёмный текст.
+    expect(dark.floor1).toBe(VALENTINKI_OVERLAY_DARK_COLOR);
     const light = valentinkiOverlayFloorColors(
       { ...VALENTINKI_WIDGET_DEFAULTS, fg1: '', fg: '' },
       VALENTINKI_OVERLAY_LIGHT_COLOR,
     );
     expect(light.floor1).toBe(VALENTINKI_OVERLAY_LIGHT_COLOR);
+  });
+});
+
+describe('страница сцены', () => {
+  it('отдельный вход рендера: не data-URL, а файл', () => {
+    // Сцена — обычная страница рендера: формулы рисунков неона живут в её модуле и
+    // покрыты тестом, а не в строке HTML главного процесса.
+    expect(SCENE_HTML).toContain('<canvas id="neon">');
+    expect(SCENE_HTML).toContain('/src/ui/valentinkiOverlay/scene.ts');
+  });
+
+  it('сцена принимает состояние из главного процесса', () => {
+    const scene = readFileSync(
+      fileURLToPath(new URL('../../renderer/src/ui/valentinkiOverlay/scene.ts', import.meta.url)),
+      'utf8',
+    );
+    expect(scene).toContain('window.__valentinkiApply');
+    // Формулы рисунков — из модуля, а не продублированы в сцене.
+    expect(scene).toContain("from './neon.js'");
+    expect(scene).not.toContain('function valentinkiNeonLevel');
   });
 });
