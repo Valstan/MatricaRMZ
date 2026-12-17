@@ -141,8 +141,9 @@ PR #2416 и PR #2413 в нём физически отсутствовал. Ре
 | Три цифры жирным | `font-weight: 800` («029», «903», «968») ✅ |
 | Полный номер по наведению | `title` = «2224187926321412245226029/531-1/785» и т. п. ✅ |
 
-Снимок — `docs/reports/release-v3-164-0-live-contract-list.png`, отчёт смоука —
-`docs/reports/release-v3-164-0-live-contract-list-smoke.json`.
+Измерения смоука списка — в отчёте `docs/reports/release-v3-164-0-live-contract-list-smoke.json` (6/6 PASS).
+Отдельный снимок — `docs/reports/release-v3-164-0-live-welcome-window.png` — фиксирует **окно приветствия**
+после обновления 3.164.0 («Обновление 3.164.0», состав изменений), а не сам список контрактов.
 
 **Замечание по инструменту:** смоук-скрипт PR #2416
 (`.claude/skills/verifier-electron/scripts/cdp-list-column-widths.mjs`) на боевом клиенте **не годится**:
