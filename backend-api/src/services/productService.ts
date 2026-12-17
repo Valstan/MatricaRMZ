@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 
 import {
@@ -13,6 +13,8 @@ import {
   parseProductStagePayload,
   productItemHolding,
   productStageLabel,
+  PRODUCT_STAGE_DATE_CODES,
+  stageDatesFromStages,
   SyncTableName,
   type DatedProductStage,
 } from '@matricarmz/shared';
@@ -84,6 +86,9 @@ const productCardPatchSchema = z.object({
 type ProductCardPatch = z.infer<typeof productCardPatchSchema>;
 
 const PRODUCT_CARD_PATCH_KEYS = new Set(Object.keys(productCardPatchSchema.shape));
+
+/** Потолок выборки журнала по изделиям (как в клиентской реплике). */
+const MAX_STAGE_ROWS = 5000;
 
 function rejectUnknown(input: Record<string, unknown>): string | null {
   const bad = Object.keys(input).filter((k) => !PRODUCT_CARD_PATCH_KEYS.has(k));
@@ -250,13 +255,142 @@ export async function patchProductCardStrict(
   return { ok: true, row: toProductCardRow(reread[0] ?? row), changed: true };
 }
 
+/**
+ * Этапы изделий из журнала — по карточкам.
+ *
+ * Журнал — источник правды и для текущего этапа, и для дат приёмки/отгрузки.
+ * Колонки карточки (`current_stage_code`, `arrival_date`, `shipping_date`) —
+ * денормализация: они обновляются при отметке этапа, но могут разойтись с
+ * журналом (например, этап отмечен на клиенте офлайн и приехал в push — сервер
+ * карточку не пересчитывал). Поэтому чтение считает по журналу, а колонки —
+ * запасной вариант, когда отметок ещё нет.
+ *
+ * ВЫБОРКА ИДЁТ ЧУНКАМИ ПО КАРТОЧКАМ: список карточек — до 2000, а отметок
+ * этапов на каждую — несколько, и одна выборка на всех упёрлась бы в потолок
+ * и МОЛЧА обрезала бы хвост (этап и даты у части карточек тихо устарели бы).
+ * Потолок на чанк + предупреждение в журнал, если чанк уперся.
+ */
+const STAGE_QUERY_CHUNK = 200;
+
+async function readStagesByEntity(entityIds: readonly string[]): Promise<Map<string, DatedProductStage[]>> {
+  const out = new Map<string, DatedProductStage[]>();
+  const ids = entityIds.map((v) => String(v ?? '').trim()).filter(Boolean);
+  if (ids.length === 0) return out;
+  for (let i = 0; i < ids.length; i += STAGE_QUERY_CHUNK) {
+    const chunk = ids.slice(i, i + STAGE_QUERY_CHUNK);
+    const rows = await db
+      .select({ engineEntityId: operations.engineEntityId, metaJson: operations.metaJson })
+      .from(operations)
+      .where(
+        and(
+          inArray(operations.engineEntityId, chunk),
+          eq(operations.operationType, 'product_stage'),
+          isNull(operations.deletedAt),
+        ),
+      )
+      .limit(MAX_STAGE_ROWS);
+    if (rows.length >= MAX_STAGE_ROWS) {
+      logWarn(
+        `productService: выборка этапов изделий уперлась в потолок ${MAX_STAGE_ROWS} — часть этапов не прочитана`,
+      );
+    }
+    for (const row of rows) {
+      const entityId = String(row.engineEntityId ?? '').trim();
+      if (!entityId) continue;
+      const payload = parseProductStagePayload(row.metaJson ?? null);
+      if (!payload) continue;
+      const list = out.get(entityId) ?? [];
+      list.push({ code: payload.code, at: payload.at });
+      out.set(entityId, list);
+    }
+  }
+  return out;
+}
+
+/**
+ * Текущий этап и даты карточки — по журналу (с запасным вариантом из колонок).
+ *
+ * Считает ДОМЕН (`currentProductStage`, `productItemDatesFromStages`) — тот же
+ * подсчёт, что на клиенте, поэтому сервер и машины не разойдутся в том, где
+ * изделие находится.
+ */
+export function resolveProductStageFacts(
+  row: {
+    id: string;
+    currentStageCode?: string | null;
+    currentStageAt?: number | null;
+    arrivalDate?: number | null;
+    shippingDate?: number | null;
+  },
+  stages: readonly DatedProductStage[],
+): {
+  currentStageCode: string;
+  currentStageName: string;
+  currentStageAt: number | null;
+  arrivalDate: number | null;
+  shippingDate: number | null;
+} {
+  const current = currentProductStage(stages);
+  const dates = stageDatesFromStages(stages, PRODUCT_STAGE_DATE_CODES);
+  const code = current ? current.code : String(row.currentStageCode ?? '');
+  const at = current ? current.at : row.currentStageAt ?? null;
+  return {
+    currentStageCode: code,
+    currentStageName: productStageLabel(code),
+    currentStageAt: at,
+    arrivalDate: dates.arrivalDate ?? row.arrivalDate ?? null,
+    shippingDate: dates.shippingDate ?? row.shippingDate ?? null,
+  };
+}
+
+/**
+ * Даты карточки ПОСЛЕ отметки этапа.
+ *
+ * Журнал побеждает (этап приёмки ⇒ дата приёмки, этап отгрузки ⇒ дата
+ * отгрузки), но если события в журнале НЕТ — дата из колонки карточки
+ * сохраняется: её могли завести вручную или принести из легаси/миграции, и
+ * отметка ДРУГОГО этапа не должна её стирать.
+ *
+ * Отдельная чистая функция — чтобы правило проверялось тестом без БД.
+ */
+export function resolveCardDatesAfterStage(
+  card: { arrivalDate?: number | null; shippingDate?: number | null },
+  stages: readonly DatedProductStage[],
+): {
+  arrivalDate: number | null;
+  shippingDate: number | null;
+} {
+  const dates = stageDatesFromStages(stages, PRODUCT_STAGE_DATE_CODES);
+  return {
+    arrivalDate: dates.arrivalDate ?? card.arrivalDate ?? null,
+    shippingDate: dates.shippingDate ?? card.shippingDate ?? null,
+  };
+}
+
 export async function getProductCardStrict(id: string): Promise<Result<{ row: Record<string, unknown> }>> {
   const productId = String(id ?? '').trim();
   if (!uuid.safeParse(productId).success) return { ok: false, error: 'неверный id изделия' };
   const rows = await db.select().from(erpProductCards).where(eq(erpProductCards.id, productId as any)).limit(1);
   const row = rows[0];
   if (!row || row.deletedAt != null) return { ok: false, error: 'изделие не найдено' };
-  return { ok: true, row: toProductCardRow(row) };
+  const stages = (await readStagesByEntity([productId])).get(productId) ?? [];
+  const facts = resolveProductStageFacts(row, stages);
+  // ОДИН формат ответа (snake_case, как у строки карточки) и СВЕЖИЕ значения:
+  // колонки карточки могли устареть (этап отмечен на клиенте офлайн и приехал
+  // в push), поэтому этап и даты перезаписываются по журналу. Два набора полей
+  // в одном объекте (старые snake_case + новые camelCase) были бы тихим
+  // источником расхождений.
+  const base = toProductCardRow(row);
+  return {
+    ok: true,
+    row: {
+      ...base,
+      arrival_date: facts.arrivalDate,
+      shipping_date: facts.shippingDate,
+      current_stage_code: facts.currentStageCode,
+      current_stage_at: facts.currentStageAt,
+    },
+  };
 }
 
 /**
@@ -291,10 +425,13 @@ export async function listProductCards(): Promise<
     .where(isNull(erpProductCards.deletedAt))
     .orderBy(desc(erpProductCards.updatedAt))
     .limit(2000);
+  // Этапы и даты — из журнала (источник правды), одна выборка на весь список.
+  const stagesByEntity = await readStagesByEntity(rows.map((r) => String(r.id)));
   return {
     ok: true,
     rows: rows.map((r) => {
       const holding = describeProductHolding({ contractId: r.contractId ?? null });
+      const facts = resolveProductStageFacts(r, stagesByEntity.get(String(r.id)) ?? []);
       return {
         id: String(r.id),
         productNumber: String(r.productNumber ?? ''),
@@ -303,11 +440,11 @@ export async function listProductCards(): Promise<
         contractId: r.contractId ? String(r.contractId) : null,
         customerId: r.customerId ? String(r.customerId) : null,
         workshopId: r.workshopId ? String(r.workshopId) : null,
-        arrivalDate: r.arrivalDate ?? null,
-        shippingDate: r.shippingDate ?? null,
-        currentStageCode: String(r.currentStageCode ?? ''),
-        currentStageName: productStageLabel(r.currentStageCode ?? null),
-        currentStageAt: r.currentStageAt ?? null,
+        arrivalDate: facts.arrivalDate,
+        shippingDate: facts.shippingDate,
+        currentStageCode: facts.currentStageCode,
+        currentStageName: facts.currentStageName,
+        currentStageAt: facts.currentStageAt,
         holding: holding.holding,
         holdingLabel: holding.label,
       };
@@ -388,12 +525,23 @@ export async function markProductStage(
 
   // Текущий этап — пересчитывается по всем отметкам (а не «последняя запись»):
   // возврат назад не должен выдавать изделие за более поздний этап.
-  const current = currentProductStage([...stages, { code, at }]);
+  const allStages = [...stages, { code, at }];
+  const current = currentProductStage(allStages);
+  // Даты приёмки и отгрузки — тоже из журнала: этап «Приёмка изделия на завод»
+  // и есть дата приёмки, «Отгрузка изделия заказчику» — дата отгрузки.
+  //
+  // ⚠️ Fallback на колонку карточки: если дату завели вручную (или она пришла
+  // из легаси/миграции), а в журнале нет этапа приёмки — отметка ДРУГОГО этапа
+  // не должна стирать её. Журнал побеждает, но отсутствие события дату не
+  // обнуляет (иначе любая отметка обнулила бы дату в колонке).
+  const dates = resolveCardDatesAfterStage(card, allStages);
   await db
     .update(erpProductCards)
     .set({
       currentStageCode: current?.code ?? null,
       currentStageAt: current?.at ?? null,
+      arrivalDate: dates.arrivalDate,
+      shippingDate: dates.shippingDate,
       updatedAt: ts,
       syncStatus: 'pending',
     })

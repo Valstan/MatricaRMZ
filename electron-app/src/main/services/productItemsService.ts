@@ -15,6 +15,8 @@ import {
   productItemHoldingLabel,
   productItemLabel,
   productStageLabel,
+  PRODUCT_STAGE_DATE_CODES,
+  stageDatesFromStages,
   type DatedProductStage,
   type ProductItemCard,
   type ProductItemListRow,
@@ -48,8 +50,17 @@ import { erpProductCards, operations } from '../database/schema.js';
  *
  * ЗАПИСЬ ЭТАПА — локально и офлайн: строка в журнал со статусом `pending`
  * (уходит в push тем же путём, что и этапы двигателя), текущий этап
- * пересчитывается из журнала. Таблицу `erp_product_cards` клиент не пишет:
- * в клиентском синке она pull-only, и запись в неё разошлась бы с сервером.
+ * пересчитывается из журнала.
+ *
+ * ⚠️ ПРЕЖНИЙ КОММЕНТАРИЙ ЗДЕСЬ БЫЛ НЕВЕРНЫМ («таблица `erp_product_cards`
+ * pull-only, клиент её не пишет»). По факту таблица — обычный участник
+ * контракта синка: `shared/src/sync/registry.ts:1136` (запись
+ * `ErpProductCards`, рядом с `ErpEngineCards`), в реплике клиента у неё есть
+ * sync-колонки (`electron-app/src/main/database/schema.ts:499-522`), а
+ * владелец записи — `permission` (`shared/src/domain/ledgerAuthz.ts:145-152`):
+ * карточку изделия можно завести ЛОКАЛЬНО и отправить push'ем, ровно как
+ * карточку двигателя. Комментарий вводил в заблуждение и стоил неверной
+ * архитектуры приёма (серверная дверь вместо офлайн-записи).
  */
 
 type CardRow = typeof erpProductCards.$inferSelect;
@@ -99,11 +110,18 @@ function kindOf(row: { productKind?: string | null }): {
 }
 
 /**
- * Отметки этапов изделия из журнала — по коду операции `product_stage`.
+ * Отметки этапов изделий из журнала — по карточкам.
  *
- * Одна выборка наMany изделий: список карточек не должен превращаться в N
+ * Одна выборка на МНОГО изделий: список карточек не должен превращаться в N
  * запросов (у журнала десятки тысяч строк по всем карточкам завода).
+ *
+ * ВЫБОРКА ИДЁТ ЧУНКАМИ ПО КАРТОЧКАМ: список карточек — до 2000, а отметок
+ * этапов на каждую — несколько, и одна выборка на всех упёрлась бы в потолок
+ * и МОЛЧА обрезала бы хвост (даты приёмки/отгрузки у части изделий тихо
+ * оказались бы пустыми).
  */
+const STAGE_QUERY_CHUNK = 200;
+
 async function readStagesByEntity(
   db: BetterSQLite3Database,
   entityIds: readonly string[],
@@ -111,42 +129,45 @@ async function readStagesByEntity(
   const out = new Map<string, StageBundle>();
   const ids = entityIds.map((id) => text(id)).filter(Boolean);
   if (ids.length === 0) return out;
-  const rows = (await db
-    .select({
-      engineEntityId: operations.engineEntityId,
-      metaJson: operations.metaJson,
-      performedAt: operations.performedAt,
-      performedBy: operations.performedBy,
-    })
-    .from(operations)
-    .where(
-      and(
-        inArray(operations.engineEntityId, ids),
-        eq(operations.operationType, 'product_stage'),
-        isNull(operations.deletedAt),
-      ),
-    )
-    .limit(MAX_STAGE_ROWS)) as Array<{
-    engineEntityId: string;
-    metaJson: string | null;
-    performedAt: number | null;
-    performedBy: string | null;
-  }>;
+  for (let i = 0; i < ids.length; i += STAGE_QUERY_CHUNK) {
+    const chunk = ids.slice(i, i + STAGE_QUERY_CHUNK);
+    const rows = (await db
+      .select({
+        engineEntityId: operations.engineEntityId,
+        metaJson: operations.metaJson,
+        performedAt: operations.performedAt,
+        performedBy: operations.performedBy,
+      })
+      .from(operations)
+      .where(
+        and(
+          inArray(operations.engineEntityId, chunk),
+          eq(operations.operationType, 'product_stage'),
+          isNull(operations.deletedAt),
+        ),
+      )
+      .limit(MAX_STAGE_ROWS)) as Array<{
+      engineEntityId: string;
+      metaJson: string | null;
+      performedAt: number | null;
+      performedBy: string | null;
+    }>;
 
-  for (const row of rows) {
-    const entityId = text(row.engineEntityId);
-    if (!entityId) continue;
-    const payload = parseProductStagePayload(row.metaJson ?? null);
-    if (!payload) continue;
-    const bundle = out.get(entityId) ?? emptyBundle();
-    bundle.dated.push({ code: payload.code, at: payload.at });
-    bundle.marks.push({
-      code: payload.code,
-      name: payload.name || productStageLabel(payload.code),
-      at: payload.at,
-      by: payload.by ?? text(row.performedBy) ?? null,
-    });
-    out.set(entityId, bundle);
+    for (const row of rows) {
+      const entityId = text(row.engineEntityId);
+      if (!entityId) continue;
+      const payload = parseProductStagePayload(row.metaJson ?? null);
+      if (!payload) continue;
+      const bundle = out.get(entityId) ?? emptyBundle();
+      bundle.dated.push({ code: payload.code, at: payload.at });
+      bundle.marks.push({
+        code: payload.code,
+        name: payload.name || productStageLabel(payload.code),
+        at: payload.at,
+        by: payload.by ?? text(row.performedBy) ?? null,
+      });
+      out.set(entityId, bundle);
+    }
   }
   return out;
 }
@@ -178,6 +199,11 @@ function toListRow(row: CardRow, bundle: StageBundle): ProductItemListRow {
   const holding = holdingOf(row);
   const kind = kindOf(row);
   const stage = currentStageOf(bundle, row);
+  // Даты приёмки и отгрузки — ИЗ ЖУРНАЛА (источник правды), колонка карточки
+  // лишь запасной вариант (карточка заведена с датой, но отметки этапа ещё не
+  // было). Считает домен — тот же подсчёт на сервере, чтобы клиент и сервер
+  // не разошлись в датах.
+  const dates = stageDatesFromStages(bundle.dated, PRODUCT_STAGE_DATE_CODES);
   return {
     id: text(row.id),
     productNumber: text(row.productNumber),
@@ -188,8 +214,8 @@ function toListRow(row: CardRow, bundle: StageBundle): ProductItemListRow {
     contractSectionNumber: row.contractSectionNumber ? text(row.contractSectionNumber) : null,
     customerId: row.customerId ? text(row.customerId) : null,
     workshopId: row.workshopId ? text(row.workshopId) : null,
-    arrivalDate: row.arrivalDate ?? null,
-    shippingDate: row.shippingDate ?? null,
+    arrivalDate: dates.arrivalDate ?? row.arrivalDate ?? null,
+    shippingDate: dates.shippingDate ?? row.shippingDate ?? null,
     currentStageCode: stage.code,
     currentStageName: stage.name,
     currentStageAt: stage.at,
