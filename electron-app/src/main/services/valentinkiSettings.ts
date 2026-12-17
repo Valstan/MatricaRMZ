@@ -34,6 +34,8 @@ export { VALENTINKI_FIREWORK_INTERVALS };
 const SECTION_APP = 'app';
 /** Секция файла настроек, где живёт праздничное оформление. */
 const SECTION_FESTIVE = 'festive';
+/** Секция файла настроек, где живёт внешний вид виджета «Календарь РМЗ». */
+const SECTION_WIDGET = 'widget';
 
 /** «Календарь РМЗ» (ключ программы `widget` в секции `[app]`). */
 const KEY_WIDGET = 'widget';
@@ -362,5 +364,157 @@ export async function writeValentinkiSettingsFile(
     return { ok: true, settings: parseValentinkiSettings(updated) };
   } catch (e) {
     return { ok: false, error: `не удалось сохранить настройки оформления: ${String(e)}` };
+  }
+}
+
+/* ───────────────────────── Внешний вид виджета «Календарь РМЗ» ───────────────────────── */
+
+/**
+ * Внешний вид виджета — секция `[widget]` того же файла программы.
+ *
+ * Зачем клиент его читает: нативный оверлей рисует те же три этажа теми же цветами, что и
+ * виджет программы («Валентинки», `DateWidget.cs`), а настройки по-прежнему лежат в ЕЁ
+ * файле — второго места настроек клиент не заводит.
+ *
+ * Ключи и умолчания — из кода программы (`DateWidget.cs:146-179`, `ValentinkiDefaults.cs:56-72`).
+ * Имена цветов (`ColorTranslator.FromHtml`) в нативе не понимаем: только hex с `#` или без.
+ */
+export type ValentinkiWidgetAppearance = {
+  /** Имя шрифта; невалидное имя браузер сам откатит — здесь только строка. */
+  font: string;
+  /** 2 — столбик из трёх этажей (день недели, время, дата); 1 — одна строка. */
+  variant: 1 | 2;
+  /** Целевая ширина текста времени в столбике, px (140…700). */
+  width: number;
+  /** Кегль одной строки, pt (7…40). */
+  size: number;
+  /** Жирность дня недели и даты; время в столбике жирное всегда. */
+  bold: boolean;
+  /** Общий цвет — резерв, когда цвет этажа пуст или невалиден. */
+  fg: string;
+  /** Этаж 1 — день недели. */
+  fg1: string;
+  /** Этаж 2 — время (и вся строка в варианте 1). */
+  fg2: string;
+  /** Этаж 3 — дата. */
+  fg3: string;
+};
+
+/** Умолчания программы для виджета. */
+export const VALENTINKI_WIDGET_DEFAULTS: ValentinkiWidgetAppearance = {
+  font: 'Segoe UI',
+  variant: 2,
+  width: 200,
+  size: 13,
+  bold: false,
+  fg: '#F0F0F0',
+  fg1: '#9BE8B4',
+  fg2: '#FFFF00',
+  fg3: '#FF9AA2',
+};
+
+/** Границы значений, которые понимает виджет программы. */
+const WIDGET_WIDTH_MIN = 140;
+const WIDGET_WIDTH_MAX = 700;
+const WIDGET_SIZE_MIN = 7;
+const WIDGET_SIZE_MAX = 40;
+
+/**
+ * Привести цвет к `#RRGGBB`.
+ *
+ * Понимаем `#rgb`, `#rrggbb` и те же значения без решётки. Имена цветов и прочее
+ * возвращаем как `null` — вызывающий код тогда откатится на резервный цвет.
+ */
+export function normalizeWidgetColor(value: string | undefined | null): string | null {
+  if (value === undefined || value === null) return null;
+  const raw = value.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(raw)) {
+    return `#${raw
+      .split('')
+      .map((c) => c + c)
+      .join('')
+      .toUpperCase()}`;
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(raw)) return `#${raw.toUpperCase()}`;
+  return null;
+}
+
+/** Целое число из значения ключа в границах; вне границ — `null`. */
+function parseBoundedInt(value: string | undefined, min: number, max: number): number | null {
+  if (value === undefined) return null;
+  const n = Number.parseInt(value.trim(), 10);
+  if (!Number.isFinite(n) || n < min || n > max) return null;
+  return n;
+}
+
+/**
+ * Разобрать секцию `[widget]` в внешний вид виджета.
+ *
+ * Чего в файле нет — берём умолчание программы. Что есть, но не проходит валидацию
+ * (нечисло, число вне границ, не-hex цвет) — считаем **пустым**: виджет в этом случае
+ * откатывается на общий цвет `fg`, а если и он невалиден — на цвет темы
+ * (`DateWidget.cs:733-750`). Поэтому цвет этажа здесь может прийти пустой строкой.
+ */
+export function parseValentinkiWidgetAppearance(text: string): ValentinkiWidgetAppearance {
+  const values = parseValentinkiValues(text);
+  const d = VALENTINKI_WIDGET_DEFAULTS;
+  const get = (key: string) => values.get(`${SECTION_WIDGET}:${key}`);
+  const variant = parseBoundedInt(get('variant'), 1, 2);
+  const width = parseBoundedInt(get('width'), WIDGET_WIDTH_MIN, WIDGET_WIDTH_MAX);
+  const size = parseBoundedInt(get('size'), WIDGET_SIZE_MIN, WIDGET_SIZE_MAX);
+  const font = get('font')?.trim();
+  /**
+   * Цвет: ключа нет — умолчание программы; ключ есть, но не hex — пустая строка
+   * (откат на `fg` сделает `widgetFloorColor`).
+   */
+  const color = (key: string, fallback: string): string => {
+    const raw = get(key);
+    if (raw === undefined) return fallback;
+    return normalizeWidgetColor(raw) ?? '';
+  };
+  return {
+    font: font ? font : d.font,
+    variant: variant === 1 ? 1 : 2,
+    width: width ?? d.width,
+    size: size ?? d.size,
+    bold: parseBool(get('bold'), d.bold),
+    fg: color('fg', d.fg),
+    fg1: color('fg1', d.fg1),
+    fg2: color('fg2', d.fg2),
+    fg3: color('fg3', d.fg3),
+  };
+}
+
+/**
+ * Цвет этажа: цвет этажа → общий `fg` → цвет темы.
+ *
+ * Тему передаёт вызывающий: в тёмной — светлый текст, в светлой — тёмный
+ * (`DateWidget.cs:733-750`).
+ */
+export function widgetFloorColor(
+  appearance: ValentinkiWidgetAppearance,
+  floor: 1 | 2 | 3,
+  themeColor: string,
+): string {
+  const own = normalizeWidgetColor(appearance[`fg${floor}` as const]);
+  if (own) return own;
+  const general = normalizeWidgetColor(appearance.fg);
+  if (general) return general;
+  return themeColor;
+}
+
+/**
+ * Прочитать внешний вид виджета из файла программы (нет файла — умолчания программы).
+ *
+ * Файл читается как UTF-8: имена шрифтов и комментарии в нём могут быть кириллическими
+ * (сам виджет читает его тоже как UTF-8). Для записи настроек клиент по-прежнему
+ * пользуется latin1-чтением — там важно не менять ни байта.
+ */
+export function readValentinkiWidgetAppearance(path: string): ValentinkiWidgetAppearance {
+  try {
+    if (!existsSync(path)) return { ...VALENTINKI_WIDGET_DEFAULTS };
+    return parseValentinkiWidgetAppearance(readFileSync(path, 'utf8'));
+  } catch {
+    return { ...VALENTINKI_WIDGET_DEFAULTS };
   }
 }

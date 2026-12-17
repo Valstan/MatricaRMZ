@@ -3,11 +3,15 @@ import { describe, expect, it } from 'vitest';
 import {
   VALENTINKI_DEFAULT_SETTINGS,
   VALENTINKI_PROGRAM_DEFAULTS,
+  VALENTINKI_WIDGET_DEFAULTS,
   hasValentinkiEntry,
+  normalizeWidgetColor,
   parseValentinkiSettings,
+  parseValentinkiWidgetAppearance,
   setValentinkiSettings,
   valentinkiDefaultEntries,
   valentinkiSettingsEntries,
+  widgetFloorColor,
 } from './valentinkiSettings.js';
 
 /**
@@ -192,5 +196,70 @@ describe('настройки «Валентинок»: что именно кл�
     );
     // Ничего «лишнего»: шрифт, цвета этажей и режим ленты — не наши.
     expect(keys.some((k) => k.endsWith(':font') || k.endsWith(':fg1') || k.endsWith(':variant'))).toBe(false);
+  });
+});
+
+/**
+ * Внешний вид виджета «Календарь РМЗ» — секция `[widget]` того же файла программы.
+ *
+ * Нативный оверлей рисует те же три этажа теми же цветами, поэтому важно повторить
+ * поведение виджета, а не «красиво по-своему»: умолчания — программные, невалидное
+ * значение откатывается на общий цвет, а не на умолчание этажа.
+ */
+describe('внешний вид виджета «Календарь РМЗ»', () => {
+  it('пустой файл — умолчания программы', () => {
+    expect(parseValentinkiWidgetAppearance('')).toEqual(VALENTINKI_WIDGET_DEFAULTS);
+  });
+
+  it('читает секцию [widget] и не путает её с одноимённым ключом [app]', () => {
+    const text = '[app]\nwidget=1\n\n[widget]\nfont=Consolas\nsize=25\nvariant=2\nwidth=260\nbold=1\n';
+    const a = parseValentinkiWidgetAppearance(text);
+    expect(a.font).toBe('Consolas');
+    expect(a.size).toBe(25);
+    expect(a.width).toBe(260);
+    expect(a.bold).toBe(true);
+  });
+
+  it('значения вне границ программы игнорируются', () => {
+    const text = '[widget]\nwidth=9000\nsize=2\nvariant=7\n';
+    const a = parseValentinkiWidgetAppearance(text);
+    expect(a.width).toBe(VALENTINKI_WIDGET_DEFAULTS.width);
+    expect(a.size).toBe(VALENTINKI_WIDGET_DEFAULTS.size);
+    expect(a.variant).toBe(2);
+  });
+
+  it('цвета этажей берутся из файла, короткий hex разворачивается', () => {
+    const text = '[widget]\nfg1=#abc\nfg2=ff0000\n';
+    const a = parseValentinkiWidgetAppearance(text);
+    expect(a.fg1).toBe('#AABBCC');
+    expect(a.fg2).toBe('#FF0000');
+    // Ключа нет — умолчание программы.
+    expect(a.fg3).toBe(VALENTINKI_WIDGET_DEFAULTS.fg3);
+  });
+
+  it('не-hex цвет считается пустым: откат на общий цвет, потом на тему', () => {
+    const text = '[widget]\nfg=red\nfg1=lavender\n';
+    const a = parseValentinkiWidgetAppearance(text);
+    expect(a.fg1).toBe('');
+    expect(a.fg).toBe('');
+    expect(widgetFloorColor(a, 1, '#202020')).toBe('#202020');
+  });
+
+  it('цвет этажа важнее общего цвета; отсутствующий ключ — умолчание этажа', () => {
+    const text = '[widget]\nfg=#111111\nfg2=#FFFF00\n';
+    const a = parseValentinkiWidgetAppearance(text);
+    expect(widgetFloorColor(a, 2, '#202020')).toBe('#FFFF00');
+    // Ключа fg3 в файле нет — виджет рисует умолчание этажа, а не общий цвет:
+    // общий цвет вступает только когда значение этажа есть, но невалидно.
+    expect(widgetFloorColor(a, 3, '#202020')).toBe(VALENTINKI_WIDGET_DEFAULTS.fg3);
+  });
+
+  it('normalizeWidgetColor понимает hex с решёткой и без, остальное отвергает', () => {
+    expect(normalizeWidgetColor('#9BE8B4')).toBe('#9BE8B4');
+    expect(normalizeWidgetColor('9be8b4')).toBe('#9BE8B4');
+    expect(normalizeWidgetColor('#abc')).toBe('#AABBCC');
+    expect(normalizeWidgetColor('red')).toBeNull();
+    expect(normalizeWidgetColor('')).toBeNull();
+    expect(normalizeWidgetColor(undefined)).toBeNull();
   });
 });
