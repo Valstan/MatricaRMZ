@@ -165,6 +165,20 @@ export type ProductStageTemplate = {
 };
 
 /**
+ * Код этапа «Приёмка изделия на завод».
+ *
+ * Экспортируется, потому что на нём стоит общее правило дат приёмки и отгрузки
+ * (`shared/src/domain/stageDates.ts`) — там коды берутся ОТСЮДА, а не
+ * дублируются строкой: переименование этапа не должно молча ломать даты.
+ */
+export const PRODUCT_ARRIVAL_STAGE_CODE = 'product_arrival' as const;
+
+/**
+ * Код этапа «Отгрузка изделия заказчику» — см. `PRODUCT_ARRIVAL_STAGE_CODE`.
+ */
+export const PRODUCT_SHIPPED_STAGE_CODE = 'product_shipped' as const;
+
+/**
  * Линейка этапов изделия по умолчанию.
  *
  * Ранги — свои, не как у двигателя: линейка двигателя привязана к его
@@ -172,14 +186,14 @@ export type ProductStageTemplate = {
  * другой дорогой (осмотр → ТЗ → изготовление → сборка → испытание).
  */
 export const DEFAULT_PRODUCT_STAGE_TEMPLATES: readonly ProductStageTemplate[] = [
-  { code: 'product_arrival', name: 'Приёмка изделия на завод', sortOrder: 10 },
+  { code: PRODUCT_ARRIVAL_STAGE_CODE, name: 'Приёмка изделия на завод', sortOrder: 10 },
   { code: 'product_inspection', name: 'Осмотр изделия', sortOrder: 20 },
   { code: 'product_spec', name: 'Техническое задание согласовано', sortOrder: 30 },
   { code: 'product_manufacturing', name: 'Изготовление / ремонт изделия', sortOrder: 40 },
   { code: 'product_assembly', name: 'Сборка изделия', sortOrder: 50 },
   { code: 'product_testing', name: 'Испытания изделия', sortOrder: 60 },
   { code: 'product_otk', name: 'Выходной контроль ОТК', sortOrder: 70 },
-  { code: 'product_shipped', name: 'Отгрузка изделия заказчику', sortOrder: 80 },
+  { code: PRODUCT_SHIPPED_STAGE_CODE, name: 'Отгрузка изделия заказчику', sortOrder: 80 },
   { code: 'product_accepted', name: 'Приёмка изделия заказчиком', sortOrder: 90 },
   { code: 'product_scrap', name: 'Утиль и брак', sortOrder: 0, sideBranch: true },
 ];
