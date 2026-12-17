@@ -24,7 +24,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sevenBin from '7zip-bin'
 
-const MANIFEST_URL = 'https://raw.githubusercontent.com/Valstan/kompik-releases/main/latest.json'
 const PASSWORD = '111'
 const INNER_DIR = 'valentinki' // верхний каталог внутри zip → аккуратная распаковка
 const SETUP_FILE = 'Valentinki-Setup.exe'
@@ -37,6 +36,14 @@ const outDir = path.resolve(here, '..', 'build', 'valentinki')
 const outZip = path.join(outDir, 'valentinki.zip')
 const outManifest = path.join(outDir, MANIFEST_FILE)
 const cachedSetup = path.join(outDir, SETUP_FILE)
+
+/**
+ * Адрес манифеста релизов «Валентинок» — **один источник** с клиентом и проверкой поставки.
+ *
+ * Раньше он был написан в трёх местах; правка одного из них тихо расходила сборку с клиентом.
+ * Теперь все трое читают `valentinki-release-meta.json` рядом с этим скриптом.
+ */
+const MANIFEST_URL = JSON.parse(readFileSync(path.join(here, 'valentinki-release-meta.json'), 'utf8')).manifestUrl
 
 function sha256(file) {
   return createHash('sha256').update(readFileSync(file)).digest('hex')

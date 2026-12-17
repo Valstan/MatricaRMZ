@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { DEFAULT_VALENTINKI_SETTINGS } from '@matricarmz/shared';
+
 import {
   VALENTINKI_DEFAULT_SETTINGS,
-  VALENTINKI_PROGRAM_DEFAULTS,
   VALENTINKI_WIDGET_DEFAULTS,
   hasValentinkiEntry,
   normalizeWidgetColor,
@@ -72,10 +73,10 @@ describe('настройки «Валентинок»: чтение файла �
 
   it('нет файла — дефолты самой программы, а не наши', () => {
     const settings = parseValentinkiSettings('');
-    expect(settings).toEqual(VALENTINKI_PROGRAM_DEFAULTS);
+    expect(settings).toEqual(DEFAULT_VALENTINKI_SETTINGS);
     // У программы интервал по умолчанию 15 минут, а не полчаса — и «рандом» выключен.
-    expect(VALENTINKI_PROGRAM_DEFAULTS.fireworksIntervalMinutes).toBe(15);
-    expect(VALENTINKI_PROGRAM_DEFAULTS.fireworksRandom).toBe(false);
+    expect(DEFAULT_VALENTINKI_SETTINGS.fireworksIntervalMinutes).toBe(15);
+    expect(DEFAULT_VALENTINKI_SETTINGS.fireworksRandom).toBe(false);
   });
 
   it('«выключено» в интервале читается как ноль', () => {

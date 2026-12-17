@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import type { ValentinkiSettings } from '@matricarmz/shared';
-import { VALENTINKI_FIREWORK_INTERVALS } from '@matricarmz/shared';
+import { DEFAULT_VALENTINKI_SETTINGS, VALENTINKI_FIREWORK_INTERVALS } from '@matricarmz/shared';
 
 /** Настройки оформления — тип общий с рендером (`@matricarmz/shared`). */
 export type { ValentinkiSettings };
@@ -79,15 +79,12 @@ export const VALENTINKI_DEFAULT_SETTINGS: ValentinkiSettings = {
  * Их не надо дублировать: они уже внутри программы. Значения взяты из её кода
  * (`ValentinkiDefaults.cs`: `DateWidget=true`, `FestiveNeon=true`, `FestiveFireworks=true`;
  * `FireworkModes.cs`: `DefaultInterval="15"`, «рандомизировать всё» выключено).
+ *
+ * Набор **один на проект**: `DEFAULT_VALENTINKI_SETTINGS` в
+ * `shared/src/domain/valentinkiState.ts` (его же берёт рендер). Раньше здесь был свой
+ * такой же список — правка одного из двух разъезжала главный процесс и рендер.
  */
-export const VALENTINKI_PROGRAM_DEFAULTS: ValentinkiSettings = {
-  calendarWidget: true,
-  neonEdges: true,
-  fireworks: true,
-  fireworksIntervalMinutes: 15,
-  fireworksRandom: false,
-  fireworksRepeatSame: false,
-};
+const PROGRAM_DEFAULTS = DEFAULT_VALENTINKI_SETTINGS;
 
 /** Одна запись в файл настроек: секция, ключ, значение. */
 export type ValentinkiEntry = { section: string; key: string; value: string };
@@ -129,7 +126,7 @@ export function fireworkIntervalValue(minutes: number): string {
  */
 export function parseValentinkiSettings(text: string): ValentinkiSettings {
   const values = parseValentinkiValues(text);
-  const d = VALENTINKI_PROGRAM_DEFAULTS;
+  const d = PROGRAM_DEFAULTS;
   return {
     calendarWidget: parseBool(values.get(`${SECTION_APP}:${KEY_WIDGET}`), d.calendarWidget),
     neonEdges: parseBool(values.get(`${SECTION_FESTIVE}:${KEY_NEON}`), d.neonEdges),
@@ -194,7 +191,7 @@ export function valentinkiDefaultEntries(text: string, opts: { neonMode: string 
     { section: SECTION_FESTIVE, key: KEY_NEONMODE, value: opts.neonMode },
   ];
   const d = VALENTINKI_DEFAULT_SETTINGS;
-  const p = VALENTINKI_PROGRAM_DEFAULTS;
+  const p = PROGRAM_DEFAULTS;
   const candidates: Array<ValentinkiEntry & { programDefault: string }> = [
     {
       section: SECTION_APP,
@@ -339,10 +336,10 @@ export function setValentinkiSettings(text: string, patch: Partial<ValentinkiSet
 /** Прочитать настройки из файла программы (нет файла — дефолты программы). */
 export function readValentinkiSettingsFile(path: string): ValentinkiSettings {
   try {
-    if (!existsSync(path)) return { ...VALENTINKI_PROGRAM_DEFAULTS };
+    if (!existsSync(path)) return { ...PROGRAM_DEFAULTS };
     return parseValentinkiSettings(readFileSync(path).toString('latin1'));
   } catch {
-    return { ...VALENTINKI_PROGRAM_DEFAULTS };
+    return { ...PROGRAM_DEFAULTS };
   }
 }
 
