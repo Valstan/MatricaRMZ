@@ -38,12 +38,27 @@
  * а не по байтам на диске: переводы строк — артефакт платформы, и из-за них
  * один и тот же индекс проходил гейт в CI и падал на машине разработчика.
  *
+ * ── Охват ссылок ────────────────────────────────────────────────────────
+ *
+ * Проверяются относительные ссылки в тех же файлах, формами которых живёт
+ * пред-полёт: индексы (handoff, done-индекс, открытые пункты, грабли, реестр)
+ * и файлы пунктов/записей (`docs/pending/`, `docs/gotchas/`).
+ *
+ * Что НЕ проверяется и почему:
+ *   • архивы (`docs/plans/_archive`, `docs/pending/_archive`) — по конвенции
+ *     архива (`docs/plans/_archive/README.md`) ссылки в исторических
+ *     документах после переезда на уровень глубже не чинятся;
+ *   • ссылки за пределы репозитория (соседний проект `brain_matrica`) — не
+ *     наша память; их наличие проверяется по месту;
+ *   • внешние схемы (`http(s):`, `mailto:`), якоря и абсолютные пути.
+ *
  * ── Запуск ───────────────────────────────────────────────────────────────
  *
  *   node scripts/docs/close-session-check.mjs              # контекст + формы
  *   node scripts/docs/close-session-check.mjs --collect    # только контекст
  *   node scripts/docs/close-session-check.mjs --forms      # только формы
  *   node scripts/docs/close-session-check.mjs --limits     # потолки в JSON
+ *   node scripts/docs/close-session-check.mjs --scope      # охват проверки ссылок
  *   node scripts/docs/close-session-check.mjs --forms --root <каталог>  # другая фикстура
  *
  * `--root` смотрит в другой каталог (`<root>/docs/...`) — так гейт проверяет
@@ -55,8 +70,8 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -152,6 +167,80 @@ function git(argsList, fallback = '—') {
   } catch {
     return fallback;
   }
+}
+
+/* ── Ссылки в файлах памяти ─────────────────────────────────────────────── */
+
+/**
+ * Охват проверки относительных ссылок — те же файлы, формами которых живёт
+ * пред-полёт. Архивы внутри каталогов (`_archive`) в охват НЕ входят: по
+ * конвенции архива ссылки в исторических документах не чинятся.
+ */
+export const LINK_SCOPE = {
+  /** Индексы и стикеры памяти (относительно `docs/`). */
+  files: [
+    'SESSION_HANDOFF.md',
+    'COMPLETED.md',
+    'PENDING_FOLLOWUPS.md',
+    'GOTCHAS.md',
+    'GLOBAL_MODULES.md',
+  ],
+  /** Каталоги файлов пунктов и файлов записей — берём только верхний уровень. */
+  chunkDirs: ['pending', 'gotchas'],
+};
+
+/** Файлы памяти, в которых проверяются относительные ссылки. */
+export function linkScopeFiles() {
+  const files = LINK_SCOPE.files.map((name) => join(DOCS, name)).filter((p) => existsSync(p));
+  for (const dir of LINK_SCOPE.chunkDirs) {
+    const base = join(DOCS, dir);
+    if (!existsSync(base)) continue;
+    for (const name of readdirSync(base)) {
+      const p = join(base, name);
+      if (!name.endsWith('.md') || !statSync(p).isFile()) continue;
+      files.push(p);
+    }
+  }
+  return files;
+}
+
+/** Ссылка в markdown: `[текст](путь)` — заголовок ссылки не важен. */
+const LINK_RE = /\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+
+/** Код в документе ссылкой не является — вырезаем блоки и инлайновый код. */
+function withoutCode(text) {
+  return text.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
+}
+
+/**
+ * Относительные ссылки в файлах памяти ведут в существующий файл.
+ *
+ * Зачем: переезд документов на уровень глубже (`docs/x.md` → `docs/папка/x.md`)
+ * сдвигает относительные ссылки, и они молча начинают вести в никуда — читатель
+ * и агент теряют адрес. Правило простое: ссылка внутри репозитория ведёт в файл,
+ * который есть.
+ */
+function checkRelativeLinks() {
+  const files = linkScopeFiles();
+  let broken = 0;
+  for (const file of files) {
+    const dir = dirname(file);
+    const where = relative(ROOT, file).replace(/\\/g, '/');
+    for (const m of withoutCode(readText(file)).matchAll(LINK_RE)) {
+      const href = m[2];
+      if (/^(https?:|mailto:|tel:|#|\/)/i.test(href)) continue;
+      if (/^[A-Za-z]:[\\/]/.test(href)) continue;
+      const clean = href.split('#')[0].split('?')[0];
+      if (!clean) continue;
+      const target = resolve(dir, clean);
+      if (relative(ROOT, target).startsWith('..')) continue;
+      if (!existsSync(target)) {
+        broken += 1;
+        fail(where, `ссылка ведёт в никуда: ${href}`);
+      }
+    }
+  }
+  note(`ссылки памяти: файлов ${files.length}, битых ссылок ${broken}`);
 }
 
 /* ── Формы ───────────────────────────────────────────────────────────────── */
@@ -327,6 +416,7 @@ function checkForms() {
   checkPending();
   checkGotchas();
   checkRegistry();
+  checkRelativeLinks();
 }
 
 /* ── Контекст ────────────────────────────────────────────────────────────── */
@@ -389,6 +479,14 @@ function collect() {
 }
 
 /* ── Итог ────────────────────────────────────────────────────────────────── */
+
+/** Только для `--scope`: что именно проверяет проверка ссылок (её читает гейт). */
+if (has('--scope')) {
+  process.stdout.write(
+    `${JSON.stringify({ ...LINK_SCOPE, checked: linkScopeFiles().length }, null, 2)}\n`,
+  );
+  process.exit(0);
+}
 
 const formsOnly = has('--forms');
 const collectOnly = has('--collect');

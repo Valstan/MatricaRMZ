@@ -2,5 +2,5 @@
 
 **Раздел:** [PENDING_FOLLOWUPS](../PENDING_FOLLOWUPS.md) → «🟡 Техдолг»
 
-План [`plans/referential-integrity-delete-2026-07.md`](plans/referential-integrity-delete-2026-07.md) **закрыт целиком** (Ф1 #323, Ф2/Ф3 #324, Ф2b #328, Ф4 #327) — см. COMPLETED. Открыто только по данным:
+План [`plans/referential-integrity-delete-2026-07.md`](../plans/_archive/referential-integrity-delete-2026-07.md) **закрыт целиком** (Ф1 #323, Ф2/Ф3 #324, Ф2b #328, Ф4 #327) — см. COMPLETED. Открыто только по данным:
 - Правка 10 висячих строк марок (5 контрактов) + 1 пустой (21/ГОЗ-26) — оставлена операторам через видимую пометку «⚠ марка удалена» (переселект пишется обычным sync); контракт `222` → живая «В-59 УМС».

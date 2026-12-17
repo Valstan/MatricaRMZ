@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -21,7 +21,9 @@ import { describe, expect, it } from 'vitest';
  *     нарушение — сторож, который молча проходит на плохом входе, хуже его
  *     отсутствия (принцип из `migrationOrder.guard.test.ts`);
  *  3. потолки инструмента совпадают с потолками сторожа форм памяти — иначе
- *     пред-полёт врал бы агенту (проверяется по исходнику сторожа).
+ *     пред-полёт врал бы агенту (проверяется по исходнику сторожа);
+ *  4. правило относительных ссылок работает: битая ссылка в файле пункта
+ *     называется, а ссылка за пределы репозитория (соседний проект) — нет.
  */
 
 const repoRoot = resolve(__dirname, '../../../..');
@@ -119,6 +121,20 @@ function makeBrokenFixture(): string {
     'utf8',
   );
 
+  // 7. Относительная ссылка в файле пункта ведёт в никуда.
+  writeFileSync(
+    join(docs, 'pending', 'ssylka-v-nikuda.md'),
+    '# Пункт с битой ссылкой\n\nСм. [нет такого файла](net-takogo-fajla.md).\n',
+    'utf8',
+  );
+
+  // 8. Ссылка за пределы репозитория — соседний проект, не наша забота.
+  writeFileSync(
+    join(docs, 'pending', 'ssylka-naruzhu.md'),
+    '# Пункт со ссылкой наружу\n\nСм. [соседний проект](../../../brain_matrica/adr/0013.md).\n',
+    'utf8',
+  );
+
   return root;
 }
 
@@ -139,6 +155,29 @@ describe('пред-полёт закрытия сессии', () => {
     expect(result.out, 'не назван пункт, выпавший из индекса').toContain('siyornyy-punkt');
     expect(result.out, 'не названа ссылка на отсутствующую запись грабли').toContain('M999');
     expect(result.out, 'не названы несуществующие файлы реестра').toContain('nesushchestvuyushchiy-fajl');
+    expect(result.out, 'не названа битая относительная ссылка').toContain('ssylka-v-nikuda');
+    expect(result.out, 'не названа цель битой ссылки').toContain('net-takogo-fajla');
+    expect(result.out, 'ссылка за пределы репозитория не битая').not.toContain('brain_matrica');
+  });
+
+  it('охват ссылок — файлы памяти; архивы в него не входят', () => {
+    const scope = JSON.parse(runScript(['--scope']).out) as {
+      files: string[];
+      chunkDirs: string[];
+      checked: number;
+    };
+    expect(scope.files).toEqual([
+      'SESSION_HANDOFF.md',
+      'COMPLETED.md',
+      'PENDING_FOLLOWUPS.md',
+      'GOTCHAS.md',
+      'GLOBAL_MODULES.md',
+    ]);
+    expect(scope.chunkDirs).toEqual(['pending', 'gotchas']);
+    const docsDir = join(repoRoot, 'docs');
+    const chunkCount = (dir: string) =>
+      readdirSync(join(docsDir, dir)).filter((f) => f.endsWith('.md')).length;
+    expect(scope.checked).toBe(scope.files.length + chunkCount('pending') + chunkCount('gotchas'));
   });
 
   it('потолки инструмента совпадают с потолками сторожа форм памяти', () => {

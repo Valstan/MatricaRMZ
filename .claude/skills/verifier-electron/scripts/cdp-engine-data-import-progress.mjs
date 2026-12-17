@@ -120,20 +120,33 @@ const HELPERS = `
  * Два РАЗНЫХ двигателя: карточек у них нет, модуль их заводит сам и наполняет
  * из книги. Так проверяются обе строки индикации сразу: «создано карточки» и
  * «последний двигатель с перечнем добавленного».
+ *
+ * ⚠️ Номера двигателей — СВОИ НА КАЖДЫЙ ПРОГОН (16.12.2026). Профиль клиента
+ * живёт по CDP-порту и переживает прогон: карточки прошлого прогона остаются в
+ * его локальной БД, и повторный прогон по тем же номерам не находит, что
+ * переносить («добавлено 0 записей», вторая строка пуста — падает не код, а
+ * состояние стенда). Свежие номера ⇒ карточки заводятся заново каждый раз.
  */
+function engineNumber() {
+  return `Э06АТ${String(Math.floor(1000 + Math.random() * 9000))}`;
+}
+
 async function makeFixture() {
   const path = join(FIXTURE_DIR, 'отгрузка.xlsx');
+  const numbers = [engineNumber(), engineNumber()];
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Отгрузка');
   ws.addRow(['Номер двигателя', 'Вид двигателя', 'Дата отгрузки', 'Номер накладной (отгрузка)']);
-  ws.addRow(['Э06АТ7777', 'ГОЗ', '15.11.2026', 'Н-77']);
-  ws.addRow(['Э06АТ7778', 'ГОЗ', '16.11.2026', 'Н-78']);
+  ws.addRow([numbers[0], 'ГОЗ', '15.11.2026', 'Н-77']);
+  ws.addRow([numbers[1], 'ГОЗ', '16.11.2026', 'Н-78']);
   await wb.xlsx.writeFile(path);
-  return path;
+  return { path, numbers };
 }
 
 async function main() {
-  const fixturePath = await makeFixture();
+  const fixture = await makeFixture();
+  const fixturePath = fixture.path;
+  const engineNumbers = fixture.numbers;
   const before = statSync(fixturePath);
 
   const [target] = await targets();
@@ -173,14 +186,28 @@ async function main() {
   await evaluate(ws, `await dismissModals(); return true;`);
 
   // Источник добавляем через мост: файловый диалог из CDP не открыть.
+  // ⚠️ Путь источника должен быть «выдан программе» (аудит F-D02): иначе MAIN
+  // откажет («Путь не выдан программой») и в списке останется ЧУЖОЙ источник —
+  // модуль прочитает его, и прогон развалится на посторонних цифрах. Поэтому
+  // отказ — это СТОП, а не предупреждение: проверяем и результат set, и что
+  // наша книга действительно в списке.
   const seeded = await evaluate(
     ws,
     `const res = await window.matrica.fileSearch.sources.set({ sources: [{
         id: 'fs_import_smoke', path: ${JSON.stringify(fixturePath)}, name: 'отгрузка.xlsx',
         kind: 'excel', addedAt: Date.now(), size: ${before.size}, modifiedAt: ${before.mtimeMs} }] });
-     return { ok: res?.ok === true };`,
+     const list = await window.matrica.fileSearch.sources.get();
+     const paths = (list?.sources ?? []).map((s) => String(s.path ?? ''));
+     return { ok: res?.ok === true, error: res?.error ?? null,
+              present: paths.some((p) => p.toLowerCase() === ${JSON.stringify(fixturePath.toLowerCase())}),
+              paths };`,
   );
-  note(seeded.ok, 'источник добавлен в список (мост)', seeded);
+  note(seeded.ok && seeded.present, 'источник добавлен в список (мост)', seeded);
+  if (!seeded.ok || !seeded.present) {
+    throw new Error(
+      `источник не зарегистрирован (${seeded.error ?? 'книги нет в списке'}) — прогон остановлен: иначе модуль прочитал бы чужой файл`,
+    );
+  }
 
   // Меню: Производство → Поиск по файлам.
   const nav = await evaluate(
@@ -264,7 +291,11 @@ async function main() {
      return { present: Boolean(el), text: el ? txt(el) : null };`,
   );
   note(last.present, 'вторая строка индикации есть на экране', last);
-  note(Boolean(last.text && last.text.includes('Э06АТ7778')), 'вторая строка называет обработанный двигатель', last);
+  note(
+    Boolean(last.text && last.text.includes(engineNumbers[1])),
+    'вторая строка называет обработанный двигатель',
+    last,
+  );
   note(
     Boolean(last.text && (last.text.includes('Дата отгрузки') || last.text.includes('дата отгрузки'))),
     'вторая строка перечисляет добавленные поля',
@@ -301,7 +332,8 @@ async function main() {
     ws,
     `const rows = await window.matrica.engines.list();
      const list = Array.isArray(rows) ? rows : (rows?.rows ?? []);
-     const found = list.filter((r) => String(r.engineNumber ?? r.engine_number ?? '').trim().startsWith('Э06АТ777'));
+     const wanted = ${JSON.stringify(engineNumbers)};
+     const found = list.filter((r) => wanted.includes(String(r.engineNumber ?? r.engine_number ?? '').trim()));
      const out = [];
      for (const row of found) {
        const details = await window.matrica.engines.get(String(row.id));

@@ -6,4 +6,4 @@
 
 Там же два расхождения с документацией, найденные при разборе: реальный потолок загружаемого файла ≈ 14–15 МБ (`backend-api/src/app.ts:138` — `express.json` 20 МБ, nginx `client_max_body_size` 30 МБ), а не 250 МБ, как записано ниже в этом файле; и `backend-api/src/scripts/cleanupChatFiles.ts` (ретенция 20 дней) не вызывается ниоткуда — его нет ни в `package.json` scripts, ни в `deploy/systemd/`.
 
-Актуальность вырастет вместе с этапом D плана [`desktop-and-human-labels-2026-08`](plans/_archive/desktop-and-human-labels-2026-08.md) (файлы на рабочем столе).
+Актуальность вырастет вместе с этапом D плана [`desktop-and-human-labels-2026-08`](../plans/_archive/desktop-and-human-labels-2026-08.md) (файлы на рабочем столе).

@@ -2,7 +2,7 @@
 
 **Раздел:** [PENDING_FOLLOWUPS](../PENDING_FOLLOWUPS.md) → «🟡 Техдолг»
 
-Переделка вкладки «Рекламация» ([план](plans/reclamation-tab-redesign-2026-08.md)) добавила **четыре новых EAV-атрибута** (`reclamation_actual_defect`, `reclamation_defect_nature`, `reclamation_act_number`, `reclamation_attachments`) вопреки EAV-freeze от 2026-08-18.
+Переделка вкладки «Рекламация» ([план](../plans/reclamation-tab-redesign-2026-08.md)) добавила **четыре новых EAV-атрибута** (`reclamation_actual_defect`, `reclamation_defect_nature`, `reclamation_act_number`, `reclamation_attachments`) вопреки EAV-freeze от 2026-08-18.
 
 Почему так решили: список синкаемых таблиц закрытый (`shared/src/sync/tables.ts`, 20 имён), `directory_*` в него не входят вовсе — строгая таблица без внесения в sync-контракт **до оператора не доедет**, а вкладка правится офлайн в цеху. Внесение в контракт — пять реестров плюс клиентская реплика с граблей холодного старта (`electron-app/src/main/database/migrate.ts`), то есть отдельная работа, не относящаяся к заданию про эргономику разбора.
 

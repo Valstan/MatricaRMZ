@@ -1,6 +1,6 @@
 # 🟢 Реестр выпусков (`release_registry`) не ведётся — решение владельца 05.11: оставить как есть 🗓 since:2026-11-05
 
-**Ссылка:** [PENDING_FOLLOWUPS](../PENDING_FOLLOWUPS.md) — индекс открытых задач. Канон: [AGENTS.md §Release](../AGENTS.md).
+**Ссылка:** [PENDING_FOLLOWUPS](../PENDING_FOLLOWUPS.md) — индекс открытых задач. Канон: [AGENTS.md §Release](../../AGENTS.md).
 
 - **Что это:** таблица `release_registry` в PostgreSQL (версия, примечания, sha256, имя файла, размер, автор, дата). Пишется `POST /ledger/releases/publish` (только админ), читается `GET /ledger/releases/latest`. В репо лежит скрипт `scripts/publish-ledger-release.mjs` (команда `release:ledger-publish`).
 - **Что с ним случилось:** токен `MATRICA_LEDGER_RELEASE_TOKEN` — admin-JWT с TTL 720 ч; протух, и публикация падала с `401 token_invalid` после каждого выката, никем не замеченная. Последняя запись на проде — **3.90.0 от 25.10.2026** (всего 482 строки), то есть 14 релизов мимо. Шаг убран из релизного чеклиста 28.10.2026; 05.11.2026 владелец подтвердил: **оставить как есть, не публиковать**.
