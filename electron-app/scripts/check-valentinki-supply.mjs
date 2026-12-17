@@ -25,9 +25,18 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const MANIFEST_URL = 'https://raw.githubusercontent.com/Valstan/kompik-releases/main/latest.json'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const defaultSupply = path.resolve(here, '..', 'build', 'valentinki', 'valentinki-supply.json')
+
+/**
+ * Общие сведения о релизах «Валентинок» — **один источник** с клиентом и сборщиком.
+ *
+ * Раньше адрес манифеста и строка режима «Автоматически» были написаны здесь отдельно от
+ * клиента: проверка поставки искала в бинаре не тот текст, о котором говорил клиент.
+ * Теперь все читают `valentinki-release-meta.json` рядом с этим скриптом.
+ */
+const releaseMeta = JSON.parse(readFileSync(path.join(here, 'valentinki-release-meta.json'), 'utf8'))
+const MANIFEST_URL = releaseMeta.manifestUrl
 
 /**
  * Строка режима «Автоматически (смена раз в минуту)» в бинаре программы.
@@ -35,8 +44,11 @@ const defaultSupply = path.resolve(here, '..', 'build', 'valentinki', 'valentink
  * Почему строка, а не номер версии: версия «Компик» — его собственная, и любая проверка
  * «версия ≥ N» в нашем коде устареет молча. А возможность — это свойство файла: она либо
  * есть, либо нет, и проверить её можно на любой машине без знания чужих релизов.
+ *
+ * Сама строка — в общем файле `valentinki-release-meta.json`: клиент ищет в бинаре ту же
+ * строку, что и эта проверка.
  */
-const AUTO_NEON_MARKER = 'Автоматически (смена раз в минуту)'
+const AUTO_NEON_MARKER = releaseMeta.autoNeonMarker
 
 /**
  * Ключи настроек, на которых держится «случайный» фейерверк (заказ владельца 07.12.2026).

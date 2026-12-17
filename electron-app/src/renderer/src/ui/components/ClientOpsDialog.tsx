@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 
 import type { ClientOpsBundleInfo, ClientOpsTab, ValentinkiState } from '@matricarmz/shared';
+import { valentinkiStateText } from '@matricarmz/shared';
 
 import { Button } from './Button.js';
 
@@ -17,16 +18,12 @@ import { Button } from './Button.js';
  * тогда у оператора по-прежнему есть файл и пароль к нему.
  */
 
-/** Что программа «Валентинки» сейчас на машине — одной строкой для оператора. */
-function valentinkiStateText(state: ValentinkiState | null): string {
-  if (!state) return 'Календарь и напоминания на этой машине.';
-  // Планшет: канала нет, мост отвечает отказом. Обещать установку там нельзя — её не будет.
-  if (state.unavailable) return state.unavailableReason || 'На этом устройстве оформление недоступно.';
-  if (state.running) return 'Программа запущена.';
-  if (state.installed) return 'Программа установлена, но не запущена.';
-  // Программы нет — честно: она ставится явным действием (кнопкой), а не сама.
-  return 'Программа не установлена — поставьте её отдельной кнопкой.';
-}
+/**
+ * Что программа «Валентинки» сейчас на машине — одной строкой для оператора.
+ *
+ * Текст — **общий** (`valentinkiStateText` в `shared/src/domain/valentinkiState.ts`): раньше
+ * здесь была своя копия, и формулировки в окне обслуживания и в настройках разошлись.
+ */
 export function ClientOpsDialog(props: {
   open: boolean;
   onClose: () => void;

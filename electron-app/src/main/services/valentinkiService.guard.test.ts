@@ -22,11 +22,14 @@ const SETTINGS_MODULE = src('./valentinkiSettings.ts');
 const RELEASE_MODULE = src('./valentinkiRelease.ts');
 const DIALOG = src('../../renderer/src/ui/components/ClientOpsDialog.tsx');
 const SETTINGS = src('../../renderer/src/ui/pages/SettingsPage.tsx');
+const SHARED_STATE = src('../../../../shared/src/domain/valentinkiState.ts');
 const IPC = src('../ipc/register/clientOps.ts');
 const PRELOAD = src('../../preload/index.ts');
 const TYPES = src('../../../../shared/src/ipc/types.ts');
 const MAIN = src('../index.ts');
 const BUILDER = src('../../../scripts/build-valentinki-zip.mjs');
+const CHECK_SCRIPT = src('../../../scripts/check-valentinki-supply.mjs');
+const RELEASE_META = src('../../../scripts/valentinki-release-meta.json');
 const BEFORE_PACK = src('../../../build/before-pack.cjs');
 const INSTALLER = src('../../../installer/installer.nsh');
 const AGENTS = src('../../../../AGENTS.md');
@@ -67,7 +70,8 @@ describe('поставка «Валентинок» едет вместе с к�
   it('обновление оформления забирается по манифесту и проверяется по sha256', () => {
     // Заказ владельца 07.12.2026: программа сама проверяет релизы «Валентинок» и внедряет
     // их. Проверка файла по хэшу из манифеста — обязательна: файл из сети не запускают.
-    expect(RELEASE_MODULE).toContain('kompik-releases');
+    // Адрес манифеста — в общем файле (см. блок «дубли не вернулись» ниже).
+    expect(RELEASE_MODULE).toContain('releaseMeta.manifestUrl');
     expect(RELEASE_MODULE).toContain('sha256');
     expect(RELEASE_MODULE).toContain('createHash');
     expect(RELEASE_MODULE).toContain('не совпал с манифестом');
@@ -83,7 +87,7 @@ describe('поставка «Валентинок» едет вместе с к�
 
   it('сборщик поставки проверяет установщик по манифесту и кладёт его под пароль', () => {
     expect(BEFORE_PACK).toContain('build-valentinki-zip.mjs');
-    expect(BUILDER).toContain('kompik-releases');
+    expect(BUILDER).toContain('valentinki-release-meta.json');
     expect(BUILDER).toContain('sha256');
     expect(BUILDER).toContain('-mem=ZipCrypto');
     expect(BUILDER).toContain('Valentinki-Setup.exe');
@@ -559,17 +563,61 @@ describe('планшету не обещают то, чего на планше�
     // Обещание «поставится само» убрано: установка — явное действие оператора, а на
     // устройствах, где оформления нет, её не бывает вовсе.
     expect(SETTINGS).not.toContain('поставится из поставки клиента');
-    expect(SETTINGS).toContain('поставьте его кнопкой ниже');
+    // Текст состояния живёт в `shared` — обе копии в интерфейсе сведены в одну.
+    expect(SHARED_STATE).toContain('поставьте его отдельной кнопкой');
+    expect(SETTINGS).toContain('valentinkiStateText');
   });
 
   it('окно обслуживания — тоже: на планшете кнопки запуска нет', () => {
     expect(DIALOG).toContain('valentinki?.unavailable ? null : (');
-    expect(DIALOG).toContain('state.unavailable');
+    // Признак «недоступно» разбирает общий текст состояния.
+    expect(SHARED_STATE).toContain('state.unavailable');
   });
 
   it('планшет получает отказ с названной причиной', () => {
     expect(TABLET_DOMAINS).toContain('clientOps:valentinki:status');
     expect(TABLET_DOMAINS).toContain('clientOps:valentinki:launch');
     expect(TABLET_DOMAINS).toContain('на планшете украшать нечего');
+  });
+});
+
+/**
+ * Дубли, сведённые в Ф1 (17.12.2026), не возвращаются.
+ *
+ * Пока каждый из них жил в двух-трёх местах, правка одного молча разъезжала остальные:
+ * текст состояния читался оператору по-разному в двух окнах, набор дефолтов — в главном
+ * процессе и в рендере, адрес манифеста — в клиенте, сборщике и проверке поставки.
+ */
+describe('дубли не возвращаются', () => {
+  it('текст состояния — один, в shared; в интерфейсе своих копий нет', () => {
+    expect(SHARED_STATE).toContain('export function valentinkiStateText');
+    expect(SETTINGS).not.toMatch(/function valentinkiStateText\s*\(/);
+    expect(DIALOG).not.toMatch(/function valentinkiStateText\s*\(/);
+    // Оба места берут общий текст.
+    expect(SETTINGS).toMatch(/valentinkiStateText/);
+    expect(DIALOG).toMatch(/valentinkiStateText/);
+  });
+
+  it('набор дефолтов программы — один, в shared', () => {
+    expect(SHARED_STATE).toContain('export const DEFAULT_VALENTINKI_SETTINGS');
+    // В главном процессе своего второго набора нет: он берёт общий.
+    expect(SETTINGS_MODULE).not.toContain('VALENTINKI_PROGRAM_DEFAULTS');
+    expect(SETTINGS_MODULE).toContain('DEFAULT_VALENTINKI_SETTINGS');
+  });
+
+  it('адрес манифеста и строка режима — в одном файле, читают его все трое', () => {
+    expect(RELEASE_META).toContain('kompik-releases');
+    expect(RELEASE_META).toContain('Автоматически (смена раз в минуту)');
+    // Клиент, сборщик и проверка поставки — все ссылаются на общий файл, а не на литерал.
+    expect(RELEASE_MODULE).toContain('valentinki-release-meta.json');
+    expect(BUILDER).toContain('valentinki-release-meta.json');
+    expect(CHECK_SCRIPT).toContain('valentinki-release-meta.json');
+    expect(SERVICE).toContain('valentinki-release-meta.json');
+    // Литерал адреса и строки маркера больше нигде не написан.
+    expect(RELEASE_MODULE).not.toContain('kompik-releases');
+    expect(BUILDER).not.toContain('kompik-releases');
+    expect(CHECK_SCRIPT).not.toContain('kompik-releases');
+    expect(RELEASE_MODULE).not.toContain('Автоматически (смена раз в минуту)');
+    expect(BUILDER).not.toContain('Автоматически (смена раз в минуту)');
   });
 });

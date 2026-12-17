@@ -17,6 +17,8 @@ import type {
   ValentinkiState,
 } from '@matricarmz/shared';
 
+import releaseMeta from '../../../scripts/valentinki-release-meta.json';
+
 import { readClientOpsArchive } from './clientOpsArchive.js';
 import {
   readValentinkiSettingsFile,
@@ -118,8 +120,12 @@ const VALENTINKI_NEONMODE_KEY = 'neonmode';
  *
  * Строка лежит в .NET-куче программы как UTF-16 — ищем её прямо в файле утилиты.
  * Зачем: номер чужого релиза у нас не свой, а «знает / не знает» — вопрос к машине.
+ *
+ * Сама строка — в общем файле `electron-app/scripts/valentinki-release-meta.json`: раньше она
+ * была написана в двух местах (здесь и в `check-valentinki-supply.mjs`), и проверка поставки
+ * искала в бинаре не тот текст, о котором говорил клиент.
  */
-const VALENTINKI_AUTO_NEON_MARKER = 'Автоматически (смена раз в минуту)';
+const VALENTINKI_AUTO_NEON_MARKER = releaseMeta.autoNeonMarker;
 /** Утилита, в которой живёт список режимов неоновой ленты. */
 const VALENTINKI_FESTIVE_EXE_NAME = 'FestiveBorder.exe';
 

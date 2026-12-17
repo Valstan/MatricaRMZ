@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { ListBehaviorSettings, UiControlSettings, UiDisplayPrefs, UiPresetId, ValentinkiSettings, ValentinkiState } from '@matricarmz/shared';
-import { DEFAULT_LIST_BEHAVIOR_SETTINGS, UI_PRESET_IDS, UI_PRESET_LABELS, VALENTINKI_FIREWORK_INTERVALS, formatClientLabel } from '@matricarmz/shared';
+import { DEFAULT_LIST_BEHAVIOR_SETTINGS, UI_PRESET_IDS, UI_PRESET_LABELS, VALENTINKI_FIREWORK_INTERVALS, formatClientLabel, valentinkiStateText } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
 import { AiSectionButton } from '../ai/AiSectionButton.js';
@@ -34,17 +34,11 @@ type CriticalEventItem = {
  *
  * Настройки украшений живут в самой программе «Валентинки» (файл в профиле пользователя),
  * поэтому клиент своего второго места настроек не заводит: он открывает окно с галочками.
+ *
+ * Текст состояния — **общий** (`valentinkiStateText` в `shared/src/domain/valentinkiState.ts`):
+ * раньше он был написан здесь и в окне обслуживания, и формулировки разошлись — оператор
+ * видел в двух окнах разные слова про один и тот же предмет.
  */
-function valentinkiStateText(state: ValentinkiState | null): string {
-  if (!state) return 'Состояние оформления неизвестно.';
-  // Планшет: канала нет, мост отвечает отказом — обещать установку там нельзя, её не будет.
-  if (state.unavailable) return state.unavailableReason || 'На этом устройстве оформление недоступно.';
-  // Программы нет — говорим правду: поставить её можно отдельной кнопкой, автоматом она
-  // не появится (установщик неподписанный, антивирус его снимает).
-  if (!state.installed) return 'Оформление не установлено — поставьте его кнопкой ниже.';
-  if (state.running) return 'Оформление установлено и работает.';
-  return 'Оформление установлено, но программа не запущена.';
-}
 
 /**
  * Переключатели праздничного оформления в настройках аккаунта клиента.

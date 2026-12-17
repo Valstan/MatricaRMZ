@@ -3,6 +3,8 @@ import { existsSync } from 'node:fs';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import releaseMeta from '../../../scripts/valentinki-release-meta.json';
+
 /**
  * Релизы «Валентинок» — проверка, забор и внедрение (заказ владельца 07.12.2026).
  *
@@ -31,9 +33,14 @@ import { join } from 'node:path';
  *  * любая неудача ⇒ остаётся рабочая версия, а оператору говорится честно.
  */
 
-/** Манифест опубликованных релизов «Валентинок» (тот же, что читает сборщик поставки). */
-export const VALENTINKI_RELEASE_MANIFEST_URL =
-  'https://raw.githubusercontent.com/Valstan/kompik-releases/main/latest.json';
+/**
+ * Манифест опубликованных релизов «Валентинок» — **один источник** на клиент и сборщик.
+ *
+ * Раньше адрес манифеста был написан в трёх местах (здесь, `build-valentinki-zip.mjs`,
+ * `check-valentinki-supply.mjs`) — правка одного из них тихо расходила сборку с клиентом.
+ * Теперь все трое читают `electron-app/scripts/valentinki-release-meta.json`.
+ */
+export const VALENTINKI_RELEASE_MANIFEST_URL = releaseMeta.manifestUrl;
 
 /** Манифест опубликованного релиза. */
 export type ValentinkiReleaseManifest = {
