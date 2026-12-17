@@ -3,7 +3,7 @@
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
 **Status:** Релиз **v3.169.0 выпущен и выкачен 16.12.2026**: теги `v3.169.0` и `android-v3.169.0` на merge-коммите `8a6496c9`, оба инстанса бэкенда — **3.169.0**, инсталлятор и планшетный APK на сервере (sha256 сошлись с цифрами ассетов), `/updates/status` → 3.169.0 с `lastError: null`, blockmap и инсталлятор — 200, Диспетчер ведёт парк на 3.169.0 и для windows, и для android. Факты — [reports/release-v3-169-0-rollout-2026-12-16.md](reports/release-v3-169-0-rollout-2026-12-16.md).
-**Updated:** 2026-12-16 (MiniMax Code / MiniMax-M3.1-Flash, PC79 — релиз v3.169.0: слит PR #2474, выкатан прод и артефакты, сценарии приёмки приведены под факт выкатки)
+**Updated:** 2026-12-17 (MiniMax Code / MiniMax-M3.1-Flash, PC79 — прибран untracked-хвост: отчёты v3.164.0 и сверка рекламаций в репо, пункт PENDING заведён)
 **Branch:** факты — `docs/release-facts-3.169.0`; **локальную `main` не трогать:** её держит старый worktree `.claude/worktrees/fix-sync-conflicts`.
 
 ## Текущая нитка
@@ -16,6 +16,7 @@
 0. **⚠️ Локальный рантайм MiniMax Code не попал в инсталлятор** — пункт [pending/lokalnyy-runtaym-minimax-ne-popal-v-installer.md](pending/lokalnyy-runtaym-minimax-ne-popal-v-installer.md).
 
 0. **Пред-полёт форм памяти учит относительные ссылки — нитка ЗАКРЫТА** (PR #2476 слит в `main`): 53 битые ссылки в файлах памяти починены, гейт `--forms` теперь ловит битую ссылку (файл + ссылка), гейт зарегистрирован в реестре глобальных модулей. План — в архиве: [`plans/_archive/memory-links-preflight-2026-12.md`](plans/_archive/memory-links-preflight-2026-12.md).
+0. **Сверка списка «пришли по рекламации» (24 номера) с боевой базой — решения за владельцем.** Разбор 09.12.2026 (read-only по проде): признак рекламации согласован 1:1, в списке 14 с рекламацией и 10 без; 2 рекламации открыты, но двигателей нет на заводе; 8 без признака при следах работ; 2 номера с опечаткой. Отчёт — [`reports/reclamation-crosscheck-2026-12-09.md`](reports/reclamation-crosscheck-2026-12-09.md), пункт — [pending/sverka-reklamacij-24-dvigatelya-2026-12-09.md](pending/sverka-reklamacij-24-dvigatelya-2026-12-09.md).
 
 ## Следующий шаг
 
