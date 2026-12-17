@@ -1,6 +1,20 @@
 import type { ValentinkiOverlaySceneState } from '@matricarmz/shared';
 
 import {
+  VALENTINKI_FIREWORK_FIRST_SALVO_DELAY_SECONDS,
+  VALENTINKI_FIREWORK_FRAME_MS,
+  VALENTINKI_FIREWORK_IDLE_FRAME_MS,
+  VALENTINKI_FIREWORK_SPARKS,
+  valentinkiFireworkNextSalvoDelayMs,
+  valentinkiFireworkRescheduleAt,
+  valentinkiFireworkPlan,
+  valentinkiFireworkRandom,
+  valentinkiFireworkRandomizeInPlace,
+  valentinkiFireworkSparkColor,
+  type ValentinkiFireworkBurst,
+  type ValentinkiFireworkOptions,
+} from './fireworks.js';
+import {
   VALENTINKI_NEON_LEVEL_ALPHA,
   VALENTINKI_NEON_SEGMENT_STEP_PX,
   valentinkiNeonBandPoint,
@@ -47,10 +61,8 @@ let ctx: CanvasRenderingContext2D | null = null;
 let measureCtx: CanvasRenderingContext2D | null = null;
 /** Идентификатор кадра анимации неона. */
 let rafHandle = 0;
-/** Минимальный интервал между кадрами ленты, мс (≈30 к/с — по бюджету Ф0). */
-const NEON_FRAME_INTERVAL_MS = 1000 / 30;
-/** Время последнего нарисованного кадра ленты, мс. */
-let lastNeonFrame = 0;
+/** Время последнего нарисованного кадра, мс. */
+let lastFrameAt = 0;
 /**
  * Счётчик реальных отрисовок ленты.
  *
@@ -160,12 +172,6 @@ function renderNeon(time: number): void {
   if (!ctx || !canvas || !state) return;
   const width = state.geometry.screenWidth;
   const height = state.geometry.screenHeight;
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width;
-    canvas.height = height;
-  }
-  ctx.clearRect(0, 0, width, height);
-  neonDraws += 1;
   if (!state.neon.enabled) return;
 
   // Нижний край экрана для неона — верх панели задач (или низ экрана, если панели нет).
@@ -256,26 +262,298 @@ function strokeSegment(x0: number, y0: number, x1: number, y1: number): void {
   ctx.stroke();
 }
 
+/* ───────────────────────── Сцена фейерверков ───────────────────────── */
+
+/** План текущего салюта (взрывы с их местами и временем). */
+let salvoPlan: ValentinkiFireworkBurst[] = [];
+/** Когда начался текущий салют, мс. */
+let salvoStart = 0;
+/** Когда начинать следующий салют, мс. */
+let nextSalvoAt = 0;
+/** Сколько салютов началось (диагностика для приёмки). */
+let salvoCount = 0;
+/** Когда начинались салюты, мс (performance.now) — диагностика расписания. */
+const salvoStarts: number[] = [];
+/** Планы прошедших салютов — диагностика воспроизводимости. */
+const salvoPlans: { x: number; y: number; time: number }[][] = [];
+/** Интервал, под который салют был запланирован (для перепланирования при смене). */
+let lastIntervalMinutes: number | null = null;
+
 /**
- * Кадр анимации неона: рисуем ленту и просим следующий кадр.
+ * Настройки салюта из состояния сцены.
+ *
+ * «Рандомизировать всё» перемешивает выбор в начале салюта — иначе ручной выбор оператора
+ * и «случайный» спорят друг с другом (как у программы). Перемешивание идёт **по зерну салюта**,
+ * а не по часам: иначе «повторять один и тот же салют» не повторялся бы.
+ */
+function currentSalvoOptions(seed: number): ValentinkiFireworkOptions {
+  const f = state?.fireworks;
+  const base: ValentinkiFireworkOptions = {
+    durationSec: f?.durationSeconds ?? 15,
+    tempo: f?.tempo ?? 3,
+    size: f?.size ?? 1,
+    type: f?.type ?? 1,
+    palette: f?.palette ?? 0,
+    brightness: f?.brightness ?? 1,
+    randomizeAll: f?.randomizeAll ?? false,
+  };
+  if (!base.randomizeAll) return base;
+  return valentinkiFireworkRandomizeInPlace(base, valentinkiFireworkRandom(seed));
+}
+
+/** Начать салют: построить план и назначить время следующего. */
+function startSalvo(now: number, seed: number): void {
+  const options = currentSalvoOptions(seed);
+  salvoPlan = valentinkiFireworkPlan(
+    { width: state?.geometry.screenWidth ?? 1920, height: state?.geometry.screenHeight ?? 1080 },
+    options,
+    seed,
+  );
+  salvoStart = now;
+  salvoCount += 1;
+  salvoStarts.push(now);
+  salvoPlans.push(salvoPlan.map((b) => ({ x: Math.round(b.x * 100) / 100, y: Math.round(b.y * 100) / 100, time: Math.round(b.time * 1000) / 1000 })));
+  // Следующий салют — через интервал ОТ НАЧАЛА текущего (как у программы).
+  nextSalvoAt = now + valentinkiFireworkNextSalvoDelayMs(state?.fireworks.intervalMinutes ?? 0);
+}
+
+/**
+ * Нарисовать один взрыв.
+ *
+ * Четыре типа — как у программы: кольцо (искры по кругу), сфера (искры по шару),
+ * ива (ветки внид с провисанием) и осколки (линии с ярким концом).
+ */
+function drawBurst(burst: ValentinkiFireworkBurst, age: number): void {
+  if (!ctx) return;
+  const t = age / burst.life;
+  const fade = Math.pow(1 - t, 1.4);
+  const alpha = Math.max(0, Math.min(255, 255 * fade * burst.brightness));
+  if (alpha <= 3) return;
+  const r = burst.radius;
+
+  if (burst.type === 0) {
+    // Кольцо: искры по кругу, у каждой — короткий след.
+    const radius = r * t;
+    const spin = (burst.seed % 100) * 0.0011;
+    for (let i = 0; i < VALENTINKI_FIREWORK_SPARKS; i += 1) {
+      const ang = (i * 2 * Math.PI) / VALENTINKI_FIREWORK_SPARKS + spin * t * 6;
+      const [cr, cg, cb] = valentinkiFireworkSparkColor(burst.palette, i, burst.seed);
+      for (let k = 0; k < 3; k += 1) {
+        const rr = radius * (1 - k * 0.09);
+        const x = burst.x + Math.cos(ang) * rr;
+        const y = burst.y + Math.sin(ang) * rr * 0.92;
+        const a = alpha * (k === 0 ? 1 : k === 1 ? 0.5 : 0.22);
+        if (a <= 3) continue;
+        const s = k === 0 ? 3 : 2.2;
+        ctx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${a / 255})`;
+        ctx.beginPath();
+        ctx.arc(x, y, s / 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    return;
+  }
+
+  if (burst.type === 2) {
+    // Ива: ветки падают вниз и оставляют за собой полосу.
+    const gravity = 190;
+    const trail = 8;
+    const time = t * 1.15;
+    for (let i = 0; i < VALENTINKI_FIREWORK_SPARKS; i += 1) {
+      const ang = (i * 2 * Math.PI) / VALENTINKI_FIREWORK_SPARKS + (burst.seed % 61) * 0.017;
+      const vx = Math.cos(ang) * r * 0.42;
+      const vy = Math.sin(ang) * r * 0.12 - r * 0.08;
+      const [cr, cg, cb] = valentinkiFireworkSparkColor(burst.palette, i, burst.seed);
+      // Точки следа — от самой старой к самой новой (как у программы): иначе получился бы
+      // луч из центра, а не ветка.
+      let px = 0;
+      let py = 0;
+      let have = false;
+      for (let k = trail - 1; k >= 0; k -= 1) {
+        const dt = time - k * 0.085;
+        if (dt < 0) continue;
+        const x = burst.x + vx * dt;
+        const y = burst.y + vy * dt + 0.5 * gravity * dt * dt;
+        if (y - burst.y > r * 0.95) continue;
+        if (y - burst.y < -r * 0.8) continue;
+        const a = alpha * (k === 0 ? 1 : 0.5 - k * 0.045);
+        if (a <= 3) continue;
+        if (have) {
+          ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${a / 255})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(x, y);
+          ctx.stroke();
+        }
+        px = x;
+        py = y;
+        have = true;
+      }
+    }
+    return;
+  }
+
+  if (burst.type === 3) {
+    // Осколки: звезда с разлетающимися осколками (десять, как у программы).
+    const shards = 10;
+    const radius = r * t;
+    for (let i = 0; i < shards; i += 1) {
+      const ang = (i * 2 * Math.PI) / shards + (burst.seed % 53) * 0.021;
+      const len = radius * (0.72 + (0.28 * ((i * 37) % 11)) / 10);
+      const [cr, cg, cb] = valentinkiFireworkSparkColor(burst.palette, i, burst.seed);
+      const a = alpha * 0.9;
+      if (a <= 3) continue;
+      const x0 = burst.x + Math.cos(ang) * len * 0.55;
+      const y0 = burst.y + Math.sin(ang) * len * 0.55;
+      const x1 = burst.x + Math.cos(ang) * len;
+      const y1 = burst.y + Math.sin(ang) * len;
+      ctx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${a / 255})`;
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+      // Осколок на конце — острее и ярче.
+      ctx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${Math.min(255, a + 40) / 255})`;
+      ctx.beginPath();
+      ctx.arc(x1, y1, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Звезда в центре в начале взрыва.
+    if (t < 0.35) {
+      const a = Math.max(0, alpha * (1 - t / 0.35));
+      ctx.fillStyle = `rgba(255, 246, 210, ${a / 255})`;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i += 1) {
+        const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+        const rad = i % 2 === 0 ? 9 : 4;
+        const x = burst.x + Math.cos(ang) * rad;
+        const y = burst.y + Math.sin(ang) * rad;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+    return;
+  }
+
+  // Сфера: искры, равномерно разложенные по шару (золотой угол).
+  const radius = r * t;
+  const golden = 2.399963;
+  for (let i = 0; i < VALENTINKI_FIREWORK_SPARKS; i += 1) {
+    const z = 1 - (2 * (i + 0.5)) / VALENTINKI_FIREWORK_SPARKS;
+    const rad = Math.sqrt(Math.max(0, 1 - z * z));
+    const ang = i * golden + (burst.seed % 97) * 0.01;
+    const dx = rad * Math.cos(ang);
+    const dy = rad * Math.sin(ang);
+    const [cr, cg, cb] = valentinkiFireworkSparkColor(burst.palette, i, burst.seed);
+    // Искры «сзади» — тусклее и мельче: видна объёмность шара.
+    const depth = (z + 1) * 0.5;
+    const a = alpha * (0.45 + 0.55 * depth);
+    if (a <= 3) continue;
+    const s = 2 + 1.9 * depth;
+    for (let k = 0; k < 2; k += 1) {
+      const rr = radius * (1 - k * 0.1);
+      ctx.fillStyle = `rgba(${cr}, ${cg}, ${cb}, ${(a * (k === 0 ? 1 : 0.45)) / 255})`;
+      ctx.beginPath();
+      ctx.arc(burst.x + dx * rr, burst.y + dy * rr, s / 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+/**
+ * Нарисовать текущий салют.
+ *
+ * Взрыв живёт `burst.life` секунд после своего времени; всё, что не попало в окно, не рисуется.
+ */
+function renderFireworks(now: number): void {
+  if (!state?.fireworks.enabled) return;
+  const intervalMs = (state.fireworks.intervalMinutes ?? 0) * 60000;
+  if (intervalMs <= 0) return;
+  // Поменяли интервал — следующий салют планируется по новому значению (как у программы):
+  // иначе переключение действовало бы только со следующего салюта. Первое чтение интервала
+  // ничего не перепланирует: первый салют и так стоит через пять секунд.
+  if (lastIntervalMinutes === null) {
+    lastIntervalMinutes = state.fireworks.intervalMinutes;
+  } else if (lastIntervalMinutes !== state.fireworks.intervalMinutes) {
+    lastIntervalMinutes = state.fireworks.intervalMinutes;
+    nextSalvoAt = valentinkiFireworkRescheduleAt(now, state.fireworks.intervalMinutes);
+  }
+  if (now >= nextSalvoAt) {
+    // Первый салют — через пять секунд после включения (как `FirstSalvoDelay` программы:
+    // владелец должен сразу увидеть, что фейерверки работают), дальше — по интервалу.
+    const seed = state.fireworks.repeatSame ? 12345 : Math.floor(now / 1000);
+    startSalvo(now, seed);
+  }
+  const t = (now - salvoStart) / 1000;
+  const c = ctx;
+  if (!c) return;
+  for (const burst of salvoPlan) {
+    const age = t - burst.time;
+    if (age < 0 || age > burst.life) continue;
+    drawBurst(burst, age);
+    // Вспышка в самом начале взрыва — как у программы.
+    if (age / burst.life < 0.22) {
+      const a = Math.min(255, 255 * (1 - age / burst.life / 0.22) * Math.min(1.2, burst.brightness));
+      c.fillStyle = `rgba(255, 250, 220, ${a / 255})`;
+      c.beginPath();
+      c.arc(burst.x, burst.y, 6, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+}
+
+/**
+ * Кадр анимации сцены: очистка холста → лента → фейерверки.
  *
  * Частота ограничена: `requestAnimationFrame` на 60-герцевом экране даёт 60 кадров в секунду,
  * а бюджет Ф0 — «не выше примерно 30 к/с» (лишние кадры только жгут процессор, лента
  * мигает с той же скоростью).
  */
-function neonFrame(): void {
-  rafHandle = requestAnimationFrame(neonFrame);
+function animationFrame(): void {
+  rafHandle = requestAnimationFrame(animationFrame);
   const now = performance.now();
-  if (now - lastNeonFrame < NEON_FRAME_INTERVAL_MS) return;
-  lastNeonFrame = now;
-  renderNeon(now / 1000);
+  // Темп: включён неон — общий кадр всегда около 25 к/с (лента мигает непрерывно).
+  // Только фейерверки — между салютами можно медленнее (у программы так же: 40 мс во время
+  // салюта и 250 мс между ними).
+  const intervalMs =
+    state?.neon.enabled || salvoActive(now) ? VALENTINKI_FIREWORK_FRAME_MS : VALENTINKI_FIREWORK_IDLE_FRAME_MS;
+  if (now - lastFrameAt < intervalMs) return;
+  lastFrameAt = now;
+  if (!ctx || !state) return;
+  // Размер холста — по экрану, независимо от того, включён неон или нет: иначе при одних
+  // фейерверках рисование шло бы в холст 300×150 по умолчанию.
+  if (canvas) {
+    if (canvas.width !== state.geometry.screenWidth) canvas.width = state.geometry.screenWidth;
+    if (canvas.height !== state.geometry.screenHeight) canvas.height = state.geometry.screenHeight;
+  }
+  ctx.clearRect(0, 0, canvas?.width ?? 0, canvas?.height ?? 0);
+  if (state.neon.enabled) {
+    neonDraws += 1;
+    renderNeon(now / 1000);
+  }
+  renderFireworks(now);
 }
 
-/** Запустить или остановить анимацию ленты — по состоянию, а не всегда. */
-function syncNeonAnimation(): void {
-  const wanted = Boolean(state?.neon.enabled);
+/** Идёт ли сейчас салют (есть живые взрывы). */
+function salvoActive(now: number): boolean {
+  if (!state?.fireworks.enabled) return false;
+  const t = (now - salvoStart) / 1000;
+  return salvoPlan.some((burst) => {
+    const age = t - burst.time;
+    return age >= 0 && age <= burst.life;
+  });
+}
+
+/** Запустить или остановить анимацию сцены — по состоянию, а не всегда. */
+function syncAnimation(): void {
+  const wanted = Boolean(state?.neon.enabled || state?.fireworks.enabled);
   if (wanted && !rafHandle) {
-    rafHandle = requestAnimationFrame(neonFrame);
+    rafHandle = requestAnimationFrame(animationFrame);
   }
   if (!wanted && rafHandle) {
     cancelAnimationFrame(rafHandle);
@@ -286,13 +564,30 @@ function syncNeonAnimation(): void {
 /**
  * Принять состояние от главного процесса.
  *
- * Единственная точка входа сцены: и виджет, и лента смотрят только на неё.
+ * Единственная точка входа сцены: виджет, лента и фейерверки смотрят только на неё.
  */
 export function applyState(next: ValentinkiOverlaySceneState | null): void {
+  const wasFireworks = Boolean(state?.fireworks.enabled);
   state = next;
   renderClock();
-  syncNeonAnimation();
-  if (state?.neon.enabled) renderNeon(performance.now() / 1000);
+  syncAnimation();
+  if (state?.neon.enabled) {
+    // Рисуем ленту сразу, не дожидаясь кадра анимации. Холст чистим здесь же: очистку
+    // делает и кадр, а без неё второй слой ленты лёг бы поверх первого.
+    if (ctx && canvas) {
+      if (canvas.width !== state.geometry.screenWidth) canvas.width = state.geometry.screenWidth;
+      if (canvas.height !== state.geometry.screenHeight) canvas.height = state.geometry.screenHeight;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    renderNeon(performance.now() / 1000);
+  }
+  // Фейерверки только что включили — первый салют показываем через пять секунд, как у
+  // программы (`FirstSalvoDelay`), и забываем прежний интервал: иначе перезапуск оформления
+  // отменил бы первый салют и ждал бы целый интервал.
+  if (state?.fireworks.enabled && !wasFireworks) {
+    nextSalvoAt = performance.now() + VALENTINKI_FIREWORK_FIRST_SALVO_DELAY_SECONDS * 1000;
+    lastIntervalMinutes = null;
+  }
 }
 
 /** Подготовка сцены: холсты и измеритель текста. */
@@ -309,11 +604,22 @@ declare global {
   interface Window {
     __valentinkiApply?: (state: ValentinkiOverlaySceneState | null) => void;
     __valentinkiNeonDraws?: () => number;
+    __valentinkiSalvoCount?: () => number;
+    __valentinkiNextSalvoAt?: () => number;
+    __valentinkiSalvoStarts?: () => number[];
+    __valentinkiLastPlan?: () => { x: number; y: number; time: number }[];
+    __valentinkiSalvoPlans?: () => { x: number; y: number; time: number }[][];
   }
 }
 
 window.__valentinkiApply = applyState;
 window.__valentinkiNeonDraws = valentinkiNeonDraws;
+window.__valentinkiSalvoCount = () => salvoCount;
+window.__valentinkiNextSalvoAt = () => nextSalvoAt;
+window.__valentinkiSalvoStarts = () => salvoStarts.slice();
+window.__valentinkiSalvoPlans = () => salvoPlans;
+window.__valentinkiLastPlan = () =>
+  salvoPlan.map((b) => ({ x: Math.round(b.x * 100) / 100, y: Math.round(b.y * 100) / 100, time: Math.round(b.time * 1000) / 1000 }));
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', boot, { once: true });
 } else {

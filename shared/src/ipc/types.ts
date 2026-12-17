@@ -208,6 +208,18 @@ export type ValentinkiSettings = {
    * имя как есть, а разбирает его сцена — там же, где рисуется лента.
    */
   neonMode: string;
+  /** Длительность салюта, секунд (`[festive] fwduration`). */
+  fireworksDurationSeconds: number;
+  /** Темп: взрывов в секунду (`[festive] fwtempo`). */
+  fireworksTempo: number;
+  /** Размер взрыва: 0 — мелкий, 1 — обычный, 2 — крупный, 3 — случайный (`[festive] fwsize`). */
+  fireworksSize: number;
+  /** Палитра: 0 — тёплые, 1 — холодные, 2 — праздничные (`[festive] fwpalette`). */
+  fireworksPalette: number;
+  /** Тип вспышки: 0 — кольцо, 1 — сфера, 2 — ива, 3 — осколки (`[festive] fwtype`). */
+  fireworksType: number;
+  /** Яркость салюта, 0.4…1.5 (`[festive] fwbrightness`, в файле — проценты). */
+  fireworksBrightness: number;
 };
 
 /**
@@ -369,6 +381,28 @@ export type ValentinkiOverlaySceneState = {
   geometry: { screenWidth: number; screenHeight: number; workAreaBottom: number };
   /** Неоновая лента: включена ли и каким рисунком мигает. */
   neon: { enabled: boolean; mode: string };
+  /** Фейерверки: включены ли и с какими настройками запускается салют. */
+  fireworks: {
+    enabled: boolean;
+    /** Интервал между салютами, минут (0 — не запускать). */
+    intervalMinutes: number;
+    /** Длительность салюта, с. */
+    durationSeconds: number;
+    /** Темп: взрывов в секунду. */
+    tempo: number;
+    /** Размер: 0 — мелкий, 1 —обычный, 2 — крупный, 3 — случайный. */
+    size: number;
+    /** Палитра: 0 — тёплая, 1 — холодная, 2 — праздничная. */
+    palette: number;
+    /** Тип вспышки: 0 — кольцо, 1 — сфера, 2 — ива, 3 — осколки. */
+    type: number;
+    /** Яркость, 0.4…1.5. */
+    brightness: number;
+    /** «Рандомизировать всё»: тип, палитра, размер и яркость меняются от салюта к салюту. */
+    randomizeAll: boolean;
+    /** «Повторять один и тот же салют». */
+    repeatSame: boolean;
+  };
 };
 
 export type ValentinkiProgress = {

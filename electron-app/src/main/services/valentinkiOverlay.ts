@@ -181,6 +181,18 @@ export async function startValentinkiOverlay(options: { settingsPath: string }):
         workAreaBottom: display.workArea.y + display.workArea.height - bounds.y,
       },
       neon: { enabled: false, mode: 'waves' },
+      fireworks: {
+        enabled: false,
+        intervalMinutes: 0,
+        durationSeconds: 15,
+        tempo: 3,
+        size: 1,
+        palette: 0,
+        type: 1,
+        brightness: 1,
+        randomizeAll: false,
+        repeatSame: false,
+      },
     };
 
     let screenLocked = false;
@@ -214,13 +226,25 @@ export async function startValentinkiOverlay(options: { settingsPath: string }):
       const settings = readValentinkiSettingsFile(options.settingsPath);
       state.clock = settings.calendarWidget;
       state.neon = { enabled: settings.neonEdges, mode: settings.neonMode };
+      state.fireworks = {
+        enabled: settings.fireworks,
+        intervalMinutes: settings.fireworksIntervalMinutes,
+        durationSeconds: settings.fireworksDurationSeconds,
+        tempo: settings.fireworksTempo,
+        size: settings.fireworksSize,
+        palette: settings.fireworksPalette,
+        type: settings.fireworksType,
+        brightness: settings.fireworksBrightness,
+        randomizeAll: settings.fireworksRandom,
+        repeatSame: settings.fireworksRepeatSame,
+      };
       state.appearance = readValentinkiWidgetAppearance(options.settingsPath);
       state.colors = valentinkiOverlayFloorColors(state.appearance, themeColor());
 
       const matrixFocused = BrowserWindow.getAllWindows().some((w) => w !== win && !w.isDestroyed() && w.isFocused());
       const decision = valentinkiOverlayShowDecision({
-        // Рисовать есть что, если включён хоть один слой: часы или лента.
-        enabled: state.clock || state.neon.enabled,
+        // Рисовать есть что, если включён хоть один слой: часы, лента или фейерверки.
+        enabled: state.clock || state.neon.enabled || state.fireworks.enabled,
         matrixFocused,
         screenLocked,
         idleSeconds: powerMonitor.getSystemIdleTime(),

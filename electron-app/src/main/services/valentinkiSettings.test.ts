@@ -83,6 +83,47 @@ describe('настройки «Валентинок»: чтение файла �
     const settings = parseValentinkiSettings('[festive]\nfwinterval=off\n');
     expect(settings.fireworksIntervalMinutes).toBe(0);
   });
+
+  it('настройки салюта читаются из файла как значения, а не как номера в списке', () => {
+    // `fwduration=30` — это тридцать секунд, а не третий вариант из четырёх;
+    // `fwtempo=1` — один взрыв в секунду, а не первый пункт списка.
+    const text = [
+      '[festive]',
+      'fireworks=1',
+      'fwduration=30',
+      'fwtempo=1',
+      'fwsize=large',
+      'fwpalette=cool',
+      'fwtype=willow',
+      'fwbrightness=150',
+      '',
+    ].join('\n');
+    const settings = parseValentinkiSettings(text);
+    expect(settings.fireworksDurationSeconds).toBe(30);
+    expect(settings.fireworksTempo).toBe(1);
+    expect(settings.fireworksSize).toBe(2);
+    expect(settings.fireworksPalette).toBe(1);
+    expect(settings.fireworksType).toBe(2);
+    expect(settings.fireworksBrightness).toBe(1.5);
+  });
+
+  it('незнакомые значения салюта берут умолчание программы', () => {
+    const text =
+      '[festive]\nfwduration=7\nfwtempo=9\nfwsize=огромный\nfwpalette=серая\nfwtype=шар\nfwbrightness=900\n';
+    const settings = parseValentinkiSettings(text);
+    expect(settings.fireworksDurationSeconds).toBe(DEFAULT_VALENTINKI_SETTINGS.fireworksDurationSeconds);
+    expect(settings.fireworksTempo).toBe(DEFAULT_VALENTINKI_SETTINGS.fireworksTempo);
+    expect(settings.fireworksSize).toBe(DEFAULT_VALENTINKI_SETTINGS.fireworksSize);
+    expect(settings.fireworksPalette).toBe(DEFAULT_VALENTINKI_SETTINGS.fireworksPalette);
+    expect(settings.fireworksType).toBe(DEFAULT_VALENTINKI_SETTINGS.fireworksType);
+    expect(settings.fireworksBrightness).toBe(DEFAULT_VALENTINKI_SETTINGS.fireworksBrightness);
+  });
+
+  it('рисунок неона читается из файла', () => {
+    expect(parseValentinkiSettings('[festive]\nneonmode=theater\n').neonMode).toBe('theater');
+    // Нет ключа — умолчание программы.
+    expect(parseValentinkiSettings('[festive]\nneon=1\n').neonMode).toBe(DEFAULT_VALENTINKI_SETTINGS.neonMode);
+  });
 });
 
 describe('настройки «Валентинок»: запись в файл программы', () => {
