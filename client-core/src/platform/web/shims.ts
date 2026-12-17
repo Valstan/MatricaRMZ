@@ -10,12 +10,21 @@
 //     Владельцу это надо знать: реплика на планшете — SQLCipher с ключом в
 //     Keystore, в вебе — обычная БД профиля браузера.
 //
-//  2. ШИМ E2E — СТРОГО fail-closed. Если E2E когда-нибудь включат, веб обязан
-//     деградировать до читателя; «тихо выключенный E2E» означал бы, что веб
-//     запишет `meta_json`/`payload_json` ОТКРЫТЫМ ТЕКСТОМ рядом с
-//     шифрованными строками парка. Поэтому `isE2eEnabled()` = false (веб не
-//     пишет в E2E-канал), а `encryptRowSensitive`/`decryptRowSensitive`
-//     ОТКАЗЫВАЮТ: если их позовут — правда, а не молчаливая подмена.
+//  2. ШИМ E2E — fail-closed В ТОЧКЕ, ГДЕ ЕСТЬ КЛЮЧ. Если E2E когда-нибудь
+//     включат, веб обязан деградировать до читателя; «тихо выключенный E2E»
+//     означал бы, что веб запишет `meta_json`/`payload_json` ОТКРЫТЫМ ТЕКСТОМ
+//     рядом с шифрованными строками парка. Поэтому `isE2eEnabled()` = false
+//     (веб не пишет в E2E-канал), и `encryptRowSensitive`/`decryptRowSensitive`
+//     ОТКАЗЫВАЮТ, ЕСЛИ КЛЮЧ ВСЁ-ТАКИ ЕСТЬ.
+//     Но без ключа они — no-op, ИМЕННО КАК НА ДЕСКТОПЕ
+//     (`electron-app/src/main/services/sync/e2eCrypto.ts:49` и `:61`:
+//     `if (!key) return row;` / `if (!keys.length) return row;`).
+//     Это не «identity-подмена»: без ключа десктоп тоже пишет строку как есть.
+//     Раньше шим отказывал ВСЕГДА, и это ломало запись в вебе целиком:
+//     `syncService.ts:1906` (`toLedgerTx`) зовёт `encryptRowSensitive` БЕЗ
+//    условия — как на десктопе, где ключа просто нет. Пока шим отказывал на
+//     пустом ключе, каждый push веба падал («E2E-шифрование в браузере не
+//     поддерживается») ⇒ ни документ, ни карточка не создавались.
 //
 //  3. ФАЙЛОВОЙ СИСТЕМЫ НЕТ. `tmpdir()` отказывает с причиной: путь, который
 //     нельзя записать, — ложь. Каналы файлов и так отказывают по карте
@@ -80,12 +89,23 @@ export const e2eCrypto = {
   getE2eKeys(): { primary: null; all: never[] } {
     return { primary: null, all: [] };
   },
-  encryptRowSensitive(_row: Record<string, unknown>, _key: unknown): Record<string, unknown> {
+  /**
+   * Без ключа — строка идёт как есть (контракт десктопа, `e2eCrypto.ts:49`).
+   * С ключом — отказ: ключ в браузере появиться не может, а подмена была бы
+   * молчаливой записью чувствительных полей открытым текстом.
+   */
+  encryptRowSensitive(row: Record<string, unknown>, key: unknown): Record<string, unknown> {
+    if (!key) return row;
     throw new Error(
       'E2E-шифрование в браузере не поддерживается: запись чувствительных полей открытым текстом запрещена — браузер деградирует до режима чтения',
     );
   },
-  decryptRowSensitive(_row: Record<string, unknown>, _keys: unknown[]): Record<string, unknown> {
+  /**
+   * Без ключей — строка идёт как есть (контракт десктопа, `e2eCrypto.ts:61`).
+   * С ключами — отказ: расшифровать строку парка браузер не может.
+   */
+  decryptRowSensitive(row: Record<string, unknown>, keys: unknown[]): Record<string, unknown> {
+    if (!keys.length) return row;
     throw new Error(
       'E2E-шифрование в браузере не поддерживается: расшифровать строку парка браузер не может',
     );

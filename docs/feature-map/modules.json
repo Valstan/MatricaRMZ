@@ -135,7 +135,8 @@
       "tab.organization",
       "tab.timesheets",
       "tab.access_sections",
-      "tab.admin_users"
+      "tab.admin_users",
+      "tab.admin_console"
     ],
     "ownerRenameable": true
   },
@@ -1443,6 +1444,26 @@
     ],
     "ownerRenameable": true,
     "status": "pending"
+  },
+  {
+    "id": "tab.admin_console",
+    "title": "Администрирование",
+    "aliases": [
+      "Админ-консоль",
+      "консоль суперадмина",
+      "управление парком"
+    ],
+    "kind": "screen",
+    "code": {
+      "route": "admin_console",
+      "component": "SuperadminConsolePage",
+      "path": "electron-app/src/renderer/src/ui/pages/SuperadminConsolePage.tsx"
+    },
+    "summary": "Админ-консоль: клиенты парка, диагностика и статистика — только супер-админу.",
+    "links": [
+      "menu.people"
+    ],
+    "ownerRenameable": true
   },
   {
     "id": "tab.deleted",

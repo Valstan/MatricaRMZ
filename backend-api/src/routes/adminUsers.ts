@@ -297,6 +297,13 @@ adminUsersRouter.post('/users', async (req, res) => {
 
     const actorLevel = roleLevel(actorRole);
     if (actorLevel < 1 || !actor?.id) return res.status(403).json({ ok: false, error: 'недостаточно прав' });
+    // АДМИНИСТРАТИВНОЕ ДЕЙСТВИЕ — ТОЛЬКО СУПЕРАДМИН (решение владельца 15.12.2026).
+    // Граница по РОЛИ, а не по праву: право `admin.users.manage` есть и у роли
+    // `admin`, но заводить учётные записи может только супер-админ. Проверка
+    // на сервере ⇒ некомпанионный клиент получает отказ, а не «кнопки нет».
+    if (actorLevel < 2) {
+      return res.status(403).json({ ok: false, error: 'добавление пользователей — только супер-админ' });
+    }
     if (isSuperadminLogin(login) && actorLevel < 2) {
       return res.status(403).json({ ok: false, error: 'логин супер-админа зарезервирован' });
     }
@@ -447,6 +454,13 @@ adminUsersRouter.post('/users/pending/approve', async (req, res) => {
     const actorRole = String(actor?.role ?? '').toLowerCase();
     const actorLevel = roleLevel(actorRole);
     if (actorLevel < 1) return res.status(403).json({ ok: false, error: 'только для админов' });
+    // ОДОБРЕНИЕ ПОЛЬЗОВАТЕЛЯ — ТОЛЬКО СУПЕРАДМИН (решение владельца 15.12.2026,
+    // отдельное от правила «интерфейс одинаков для всех»): одобрение открывает
+    // доступ к программе, а это административное действие. Проверка по роли и на
+    // сервере ⇒ некомпанионный клиент получает отказ.
+    if (actorLevel < 2) {
+      return res.status(403).json({ ok: false, error: 'одобрение пользователей — только супер-админ' });
+    }
 
     const pendingId = parsed.data.pendingUserId;
     const pending = await getEmployeeAuthById(pendingId);

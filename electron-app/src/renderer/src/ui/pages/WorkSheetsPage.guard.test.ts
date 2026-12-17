@@ -72,7 +72,7 @@ describe('этапы работ — экран', () => {
     expect(SERVICE, 'признак не читается из карточки при чтении строк').toContain('getEngineReclamationFlags');
   });
 
-  it('вкладка заведена в реестре разделов, меню и приложении под правом на операции', () => {
+  it('вкладка заведена в реестре разделов, меню и приложении; данные режет раздел', () => {
     expect(SECTIONS).toContain("work_sheets: 'Этапы ремонта'");
     // Изделия (заказ владельца 09.12.2026) встали в группу «Производство» рядом с
     // двигателями — состав группы изменился, проверка «вкладка в группе» остаётся.
@@ -80,7 +80,10 @@ describe('этапы работ — экран', () => {
       "production: ['engines', 'product_items', 'file_search', 'engine_rmz_numbers', 'production_program', 'work_sheets'",
     );
     expect(ACCESS).toContain("menuTabs: ['engines', 'file_search', 'engine_rmz_numbers', 'work_sheets'");
-    expect(APP).toContain("...(caps.canViewOperations ? (['work_sheets'] as const) : [])");
+    // Решение владельца 15.12.2026: интерфейс одинаковый для всех, роль решает данные.
+    // Плитка вкладки не прячется по праву на операции — режет данные гейт раздела
+    // (проверка GATE ниже: канал этапов работ живёт за разделом «Производство»).
+    expect(APP).toContain("...(['work_sheets'] as const)");
     expect(APP).toContain("{t === 'work_sheets' && (");
     expect(GATE, 'IPC этапов работ гейтится разделом «Производство»').toContain("['workSheets:', 'production']");
   });

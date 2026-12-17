@@ -30,8 +30,12 @@ describe('audit.view — выдаваемое право, не роль', () => 
   });
 
   it('admin сохраняет свои админские права — сузили ровно одно', () => {
+    // Решение владельца 15.12.2026 (~14:38): роль применяется к ДАННЫМ, а не к
+    // интерфейсу. Права админ-контура у роли `admin` остаются (журнал — выдаваемое
+    // право, поэтому у admin его нет), а интерфейс теперь общий для всех.
     const admin = defaultPermissionsForRole('admin');
     expect(admin[PermissionCode.AdminUsersManage]).toBe(true);
+    expect(admin[PermissionCode.ClientsManage]).toBe(true);
     expect(admin[PermissionCode.ChatAdminView]).toBe(true);
   });
 });

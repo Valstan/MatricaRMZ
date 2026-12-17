@@ -51,6 +51,17 @@ import {
   adminUpdateUser,
 } from '../../services/adminUsersService.js';
 import { adminResyncAllMasterdata, adminResyncEntityType } from '../../services/adminMasterdataRemoteService.js';
+import {
+  adminClientsList,
+  adminClientsRemove,
+  adminClientsSyncRequest,
+  adminClientsUpdate,
+  adminDiagnosticsClientLastError,
+  adminDiagnosticsConsistency,
+  adminDiagnosticsPipelineHealth,
+  adminDiagnosticsRunConsistency,
+  adminStatisticsStatus,
+} from '../../services/adminConsoleService.js';
 import { adminAuditDailySummary, adminAuditDocument, adminAuditList } from '../../services/adminAuditService.js';
 import {
   adminLatestRelease,
@@ -236,6 +247,57 @@ export function registerAdminIpc(ctx: IpcContext) {
     const gate = await requirePermOrResult(ctx, 'masterdata.edit');
     if (!gate.ok) return gate as any;
     return softDeleteEntity(ctx.dataDb(), entityId);
+  });
+
+  // Админ-консоль: клиенты парка, диагностика, статистика журнала.
+  // Экраны старого веб-админа, перенесённые в общий рендерер (15.12.2026).
+  // Дверь серверная, право `clients.manage` — после 15.12.2026 только супер-админ.
+  ipcMain.handle('admin:clients:list', async () => {
+    if (isViewMode(ctx)) return viewModeWriteError() as any;
+    await requirePermOrThrow(ctx, 'clients.manage');
+    return adminClientsList(ctx.sysDb, ctx.mgr.getApiBaseUrl());
+  });
+  ipcMain.handle(
+    'admin:clients:update',
+    async (
+      _e,
+      args: { clientId: string; updatesEnabled?: boolean; torrentEnabled?: boolean; loggingEnabled?: boolean; loggingMode?: string },
+    ) => {
+      if (isViewMode(ctx)) return viewModeWriteError() as any;
+      await requirePermOrThrow(ctx, 'clients.manage');
+      return adminClientsUpdate(ctx.sysDb, ctx.mgr.getApiBaseUrl(), args);
+    },
+  );
+  ipcMain.handle('admin:clients:syncRequest', async (_e, args: { clientId: string; type: string; payload?: unknown }) => {
+    if (isViewMode(ctx)) return viewModeWriteError() as any;
+    await requirePermOrThrow(ctx, 'clients.manage');
+    return adminClientsSyncRequest(ctx.sysDb, ctx.mgr.getApiBaseUrl(), args);
+  });
+  ipcMain.handle('admin:clients:remove', async (_e, args: { clientId: string }) => {
+    if (isViewMode(ctx)) return viewModeWriteError() as any;
+    await requirePermOrThrow(ctx, 'clients.manage');
+    return adminClientsRemove(ctx.sysDb, ctx.mgr.getApiBaseUrl(), args);
+  });
+  ipcMain.handle('admin:diagnostics:consistency', async () => {
+    await requirePermOrThrow(ctx, 'clients.manage');
+    return adminDiagnosticsConsistency(ctx.sysDb, ctx.mgr.getApiBaseUrl());
+  });
+  ipcMain.handle('admin:diagnostics:runConsistency', async () => {
+    if (isViewMode(ctx)) return viewModeWriteError() as any;
+    await requirePermOrThrow(ctx, 'clients.manage');
+    return adminDiagnosticsRunConsistency(ctx.sysDb, ctx.mgr.getApiBaseUrl());
+  });
+  ipcMain.handle('admin:diagnostics:pipelineHealth', async () => {
+    await requirePermOrThrow(ctx, 'clients.manage');
+    return adminDiagnosticsPipelineHealth(ctx.sysDb, ctx.mgr.getApiBaseUrl());
+  });
+  ipcMain.handle('admin:diagnostics:clientLastError', async (_e, args: { clientId: string }) => {
+    await requirePermOrThrow(ctx, 'clients.manage');
+    return adminDiagnosticsClientLastError(ctx.sysDb, ctx.mgr.getApiBaseUrl(), args);
+  });
+  ipcMain.handle('admin:statistics:status', async () => {
+    await requirePermOrThrow(ctx, 'audit.view');
+    return adminStatisticsStatus(ctx.sysDb, ctx.mgr.getApiBaseUrl());
   });
 
   // Users/permissions/delegations are server-side and require admin.users.manage.
