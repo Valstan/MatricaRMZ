@@ -61,6 +61,15 @@ export default defineConfig({
       outDir: resolve(__dirname, 'dist/renderer'),
       emptyOutDir: true,
       rollupOptions: {
+        // Два входа: главный интерфейс и сцена прозрачного оверлея «Валентинок».
+        //
+        // Второй вход нужен потому, что формулы рисунков неона должны быть в одном месте
+        // с тестом (см. `src/renderer/src/ui/valentinkiOverlay/neon.ts`). Строкой HTML в
+        // главном процессе они стали бы дублем, который никто не проверяет.
+        input: {
+          index: resolve(__dirname, 'src/renderer/index.html'),
+          overlay: resolve(__dirname, 'src/renderer/overlay.html'),
+        },
         output: {
           manualChunks(id) {
             const normalized = id.replaceAll('\\', '/');

@@ -2,11 +2,15 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-import type { ValentinkiSettings } from '@matricarmz/shared';
+import type { ValentinkiSettings, ValentinkiWidgetAppearance } from '@matricarmz/shared';
 import { DEFAULT_VALENTINKI_SETTINGS, VALENTINKI_FIREWORK_INTERVALS } from '@matricarmz/shared';
 
 /** Настройки оформления — тип общий с рендером (`@matricarmz/shared`). */
 export type { ValentinkiSettings };
+/**
+ * Внешний вид виджета «Календарь РМЗ» — тип общий с рендером: его читает и главный
+ * процесс (разбор файла настроек), и сцена оверлея (рисование виджета).
+ */
 /** Интервалы запуска фейерверков — общий список с рендером. */
 export { VALENTINKI_FIREWORK_INTERVALS };
 
@@ -71,6 +75,9 @@ export const VALENTINKI_DEFAULT_SETTINGS: ValentinkiSettings = {
   fireworksIntervalMinutes: 30,
   fireworksRandom: true,
   fireworksRepeatSame: false,
+  // Рисунок неона по умолчанию у владельца — «Автоматически (смена раз в минуту)»:
+  // рисунок виден глазом, а не «переливается хаотично» (запись владельца 04.12.2026).
+  neonMode: 'auto',
 };
 
 /**
@@ -137,6 +144,8 @@ export function parseValentinkiSettings(text: string): ValentinkiSettings {
     ),
     fireworksRandom: parseBool(values.get(`${SECTION_FESTIVE}:${KEY_FWRANDOM}`), d.fireworksRandom),
     fireworksRepeatSame: parseBool(values.get(`${SECTION_FESTIVE}:${KEY_FWSAME}`), d.fireworksRepeatSame),
+    // Рисунок неоновой ленты: имя режима из файла (как его пишет программа).
+    neonMode: values.get(`${SECTION_FESTIVE}:${KEY_NEONMODE}`)?.trim() || d.neonMode,
   };
 }
 
@@ -375,27 +384,9 @@ export async function writeValentinkiSettingsFile(
  *
  * Ключи и умолчания — из кода программы (`DateWidget.cs:146-179`, `ValentinkiDefaults.cs:56-72`).
  * Имена цветов (`ColorTranslator.FromHtml`) в нативе не понимаем: только hex с `#` или без.
+ *
+ * Сам тип — в `shared/src/ipc/types.ts`: его читает и главный процесс, и сцена оверлея.
  */
-export type ValentinkiWidgetAppearance = {
-  /** Имя шрифта; невалидное имя браузер сам откатит — здесь только строка. */
-  font: string;
-  /** 2 — столбик из трёх этажей (день недели, время, дата); 1 — одна строка. */
-  variant: 1 | 2;
-  /** Целевая ширина текста времени в столбике, px (140…700). */
-  width: number;
-  /** Кегль одной строки, pt (7…40). */
-  size: number;
-  /** Жирность дня недели и даты; время в столбике жирное всегда. */
-  bold: boolean;
-  /** Общий цвет — резерв, когда цвет этажа пуст или невалиден. */
-  fg: string;
-  /** Этаж 1 — день недели. */
-  fg1: string;
-  /** Этаж 2 — время (и вся строка в варианте 1). */
-  fg2: string;
-  /** Этаж 3 — дата. */
-  fg3: string;
-};
 
 /** Умолчания программы для виджета. */
 export const VALENTINKI_WIDGET_DEFAULTS: ValentinkiWidgetAppearance = {

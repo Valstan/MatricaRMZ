@@ -65,6 +65,8 @@ export const DEFAULT_VALENTINKI_SETTINGS: ValentinkiSettings = {
   fireworksIntervalMinutes: 15,
   fireworksRandom: false,
   fireworksRepeatSame: false,
+  // Рисунок неона по умолчанию — «Волны» (`FestiveModes.DefaultName`).
+  neonMode: 'waves',
 };
 
 /**
