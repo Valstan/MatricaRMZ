@@ -444,6 +444,7 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
       nomenclature_id text,
       product_type text,
       work_kind text,
+      product_name text,
       created_at integer NOT NULL,
       updated_at integer NOT NULL,
       last_server_seq integer,
@@ -1295,6 +1296,9 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
     }
     if (!cols.has('work_kind')) {
       sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN work_kind text;`);
+    }
+    if (!cols.has('product_name')) {
+      sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN product_name text;`);
     }
   }
 

@@ -296,6 +296,9 @@ export const erpEngineCardRowSchema = z.object({
   nomenclature_id: z.string().uuid().nullable().optional(),
   product_type: z.enum(PRODUCT_CARD_TYPES).nullable().optional(),
   work_kind: z.enum(PRODUCT_WORK_KINDS).nullable().optional(),
+  // Наименование изделия (миграция 0149): у карточки двигателя поля name нет —
+  // двигатель называется маркой; изделию нужно своё имя.
+  product_name: z.string().nullable().optional(),
   arrival_date: z.number().int().nullable().optional(),
   customer_id: z.string().uuid().nullable().optional(),
   contract_id: z.string().uuid().nullable().optional(),

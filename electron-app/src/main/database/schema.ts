@@ -489,6 +489,8 @@ export const erpEngineCards = sqliteTable('erp_engine_cards', {
   nomenclatureId: text('nomenclature_id'),
   productType: text('product_type'),
   workKind: text('work_kind'),
+  /** Наименование изделия (миграция сервера 0149): у двигателя имя — марка. */
+  productName: text('product_name'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
   lastServerSeq: integer('last_server_seq'),

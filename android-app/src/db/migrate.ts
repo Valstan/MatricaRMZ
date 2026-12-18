@@ -326,6 +326,7 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
       nomenclature_id text,
       product_type text,
       work_kind text,
+      product_name text,
       created_at integer NOT NULL,
       updated_at integer NOT NULL,
       last_server_seq integer,
@@ -1039,6 +1040,9 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
     }
     if (!cols.has('work_kind')) {
       await sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN work_kind text;`);
+    }
+    if (!cols.has('product_name')) {
+      await sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN product_name text;`);
     }
   }
 

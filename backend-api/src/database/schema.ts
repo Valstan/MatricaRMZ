@@ -1035,6 +1035,16 @@ export const erpEngineCards = pgTable(
      * `erp_product_cards.product_kind` при переезде карточек изделий.
      */
     workKind: text('work_kind'),
+    /**
+     * Наименование изделия (карточка продукции, заказ владельца 17.12.2026).
+     *
+     * У карточки двигателя поля name нет — двигатель называется маркой
+     * (`engine_brand`); изделию (редуктор, каркас, деталь) нужно своё имя,
+     * иначе в списке «Продукция» его не отличить от двигателя.
+     *
+     * Nullable: у карточек двигателей её нет.
+     */
+    productName: text('product_name'),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
     deletedAt: bigint('deleted_at', { mode: 'number' }),
