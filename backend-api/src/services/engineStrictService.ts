@@ -2,13 +2,15 @@ import { z } from 'zod';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import {
+  PRODUCT_CARD_TYPES,
+  PRODUCT_WORK_KINDS,
   engineInternalNumberDuplicateMessage,
   engineInternalNumberKey,
   normalizeLookupCompact,
 } from '@matricarmz/shared';
 
 import { db } from '../database/db.js';
-import { entities, erpEngineCards } from '../database/schema.js';
+import { entities, erpEngineCards, erpNomenclature } from '../database/schema.js';
 import { setEntityAttribute } from './adminMasterdataService.js';
 import {
   engineHasDuplicateBypassFlag,
@@ -110,6 +112,18 @@ const engineCardPatchSchema = z.object({
    * затирать вид, поставленный оператором.
    */
   engine_kind: z.enum(['military', 'civil', '']).nullable().optional(),
+  /**
+   * Карточка продукции (заказ владельца 17.12.2026): позиция номенклатуры
+   * экземпляра (марка, деталь или изделие), вид экземпляра и вид работ.
+   *
+   * Живут в строгих колонках, а НЕ в EAV-следе: EAV заморожен
+   * (AGENTS.md §EAV system), и в `ENGINE_CARD_TRAIL_ORDER` этих кодов нет.
+   * Пересборка зеркала (`rebuild_erp_engine_card`) колонки вне своего списка
+   * SET не трогает — значение переживает любую правку карточки.
+   */
+  nomenclature_id: uuidOrNull,
+  product_type: z.enum(PRODUCT_CARD_TYPES).nullable().optional(),
+  work_kind: z.enum(PRODUCT_WORK_KINDS).nullable().optional(),
 });
 
 type EngineCardPatch = z.infer<typeof engineCardPatchSchema>;
@@ -202,6 +216,10 @@ function toEngineCardRow(r: typeof erpEngineCards.$inferSelect): Record<string, 
     docs_return_original_date: r.docsReturnOriginalDate ?? null,
     docs_note: r.docsNote ?? null,
     engine_kind: r.engineKind ?? null,
+    // Карточка продукции: позиция номенклатуры, вид экземпляра, вид работ.
+    nomenclature_id: r.nomenclatureId ?? null,
+    product_type: r.productType ?? null,
+    work_kind: r.workKind ?? null,
     created_at: Number(r.createdAt),
     updated_at: Number(r.updatedAt),
     deleted_at: r.deletedAt ?? null,
@@ -446,6 +464,18 @@ export async function patchEngineCardStrict(
     const missing = refs.filter((c) => !foundIds.has(String(patch[c as keyof EngineCardPatch])));
     if (missing.length > 0) return { ok: false, error: `ссылки на несуществующие объекты: ${missing.join(', ')}` };
   }
+  // Позиция номенклатуры — ссылка на строку `erp_nomenclature`, а НЕ на сущность:
+  // общий гейт выше ищет id в `entities` и отверг бы её всегда. Своя проверка.
+  if (patch.nomenclature_id !== undefined && patch.nomenclature_id !== null) {
+    const found = await db
+      .select({ id: erpNomenclature.id })
+      .from(erpNomenclature)
+      .where(and(eq(erpNomenclature.id, patch.nomenclature_id as any), isNull(erpNomenclature.deletedAt)))
+      .limit(1);
+    if (found.length === 0) {
+      return { ok: false, error: 'ссылки на несуществующие объекты: nomenclature_id' };
+    }
+  }
 
   const ts = nowMs();
   const set = {
@@ -509,6 +539,11 @@ export async function patchEngineCardStrict(
     // Вид двигателя: пустая строка — «вид снят», null — «вида не было». Здесь '' НЕ
     // сворачивается в null (как обычный текст): различие нужно для COALESCE в push.
     ...(patch.engine_kind !== undefined ? { engineKind: patch.engine_kind ?? null } : {}),
+    // Карточка продукции: позиция номенклатуры экземпляра, вид экземпляра и
+    // вид работ (ремонт/изготовление). Пустое значение — «снято».
+    ...(patch.nomenclature_id !== undefined ? { nomenclatureId: patch.nomenclature_id ?? null } : {}),
+    ...(patch.product_type !== undefined ? { productType: patch.product_type ?? null } : {}),
+    ...(patch.work_kind !== undefined ? { workKind: patch.work_kind ?? null } : {}),
   };
   if (Object.keys(set).length === 0) return { ok: true, row: toEngineCardRow(cur), changed: false };
   const updated = await db

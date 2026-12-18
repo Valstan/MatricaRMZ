@@ -1058,6 +1058,13 @@
       "when": 1796985600000,
       "tag": "0147_engine_card_eav_defs",
       "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1797572989173,
+      "tag": "0148_product_card_columns",
+      "breakpoints": true
     }
   ]
 }

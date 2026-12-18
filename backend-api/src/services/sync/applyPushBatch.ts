@@ -1939,6 +1939,11 @@ export async function applyPushBatch(
               docsReturnOriginalDate: (r.docs_return_original_date as number | null) ?? null,
               docsNote: t(r.docs_note),
               engineKind: kindT(r.engine_kind),
+              // Карточка продукции (заказ владельца 17.12.2026): позиция
+              // номенклатуры экземпляра, вид экземпляра, вид работ.
+              nomenclatureId: (r.nomenclature_id ?? null) as any,
+              productType: t(r.product_type),
+              workKind: t(r.work_kind),
               createdAt: r.created_at,
               updatedAt: r.updated_at,
               deletedAt: r.deleted_at ?? null,
@@ -2016,6 +2021,14 @@ export async function applyPushBatch(
               // оператор поставил. Явное снятие вида приезжает пустой строкой ('') и
               // затирает как надо: COALESCE берёт не-NULL первый аргумент.
               engineKind: sql`COALESCE(excluded.engine_kind, ${erpEngineCards.engineKind})`,
+              // Карточка продукции: те же COALESCE, что у ручного вида двигателя —
+              // клиент старой версии шлёт null и не должен затирать серверное
+              // значение. СПЕЦИАЛЬНО: снять позицию через push нельзя (null от
+              // клиента не затирает) — снятие делает серверная дверь карточки
+              // (`patchEngineCardStrict`), которая пишет в PG напрямую.
+              nomenclatureId: sql`COALESCE(excluded.nomenclature_id, ${erpEngineCards.nomenclatureId})`,
+              productType: sql`COALESCE(excluded.product_type, ${erpEngineCards.productType})`,
+              workKind: sql`COALESCE(excluded.work_kind, ${erpEngineCards.workKind})`,
               updatedAt: sql`excluded.updated_at`,
               deletedAt: sql`excluded.deleted_at`,
               syncStatus: 'synced',

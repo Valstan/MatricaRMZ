@@ -1016,6 +1016,25 @@ export const erpEngineCards = pgTable(
      * не трогает — значение переживает любую правку карточки.
      */
     engineKind: text('engine_kind'),
+    /**
+     * Карточка продукции (заказ владельца 17.12.2026): позиция номенклатуры
+     * экземпляра — марка двигателя, деталь или изделие. Одна ссылка: отдельных
+     * «марка + деталь» не заводим, две двери к одному справочнику разъедутся.
+     *
+     * Nullable — старые карточки (двигатели) значения не имеют.
+     */
+    nomenclatureId: uuid('nomenclature_id'),
+    /**
+     * Вид экземпляра: 'engine' | 'product' | 'part'. Null ⇒ двигатель (карточки,
+     * заведённые до 17.12.2026, — двигатели; трактовать их иначе значило бы
+     * переписать живую историю завода).
+     */
+    productType: text('product_type'),
+    /**
+     * Вид работ по изделию: 'repair' | 'manufacturing'. Переносится из
+     * `erp_product_cards.product_kind` при переезде карточек изделий.
+     */
+    workKind: text('work_kind'),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
     deletedAt: bigint('deleted_at', { mode: 'number' }),

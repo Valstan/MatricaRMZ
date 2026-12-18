@@ -34,7 +34,10 @@ import { sha256Hex } from '../../core/hex.js';
 // Поднятие до 20 оживляет и его, и добавляет шаг 19→20 (колонка `attachments` —
 // фото и документы программы, заказ владельца 04.12.2026). Путь 18→19→20
 // непрерывный: разрыв обернулся бы пересборкой локальной БД у части парка.
-export const CURRENT_CLIENT_SCHEMA_VERSION = 20;
+//
+// 20 → 21: карточка продукции (заказ владельца 17.12.2026) — три колонки карточки
+// двигателя: позиция номенклатуры, вид экземпляра, вид работ.
+export const CURRENT_CLIENT_SCHEMA_VERSION = 21;
 
 type Migration = {
   from: number;
@@ -177,6 +180,29 @@ const MIGRATIONS: Migration[] = [
       if (cols.length === 0) return;
       if (!cols.some((c) => c.name === 'attachments')) {
         await sqlite.exec(`ALTER TABLE erp_production_programs ADD COLUMN attachments text;`);
+      }
+    },
+  },
+  {
+    from: 20,
+    to: 21,
+    name: 'erp_engine_cards: карточка продукции (позиция номенклатуры, вид экземпляра, вид работ)',
+    up: async (_db, sqlite) => {
+      // Зеркало одноимённого шага electron-файла: колонки аддитивные и nullable
+      // (заказ владельца 17.12.2026, миграция сервера 0148) — иначе
+      // checkReplicaStrictness уронит pull.
+      const cols = await sqlite.all<{ name: string }>(`PRAGMA table_info('erp_engine_cards')`);
+      // Таблица реплики приходит из безусловного DDL (migrate.ts); на клиенте без
+      // неё шаг не нужен.
+      if (cols.length === 0) return;
+      for (const [column, type] of [
+        ['nomenclature_id', 'text'],
+        ['product_type', 'text'],
+        ['work_kind', 'text'],
+      ] as const) {
+        if (!cols.some((c) => c.name === column)) {
+          await sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN ${column} ${type};`);
+        }
       }
     },
   },

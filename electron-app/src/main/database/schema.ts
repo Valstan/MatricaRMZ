@@ -480,6 +480,15 @@ export const erpEngineCards = sqliteTable('erp_engine_cards', {
   docsNote: text('docs_note'),
   /** Вид двигателя, поставленный руками в карточке: 'military' | 'civil' | '' (снят оператором) | null (не задан). */
   engineKind: text('engine_kind'),
+  /**
+   * Карточка продукции (заказ владельца 17.12.2026): позиция номенклатуры
+   * экземпляра (марка/деталь/изделие), вид экземпляра ('engine'|'product'|'part')
+   * и вид работ ('repair'|'manufacturing'). Nullability — ровно как на сервере
+   * (миграция 0148), иначе checkReplicaStrictness уронит pull.
+   */
+  nomenclatureId: text('nomenclature_id'),
+  productType: text('product_type'),
+  workKind: text('work_kind'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
   lastServerSeq: integer('last_server_seq'),

@@ -468,6 +468,11 @@ const ERP_ENGINE_CARD_FIELDS = withBase(
   { db: 'engineInternalNumberYear', dto: 'engine_internal_number_year' },
   { db: 'engineBrandId', dto: 'engine_brand_id' },
   { db: 'engineBrand', dto: 'engine_brand' },
+  // Карточка продукции (заказ владельца 17.12.2026): позиция номенклатуры
+  // экземпляра, вид экземпляра и вид работ. Пусто ⇒ двигатель (старые карточки).
+  { db: 'nomenclatureId', dto: 'nomenclature_id' },
+  { db: 'productType', dto: 'product_type' },
+  { db: 'workKind', dto: 'work_kind' },
   { db: 'arrivalDate', dto: 'arrival_date' },
   { db: 'customerId', dto: 'customer_id' },
   { db: 'contractId', dto: 'contract_id' },

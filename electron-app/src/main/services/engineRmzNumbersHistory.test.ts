@@ -23,6 +23,7 @@ const SNAPSHOT_ONLY_ID = '33333333-3333-4333-8333-333333333333';
 function makeDb() {
   const sqlite = new Database(':memory:');
   sqlite.exec(readFileSync(join(here, '../../../drizzle/0032_erp_engine_cards_replica.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(here, '../../../drizzle/0044_product_card_columns.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(here, '../../../drizzle/0037_engine_rmz_numbers_replica.sql'), 'utf8'));
   return { sqlite, db: drizzle(sqlite) as never };
 }

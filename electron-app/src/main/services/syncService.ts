@@ -2892,6 +2892,13 @@ async function applyPulledChanges(
             engineInternalNumberYear: num(payload.engine_internal_number_year),
             engineBrandId: txt(payload.engine_brand_id),
             engineBrand: txt(payload.engine_brand),
+            // Карточка продукции (заказ владельца 17.12.2026): позиция номенклатуры
+            // экземпляра, вид экземпляра, вид работ. Без этих трёх полей значения
+            // не доезжали бы в реплику — тихая потеря данных (сторож
+            // `sync/pullColumnCoverage.guard.test.ts`).
+            nomenclatureId: txt(payload.nomenclature_id),
+            productType: txt(payload.product_type),
+            workKind: txt(payload.work_kind),
             arrivalDate: num(payload.arrival_date),
             customerId: txt(payload.customer_id),
             contractId: txt(payload.contract_id),
@@ -4493,6 +4500,12 @@ async function applyPulledChanges(
       engineInternalNumberYear: sql`excluded.engine_internal_number_year`,
       engineBrandId: sql`excluded.engine_brand_id`,
       engineBrand: sql`excluded.engine_brand`,
+      // Карточка продукции (заказ владельца 17.12.2026): без этих трёх колонок
+      // в конфликт-set реплика хранила бы ПЕРВОЕ значение, а не серверное —
+      // тихая потеря правки (сторож `sync/pullColumnCoverage.guard.test.ts`).
+      nomenclatureId: sql`excluded.nomenclature_id`,
+      productType: sql`excluded.product_type`,
+      workKind: sql`excluded.work_kind`,
       arrivalDate: sql`excluded.arrival_date`,
       customerId: sql`excluded.customer_id`,
       contractId: sql`excluded.contract_id`,
