@@ -2,6 +2,7 @@ import type { ErpDocumentStatus, ErpDocumentType } from './erp.js';
 
 export const NomenclatureItemType = {
   Engine: 'engine',
+  EngineBrand: 'engine_brand',
   Assembly: 'assembly',
   Part: 'part',
   Component: 'component',
@@ -20,6 +21,7 @@ export type NomenclatureItemType = (typeof NomenclatureItemType)[keyof typeof No
 
 export const NOMENCLATURE_ITEM_TYPE_LABELS: Record<NomenclatureItemType, string> = {
   engine: 'Двигатель',
+  engine_brand: 'Марка двигателя',
   assembly: 'Сборочная единица (узел)',
   part: 'Деталь',
   component: 'Комплектующее',
@@ -36,6 +38,9 @@ export const NOMENCLATURE_ITEM_TYPE_LABELS: Record<NomenclatureItemType, string>
 
 export const NOMENCLATURE_ITEM_TYPE_HAS_STOCK: Record<NomenclatureItemType, boolean> = {
   engine: true,
+  // Марка — зеркало справочника, а не складской остаток: в наряд её не выдают.
+  // Остаток готовой продукции живёт на позициях изделий (шаг Э6).
+  engine_brand: false,
   assembly: true,
   part: true,
   component: true,
@@ -154,11 +159,30 @@ export type WarehouseDirectoryKind = (typeof WarehouseDirectoryKind)[keyof typeo
 /** Значение `source` в `spec_json` номенклатуры для зеркала карточки детали (см. backend warehouseService). */
 export const WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PART = 'part' as const;
 
+/**
+ * Значение `source` в `spec_json` номенклатуры для зеркала МАРКИ двигателя.
+ *
+ * Позиция марки — зеркало существующей карточки марки
+ * (`directory_engine_brands`), а не отдельная сущность: одна марка — одна
+ * позиция, второй строки быть не должно (владелец прямо запретил дубли в
+ * номенклатуре). Признак лежит в домене, а не в коде сервера: по нему строка
+ * отличается от обычной позиции и в каталогах номенклатуры (зеркала марок не
+ * показываются среди деталей, товаров и услуг).
+ */
+export const WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_ENGINE_BRAND = 'engine_brand' as const;
+
 export type WarehouseNomenclaturePartMirrorSpec = {
   source: typeof WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PART;
   partId: string;
   templateId?: string;
   article?: string;
+};
+
+/** Спека зеркала позиции марки двигателя. */
+export type WarehouseNomenclatureEngineBrandMirrorSpec = {
+  source: typeof WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_ENGINE_BRAND;
+  brandId: string;
+  templateId?: string;
 };
 
 /**
