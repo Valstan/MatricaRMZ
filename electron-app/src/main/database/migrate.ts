@@ -439,6 +439,11 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
       docs_return_original_date integer,
       docs_note text,
       engine_kind text,
+      -- Карточка продукции (заказ владельца 17.12.2026, миграция сервера 0148):
+      -- позиция номенклатуры экземпляра, вид экземпляра, вид работ.
+      nomenclature_id text,
+      product_type text,
+      work_kind text,
       created_at integer NOT NULL,
       updated_at integer NOT NULL,
       last_server_seq integer,
@@ -1267,6 +1272,29 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
     if (!hasTable(table)) continue;
     if (!columnNames(table).has('engine_kind')) {
       sqlite.exec(`ALTER TABLE ${table} ADD COLUMN engine_kind text;`);
+    }
+  }
+
+  // erp_engine_cards.nomenclature_id / product_type / work_kind — карточка продукции
+  // (заказ владельца 17.12.2026, миграция сервера 0148): позиция номенклатуры
+  // экземпляра (марка/деталь/изделие), вид экземпляра
+  // ('engine'|'product'|'part') и вид работ ('repair'|'manufacturing').
+  // Nullable — ровно как на сервере, иначе checkReplicaStrictness уронит pull.
+  //
+  // ALTER, а не только CREATE TABLE выше: таблицу создаёт drizzle-цепочка
+  // (0032), а CREATE TABLE IF NOT EXISTS на уже существующей таблице ничего не
+  // меняет. ALTER TABLE ADD COLUMN в SQLite не умеет IF NOT EXISTS, поэтому
+  // колонки добиваем под проверкой наличия.
+  if (hasTable('erp_engine_cards')) {
+    const cols = columnNames('erp_engine_cards');
+    if (!cols.has('nomenclature_id')) {
+      sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN nomenclature_id text;`);
+    }
+    if (!cols.has('product_type')) {
+      sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN product_type text;`);
+    }
+    if (!cols.has('work_kind')) {
+      sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN work_kind text;`);
     }
   }
 

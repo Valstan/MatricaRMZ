@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SyncTableName } from './tables.js';
+import { PRODUCT_CARD_TYPES, PRODUCT_WORK_KINDS } from '../domain/productCard.js';
 import {
   erpEngineInstanceRowSchema,
   erpEngineAssemblyBomLineRowSchema,
@@ -287,6 +288,14 @@ export const erpEngineCardRowSchema = z.object({
   engine_internal_number_year: z.number().int().nullable().optional(),
   engine_brand_id: z.string().uuid().nullable().optional(),
   engine_brand: z.string().nullable().optional(),
+  // Карточка продукции (заказ владельца 17.12.2026): позиция номенклатуры
+  // экземпляра, вид экземпляра и вид работ. Мягкие: клиент старой версии
+  // этих полей не знает, и merge через COALESCE их не затирает.
+  // Перечисления — ИЗ ДОМЕНА (`domain/productCard.ts`), а не литералы здесь:
+  // иначе список разъедется с доменом при первой правке.
+  nomenclature_id: z.string().uuid().nullable().optional(),
+  product_type: z.enum(PRODUCT_CARD_TYPES).nullable().optional(),
+  work_kind: z.enum(PRODUCT_WORK_KINDS).nullable().optional(),
   arrival_date: z.number().int().nullable().optional(),
   customer_id: z.string().uuid().nullable().optional(),
   contract_id: z.string().uuid().nullable().optional(),

@@ -1,0 +1,93 @@
+/**
+ * КАРТОЧКА ПРОДУКЦИИ — вид экземпляра и его номенклатурная позиция.
+ *
+ * Заказ владельца 17.12.2026: «у нас есть сущность двигателя, по сути это и есть
+ * наша продукция завода, просто там не только двигатели будут но и изделия… в
+ * карточке двигателя выбирать не только марку двигателя но и другие типы
+ * номенклатуры».
+ *
+ * ЧТО ЭТО ЗА МОДУЛЬ (и почему не отдельная подсистема):
+ *
+ *  · карточка одна — та же, что у двигателя (`erp_engine_cards`). Отдельная
+ *    карточка изделия (`erp_product_cards`, заказ 09.12.2026) — промежуточная
+ *    сущность: изделия переезжают в карточку продукции (миграция Э2.2), а
+ *    `entities.type_code` остаётся `engine` — отчёты отбирают карточки ПО ТИПУ
+ *    (`electron-app/src/main/services/reports/presets/engines.ts:231,314,404,440`),
+ *    и переименование кода типа сломало бы их;
+ *  · вид экземпляра — НЕ хранится флагом «изделие/двигатель», а ВЫВОДИТСЯ из
+ *    поля `product_type`: у карточки двигателя он пуст ⇒ вид «двигатель», и
+ *    карточка остаётся двигателем во всех отчётах без правок в них.
+ *
+ * НОМЕНКЛАТУРНАЯ ПОЗИЦИЯ (`nomenclature_id`) — одна ссылка на позицию
+ * номенклатуры: марка двигателя, деталь или изделие. Отдельных ссылок «марка +
+ * деталь» не заводим: это две двери к одному справочнику, и они разъедутся.
+ * Позиции номенклатуры — зеркала справочников (`directory_kind` +
+ * `directory_ref_id`), см. `backend-api/src/services/warehouseService.ts`.
+ */
+
+/** Вид экземпляра продукции — что лежит в карточке. */
+export const PRODUCT_CARD_TYPES = ['engine', 'product', 'part'] as const;
+export type ProductCardType = (typeof PRODUCT_CARD_TYPES)[number];
+
+/** Подписи видов — для интерфейса и печати. */
+export const PRODUCT_CARD_TYPE_LABELS: Record<ProductCardType, string> = {
+  engine: 'Двигатель',
+  product: 'Изделие',
+  part: 'Деталь',
+};
+
+/**
+ * Вид экземпляра по значению поля карточки.
+ *
+ * `null`/пусто ⇒ **двигатель**: карточки, заведённые до 17.12.2026, — это
+ * двигатели, и трактовать их иначе значило бы переписать живую историю
+ * завода. Новый вид карточка получает явно.
+ */
+export function parseProductCardType(value: unknown): ProductCardType | null {
+  const raw = String(value ?? '').trim().toLowerCase();
+  if (raw === 'engine') return 'engine';
+  if (raw === 'product') return 'product';
+  if (raw === 'part') return 'part';
+  return null;
+}
+
+/** Вид экземпляра карточки: пусто ⇒ «двигатель». */
+export function productCardTypeOf(card: { productType?: string | null } | null | undefined): ProductCardType {
+  return parseProductCardType(card?.productType) ?? 'engine';
+}
+
+/** Подпись вида по коду; неизвестный код — пустая подпись. */
+export function productCardTypeLabel(value: unknown): string {
+  const type = parseProductCardType(value);
+  return type ? PRODUCT_CARD_TYPE_LABELS[type] : '';
+}
+
+/**
+ * Вид работ по изделию: ремонт или изготовление.
+ *
+ * Это НЕ то же, что вид экземпляра: изделие может быть и ремонтом, и
+ * изготовлением («У нас есть сущность двигателя… редукторы, каркасы и прочая
+ * продукция»). Переносится из `erp_product_cards.product_kind` при переезде
+ * карточек изделий (Э2.2) — чтобы вид работ не потерялся.
+ */
+export const PRODUCT_WORK_KINDS = ['repair', 'manufacturing'] as const;
+export type ProductWorkKind = (typeof PRODUCT_WORK_KINDS)[number];
+
+export const PRODUCT_WORK_KIND_LABELS: Record<ProductWorkKind, string> = {
+  repair: 'Ремонт',
+  manufacturing: 'Изготовление',
+};
+
+/** Разбор вида работ; мусор — null. */
+export function parseProductWorkKind(value: unknown): ProductWorkKind | null {
+  const raw = String(value ?? '').trim().toLowerCase();
+  if (raw === 'repair') return 'repair';
+  if (raw === 'manufacturing') return 'manufacturing';
+  return null;
+}
+
+/** Подпись вида работ; неизвестный код — пустая подпись. */
+export function productWorkKindLabel(value: unknown): string {
+  const kind = parseProductWorkKind(value);
+  return kind ? PRODUCT_WORK_KIND_LABELS[kind] : '';
+}

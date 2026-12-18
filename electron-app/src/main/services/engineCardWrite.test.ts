@@ -46,6 +46,7 @@ function makeDb() {
   const sqlite = new Database(':memory:');
   // Настоящая миграция реплики карточки — опечатка в файле обязана ронять тест.
   sqlite.exec(readFileSync(join(here, '../../../drizzle/0032_erp_engine_cards_replica.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(here, '../../../drizzle/0044_product_card_columns.sql'), 'utf8'));
   sqlite.exec(EAV_DDL);
   sqlite.exec(`INSERT INTO entity_types (id, code, name, created_at, updated_at) VALUES ('t-engine', 'engine', 'Engine', 1, 1);`);
   sqlite.exec(`INSERT INTO entities (id, type_id, created_at, updated_at) VALUES ('e-1', 't-engine', 1, 1);`);

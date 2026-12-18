@@ -53,7 +53,10 @@ type Migration = {
 // добавляет шаг 19→20 (колонка `attachments` — фото и документы программы,
 // заказ владельца 04.12.2026). Путь 18→19→20 непрерывный: разрыв в цепочке
 // обернулся бы пересборкой локальной БД у части парка.
-export const CURRENT_CLIENT_SCHEMA_VERSION = 20;
+//
+// 20 → 21: карточка продукции (заказ владельца 17.12.2026) — три колонки
+// карточки двигателя: позиция номенклатуры, вид экземпляра, вид работ.
+export const CURRENT_CLIENT_SCHEMA_VERSION = 21;
 
 const MIGRATIONS: Migration[] = [
   {
@@ -623,6 +626,26 @@ const MIGRATIONS: Migration[] = [
       if (cols.length === 0) return;
       if (!cols.some((c) => c.name === 'attachments')) {
         sqlite.exec(`ALTER TABLE erp_production_programs ADD COLUMN attachments text;`);
+      }
+    },
+  },
+  {
+    from: 20,
+    to: 21,
+    name: 'erp_engine_cards: карточка продукции (позиция номенклатуры, вид экземпляра, вид работ)',
+    up: async (_db, sqlite) => {
+      // Колонки аддитивные и nullable (заказ владельца 17.12.2026, миграция
+      // сервера 0148) — ровно как на сервере, иначе checkReplicaStrictness
+      // уронит pull. Тот же шаг продублирован в `ensureClientSchemaParity`
+      // (безусловный путь: свежая установка базлайнит версию мимо цепочки).
+      const cols = sqlite.prepare(`PRAGMA table_info('erp_engine_cards')`).all() as Array<{ name: string }>;
+      // Таблица реплики карточек приходит из drizzle-цепочки; на клиенте без неё
+      // шаг не нужен.
+      if (cols.length === 0) return;
+      for (const column of ['nomenclature_id', 'product_type', 'work_kind']) {
+        if (!cols.some((c) => c.name === column)) {
+          sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN ${column} text;`);
+        }
       }
     },
   },
