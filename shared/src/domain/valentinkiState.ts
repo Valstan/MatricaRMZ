@@ -67,6 +67,15 @@ export const DEFAULT_VALENTINKI_SETTINGS: ValentinkiSettings = {
   fireworksRepeatSame: false,
   // Рисунок неона по умолчанию — «Волны» (`FestiveModes.DefaultName`).
   neonMode: 'waves',
+  // Фейерверки — умолчания программы (`FireworkModes.cs`): салют 15 секунд, темп
+  // «празднично» (3 взрыва в секунду), размер обычный, палитра тёплая, вспышка-сфера,
+  // яркость 100 %.
+  fireworksDurationSeconds: 15,
+  fireworksTempo: 3,
+  fireworksSize: 1,
+  fireworksPalette: 0,
+  fireworksType: 1,
+  fireworksBrightness: 1,
 };
 
 /**

@@ -57,6 +57,16 @@ const KEY_FWSIZE = 'fwsize';
 const KEY_FWRANDOM = 'fwrandom';
 /** «Повторять один и тот же салют» — противоположно «рандомизировать всё». */
 const KEY_FWSAME = 'fwsame';
+/** Длительность салюта, секунд. */
+const KEY_FWDURATION = 'fwduration';
+/** Темп: взрывов в секунду. */
+const KEY_FWTEMPO = 'fwtempo';
+/** Палитра: 0 — тёплая, 1 — холодная, 2 — праздничная. */
+const KEY_FWPALETTE = 'fwpalette';
+/** Тип вспышки: 0 — кольцо, 1 — сфера, 2 — ива, 3 — осколки. */
+const KEY_FWTYPE = 'fwtype';
+/** Яркость салюта, в файле — проценты (40…150). */
+const KEY_FWBRIGHTNESS = 'fwbrightness';
 
 /** Интервалы, которые понимает программа (`FireworkModes.IntervalNames`) — список общий. */
 
@@ -75,9 +85,17 @@ export const VALENTINKI_DEFAULT_SETTINGS: ValentinkiSettings = {
   fireworksIntervalMinutes: 30,
   fireworksRandom: true,
   fireworksRepeatSame: false,
-  // Рисунок неона по умолчанию у владельца — «Автоматически (смена раз в минуту)»:
+  // Рисунок неоновой ленты по умолчанию у владельца — «Автоматически (смена раз в минуту)»:
   // рисунок виден глазом, а не «переливается хаотично» (запись владельца 04.12.2026).
   neonMode: 'auto',
+  // Остальные настройки салюта — программные: клиент их читает (чтобы натив рисовал так
+  // же, как программа), но не переключает — переключателей в «Матрице РМЗ» для них нет.
+  fireworksDurationSeconds: 15,
+  fireworksTempo: 3,
+  fireworksSize: 1,
+  fireworksPalette: 0,
+  fireworksType: 1,
+  fireworksBrightness: 1,
 };
 
 /**
@@ -146,7 +164,76 @@ export function parseValentinkiSettings(text: string): ValentinkiSettings {
     fireworksRepeatSame: parseBool(values.get(`${SECTION_FESTIVE}:${KEY_FWSAME}`), d.fireworksRepeatSame),
     // Рисунок неоновой ленты: имя режима из файла (как его пишет программа).
     neonMode: values.get(`${SECTION_FESTIVE}:${KEY_NEONMODE}`)?.trim() || d.neonMode,
+    // Остальные настройки салюта — программные: клиент читает их, чтобы натив рисовал
+    // так же, как программа. Списки значений — как у неё (`FireworkModes.cs`).
+    fireworksDurationSeconds: parseDurationSeconds(
+      values.get(`${SECTION_FESTIVE}:${KEY_FWDURATION}`),
+      d.fireworksDurationSeconds,
+    ),
+    fireworksTempo: parseTempoValue(values.get(`${SECTION_FESTIVE}:${KEY_FWTEMPO}`), d.fireworksTempo),
+    fireworksSize: parseChoiceIndex(
+      values.get(`${SECTION_FESTIVE}:${KEY_FWSIZE}`),
+      ['small', 'normal', 'large', 'random'],
+      d.fireworksSize,
+    ),
+    fireworksPalette: parseChoiceIndex(
+      values.get(`${SECTION_FESTIVE}:${KEY_FWPALETTE}`),
+      ['warm', 'cool', 'festive'],
+      d.fireworksPalette,
+    ),
+    fireworksType: parseChoiceIndex(
+      values.get(`${SECTION_FESTIVE}:${KEY_FWTYPE}`),
+      ['ring', 'sphere', 'willow', 'shards'],
+      d.fireworksType,
+    ),
+    fireworksBrightness: parseBrightness(values.get(`${SECTION_FESTIVE}:${KEY_FWBRIGHTNESS}`), d.fireworksBrightness),
   };
+}
+
+/**
+ * Номер пункта списка по значению из файла; неизвестное — умолчание программы.
+ *
+ * Списки — те, что понимает сама программа: незнакомое значение она молча заменяет
+ * дефолтом, и мы делаем так же.
+ */
+function parseChoiceIndex(value: string | undefined, names: readonly string[], fallback: number): number {
+  if (value === undefined) return fallback;
+  const v = value.trim().toLowerCase();
+  const index = names.indexOf(v);
+  return index >= 0 ? index : fallback;
+}
+
+/** Яркость салюта: в файле — проценты (40…150), у нас — доля. */
+function parseBrightness(value: string | undefined, fallback: number): number {
+  if (value === undefined) return fallback;
+  const percent = Number.parseInt(value.trim(), 10);
+  if (!Number.isFinite(percent) || percent < 40 || percent > 150) return fallback;
+  return percent / 100;
+}
+
+/**
+ * Длительность салюта в секундах (`FireworkModes.DurationNames`).
+ *
+ * Это **значение**, а не номер пункта списка: `fwduration=30` — это тридцать секунд, а не
+ * третий вариант из четырёх.
+ */
+function parseDurationSeconds(value: string | undefined, fallback: number): number {
+  if (value === undefined) return fallback;
+  const v = value.trim();
+  if (!['5', '10', '15', '30'].includes(v)) return fallback;
+  return Number.parseInt(v, 10);
+}
+
+/**
+ * Темп салюта — взрывов в секунду (`FireworkModes.TempoNames`).
+ *
+ * Тоже значение, а не индекс: `fwtempo=1` — это один взрыв в секунду.
+ */
+function parseTempoValue(value: string | undefined, fallback: number): number {
+  if (value === undefined) return fallback;
+  const v = value.trim();
+  if (!['1', '2', '3'].includes(v)) return fallback;
+  return Number.parseInt(v, 10);
 }
 
 /** Ключи файла программы: `секция:ключ` → значение. */
