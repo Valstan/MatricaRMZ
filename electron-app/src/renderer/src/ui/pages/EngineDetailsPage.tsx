@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { EngineDetails, EngineDuplicateMatches, EngineInternalNumberDuplicate, FileRef, SupplyRequestItem } from '@matricarmz/shared';
 import { PermissionCode, canWriteRepairHistory } from '@matricarmz/shared';
-import { looksLikeIdentifier, ENGINE_DOC_FIELDS, ENGINE_EXTRA_MAIN_FIELDS, ENGINE_FLAT_FIELDS, parseContractSections, DEFAULT_CONTRACT_REPAIR_DAYS, effectiveRepairDays, buildContractSectionOptions, canonicalContractSectionKey, PRIMARY_CONTRACT_SECTION_KEY, isEavFlagSet, isEngineDoneForCountdown, compareStageRecency, STATUS_CODES, STATUS_LABELS, statusDateCode, DEFECT_NATURE_SEED_LABELS, ENGINE_INTERNAL_NUMBER_CODE, ENGINE_INTERNAL_NUMBER_YEAR_CODE, ENGINE_RESERVATION_CODE, parseEngineReservation, engineReservationState, shouldRenewEngineReservation, formatEngineReservationHolder, formatEngineReservationUntil, formatEngineInternalNumber, formatEngineRmzNumber, parseEngineInternalNumberInput, resolveEngineInternalNumberYear, isValidEngineInternalNumberYear, engineInternalNumberDuplicateMessage, arrivalPlacements, arrivalPlacementLabel, REPAIR_HISTORY_OPERATION_TYPE, buildRepairHistoryMeta, SCRAP_RESOLVE_REASONS, CONTRACT_KIND_LABELS, type ArrivalListItem, type ArrivalPlacement, type ContractKind, type ContractSectionOption, type StatusCode } from '@matricarmz/shared';
+import { looksLikeIdentifier, ENGINE_DOC_FIELDS, ENGINE_EXTRA_MAIN_FIELDS, ENGINE_FLAT_FIELDS, parseContractSections, DEFAULT_CONTRACT_REPAIR_DAYS, effectiveRepairDays, buildContractSectionOptions, canonicalContractSectionKey, PRIMARY_CONTRACT_SECTION_KEY, isEavFlagSet, isEngineDoneForCountdown, compareStageRecency, STATUS_CODES, STATUS_LABELS, statusDateCode, DEFECT_NATURE_SEED_LABELS, ENGINE_INTERNAL_NUMBER_CODE, ENGINE_INTERNAL_NUMBER_YEAR_CODE, ENGINE_RESERVATION_CODE, parseEngineReservation, engineReservationState, shouldRenewEngineReservation, formatEngineReservationHolder, formatEngineReservationUntil, formatEngineInternalNumber, formatEngineRmzNumber, parseEngineInternalNumberInput, resolveEngineInternalNumberYear, isValidEngineInternalNumberYear, engineInternalNumberDuplicateMessage, arrivalPlacements, arrivalPlacementLabel, REPAIR_HISTORY_OPERATION_TYPE, buildRepairHistoryMeta, SCRAP_RESOLVE_REASONS, CONTRACT_KIND_LABELS, PRODUCT_CARD_TYPES, PRODUCT_CARD_TYPE_LABELS, PRODUCT_WORK_KINDS, PRODUCT_WORK_KIND_LABELS, parseProductCardType, parseProductWorkKind, type ArrivalListItem, type ArrivalPlacement, type ContractKind, type ContractSectionOption, type ProductCardType, type ProductWorkKind, type StatusCode } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
 // Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
@@ -530,6 +530,20 @@ export function EngineDetailsPage(props: {
   // Живёт, пока у двигателя нет договора; договор его перебивает. Пустая строка — «вид не
   // задан» (в отличие от null: пустая строка доезжает до сервера как явное снятие вида).
   const [engineKind, setEngineKind] = useState(() => String(props.engine.attributes?.engine_kind ?? ''));
+  // Карточка продукции (заказ владельца 17.12.2026, шаг Э2.4б): вид экземпляра,
+  // наименование изделия и вид работ.
+  //
+  // Вид экземпляра — «пусто ⇒ двигатель»: у карточек, заведённых до 17.12.2026,
+  // поля нет, и это НЕ переписывается (переписать — значило бы переписать живую
+  // историю завода). Поэтому пустое значение в запись не уходит: выбор
+  // «Двигатель» у такой карточки — это уже то же, что лежит.
+  const [productType, setProductType] = useState<ProductCardType>(
+    () => parseProductCardType(props.engine.attributes?.product_type) ?? 'engine',
+  );
+  const [productName, setProductName] = useState(() => String(props.engine.attributes?.product_name ?? ''));
+  const [workKind, setWorkKind] = useState<ProductWorkKind | ''>(
+    () => parseProductWorkKind(props.engine.attributes?.work_kind) ?? '',
+  );
   // Вид договора двигателя — из его секций. Договор перебивает ручное значение, поэтому
   // оператор должен видеть, откуда взялся показанный вид.
   const [contractKind, setContractKind] = useState<ContractKind | null>(null);
@@ -1088,6 +1102,10 @@ export function EngineDetailsPage(props: {
     setCustomerId(String(committed.customer_id ?? ''));
     setContractId(String(committed.contract_id ?? ''));
     setEngineKind(String(committed.engine_kind ?? ''));
+    // Карточка продукции: вид экземпляра, имя изделия, вид работ.
+    setProductType(parseProductCardType(committed.product_type) ?? 'engine');
+    setProductName(String(committed.product_name ?? ''));
+    setWorkKind(parseProductWorkKind(committed.work_kind) ?? '');
     setContractSectionNumber(canonicalContractSectionKey(committed.contract_section_number as string | null | undefined));
     const attrs = committed;
     const flags: Partial<Record<StatusCode, boolean>> = {};
@@ -1440,6 +1458,20 @@ export function EngineDetailsPage(props: {
         // явное снятие (не null): на сервере null означает «строка пришла без этого поля» —
         // так клиент старой версии не затирает вид, поставленный оператором.
         engine_kind: engineKind,
+        // Карточка продукции (шаг Э2.4б): вид экземпляра, имя изделия, вид работ.
+        //
+        // Вид экземпляра: «пусто ⇒ двигатель» — правило домена. Пустое значение
+        // в запись НЕ уходит: переписать его — значило бы переписать живую
+        // историю завода (карточки, заведённые до 17.12.2026). Явный выбор
+        // оператора (в т.ч. «Двигатель» у карточки, где стояло «Изделие») — едет.
+        product_type: String(attrs.product_type ?? '') === '' && productType === 'engine' ? '' : productType,
+        // Имя изделия и вид работ — только у вида, который не «Двигатель». Пустое
+        // имя едет как «снято оператором» (как ручной вид двигателя): иначе
+        // оператор не смог бы убрать имя, а сервер по COALESCE и не затирает null.
+        ...(productType !== 'engine' ? { product_name: productName.trim() } : {}),
+        // Вид работ — закрытый список (CHECK на сервере): пустое значение не едет,
+        // «вид работ не задан» снимает серверная дверь.
+        ...(productType !== 'engine' && workKind ? { work_kind: workKind } : {}),
       };
       // Рекламации здесь НЕ пишутся: очередь заездов — единственный писатель
       // (кнопка «Сохранить очередь» и сброс карточки перед её сохранением).
@@ -1473,6 +1505,11 @@ export function EngineDetailsPage(props: {
         contract_id: asNullableText(attrs.contract_id),
         contract_section_number: asNullableText(attrs.contract_section_number),
         engine_kind: String(attrs.engine_kind ?? ''),
+        // Карточка продукции: текущие значения — из committed-копии (EAV +
+        // оверлей реплики). Пусто ⇒ «двигатель» (вид не задан).
+        product_type: String(attrs.product_type ?? ''),
+        product_name: String(attrs.product_name ?? ''),
+        work_kind: String(attrs.work_kind ?? ''),
       };
       currentValues.reclamation_flag = isEavFlagSet(attrs.reclamation_flag);
       currentValues.reclamation_accepted_date = normalizeDateInput(attrs.reclamation_accepted_date);
@@ -2574,6 +2611,128 @@ export function EngineDetailsPage(props: {
         </div>
       ),
     },
+    // Карточка продукции (заказ владельца 17.12.2026, шаг Э2.4б): вид экземпляра
+    // в карточке. Классификация делается В КАРТОЧКЕ: изделия заведены в программе
+    // как двигатели и неотличимы (замер 18.12.2026: кандидатов «изделие» — 0),
+    // поэтому оператор сам говорит, что лежит в карточке.
+    {
+      code: 'product_type',
+      defaultOrder: 48,
+      label: 'Вид продукции',
+      value: PRODUCT_CARD_TYPE_LABELS[productType],
+      render: (
+        <div style={{ display: 'grid', gap: 4 }} data-product-type>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {PRODUCT_CARD_TYPES.map((kind) => {
+              const on = productType === kind;
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  data-product-type-option={kind}
+                  disabled={!canEditEnginesEff}
+                  onClick={() => {
+                    setSessionChanged(true);
+                    setProductType(kind);
+                  }}
+                  title={`Отметить экземпляр как «${PRODUCT_CARD_TYPE_LABELS[kind]}»`}
+                  style={{
+                    flex: 1,
+                    padding: '6px 10px',
+                    borderRadius: 8,
+                    border: '1px solid var(--border)',
+                    background: on ? 'rgba(37, 99, 235, 0.15)' : 'var(--surface)',
+                    fontWeight: on ? 700 : 400,
+                    cursor: canEditEnginesEff ? 'pointer' : 'default',
+                  }}
+                >
+                  {PRODUCT_CARD_TYPE_LABELS[kind]}
+                </button>
+              );
+            })}
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--subtle)' }}>
+            {productType === 'engine'
+              ? 'двигатель — у карточек, заведённых до 17.12.2026, это поле пустое, и оно таким и остаётся'
+              : 'изделие или деталь: укажите наименование и вид работ'}
+          </div>
+        </div>
+      ),
+    },
+    // Наименование изделия — только у вида, который не «Двигатель»: у двигателя
+    // своего имени нет (двигатель называется маркой).
+    productType !== 'engine'
+      ? {
+          code: 'product_name',
+          defaultOrder: 49,
+          label: 'Наименование изделия',
+          value: productName,
+          render: (
+            <div style={{ display: 'grid', gap: 4 }}>
+              <Input
+                value={productName}
+                disabled={!canEditEnginesEff}
+                data-autogrow="off"
+                style={{ ...elasticFieldStyle, width: '100%' }}
+                onChange={(e) => {
+                  setSessionChanged(true);
+                  setProductName(e.target.value);
+                }}
+              />
+              <div style={{ fontSize: 12, color: 'var(--subtle)' }}>
+                без названия изделие в списке «Продукция» не отличить от двигателя
+              </div>
+            </div>
+          ),
+        }
+      : null,
+    // Вид работ по изделию: ремонт или изготовление.
+    productType !== 'engine'
+      ? {
+          code: 'work_kind',
+          defaultOrder: 50,
+          label: 'Вид работ',
+          value: workKind ? PRODUCT_WORK_KIND_LABELS[workKind] : 'не задан',
+          render: (
+            <div style={{ display: 'grid', gap: 4 }} data-work-kind>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {PRODUCT_WORK_KINDS.map((kind) => {
+                  const on = workKind === kind;
+                  return (
+                    <button
+                      key={kind}
+                      type="button"
+                      data-work-kind-option={kind}
+                      disabled={!canEditEnginesEff}
+                      onClick={() => {
+                        setSessionChanged(true);
+                        setWorkKind(kind);
+                      }}
+                      title={`Вид работ: «${PRODUCT_WORK_KIND_LABELS[kind]}»`}
+                      style={{
+                        flex: 1,
+                        padding: '6px 10px',
+                        borderRadius: 8,
+                        border: '1px solid var(--border)',
+                        background: on ? 'rgba(37, 99, 235, 0.15)' : 'var(--surface)',
+                        fontWeight: on ? 700 : 400,
+                        cursor: canEditEnginesEff ? 'pointer' : 'default',
+                      }}
+                    >
+                      {PRODUCT_WORK_KIND_LABELS[kind]}
+                    </button>
+                  );
+                })}
+              </div>
+              {workKind ? null : (
+                <div style={{ fontSize: 12, color: 'var(--subtle)' }}>
+                  не задан — вид работ ставят на сервере при приёме
+                </div>
+              )}
+            </div>
+          ),
+        }
+      : null,
     // Цех (workshop_id) удалён из «Основного» карточки двигателя (план 2026-10):
     // двигатель не привязан к цеху; цех — атрибут этапа ремонта (work_sheets),
     // отображается в списках и отчёте «Сейчас на заводе» из workSheet.workshopId.

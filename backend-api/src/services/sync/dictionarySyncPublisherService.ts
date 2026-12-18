@@ -166,6 +166,18 @@ export function toEngineCardInput(r: Record<string, unknown>): SyncWriteInput {
     engine_internal_number_year: msOrNullIn(row, 'engineInternalNumberYear'),
     engine_brand_id: uuidOrNullIn(row, 'engineBrandId'),
     engine_brand: textOrNullIn(row, 'engineBrand'),
+    // Карточка продукции (заказ владельца 17.12.2026): вид экземпляра, вид
+    // работ, позиция номенклатуры и наименование изделия. Поля СТРОГИЕ (вне
+    // EAV-следа), и зеркало их не пересобирает ⇒ публикатор обязан везти их
+    // сам: иначе pull затрёт их в реплике клиента (клиент читает payload как
+    // полную строку) — вид экземпляра в карточке не удержался бы.
+    nomenclature_id: uuidOrNullIn(row, 'nomenclatureId'),
+    product_type: textOrNullIn(row, 'productType'),
+    work_kind: textOrNullIn(row, 'workKind'),
+    // Имя изделия — как ручной вид двигателя: '' — «снято оператором», null —
+    // «имени не было». Сворачивать '' в null нельзя (у контрагента — можно:
+    // там оба значения означают «вида нет»).
+    product_name: row['productName'] == null ? null : String(row['productName']),
     arrival_date: msOrNullIn(row, 'arrivalDate'),
     customer_id: uuidOrNullIn(row, 'customerId'),
     contract_id: uuidOrNullIn(row, 'contractId'),
@@ -218,6 +230,11 @@ export function toEngineCardInput(r: Record<string, unknown>): SyncWriteInput {
     docs_return_scan_date: msOrNullIn(row, 'docsReturnScanDate'),
     docs_return_original_date: msOrNullIn(row, 'docsReturnOriginalDate'),
     docs_note: textOrNullIn(row, 'docsNote'),
+    // Ручной вид двигателя: '' — «вид снят оператором», null — «вида не было».
+    // В отличие от контрагента, различие здесь значимо: клиент различает
+    // «снято» и «не было» (COALESCE в merge), и publisher обязан везти это
+    // различие как есть.
+    engine_kind: row['engineKind'] == null ? null : String(row['engineKind']),
     created_at: Number(row['createdAt']),
     updated_at: Number(row['updatedAt']),
     deleted_at: row['deletedAt'] == null ? null : Number(row['deletedAt']),

@@ -84,3 +84,62 @@ describe('engineCardsReplica (E3b)', () => {
     sqlite.close();
   });
 });
+
+/**
+ * КАРТОЧКА ПРОДУКЦИИ — клиентский write-путь (заказ владельца 17.12.2026, шаг Э2.4б).
+ *
+ * Эти поля живут в строгих колонках карточки, а НЕ в EAV-следе (EAV заморожен),
+ * и клиент пишет их прямо в реплику. Без них переключатель вида в карточке был бы
+ * пустым: значение уехало бы на сервер, а локально карточка осталась бы прежней.
+ *
+ * Тут же — нормализация: ломаное значение (вид вне списка, не-UUID позиции
+ * номенклатуры) НЕ едет. Иначе DTO отбила бы весь батч карточки как
+ * `sync_invalid_row` — молча пропала бы правка оператора вместе с остальными
+ * полями карточки.
+ */
+describe('engineCardsReplica: поля карточки продукции', () => {
+  const NOMENCLATURE_UUID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+
+  it('вид экземпляра, вид работ, имя и позиция номенклатуры пишутся в реплику', async () => {
+    const { sqlite, db } = makeDb();
+    const r = await saveEngineCardStrict(
+      db as never,
+      'e-1',
+      {
+        product_type: 'product',
+        work_kind: 'repair',
+        product_name: 'Редуктор',
+        nomenclature_id: NOMENCLATURE_UUID,
+      },
+      1000,
+    );
+    expect(r.changed).toBe(true);
+    const row = sqlite
+      .prepare(
+        `SELECT product_type AS t, work_kind AS k, product_name AS n, nomenclature_id AS m FROM erp_engine_cards WHERE id='e-1'`,
+      )
+      .get() as any;
+    expect(row).toMatchObject({ t: 'product', k: 'repair', n: 'Редуктор', m: NOMENCLATURE_UUID });
+    sqlite.close();
+  });
+
+  it('пустое имя изделия — «снято оператором» (пустая строка едет, а не null)', async () => {
+    const { sqlite, db } = makeDb();
+    await saveEngineCardStrict(db as never, 'e-1', { product_name: 'Редуктор' }, 1000);
+    await saveEngineCardStrict(db as never, 'e-1', { product_name: '' }, 2000);
+    const row = sqlite.prepare(`SELECT product_name AS n FROM erp_engine_cards WHERE id='e-1'`).get() as any;
+    expect(row.n).toBe('');
+    sqlite.close();
+  });
+
+  it('ломаный вид и не-UUID позиции не едут: поле остаётся прежним', async () => {
+    const { sqlite, db } = makeDb();
+    await saveEngineCardStrict(db as never, 'e-1', { product_type: 'product', nomenclature_id: NOMENCLATURE_UUID }, 1000);
+    await saveEngineCardStrict(db as never, 'e-1', { product_type: 'мотор', nomenclature_id: 'не-uuid' }, 2000);
+    const row = sqlite
+      .prepare(`SELECT product_type AS t, nomenclature_id AS m FROM erp_engine_cards WHERE id='e-1'`)
+      .get() as any;
+    expect(row).toMatchObject({ t: 'product', m: NOMENCLATURE_UUID });
+    sqlite.close();
+  });
+});

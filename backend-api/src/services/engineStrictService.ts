@@ -546,11 +546,15 @@ export async function patchEngineCardStrict(
     // сворачивается в null (как обычный текст): различие нужно для COALESCE в push.
     ...(patch.engine_kind !== undefined ? { engineKind: patch.engine_kind ?? null } : {}),
     // Карточка продукции: позиция номенклатуры экземпляра, вид экземпляра и
-    // вид работ (ремонт/изготовление). Пустое значение — «снято».
+    // вид работ (ремонт/изготовление). Закрытые списки (CHECK на сервере) ⇒
+    // пустое значение — «снято».
     ...(patch.nomenclature_id !== undefined ? { nomenclatureId: patch.nomenclature_id ?? null } : {}),
     ...(patch.product_type !== undefined ? { productType: patch.product_type ?? null } : {}),
     ...(patch.work_kind !== undefined ? { workKind: patch.work_kind ?? null } : {}),
-    ...(patch.product_name !== undefined ? { productName: textOrNullDb(patch.product_name) ?? null } : {}),
+    // Имя изделия — как ручной вид двигателя: '' значит «имя снято оператором»,
+    // null — «имени не было». Здесь '' НЕ сворачивается в null: различие нужно
+    // для COALESCE в push (пустая строка затирает имя, null — нет).
+    ...(patch.product_name !== undefined ? { productName: patch.product_name ?? null } : {}),
   };
   if (Object.keys(set).length === 0) return { ok: true, row: toEngineCardRow(cur), changed: false };
   const updated = await db
