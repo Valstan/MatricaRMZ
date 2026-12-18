@@ -334,6 +334,295 @@ export function parseEngineDataImportRows(args: {
   return { rows, rowsWithoutEngine };
 }
 
+// ── Заезды: сверка дат строки файла с карточками ────────────────────────────
+
+/**
+ * Поля строки, которые относятся к ОТГРУЗКЕ — то есть к заезду, который
+ * закончился отгрузкой заказчику.
+ *
+ * Если дата отгрузки в файле раньше прихода карточки, то отгрузка — из
+ * ПРОШЛОГО заезда: и её дата, и её накладная в карточку ТЕКУЩЕГО заезда не
+ * пишутся, а уходят в карточку прошлого заезда.
+ */
+const ENGINE_DATA_IMPORT_SHIPMENT_VISIT_FIELDS: readonly string[] = [
+  'status_customer_sent_date',
+  'shipment_invoice',
+];
+
+/**
+ * Насколько могут разойтись даты прихода, чтобы это был ОДИН заезд.
+ *
+ * Месяц — с запасом на время суток в файле и на то, что приёмку и «переезд на
+ * завод» иногда записывают разными днями. Разница больше месяца — другой
+ * заезд: тот же двигатель вернулся.
+ */
+export const ENGINE_DATA_IMPORT_VISIT_TOLERANCE_MS = 31 * 24 * 60 * 60 * 1000;
+
+/**
+ * Отношение строки файла к заездам, которые есть в программе.
+ *
+ * - `same_visit` — строка про заезд карточки: пишем в неё;
+ * - `earlier_visit` — строка про заезд, которого в программе нет, и он СТАРШЕ
+ *   заездов программы: карточку прошлого заезда надо завести;
+ * - `mixed_visit` — строка смешала два заезда: приход из текущего, отгрузка
+ *   из прошлого (отгрузочные поля уходят в карточку прошлого заезда);
+ * - `later_visit` — строка про заезд, которого в программе нет, и он НОВЕЕ
+ *   заездов программы: такой заезд меняет «текущий», и его заводит человек;
+ * - `no_card` — номера в программе нет вовсе: карточку заводят как прежде;
+ * - `unknown` — разобрать нельзя: заездов несколько или даты строки
+ *   противоречат друг другу.
+ */
+export type EngineDataImportVisitRelation =
+  | 'same_visit'
+  | 'earlier_visit'
+  | 'mixed_visit'
+  | 'later_visit'
+  | 'no_card'
+  | 'unknown';
+
+/** Почему строка не пишется в карточку. */
+export type EngineDataImportVisitReason =
+  /** Заезда строки в программе нет. */
+  | 'visit_not_in_program'
+  /** Заездов несколько, а строка не узнала ни один — выбирает человек. */
+  | 'many_visits'
+  /** Строка противоречит сама себе: отгрузка раньше прихода. */
+  | 'row_dates_incoherent';
+
+/** План по строке файла: в какую карточку её писать. */
+export type EngineDataImportVisitPlan = {
+  /** Отношение строки к заездам программы. */
+  relation: EngineDataImportVisitRelation;
+  /** Карточка заезда строки (null — заезда в программе нет). */
+  engineId: string | null;
+  /**
+   * Карточка ПРОШЛОГО заезда, если она уже есть в программе.
+   *
+   * null — прошлого заезда в программе нет: его карточку надо завести.
+   */
+  earlierEngineId: string | null;
+  /** Поля строки, которые относятся к прошлому заезду. */
+  earlierVisitFieldCodes: string[];
+  /** Дата прошлого заезда (его отгрузка) — приход его карточки, если в файле прихода нет. */
+  earlierVisitDate: number | null;
+  /**
+   * Карточка СОСЕДНЕГО заезда: её связываем с карточкой строки.
+   *
+   * Для прошлого заезда — та, что наступила после него: в ней появится
+   * «повторный заезд» со ссылкой на новую карточку. Для будущего заезда —
+   * непосредственно предыдущий: на него новая карточка ссылается как на
+   * прежний заезд.
+   */
+  linkEngineId: string | null;
+  /** Дата прихода карточки заезда строки (мс). */
+  cardArrivalDate: number | null;
+  /** Дата прихода из строки файла (мс). */
+  rowArrivalDate: number | null;
+  /** Дата отгрузки из строки файла (мс). */
+  rowShipmentDate: number | null;
+  /** Причина (null — несостыковки нет). */
+  reason: EngineDataImportVisitReason | null;
+};
+
+/**
+ * Даты строки файла: приход и отгрузка (если разобрались).
+ *
+ * Читаются по тем же заголовкам, что и перенос, — иначе правило сверки и
+ * правило записи смотрели бы на разные столбцы.
+ */
+export function engineDataImportRowDates(row: EngineDataImportRow): {
+  arrivalDate: number | null;
+  shipmentDate: number | null;
+} {
+  let arrivalDate: number | null = null;
+  let shipmentDate: number | null = null;
+  for (const cell of row.cells) {
+    if (!cell.value) continue;
+    const codes = engineDataImportTargetCodes(cell.header);
+    if (codes.length !== 1) continue;
+    const target = engineDataImportTarget(codes[0]!);
+    if (!target || target.kind !== 'date') continue;
+    const parsed = engineDataImportPayload(target, cell.value);
+    if (typeof parsed !== 'number') continue;
+    if (target.code === 'arrival_date') arrivalDate = parsed;
+    if (target.code === 'status_customer_sent_date') shipmentDate = parsed;
+  }
+  return { arrivalDate, shipmentDate };
+}
+
+/**
+ * Сверка строки файла с заездами, которые есть в программе.
+ *
+ * ПРАВИЛО ВЛАДЕЛЬЦА (голосовое 17.12.2026): дата отгрузки не может быть
+ * раньше даты приезда. Если в файле отгрузка 2024 года, а карточка заведена
+ * с приездом 2026 года — то отгрузка из ПРОШЛОГО заезда, и в карточку
+ * текущего заезда её писать нельзя.
+ *
+ * Что делаем:
+ * - заезд строки в программе есть — пишем в его карточку (пустые поля);
+ * - заезда строки в программе нет, а он СТАРШЕ заездов программы — заводим
+ *   карточку прошлого заезда, а карточку следующего заезда помечаем
+ *   «повторный заезд» со ссылкой на неё;
+ * - строка смешала два заезда (приход из текущего, отгрузка из прошлого) —
+ *   отгрузочные поля уходят в карточку прошлого заезда, остальные — в
+ *   текущую;
+ * - заезда строки в программе нет, а он НОВЕЕ — заводит человек: такой
+ *   заезд меняет «текущий заезд» двигателя, а это решение не наше;
+ * - строка противоречит сама себе (отгрузка раньше прихода) — верить ей
+ *   нельзя: в отчёт с причиной, в карточку ничего.
+ */
+export function resolveEngineDataImportVisit(args: {
+  row: EngineDataImportRow;
+  candidates: readonly EngineDataImportEngineCandidate[];
+}): EngineDataImportVisitPlan {
+  const { arrivalDate: rowArrivalDate, shipmentDate: rowShipmentDate } =
+    engineDataImportRowDates(args.row);
+  const candidates = [...args.candidates].sort(
+    (a, b) =>
+      (a.arrivalDate ?? 0) - (b.arrivalDate ?? 0) ||
+      String(a.engineId).localeCompare(String(b.engineId)),
+  );
+  const plan: EngineDataImportVisitPlan = {
+    relation: 'unknown',
+    engineId: null,
+    earlierEngineId: null,
+    earlierVisitFieldCodes: [],
+    earlierVisitDate: null,
+    linkEngineId: null,
+    cardArrivalDate: null,
+    rowArrivalDate,
+    rowShipmentDate,
+    reason: null,
+  };
+  // Номера в программе нет — карточку заводят как прежде.
+  if (candidates.length === 0) {
+    plan.relation = 'no_card';
+    return plan;
+  }
+
+  const dated = candidates.filter((c) => c.arrivalDate != null);
+  // Строка противоречит сама себе: отгрузка раньше прихода. Такую строку нельзя
+  // разложить по заездам: неизвестно, к какому заезду относится приход.
+  const contradiction =
+    rowArrivalDate != null && rowShipmentDate != null && rowShipmentDate < rowArrivalDate;
+
+  // ЗАЕЗД СТРОКИ ОПОЗНАН ПО ДАТЕ ПРИХОДА — так надёжнее всего.
+  if (rowArrivalDate != null && dated.length > 0) {
+    const same = dated.find(
+      (c) => Math.abs(c.arrivalDate! - rowArrivalDate) <= ENGINE_DATA_IMPORT_VISIT_TOLERANCE_MS,
+    );
+    if (same) {
+      plan.engineId = same.engineId;
+      plan.cardArrivalDate = same.arrivalDate ?? null;
+      // Отгрузка строки раньше прихода карточки — она из ПРОШЛОГО заезда:
+      // строка смешала два заезда, и отгрузочные поля уходят в прошлый заезд.
+      if (rowShipmentDate != null && rowShipmentDate < same.arrivalDate!) {
+        plan.relation = 'mixed_visit';
+        plan.earlierVisitFieldCodes = [...ENGINE_DATA_IMPORT_SHIPMENT_VISIT_FIELDS];
+        plan.earlierVisitDate = rowShipmentDate;
+        // Карточка прошлого заезда, если она уже есть: последняя из тех, чей
+        // приход не позже отгрузки строки.
+        const owner = dated.filter((c) => c.arrivalDate! <= rowShipmentDate).pop() ?? null;
+        plan.earlierEngineId = owner?.engineId ?? null;
+        plan.linkEngineId = same.engineId;
+        return plan;
+      }
+      // Противоречие внутри строки, а отгрузка не старше прихода карточки:
+      // разложить строку по заездам нельзя.
+      if (contradiction) {
+        plan.reason = 'row_dates_incoherent';
+        return plan;
+      }
+      plan.relation = 'same_visit';
+      return plan;
+    }
+    // Заезда строки в программе нет: он либо прошлый, либо будущий.
+    const newer = dated.filter(
+      (c) => c.arrivalDate! - rowArrivalDate > ENGINE_DATA_IMPORT_VISIT_TOLERANCE_MS,
+    );
+    if (newer.length > 0) {
+      // Строка про ПРОШЛЫЙ заезд. Но если её отгрузка раньше её прихода —
+      // строка противоречит сама себе, и разобрать её нельзя.
+      if (contradiction) {
+        plan.reason = 'row_dates_incoherent';
+        return plan;
+      }
+      plan.relation = 'earlier_visit';
+      // Соседний заезд — самый ранний из тех, что наступили после строки.
+      plan.linkEngineId = newer[0]!.engineId;
+      plan.earlierVisitDate = rowArrivalDate;
+      plan.reason = 'visit_not_in_program';
+      return plan;
+    }
+    const older = dated.filter(
+      (c) => rowArrivalDate - c.arrivalDate! > ENGINE_DATA_IMPORT_VISIT_TOLERANCE_MS,
+    );
+    if (older.length > 0) {
+      if (contradiction) {
+        plan.reason = 'row_dates_incoherent';
+        return plan;
+      }
+      plan.relation = 'later_visit';
+      // Соседний заезд — непосредственно предыдущий.
+      plan.linkEngineId = older[older.length - 1]!.engineId;
+      plan.reason = 'visit_not_in_program';
+      return plan;
+    }
+    plan.reason = 'many_visits';
+    return plan;
+  }
+
+  // ПРИХОДА В СТРОКЕ НЕТ — заезд узнаём по дате отгрузки: она лежит в
+  // «окне» того заезда, чей приход последний из тех, что раньше неё.
+  if (rowShipmentDate != null && dated.length > 0) {
+    const before = dated.filter((c) => c.arrivalDate! <= rowShipmentDate);
+    if (before.length === 0) {
+      // Отгрузка раньше всех приходов: заезда в программе нет.
+      plan.relation = 'earlier_visit';
+      plan.linkEngineId = dated[0]!.engineId;
+      plan.earlierVisitDate = rowShipmentDate;
+      plan.reason = 'visit_not_in_program';
+      return plan;
+    }
+    const owner = before[before.length - 1]!;
+    plan.relation = 'same_visit';
+    plan.engineId = owner.engineId;
+    plan.cardArrivalDate = owner.arrivalDate ?? null;
+    return plan;
+  }
+
+  // Сравнивать не с чем: прихода нет ни в строке, ни в карточках.
+  if (contradiction) {
+    // Отгрузка в строке раньше её же прихода — строка противоречит сама себе,
+    // и разложить её по заездам нельзя (прихода в карточках тоже нет).
+    plan.reason = 'row_dates_incoherent';
+    return plan;
+  }
+  if (candidates.length === 1) {
+    plan.relation = 'same_visit';
+    plan.engineId = candidates[0]!.engineId;
+    return plan;
+  }
+  plan.reason = 'many_visits';
+  return plan;
+}
+
+/**
+ * Текст причины — для отчёта и для оператора.
+ */
+export function engineDataImportVisitReasonText(reason: EngineDataImportVisitReason): string {
+  switch (reason) {
+    case 'visit_not_in_program':
+      return 'заезда строки в программе нет';
+    case 'many_visits':
+      return 'у номера несколько заездов — строка не узнала ни один';
+    case 'row_dates_incoherent':
+      return 'в строке отгрузка раньше прихода — это смешанные данные двух заездов';
+    default:
+      return 'заезд не определён';
+  }
+}
+
 // ── Расхождение «источник → поле карточки» ─────────────────────────────────
 
 /**
@@ -401,10 +690,17 @@ export function engineDataImportDoubtText(doubt: EngineDataImportDoubt): string 
   }
 }
 
-/** Двигатель-кандидат: id и номер. */
+/**
+ * Двигатель-кандидат: id, номер и дата прихода заезда.
+ *
+ * Дата прихода — то, чем заезды одного номера различаются: у карточек
+ * прихода разные, и строка файла относится к одному из них.
+ */
 export type EngineDataImportEngineCandidate = {
   engineId: string;
   engineNumber: string;
+  /** Дата прихода заезда (мс). null — прихода в карточке нет. */
+  arrivalDate?: number | null;
 };
 
 /**
@@ -432,6 +728,13 @@ export type EngineDataImportEngineMatch = {
   candidates: EngineDataImportEngineCandidate[];
   /** Значения карточки выбранного двигателя (null — карточка не выбрана). */
   card: Record<string, unknown> | null;
+  /**
+   * Значения ВСЕХ карточек номера — по engineId.
+   *
+   * Нужны, чтобы видеть заезды: у карточек одного номера разные даты
+   * прихода, и строка файла относится к одному из них.
+   */
+  cards?: Record<string, Record<string, unknown>>;
 };
 
 /** Одно расхождение: что из файла и в какое поле карточки. */
@@ -583,6 +886,14 @@ export function buildEngineDataImportGaps(args: {
   match: EngineDataImportEngineMatch;
   sourcePath: string;
   /**
+   * Карточка ЗАЕЗДА строки (когда заезд опознан по датам).
+   *
+   * Без неё карточка угадывается по числу кандидатов, а у номера с
+   * повторными заездами кандидатов несколько — и строка ушла бы оператору,
+   * хотя её заезд известен точно.
+   */
+  engineId?: string | null;
+  /**
    * Поиск записи справочника по значению из файла (марка двигателя).
    *
    * null — соответствия нет: тогда значение молча не пишется, а расхождение
@@ -592,7 +903,14 @@ export function buildEngineDataImportGaps(args: {
 }): EngineDataImportGap[] {
   const out: EngineDataImportGap[] = [];
   const card = args.match?.card ?? null;
-  const engineId = args.match?.candidates?.length === 1 ? args.match.candidates[0]!.engineId : null;
+  // Явный `null` — «карточки заезда нет» (заезд не опознан); отсутствие —
+//  карточка угадывается по числу кандидатов.
+  const engineId =
+    args.engineId !== undefined
+      ? args.engineId
+      : args.match?.candidates?.length === 1
+        ? args.match.candidates[0]!.engineId
+        : null;
   // Карточки нет — её предлагается завести (не «двигателя нет, писать некуда»).
   const cardMissing = (args.match?.candidates?.length ?? 0) === 0;
   const rowCells = args.row.cells
@@ -778,7 +1096,14 @@ export type EngineDataImportSkipReason =
   | 'kind_required'
   | 'ai_skipped'
   | 'write_failed'
-  | 'over_limit';
+  | 'over_limit'
+  /**
+   * Данные строки относятся к ДРУГОМУ заезду (дата раньше прихода карточки).
+   *
+   * Отдельная причина, а не «запись не удалась»: строка разобрана и понята —
+   * просто в эту карточку её писать нельзя.
+   */
+  | 'visit_mismatch';
 
 /** Пропущенное расхождение — видно в журнале и в отчёте. */
 export type EngineDataImportSkip = {
@@ -845,6 +1170,30 @@ export type EngineDataImportQuestion = {
   kind: ContractKind | null;
   /** Поля, которые запишутся вместе с заведением карточки. */
   plannedFields: { code: string; label: string; value: string }[];
+  /**
+   * Связь заездов: карточка соседнего заезда того же номера.
+   *
+   * Заводится карточка ЗАЕЗДА (двигатель вернулся на завод, а заезда этого
+   * цикла в программе нет). Соседняя карточка — уже заведённый заезд того же
+   * номера: с ней новая карточка связывается ссылкой «прежний заезд», а
+   * «повторным заездом» помечается та из двух, что наступила позже.
+   */
+  visitLink?: EngineDataImportVisitLink | null;
+};
+
+/**
+ * Связь заездов при заведении карточки.
+ *
+ * `newCardIsEarlier` — новая карточка ПРОШЛЫЙ заезд: тогда «повторным»
+ * помечается соседняя карточка (она наступила позже). Иначе новая карточка —
+ * будущий заезд, и «повторным» помечается она сама, а соседняя остаётся
+ * прежним заездом.
+ */
+export type EngineDataImportVisitLink = {
+  /** Карточка соседнего заезда того же номера. */
+  otherEngineId: string;
+  /** Новая карточка — прошлый заезд. */
+  newCardIsEarlier: boolean;
 };
 
 /** Вариант действия оператора. */

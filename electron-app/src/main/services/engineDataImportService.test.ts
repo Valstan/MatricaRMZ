@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   emptyEngineDataImportMemory,
+  engineDataImportPayload,
+  engineDataImportTarget,
   type EngineDataImportAdvice,
   type EngineDataImportAiRequest,
   type EngineDataImportEngineMatch,
@@ -31,10 +33,20 @@ function sheet(headers: string[], rows: string[][]): FileSearchExcelSheet {
 }
 
 function engine(card: Record<string, unknown> | null): EngineDataImportEngineMatch {
+  const candidates = card
+    ? [
+        {
+          engineId: 'e1',
+          engineNumber: 'Э06АТ0889',
+          arrivalDate: typeof card.arrival_date === 'number' ? card.arrival_date : null,
+        },
+      ]
+    : [];
   return {
     engineNumber: 'Э06АТ0889',
-    candidates: card ? [{ engineId: 'e1', engineNumber: 'Э06АТ0889' }] : [],
+    candidates,
     card,
+    cards: card ? { e1: card } : {},
   };
 }
 
@@ -66,7 +78,14 @@ function harness(args: {
     readSourceSheets: async () => args.sheets ?? [],
     findEngines: async () => {
       const base = args.match ?? engine({ engine_number: 'Э06АТ0889' });
-      return base.card ? { ...base, card: { ...cardState } } : base;
+      if (!base.card) return base;
+      // Карточки номера — те же живые значения, что и карточка заезда: запись
+      // прохода видна в следующем (как в бою, где карточка перечитывается).
+      const cards: Record<string, Record<string, unknown>> = { ...(base.cards ?? {}) };
+      for (const candidate of base.candidates) {
+        cards[candidate.engineId] = { ...(cards[candidate.engineId] ?? {}), ...cardState };
+      }
+      return { ...base, card: { ...cardState }, cards };
     },
     // Справочник марок на время теста: «ГОЗ» есть, остального нет.
     resolveReference: async (target, text) =>
@@ -560,5 +579,109 @@ describe('вид двигателя в существующей карточке
     expect(h.writes).toHaveLength(0);
     expect(report.questions).toHaveLength(1);
     expect(report.questions[0]!.doubt).toBe('field_taken');
+  });
+});
+
+describe('заезды: данные прошлого заезда не попадают в карточку текущего', () => {
+  /** Дата прихода карточки текущего заезда (2026 год) — мс, как в карточке. */
+  const arrival2026 = engineDataImportPayload(
+    engineDataImportTarget('arrival_date')!,
+    '01.03.2026',
+  ) as number;
+
+  /** Программа знает только текущий заезд: приход 2026 года, отгрузки нет. */
+  const CURRENT_VISIT: EngineDataImportEngineMatch = {
+    engineNumber: 'Э06АТ0889',
+    candidates: [
+      { engineId: 'e1', engineNumber: 'Э06АТ0889', arrivalDate: arrival2026 },
+    ],
+    card: { engine_number: 'Э06АТ0889', arrival_date: arrival2026 },
+    cards: { e1: { engine_number: 'Э06АТ0889', arrival_date: arrival2026 } },
+  };
+
+  it('строка прошлого заезда: карточка заводится, текущая становится повторным заездом', async () => {
+    const h = harness({
+      sheets: [
+        sheet(
+          ['Номер двигателя', 'Дата прихода', 'Дата отгрузки', 'Вид двигателя'],
+          [
+            ['Э06АТ0889', '01.05.2024', '01.06.2024', 'ГОЗ'],
+            ['Э06АТ0889', '01.03.2026', '', 'ГОЗ'],
+          ],
+        ),
+      ],
+      match: CURRENT_VISIT,
+    });
+    const report = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+
+    // Карточка ПРОШЛОГО заезда заведена — с его датами.
+    expect(report.cardsCreated).toBe(1);
+    const created = h.created[0]!;
+    expect(created.engineNumber).toBe('Э06АТ0889');
+    expect(created.fields.arrival_date).toBeTruthy();
+    expect(created.fields.status_customer_sent_date).toBeTruthy();
+    // У номера теперь несколько заездов — карточка идёт с флагом заездов
+    // (иначе её не примет гейт номера, ни на клиенте, ни на сервере).
+    expect(created.fields.repeat_arrival_flag).toBe(true);
+
+    // Карточка ТЕКУЩЕГО заезда — повторная, со ссылкой на прошлый заезд.
+    const repeat = h.writes.find((w) => w.engineId === 'e1');
+    expect(repeat).toBeTruthy();
+    expect(repeat!.fields.repeat_arrival_flag).toBe(true);
+    expect(repeat!.fields.previous_arrival_id).toBe('new-1');
+
+    // Отгрузка 2024 года в карточку текущего заезда НЕ попала.
+    expect(
+      h.writes.some((w) => w.engineId === 'e1' && 'status_customer_sent_date' in w.fields),
+    ).toBe(false);
+  });
+
+  it('смешанная строка (приход 2026, отгрузка 2024): отгрузка уходит в карточку прошлого заезда', async () => {
+    const h = harness({
+      sheets: [
+        sheet(
+          ['Номер двигателя', 'Дата прихода', 'Дата отгрузки', 'Вид двигателя'],
+          [['Э06АТ0889', '01.03.2026', '01.06.2024', 'ГОЗ']],
+        ),
+      ],
+      match: CURRENT_VISIT,
+    });
+    const report = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+
+    // Карточка прошлого заезда заведена — с отгрузкой 2024 года.
+    expect(report.cardsCreated).toBe(1);
+    const created = h.created[0]!;
+    expect(created.fields.status_customer_sent_date).toBeTruthy();
+    // Прихода прошлого заезда в файле нет — он проставлен по дате отгрузки.
+    expect(created.fields.arrival_date).toBeTruthy();
+
+    // В карточку текущего заезда отгрузка 2024 года НЕ попала.
+    expect(h.writes.some((w) => 'status_customer_sent_date' in w.fields)).toBe(false);
+
+    // Текущий заезд — повторный, со ссылкой на прошлый.
+    const repeat = h.writes.find((w) => w.engineId === 'e1');
+    expect(repeat).toBeTruthy();
+    expect(repeat!.fields.repeat_arrival_flag).toBe(true);
+    expect(repeat!.fields.previous_arrival_id).toBe('new-1');
+  });
+
+  it('заезд новее карточки — карточку заводит оператор, а не модуль', async () => {
+    const h = harness({
+      sheets: [
+        sheet(
+          ['Номер двигателя', 'Дата прихода', 'Дата отгрузки', 'Вид двигателя'],
+          [['Э06АТ0889', '01.03.2027', '01.06.2027', 'ГОЗ']],
+        ),
+      ],
+      match: CURRENT_VISIT,
+    });
+    const report = await runEngineDataImport({ ports: h.ports, sources: [SOURCE], log: () => {} });
+
+    // Модуль сам карточку НЕ заводит: такой заезд меняет «текущий».
+    expect(report.cardsCreated).toBe(0);
+    expect(h.created).toHaveLength(0);
+    expect(report.questions.length).toBe(1);
+    expect(report.questions[0]!.createCard).toBe(true);
+    expect(report.questions[0]!.visitLink?.newCardIsEarlier).toBe(false);
   });
 });

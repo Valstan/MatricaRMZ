@@ -41,7 +41,9 @@ import {
   engineDataImportQuestionOptions,
   engineDataImportTarget,
   engineDataImportTargetCodes,
+  engineDataImportVisitReasonText,
   parseEngineDataImportRows,
+  resolveEngineDataImportVisit,
   type ContractKind,
   type EngineDataImportAdvice,
   type EngineDataImportAiRequest,
@@ -54,6 +56,8 @@ import {
   type EngineDataImportReport,
   type EngineDataImportRow,
   type EngineDataImportTarget,
+  type EngineDataImportVisitLink,
+  type EngineDataImportVisitPlan,
   type FileSearchExcelSheet,
   type FileSearchSource,
 } from '@matricarmz/shared';
@@ -100,10 +104,15 @@ export type EngineDataImportPorts = {
   /**
    * Завести карточку двигателя, которого нет в программе (заказ владельца
    * 09.12.2026), и записать в неё поля — той же дверью `saveEngineCardGated`.
+   *
+   * `otherVisitOf` — карточка СОСЕДНЕГО заезда того же номера: так заводится
+   * карточка прошлого заезда, а не дубль номера (гейт дублей по номеру её
+   * иначе не пустит).
    */
   createEngineCard: (args: {
     engineNumber: string;
     fields: Record<string, unknown>;
+    otherVisitOf?: string | null;
   }) => Promise<{ ok: true; engineId: string } | { ok: false; error: string }>;
   /** Совет нейросети по сомнительному расхождению (серверный реестр инструментов). */
   askAi: (request: EngineDataImportAiRequest) => Promise<EngineDataImportAdvice | null>;
@@ -238,6 +247,8 @@ function buildCreateCardQuestion(args: {
   gap: EngineDataImportGap;
   now: number;
   plannedFields: { code: string; label: string; value: string }[];
+  /** Связь с соседним заездом того же номера (когда карточка заводится заездом). */
+  visitLink?: EngineDataImportVisitLink | null;
 }): EngineDataImportQuestion {
   return {
     id: `create:${args.gap.id}`,
@@ -261,7 +272,120 @@ function buildCreateCardQuestion(args: {
     createCard: true,
     kind: null,
     plannedFields: args.plannedFields,
+    visitLink: args.visitLink ?? null,
   };
+}
+
+/**
+ * Расхождения, которые однозначно пишутся в новую карточку.
+ *
+ * Вид двигателя в этот список не входит: он идёт вместе с заведением.
+ */
+function plannedGaps(gaps: readonly EngineDataImportGap[]): EngineDataImportGap[] {
+  return gaps.filter(
+    (gap) =>
+      gap.doubt === 'none' &&
+      gap.fieldCode &&
+      gap.fieldCode !== 'engine_kind' &&
+      gap.payload != null,
+  );
+}
+
+/** Расхождение-заглушка: вопрос без конкретного поля строки. */
+function fallbackGap(row: EngineDataImportRow, source: FileSearchSource): EngineDataImportGap {
+  return {
+    id: `create:${row.engineNumber}`,
+    engineNumber: row.engineNumber,
+    engineId: null,
+    engineCandidates: [],
+    sourceId: source.id,
+    sourceName: source.name,
+    sourcePath: source.path,
+    sheetName: row.sheetName,
+    rowNumber: row.rowNumber,
+    columnIndex: -1,
+    columnHeader: 'вид двигателя',
+    fieldCode: null,
+    fieldLabel: null,
+    fieldKind: null,
+    currentValue: null,
+    newValue: '',
+    payload: null,
+    doubt: 'kind_required',
+    reference: null,
+    cardMissing: true,
+    rowCells: [],
+  };
+}
+
+/**
+ * Поля карточки прошлого заезда для вопроса оператору.
+ *
+ * Прихода в книге может не быть (или он принадлежит текущему заезду, а в
+ * строке смешаны два заезда). Без прихода карточка прошлого заезда встала бы
+ * в группе заездов новее текущей (сортировка идёт по приходу, а его нет — по
+ * дате создания) и «свежим заездом» стал бы старый. Поэтому приход
+ * проставляется по дате отгрузки того заезда — заезд закончился в этот день.
+ */
+function earlierVisitPlannedFields(
+  plannedFields: { code: string; label: string; value: string }[],
+  visit: EngineDataImportVisitPlan,
+): { code: string; label: string; value: string }[] {
+  if (visit.earlierVisitDate == null) return plannedFields;
+  if (plannedFields.some((field) => field.code === 'arrival_date')) return plannedFields;
+  const target = engineDataImportTarget('arrival_date');
+  return [
+    ...plannedFields,
+    {
+      code: 'arrival_date',
+      label: target?.label ?? 'Дата прихода',
+      value: engineDataImportCardValueText(visit.earlierVisitDate) ?? '',
+    },
+  ];
+}
+
+/**
+ * Запомнить, что карточка заведена (вид ушёл в неё вместе с заведением).
+ *
+ * Без этого следующий проход увидит строку заново: карточка ещё не доехала
+ * до сервера (EAV-зеркала), вид в ней не виден — и модуль спросил бы оператора
+ * про то, что уже сделал.
+ */
+function rememberCardCreated(args: {
+  memory: EngineDataImportMemory;
+  gap: EngineDataImportGap | undefined;
+  engineId: string;
+  kind: ContractKind;
+  now: number;
+}): EngineDataImportMemory {
+  if (!args.gap) return args.memory;
+  return engineDataImportMemoryRemember({
+    memory: args.memory,
+    gapId: args.gap.id,
+    newValue: args.gap.newValue,
+    status: 'applied',
+    writtenValue: args.kind,
+    engineId: args.engineId,
+    decidedBy: 'rule',
+    now: args.now,
+  });
+}
+
+/**
+ * Пометить карточку заезда «повторным» и связать её с прошлым заездом.
+ *
+ * «Повторным заездом» помечается карточка ТОГО заезда, который наступил
+ * позже (двигатель вернулся). Ссылка ставится, только если её ещё нет:
+ * цепочка заездов не рвётся.
+ */
+async function markVisitAsRepeat(
+  options: EngineDataImportOptions,
+  args: { engineId: string; previousEngineId: string; card: Record<string, unknown> | null },
+): Promise<void> {
+  const fields: Record<string, unknown> = { repeat_arrival_flag: true };
+  const linked = engineDataImportCardValueText(args.card?.previous_arrival_id);
+  if (!linked) fields.previous_arrival_id = args.previousEngineId;
+  await options.ports.writeEngineFields(args.engineId, fields);
 }
 
 /**
@@ -360,41 +484,383 @@ export async function runEngineDataImport(
         });
         if (rowGate === 'stop') break;
 
-        const match = await options.ports.findEngines(row.engineNumber).catch(() => ({
-          engineNumber: row.engineNumber,
-          candidates: [],
-          card: null,
-        }));
+        const match = await options.ports.findEngines(row.engineNumber).catch(
+          (): EngineDataImportEngineMatch => ({
+            engineNumber: row.engineNumber,
+            candidates: [],
+            card: null,
+            cards: {},
+          }),
+        );
 
         // Ссылка на справочник (марка двигателя) ищется ДО разбора расхождений:
         // домен чист и синхронен, а справочник читает главный процесс.
         const references = await resolveRowReferences(options, row);
-        const gaps = buildEngineDataImportGaps({
+
+        // ЗАЕЗД СТРОКИ. У двигателя бывает несколько заездов (повторные
+        // приходы), и строка файла относится к одному из них. Пока заезд не
+        // опознан — строку в карточку писать нельзя: иначе данные ПРОШЛОГО
+        // заезда лягут в карточку текущего (было: отгрузка 2024 года в
+        // карточке с приездом 2026 года).
+        const visit = resolveEngineDataImportVisit({ row, candidates: match.candidates });
+
+        // Строка, в которой отгрузка раньше прихода, а приход — из заезда
+        // ПОЗЖЕ: данные двух заездов в одной строке, и разобрать их нельзя.
+        if (visit.reason === 'row_dates_incoherent') {
+          report.skipped.push({
+            engineNumber: row.engineNumber,
+            sourceName: source.name,
+            sheetName: row.sheetName,
+            rowNumber: row.rowNumber,
+            columnHeader: 'строка',
+            newValue: engineDataImportCardValueText(visit.rowShipmentDate) ?? '',
+            reason: 'visit_mismatch',
+            detail: engineDataImportVisitReasonText('row_dates_incoherent'),
+          });
+          continue;
+        }
+
+        // Карточку ЗАВОДИМ, когда номера в программе нет вовсе (`no_card`).
+        const creatingCard = visit.relation === 'no_card';
+        // Заезд НОВЕЕ карточек программы: такой заезд становится текущим, а
+        // это меняет всю историю двигателя — решение человека.
+        const askingNewVisit = visit.relation === 'later_visit';
+        // Прошлый заезд: строка про него — либо целиком (`earlier_visit`), либо
+        // её отгрузочные поля (`mixed_visit`).
+        const needsEarlierCard =
+          visit.relation === 'earlier_visit' || visit.relation === 'mixed_visit';
+        // Карточка заезда строки — когда заезд опознан.
+        const targetEngineId =
+          visit.relation === 'same_visit' || visit.relation === 'mixed_visit'
+            ? visit.engineId
+            : null;
+
+        const resolveRef = (
+          _target: EngineDataImportTarget,
+          text: string,
+        ): EngineDataImportReferenceMatch | null => references.get(text) ?? null;
+        // Карточка ЗАЕЗДА строки: по ней считается «поле занято» (значит, его
+        // не затираем) и по ней же решается, куда писать. Берётся из карты
+        // карточек; для единственной карточки номера — из неё же.
+        const visitCard = targetEngineId
+          ? match.cards?.[targetEngineId] ?? (match.candidates.length === 1 ? match.card : null)
+          : null;
+        let gaps = buildEngineDataImportGaps({
           row,
-          match,
+          match:
+            creatingCard || askingNewVisit || visit.relation === 'earlier_visit'
+              ? { engineNumber: match.engineNumber, candidates: [], card: null }
+              : {
+                  engineNumber: match.engineNumber,
+                  candidates: match.candidates,
+                  card: visitCard,
+                },
+          engineId: targetEngineId,
           sourcePath: source.path,
-          resolveReference: (_target, text) => references.get(text) ?? null,
+          resolveReference: resolveRef,
         });
+        // СМЕШАННАЯ СТРОКА: отгрузочные поля считаются против карточки
+        // ПРОШЛОГО заезда — в карточке текущего заезда они считывались бы не с
+        // той карточки (занятое поле там не значит, что занято в прошлом).
+        if (visit.relation === 'mixed_visit') {
+          const earlierGaps = buildEngineDataImportGaps({
+            row,
+            match: {
+              engineNumber: match.engineNumber,
+              candidates: [],
+              card: visit.earlierEngineId ? match.cards?.[visit.earlierEngineId] ?? null : null,
+            },
+            engineId: visit.earlierEngineId ?? null,
+            sourcePath: source.path,
+            resolveReference: resolveRef,
+          });
+          gaps = [
+            ...gaps.filter((gap) => !visit.earlierVisitFieldCodes.includes(gap.fieldCode ?? '')),
+            ...earlierGaps.filter((gap) =>
+              visit.earlierVisitFieldCodes.includes(gap.fieldCode ?? ''),
+            ),
+          ];
+        }
         report.gapsFound += gaps.length;
 
-        // КАРТОЧКИ НЕТ (заказ владельца 09.12.2026): её предлагается завести и
-        // заполнить теми данными из файла, которые однозначно соответствуют
-        // полям карточки.
-        let engineId = match.candidates.length === 1 ? match.candidates[0]!.engineId : null;
-        let card = match.card;
+        let engineId = targetEngineId;
+        let card = visitCard;
         /** Расхождения, уже записанные вместе с заведением карточки. */
         const writtenGapIds = new Set<string>();
 
-        if (match.candidates.length === 0) {
+        // ЗАЕЗД НОВЕЕ ПРОГРАММЫ — карточку заводит человек: новый заезд
+        // становится текущим, и это не наше решение.
+        if (askingNewVisit) {
+          const planned = plannedGaps(gaps);
+          const plannedFields = planned.map((gap) => ({
+            code: gap.fieldCode!,
+            label: gap.fieldLabel ?? gap.fieldCode!,
+            value: gap.newValue,
+          }));
+          if (report.questions.length >= ENGINE_DATA_IMPORT_MAX_QUESTIONS) {
+            report.skipped.push({
+              engineNumber: row.engineNumber,
+              sourceName: source.name,
+              sheetName: row.sheetName,
+              rowNumber: row.rowNumber,
+              columnHeader: 'вид двигателя',
+              newValue: '—',
+              reason: 'over_limit',
+              detail: `вопросов уже ${ENGINE_DATA_IMPORT_MAX_QUESTIONS} за проход — карточка ждёт следующего`,
+            });
+            continue;
+          }
+          report.questions.push(
+            buildCreateCardQuestion({
+              gap: gaps[0] ?? fallbackGap(row, source),
+              now: now(),
+              plannedFields,
+              visitLink: { otherEngineId: visit.linkEngineId ?? '', newCardIsEarlier: false },
+            }),
+          );
+          report.skipped.push({
+            engineNumber: row.engineNumber,
+            sourceName: source.name,
+            sheetName: row.sheetName,
+            rowNumber: row.rowNumber,
+            columnHeader: 'вид двигателя',
+            newValue: '—',
+            reason: 'kind_required',
+            detail: 'заезд в файле новее карточек программы — карточку заезда заводит оператор',
+          });
+          continue;
+        }
+
+        // КАРТОЧКА ПРОШЛОГО ЗАЕЗДА (заказ владельца 17.12.2026): данные
+        // прошлого заезда — в свою карточку, а карточка текущего заезда
+        // становится «повторным заездом» со ссылкой на неё.
+        if (needsEarlierCard) {
           const kindGap = gaps.find((gap) => gap.fieldCode === 'engine_kind');
           const kind = typeof kindGap?.payload === 'string' ? (kindGap.payload as ContractKind) : null;
-          const planned = gaps.filter(
+          const earlierGaps =
+            visit.relation === 'mixed_visit'
+              ? gaps.filter((gap) => visit.earlierVisitFieldCodes.includes(gap.fieldCode ?? ''))
+              : gaps;
+          const planned = earlierGaps.filter(
             (gap) =>
               gap.doubt === 'none' &&
               gap.fieldCode &&
               gap.fieldCode !== 'engine_kind' &&
               gap.payload != null,
           );
+          const plannedFields = planned.map((gap) => ({
+            code: gap.fieldCode!,
+            label: gap.fieldLabel ?? gap.fieldCode!,
+            value: gap.newValue,
+          }));
+          // Карточка прошлого заезда уже есть — пишем в неё.
+          const earlierCardId = visit.earlierEngineId;          if (earlierCardId) {
+            const earlierCard = match.cards?.[earlierCardId] ?? null;
+            const fields: Record<string, unknown> = {};
+            for (const gap of planned) {
+              const target = engineDataImportTarget(gap.fieldCode!);
+              if (!target) continue;
+              if (engineDataImportCardValueText(earlierCard?.[target.code]) != null) continue;
+              fields[gap.fieldCode!] = gap.payload;
+              if (target.stageFlag) fields[target.stageFlag.code] = true;
+              writtenGapIds.add(gap.id);
+            }
+            if (Object.keys(fields).length > 0) {
+              await options.ports.writeEngineFields(earlierCardId, fields);
+              report.applied += Object.keys(fields).length;
+              for (const gap of planned) {
+                if (!(gap.fieldCode! in fields)) continue;
+                // ПАМЯТЬ ПЕРЕНОСА: поле записано в карточку прошлого заезда —
+                // в следующем проходе ни модель, ни оператор его не спрашивают.
+                memory = engineDataImportMemoryRemember({
+                  memory,
+                  gapId: gap.id,
+                  newValue: gap.newValue,
+                  status: 'applied',
+                  writtenValue: engineDataImportCardValueText(fields[gap.fieldCode!] ?? null),
+                  engineId: earlierCardId,
+                  decidedBy: 'rule',
+                  now: now(),
+                });
+                report.appliedList.push({
+                  engineId: earlierCardId,
+                  engineNumber: gap.engineNumber,
+                  fieldCode: gap.fieldCode!,
+                  fieldLabel: gap.fieldLabel ?? gap.fieldCode!,
+                  value: gap.newValue,
+                  sourceName: gap.sourceName,
+                  sheetName: gap.sheetName,
+                  rowNumber: gap.rowNumber,
+                  decidedBy: 'rule',
+                });
+              }
+            }
+            await markVisitAsRepeat(options, {
+              engineId: visit.linkEngineId ?? earlierCardId,
+              previousEngineId: earlierCardId,
+              card: match.cards?.[visit.linkEngineId ?? earlierCardId] ?? null,
+            });
+            emitProgress(true);
+          } else if (!kind) {
+            // Вида двигателя в файле нет, а без него карточку завести нельзя
+            // (гейт владельца). Решает человек: вид выбирает он.
+            if (report.questions.length >= ENGINE_DATA_IMPORT_MAX_QUESTIONS) {
+              report.skipped.push({
+                engineNumber: row.engineNumber,
+                sourceName: source.name,
+                sheetName: row.sheetName,
+                rowNumber: row.rowNumber,
+                columnHeader: 'вид двигателя',
+                newValue: '—',
+                reason: 'over_limit',
+                detail: `вопросов уже ${ENGINE_DATA_IMPORT_MAX_QUESTIONS} за проход — карточка ждёт следующего`,
+              });
+              continue;
+            }
+            report.questions.push(
+              buildCreateCardQuestion({
+                gap: gaps[0] ?? fallbackGap(row, source),
+                now: now(),
+                plannedFields: earlierVisitPlannedFields(plannedFields, visit),
+                visitLink: {
+                  otherEngineId: visit.linkEngineId ?? '',
+                  newCardIsEarlier: true,
+                },
+              }),
+            );
+            report.skipped.push({
+              engineNumber: row.engineNumber,
+              sourceName: source.name,
+              sheetName: row.sheetName,
+              rowNumber: row.rowNumber,
+              columnHeader: 'вид двигателя',
+              newValue: '—',
+              reason: 'kind_required',
+              detail: 'прошлый заезд в файле есть, а вида двигателя нет — карточка ждёт решения оператора',
+            });
+            continue;
+          } else {
+            // Карточка прошлого заезда заводится — той же дверью записи.
+            const fields: Record<string, unknown> = {
+              engine_number: row.engineNumber,
+              engine_kind: kind,
+              // Флаг заездов: у номера теперь несколько заездов, и карточка
+              // прошлого заезда без него не проходит гейт номера — ни на
+              // клиенте, ни на сервере (там карточка с занятым номером идёт
+              // только с флагом). МЕСТО в группе заездов карточка не читает
+              // своим флагом, а берёт из общего правила (владелец 22.09.2026).
+              repeat_arrival_flag: true,
+            };
+            const kindTarget = engineDataImportTarget('engine_kind');
+            if (kindGap?.reference && kindTarget?.reference) {
+              fields[kindTarget.reference.idCode] = kindGap.reference.id;
+              fields[kindTarget.reference.nameCode] = kindGap.reference.name;
+            }
+            for (const gap of planned) {
+              const target = engineDataImportTarget(gap.fieldCode!);
+              if (!target) continue;
+              fields[gap.fieldCode!] = gap.payload;
+              if (target.stageFlag) fields[target.stageFlag.code] = true;
+              writtenGapIds.add(gap.id);
+            }
+            // ПРИХОДА ПРОШЛОГО ЗАЕЗДА В ФАЙЛЕ НЕТ (книга без колонки прихода):
+            // заезд надо поставить на место, иначе карточка встанет новее всех.
+            // Приход проставляем по дате отгрузки (заезд закончился в этот
+            // день) — и говорим об этом в отчёте, чтобы оператор уточнил.
+            if (fields.arrival_date == null && visit.earlierVisitDate != null) {
+              fields.arrival_date = visit.earlierVisitDate;
+              report.notes.push(
+                `«${source.name}», строка ${row.rowNumber}: у двигателя ${row.engineNumber} не было даты прихода — приход прошлого заезда проставлен по дате отгрузки (${engineDataImportCardValueText(visit.earlierVisitDate) ?? '—'}), уточните в карточке`,
+              );
+            }
+            const created = await options.ports
+              .createEngineCard({
+                engineNumber: row.engineNumber,
+                fields,
+                // Прошлый заезд того же номера: гейт дублей пропускает карточку
+                // другого заезда по явному указанию соседнего заезда.
+                otherVisitOf: visit.linkEngineId,
+              })
+              .catch((e) => ({ ok: false as const, error: String(e) }));
+            if (!created.ok) {
+              report.skipped.push({
+                engineNumber: row.engineNumber,
+                sourceName: source.name,
+                sheetName: row.sheetName,
+                rowNumber: row.rowNumber,
+                columnHeader: 'карточка двигателя',
+                newValue: row.engineNumber,
+                reason: 'write_failed',
+                detail: `карточку прошлого заезда завести не удалось: ${created.error}`,
+              });
+              continue;
+            }
+            report.cardsCreated += 1;
+            report.createdList.push({
+              engineId: created.engineId,
+              engineNumber: row.engineNumber,
+              kind,
+              fields: plannedFields,
+              decidedBy: 'rule',
+              sourceName: source.name,
+              sheetName: row.sheetName,
+              rowNumber: row.rowNumber,
+            });
+            // Вид ушёл в карточку вместе с заведением — второй раз не пишем.
+            if (kindGap) writtenGapIds.add(kindGap.id);
+            memory = rememberCardCreated({
+              memory,
+              gap: kindGap,
+              engineId: created.engineId,
+              kind,
+              now: now(),
+            });
+            // Дальше строка пишется в карточку ПРОШЛОГО заезда.
+            engineId = created.engineId;
+            card = {};
+            for (const gap of planned) {
+              report.applied += 1;
+              // ПАМЯТЬ ПЕРЕНОСА: поле записано вместе с заведением карточки
+              // прошлого заезда — в следующем проходе его не спрашивают заново.
+              memory = engineDataImportMemoryRemember({
+                memory,
+                gapId: gap.id,
+                newValue: gap.newValue,
+                status: 'applied',
+                writtenValue: engineDataImportCardValueText(fields[gap.fieldCode!] ?? null),
+                engineId: created.engineId,
+                decidedBy: 'rule',
+                now: now(),
+              });
+              report.appliedList.push({
+                engineId: created.engineId,
+                engineNumber: gap.engineNumber,
+                fieldCode: gap.fieldCode!,
+                fieldLabel: gap.fieldLabel ?? gap.fieldCode!,
+                value: gap.newValue,
+                sourceName: gap.sourceName,
+                sheetName: gap.sheetName,
+                rowNumber: gap.rowNumber,
+                decidedBy: 'rule',
+              });
+            }
+            // Карточка ТЕКУЩЕГО заезда становится «повторным заездом» и
+            // ссылается на карточку прошлого — как в истории заездов.
+            if (visit.linkEngineId) {
+              await markVisitAsRepeat(options, {
+                engineId: visit.linkEngineId,
+                previousEngineId: created.engineId,
+                card: match.cards?.[visit.linkEngineId] ?? null,
+              });
+            }
+            emitProgress(true);
+          }
+        }
+
+        if (creatingCard) {
+          const kindGap = gaps.find((gap) => gap.fieldCode === 'engine_kind');
+          const kind = typeof kindGap?.payload === 'string' ? (kindGap.payload as ContractKind) : null;
+          const planned = plannedGaps(gaps);
           const plannedFields = planned.map((gap) => ({
             code: gap.fieldCode!,
             label: gap.fieldLabel ?? gap.fieldCode!,
@@ -419,29 +885,7 @@ export async function runEngineDataImport(
             }
             report.questions.push(
               buildCreateCardQuestion({
-                gap: gaps[0] ?? {
-                  id: `create:${row.engineNumber}`,
-                  engineNumber: row.engineNumber,
-                  engineId: null,
-                  engineCandidates: [],
-                  sourceId: source.id,
-                  sourceName: source.name,
-                  sourcePath: source.path,
-                  sheetName: row.sheetName,
-                  rowNumber: row.rowNumber,
-                  columnIndex: -1,
-                  columnHeader: 'вид двигателя',
-                  fieldCode: null,
-                  fieldLabel: null,
-                  fieldKind: null,
-                  currentValue: null,
-                  newValue: '',
-                  payload: null,
-                  doubt: 'kind_required',
-                  reference: null,
-                  cardMissing: true,
-                  rowCells: [],
-                },
+                gap: gaps[0] ?? fallbackGap(row, source),
                 now: now(),
                 plannedFields,
               }),
@@ -500,6 +944,13 @@ export async function runEngineDataImport(
           }
           engineId = created.engineId;
           card = {};
+          memory = rememberCardCreated({
+            memory,
+            gap: kindGap,
+            engineId: created.engineId,
+            kind,
+            now: now(),
+          });
           report.cardsCreated += 1;
           report.createdList.push({
             engineId,
@@ -526,9 +977,10 @@ export async function runEngineDataImport(
             });
           }
           emitProgress(true);
-        } else if (match.candidates.length === 1) {
+        } else if (visit.relation === 'same_visit' || visit.relation === 'mixed_visit') {
           report.enginesMatched += 1;
         }
+
 
         for (const gap of gaps) {
           // Поле, уже записанное вместе с заведением карточки, — не трогаем.
@@ -544,6 +996,33 @@ export async function runEngineDataImport(
           }
 
           const decision = decideEngineDataImportGap(gap);
+
+          // ПОЛЕ ПРОШЛОГО ЗАЕЗДА в карточку ТЕКУЩЕГО не пишем: его дата
+          // раньше прихода — это данные другого заезда (дата отгрузки 2024
+          // года в карточке приезда 2026 года). Поле ушло в карточку прошлого
+          // заезда — или осталось там, и тогда это видно в отчёте.
+          if (gap.fieldCode && visit.earlierVisitFieldCodes.includes(gap.fieldCode)) {
+            report.skipped.push({
+              engineNumber: gap.engineNumber,
+              sourceName: gap.sourceName,
+              sheetName: gap.sheetName,
+              rowNumber: gap.rowNumber,
+              columnHeader: gap.columnHeader,
+              newValue: gap.newValue,
+              reason: 'visit_mismatch',
+              detail: 'поле относится к прошлому заезду — в карточку текущего заезда не пишем',
+            });
+            memory = engineDataImportMemoryRemember({
+              memory,
+              gapId: gap.id,
+              newValue: gap.newValue,
+              status: 'skipped',
+              engineId,
+              decidedBy: 'rule',
+              now: now(),
+            });
+            continue;
+          }
 
           // Однозначное расхождение: поле известно, пустое, тип совпал.
           if (decision === 'auto' && engineId && gap.fieldCode) {
