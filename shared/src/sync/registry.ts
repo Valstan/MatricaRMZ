@@ -473,6 +473,7 @@ const ERP_ENGINE_CARD_FIELDS = withBase(
   { db: 'nomenclatureId', dto: 'nomenclature_id' },
   { db: 'productType', dto: 'product_type' },
   { db: 'workKind', dto: 'work_kind' },
+  { db: 'productName', dto: 'product_name' },
   { db: 'arrivalDate', dto: 'arrival_date' },
   { db: 'customerId', dto: 'customer_id' },
   { db: 'contractId', dto: 'contract_id' },

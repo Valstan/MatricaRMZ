@@ -26,6 +26,7 @@ function makeDb() {
   const sqlite = new Database(':memory:');
   sqlite.exec(readFileSync(join(here, '../../../drizzle/0032_erp_engine_cards_replica.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(here, '../../../drizzle/0044_product_card_columns.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(here, '../../../drizzle/0045_product_card_name.sql'), 'utf8'));
   sqlite.exec(`
     CREATE TABLE entity_types (id text PRIMARY KEY NOT NULL, code text NOT NULL, name text NOT NULL,
       created_at integer NOT NULL, updated_at integer NOT NULL,

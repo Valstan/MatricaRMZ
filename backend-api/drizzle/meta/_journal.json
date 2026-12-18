@@ -1065,6 +1065,13 @@
       "when": 1797572989173,
       "tag": "0148_product_card_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 152,
+      "version": "7",
+      "when": 1797599782417,
+      "tag": "0149_product_card_name",
+      "breakpoints": true
     }
   ]
 }

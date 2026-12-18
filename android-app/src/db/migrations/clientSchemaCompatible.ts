@@ -34,7 +34,7 @@ import { sha256Hex } from '../../core/hex.js';
 // Поднятие до 20 оживляет и его, и добавляет шаг 19→20 (колонка `attachments` —
 // фото и документы программы, заказ владельца 04.12.2026). Путь 18→19→20
 // непрерывный: разрыв обернулся бы пересборкой локальной БД у части парка.
-export const CURRENT_CLIENT_SCHEMA_VERSION = 21;
+export const CURRENT_CLIENT_SCHEMA_VERSION = 22;
 
 type Migration = {
   from: number;
@@ -58,6 +58,22 @@ const MIGRATIONS: Migration[] = [
       await sqlite.exec(
         `CREATE INDEX IF NOT EXISTS erp_nomenclature_parent_idx ON erp_nomenclature(parent_nomenclature_id);`,
       );
+    },
+  },
+  {
+    from: 21,
+    to: 22,
+    name: 'erp_engine_cards product_name (наименование изделия)',
+    up: async (_db, sqlite) => {
+      // Зеркало одноимённого шага electron-файла: колонка аддитивная и nullable
+      // (миграция сервера 0149) — иначе checkReplicaStrictness уронит pull.
+      const cols = await sqlite.all<{ name: string }>(`PRAGMA table_info('erp_engine_cards')`);
+      // Таблица реплики карточек приходит из безусловного DDL (migrate.ts); на
+      // клиенте без неё шаг не нужен.
+      if (cols.length === 0) return;
+      if (!cols.some((c) => c.name === 'product_name')) {
+        await sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN product_name text;`);
+      }
     },
   },
   {

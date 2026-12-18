@@ -8,16 +8,16 @@ import { getTableConfig } from 'drizzle-orm/sqlite-core';
 import { erpEngineCards } from '../../main/database/schema.js';
 
 /**
- * КАРТОЧКА ПРОДУКЦИИ — три колонки реплики (заказ владельца 17.12.2026).
+ * КАРТОЧКА ПРОДУКЦИИ — колонки в реплике (заказ владельца 17.12.2026).
  *
- * Позиция номенклатуры, вид экземпляра и вид работ живут в строгой карточке
- * `erp_engine_cards` — и появляются в реплике ВСЕХ клиентов: десктоп, планшет
- * и веб. Если хоть одна реплика останется без колонок, `checkReplicaStrictness`
- * уронит pull — молча, без внятной причины.
+ * Позиция номенклатуры, вид экземпляра, вид работ и наименование изделия живут
+ * в строгой карточке `erp_engine_cards` — и появляются в реплике ВСЕХ клиентов:
+ * десктоп, планшет и веб. Если хоть одна реплика останется без колонок,
+ * `checkReplicaStrictness` уронит pull — молча, без внятной причины.
  *
  * Сторож держит ЧЕТЫРЕ вещи:
  *  1) колонки есть в схеме реплики десктопа (drizzle) и в DDL всех трёх клиентов;
- *  2) колонки nullable — ровно как на сервере (миграция 0148);
+ *  2) колонки nullable — ровно как на сервере (миграции `0148`/`0149`);
  *  3) имена колонок совпадают с именами на сервере (контракт синка);
  *  4) DDL клиента ИДЕМПОТЕНТЕН (ALTER под проверкой наличия): в SQLite нет
  *     `ADD COLUMN IF NOT EXISTS`, а повторный ALTER уронил бы транзакцию.
@@ -33,7 +33,7 @@ const ANDROID_SCHEMA_COMPAT = src('../../../../android-app/src/db/migrations/cli
 const WEB_COMPAT = src('../../../../client-core/src/db/migrations/clientSchemaCompatible.ts');
 const WEB_MIGRATE = src('../../../../client-core/src/db/migrate.ts');
 
-const COLUMNS = ['nomenclature_id', 'product_type', 'work_kind'] as const;
+const COLUMNS = ['nomenclature_id', 'product_type', 'work_kind', 'product_name'] as const;
 
 describe('карточка продукции: колонки в реплике', () => {
   it('в схеме десктопа есть все три колонки', () => {
@@ -82,22 +82,22 @@ describe('карточка продукции: колонки в реплике'
 
   it('веб-клиент поднял версию схемы и добавил шаг', () => {
     // Разрыв в цепочке обернулся бы пересборкой локальной БД у части парка.
-    expect(WEB_COMPAT).toContain('from: 20');
-    expect(WEB_COMPAT).toContain('to: 21');
-    expect(WEB_COMPAT).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 21');
+    expect(WEB_COMPAT).toContain('from: 21');
+    expect(WEB_COMPAT).toContain('to: 22');
+    expect(WEB_COMPAT).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 22');
   });
 
   it('десктоп поднял версию схемы и добавил шаг', () => {
-    expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('from: 20');
-    expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('to: 21');
-    expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 21');
+    expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('from: 21');
+    expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('to: 22');
+    expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 22');
   });
 
   it('планшет поднял версию схемы и добавил шаг (зеркало десктопа)', () => {
     // Устав десктопной цепочки: шаг НОВЕЕ 12 зеркаль в android, константу
     // версии сверяет тест android-app. Без зеркала планшет остался бы на 20.
-    expect(ANDROID_SCHEMA_COMPAT).toContain('from: 20');
-    expect(ANDROID_SCHEMA_COMPAT).toContain('to: 21');
-    expect(ANDROID_SCHEMA_COMPAT).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 21');
+    expect(ANDROID_SCHEMA_COMPAT).toContain('from: 21');
+    expect(ANDROID_SCHEMA_COMPAT).toContain('to: 22');
+    expect(ANDROID_SCHEMA_COMPAT).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 22');
   });
 });

@@ -56,7 +56,7 @@ type Migration = {
 //
 // 20 → 21: карточка продукции (заказ владельца 17.12.2026) — три колонки
 // карточки двигателя: позиция номенклатуры, вид экземпляра, вид работ.
-export const CURRENT_CLIENT_SCHEMA_VERSION = 21;
+export const CURRENT_CLIENT_SCHEMA_VERSION = 22;
 
 const MIGRATIONS: Migration[] = [
   {
@@ -65,6 +65,23 @@ const MIGRATIONS: Migration[] = [
     name: 'baseline no-op migration',
     up: async () => {
       // Intentionally empty. Ensures automated migration pipeline is exercised.
+    },
+  },
+  {
+    from: 21,
+    to: 22,
+    name: 'erp_engine_cards product_name (наименование изделия)',
+    up: async (_db, sqlite) => {
+      // Колонка аддитивная и nullable: у карточки двигателя поля name нет —
+      // двигатель называется маркой; изделию нужно своё имя (миграция сервера
+      // 0149). Ровно как на сервере, иначе checkReplicaStrictness уронит pull.
+      const cols = sqlite.prepare(`PRAGMA table_info('erp_engine_cards')`).all() as Array<{ name: string }>;
+      // Таблица реплики карточек приходит из drizzle-цепочки; на клиенте без неё
+      // шаг не нужен.
+      if (cols.length === 0) return;
+      if (!cols.some((c) => c.name === 'product_name')) {
+        sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN product_name text;`);
+      }
     },
   },
   {
