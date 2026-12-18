@@ -1786,7 +1786,7 @@ export async function upsertWarehouseNomenclature(args: {
 }): Promise<Result<{ id: string }> | DirectoryPartDuplicateRejection> {
   try {
     await ensureNomenclatureGovernanceMeta();
-    const id = String(args.id || randomUUID());
+    let id = String(args.id || randomUUID());
     const isCreate = !args.id;
     const governanceSpec = parseGovernanceSpecPayload(args.specJson ?? null);
     // Типы номенклатуры, для которых есть отдельный справочник-карточка (directory_*):
@@ -1820,6 +1820,25 @@ export async function upsertWarehouseNomenclature(args: {
     let resolvedSourceName: string | null = null;
     const sourceKind = String(args.directoryKind ?? '').trim().toLowerCase();
     const sourceRefId = String(args.directoryRefId ?? '').trim();
+    // ОДНА карточка-источник — ОДНА позиция номенклатуры. Уникального индекса на
+    // `directory_ref_id` нет, поэтому без этой проверки повторное создание (например,
+    // второй save марки, когда клиент ещё не увидел позицию в реплике) завёл бы
+    // ДУБЛЬ позиции — а владелец дубли в номенклатуре прямо запретил. Найденная
+    // позиция обновляется тем же upsert'ом, а не заводится вторая.
+    if (isCreate && sourceKind && sourceRefId) {
+      const existing = await db
+        .select({ id: erpNomenclature.id })
+        .from(erpNomenclature)
+        .where(
+          and(
+            eq(erpNomenclature.directoryKind, sourceKind),
+            eq(erpNomenclature.directoryRefId, sourceRefId as any),
+            isNull(erpNomenclature.deletedAt),
+          ),
+        )
+        .limit(1);
+      if (existing[0]?.id) id = String(existing[0].id);
+    }
     if (sourceKind && sourceRefId) {
       if (sourceKind === 'tool') {
         const rows = await db.select({ name: directoryTools.name }).from(directoryTools).where(and(eq(directoryTools.id, sourceRefId as any), isNull(directoryTools.deletedAt))).limit(1);

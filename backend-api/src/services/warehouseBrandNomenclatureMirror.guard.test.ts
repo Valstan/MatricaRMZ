@@ -87,4 +87,15 @@ describe('зеркало марки двигателя в номенклатур
     expect(SCRIPT).toContain('withDeletedMirror');
     expect(SCRIPT).toContain('withForeignPosition');
   });
+
+  it('одна карточка-источник — одна позиция: повторное создание обновляет найденную', () => {
+    // Уникального индекса на `directory_ref_id` нет ⇒ без этой проверки второй
+    // save марки (когда клиент ещё не увидел позицию в реплике) завёл бы ДУБЛЬ
+    // позиции. Владелец дубли в номенклатуре прямо запретил.
+    // Ищем по всему файлу: сигнатура функции многострочная, и срез «до первого
+    // \n}» обрезал бы её по типам аргументов.
+    expect(SERVICE).toContain('eq(erpNomenclature.directoryKind, sourceKind)');
+    expect(SERVICE).toContain('eq(erpNomenclature.directoryRefId, sourceRefId as any)');
+    expect(SERVICE).toContain('if (existing[0]?.id) id = String(existing[0].id);');
+  });
 });

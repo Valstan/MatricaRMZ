@@ -132,6 +132,30 @@ export const CONSUMABLE_PRESET: NomenclatureDirectoryPreset = {
   },
 };
 
+/**
+ * Позиция номенклатуры для МАРКИ двигателя (нитка «карточка продукции», Э3.2).
+ *
+ * ⚠️ Пресет НЕ входит в `ALL_NOMENCLATURE_CREATE_PRESETS`: общий диалог создания
+ * для `engine_brand` завёл бы НОВУЮ карточку марки (вторая марка в справочнике).
+ * Позиция марки — зеркало СУЩЕСТВУЮЩЕЙ карточки марки, и её заводит хук карточки
+ * марки (с `sourceId` = id этой марки).
+ */
+export const ENGINE_BRAND_PRESET: NomenclatureDirectoryPreset = {
+  directoryKind: 'engine_brand',
+  emptyText: 'Нет марок',
+  searchPlaceholder: 'Поиск марок...',
+  createButtonText: 'Добавить марку',
+  createConfig: {
+    codePrefix: 'ENG',
+    name: 'Новая марка двигателя',
+    // Тип позиции — как в шаблоне `default_engine_brand` на сервере: иначе
+    // сервер отобьёт строку («Шаблон не соответствует выбранному типу
+    // номенклатуры»).
+    itemType: 'engine_brand',
+    category: 'engine',
+  },
+};
+
 /** Все пресеты для единого диалога создания. */
 export const ALL_NOMENCLATURE_CREATE_PRESETS: ReadonlyArray<NomenclatureDirectoryPreset> = [
   PARTS_PRESET,
