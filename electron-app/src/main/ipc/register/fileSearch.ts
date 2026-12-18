@@ -1290,7 +1290,7 @@ export function registerFileSearchIpc(
           load: () => loadEngineDataImportMemory(dataImportDir),
           save: (memory) => saveEngineDataImportMemory(dataImportDir, memory),
         },
-        createEngineCard: async ({ engineNumber, fields }) => {
+        createEngineCard: async ({ engineNumber, fields, otherVisitOf }) => {
           // Заведение карточки — той же дверью, что и правка: гейты дублей,
           // гейт вида двигателя и авто-этапы живут внутри неё. Номер двигателя
           // берётся из аргумента — он и есть ключ карточки.
@@ -1305,6 +1305,9 @@ export function registerFileSearchIpc(
             },
             engineId,
             { engine_number: engineNumber, ...fields },
+            // Карточка ПРОШЛОГО заезда того же номера: гейт дублей пропускает
+            // такой случай по явному указанию (номер у номера уже есть).
+            otherVisitOf ? { otherVisitOf } : undefined,
           );
           if (!res.ok) return { ok: false as const, error: res.error };
           for (const warning of res.warnings ?? []) passNotes.push(warning);
@@ -1552,6 +1555,9 @@ export function registerFileSearchIpc(
           if (!kind) {
             return { ok: false, error: 'выберите вид двигателя — без него карточку завести нельзя' };
           }
+          // Заезд: карточка соседнего заезда того же номера (если заводится
+          // ЗАЕЗД, а не новый двигатель).
+          const visitLink = question.visitLink ?? null;
           const fields: Record<string, unknown> = {
             engine_number: question.engineNumber,
             engine_kind: kind,
@@ -1564,6 +1570,20 @@ export function registerFileSearchIpc(
             fields[target.code] = payload;
             if (target.stageFlag) fields[target.stageFlag.code] = true;
           }
+          // Заезд НОВЕЕ прежнего: новая карточка сама помечается «повторным
+          // заездом» и ссылается на прежний заезд.
+          if (visitLink && !visitLink.newCardIsEarlier) {
+            fields.repeat_arrival_flag = true;
+            fields.previous_arrival_id = visitLink.otherEngineId;
+          }
+          // Заезд ПРОШЛЫЙ: карточка идёт с флагом заездов — иначе серверный
+          // гейт номера её не примет (номер уже занят карточкой текущего
+          // заезда). МЕСТО в группе заездов карточка не читает своим флагом, а
+          // берёт из общего правила (владелец 22.09.2026) — отклонение
+          // зафиксировано в docs/pending/engine-import-visit-coherence-2026-12-17.md.
+          if (visitLink?.newCardIsEarlier) {
+            fields.repeat_arrival_flag = true;
+          }
           const engineId = randomUUID();
           const res = await saveEngineCardGated(
             {
@@ -1574,8 +1594,30 @@ export function registerFileSearchIpc(
             },
             engineId,
             fields,
+            // Карточка ПРОШЛОГО заезда: гейт дублей по номеру её не пустит, а
+            // это не дубль — пропускаем по явному указанию соседнего заезда.
+            visitLink?.newCardIsEarlier ? { otherVisitOf: visitLink.otherEngineId } : undefined,
           );
           if (!res.ok) return { ok: false, error: res.error };
+          // Заезд ПРОШЛЫЙ: карточка следующего заезда становится «повторным
+          // заездом» и ссылается на новую карточку.
+          if (visitLink?.newCardIsEarlier && visitLink.otherEngineId) {
+            const other = await getEngineDetails(db, visitLink.otherEngineId).catch(() => null);
+            const linked = String((other?.attributes as Record<string, unknown>)?.previous_arrival_id ?? '');
+            const linkFields: Record<string, unknown> = { repeat_arrival_flag: true };
+            if (!linked) linkFields.previous_arrival_id = engineId;
+            const linkRes = await saveEngineCardGated(
+              {
+                db,
+                actor,
+                canWriteStageRow:
+                  stageWritePerms['work_sheets.edit'] === true || stageWritePerms['operations.edit'] === true,
+              },
+              visitLink.otherEngineId,
+              linkFields,
+            );
+            if (!linkRes.ok) return { ok: false, error: linkRes.error };
+          }
           dataImportQuestions = dataImportQuestions.filter((item) => item.id !== questionId);
           // Карточка заведена — запомнили: повторный проход не заведёт её заново
           // и не спросит про то же самое.

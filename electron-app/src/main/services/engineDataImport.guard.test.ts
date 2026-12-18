@@ -58,7 +58,7 @@ describe('умный перенос: порядок решений владел�
   });
 
   it('карточка заводится только через ту же дверь записи', () => {
-    expect(IPC).toContain('createEngineCard: async ({ engineNumber, fields }) =>');
+    expect(IPC).toContain('createEngineCard: async ({ engineNumber, fields, otherVisitOf }) =>');
     // Заведение идёт через saveEngineCardGated — второй вход в карточку
     // разошёлся бы с гейтами дублей, вида и авто-этапами.
     const createAt = IPC.indexOf('createEngineCard: async');
@@ -108,6 +108,52 @@ describe('умный перенос: оператору показывают и�
   it('запись по ответу оператора идёт той же дверью', () => {
     expect(IPC).toContain("'fileSearch:dataImport:answer'");
     expect(IPC).toContain('saveEngineCardGated(');
+  });
+});
+
+describe('умный перенос: заезды не смешиваются', () => {
+  // Правка 17.12.2026 (голосовое владельца): в карточку двигателя с приездом
+  // 2026 года модуль записывал отгрузку 2024 года — данные ПРОШЛОГО заезда.
+  // Правило сверки дат живёт в домене, и три вещи под него завязаны:
+  //  1. заезд строки опознаётся по датам — не по одному номеру;
+  //  2. поле прошлого заезда в карточку текущего не пишется;
+  //  3. карточка прошлого заезда заводится, а текущая становится «повторным
+  //     заездом» со ссылкой на неё.
+  it('заезд строки сверяется с заездами карточек — правило в домене', () => {
+    expect(DOMAIN).toContain('resolveEngineDataImportVisit');
+    expect(DOMAIN).toContain('ENGINE_DATA_IMPORT_VISIT_TOLERANCE_MS');
+    expect(SERVICE).toContain('resolveEngineDataImportVisit');
+  });
+
+  it('карточки номера видны и по строгой реплике — только что заведённая сразу', () => {
+    // Иначе модуль завёл бы карточку прошлого заезда заново на каждом
+    // проходе: в EAV-зеркале она появится только с сервера.
+    expect(LOOKUP).toContain('erpEngineCards');
+  });
+
+  it('поле прошлого заезда в карточку текущего не пишется', () => {
+    expect(DOMAIN).toContain('ENGINE_DATA_IMPORT_SHIPMENT_VISIT_FIELDS');
+    expect(SERVICE).toContain('visit.earlierVisitFieldCodes.includes(gap.fieldCode)');
+  });
+
+  it('прошлый заезд заводится карточкой, текущий — «повторным заездом»', () => {
+    expect(SERVICE).toContain('otherVisitOf');
+    expect(SERVICE).toContain('repeat_arrival_flag');
+    expect(SERVICE).toContain('previous_arrival_id');
+  });
+
+  it('карточка другого заезда проходит гейт дублей только по явному указанию', () => {
+    const door = src('electron-app/src/main/services/engineCardWrite.ts');
+    expect(door).toContain('otherVisitOf');
+    expect(door).toContain('isOtherVisitOfSameNumber');
+  });
+
+  it('ответ оператора на вопрос о заведении заезда идёт той же дверью', () => {
+    expect(IPC).toContain('visitLink');
+    expect(IPC).toContain('otherVisitOf: visitLink.otherEngineId');
+    // Флаг заездов на карточке прошлого заезда: без него серверный гейт
+    // номера карточку не примет (отклонение — в PENDING).
+    expect(IPC).toContain('repeat_arrival_flag = true');
   });
 });
 

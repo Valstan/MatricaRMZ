@@ -16,7 +16,13 @@ import {
   getContractKindById,
   getEngineAttrDefs,
 } from './engineService.js';
-import { isKnownEngineCardCode, readEngineCardStrict, saveEngineCardStrict } from './engineCardsReplica.js';
+import {
+  isKnownEngineCardCode,
+  readEngineCardEavBase,
+  readEngineCardStrict,
+  saveEngineCardStrict,
+  strictRowToSnake,
+} from './engineCardsReplica.js';
 import { syncCardDateStageRow } from './repairStageService.js';
 
 /**
@@ -35,6 +41,70 @@ export type EngineCardWriteDeps = {
   canWriteStageRow: boolean;
 };
 
+/**
+ * Что ещё сказал вызывающий про запись (помимо полей карточки).
+ *
+ * `otherVisitOf` — карточка ДРУГОГО заезда того же номера (двигатель вернулся
+ * на завод: у номера есть карточка текущего заезда, а заводится карточка
+ * прошлого). Такой случай гейт дублей по номеру пропускает — но только если
+ * подтверждено, что указанная карточка жива, имеет тот же канон-номер и её
+ * дата приезда отличается от даты приезда новой карточки. Иначе гейт закрыт,
+ * как и раньше: дубль номера по-прежнему не заводится молча.
+ */
+export type EngineCardWriteOptions = {
+  otherVisitOf?: string;
+};
+
+/**
+ * Значения карточки — строгая реплика поверх EAV-подложки.
+ *
+ * Легаси-карточка (заведённая до появления реплики) лежит только в EAV, а
+ * свежая — в реплике; обе должны быть видны гейту заездов.
+ */
+async function readEngineCardValues(
+  db: BetterSQLite3Database,
+  id: string,
+): Promise<Record<string, unknown> | null> {
+  const strict = await readEngineCardStrict(db, id).catch(() => null);
+  const eav = await readEngineCardEavBase(db, id).catch(() => null);
+  if (!strict && !eav) return null;
+  const attrs: Record<string, unknown> = { ...(eav ?? {}) };
+  if (strict) {
+    for (const [code, value] of Object.entries(strictRowToSnake(strict))) {
+      if (value != null) attrs[code] = value;
+    }
+  }
+  return attrs;
+}
+
+/**
+ * Другая карточка того же номера — а не дубль.
+ *
+ * Проверка жёсткая: карточка должна существовать, иметь тот же канон-номер
+ * и приход, отличный от прихода новой карточки. Без этого гейт дублей
+ * остаётся закрытым.
+ */
+async function isOtherVisitOfSameNumber(args: {
+  db: BetterSQLite3Database;
+  otherVisitOf: string;
+  engineNumber: string;
+  arrivalDate: number | null;
+}): Promise<boolean> {
+  const attrs = await readEngineCardValues(args.db, args.otherVisitOf);
+  if (!attrs) return false;
+  const otherNumber = String(attrs.engine_number ?? '').trim();
+  if (!otherNumber) return false;
+  if (normalizeLookupCompact(otherNumber) !== normalizeLookupCompact(args.engineNumber)) return false;
+  const otherArrival =
+    typeof attrs.arrival_date === 'number' &&
+    Number.isFinite(attrs.arrival_date) &&
+    attrs.arrival_date > 0
+      ? Math.trunc(attrs.arrival_date)
+      : null;
+  if (otherArrival == null || args.arrivalDate == null) return false;
+  return otherArrival !== args.arrivalDate;
+}
+
 export type EngineCardWriteResult =
   | { ok: true; changed: boolean; warnings?: string[] }
   | { ok: false; error: string };
@@ -48,10 +118,17 @@ function pickField(incoming: unknown, existing: unknown): string {
   return String(raw ?? '').trim();
 }
 
+/** Дата из поля карточки (мс) — для сверки заездов. null — даты нет. */
+function dateMs(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return Math.trunc(value);
+  return null;
+}
+
 export async function saveEngineCardGated(
   deps: EngineCardWriteDeps,
   idRaw: string,
   rawFields: Record<string, unknown>,
+  options?: EngineCardWriteOptions,
 ): Promise<EngineCardWriteResult> {
   try {
     const id = String(idRaw ?? '').trim();
@@ -70,16 +147,29 @@ export async function saveEngineCardGated(
       if (key) {
         const dup = await findEngineDuplicateByNumber(db, next, id);
         if (dup) {
-          const explicit = fields.repeat_arrival_flag !== undefined || fields.number_collision_flag !== undefined;
-          const bypass = explicit
-            ? fields.repeat_arrival_flag === true || fields.number_collision_flag === true
-            : Boolean(replica?.repeatArrivalFlag || replica?.numberCollisionFlag) ||
-              (await engineHasDuplicateBypassFlag(db, id, await getEngineAttrDefs(db)));
-          if (!bypass) {
-            return {
-              ok: false,
-              error: `Двигатель с номером «${dup.engineNumber}» уже существует. Откройте его карточку вместо создания дубля.`,
-            };
+          // Другой заезд того же номера — не дубль: двигатель вернулся на
+          // завод, и заводится карточка ПРОШЛОГО заезда (см. `EngineCardWriteOptions`).
+          const otherVisitOf = String(options?.otherVisitOf ?? '').trim();
+          const otherVisit =
+            !!otherVisitOf &&
+            (await isOtherVisitOfSameNumber({
+              db,
+              otherVisitOf,
+              engineNumber: next,
+              arrivalDate: dateMs(fields.arrival_date),
+            }));
+          if (!otherVisit) {
+            const explicit = fields.repeat_arrival_flag !== undefined || fields.number_collision_flag !== undefined;
+            const bypass = explicit
+              ? fields.repeat_arrival_flag === true || fields.number_collision_flag === true
+              : Boolean(replica?.repeatArrivalFlag || replica?.numberCollisionFlag) ||
+                (await engineHasDuplicateBypassFlag(db, id, await getEngineAttrDefs(db)));
+            if (!bypass) {
+              return {
+                ok: false,
+                error: `Двигатель с номером «${dup.engineNumber}» уже существует. Откройте его карточку вместо создания дубля.`,
+              };
+            }
           }
         }
       }

@@ -49,7 +49,27 @@ function makeDb() {
   sqlite.exec(EAV_DDL);
   sqlite.exec(`INSERT INTO entity_types (id, code, name, created_at, updated_at) VALUES ('t-engine', 'engine', 'Engine', 1, 1);`);
   sqlite.exec(`INSERT INTO entities (id, type_id, created_at, updated_at) VALUES ('e-1', 't-engine', 1, 1);`);
+  // Номер двигателя в EAV: гейт дублей читает именно его (зеркало карточек).
+  sqlite.exec(
+    `INSERT INTO attribute_defs (id, entity_type_id, code, name, data_type, created_at, updated_at) VALUES ('def-number', 't-engine', 'engine_number', 'Номер двигателя', 'text', 1, 1);`,
+  );
   return { sqlite, db: drizzle(sqlite) as never };
+}
+
+/** Номер двигателя в EAV (зеркало карточек) — его читает гейт дублей. */
+function setEngineNumber(sqlite: Database.Database, entityId: string, number: string): void {
+  sqlite
+    .prepare(
+      `INSERT INTO entities (id, type_id, created_at, updated_at) VALUES (?, 't-engine', 1, 1)
+       ON CONFLICT(id) DO NOTHING`,
+    )
+    .run(entityId);
+  sqlite
+    .prepare(
+      `INSERT INTO attribute_values (id, entity_id, attribute_def_id, value_json, created_at, updated_at)
+       VALUES (?, ?, 'def-number', ?, 1, 1)`,
+    )
+    .run(`av-${entityId}`, entityId, JSON.stringify(number));
 }
 
 describe('карточка двигателя и этапы ремонта', () => {
@@ -128,6 +148,91 @@ describe('карточка двигателя и этапы ремонта', () 
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.warnings ?? []).toEqual([]);
+    sqlite.close();
+  });
+});
+
+// Гейт номера и ЗАЕЗДЫ (заказ владельца 17.12.2026): двигатель вернулся на
+// завод, и карточка прошлого заезда — не дубль номера, а другая карточка
+// того же номера. Пропускается такой случай только по явному указанию
+// соседнего заезда (и только если он правда другой).
+describe('карточка другого заезда того же номера', () => {
+  const CURRENT_ARRIVAL = Date.UTC(2026, 2, 1);
+  const PREVIOUS_ARRIVAL = Date.UTC(2024, 4, 1);
+
+  function withCurrentVisit(sqlite: Database.Database) {
+    sqlite
+      .prepare(
+        `INSERT INTO erp_engine_cards (id, engine_number, arrival_date, created_at, updated_at) VALUES (?,?,?,?,?)`,
+      )
+      .run('e-1', 'Э06АТ0889', CURRENT_ARRIVAL, 10, 20);
+    setEngineNumber(sqlite, 'e-1', 'Э06АТ0889');
+  }
+
+  it('с явным указанием соседнего заезда — карточка заводится', async () => {
+    const { sqlite, db } = makeDb();
+    withCurrentVisit(sqlite);
+
+    const res = await saveEngineCardGated(
+      { db, actor: 'tester', canWriteStageRow: true },
+      'e-2',
+      { engine_number: 'Э06АТ0889', engine_kind: 'military', arrival_date: PREVIOUS_ARRIVAL },
+      { otherVisitOf: 'e-1' },
+    );
+    expect(res.ok).toBe(true);
+    const row = sqlite
+      .prepare(`SELECT engine_number AS n, arrival_date AS d FROM erp_engine_cards WHERE id='e-2'`)
+      .get() as { n: string; d: number };
+    expect(row.n).toBe('Э06АТ0889');
+    expect(row.d).toBe(PREVIOUS_ARRIVAL);
+    sqlite.close();
+  });
+
+  it('без указания соседнего заезда — дубль номера: гейт закрыт', async () => {
+    const { sqlite, db } = makeDb();
+    withCurrentVisit(sqlite);
+
+    const res = await saveEngineCardGated(
+      { db, actor: 'tester', canWriteStageRow: true },
+      'e-2',
+      { engine_number: 'Э06АТ0889', engine_kind: 'military', arrival_date: PREVIOUS_ARRIVAL },
+    );
+    expect(res.ok).toBe(false);
+    sqlite.close();
+  });
+
+  it('указание на карточку ДРУГОГО номера — гейт закрыт', async () => {
+    const { sqlite, db } = makeDb();
+    withCurrentVisit(sqlite);
+    sqlite
+      .prepare(
+        `INSERT INTO erp_engine_cards (id, engine_number, arrival_date, created_at, updated_at) VALUES (?,?,?,?,?)`,
+      )
+      .run('e-3', 'Э99АТ7777', PREVIOUS_ARRIVAL, 10, 20);
+    setEngineNumber(sqlite, 'e-3', 'Э99АТ7777');
+
+    const res = await saveEngineCardGated(
+      { db, actor: 'tester', canWriteStageRow: true },
+      'e-2',
+      { engine_number: 'Э06АТ0889', engine_kind: 'military', arrival_date: PREVIOUS_ARRIVAL },
+      { otherVisitOf: 'e-3' },
+    );
+    expect(res.ok).toBe(false);
+    sqlite.close();
+  });
+
+  it('дубль номера без явного указания — отказ с понятным текстом', async () => {
+    const { sqlite, db } = makeDb();
+    withCurrentVisit(sqlite);
+
+    const res = await saveEngineCardGated(
+      { db, actor: 'tester', canWriteStageRow: true },
+      'e-2',
+      { engine_number: 'Э06АТ0889', engine_kind: 'military', arrival_date: PREVIOUS_ARRIVAL },
+    );
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error).toContain('уже существует');
     sqlite.close();
   });
 });

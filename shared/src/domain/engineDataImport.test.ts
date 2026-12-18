@@ -13,6 +13,7 @@ import {
   engineDataImportMemoryDone,
   engineDataImportMemoryEntry,
   engineDataImportMemoryRemember,
+  engineDataImportPayload,
   engineDataImportProgressFromReport,
   engineDataImportTarget,
   engineDataImportTargetCodes,
@@ -23,6 +24,7 @@ import {
   parseEngineDataImportRows,
   parseEngineKindFromText,
   resolveEngineDataImportIntervalMs,
+  resolveEngineDataImportVisit,
   type EngineDataImportEngineMatch,
   type EngineDataImportReport,
 } from './engineDataImport.js';
@@ -606,5 +608,164 @@ describe('память переноса', () => {
     });
     const entry = engineDataImportMemoryEntry(memory, GAP);
     expect(engineDataImportMemoryDone({ entry, currentValue: '01.01.2026' })).toBe(false);
+  });
+});
+
+describe('заезды: сверка дат строки с карточками', () => {
+  /** Строка книги по заголовкам и значениям. */
+  function rowOf(headers: string[], values: string[]) {
+    const sheet = { sheetName: 'Лист1', headers, rows: [{ rowNumber: 2, values }] };
+    const { rows } = parseEngineDataImportRows({ sourceId: 's1', sourceName: 'книга.xlsx', sheet });
+    return rows[0]!;
+  }
+
+  /** Дата поля в миллисекундах — так её видит карточка. */
+  function ms(code: string, text: string): number {
+    return engineDataImportPayload(engineDataImportTarget(code)!, text) as number;
+  }
+
+  const card2026 = {
+    engineId: 'e-2026',
+    engineNumber: 'Э06АТ0889',
+    arrivalDate: ms('arrival_date', '01.03.2026'),
+  };
+
+  it('строка ПРОШЛОГО заезда (приход 2024) при карточке с приездом 2026 — заезда в программе нет', () => {
+    const row = rowOf(
+      ['Номер двигателя', 'Дата прихода', 'Дата отгрузки'],
+      ['Э06АТ0889', '01.05.2024', '01.06.2024'],
+    );
+    const plan = resolveEngineDataImportVisit({ row, candidates: [card2026] });
+    expect(plan.relation).toBe('earlier_visit');
+    // Соседний заезд — тот, что наступил после строки: в нём появится
+    // «повторный заезд» со ссылкой на новую карточку.
+    expect(plan.linkEngineId).toBe('e-2026');
+    expect(plan.earlierVisitDate).toBe(ms('arrival_date', '01.05.2024'));
+  });
+
+  it('смешанная строка (приход 2026, отгрузка 2024): отгрузка из прошлого заезда', () => {
+    const row = rowOf(
+      ['Номер двигателя', 'Дата прихода', 'Дата отгрузки'],
+      ['Э06АТ0889', '01.03.2026', '01.06.2024'],
+    );
+    const plan = resolveEngineDataImportVisit({ row, candidates: [card2026] });
+    expect(plan.relation).toBe('mixed_visit');
+    // Приход — из текущего заезда, отгрузка — из прошлого.
+    expect(plan.engineId).toBe('e-2026');
+    expect(plan.earlierVisitFieldCodes).toContain('status_customer_sent_date');
+    expect(plan.earlierVisitFieldCodes).toContain('shipment_invoice');
+    expect(plan.earlierVisitDate).toBe(ms('status_customer_sent_date', '01.06.2024'));
+  });
+
+  it('строка текущего заезда — пишем в его карточку', () => {
+    const row = rowOf(
+      ['Номер двигателя', 'Дата прихода', 'Дата отгрузки'],
+      ['Э06АТ0889', '01.03.2026', '01.06.2026'],
+    );
+    const plan = resolveEngineDataImportVisit({ row, candidates: [card2026] });
+    expect(plan.relation).toBe('same_visit');
+    expect(plan.engineId).toBe('e-2026');
+    expect(plan.earlierVisitFieldCodes).toEqual([]);
+  });
+
+  it('заезд НОВЕЕ карточки — заводит человек', () => {
+    const row = rowOf(
+      ['Номер двигателя', 'Дата прихода', 'Дата отгрузки'],
+      ['Э06АТ0889', '01.03.2027', '01.06.2027'],
+    );
+    const plan = resolveEngineDataImportVisit({ row, candidates: [card2026] });
+    expect(plan.relation).toBe('later_visit');
+    expect(plan.linkEngineId).toBe('e-2026');
+  });
+
+  it('книга без колонки прихода: заезд узнаём по дате отгрузки', () => {
+    const row = rowOf(['Номер двигателя', 'Дата отгрузки'], ['Э06АТ0889', '01.06.2024']);
+    const plan = resolveEngineDataImportVisit({ row, candidates: [card2026] });
+    // Отгрузка 2024 года раньше прихода карточки 2026 года — это прошлый заезд.
+    expect(plan.relation).toBe('earlier_visit');
+    expect(plan.earlierVisitDate).toBe(ms('status_customer_sent_date', '01.06.2024'));
+  });
+
+  it('книга без колонки прихода: отгрузка попадает в окно своего заезда', () => {
+    const row = rowOf(['Номер двигателя', 'Дата отгрузки'], ['Э06АТ0889', '01.06.2024']);
+    const plan = resolveEngineDataImportVisit({
+      row,
+      candidates: [{ ...card2026, arrivalDate: ms('arrival_date', '01.05.2024') }],
+    });
+    expect(plan.relation).toBe('same_visit');
+    expect(plan.engineId).toBe('e-2026');
+  });
+
+  it('несколько заездов номера: строка узнаёт свой по дате прихода', () => {
+    const row = rowOf(
+      ['Номер двигателя', 'Дата прихода', 'Дата отгрузки'],
+      ['Э06АТ0889', '01.03.2026', '01.06.2026'],
+    );
+    const plan = resolveEngineDataImportVisit({
+      row,
+      candidates: [
+        { engineId: 'e-2024', engineNumber: 'Э06АТ0889', arrivalDate: ms('arrival_date', '01.05.2024') },
+        card2026,
+      ],
+    });
+    expect(plan.relation).toBe('same_visit');
+    expect(plan.engineId).toBe('e-2026');
+  });
+
+  it('строка без дат — как прежде: единственная карточка и есть заезд строки', () => {
+    const row = rowOf(['Номер двигателя', 'Номер накладной (отгрузка)'], ['Э06АТ0889', 'Н-77']);
+    const plan = resolveEngineDataImportVisit({ row, candidates: [card2026] });
+    expect(plan.relation).toBe('same_visit');
+    expect(plan.engineId).toBe('e-2026');
+  });
+
+  it('номера в программе нет — карточку заводят как прежде', () => {
+    const row = rowOf(['Номер двигателя', 'Дата отгрузки'], ['Э06АТ0889', '01.06.2026']);
+    const plan = resolveEngineDataImportVisit({ row, candidates: [] });
+    expect(plan.relation).toBe('no_card');
+  });
+
+  it('строка, где отгрузка раньше прихода заезда, который в программе нет, — разобрать нельзя', () => {
+    const row = rowOf(
+      ['Номер двигателя', 'Дата прихода', 'Дата отгрузки'],
+      ['Э06АТ0889', '01.03.2024', '01.06.2023'],
+    );
+    const plan = resolveEngineDataImportVisit({ row, candidates: [card2026] });
+    expect(plan.reason).toBe('row_dates_incoherent');
+  });
+});
+
+
+describe('заезды: строка, которая противоречит сама себе, не разбирается', () => {
+  function rowOf(headers: string[], values: string[]) {
+    const sheet = { sheetName: 'Лист1', headers, rows: [{ rowNumber: 2, values }] };
+    const { rows } = parseEngineDataImportRows({ sourceId: 's1', sourceName: 'книга.xlsx', sheet });
+    return rows[0]!;
+  }
+
+  it('карточка без даты прихода, а в строке отгрузка раньше прихода — ничего не пишем', () => {
+    const row = rowOf(
+      ['Номер двигателя', 'Дата прихода', 'Дата отгрузки'],
+      ['Э06АТ0889', '01.03.2026', '01.06.2024'],
+    );
+    const plan = resolveEngineDataImportVisit({
+      row,
+      candidates: [{ engineId: 'e1', engineNumber: 'Э06АТ0889', arrivalDate: null }],
+    });
+    expect(plan.reason).toBe('row_dates_incoherent');
+    expect(plan.relation).not.toBe('same_visit');
+  });
+
+  it('карточка без даты прихода, а строка согласована (приход и отгрузка 2026) — пишем', () => {
+    const row = rowOf(
+      ['Номер двигателя', 'Дата прихода', 'Дата отгрузки'],
+      ['Э06АТ0889', '01.03.2026', '01.06.2026'],
+    );
+    const plan = resolveEngineDataImportVisit({
+      row,
+      candidates: [{ engineId: 'e1', engineNumber: 'Э06АТ0889', arrivalDate: null }],
+    });
+    expect(plan.relation).toBe('same_visit');
+    expect(plan.engineId).toBe('e1');
   });
 });
