@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
+import { WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_ENGINE_BRAND } from '@matricarmz/shared';
+
 import { Button } from '../components/Button.js';
 // Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
 import { AiSectionButton } from '../ai/AiSectionButton.js';
@@ -35,6 +37,8 @@ import {
 } from '../utils/partsPagination.js';
 import { parseIdArray } from '../utils/groupBrandIds.js';
 import { buildSearchOption, joinOptionSearch, mapPartRowsToSearchOptions, sortSearchOptions } from '../utils/selectOptions.js';
+import { createNomenclatureRowForSource } from '../utils/createWarehouseNomenclatureFromDirectory.js';
+import { ENGINE_BRAND_PRESET } from './nomenclatureDirectoryPresets.js';
 import { printRowsPreview } from '../utils/listContextActions.js';
 import { matchesQueryInRecord } from '../utils/search.js';
 import { useDraftWriteGuard } from '../hooks/useDraftWriteGuard.js';
@@ -534,10 +538,63 @@ export function EngineBrandDetailsPage(props: {
     try {
       setStatus('Сохранение…');
       await window.matrica.admin.entities.setAttr(props.brandId, 'name', name.trim(), brandTypeId || undefined);
+      // Позиция номенклатуры марки — после имени: имя и есть идентификатор марки.
+      const positionError = await ensureBrandNomenclaturePosition();
+      if (positionError) {
+        setStatus(`Марка сохранена, но позиция номенклатуры не создана: ${positionError}`);
+        setTimeout(() => setStatus(''), 5000);
+        return;
+      }
       setStatus('Сохранено');
       setTimeout(() => setStatus(''), 700);
     } catch (e) {
       setStatus(`Ошибка: ${String(e)}`);
+    }
+  }
+
+  /**
+   * Позиция номенклатуры марки (нитка «карточка продукции», шаг Э3.2).
+   *
+   * Позиция марки — ЗЕРКАЛО существующей карточки марки, а не отдельная
+   * сущность: одна марка — одна позиция (владелец дубли в номенклатуре прямо
+   * запретил). Поэтому:
+   *  · сначала ищем существующую позицию (источник `engine_brand` + id марки) —
+   *    второй save марки не должен заводить вторую позицию;
+   *  · создаём через `createNomenclatureRowForSource` с `sourceId` = id ЭТОЙ марки:
+   *    общий сценарий создания позиции завёл бы НОВУЮ карточку марки, а это
+   *    вторая марка в справочнике.
+   *
+   * Возвращает текст ошибки (пусто ⇒ позиция есть или создана).
+   */
+  async function ensureBrandNomenclaturePosition(): Promise<string> {
+    if (!props.canEdit) return '';
+    const brandName = name.trim();
+    if (!brandName) return '';
+    try {
+      const existing = await window.matrica.warehouse.nomenclatureList({
+        directoryKind: 'engine_brand',
+        directoryRefId: props.brandId,
+        limit: 5,
+      });
+      // Проверка обязана быть УСПЕШНОЙ: если список не прочитался (нет права
+      // `erp.dictionary.view`, нет сети), создавать нельзя — иначе каждый save
+      // марки пытался бы создать позицию, а при `erp.dictionary.edit` без `.view`
+      // это был бы настоящий второй дубль (владелец дубли запретил прямо).
+      if (!existing?.ok) return existing?.error ?? 'не удалось проверить наличие позиции';
+      if ((existing.rows ?? []).length > 0) return '';
+      const created = await createNomenclatureRowForSource({
+        directoryKind: 'engine_brand',
+        createConfig: ENGINE_BRAND_PRESET.createConfig,
+        displayName: brandName,
+        sourceId: props.brandId,
+        article: '',
+        // Признак зеркала — как у серверного бэкофилла (Э3.1): одна и та же
+        // позиция должна выглядеть одинаково, кем бы ни была заведена.
+        spec: { source: WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_ENGINE_BRAND, brandId: props.brandId },
+      });
+      return created.ok ? '' : created.error;
+    } catch (e) {
+      return String(e);
     }
   }
 

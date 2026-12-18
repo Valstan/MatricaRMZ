@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { EngineDetails, EngineDuplicateMatches, EngineInternalNumberDuplicate, FileRef, SupplyRequestItem } from '@matricarmz/shared';
 import { PermissionCode, canWriteRepairHistory } from '@matricarmz/shared';
-import { looksLikeIdentifier, ENGINE_DOC_FIELDS, ENGINE_EXTRA_MAIN_FIELDS, ENGINE_FLAT_FIELDS, parseContractSections, DEFAULT_CONTRACT_REPAIR_DAYS, effectiveRepairDays, buildContractSectionOptions, canonicalContractSectionKey, PRIMARY_CONTRACT_SECTION_KEY, isEavFlagSet, isEngineDoneForCountdown, compareStageRecency, STATUS_CODES, STATUS_LABELS, statusDateCode, DEFECT_NATURE_SEED_LABELS, ENGINE_INTERNAL_NUMBER_CODE, ENGINE_INTERNAL_NUMBER_YEAR_CODE, ENGINE_RESERVATION_CODE, parseEngineReservation, engineReservationState, shouldRenewEngineReservation, formatEngineReservationHolder, formatEngineReservationUntil, formatEngineInternalNumber, formatEngineRmzNumber, parseEngineInternalNumberInput, resolveEngineInternalNumberYear, isValidEngineInternalNumberYear, engineInternalNumberDuplicateMessage, arrivalPlacements, arrivalPlacementLabel, REPAIR_HISTORY_OPERATION_TYPE, buildRepairHistoryMeta, SCRAP_RESOLVE_REASONS, CONTRACT_KIND_LABELS, PRODUCT_CARD_TYPES, PRODUCT_CARD_TYPE_LABELS, PRODUCT_WORK_KINDS, PRODUCT_WORK_KIND_LABELS, parseProductCardType, parseProductWorkKind, type ArrivalListItem, type ArrivalPlacement, type ContractKind, type ContractSectionOption, type ProductCardType, type ProductWorkKind, type StatusCode } from '@matricarmz/shared';
+import { looksLikeIdentifier, ENGINE_DOC_FIELDS, ENGINE_EXTRA_MAIN_FIELDS, ENGINE_FLAT_FIELDS, parseContractSections, DEFAULT_CONTRACT_REPAIR_DAYS, effectiveRepairDays, buildContractSectionOptions, canonicalContractSectionKey, PRIMARY_CONTRACT_SECTION_KEY, isEavFlagSet, isEngineDoneForCountdown, compareStageRecency, STATUS_CODES, STATUS_LABELS, statusDateCode, DEFECT_NATURE_SEED_LABELS, ENGINE_INTERNAL_NUMBER_CODE, ENGINE_INTERNAL_NUMBER_YEAR_CODE, ENGINE_RESERVATION_CODE, parseEngineReservation, engineReservationState, shouldRenewEngineReservation, formatEngineReservationHolder, formatEngineReservationUntil, formatEngineInternalNumber, formatEngineRmzNumber, parseEngineInternalNumberInput, resolveEngineInternalNumberYear, isValidEngineInternalNumberYear, engineInternalNumberDuplicateMessage, arrivalPlacements, arrivalPlacementLabel, REPAIR_HISTORY_OPERATION_TYPE, buildRepairHistoryMeta, SCRAP_RESOLVE_REASONS, CONTRACT_KIND_LABELS, NOMENCLATURE_ITEM_TYPE_LABELS, PRODUCT_CARD_TYPES, PRODUCT_CARD_TYPE_LABELS, PRODUCT_WORK_KINDS, PRODUCT_WORK_KIND_LABELS, parseProductCardType, parseProductWorkKind, type ArrivalListItem, type ArrivalPlacement, type ContractKind, type ContractSectionOption, type NomenclatureItemType, type ProductCardType, type ProductWorkKind, type StatusCode } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
 // Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
@@ -403,6 +403,15 @@ export function EngineDetailsPage(props: {
   canPrintEngineCard: boolean;
   canViewMasterData: boolean;
   canEditMasterData: boolean;
+  /**
+   * Право видеть справочник номенклатуры (`erp.dictionary.view`).
+   *
+   * Справочник номенклатуры — отдельный модуль ERP, и сервер отбивает его
+   * списком своим правом (`warehouse:nomenclature:list` ⇒ `erp.dictionary.view`).
+   * Без него поле «Позиция номенклатуры» показывается только ЗНАЧЕНИЕМ — выбирать
+   * позицию оператор не может, и молчащий пустой пикер был бы worse.
+   */
+  canViewNomenclature?: boolean;
   canExportReports?: boolean;
   canViewFiles: boolean;
   canUploadFiles: boolean;
@@ -543,6 +552,70 @@ export function EngineDetailsPage(props: {
   const [productName, setProductName] = useState(() => String(props.engine.attributes?.product_name ?? ''));
   const [workKind, setWorkKind] = useState<ProductWorkKind | ''>(
     () => parseProductWorkKind(props.engine.attributes?.work_kind) ?? '',
+  );
+  // Позиция номенклатуры экземпляра (марка, деталь, изделие) — заказ владельца
+  // 17.12.2026: «в карточке двигателя выбирать не только марку двигателя но и
+  // другие типы номенклатуры».
+  //
+  // Список позиций грузится ЛЕНИВО — по первому клику в поле: в реплике их
+  // больше двух тысяч, и тянуть их при каждом открытии карточки — работа впустую.
+  // Источник — локальная реплика номенклатуры (`warehouse:nomenclature:list`
+  // отдаёт её, когда сервер недоступен) ⇒ пикер работает и без сети.
+  const [nomenclatureId, setNomenclatureId] = useState(() =>
+    String(props.engine.attributes?.nomenclature_id ?? ''),
+  );
+  const [nomenclatureOptions, setNomenclatureOptions] = useState<SearchSelectOption[]>([]);
+  const [nomenclatureLoading, setNomenclatureLoading] = useState(false);
+  const nomenclatureRequestedRef = useRef(false);
+  const loadNomenclatureOptions = useCallback(async () => {
+    if (nomenclatureRequestedRef.current) return;
+    if (!props.canViewNomenclature) return;
+    nomenclatureRequestedRef.current = true;
+    setNomenclatureLoading(true);
+    try {
+      // Страницами — как в общем загрузчике номенклатуры: молча обрезанный
+      // список (позиций больше потолка) показал бы оператору не все варианты.
+      const pageSize = 500;
+      let offset = 0;
+      const merged: Array<{ id?: unknown; name?: unknown; code?: unknown; itemType?: unknown }> = [];
+      for (;;) {
+        const res = await window.matrica.warehouse.nomenclatureList({
+          isActive: true,
+          limit: pageSize,
+          offset,
+        });
+        if (!res?.ok) {
+          nomenclatureRequestedRef.current = false;
+          return;
+        }
+        const batch = (res.rows ?? []) as Array<{ id?: unknown; name?: unknown; code?: unknown; itemType?: unknown }>;
+        merged.push(...batch);
+        if (!res.hasMore || batch.length === 0) break;
+        offset += pageSize;
+        if (offset > 100_000) break;
+      }
+      setNomenclatureOptions(
+        merged.map((row) => ({
+          id: String(row.id ?? ''),
+          label: `${String(row.name ?? '')}${row.code ? ` (${String(row.code)})` : ''}`,
+          hintText: NOMENCLATURE_ITEM_TYPE_LABELS[(String(row.itemType ?? '') || 'material') as NomenclatureItemType] ?? '',
+        })),
+      );
+    } catch {
+      nomenclatureRequestedRef.current = false;
+    } finally {
+      setNomenclatureLoading(false);
+    }
+  }, [props.canViewNomenclature]);
+  // Список позиций нужен и для подписи сохранённой позиции: без него поле
+  // выглядит пустым, и оператор решил бы, что позиция не сохранена.
+  useEffect(() => {
+    if (!nomenclatureId) return;
+    void loadNomenclatureOptions();
+  }, [nomenclatureId, loadNomenclatureOptions]);
+  const nomenclatureLabel = useMemo(
+    () => nomenclatureOptions.find((option) => option.id === nomenclatureId)?.label ?? '',
+    [nomenclatureOptions, nomenclatureId],
   );
   // Вид договора двигателя — из его секций. Договор перебивает ручное значение, поэтому
   // оператор должен видеть, откуда взялся показанный вид.
@@ -1106,6 +1179,7 @@ export function EngineDetailsPage(props: {
     setProductType(parseProductCardType(committed.product_type) ?? 'engine');
     setProductName(String(committed.product_name ?? ''));
     setWorkKind(parseProductWorkKind(committed.work_kind) ?? '');
+    setNomenclatureId(String(committed.nomenclature_id ?? ''));
     setContractSectionNumber(canonicalContractSectionKey(committed.contract_section_number as string | null | undefined));
     const attrs = committed;
     const flags: Partial<Record<StatusCode, boolean>> = {};
@@ -1472,6 +1546,10 @@ export function EngineDetailsPage(props: {
         // Вид работ — закрытый список (CHECK на сервере): пустое значение не едет,
         // «вид работ не задан» снимает серверная дверь.
         ...(productType !== 'engine' && workKind ? { work_kind: workKind } : {}),
+        // Позиция номенклатуры: с клиента её можно только ПОСТАВИТЬ (COALESCE в
+        // merge не затирает значение пустым, CHECK не пускает '') ⇒ пустое значение
+        // просто не едет, и снять позицию может серверная дверь.
+        ...(nomenclatureId ? { nomenclature_id: nomenclatureId } : {}),
       };
       // Рекламации здесь НЕ пишутся: очередь заездов — единственный писатель
       // (кнопка «Сохранить очередь» и сброс карточки перед её сохранением).
@@ -1510,6 +1588,7 @@ export function EngineDetailsPage(props: {
         product_type: String(attrs.product_type ?? ''),
         product_name: String(attrs.product_name ?? ''),
         work_kind: String(attrs.work_kind ?? ''),
+        nomenclature_id: String(attrs.nomenclature_id ?? ''),
       };
       currentValues.reclamation_flag = isEavFlagSet(attrs.reclamation_flag);
       currentValues.reclamation_accepted_date = normalizeDateInput(attrs.reclamation_accepted_date);
@@ -2733,6 +2812,53 @@ export function EngineDetailsPage(props: {
           ),
         }
       : null,
+    // Позиция номенклатуры экземпляра (марка, деталь, изделие) — заказ владельца
+    // 17.12.2026: «в карточке двигателя выбирать не только марку двигателя но и
+    // другие типы номенклатуры».
+    {
+      code: 'nomenclature_id',
+      defaultOrder: 51,
+      label: 'Позиция номенклатуры',
+      value: nomenclatureLabel || (nomenclatureId ? 'выбрана' : 'не выбрана'),
+      render: (
+        <div
+          style={{ display: 'grid', gap: 4 }}
+          data-nomenclature-picker
+          onPointerDown={() => void loadNomenclatureOptions()}
+          onFocusCapture={() => void loadNomenclatureOptions()}
+        >
+          <EntityReferenceField
+            target="nomenclature"
+            targetLabel="Позиция номенклатуры"
+            value={nomenclatureId || null}
+            options={nomenclatureOptions}
+            optionsReady={!nomenclatureLoading}
+            placeholder="Найти позицию номенклатуры"
+            disabled={!canEditEnginesEff || !props.canViewNomenclature}
+            onChange={(next) => {
+              const id = String(next ?? '').trim();
+              // Снять позицию с клиента нельзя: COALESCE в merge на сервере не
+              // затирает значение пустым, а CHECK на сервере не пускает ''. Поэтому
+              // пустое значение ИГНОРИРУЕМ — иначе оператор стёр бы поле, а после
+              // pull позиция вернулась бы молча.
+              if (!id) return;
+              setSessionChanged(true);
+              setNomenclatureId(id);
+            }}
+          />
+          <div style={{ fontSize: 12, color: 'var(--subtle)' }}>
+            {!props.canViewNomenclature
+              ? 'справочник номенклатуры по вашим правам недоступен — позицию выбирает тот, у кого есть право'
+              : nomenclatureLabel
+                ? // Значение показываем явно: поле «только поставить», и при стирании
+                  // текста компонент очищает его зрительно, а значение остаётся —
+                  // без этой строки оператор решил бы, что позиция пропала.
+                  `выбрана: ${nomenclatureLabel} · снять позицию может только сервер`
+                : 'марка, деталь или изделие; снять позицию может только сервер'}
+          </div>
+        </div>
+      ),
+    },
     // Цех (workshop_id) удалён из «Основного» карточки двигателя (план 2026-10):
     // двигатель не привязан к цеху; цех — атрибут этапа ремонта (work_sheets),
     // отображается в списках и отчёте «Сейчас на заводе» из workSheet.workshopId.

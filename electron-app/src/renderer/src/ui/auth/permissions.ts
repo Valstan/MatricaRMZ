@@ -103,6 +103,16 @@ export type UiCaps = {
   canEditPrintForms: boolean;
   /** Модуль печатных форм: править ОБЩИЕ шаблоны (как справочник — `erp.dictionary.edit`). */
   canEditSharedPrintForms: boolean;
+  /**
+   * Справочник номенклатуры: ВИДЕТЬ позиции (`erp.dictionary.view`).
+   *
+   * Отдельное право от `masterdata.view`: справочник номенклатуры — отдельный
+   * модуль ERP, и его гейт на сервере тоже `erp.dictionary.view`
+   * (`ipc/register/erp.ts`, `warehouse:nomenclature:list`). Пикер позиции в
+   * карточке экземпляра без этого права остаётся пустым ⇒ поле показывается
+   * только как ЗНАЧЕНИЕ, выбирать нельзя.
+   */
+  canViewNomenclature: boolean;
 };
 
 export function deriveUiCaps(perms: PermissionsMap | null | undefined): UiCaps {
@@ -183,6 +193,7 @@ export function deriveUiCaps(perms: PermissionsMap | null | undefined): UiCaps {
   const canEditWarehouseDocs = has(perms, 'erp.documents.edit');
   const canPostWarehouseDocs = has(perms, 'erp.documents.post');
   const canEditNomenclature = has(perms, 'erp.dictionary.edit');
+  const canViewNomenclature = has(perms, 'erp.dictionary.view');
 
   // Производственная программа (ПП): план читает весь производственный контур,
   // вести его — те, кому выдано `production_program.edit`.
@@ -243,6 +254,7 @@ export function deriveUiCaps(perms: PermissionsMap | null | undefined): UiCaps {
     canPrintReports,
     canViewMasterData,
     canEditMasterData,
+    canViewNomenclature,
     canEditContracts,
     canManageUsers,
     canViewAudit,

@@ -6042,6 +6042,7 @@ export function App() {
             canPrintEngineCard={caps.canPrintReports}
             canViewMasterData={caps.canViewMasterData}
             canEditMasterData={caps.canEditMasterData}
+            canViewNomenclature={caps.canViewNomenclature}
             canExportReports={caps.canExportReports}
             canViewFiles={caps.canViewFiles}
             canUploadFiles={caps.canUploadFiles}
@@ -6461,6 +6462,7 @@ export function App() {
             canPrintEngineCard={caps.canPrintReports}
             canViewMasterData={caps.canViewMasterData}
             canEditMasterData={caps.canEditMasterData}
+            canViewNomenclature={caps.canViewNomenclature}
             canExportReports={caps.canExportReports}
             canViewFiles={caps.canViewFiles}
             canUploadFiles={caps.canUploadFiles}

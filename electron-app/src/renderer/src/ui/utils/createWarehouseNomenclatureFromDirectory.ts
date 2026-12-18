@@ -96,7 +96,10 @@ export function pickWarehouseNomenclatureGroupId(
       'Узлы',
     ]);
   }
-  if (dk === 'engine') {
+  if (dk === 'engine' || dk === 'engine_brand') {
+    // Марка двигателя — та же позиция номенклатуры, что и двигатель: она лежит в
+    // группе готовой продукции (шаблон `default_engine_brand` на сервере — с
+    // источником `engine_brand`).
     return findNomenclatureGroupId(groups, [
       'Производство · Готовая продукция (двигатели)',
       'Готовая продукция',
@@ -136,6 +139,17 @@ export async function createNomenclatureRowForSource(args: {
   sourceId: string | null;
   /** Артикул от оператора; пустая строка — осознанное «без артикула». Заглушки больше не штампуем. */
   article: string;
+  /**
+   * Дополнительные поля спеки позиции.
+   *
+   * Нужны, чтобы позиция-зеркало выглядела одинаково, кем бы она ни была
+   * заведена: серверный бэкофилл марок пишет признак источника
+   * (`source: 'engine_brand'`, `brandId`), и клиентская позиция марки должна
+   * писать ТО ЖЕ — иначе одна и та же сущность получит два вида спеки, и
+   * распознавание «это зеркало марки» (как у деталей) клиентские позиции не
+   * увидит.
+   */
+  spec?: Record<string, unknown>;
 }): Promise<{ ok: true; nomenclatureId: string } | { ok: false; error: string }> {
   const directoryKind = String(args.directoryKind ?? '').trim().toLowerCase();
   const displayName = String(args.displayName ?? '').trim();
@@ -192,7 +206,7 @@ export async function createNomenclatureRowForSource(args: {
     directoryRefName: nameForRow,
     groupId,
     unitId,
-    specJson: JSON.stringify({ templateId: bestTemplate.id, propertyValues: {} }),
+    specJson: JSON.stringify({ templateId: bestTemplate.id, propertyValues: {}, ...(args.spec ?? {}) }),
     isActive: true,
   });
   if (!created?.ok) {
