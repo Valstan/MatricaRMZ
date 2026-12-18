@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { LedgerTableName } from '@matricarmz/ledger';
 import {
+  WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_ENGINE_BRAND,
   WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PART,
   duplicateBlockReason,
   duplicateBlockReasonLabel,
@@ -179,6 +180,14 @@ type PlannedIncomingRow = {
 };
 
 const PART_DETAILS_GROUP_NAME = 'Детали';
+
+/**
+ * Группа номенклатуры для зеркал марок двигателей: та же, что у готовой
+ * продукции (марка — это двигатель как позиция). На проде группа есть
+ * («Производство · Готовая продукция (двигатели)»), но найти её надо по
+ * названию — id жёстко не вшиваем.
+ */
+const ENGINE_BRAND_NOMENCLATURE_GROUP_NAME = 'Производство · Готовая продукция (двигатели)';
 
 function nowMs() {
   return Date.now();
@@ -756,6 +765,18 @@ function ensureDefaultWarehouse(rows: LookupOption[]): LookupOption[] {
 }
 
 async function ensurePartNomenclatureGroup(): Promise<string | null> {
+  return ensureNomenclatureGroupByName(PART_DETAILS_GROUP_NAME, 'Продукция');
+}
+
+/**
+ * Группа номенклатуры по названию: находит живую группу с таким именем, а если её
+ * нет — заводит (с видом `kind`).
+ *
+ * Одно место на все зеркала: и детали, и марки двигателей зеркалятся в номенклатуру,
+ * и группа у них — своя («Детали» / «Производство · Готовая продукция (двигатели)»).
+ * Копия этого кода для второго зеркала разошлась бы при первой правке.
+ */
+async function ensureNomenclatureGroupByName(groupName: string, kind: string): Promise<string | null> {
   const ts = nowMs();
   const typeRows = await db
     .select({ id: entityTypes.id })
@@ -778,7 +799,7 @@ async function ensurePartNomenclatureGroup(): Promise<string | null> {
     .from(entities)
     .innerJoin(attributeValues, and(eq(attributeValues.entityId, entities.id), eq(attributeValues.attributeDefId, nameDefId as any)))
     .where(and(eq(entities.typeId, typeId as any), isNull(entities.deletedAt), isNull(attributeValues.deletedAt)));
-  const existing = rows.find((row) => parseJsonScalar(row.valueJson) === PART_DETAILS_GROUP_NAME);
+  const existing = rows.find((row) => parseJsonScalar(row.valueJson) === groupName);
   if (existing?.id) return String(existing.id);
 
   const entityId = randomUUID();
@@ -794,7 +815,7 @@ async function ensurePartNomenclatureGroup(): Promise<string | null> {
     id: randomUUID(),
     entityId: entityId as any,
     attributeDefId: nameDefId as any,
-    valueJson: JSON.stringify(PART_DETAILS_GROUP_NAME),
+    valueJson: JSON.stringify(groupName),
     createdAt: ts,
     updatedAt: ts,
     deletedAt: null,
@@ -805,7 +826,7 @@ async function ensurePartNomenclatureGroup(): Promise<string | null> {
       id: randomUUID(),
       entityId: entityId as any,
       attributeDefId: kindDefId as any,
-      valueJson: JSON.stringify('Продукция'),
+      valueJson: JSON.stringify(kind),
       createdAt: ts,
       updatedAt: ts,
       deletedAt: null,
@@ -900,6 +921,191 @@ export async function backfillMissingPartNomenclature(
     else failed.push({ id, error: res.error ?? 'unknown' });
   }
   return { orphans, created, failed };
+}
+
+/**
+ * ЗЕРКАЛО МАРКИ ДВИГАТЕЛЯ в номенклатуре (нитка «карточка продукции», шаг Э3.1).
+ *
+ * Заказ владельца 17.12.2026: «в карточке двигателя выбирать не только марку
+ * двигателя но и другие типы номенклатуры» ⇒ марка должна быть ПОЗИЦИЕЙ
+ * номенклатуры, а не только записью справочника. Карточка экземпляра ссылается
+ * на позицию (`nomenclature_id`), и для двигателя это позиция его марки.
+ *
+ * ПРАВИЛА (решения владельца и замер по боевой базе 18.12.2026):
+ *  · **одна марка — одна позиция.** Дубли в номенклатуре владелец запретил прямо,
+ *    поэтому идемпотентность проверяется ПО ОБЕИМ конвенциям: строка считается
+ *    зеркалом марки, если `erp_nomenclature.id = brand.id` **ИЛИ**
+ *    `directory_ref_id = brand.id`. Уникального индекса на `directory_ref_id`
+ *    нет — без явной проверки второй дубль прошёл бы.
+ *  · **артикула у марки нет** ⇒ `code = ''` (частичный unique допускает пустой
+ *    код — так же, как у деталей без артикула, deep-dedup Ф1).
+ *  · **`item_type = 'engine_brand'`, `category = 'engine'`** — это единственная
+ *    пара, которую принимает система: шаблон `default_engine_brand` на проде
+ *    именно такой, а `upsertWarehouseNomenclature` отбивает строку, если тип
+ *    позиции не совпал с типом шаблона. `product` у зеркал деталей — историческое
+ *    расхождение, которое повторять не надо
+ *    (`docs/pending/contract-position-receipt-877.md` §5).
+ *
+ * ⚠️ Справочник типов номенклатуры (`nomenclature_item_type`) на проде ПУСТ ⇒
+ * проверка «тип есть в справочнике» не срабатывает. Если его когда-нибудь
+ * заполнят, в нём должен быть тип `engine_brand` — иначе сервер отобьёт зеркало
+ * («Недопустимый тип номенклатуры»), и позиции марок перестанут заводиться.
+ * Тип есть в домене (`shared/src/domain/warehouse.ts`: `NomenclatureItemType`).
+ *
+ * Зеркало создаётся для УЖЕ СУЩЕСТВУЮЩЕЙ марки (`directory_engine_brands`).
+ * Новую марку заводит оператор, и её позиция — отдельный шаг (Э3.2): клиентский
+ * сценарий «создать позицию из справочника» для `engine_brand` создаёт НОВУЮ
+ * карточку марки, а это второй марка в справочнике.
+ */
+export async function ensureEngineBrandNomenclatureMirror(
+  brand: { id: string; name: string },
+  groupId?: string | null,
+): Promise<Result<{ id: string }>> {
+  const brandId = String(brand.id ?? '').trim();
+  if (!brandId) return { ok: false, error: 'пустой id марки' };
+  const name = String(brand.name ?? '').trim() || `Марка ${brandId.slice(0, 8)}`;
+
+  // Идемпотентность по обеим конвенциям (см. комментарий выше): иначе вторая
+  // позиция той же марки прошла бы мимо. Но нашёдшаяся строка — это зеркало
+  // марки ТОЛЬКО если она именно зеркало (`directory_kind='engine_brand'`):
+  // посторонняя позиция с совпавшим id не должна молча выдавать себя за марку.
+  const rows = await db
+    .select({
+      id: erpNomenclature.id,
+      directoryKind: erpNomenclature.directoryKind,
+      directoryRefId: erpNomenclature.directoryRefId,
+      deletedAt: erpNomenclature.deletedAt,
+    })
+    .from(erpNomenclature)
+    .where(or(eq(erpNomenclature.id, brandId as any), eq(erpNomenclature.directoryRefId, brandId as any)))
+    .limit(5);
+  const mirror = rows.find(
+    (row) => String(row.directoryKind ?? '') === 'engine_brand' && String(row.id) === brandId,
+  ) ?? rows.find((row) => String(row.directoryKind ?? '') === 'engine_brand' && String(row.directoryRefId ?? '') === brandId);
+  if (mirror) {
+    // Снятая строка — тоже занятый id: воскрешать её молча нельзя, такую марку
+    // бэкофилл отдаёт отдельным списком.
+    if (mirror.deletedAt != null) {
+      return { ok: false, error: 'зеркало марки снято — разбор вручную (строка удалена)' };
+    }
+    return { ok: true, id: String(mirror.id) };
+  }
+  const foreign = rows.find((row) => String(row.directoryKind ?? '') !== 'engine_brand');
+  if (foreign) {
+    return {
+      ok: false,
+      error: `id занят посторонней позицией номенклатуры (источник: ${foreign.directoryKind ?? 'без источника'})`,
+    };
+  }
+
+  const group = groupId !== undefined ? groupId : await ensureNomenclatureGroupByName(ENGINE_BRAND_NOMENCLATURE_GROUP_NAME, 'Продукция');
+  const units = await listMasterdataLookup('unit');
+  const unitId = units[0]?.id ? String(units[0].id) : null;
+  // Шаблон номенклатуры — тот же, что и у клиентского пути (`default_engine_brand`):
+  // с ним сервер сверяет тип позиции и источник («Шаблон не соответствует
+  // выбранному типу номенклатуры») ⇒ расхождение типа поймается на записи, а не
+  // на list'е номенклатуры.
+  await ensureDefaultNomenclatureGovernanceSeeded();
+  const templates = await listMasterdataEntitiesWithAttrs(NOMENCLATURE_TEMPLATE_CODE);
+  const templateId = String(
+    templates.find((row) => String(row.attrs.code ?? '').trim().toLowerCase() === 'default_engine_brand')?.id ?? '',
+  );
+  const specJson = JSON.stringify({
+    source: WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_ENGINE_BRAND,
+    brandId,
+    ...(templateId ? { templateId } : {}),
+  });
+  return upsertWarehouseNomenclature({
+    id: brandId,
+    code: '',
+    name,
+    itemType: 'engine_brand',
+    category: 'engine',
+    directoryKind: 'engine_brand',
+    directoryRefId: brandId,
+    directoryRefName: name,
+    groupId: group ?? null,
+    unitId,
+    specJson,
+    isActive: true,
+  });
+}
+
+/**
+ * Бэкофилл зеркал марок: позиция номенклатуры для каждой живой марки, у которой
+ * её ещё нет. CREATE-only, идемпотентно (проверка — по обеим конвенциям).
+ *
+ * Пишет живую номенклатуру ⇒ запуск на проде — только с явного подтверждения
+ * владельца (скрипт `warehouse:backfill-engine-brand-nomenclature --apply`).
+ */
+export async function backfillMissingEngineBrandNomenclature(
+  opts: { apply?: boolean } = {},
+): Promise<{
+  orphans: Array<{ id: string; name: string }>;
+  /** Марки, у которых зеркало есть, но оно СНЯТО (удалено): воскрешать молча нельзя. */
+  withDeletedMirror: Array<{ id: string; name: string }>;
+  /** Марки, чей id занят посторонней позицией номенклатуры: выдавать её за зеркало нельзя. */
+  withForeignPosition: Array<{ id: string; name: string; kind: string }>;
+  created: string[];
+  failed: Array<{ id: string; error: string }>;
+}> {
+  const brandRows = await db
+    .select({ id: directoryEngineBrands.id, name: directoryEngineBrands.name })
+    .from(directoryEngineBrands)
+    .where(isNull(directoryEngineBrands.deletedAt));
+
+  // Зеркало марки — строка номенклатуры с `directory_kind='engine_brand'`, у
+  // которой id равен id марки ИЛИ `directory_ref_id` равен id марки (обе
+  // конвенции живут в данных). Снятая строка — тоже зеркало (занятый id), но
+  // воскрешать её бэкофилл не будет. Посторонняя позиция, занявшая id марки, —
+  // отдельный список: молча выдавать её за зеркало нельзя.
+  const mirrorRows = await db
+    .select({
+      id: erpNomenclature.id,
+      directoryKind: erpNomenclature.directoryKind,
+      directoryRefId: erpNomenclature.directoryRefId,
+      deletedAt: erpNomenclature.deletedAt,
+    })
+    .from(erpNomenclature);
+  const mirrorByBrand = new Map<string, { id: string; deleted: boolean }>();
+  const foreignById = new Map<string, string>();
+  for (const row of mirrorRows) {
+    const isMirror = String(row.directoryKind ?? '') === 'engine_brand';
+    if (!isMirror) {
+      const id = String(row.id ?? '').trim();
+      if (id && !foreignById.has(id)) foreignById.set(id, String(row.directoryKind ?? 'без источника'));
+      continue;
+    }
+    const brandId = String(row.directoryRefId ?? row.id ?? '').trim();
+    if (!brandId || mirrorByBrand.has(brandId)) continue;
+    mirrorByBrand.set(brandId, { id: String(row.id), deleted: row.deletedAt != null });
+  }
+
+  const orphans: Array<{ id: string; name: string }> = [];
+  const withDeletedMirror: Array<{ id: string; name: string }> = [];
+  const withForeignPosition: Array<{ id: string; name: string; kind: string }> = [];
+  for (const row of brandRows) {
+    const id = String(row.id);
+    const name = String(row.name ?? '');
+    const mirror = mirrorByBrand.get(id);
+    if (!mirror) {
+      const foreign = foreignById.get(id);
+      if (foreign) withForeignPosition.push({ id, name, kind: foreign });
+      else orphans.push({ id, name });
+    } else if (mirror.deleted) withDeletedMirror.push({ id, name });
+  }
+
+  const created: string[] = [];
+  const failed: Array<{ id: string; error: string }> = [];
+  if (!opts.apply || orphans.length === 0) return { orphans, withDeletedMirror, withForeignPosition, created, failed };
+
+  const groupId = await ensureNomenclatureGroupByName(ENGINE_BRAND_NOMENCLATURE_GROUP_NAME, 'Продукция');
+  for (const row of orphans) {
+    const res = await ensureEngineBrandNomenclatureMirror({ id: row.id, name: row.name }, groupId);
+    if (res.ok) created.push(row.id);
+    else failed.push({ id: row.id, error: res.error ?? 'unknown' });
+  }
+  return { orphans, withDeletedMirror, withForeignPosition, created, failed };
 }
 
 /**

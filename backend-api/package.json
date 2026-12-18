@@ -89,6 +89,7 @@
     "warehouse:suggest-parent-positions": "tsx src/scripts/suggestParentPositions.ts",
     "warehouse:fix-parts-mirror": "tsx src/scripts/fixPartsMirror.ts",
     "warehouse:backfill-orphan-part-nomenclature": "tsx src/scripts/backfillOrphanPartNomenclature.ts",
+    "warehouse:backfill-engine-brand-nomenclature": "tsx src/scripts/backfillEngineBrandNomenclature.ts",
     "warehouse:link-nomenclature-to-part": "tsx src/scripts/linkNomenclatureToPart.ts",
     "warehouse:backfill-goods-directory-ref": "tsx src/scripts/backfillGoodsDirectoryRef.ts",
     "warehouse:migrate-tool-catalog": "tsx src/scripts/migrateToolCatalogToNomenclature.ts",
