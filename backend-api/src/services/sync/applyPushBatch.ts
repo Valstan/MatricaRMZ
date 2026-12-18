@@ -1944,7 +1944,11 @@ export async function applyPushBatch(
               nomenclatureId: (r.nomenclature_id ?? null) as any,
               productType: t(r.product_type),
               workKind: t(r.work_kind),
-              productName: t(r.product_name),
+              // Имя изделия — как ручной вид двигателя: '' значит «имя снято
+              // оператором» (и COALESCE ниже такое значение затирает), null —
+              // «имени не было» либо строка пришла без поля от клиента старой
+              // версии (её null не должен затирать имя, поставленное оператором).
+              productName: kindT(r.product_name),
               createdAt: r.created_at,
               updatedAt: r.updated_at,
               deletedAt: r.deleted_at ?? null,

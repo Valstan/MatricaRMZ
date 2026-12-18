@@ -1,5 +1,8 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import { z } from 'zod';
+
+import { parseProductCardType, parseProductWorkKind } from '@matricarmz/shared';
 
 import { attributeDefs, attributeValues, entities, erpEngineCards } from '../database/schema.js';
 
@@ -75,6 +78,18 @@ const CODE_TO_COL: Readonly<Record<string, keyof CardRow>> = {
   // Ручной вид двигателя ('military' | 'civil' | '' — вид сняли оператором | null — вида
   // не было). Второй источник приоритета: договор → карточка → контрагент.
   engine_kind: 'engineKind',
+  // Карточка продукции (заказ владельца 17.12.2026): вид экземпляра, вид работ,
+  // позиция номенклатуры и наименование изделия.
+  //
+  // Эти коды НЕ в EAV-следе: EAV заморожен (AGENTS.md §EAV system), новых кодов
+  // атрибутов там нет, а зеркало `rebuild_erp_engine_card` пишет только свой
+  // SET-список ⇒ product-колонки живут в строгой карточке и переживают
+  // пересборку зеркала. Клиент пишет их прямо в реплику (pending), push увозит
+  // их по контракту синка (`shared/src/sync/registry.ts`).
+  product_type: 'productType',
+  work_kind: 'workKind',
+  nomenclature_id: 'nomenclatureId',
+  product_name: 'productName',
 };
 
 const FLAG_COLS: ReadonlySet<string> = new Set([
@@ -91,6 +106,32 @@ const FLAG_COLS: ReadonlySet<string> = new Set([
   'numberCollisionFlag',
   'docsAspvrCustomerReceived',
 ]);
+
+/**
+ * Нормализация значений кодов карточки продукции (заказ владельца 17.12.2026).
+ *
+ * `undefined` — значение НЕ ПРИНЯТО: поле в записи не меняется (как «поля не
+ * прислали»). Так ломаное значение не затирает то, что лежит в карточке, и не
+ * уезжает на сервер: у `product_type`/`work_kind` там CHECK на закрытый список,
+ * а невалидный enum отбил бы ВЕСЬ батч карточки как `sync_invalid_row`.
+ *
+ * `product_name` — исключение: пустая строка значит «имя снято оператором»
+ * (как у ручного вида двигателя), и она едет как есть.
+ */
+const PRODUCT_CODE_NORMALIZERS: Readonly<
+  Record<string, (v: unknown) => string | null | undefined>
+> = {
+  product_type: (v) => parseProductCardType(v) ?? undefined,
+  work_kind: (v) => parseProductWorkKind(v) ?? undefined,
+  // Позиция номенклатуры — UUID (в DTO `z.string().uuid()`): не-UUID отбил бы
+  // ВЕСЬ батч карточки как `sync_invalid_row`, поэтому формат сверяется здесь
+  // тем же zod, что и на сервере.
+  nomenclature_id: (v) => {
+    const s = String(v ?? '').trim();
+    return z.string().uuid().safeParse(s).success ? s : undefined;
+  },
+  product_name: (v) => (v == null ? null : String(v)),
+};
 
 export function engineCardFieldCount(): number {
   return Object.keys(CODE_TO_COL).length;
@@ -165,6 +206,13 @@ export function strictRowToSnake(row: CardRow): Record<string, unknown> {
     docs_return_original_date: num(r.docsReturnOriginalDate),
     docs_note: txt(r.docsNote),
     engine_kind: txt(r.engineKind),
+    // Карточка продукции (заказ владельца 17.12.2026). `product_name` — пустая
+    // строка значит «имя снято оператором» (как у ручного вида двигателя), null —
+    // «имени не было»: различать надо только ради COALESCE на сервере.
+    product_type: txt(r.productType),
+    work_kind: txt(r.workKind),
+    nomenclature_id: txt(r.nomenclatureId),
+    product_name: txt(r.productName),
   };
 }
 
@@ -287,7 +335,20 @@ export async function saveEngineCardStrict(
   const engineId = String(id ?? '').trim();
   if (!engineId) throw new Error('пустой id двигателя');
   const now = Number(nowMs) > 0 ? Math.trunc(Number(nowMs)) : Date.now();
-  const known = Object.entries(fields).filter(([code, v]) => isKnownEngineCardCode(code) && v !== undefined);
+  // Значения кодов карточки продукции приводятся к виду, который сервер примет:
+  // ломаное значение — как «поля не прислали» (см. PRODUCT_CODE_NORMALIZERS).
+  const known: Array<[string, unknown]> = [];
+  for (const [code, v] of Object.entries(fields)) {
+    if (!isKnownEngineCardCode(code) || v === undefined) continue;
+    const norm = PRODUCT_CODE_NORMALIZERS[code];
+    if (!norm) {
+      known.push([code, v]);
+      continue;
+    }
+    const nv = norm(v);
+    if (nv === undefined) continue;
+    known.push([code, nv]);
+  }
   if (known.length === 0) return { changed: false };
   const cur = await readEngineCardStrict(db, engineId);
   const eavBase = cur ? null : await readEngineCardEavBase(db, engineId);

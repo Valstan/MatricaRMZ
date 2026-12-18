@@ -298,6 +298,10 @@ export const erpEngineCardRowSchema = z.object({
   work_kind: z.enum(PRODUCT_WORK_KINDS).nullable().optional(),
   // Наименование изделия (миграция 0149): у карточки двигателя поля name нет —
   // двигатель называется маркой; изделию нужно своё имя.
+  //
+  // '' — «имя снято оператором» (как у ручного вида двигателя), null — «имени не
+  // было» либо строка пришла без поля от клиента старой версии. Различать надо
+  // только ради COALESCE в merge: '' затирает имя, null — не должен.
   product_name: z.string().nullable().optional(),
   arrival_date: z.number().int().nullable().optional(),
   customer_id: z.string().uuid().nullable().optional(),
