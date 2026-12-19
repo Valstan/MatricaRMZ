@@ -4,7 +4,7 @@
 
 **Status:** Релиз **v3.169.0 выпущен и выкачен 16.12.2026** (теги `v3.169.0`, `android-v3.169.0`, merge `8a6496c9`): оба инстанса бэкенда — 3.169.0, `/updates/status` → 3.169.0 с `lastError: null`, инсталлятор и APK на месте (хеши сошлись). Факты — [reports/release-v3-169-0-rollout-2026-12-16.md](reports/release-v3-169-0-rollout-2026-12-16.md).
 **Updated:** 2026-12-18 (MiniMax Code / MiniMax-M3.1-Flash, PC79 — нитка «Карточка продукции»: Э2.4а (#2494) и Э2.4б (#2495) слиты; нитка «Валентинки»: Ф2b — фейерверки)
-**Branch:** нитка «Карточка продукции» — `feat/product-card-nomenclature` (worktree `.worktrees/product-card-nomenclature`); нитка «Валентинки» — `feat/valentinki-fireworks-scene-2026-12-17` (основное рабочее дерево).
+**Branch:** нитка «Карточка продукции» — `feat/product-card-list` (worktree `.worktrees/product-card-list`, дальше Э4); нитка «Валентинки» — `feat/valentinki-fireworks-scene-2026-12-17` (основное рабочее дерево).
 
 ## Текущая нитка
 

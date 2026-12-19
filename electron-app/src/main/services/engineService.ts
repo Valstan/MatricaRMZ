@@ -1668,6 +1668,10 @@ export async function listEngines(
     const scrapBranchLive =
       lastStageCode === 'scrap_branch' && !isScrapResolvedFor(scrapResolvedAt, lastStageAt);
     const rmzSeq = rmzSeqByEngineId.get(e.id);
+    // Карточка продукции (Э4): вид экземпляра, имя и позиция номенклатуры живут
+    // в строгой реплике, а НЕ в EAV (новых кодов атрибутов там нет) ⇒ берём их
+    // прямо из строки реплики, минуя сборку EAV-значений выше.
+    const strictCardLive = strictCard && strictCard.deletedAt == null ? strictCard : null;
     result.push({
       id: e.id,
       engineNumber: engineNumber ?? '',
@@ -1677,6 +1681,10 @@ export async function listEngines(
       ...(rmzSeq != null ? { rmzSeq, rmzCode: formatEngineRmzNumber(rmzSeq) } : {}),
       engineBrand: engineBrand ?? '',
       engineBrandId: engineBrandId ?? '',
+      // Вид экземпляра: пусто ⇒ двигатель (правило домена `productCard.ts`).
+      productType: strictCardLive?.productType ?? null,
+      ...(strictCardLive?.productName ? { productName: strictCardLive.productName } : {}),
+      ...(strictCardLive?.nomenclatureId ? { nomenclatureId: strictCardLive.nomenclatureId } : {}),
       customerId: resolvedCustomerId,
       ...(customerName ? { customerName } : {}),
       contractId: contractId ?? '',

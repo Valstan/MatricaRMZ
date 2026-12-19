@@ -8,6 +8,8 @@ import {
   ENGINE_LIST_TEMPLATE_MODE_AT_PLANT,
   LIST_NUMBER_COLUMN_IDS,
   LIST_NUMBER_COLUMN_LABELS,
+  PRODUCT_CARD_TYPE_LABELS,
+  PRODUCT_CARD_TYPES,
   applyEngineFacets,
   applyEngineListTemplatePayload,
   buildEngineListTemplatePayload,
@@ -20,6 +22,7 @@ import {
   facetDateBound,
   facetRangeOf,
   isEngineAtPlant,
+  productCardTypeOf,
   isFactoryStageActive,
   migrateEngineListFacetSelection,
   retargetStageSelection,
@@ -196,6 +199,20 @@ function bindingTextLabel(e: EngineListItem): string {
   });
 }
 
+/**
+ * Порядок вида экземпляра в списке (нитка «карточка продукции», Э4).
+ *
+ * По доменному правилу `PRODUCT_CARD_TYPES` (двигатель → изделие → деталь), а не
+ * по алфавиту. ПУСТОЕ значение — это двигатель (правило домена `productCard.ts`),
+ * поэтому «Двигатель» и пустое значение не должны разъезжаться по разным
+ * местам списка.
+ */
+function productTypeRank(e: EngineListItem): number {
+  const type = productCardTypeOf({ productType: e.productType });
+  const idx = PRODUCT_CARD_TYPES.indexOf(type);
+  return idx < 0 ? 0 : idx;
+}
+
 export type EnginesPageUiState = {
   query: string;
   sortKey:
@@ -216,6 +233,8 @@ export type EnginesPageUiState = {
     | 'engineStage'
     /** Вид двигателя (ГОЗ / гражданский) — владелец 18.11.2026. */
     | 'kind'
+    /** Вид экземпляра карточки (двигатель / изделие / деталь) — Э4. */
+    | 'productType'
     /** Цех последнего события истории (13.10.2026). */
     | 'workshop'
     /** Дата прохождения выбранного в фильтре «История» этапа (12.10.2026). */
@@ -895,6 +914,14 @@ export function EnginesPage(props: {
           const r = (engineKindRank(a.kind) - engineKindRank(b.kind)) * dir;
           return r !== 0 ? r : String(a.engineNumber ?? '').localeCompare(String(b.engineNumber ?? ''), 'ru');
         }
+        case 'productType': {
+          // Порядок вида — по доменному правилу (`PRODUCT_CARD_TYPES`: двигатель,
+          // изделие, деталь), а не по алфавиту; пустое значение — это двигатель
+          // (правило домена `productCard.ts`), поэтому «Двигатель» и пустое
+          // значение не должны разъезжаться по разным местам списка.
+          const r = (productTypeRank(a) - productTypeRank(b)) * dir;
+          return r !== 0 ? r : String(a.engineNumber ?? '').localeCompare(String(b.engineNumber ?? ''), 'ru');
+        }
         case 'engineStage': {
           // Сортировка — по линейке этапов, а не по алфавиту: «Сборка» обязана стоять
           // позже «Укладки» независимо от букв. Без этапа — раньше всех (как без даты).
@@ -964,9 +991,9 @@ export function EnginesPage(props: {
     // говорить то же, что и экран (промт КАРМАНА #277).
     const stage = option?.label
       ? selectedStageNow
-        ? `Двигатели, СЕЙЧАС на этапе: ${option.label}`
-        : `Двигатели, прошедшие этап: ${option.label}`
-      : `Двигатели, прошедшие этап: ${code}`;
+        ? `Продукция, СЕЙЧАС на этапе: ${option.label}`
+        : `Продукция, прошедшая этап: ${option.label}`
+      : `Продукция, прошедшая этап: ${code}`;
     return atPlantOnly ? `Сейчас на заводе · ${stage}` : stage;
   }, [atPlantOnly, selectedStageCode, selectedStageNow, sheetTypes, stageTemplates]);
 
@@ -1163,6 +1190,19 @@ export function EnginesPage(props: {
         render: (e) => formatEngineRmzNumber(e.rmzSeq) || '-',
       },
       { id: 'engineBrand', label: 'Марка', sortable: true, sortKey: 'engineBrand', kind: 'name', render: (e) => e.engineBrand ?? '-' },
+      {
+        // Вид экземпляра карточки (нитка «карточка продукции», Э4): раздел стал
+        // «Продукцией», и оператор видит, что лежит в карточке — двигатель,
+        // изделие или деталь. Пустое значение — это двигатель (правило домена).
+        id: 'productType',
+        label: 'Вид',
+        tabletLabel: 'Вид',
+        sortable: true,
+        sortKey: 'productType',
+        kind: 'name',
+        printValue: (e) => PRODUCT_CARD_TYPE_LABELS[productCardTypeOf({ productType: e.productType })],
+        render: (e) => PRODUCT_CARD_TYPE_LABELS[productCardTypeOf({ productType: e.productType })],
+      },
       {
         id: 'reclamation',
         label: 'Рекламация',

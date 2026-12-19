@@ -80,7 +80,9 @@ describe('фильтр по этапам: подпись, данные, коло
   });
 
   it('заголовок печати называет фильтруемый этап', () => {
-    expect(PAGE).toContain('Двигатели, прошедшие этап: ${option.label}');
+    // Раздел стал «Продукцией» (Э4) — и печать называет раздел так же, иначе
+    // экран скажет «Продукция», а распечатка — «Двигатели».
+    expect(PAGE).toContain('Продукция, прошедшая этап: ${option.label}');
     expect(PAGE).toContain('engineStageFacetOptions(sheetTypes, stageTemplates).find');
   });
 });
