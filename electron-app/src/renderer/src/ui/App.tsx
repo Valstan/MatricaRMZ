@@ -643,7 +643,7 @@ function upsertRecentVisit(list: RecentVisitEntry[], entry: RecentVisitEntry): R
 function appTabTitle(tab: string): string {
   const labels: Record<string, string> = {
     history: 'История',
-    engines: 'Двигатели',
+    engines: 'Продукция',
     engine_rmz_numbers: 'Номера РМЗ',
     work_sheets: 'Этапы ремонта',
     assembly_forecast: 'Прогноз сборки',
@@ -728,9 +728,11 @@ const MENU_LABELS: Record<MenuTabId, string> = {
   masterdata: 'Справочники',
   contracts: 'Контракты',
   changes: 'Изменения',
-  engines: 'Двигатели',
+  engines: 'Продукция',
   // Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
-  // 09.12.2026): редукторы, каркасы и прочая продукция.
+  // 09.12.2026): редукторы, каркасы и прочая продукция. В Э4 он остаётся
+  // отдельным разделом: право `products.view` входит в базовый набор оператора,
+  // а список «Продукция» — за `engines.view`; сведение прав — Э2.3.
   product_items: 'Изделия',
   file_search: 'Поиск по файлам',
   engine_rmz_numbers: 'Номера РМЗ',
@@ -5012,7 +5014,7 @@ export function App() {
       counterparties: 'Контрагенты',
       counterparty: 'Карточка контрагента',
       changes: 'Изменения',
-      engines: 'Двигатели',
+      engines: 'Продукция',
       work_sheets: 'Этапы ремонта',
       engine_brands: 'Марки двигателей',
       engine_brand: 'Карточка марки двигателя',

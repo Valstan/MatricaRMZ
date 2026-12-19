@@ -490,6 +490,19 @@ export type EngineListItem = {
   rmzCode?: string;
   engineBrand?: string;
   engineBrandId?: string;
+  /**
+   * Вид экземпляра карточки (`product_type`): пусто ⇒ **двигатель** (правило
+   * домена `domain/productCard.ts`). Раздел «Двигатели» стал разделом
+   * «Продукция» (Э4) — виду нужен и в ступени фильтра, и в колонке списка.
+   *
+   * Живёт в строгой реплике карточки, а НЕ в EAV (новых кодов атрибутов там
+   * нет) ⇒ список берёт его прямо из строки `erp_engine_cards`.
+   */
+  productType?: string | null;
+  /** Наименование изделия (`product_name`) — у изделий и деталей. */
+  productName?: string | null;
+  /** Позиция номенклатуры экземпляра (`nomenclature_id`). */
+  nomenclatureId?: string | null;
   /** Примечание по двигателю (`engine_note` карточки). */
   engineNote?: string;
   customerId?: string;

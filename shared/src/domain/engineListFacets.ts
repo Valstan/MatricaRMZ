@@ -6,6 +6,7 @@ import {
   type StatusCode,
 } from './contract.js';
 import { engineKindFacetDescriptor } from './engineKindList.js';
+import { PRODUCT_CARD_TYPE_LABELS, productCardTypeOf } from './productCard.js';
 import {
   ENGINE_FACTORY_STAGE_LABELS,
   engineFactoryStage,
@@ -59,6 +60,8 @@ export type EngineFacetId =
   | 'contract'
   | 'kind'
   | 'brand'
+  /** Вид экземпляра карточки (двигатель / изделие / деталь) — Э4. */
+  | 'productType'
   | 'arrivalYear'
   | 'arrival'
   | 'completenessAct'
@@ -887,6 +890,24 @@ export function engineFacets(
       id: 'defectAct',
       label: 'Акт дефектовки',
       valueOf: (e) => (e.hasDefectAct === true ? { value: 'yes', label: 'заполнен' } : { value: 'no', label: 'не заполнен' }),
+    },
+    {
+      kind: 'values',
+      id: 'productType',
+      // Вид экземпляра карточки (нитка «карточка продукции», Э4): раздел
+      // «Двигатели» стал разделом «Продукция», и «Изделия» — это фильтр вида
+      // внутри него, а не отдельный раздел.
+      //
+      // ПУСТОЕ значение — это ДВИГАТЕЛЬ (правило домена `productCard.ts`:
+      // карточки, заведённые до 17.12.2026, — это двигатели, и трактовать их
+      // иначе значило бы переписать живую историю завода). Поэтому отдельного
+      // значения «вид не задан» тут нет — в отборе «двигатель» это и есть
+      // пустое значение вида.
+      label: 'Вид продукции',
+      valueOf: (e) => {
+        const type = productCardTypeOf({ productType: e.productType });
+        return { value: type, label: PRODUCT_CARD_TYPE_LABELS[type] };
+      },
     },
     {
       kind: 'values',

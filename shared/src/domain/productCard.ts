@@ -52,7 +52,7 @@ export function parseProductCardType(value: unknown): ProductCardType | null {
 }
 
 /** Вид экземпляра карточки: пусто ⇒ «двигатель». */
-export function productCardTypeOf(card: { productType?: string | null } | null | undefined): ProductCardType {
+export function productCardTypeOf(card: { productType?: string | null | undefined } | null | undefined): ProductCardType {
   return parseProductCardType(card?.productType) ?? 'engine';
 }
 
