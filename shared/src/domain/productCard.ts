@@ -63,6 +63,28 @@ export function productCardTypeLabel(value: unknown): string {
 }
 
 /**
+ * Отбор вида экземпляра состоит только из НЕ-двигательных видов?
+ *
+ * Э4.2: в списке «Продукция» двигателе-специфичные колонки (марка, вид двигателя)
+ * у карточек изделий и деталей пустые — они только шумят. Прячем их, когда оператор
+ * отобрал только изделия/детали.
+ *
+ * ПУСТОЙ отбор — НЕ «только не-двигательные виды»: список смешанный, и колонки
+ * в нём нужны (у двигателей они заполнены).
+ *
+ * Значения отбора — коды видов (`PRODUCT_CARD_TYPES`), а не подписи: подпись может
+ * прийти из другой версии программы, а код — нет.
+ */
+export function productTypeSelectionHasOnlyNonEngine(values: unknown): boolean {
+  if (!Array.isArray(values)) return false;
+  const types = values
+    .map((v) => parseProductCardType(v))
+    .filter((t): t is ProductCardType => t != null);
+  if (types.length === 0) return false;
+  return types.every((t) => t !== 'engine');
+}
+
+/**
  * Вид работ по изделию: ремонт или изготовление.
  *
  * Это НЕ то же, что вид экземпляра: изделие может быть и ремонтом, и
