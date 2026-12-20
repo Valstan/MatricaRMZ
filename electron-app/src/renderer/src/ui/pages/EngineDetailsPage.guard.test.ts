@@ -285,7 +285,9 @@ describe('PR-C: широкая история ремонта — внутрен�
 describe('passport tab', () => {
   it('tab registered, panel kept mounted, own attachments attr', () => {
     expect(CARD).toContain("{ key: 'passport', label: 'Паспорт' }");
-    expect(CARD).toContain(`data-card-tab="passport" hidden={activeTab !== 'passport'}`);
+    // Э4.2: панель паспорта и дальше смонтирована (скрыта вкладкой), но у карточки
+    // изделия или детали паспорта двигателя нет ⇒ панель скрыта и по виду экземпляра.
+    expect(CARD).toContain(`data-card-tab="passport" hidden={activeTab !== 'passport' || productType !== 'engine'}`);
     expect(CARD).toContain("saveAttr('passport_attachments'");
     expect(CARD).toContain("code: 'passport_attachments'");
     expect(CARD).toContain("category: 'passport'");

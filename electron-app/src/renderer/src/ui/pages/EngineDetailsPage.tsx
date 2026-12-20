@@ -68,6 +68,17 @@ export type EngineCardTab = 'main' | 'completeness' | 'defect' | 'history' | 'fi
  * ключей в фильтре: забытый ключ открывал бы акты тому, кому их видеть нельзя. */
 const OPERATIONS_ONLY_TABS = new Set<EngineCardTab>(['completeness', 'defect', 'history']);
 
+/**
+ * Вкладки, которых нет у карточки изделия или детали (Э4.2).
+ *
+ * «Паспорт» — паспорт ДВИГАТЕЛЯ: у изделия или детали его нет, и вкладка только шумит.
+ *
+ * Список — константой, а не сравнением ключей по одному (как `OPERATIONS_ONLY_TABS`):
+ * перечисление ключей тихо ломается забытым ключом — новая «двигателе-специфичная»
+ * вкладка откроется изделиям.
+ */
+const ENGINE_ONLY_TABS = new Set<EngineCardTab>(['passport']);
+
 const ENGINE_CARD_TABS: { key: EngineCardTab; label: string }[] = [
   { key: 'main', label: 'Основное' },
   // Один лист деталей, но два акта — у каждого своя вкладка (владелец 16.09.2026: «Детали и
@@ -900,6 +911,15 @@ export function EngineDetailsPage(props: {
     setFlatValues((prev) => ({ ...prev, [code]: v }));
   };
   const [activeTab, setActiveTab] = useState<EngineCardTab>(props.initialTab ?? 'main');
+  /**
+   * Э4.2: вкладка «Паспорт» — паспорт ДВИГАТЕЛЯ, и у карточки изделия или детали её
+   * нет (вкладка уходит из списка). Если оператор переключил вид карточки, пока
+   * «Паспорт» был открыт, активной вкладки без вкладки в списке остаться не должно ⇒
+   * возвращаемся на «Основное».
+   */
+  useEffect(() => {
+    if (productType !== 'engine' && activeTab === 'passport') setActiveTab('main');
+  }, [productType, activeTab]);
   // Phase 3d: recovery-draft движок пилота. Снимок = локальные несохранённые поля карточки
   // (батч saveAllAndClose); файлы/операции/детали пишутся сразу — не в черновике.
   const draftTimerRef = useRef<number | null>(null);
@@ -3240,11 +3260,18 @@ export function EngineDetailsPage(props: {
         {/* Вкладки карточки (план reclamation-mvp-2026-07 Ф0). Панели НЕ размонтируются
             (скрытие через hidden) — save-on-close/черновики/печать работают по state как раньше. */}
         <CardTabs
-          tabs={ENGINE_CARD_TABS.filter((t) => !OPERATIONS_ONLY_TABS.has(t.key) || props.canViewOperations).map((t) => ({
-            ...t,
-            ...(t.key === 'main' && mainDirty ? { dot: 'warning' as const } : {}),
-            ...(t.key === 'reclamation' && reclFlag ? { dot: 'info' as const } : {}),
-          }))}
+          tabs={ENGINE_CARD_TABS
+            .filter((t) => !OPERATIONS_ONLY_TABS.has(t.key) || props.canViewOperations)
+            // Э4.2: «Паспорт» — паспорт ДВИГАТЕЛЯ. У карточки изделия или детали его
+            // нет, и пустая вкладка только шумит. Вид экземпляра — `product_type`
+            // (пусто ⇒ двигатель, правило домена карточки продукции). Ключи — списком
+            // (`ENGINE_ONLY_TABS`), а не сравнением по одному.
+            .filter((t) => !ENGINE_ONLY_TABS.has(t.key) || productType === 'engine')
+            .map((t) => ({
+              ...t,
+              ...(t.key === 'main' && mainDirty ? { dot: 'warning' as const } : {}),
+              ...(t.key === 'reclamation' && reclFlag ? { dot: 'info' as const } : {}),
+            }))}
           active={activeTab}
           onChange={setActiveTab}
         />
@@ -3648,7 +3675,7 @@ export function EngineDetailsPage(props: {
         />
       </div>
 
-      <div className="entity-card-span-full" data-card-tab="passport" hidden={activeTab !== 'passport'}>
+      <div className="entity-card-span-full" data-card-tab="passport" hidden={activeTab !== 'passport' || productType !== 'engine'}>
         {/* Паспорт изделия: пока только скан-файлы. Поля и печать — следующим шагом;
             панель отдельной секцией, чтобы легли рядом. */}
         <AttachmentsModule

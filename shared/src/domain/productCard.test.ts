@@ -9,6 +9,7 @@ import {
   parseProductWorkKind,
   productCardTypeLabel,
   productCardTypeOf,
+  productTypeSelectionHasOnlyNonEngine,
   productWorkKindLabel,
 } from './productCard.js';
 
@@ -87,5 +88,30 @@ describe('вид экземпляра не путается с видом раб
     for (const cardType of PRODUCT_CARD_TYPES) {
       expect(PRODUCT_WORK_KINDS).not.toContain(cardType);
     }
+  });
+});
+
+describe('отбор вида экземпляра: только не-двигательные виды', () => {
+  it('изделия и детали — да', () => {
+    expect(productTypeSelectionHasOnlyNonEngine(['product'])).toBe(true);
+    expect(productTypeSelectionHasOnlyNonEngine(['part'])).toBe(true);
+    expect(productTypeSelectionHasOnlyNonEngine(['product', 'part'])).toBe(true);
+  });
+
+  it('двигатель в отборе — нет (список смешанный)', () => {
+    expect(productTypeSelectionHasOnlyNonEngine(['engine'])).toBe(false);
+    expect(productTypeSelectionHasOnlyNonEngine(['engine', 'product'])).toBe(false);
+  });
+
+  it('пустой отбор — не «только изделия»: колонки двигателя нужны', () => {
+    expect(productTypeSelectionHasOnlyNonEngine([])).toBe(false);
+    expect(productTypeSelectionHasOnlyNonEngine(null)).toBe(false);
+    expect(productTypeSelectionHasOnlyNonEngine(undefined)).toBe(false);
+  });
+
+  it('мусорный код не превращает отбор в «только изделия»', () => {
+    // Отбор из одних неизвестных кодов — это не отбор изделий: прятать колонки
+    // двигателя нельзя, в списке могут быть двигатели.
+    expect(productTypeSelectionHasOnlyNonEngine(['product_item'])).toBe(false);
   });
 });

@@ -23,6 +23,7 @@ import {
   facetRangeOf,
   isEngineAtPlant,
   productCardTypeOf,
+  productTypeSelectionHasOnlyNonEngine,
   isFactoryStageActive,
   migrateEngineListFacetSelection,
   retargetStageSelection,
@@ -284,6 +285,21 @@ export function createDefaultEnginesPageUiState(): EnginesPageUiState {
  * `HIDE_ONCE` в `hooks/columnLayoutStore.ts`.
  */
 const ENGINE_LIST_HIDDEN_BY_DEFAULT = ['repairStartedDate', 'repairedDate', 'scrapDate', 'stageDate', 'updatedAt', 'binding'];
+
+/**
+ * Колонки ДВИГАТЕЛЯ — у карточек изделий и деталей их нет (Э4.2).
+ *
+ * Марка двигателя и вид двигателя (ГОЗ/гражданский) у карточки изделия пустые:
+ * изделие называется своим наименованием, а «ГОЗ/гражданский» — про двигатель.
+ * Когда оператор отбирает в «Продукции» только изделия и детали, эти колонки
+ * прячем — они были бы пустыми во всех строках.
+ *
+ * ВАЖНО: колонки убираются ТОЛЬКО из показа (шапка + тело), но НЕ из `allColumns`:
+ * оттуда берётся `allColumnIds` для раскладки колонок, а `useColumnLayout` при
+ * изменении набора id нормализует порядок и выкидывает неизвестные — оператор потерял
+ * бы место своих колонок при возврате к смешанному списку.
+ */
+const ENGINE_ONLY_COLUMN_IDS = new Set(['engineBrand', 'kind']);
 
 /**
  * Выбранный в фильтре этап — ровно один (или ни одного). Возвращает
@@ -641,6 +657,21 @@ export function EnginesPage(props: {
     // в режиме «сейчас» не ловит ни одной строки).
     return retargetStageSelection(stripStageDateWhenWhereNow(out), atPlantOnly);
   }, [listState.facets, customerFilter, onlyReclamation, completenessFilter, atPlantOnly]);
+  /**
+   * Э4.2: двигателе-специфичные колонки (марка, вид двигателя) у карточек изделий и
+   * деталей пустые — в таком списке они только шумят. Прячем их, когда оператор отобрал
+   * ТОЛЬКО не-двигательные виды (ступень «Вид продукции»).
+   *
+   * Смешанный список (отбора нет или есть «двигатель») эти колонки показывает: у
+   * двигателей они заполнены, и без них карточка двигателя в списке неузнаваема.
+   *
+   * Правило — в домене (`productTypeSelectionHasOnlyNonEngine`), а не здесь: список
+   * «Продукция» и отчёт читают один и тот же отбор.
+   */
+  const engineOnlyColumnsHidden = useMemo(
+    () => productTypeSelectionHasOnlyNonEngine(facets.productType),
+    [facets.productType],
+  );
   const facetFields = useMemo<EngineFacetId[]>(() => {
     const raw = Array.isArray(listState.facetFields) ? listState.facetFields : [];
     const known = raw.filter((id): id is EngineFacetId => ENGINE_FACETS.some((f) => f.id === id));
@@ -1431,9 +1462,12 @@ export function EnginesPage(props: {
       columnLayout.order
         .map((id) => columnsById.get(id))
         .filter((col): col is EngineColumn => Boolean(col))
-        .filter((col) => columnLayout.isVisible(col.id)),
+        .filter((col) => columnLayout.isVisible(col.id))
+        // Э4.2: колонки двигателя уходят из показа, когда в отборе только изделия и
+        // детали. Раскладка колонок при этом не трогается (см. ENGINE_ONLY_COLUMN_IDS).
+        .filter((col) => !engineOnlyColumnsHidden || !ENGINE_ONLY_COLUMN_IDS.has(col.id)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- useColumnLayout returns a fresh object/isVisible every render; the data isVisible reads (order/hidden) is already in deps, adding columnLayout would recompute the memo on every render
-    [columnLayout.order, columnLayout.hidden, columnsById],
+    [columnLayout.order, columnLayout.hidden, columnsById, engineOnlyColumnsHidden],
   );
   // Колонку «Превью» оператор убирает прямо в шапке столбцов (владелец 08.09.2026), поэтому
   // отдельной кнопки-тумблера больше нет: высоту строки определяет сама видимость колонки.
@@ -1584,7 +1618,10 @@ export function EnginesPage(props: {
   function renderTableHeader() {
     const allInOrder = columnLayout.order
       .map((id) => columnsById.get(id))
-      .filter((col): col is EngineColumn => Boolean(col));
+      .filter((col): col is EngineColumn => Boolean(col))
+      // Э4.2: те же колонки двигателя, что ушли из тела (visibleColumns). Иначе
+      // шапка и тело разъедутся: в шапке колонка есть, а ячеек под ней нет.
+      .filter((col) => !engineOnlyColumnsHidden || !ENGINE_ONLY_COLUMN_IDS.has(col.id));
     const allVisibleSelected = displayRows.length > 0 && displayRows.every((e) => selection.isSelected(String(e.id)));
     const someVisibleSelected = displayRows.some((e) => selection.isSelected(String(e.id)));
     return (
