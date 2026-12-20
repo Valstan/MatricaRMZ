@@ -29,6 +29,22 @@
 export const PRODUCT_CARD_TYPES = ['engine', 'product', 'part'] as const;
 export type ProductCardType = (typeof PRODUCT_CARD_TYPES)[number];
 
+/**
+ * Виды экземпляра, которые НЕ двигатели: изделие и деталь.
+ *
+ * Наборы живут здесь, а не в двух местах по одному: выдача номера изделия берёт
+ * карточки этого набора, а выдача номера двигателя (RMZ) — набор
+ * `ENGINE_CARD_PRODUCT_TYPES`. Разошлись бы — у карточки изделия оказалось бы два
+ * номера (а в списке «Продукция» показывался бы RMZ вместо номера изделия).
+ */
+export const PRODUCT_CARD_PRODUCT_TYPES = ['product', 'part'] as const;
+
+/**
+ * Виды экземпляра, которые считаются ДВИГАТЕЛЕМ: пустое значение (вид не задан —
+ * так у карточек, заведённых до 17.12.2026) и явное `engine`.
+ */
+export const ENGINE_CARD_PRODUCT_TYPES = ['', 'engine'] as const;
+
 /** Подписи видов — для интерфейса и печати. */
 export const PRODUCT_CARD_TYPE_LABELS: Record<ProductCardType, string> = {
   engine: 'Двигатель',

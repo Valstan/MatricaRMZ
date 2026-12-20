@@ -18,7 +18,7 @@
  * и статусе (`deleted`), а не в базовом `deleted_at` контракта — базовое поле
  * означало бы удаление строки журнала, и история уехала бы из pull.
  */
-import { SyncTableName } from '@matricarmz/shared';
+import { ENGINE_CARD_PRODUCT_TYPES, SyncTableName } from '@matricarmz/shared';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 
 import { db } from '../database/db.js';
@@ -160,6 +160,16 @@ async function issueMissingNumbers(actor: SyncWriteActor): Promise<number> {
         eq(entityTypes.code, ENGINE_ENTITY_TYPE),
         isNull(entities.deletedAt),
         isNull(erpEngineNumbers.id),
+        // Карточка ИЗДЕЛИЯ (product_type = product/part) — не двигатель: её номер
+        // выдаёт реестр номеров изделий (`productCardNumbersService`). Два номера у
+        // одной карточки — бессмыслица, а в списке «Продукция» показывался бы RMZ
+        // вместо номера изделия. Вид экземпляра — по доменному правилу
+        // (`domain/productCard.ts`, набор `ENGINE_CARD_PRODUCT_TYPES`): пусто, null
+        // или явное 'engine' ⇒ ДВИГАТЕЛЬ, и такая карточка номер получает как обычно.
+        or(
+          isNull(erpEngineCards.productType),
+          inArray(erpEngineCards.productType, [...ENGINE_CARD_PRODUCT_TYPES]),
+        ),
       ),
     )
     .orderBy(sql`${erpEngineCards.arrivalDate} asc nulls first`, asc(entities.createdAt), asc(entities.id))

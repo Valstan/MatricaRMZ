@@ -2985,6 +2985,11 @@ export const erpProductCardNumbers = pgTable(
     numberYearUq: uniqueIndex('erp_product_card_numbers_number_year_uq')
       .on(t.productNumber, t.issuedYear)
       .where(sql`${t.deletedAt} is null`),
+    // «Ровно один номер у карточки»: двух живых строк реестра на одну карточку быть
+    // не может (миграция 0150).
+    productIdUq: uniqueIndex('erp_product_card_numbers_product_id_uq')
+      .on(t.productId)
+      .where(sql`${t.deletedAt} is null`),
     seqIdx: index('erp_product_card_numbers_seq_idx').on(t.lastServerSeq),
   }),
 );

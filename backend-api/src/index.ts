@@ -26,6 +26,7 @@ import { startEngineReclamationSyncPublisher } from './services/sync/engineRecla
 import { startOrganizationSyncPublisher } from './services/sync/childrenSyncPublisherService.js';
 import { startDictionarySyncPublisher } from './services/sync/dictionarySyncPublisherService.js';
 import { startEngineNumbersReconcile } from './services/engineNumbersService.js';
+import { startProductCardNumbersReconcile } from './services/productCardNumbersService.js';
 import { startAuditStatisticsScheduler } from './services/statisticsAuditService.js';
 import { startForcedUpdateJob } from './services/forcedUpdateService.js';
 import { startCriticalEventsTelegramService } from './services/criticalEventsTelegramService.js';
@@ -139,6 +140,10 @@ async function bootstrap() {
     // до фичи, и те, что приехали, пока инстанс был перезапущен). Дальше номера выдаёт
     // push-батч — отдельного таймера нет, повод всегда один и тот же: изменилась карточка.
     startEngineNumbersReconcile();
+    // Номера карточек ИЗДЕЛИЙ — из своего реестра (`erp_product_card_numbers`).
+    // Карточка изделия — та же карточка двигателя (вид различает `product_type`),
+    // поэтому повод тот же: изменилась карточка — пора выдать номер.
+    startProductCardNumbersReconcile();
     // Сторож дыры «строка в базе без номера в журнале синхронизации» (промт
     // КАРМАНА #510): такая строка лежит в базе, но pull её парку не привезёт
     // никогда — правки в ней молча теряются. Дыру закрыл промт #503, а
