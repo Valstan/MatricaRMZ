@@ -109,6 +109,7 @@ import { resolveMenuRows } from '../utils/listContextActions.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
 import { ListPrintDialog } from '../components/ListPrintDialog.js';
 import { EngineBulkIntakeDialog } from '../components/EngineBulkIntakeDialog.js';
+import { ProductIntakeDialog } from '../components/ProductIntakeDialog.js';
 import { buildListPrintColumns } from '../utils/listPrintColumns.js';
 import { isAndroidPlatform, tabletColumnLabel } from '../platform.js';
 import { ContractShortNumberText } from '../components/ContractShortNumberText.js';
@@ -578,6 +579,11 @@ export function EnginesPage(props: {
   canCreate: boolean;
   /** Доступ к справочникам: пакетный приём выбирает марку, контрагента и договор. */
   canViewMasterData?: boolean;
+  /**
+   * Право видеть справочник номенклатуры (`erp.dictionary.view`) — приём изделия
+   * выбирает позицию номенклатуры (Э5.2). Без права позицию не выбрать.
+   */
+  canViewNomenclature?: boolean;
   /** Сообщение оператору (оболочка): итог пакетного приёма. */
   onNotify?: (message: string, tone?: 'info' | 'error') => void;
   /** ПКМ → «Наряд на сборку» (тема D): открыть новый сборочный наряд для этого двигателя. */
@@ -600,6 +606,8 @@ export function EnginesPage(props: {
 }) {
   const [dedupeOpen, setDedupeOpen] = React.useState(false);
   const [bulkIntakeOpen, setBulkIntakeOpen] = React.useState(false);
+  /** Приём изделия на ремонт (Э5.2): карточка изделия — та же карточка, но с видом «Изделие». */
+  const [productIntakeOpen, setProductIntakeOpen] = React.useState(false);
   const [addToProgramOpen, setAddToProgramOpen] = React.useState(false);
   /** Двигатели, выбранные для добавления в производственную программу. */
   const [programAddEngines, setProgramAddEngines] = React.useState<EngineListItem[]>([]);
@@ -1938,6 +1946,19 @@ export function EnginesPage(props: {
           </Button>
         )}
         {props.canCreate && (
+          // Приём изделия (Э5.2): карточка изделия — та же карточка двигателя, но с
+          // видом «Изделие» (наименование, позиция номенклатуры, вид работ).
+          <Button
+            key="create-product"
+            variant="outline"
+            onClick={() => setProductIntakeOpen(true)}
+            title="Принять изделие на ремонт: наименование, позиция номенклатуры, вид работ и дата приёмки"
+            data-product-intake-open
+          >
+            +Изделие
+          </Button>
+        )}
+        {props.canCreate && (
           <Button
             key="create-bulk"
             variant="outline"
@@ -2221,6 +2242,20 @@ export function EnginesPage(props: {
             const parts = [`В план «${r.programTitle}» добавлено: ${r.added}`];
             if (r.skipped.length > 0) parts.push(`не взято: ${r.skipped.length}`);
             props.onNotify?.(parts.join(' · '), r.added > 0 ? 'info' : 'error');
+          }}
+        />
+      ) : null}
+
+      {props.canCreate && productIntakeOpen ? (
+        // Приём изделия (Э5.2): карточка создана и записана — открываем её.
+        <ProductIntakeDialog
+          canViewNomenclature={props.canViewNomenclature === true}
+          onClose={() => setProductIntakeOpen(false)}
+          onAccepted={async (engineId) => {
+            setProductIntakeOpen(false);
+            await props.onRefresh();
+            props.onNotify?.('Изделие принято на ремонт: карточка создана, номер выдаст сервер', 'info');
+            await props.onOpen(engineId);
           }}
         />
       ) : null}
