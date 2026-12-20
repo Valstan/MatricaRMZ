@@ -47,6 +47,7 @@ const SCHEMA = src('electron-app/src/main/database/schema.ts');
 const TYPES = src('shared/src/ipc/types.ts');
 const SEARCH_FIELDS = src('shared/src/domain/searchFields.ts');
 const NUMBER_DOMAIN = src('shared/src/domain/productCardNumber.ts');
+const DOMAIN = src('shared/src/domain/productCard.ts');
 
 describe('Э5.2c: номер карточки изделия — из реестра, в списке и в карточке', () => {
   it('номер изделия выдаёт сервер, а формат и разбор — в домене', () => {
@@ -130,5 +131,48 @@ describe('Э5.2c: номер карточки изделия — из реест
     expect(signature, 'номер RMZ — из того же реестра, ему нужна та же подпись').toContain(
       'e.rmzCode ??',
     );
+  });
+});
+
+/**
+ * Э5.2c (продолжение) — НАИМЕНОВАНИЕ ИЗДЕЛИЯ в списке «Продукция».
+ *
+ * Изделие называется своим именем, а не маркой двигателя (Э5.2a). Пока наименование не
+ * показано в списке, принятое изделие в списке не опознать: номер карточки выдаёт сервер
+ * (до прихода номера он пуст), а «Вид» скажет только, что это изделие.
+ */
+describe('Э5.2c: наименование изделия в списке «Продукция»', () => {
+  it('правило «отобран только двигатель» живёт в домене', () => {
+    expect(DOMAIN).toContain('export function productTypeSelectionHasOnlyEngine');
+  });
+
+  it('в списке есть колонка «Наименование» с сортировкой', () => {
+    expect(PAGE).toContain("id: 'productName',");
+    expect(PAGE).toContain("label: 'Наименование'");
+    expect(PAGE).toContain("sortKey: 'productName'");
+    expect(PAGE).toContain("case 'productName':");
+  });
+
+  it('изделиевые колонки уходят из показа, когда отобран только двигатель', () => {
+    expect(PAGE).toContain(
+      "const PRODUCT_ONLY_COLUMN_IDS = new Set(['productName', 'productNumber'])",
+    );
+    // Тело и шапка — оба: иначе в шапке колонка есть, а ячеек под ней нет.
+    const bodyGate = PAGE.slice(PAGE.indexOf('const visibleColumns = useMemo('));
+    expect(bodyGate).toContain(
+      '!productOnlyColumnsHidden || !PRODUCT_ONLY_COLUMN_IDS.has(col.id)',
+    );
+    const headerGate = PAGE.slice(PAGE.indexOf('function renderTableHeader()'));
+    expect(headerGate).toContain(
+      '!productOnlyColumnsHidden || !PRODUCT_ONLY_COLUMN_IDS.has(col.id)',
+    );
+    expect(PAGE).toContain('productTypeSelectionHasOnlyEngine(facets.productType)');
+  });
+
+  it('наименование изделия ищется по названию', () => {
+    expect(SEARCH_FIELDS).toContain("{ id: 'product_name', label: 'наименованию изделия'");
+    expect(SEARCH_FIELDS).toContain("keys: ['productName']");
+    // Строка списка такое поле несёт — иначе группа поиска была бы пустой.
+    expect(TYPES).toContain('productName?: string | null;');
   });
 });

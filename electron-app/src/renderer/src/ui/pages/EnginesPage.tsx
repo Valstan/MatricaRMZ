@@ -25,6 +25,7 @@ import {
   productCardTypeOf,
   productCardNumberSortKey,
   parseProductCardNumber,
+  productTypeSelectionHasOnlyEngine,
   productTypeSelectionHasOnlyNonEngine,
   isFactoryStageActive,
   migrateEngineListFacetSelection,
@@ -239,6 +240,10 @@ export type EnginesPageUiState = {
     | 'kind'
     /** Вид экземпляра карточки (двигатель / изделие / деталь) — Э4. */
     | 'productType'
+    /** Наименование изделия (`product_name`) — Э5.2c. */
+    | 'productName'
+    /** Номер карточки изделия (`ИЗД…`) из реестра — Э5.2c. */
+    | 'productNumber'
     /** Номер карточки изделия (`ИЗД12`) из реестра — Э5.2c. */
     | 'productNumber'
     /** Цех последнего события истории (13.10.2026). */
@@ -305,6 +310,18 @@ const ENGINE_LIST_HIDDEN_BY_DEFAULT = ['repairStartedDate', 'repairedDate', 'scr
  * бы место своих колонок при возврате к смешанному списку.
  */
 const ENGINE_ONLY_COLUMN_IDS = new Set(['engineBrand', 'kind']);
+
+/**
+ * Колонки ИЗДЕЛИЯ — у карточек двигателей их нет (Э5.2c, обратная сторона Э4.2).
+ *
+ * Наименование изделия (`product_name`) и номер карточки изделия (из реестра
+ * `erp_product_card_numbers`) — сущность изделия, а не двигателя. Когда оператор отбирает
+ * в «Продукции» только двигателей, эти колонки прячем — они были бы пустыми во всех строках.
+ *
+ * Как и ENGINE_ONLY_COLUMN_IDS: только из показа (шапка + тело), НЕ из `allColumns` —
+ * иначе оператор потерял бы своё место в раскладке колонок.
+ */
+const PRODUCT_ONLY_COLUMN_IDS = new Set(['productName', 'productNumber']);
 
 /**
  * Выбранный в фильтре этап — ровно один (или ни одного). Возвращает
@@ -684,6 +701,16 @@ export function EnginesPage(props: {
     () => productTypeSelectionHasOnlyNonEngine(facets.productType),
     [facets.productType],
   );
+  /**
+   * Колонки изделия (наименование и номер карточки изделия) у карточек двигателей
+   * пустые — они только шумят. Прячем их, когда оператор отобрал ТОЛЬКО вид «Двигатель»
+   * (Э5.2c — обратная сторона Э4.2). Правило — в домене
+   * (`productTypeSelectionHasOnlyEngine`), как и первое.
+   */
+  const productOnlyColumnsHidden = useMemo(
+    () => productTypeSelectionHasOnlyEngine(facets.productType),
+    [facets.productType],
+  );
   const facetFields = useMemo<EngineFacetId[]>(() => {
     const raw = Array.isArray(listState.facetFields) ? listState.facetFields : [];
     const known = raw.filter((id): id is EngineFacetId => ENGINE_FACETS.some((f) => f.id === id));
@@ -972,6 +999,8 @@ export function EnginesPage(props: {
           const r = (productTypeRank(a) - productTypeRank(b)) * dir;
           return r !== 0 ? r : String(a.engineNumber ?? '').localeCompare(String(b.engineNumber ?? ''), 'ru');
         }
+        case 'productName':
+          return byText(String(a.productName ?? ''), String(b.productName ?? ''));
         case 'engineStage': {
           // Сортировка — по линейке этапов, а не по алфавиту: «Сборка» обязана стоять
           // позже «Укладки» независимо от букв. Без этапа — раньше всех (как без даты).
@@ -1267,6 +1296,19 @@ export function EnginesPage(props: {
         render: (e) => PRODUCT_CARD_TYPE_LABELS[productCardTypeOf({ productType: e.productType })],
       },
       {
+        // Наименование изделия (`product_name`): изделие называется своим именем, а не
+        // маркой двигателя. У карточек двигателей поле пусто — поэтому колонка
+        // изделиевая (PRODUCT_ONLY_COLUMN_IDS) и прячется, когда отобран только «Двигатель».
+        id: 'productName',
+        label: 'Наименование',
+        tabletLabel: 'Наим.',
+        sortable: true,
+        sortKey: 'productName',
+        kind: 'name',
+        printValue: (e) => String(e.productName ?? ''),
+        render: (e) => String(e.productName ?? '') || '-',
+      },
+      {
         id: 'reclamation',
         label: 'Рекламация',
         tabletLabel: 'Рекл.',
@@ -1497,9 +1539,11 @@ export function EnginesPage(props: {
         .filter((col) => columnLayout.isVisible(col.id))
         // Э4.2: колонки двигателя уходят из показа, когда в отборе только изделия и
         // детали. Раскладка колонок при этом не трогается (см. ENGINE_ONLY_COLUMN_IDS).
-        .filter((col) => !engineOnlyColumnsHidden || !ENGINE_ONLY_COLUMN_IDS.has(col.id)),
+        .filter((col) => !engineOnlyColumnsHidden || !ENGINE_ONLY_COLUMN_IDS.has(col.id))
+        // Э5.2c: колонки изделия уходят, когда в отборе только двигатели.
+        .filter((col) => !productOnlyColumnsHidden || !PRODUCT_ONLY_COLUMN_IDS.has(col.id)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- useColumnLayout returns a fresh object/isVisible every render; the data isVisible reads (order/hidden) is already in deps, adding columnLayout would recompute the memo on every render
-    [columnLayout.order, columnLayout.hidden, columnsById, engineOnlyColumnsHidden],
+    [columnLayout.order, columnLayout.hidden, columnsById, engineOnlyColumnsHidden, productOnlyColumnsHidden],
   );
   // Колонку «Превью» оператор убирает прямо в шапке столбцов (владелец 08.09.2026), поэтому
   // отдельной кнопки-тумблера больше нет: высоту строки определяет сама видимость колонки.
@@ -1653,7 +1697,9 @@ export function EnginesPage(props: {
       .filter((col): col is EngineColumn => Boolean(col))
       // Э4.2: те же колонки двигателя, что ушли из тела (visibleColumns). Иначе
       // шапка и тело разъедутся: в шапке колонка есть, а ячеек под ней нет.
-      .filter((col) => !engineOnlyColumnsHidden || !ENGINE_ONLY_COLUMN_IDS.has(col.id));
+      .filter((col) => !engineOnlyColumnsHidden || !ENGINE_ONLY_COLUMN_IDS.has(col.id))
+      // Э5.2c: те же колонки изделия, что ушли из тела.
+      .filter((col) => !productOnlyColumnsHidden || !PRODUCT_ONLY_COLUMN_IDS.has(col.id));
     const allVisibleSelected = displayRows.length > 0 && displayRows.every((e) => selection.isSelected(String(e.id)));
     const someVisibleSelected = displayRows.some((e) => selection.isSelected(String(e.id)));
     return (
