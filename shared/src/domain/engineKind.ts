@@ -31,6 +31,7 @@
  * интерфейс мог показать оператору, откуда взято значение.
  */
 import { CONTRACT_KIND_LABELS, parseContractKind, type ContractKind } from './contract.js';
+import { productCardTypeOf } from './productCard.js';
 
 /** Откуда взят вид двигателя. */
 export type EngineKindSource = 'contract' | 'card' | 'counterparty' | 'none';
@@ -226,7 +227,7 @@ export function counterpartyKindFilterNote(args: {
  * то же для карточки и для пачечного приёма (второй вход в ту же дверь).
  */
 export type EngineKindRequirement =
-  | { ok: true; kind: ContractKind; source: 'contract' | 'card' }
+  | { ok: true; kind: ContractKind | null; source: 'contract' | 'card' | 'not_required' }
   | { ok: false; error: string };
 
 /**
@@ -237,6 +238,15 @@ export type EngineKindRequirementSources = {
   contractKind?: unknown;
   /** Ручной вид в карточке двигателя. */
   cardKind?: unknown;
+  /**
+   * Вид экземпляра карточки (`product_type`): пусто ⇒ **двигатель**.
+   *
+   * У карточки изделия или детали вида двигателя (ГОЗ/гражданский) НЕТ: изделие
+   * называется своим наименованием. Поэтому гейт вида у такой карточки не
+   * спрашивается вовсе — иначе карточку изделия было бы не сохранить (а офлайн-приём
+   * изделия создаёт именно такую карточку).
+   */
+  productType?: unknown;
 };
 
 /** Текст отказа для оператора. */
@@ -246,12 +256,20 @@ export const ENGINE_KIND_REQUIRED_MESSAGE =
 /**
  * Проверка вида для заведения двигателя. `ok: false` — вид не задан, и карточку
  * сохранять нельзя: возвращаем текст для оператора.
+ *
+ * Вид экземпляра (`product_type`) — изделие или деталь: вида двигателя у такой карточки
+ * нет, и спрашивать его нельзя (карточку изделия иначе не сохранить). Это ПЕРЕД
+ * отказом, но ПОСЛЕ договора и ручного значения: если вид у карточки всё-таки стоит,
+ * он остаётся источником — молча выбрасывать поставленное оператором нельзя.
  */
 export function engineKindRequirement(sources: EngineKindRequirementSources | null | undefined): EngineKindRequirement {
   const fromContract = parseContractKind(sources?.contractKind);
   if (fromContract) return { ok: true, kind: fromContract, source: 'contract' };
   const fromCard = parseContractKind(sources?.cardKind);
   if (fromCard) return { ok: true, kind: fromCard, source: 'card' };
+  if (productCardTypeOf({ productType: sources?.productType as string | null | undefined }) !== 'engine') {
+    return { ok: true, kind: null, source: 'not_required' };
+  }
   return { ok: false, error: ENGINE_KIND_REQUIRED_MESSAGE };
 }
 

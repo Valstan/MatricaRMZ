@@ -205,8 +205,12 @@ export async function saveEngineCardGated(
     if (!(await engineEntityExists(db, id))) {
       const contractId = pickField(fields.contract_id, (replica as Record<string, unknown> | null)?.contractId);
       const manualKind = pickField(fields.engine_kind, (replica as Record<string, unknown> | null)?.engineKind);
+      // Вид экземпляра карточки (Э4.3): у изделия или детали вида двигателя (ГОЗ/
+      // гражданский) нет, и требовать его нельзя — иначе карточку изделия не
+      // сохранить (а офлайн-приём изделия создаёт именно такую карточку).
+      const productType = pickField(fields.product_type, (replica as Record<string, unknown> | null)?.productType);
       const contractKind = contractId ? await getContractKindById(db, contractId) : null;
-      const required = engineKindRequirement({ contractKind, cardKind: manualKind });
+      const required = engineKindRequirement({ contractKind, cardKind: manualKind, productType });
       if (!required.ok) return { ok: false, error: required.error };
     }
     // Deferred-create (как setAttr): сущность материализуется первой реальной
