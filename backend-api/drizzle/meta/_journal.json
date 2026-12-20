@@ -1072,6 +1072,13 @@
       "when": 1797599782417,
       "tag": "0149_product_card_name",
       "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1797714000000,
+      "tag": "0150_product_card_numbers_seq",
+      "breakpoints": true
     }
   ]
 }

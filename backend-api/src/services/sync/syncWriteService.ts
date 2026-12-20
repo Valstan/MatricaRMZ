@@ -759,6 +759,11 @@ export async function writeSyncChanges(
     if (touchedEngines) {
       const { kickEngineNumberReconcile } = await import('../engineNumbersService.js');
       await kickEngineNumberReconcile();
+      // Номер карточки ИЗДЕЛИЯ — из своего реестра (`erp_product_card_numbers`).
+      // Карточка изделия — та же карточка двигателя (вид различает `product_type`),
+      // поэтому тот же батч может привезти её — и номер изделия должен выдать сервер.
+      const { kickProductCardNumberReconcile } = await import('../productCardNumbersService.js');
+      await kickProductCardNumberReconcile();
     }
   }
 

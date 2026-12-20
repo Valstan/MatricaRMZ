@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ENGINE_CARD_PRODUCT_TYPES,
+  PRODUCT_CARD_PRODUCT_TYPES,
   PRODUCT_CARD_TYPES,
   PRODUCT_CARD_TYPE_LABELS,
   PRODUCT_WORK_KINDS,
@@ -87,6 +89,31 @@ describe('вид экземпляра не путается с видом раб
     // Изделие может быть и ремонтом, и изготовлением — это разные вещи.
     for (const cardType of PRODUCT_CARD_TYPES) {
       expect(PRODUCT_WORK_KINDS).not.toContain(cardType);
+    }
+  });
+});
+
+// Наборы видов экземпляра — ОДИН источник правды для двух выдач номера (номер
+// изделия и номер двигателя). Разошлись бы — у карточки изделия оказалось бы два
+// номера, а в списке «Продукция» показывался бы RMZ вместо номера изделия.
+describe('наборы видов экземпляра: изделие против двигателя', () => {
+  it('не-двигатели — изделие и деталь', () => {
+    expect([...PRODUCT_CARD_PRODUCT_TYPES]).toEqual(['product', 'part']);
+  });
+
+  it('двигатели — пустой вид (не задан) и явный engine', () => {
+    expect([...ENGINE_CARD_PRODUCT_TYPES]).toEqual(['', 'engine']);
+  });
+
+  it('наборы не пересекаются и покрывают все виды', () => {
+    const all = [...PRODUCT_CARD_PRODUCT_TYPES, ...ENGINE_CARD_PRODUCT_TYPES];
+    expect(new Set(all).size).toBe(all.length);
+    // Пустое значение вида (карточки до 17.12.2026) — двигатель.
+    expect([...ENGINE_CARD_PRODUCT_TYPES]).toContain('');
+    for (const t of PRODUCT_CARD_TYPES) {
+      expect(
+        [...PRODUCT_CARD_PRODUCT_TYPES, ...ENGINE_CARD_PRODUCT_TYPES].includes(t),
+      ).toBe(true);
     }
   });
 });
