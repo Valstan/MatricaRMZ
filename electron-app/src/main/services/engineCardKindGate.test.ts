@@ -6,7 +6,7 @@ import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { describe, expect, it } from 'vitest';
 
-import { ENGINE_KIND_REQUIRED_MESSAGE } from '@matricarmz/shared';
+import { ENGINE_KIND_REQUIRED_MESSAGE, PRODUCT_CARD_NAME_REQUIRED_MESSAGE } from '@matricarmz/shared';
 
 import { saveEngineCardGated } from './engineCardWrite.js';
 
@@ -166,5 +166,37 @@ describe('гейт вида при заведении двигателя', () =>
     });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error).toBe(ENGINE_KIND_REQUIRED_MESSAGE);
+  });
+});
+
+// Э5.2a — наименование карточки изделия обязательно: изделие называется своим
+// именем (двигатель — маркой), и карточка изделия без имени — не изделие.
+describe('наименование карточки изделия', () => {
+  it('новое изделие без наименования не сохраняется', async () => {
+    const sqlite = makeDb();
+    const res = await saveEngineCardGated(deps(sqlite), 'product-2', {
+      product_type: 'product',
+      product_name: '   ',
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toBe(PRODUCT_CARD_NAME_REQUIRED_MESSAGE);
+    // Отбитая запись не оставляет ни карточки, ни сущности.
+    expect(entityExists(sqlite, 'product-2')).toBe(false);
+    expect(cardRow(sqlite, 'product-2')).toBeUndefined();
+  });
+
+  it('перевод двигателя в изделие без наименования — отказ (правило на всех записях)', async () => {
+    const sqlite = makeDb();
+    // Карточка уже заведена (двигатель) — правило имени должно действовать и на
+    // правке, а не только на заведении.
+    sqlite
+      .prepare("INSERT INTO entities (id, type_id, created_at, updated_at) VALUES ('engine-old', 't-engine', 1, 1)")
+      .run();
+    const res = await saveEngineCardGated(deps(sqlite), 'engine-old', {
+      product_type: 'product',
+      product_name: '',
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toBe(PRODUCT_CARD_NAME_REQUIRED_MESSAGE);
   });
 });

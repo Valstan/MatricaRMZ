@@ -11,6 +11,8 @@ import {
   parseProductWorkKind,
   productCardTypeLabel,
   productCardTypeOf,
+  productCardNameMissing,
+  productCardNameExplicitlyCleared,
   productTypeSelectionHasOnlyNonEngine,
   productWorkKindLabel,
 } from './productCard.js';
@@ -118,8 +120,7 @@ describe('наборы видов экземпляра: изделие прот�
   });
 });
 
-describe('отбор вида экземпляра: только не-двигательные виды', () => {
-  it('изделия и детали — да', () => {
+describe('отбор вида экземпляра: только не-двигательные виды', () => {  it('изделия и детали — да', () => {
     expect(productTypeSelectionHasOnlyNonEngine(['product'])).toBe(true);
     expect(productTypeSelectionHasOnlyNonEngine(['part'])).toBe(true);
     expect(productTypeSelectionHasOnlyNonEngine(['product', 'part'])).toBe(true);
@@ -140,5 +141,39 @@ describe('отбор вида экземпляра: только не-двига
     // Отбор из одних неизвестных кодов — это не отбор изделий: прятать колонки
     // двигателя нельзя, в списке могут быть двигатели.
     expect(productTypeSelectionHasOnlyNonEngine(['product_item'])).toBe(false);
+  });
+});
+
+// Э5.2a — карточке изделия нужно наименование: изделие называется своим именем
+// (двигатель — маркой), и карточка без имени в списке была бы пустой строкой.
+describe('наименование карточки изделия', () => {
+  it('у изделия и детали без имени — не хватает', () => {
+    expect(productCardNameMissing({ productType: 'product', productName: '' })).toBe(true);
+    expect(productCardNameMissing({ productType: 'product', productName: '   ' })).toBe(true);
+    expect(productCardNameMissing({ productType: 'product', productName: null })).toBe(true);
+    expect(productCardNameMissing({ productType: 'part' })).toBe(true);
+  });
+
+  it('у изделия с именем — всё в порядке', () => {
+    expect(productCardNameMissing({ productType: 'product', productName: 'Редуктор' })).toBe(false);
+    expect(productCardNameMissing({ productType: 'part', productName: 'Вал' })).toBe(false);
+  });
+
+  it('у двигателя имя не требуется (двигатель называется маркой)', () => {
+    // Пустой вид экземпляра — двигатель (карточки до 17.12.2026 — двигатели).
+    expect(productCardNameMissing({ productType: '', productName: '' })).toBe(false);
+    expect(productCardNameMissing({ productType: null })).toBe(false);
+    expect(productCardNameMissing({ productType: 'engine', productName: '' })).toBe(false);
+  });
+
+  it('явно снятое имя — отдельно от «не прислано»', () => {
+    // Серверная дверь отбивает только явное снятие (пустая строка): `null` значит
+    // «оператор не трогал», и такая строка — легитимная правка.
+    expect(productCardNameExplicitlyCleared({ productType: 'product', productName: '' })).toBe(true);
+    expect(productCardNameExplicitlyCleared({ productType: 'product', productName: '  ' })).toBe(true);
+    expect(productCardNameExplicitlyCleared({ productType: 'product', productName: null })).toBe(false);
+    expect(productCardNameExplicitlyCleared({ productType: 'product' })).toBe(false);
+    expect(productCardNameExplicitlyCleared({ productType: 'product', productName: 'Редуктор' })).toBe(false);
+    expect(productCardNameExplicitlyCleared({ productType: 'engine', productName: '' })).toBe(false);
   });
 });

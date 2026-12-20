@@ -104,6 +104,56 @@ describe('pre-sign гейты push карточек (E3a)', () => {
     expect(db.select).not.toHaveBeenCalled();
   });
 
+  // Э5.2a — карточка изделия: наименование обязательно (изделие называется своим
+  // именем, двигатель — маркой), а дубли по документному номеру ловит тот же
+  // гейт, что у двигателей.
+  it('карточка изделия без наименования — skip до подписи', async () => {
+    const r = await partitionEngineCardGates([
+      input({ ...BASE_ROW, product_type: 'product', product_name: '' }),
+    ]);
+    expect(r.allowed).toHaveLength(0);
+    expect(r.skipped).toEqual([
+      {
+        table: SyncTableName.ErpEngineCards,
+        row_id: EID,
+        reason: ENGINE_CARD_GATE_REASONS.productNameMissing,
+      },
+    ]);
+  });
+
+  it('неприсланное имя (null) — строка проходит: merge имя не затирает', async () => {
+    // `null` по merge-семантике значит «оператор это не трогал»: серверное имя
+    // остаётся. Отбивать такую строку было бы отказом легитимной правки.
+    const r = await partitionEngineCardGates([
+      input({ ...BASE_ROW, product_type: 'product', product_name: null }),
+    ]);
+    expect(r.skipped).toEqual([]);
+    expect(r.allowed).toHaveLength(1);
+  });
+
+  it('карточка изделия с наименованием — проходит', async () => {
+    const r = await partitionEngineCardGates([
+      input({ ...BASE_ROW, product_type: 'product', product_name: 'Редуктор' }),
+    ]);
+    expect(r.skipped).toEqual([]);
+    expect(r.allowed).toHaveLength(1);
+  });
+
+  it('карточка двигателя без наименования — проходит (двигатель называется маркой)', async () => {
+    const r = await partitionEngineCardGates([input({ ...BASE_ROW })]);
+    expect(r.skipped).toEqual([]);
+    expect(r.allowed).toHaveLength(1);
+  });
+
+  it('дубль документного номера у карточки изделия — skip (тот же гейт, что у двигателей)', async () => {
+    selectQueue.push([{ entityId: OTHER, valueJson: '"A-1"' }]);
+    const r = await partitionEngineCardGates([
+      input({ ...BASE_ROW, product_type: 'product', product_name: 'Редуктор' }),
+    ]);
+    expect(r.allowed).toHaveLength(0);
+    expect(r.skipped[0]?.reason).toBe(ENGINE_CARD_GATE_REASONS.numberDup);
+  });
+
   it('чужие таблицы не трогает', async () => {
     const other: SyncWriteInput = {
       type: 'upsert',

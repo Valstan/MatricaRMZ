@@ -47,6 +47,9 @@ const KNOWN_TOKENS: Array<[string, string]> = [
   ['LWW_REJECTED_REASON', LWW_REJECTED_REASON],
   ['ENGINE_CARD_GATE_REASONS.numberDup', ENGINE_CARD_GATE_REASONS.numberDup],
   ['ENGINE_CARD_GATE_REASONS.pairDup', ENGINE_CARD_GATE_REASONS.pairDup],
+  // Карточка изделия без наименования (Э5.2a): причина из общего набора
+  // (`shared/src/domain/syncSkipReasons.ts`), клиент её понимает.
+  ['ENGINE_CARD_GATE_REASONS.productNameMissing', ENGINE_CARD_GATE_REASONS.productNameMissing],
   ['ENGINE_DELETE_REASON_REQUIRED', ENGINE_DELETE_REASON_REQUIRED],
   // Замок двигателя: `reserved:<кто>:<когда>` — клиент ждёт, когда снимут.
   ['engineReservationSkipReason', engineReservationSkipReason({ holderLogin: 'tester', expiresAt: 1_700_000_000_000 } as never)],

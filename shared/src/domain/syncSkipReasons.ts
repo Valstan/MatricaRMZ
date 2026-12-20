@@ -67,6 +67,14 @@ export const ENGINE_PAIR_DUP_REASON = 'engine_pair_dup';
 /** Удаление карточки без причины: сервер такое удаление не принимает. */
 export const ENGINE_DELETE_REASON_REQUIRED_REASON = 'engine_delete_reason_required';
 
+/**
+ * У карточки изделия нет наименования (Э5.2a).
+ *
+ * Изделие называется своим именем (двигатель — маркой), и карточка изделия без
+ * имени — не изделие. Отказ ПОСТОЯННЫЙ: ретрай не поможет, надо назвать изделие.
+ */
+export const PRODUCT_CARD_NAME_MISSING_REASON = 'product_card_name_missing';
+
 /** Ссылочная целостность: строка ссылается на отсутствующее. */
 export const INVALID_REFERENCE_REASON = 'invalid_reference';
 
@@ -175,6 +183,7 @@ export function isPermanentSkipReason(reason: unknown): boolean {
   if (text === FORBIDDEN_REASON || text.startsWith(`${FORBIDDEN_REASON}:`)) return true;
   if (text === ENGINE_NUMBER_DUP_REASON || text === ENGINE_PAIR_DUP_REASON) return true;
   if (text === ENGINE_DELETE_REASON_REQUIRED_REASON) return true;
+  if (text === PRODUCT_CARD_NAME_MISSING_REASON) return true;
   if (text === INVALID_ROW_REASON) return true;
   // Битая ссылка: постоянна ТОЛЬКО удалённая цель. «Не найдено» и «не того типа»
   // лечатся иначе: первая может дозреть приходом, вторую правит оператор.
@@ -217,6 +226,7 @@ export function isKnownSyncSkipReason(reason: unknown): boolean {
   if (text === FORBIDDEN_REASON || text.startsWith(`${FORBIDDEN_REASON}:`)) return true;
   if (text === ENGINE_NUMBER_DUP_REASON || text === ENGINE_PAIR_DUP_REASON) return true;
   if (text === ENGINE_DELETE_REASON_REQUIRED_REASON) return true;
+  if (text === PRODUCT_CARD_NAME_MISSING_REASON) return true;
   if (text.startsWith(INVALID_REFERENCE_REASON)) return true;
   return false;
 }
@@ -275,6 +285,7 @@ export function describeSyncSkipReason(reason: unknown): string {
   if (text === ENGINE_NUMBER_DUP_REASON) return 'номер двигателя занят другим двигателем';
   if (text === ENGINE_PAIR_DUP_REASON) return 'пара клейма занята другим двигателем';
   if (text === ENGINE_DELETE_REASON_REQUIRED_REASON) return 'удаление двигателя без причины';
+  if (text === PRODUCT_CARD_NAME_MISSING_REASON) return 'у карточки изделия нет наименования';
   if (text === FORBIDDEN_REASON || text.startsWith(`${FORBIDDEN_REASON}:`)) return 'запрет по правам';
   const referenceKind = invalidReferenceReasonKind(text);
   if (referenceKind) return INVALID_REFERENCE_REASON_TEXT[referenceKind];

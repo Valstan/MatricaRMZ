@@ -9,6 +9,7 @@ import {
   LEGACY_CONFLICT_REASON,
   LWW_REJECTED_REASON,
   MISSING_DEPENDENCY_REASON,
+  PRODUCT_CARD_NAME_MISSING_REASON,
   RESERVED_REASON_PREFIX,
   classifySyncSkipReason,
   isPermanentSkipReason,
@@ -75,6 +76,7 @@ describe('постоянство отказа — правило одно на �
     expect(isPermanentSkipReason(ENGINE_NUMBER_DUP_REASON)).toBe(true);
     expect(isPermanentSkipReason(ENGINE_PAIR_DUP_REASON)).toBe(true);
     expect(isPermanentSkipReason(ENGINE_DELETE_REASON_REQUIRED_REASON)).toBe(true);
+    expect(isPermanentSkipReason(PRODUCT_CARD_NAME_MISSING_REASON)).toBe(true);
     expect(isPermanentSkipReason(INVALID_ROW_REASON)).toBe(true);
   });
 
