@@ -418,6 +418,12 @@ function engineRowSignature(e: EngineListItem): string {
     e.updatedAt ?? 0,
     e.syncStatus ?? '',
     e.engineNumber ?? '',
+    // Сквозные номера карточек выдаёт сервер, и они приезжают СВОИМ pull'ом — правки
+    // самой карточки в этот момент может не быть. Без номера в подписи перечитанный
+    // список выглядит «тем же», отбрасывается — и оператор не увидит номер, пока не
+    // изменится что-то другое. Список номера (РМЗ) и номер изделия (Э5.2c) — оба.
+    e.rmzCode ?? '',
+    e.productNumber ?? '',
     e.internalNumber ?? '',
     e.internalNumberYear ?? '',
     e.engineBrand ?? '',
