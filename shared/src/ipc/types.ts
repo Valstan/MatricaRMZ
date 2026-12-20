@@ -488,6 +488,15 @@ export type EngineListItem = {
   rmzSeq?: number;
   /** Тот же номер текстом — денормализация ради поиска, как `internalNumberFull`. */
   rmzCode?: string;
+  /**
+   * Номер карточки ИЗДЕЛИЯ (`ИЗД12`) из реестра `erp_product_card_numbers`: его тоже
+   * выдаёт сервер, клиент только читает.
+   *
+   * Номер лежит в РЕЕСТРЕ, а не в строке карточки (колонки `product_number` у
+   * `erp_engine_cards` нет) ⇒ берём по `product_id` (= id карточки). Пусто, пока сервер
+   * номер не выдал, — номер не выдумываем (как и RMZ-номер).
+   */
+  productNumber?: string | null;
   engineBrand?: string;
   engineBrandId?: string;
   /**
@@ -646,6 +655,11 @@ export type EngineDetails = {
   attributes: Record<string, unknown>;
   /** Сквозной номер карточки (`RMZ451`); пусто, пока сервер его не выдал. */
   rmzSeq?: number;
+  /**
+   * Номер карточки изделия (`ИЗД12`) из реестра `erp_product_card_numbers` (Э5.2c);
+   * пусто, пока сервер его не выдал. В строке карточки такой колонки нет.
+   */
+  productNumber?: string | null;
 };
 
 /**

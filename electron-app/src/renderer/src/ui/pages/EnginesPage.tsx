@@ -23,6 +23,8 @@ import {
   facetRangeOf,
   isEngineAtPlant,
   productCardTypeOf,
+  productCardNumberSortKey,
+  parseProductCardNumber,
   productTypeSelectionHasOnlyNonEngine,
   isFactoryStageActive,
   migrateEngineListFacetSelection,
@@ -237,6 +239,8 @@ export type EnginesPageUiState = {
     | 'kind'
     /** Вид экземпляра карточки (двигатель / изделие / деталь) — Э4. */
     | 'productType'
+    /** Номер карточки изделия (`ИЗД12`) из реестра — Э5.2c. */
+    | 'productNumber'
     /** Цех последнего события истории (13.10.2026). */
     | 'workshop'
     /** Дата прохождения выбранного в фильтре «История» этапа (12.10.2026). */
@@ -937,6 +941,13 @@ export function EnginesPage(props: {
         // Номер РМЗ сортируется по числу, а не по строке: `RMZ1000` позже `RMZ451`.
         case 'rmzNumber':
           return byText(engineRmzNumberSortKey(a.rmzSeq), engineRmzNumberSortKey(b.rmzSeq));
+        // Номер изделия — по числу из номера (`ИЗД12` ⇒ 12): строковое сравнение
+        // поставило бы `ИЗД100` раньше `ИЗД12`.
+        case 'productNumber':
+          return byText(
+            productCardNumberSortKey(parseProductCardNumber(a.productNumber)),
+            productCardNumberSortKey(parseProductCardNumber(b.productNumber)),
+          );
         case 'engineBrand':
           return byText(String(a.engineBrand ?? ''), String(b.engineBrand ?? ''));
         case 'customerName':
@@ -1227,6 +1238,19 @@ export function EnginesPage(props: {
         kind: 'name',
         printValue: (e) => formatEngineRmzNumber(e.rmzSeq),
         render: (e) => formatEngineRmzNumber(e.rmzSeq) || '-',
+      },
+      {
+        // Номер карточки ИЗДЕЛИЯ (`ИЗД12`) — из реестра `erp_product_card_numbers`
+        // (Э5.2c). Выдаёт его сервер, в строке карточки его нет ⇒ приезжает репликой.
+        // Пока сервер номер не выдал — пусто (номер не выдумываем).
+        id: 'productNumber',
+        label: '№ изделия',
+        tabletLabel: '№ изд.',
+        sortable: true,
+        sortKey: 'productNumber',
+        kind: 'name',
+        printValue: (e) => String(e.productNumber ?? ''),
+        render: (e) => String(e.productNumber ?? '') || '-',
       },
       { id: 'engineBrand', label: 'Марка', sortable: true, sortKey: 'engineBrand', kind: 'name', render: (e) => e.engineBrand ?? '-' },
       {

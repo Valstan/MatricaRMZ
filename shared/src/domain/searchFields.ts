@@ -60,6 +60,10 @@ export type SearchFieldMatch = {
 export const SEARCH_FIELDS: Partial<Record<GlobalSearchKind, SearchFieldDescriptor[]>> = {
   engine: [
     { id: 'engine_number', label: 'номеру двигателя', title: 'номер двигателя', keys: ['engineNumber', 'engine_number', 'number'] },
+    // Номер карточки изделия (`ИЗД12`, Э5.2c) — сразу за номером двигателя: у карточки
+    // изделия номера двигателя нет (пусто), и номер изделия тогда становится первым
+    // непустым совпадением — как и просил владелец для «прочих» строк.
+    { id: 'product_number', label: 'номеру изделия', title: 'номер изделия', keys: ['productNumber'] },
     { id: 'internal_number', label: 'внутреннему номеру', title: 'внутренний номер', keys: ['internalNumberFull', 'internalNumber', 'internal_number'] },
     { id: 'contract', label: 'договору', title: 'номер контракта', keys: ['contractName', 'contractSectionNumber', 'contractNumber'] },
     { id: 'brand', label: 'марке', title: 'марка', keys: ['engineBrand', 'brand'] },

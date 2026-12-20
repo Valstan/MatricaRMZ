@@ -46,6 +46,7 @@ import {
   isValidEngineInternalNumberYear,
   normalizeLookupCompact,
   parseContractSections,
+  PRODUCT_CARD_PRODUCT_TYPES,
   resolveEngineCustomer,
   resolveEngineKind,
   shortContractSuffixLabel,
@@ -56,7 +57,7 @@ import {
   type EngineStageEntry,
 } from '@matricarmz/shared';
 
-import { attributeDefs, attributeValues, entities, entityTypes, erpCounterparties, erpEngineCards, erpEngineNumbers, operations } from '../database/schema.js';
+import { attributeDefs, attributeValues, entities, entityTypes, erpCounterparties, erpEngineCards, erpEngineNumbers, erpProductCardNumbers, operations } from '../database/schema.js';
 import { collectChunked } from '../utils/sqlChunks.js';
 import { mergeStrictCardAttrs, readEngineCardStrict, strictRowToSnake, type EavCardAttr } from './engineCardsReplica.js';
 import { listReclamationDefectNaturesFromQueue, loadEngineReclamationFactsMap } from './engineReclamationReplica.js';
@@ -1334,6 +1335,39 @@ export async function listEngines(
   }
   mark('strictCards');
 
+  // Номер карточки ИЗДЕЛИЯ (`ИЗД12`): его тоже выдаёт сервер, и лежит он в РЕЕСТРЕ
+  // (`erp_product_card_numbers`), а не в строке карточки — колонки `product_number` у
+  // `erp_engine_cards` нет ⇒ берём по `product_id` (= id карточки), как RMZ-номер берётся
+  // по id. Реестр нужен только для карточек-продуктов: у двигателя номера изделия не бывает.
+  const productNumberByEngineId = new Map<string, string>();
+  const productCardIds = [...strictByEngineId.values()]
+    .filter((card) =>
+      // Вид экземпляра — по доменному набору (`domain/productCard.ts`): product/part ⇒
+      // карточка изделия, пусто или 'engine' ⇒ двигатель (номера изделия у него нет).
+      PRODUCT_CARD_PRODUCT_TYPES.some((t) => t === String(card.productType ?? '')),
+    )
+    .map((card) => String(card.id));
+  if (productCardIds.length > 0) {
+    const productNumberRows = await collectChunked(productCardIds, (idsChunk) =>
+      db
+        .select({
+          productId: erpProductCardNumbers.productId,
+          productNumber: erpProductCardNumbers.productNumber,
+        })
+        .from(erpProductCardNumbers)
+        .where(inArray(erpProductCardNumbers.productId, idsChunk))
+        // Best-effort: в неполной схеме (тесты, старая сборка) таблицы реестра нет ⇒
+        // номера изделия просто нет, это не ошибка чтения списка.
+        .catch(() => [] as Array<{ productId: string | null; productNumber: string | null }>),
+    );
+    for (const r of productNumberRows) {
+      const cardId = String(r.productId ?? '').trim();
+      const code = String(r.productNumber ?? '').trim();
+      if (cardId && code) productNumberByEngineId.set(cardId, code);
+    }
+  }
+  mark('productNumbers');
+
   // Сквозной номер карточки: реплика `erp_engine_numbers` приезжает обычным pull, выдаёт
   // номер сервер. Нет строки — карточка ещё не доехала до сервера; пусто и показываем.
   const rmzSeqByEngineId = new Map<string, number>();
@@ -1668,6 +1702,9 @@ export async function listEngines(
     const scrapBranchLive =
       lastStageCode === 'scrap_branch' && !isScrapResolvedFor(scrapResolvedAt, lastStageAt);
     const rmzSeq = rmzSeqByEngineId.get(e.id);
+    // Номер карточки изделия — из реестра (`erp_product_card_numbers`): пусто, пока
+    // сервер его не выдал; номер не выдумываем (как и RMZ-номер).
+    const productNumber = productNumberByEngineId.get(e.id);
     // Карточка продукции (Э4): вид экземпляра, имя и позиция номенклатуры живут
     // в строгой реплике, а НЕ в EAV (новых кодов атрибутов там нет) ⇒ берём их
     // прямо из строки реплики, минуя сборку EAV-значений выше.
@@ -1679,6 +1716,7 @@ export async function listEngines(
       ...(internalNumberYear != null ? { internalNumberYear } : {}),
       internalNumberFull: formatEngineInternalNumber(internalNumber ?? '', internalNumberYear),
       ...(rmzSeq != null ? { rmzSeq, rmzCode: formatEngineRmzNumber(rmzSeq) } : {}),
+      ...(productNumber ? { productNumber } : {}),
       engineBrand: engineBrand ?? '',
       engineBrandId: engineBrandId ?? '',
       // Вид экземпляра: пусто ⇒ двигатель (правило домена `productCard.ts`).
@@ -1818,6 +1856,27 @@ async function readEngineRmzSeq(db: BetterSQLite3Database, id: string): Promise<
   return Number.isFinite(seq) && seq > 0 ? seq : null;
 }
 
+/**
+ * Номер карточки ИЗДЕЛИЯ (`ИЗД12`) из реестра выданных номеров.
+ *
+ * Номер лежит в реестре, а не в строке карточки (колонки `product_number` у
+ * `erp_engine_cards` нет) ⇒ берём по `product_id` (= id карточки). Пусто — сервер номер
+ * ещё не выдал (карточка создана офлайн): подставлять вместо него чужой номер нельзя.
+ *
+ * Best-effort: в неполной схеме (тесты, старая сборка) таблицы реестра нет ⇒ номера
+ * просто нет, это не ошибка чтения карточки.
+ */
+async function readProductCardNumber(db: BetterSQLite3Database, id: string): Promise<string | null> {
+  const rows = await db
+    .select({ productNumber: erpProductCardNumbers.productNumber })
+    .from(erpProductCardNumbers)
+    .where(eq(erpProductCardNumbers.productId, id))
+    .limit(1)
+    .catch(() => [] as Array<{ productNumber: string | null }>);
+  const code = String(rows[0]?.productNumber ?? '').trim();
+  return code || null;
+}
+
 export async function getEngineDetails(db: BetterSQLite3Database, id: string): Promise<EngineDetails> {
   const e = await db.select().from(entities).where(eq(entities.id, id)).limit(1);
   if (!e[0]) {
@@ -1829,6 +1888,7 @@ export async function getEngineDetails(db: BetterSQLite3Database, id: string): P
     const attr = mergeStrictCardAttrs({}, strict, Number(strict?.updatedAt ?? 0));
     const ts = nowMs();
     const freshRmzSeq = await readEngineRmzSeq(db, id);
+    const freshProductNumber = await readProductCardNumber(db, id);
     return {
       id,
       typeId: await getEngineTypeId(db),
@@ -1838,6 +1898,7 @@ export async function getEngineDetails(db: BetterSQLite3Database, id: string): P
       syncStatus: 'pending',
       attributes: attr,
       ...(freshRmzSeq != null ? { rmzSeq: freshRmzSeq } : {}),
+      ...(freshProductNumber ? { productNumber: freshProductNumber } : {}),
     };
   }
 
@@ -1860,6 +1921,7 @@ export async function getEngineDetails(db: BetterSQLite3Database, id: string): P
   const strict = await readEngineCardStrict(db, id).catch(() => null);
   const merged = mergeStrictCardAttrs(eav, strict, Number(strict?.updatedAt ?? 0));
   const rmzSeq = await readEngineRmzSeq(db, id);
+  const productNumber = await readProductCardNumber(db, id);
 
   return {
     id: e[0].id,
@@ -1870,6 +1932,7 @@ export async function getEngineDetails(db: BetterSQLite3Database, id: string): P
     syncStatus: e[0].syncStatus,
     attributes: merged,
     ...(rmzSeq != null ? { rmzSeq } : {}),
+    ...(productNumber ? { productNumber } : {}),
   };
 }
 

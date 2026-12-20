@@ -1150,6 +1150,9 @@ export function EngineDetailsPage(props: {
   // Сквозной номер карточки выдаёт сервер — карточка только показывает. Пока не выдан,
   // строка говорит «присваивается»: подставить чужой номер здесь было бы хуже пустоты.
   const rmzCode = formatEngineRmzNumber(props.engine.rmzSeq);
+  // Номер карточки ИЗДЕЛИЯ (`ИЗД12`) — выдаёт сервер и приезжает репликой реестра
+  // номеров (Э5.2c): карточка только показывает. Пусто, пока сервер его не выдал.
+  const productNumber = String(props.engine.productNumber ?? '').trim();
 
   // Живая проверка занятости пары — оператор видит отказ до сохранения, а не после.
   useEffect(() => {
@@ -2346,6 +2349,30 @@ export function EngineDetailsPage(props: {
         </span>
       ),
     },
+    // Номер карточки ИЗДЕЛИЯ (`ИЗД12`) — только у вида «изделие/деталь». У двигателя
+    // такого номера не бывает (двигатель получает номер RMZ), и поле не должно обещать
+    // ожидание номера, которого не будет никогда. Номер выдаёт сервер и приезжает
+    // репликой реестра (Э5.2c): в строке карточки его нет.
+    productType !== 'engine'
+      ? {
+          code: 'product_number',
+          defaultOrder: 17,
+          label: 'Номер изделия',
+          value: productNumber,
+          render: (
+            <span
+              title="Сквозной номер карточки изделия: выдаёт сервер, не переиспользуется и остаётся в истории после удаления"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}
+            >
+              {productNumber ? (
+                <b>{productNumber}</b>
+              ) : (
+                <span style={{ color: 'var(--subtle)' }}>присваивается — карточка ещё не доехала до сервера</span>
+              )}
+            </span>
+          ),
+        }
+      : null,
     {
       code: 'engine_brand_id',
       defaultOrder: 20,
