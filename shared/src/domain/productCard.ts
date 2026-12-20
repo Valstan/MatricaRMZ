@@ -101,6 +101,25 @@ export function productTypeSelectionHasOnlyNonEngine(values: unknown): boolean {
 }
 
 /**
+ * Отбор вида экземпляра состоит только из ДВИГАТЕЛЕЙ?
+ *
+ * Э5.2c — обратная сторона Э4.2: изделиевые колонки (наименование изделия, номер
+ * карточки изделия) у карточек двигателей пустые — они только шумят. Прячем их, когда
+ * оператор отобрал только двигателей.
+ *
+ * ПУСТОЙ отбор — НЕ «только двигатели»: список смешанный, и в нём обе группы нужны
+ * (у изделий изделиевые колонки заполнены).
+ */
+export function productTypeSelectionHasOnlyEngine(values: unknown): boolean {
+  if (!Array.isArray(values)) return false;
+  const types = values
+    .map((v) => parseProductCardType(v))
+    .filter((t): t is ProductCardType => t != null);
+  if (types.length === 0) return false;
+  return types.every((t) => t === 'engine');
+}
+
+/**
  * У карточки изделия (или детали) должно быть наименование.
  *
  * Изделие называется своим именем (двигатель — маркой), и карточка изделия без

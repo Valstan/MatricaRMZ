@@ -64,6 +64,9 @@ export const SEARCH_FIELDS: Partial<Record<GlobalSearchKind, SearchFieldDescript
     // изделия номера двигателя нет (пусто), и номер изделия тогда становится первым
     // непустым совпадением — как и просил владелец для «прочих» строк.
     { id: 'product_number', label: 'номеру изделия', title: 'номер изделия', keys: ['productNumber'] },
+    // Наименование изделия (`product_name`) — Э5.2c. У карточек двигателей пустое, но
+    // искать по нему надо: изделие без имени в списке не опознать.
+    { id: 'product_name', label: 'наименованию изделия', title: 'наименование изделия', keys: ['productName'] },
     { id: 'internal_number', label: 'внутреннему номеру', title: 'внутренний номер', keys: ['internalNumberFull', 'internalNumber', 'internal_number'] },
     { id: 'contract', label: 'договору', title: 'номер контракта', keys: ['contractName', 'contractSectionNumber', 'contractNumber'] },
     { id: 'brand', label: 'марке', title: 'марка', keys: ['engineBrand', 'brand'] },
