@@ -6240,6 +6240,9 @@ export function App() {
             }}
             canCreate={caps.canEditEngines}
             canViewMasterData={caps.canViewMasterData}
+            // Право справочника номенклатуры (`erp.dictionary.view`) — приём изделия
+            // выбирает позицию номенклатуры (Э5.2).
+            canViewNomenclature={caps.canViewNomenclature}
             canEditProductionProgram={caps.canEditProductionProgram}
             // Право записи этапа ремонта (промт КАРМАНА #168): те же два кода, что у
             // карточки двигателя, — гейт считает страница доменным `canWriteRepairHistory`.
