@@ -129,6 +129,34 @@ describe('engineKindRequirement', () => {
       source: 'contract',
     });
   });
+
+  // Э4.3: у карточки изделия или детали вида двигателя (ГОЗ/гражданский) нет — и
+  // требовать его нельзя: иначе карточку изделия не сохранить, а офлайн-приём
+  // изделия (Э5) создаёт именно такую карточку.
+  it('изделие или деталь: вида двигателя не спрашиваем', () => {
+    expect(engineKindRequirement({ productType: 'product' })).toEqual({
+      ok: true,
+      kind: null,
+      source: 'not_required',
+    });
+    expect(engineKindRequirement({ productType: 'part' }).ok).toBe(true);
+  });
+
+  it('двигатель (пустой вид экземпляра) — вид по-прежнему обязателен', () => {
+    expect(engineKindRequirement({ productType: '' }).ok).toBe(false);
+    expect(engineKindRequirement({ productType: 'engine' }).ok).toBe(false);
+    expect(engineKindRequirement({ productType: null }).ok).toBe(false);
+  });
+
+  it('вид, который у карточки всё-таки стоит, остаётся источником', () => {
+    // Молча выбрасывать поставленное оператором нельзя: изделие с ручным видом
+    // двигателя — это просто карточка, у которой вид заполнен.
+    expect(engineKindRequirement({ productType: 'product', cardKind: 'civil' })).toEqual({
+      ok: true,
+      kind: 'civil',
+      source: 'card',
+    });
+  });
 });
 
 /**

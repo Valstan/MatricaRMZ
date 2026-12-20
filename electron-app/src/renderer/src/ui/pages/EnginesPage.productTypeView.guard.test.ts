@@ -24,10 +24,11 @@ import { describe, expect, it } from 'vitest';
  *     возврате к смешанному списку.
  *  3) **Решение — по доменному правилу** (`productTypeSelectionHasOnlyNonEngine`):
  *     пустой отбор — это смешанный список, а не «только изделия».
- *  4) **В карточке скрывается вкладка «Паспорт»** — паспорт двигателя. Вид
- *     двигателя в карточке остаётся: дверь записи (`engineKindRequirement`) про
- *     `product_type` не знает, и без вида двигателя карточку изделия не сохранить —
- *     значит, прятать его рано (отдельный подшаг).
+ *  4) **В карточке скрывается вкладка «Паспорт»** — паспорт двигателя. «Вид
+ *     двигателя» тоже спрятан у изделия — но только потому, что дверь записи
+ *     (`engineKindRequirement`) с видами экземпляра знакома (Э4.3): у изделия вида
+ *     двигателя нет, и требовать его нельзя — иначе карточку изделия не сохранить,
+ *     а это упрётся в офлайн-приём изделия (Э5).
  */
 function repoRoot(): string {
   let dir = dirname(fileURLToPath(import.meta.url));
@@ -83,13 +84,20 @@ describe('Э4.2: колонки и вкладки двигателя по вид
     expect(CARD).toContain("hidden={activeTab !== 'passport' || productType !== 'engine'}");
   });
 
-  it('вид двигателя в карточке остаётся: дверь записи его требует', () => {
-    // Прятать «Вид двигателя» у изделия нельзя, пока `engineKindRequirement` (домен
-    // `engineKind.ts`) не научится про `product_type`: иначе карточку изделия не
-    // сохранить, а это упрётся в офлайн-приём изделия (Э5).
-    expect(CARD).toContain("code: 'engine_kind',");
+  it('вид двигателя в карточке у изделия спрятан — дверь записи его у изделия не спрашивает', () => {
+    // Э4.3: дверь записи (`engineKindRequirement`) знает про `product_type` — у изделия
+    // вида двигателя нет, и требовать его нельзя (иначе карточку изделия не сохранить,
+    // а это упрётся в офлайн-приём изделия, Э5). Поэтому поле и предупреждение
+    // «вид обязателен» у изделия не показываются.
     const kindDomain = src('shared/src/domain/engineKind.ts');
     expect(kindDomain).toContain('export function engineKindRequirement');
-    expect(kindDomain).not.toContain('productType');
+    expect(kindDomain).toContain('productType');
+    expect(kindDomain).toContain("source: 'not_required'");
+    // Поле «Вид двигателя» — только у вида «двигатель».
+    expect(CARD).toContain("productType === 'engine'");
+    expect(CARD).toContain("code: 'engine_kind',");
+    // Предупреждение «вид обязателен» внутри того же блока — значит, у изделия его нет.
+    const kindBlock = CARD.slice(CARD.indexOf("code: 'engine_kind',"));
+    expect(kindBlock).toContain('data-engine-kind-required');
   });
 });

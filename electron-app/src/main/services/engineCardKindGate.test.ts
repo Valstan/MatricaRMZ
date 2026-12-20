@@ -141,4 +141,30 @@ describe('гейт вида при заведении двигателя', () =>
     });
     expect(res.ok).toBe(true);
   });
+
+  // Э4.3: у карточки изделия или детали вида двигателя (ГОЗ/гражданский) НЕТ — и
+  // требовать его нельзя: иначе карточку изделия не сохранить, а офлайн-приём
+  // изделия (Э5) создаёт именно такую карточку.
+  it('новое изделие без вида двигателя сохраняется', async () => {
+    const sqlite = makeDb();
+    const res = await saveEngineCardGated(deps(sqlite), 'product-1', {
+      engine_number: 'И-1',
+      product_type: 'product',
+      product_name: 'Редуктор',
+    });
+    expect(res.ok).toBe(true);
+    expect(cardRow(sqlite, 'product-1')?.product_type).toBe('product');
+  });
+
+  it('карточка без вида экземпляра — вид двигателя по-прежнему обязателен', async () => {
+    // Гейт ослаблен ТОЛЬКО для вида «изделие/деталь»: пустой вид экземпляра — это
+    // двигатель (карточки, заведённые до 17.12.2026, — двигатели).
+    const sqlite = makeDb();
+    const res = await saveEngineCardGated(deps(sqlite), 'engine-7', {
+      engine_number: 'А-7',
+      product_type: '',
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toBe(ENGINE_KIND_REQUIRED_MESSAGE);
+  });
 });
