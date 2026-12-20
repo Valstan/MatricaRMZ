@@ -101,6 +101,51 @@ export function productTypeSelectionHasOnlyNonEngine(values: unknown): boolean {
 }
 
 /**
+ * У карточки изделия (или детали) должно быть наименование.
+ *
+ * Изделие называется своим именем (двигатель — маркой), и карточка изделия без
+ * имени — не изделие: в списке «Продукция» она была бы пустой строкой, а оператор
+ * не понял бы, что принял.
+ *
+ * Правило — в домене, а две двери (клиентская и серверная) зовут его: клиент
+ * отказывает до записи (оператор видит текст у себя), сервер отбивает строку от
+ * push'а (строка из чужого клиента не пройдёт). Формулировки две — по различию
+ * «не прислано» и «снято»: см. `productCardNameExplicitlyCleared`.
+ */
+export function productCardNameMissing(card: {
+  productType?: string | null | undefined;
+  productName?: string | null | undefined;
+} | null | undefined): boolean {
+  const type = productCardTypeOf({ productType: card?.productType });
+  if (type === 'engine') return false;
+  return String(card?.productName ?? '').trim() === '';
+}
+
+/**
+ * Имя карточки изделия снято ЯВНО (пустая строка).
+ *
+ * Отличие от `productCardNameMissing` — в merge-семантике синка: `null`/отсутствие
+ * поля означает «оператор это не трогал, серверное значение не затирать», а пустая
+ * строка — «оператор снял имя». Поэтому серверная дверь отбивает только явное
+ * снятие: карточка, у которой на сервере имя есть, а клиент прислал строку без поля
+ * имени, — проходит (иначе гейт резал бы легитимные правки).
+ */
+export function productCardNameExplicitlyCleared(card: {
+  productType?: string | null | undefined;
+  productName?: string | null | undefined;
+} | null | undefined): boolean {
+  const type = productCardTypeOf({ productType: card?.productType });
+  if (type === 'engine') return false;
+  // `undefined`/`null` — поле не прислано; снятие — это именно пустая строка.
+  if (card?.productName == null) return false;
+  return String(card.productName).trim() === '';
+}
+
+/** Текст отказа для оператора. */
+export const PRODUCT_CARD_NAME_REQUIRED_MESSAGE =
+  'У карточки изделия должно быть наименование: изделие называется своим именем, а не маркой двигателя.';
+
+/**
  * Вид работ по изделию: ремонт или изготовление.
  *
  * Это НЕ то же, что вид экземпляра: изделие может быть и ремонтом, и

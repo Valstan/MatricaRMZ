@@ -1,10 +1,12 @@
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 
 import {
+  PRODUCT_CARD_NAME_REQUIRED_MESSAGE,
   engineInternalNumberDuplicateMessage,
   engineInternalNumberKey,
   engineKindRequirement,
   normalizeLookupCompact,
+  productCardNameMissing,
 } from '@matricarmz/shared';
 
 import {
@@ -212,6 +214,22 @@ export async function saveEngineCardGated(
       const contractKind = contractId ? await getContractKindById(db, contractId) : null;
       const required = engineKindRequirement({ contractKind, cardKind: manualKind, productType });
       if (!required.ok) return { ok: false, error: required.error };
+    }
+    // Наименование изделия (Э5.2a): изделие называется своим именем (двигатель —
+    // маркой), и карточка изделия без имени — не изделие: в списке «Продукция» она
+    // была бы пустой строкой, а оператор не понял бы, что принял.
+    //
+    // Правило действует на ВСЕ записи карточки, а не только на заведение: перевод
+    // двигателя в изделие (и снятие имени) проходит через эту же дверь. Итоговые
+    // значения — «присланное, если оператор его назвал, иначе то, что лежит в
+    // карточке»: пустое значение значит «снято», а отсутствие поля — «не меняли».
+    const cardReplica = replica as Record<string, unknown> | null;
+    const effectiveProductType =
+      fields.product_type != null ? String(fields.product_type) : String(cardReplica?.productType ?? '');
+    const effectiveProductName =
+      fields.product_name != null ? String(fields.product_name) : String(cardReplica?.productName ?? '');
+    if (productCardNameMissing({ productType: effectiveProductType, productName: effectiveProductName })) {
+      return { ok: false, error: PRODUCT_CARD_NAME_REQUIRED_MESSAGE };
     }
     // Deferred-create (как setAttr): сущность материализуется первой реальной
     // записью — брошенная пустая карточка призрака не оставляет. Строго после

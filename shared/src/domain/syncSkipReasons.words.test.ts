@@ -113,6 +113,7 @@ describe('причина отказа по ссылке читается сло�
     ).toBe(INVALID_REFERENCE_REASON_TEXT.deleted);
     expect(describeSyncSkipReason('lww_rejected')).toBe('серверная копия строки новее');
     expect(describeSyncSkipReason('engine_number_dup')).toBe('номер двигателя занят другим двигателем');
+    expect(describeSyncSkipReason('product_card_name_missing')).toBe('у карточки изделия нет наименования');
     expect(describeSyncSkipReason('forbidden:contract')).toBe('запрет по правам');
     expect(describeSyncSkipReason('missing_dependency')).toBe('не хватает зависимости');
   });

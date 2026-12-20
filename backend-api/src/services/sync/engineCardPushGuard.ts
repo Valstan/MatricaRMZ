@@ -13,7 +13,13 @@
  * Отказ — per-row skip (очередь клиента не отравляется), клиент гасит его в error
  * и зовёт оператора (E3b). Throw здесь ронял бы весь батч машины.
  */
-import { SyncTableName, engineInternalNumberKey, normalizeLookupCompact } from '@matricarmz/shared';
+import {
+  PRODUCT_CARD_NAME_MISSING_REASON,
+  SyncTableName,
+  engineInternalNumberKey,
+  normalizeLookupCompact,
+  productCardNameExplicitlyCleared,
+} from '@matricarmz/shared';
 
 import {
   findEngineDuplicateByNumber,
@@ -26,6 +32,7 @@ import type { SyncWriteInput } from './syncWriteService.js';
 export const ENGINE_CARD_GATE_REASONS = {
   numberDup: 'engine_number_dup',
   pairDup: 'engine_pair_dup',
+  productNameMissing: PRODUCT_CARD_NAME_MISSING_REASON,
 } as const;
 
 function rowIdOf(input: SyncWriteInput): string {
@@ -50,6 +57,25 @@ export async function partitionEngineCardGates(
     }
     const row = input.row as Record<string, unknown>;
     const rowId = rowIdOf(input);
+
+    // Карточка изделия, у которой имя снято ЯВНО (Э5.2a): изделие называется своим
+    // именем (двигатель — маркой), и карточка изделия без имени — не изделие.
+    // Отбиваем только пустую строку: `null`/отсутствие поля означает «оператор это не
+    // трогал» (merge через COALESCE серверное имя не затирает), и такая строка —
+    // легитимная правка, а не дубль. Правило на ВСЕ строки карточки (не только на
+    // создание): перевод двигателя в изделие тоже проходит через эту дверь. Отказ
+    // постоянный — ретрай не поможет, изделие надо назвать (домен
+    // `domain/syncSkipReasons.ts`).
+    const productType = row.product_type == null ? '' : String(row.product_type);
+    const productName = row.product_name == null ? null : String(row.product_name);
+    if (productCardNameExplicitlyCleared({ productType, productName })) {
+      logWarn('engine card push gated: product card without name', {
+        rowId,
+        productType,
+      });
+      skipped.push({ table: input.table, row_id: rowId, reason: ENGINE_CARD_GATE_REASONS.productNameMissing });
+      continue;
+    }
 
     const numberKey = normalizeLookupCompact(String(row.engine_number ?? ''));
     if (numberKey) {
