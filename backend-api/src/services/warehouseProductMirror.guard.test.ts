@@ -93,7 +93,11 @@ describe('Э6.1: складская позиция изделия — зерка
     // Исключаем ТОЛЬКО зеркала изделий (признак — `spec_json.source='product'`), а НЕ все
     // строки `directory_kind='product'`: легаси-«Изделия» (goods-зеркала) скрипт как раз
     // и должен переводить в «Деталь» — резать их по `directory_kind` нельзя.
-    expect(RECLASSIFY).toMatch(/specJson[^\n]*!~ '"source"/);
+    // Признак берём ДОМЕННЫМ разбором: он понимает и плоскую спеку, и вложенную
+    // (`{"raw":"{\"source\":\"product\",…}"}`) — регулярка по тексту вложенную не видела
+    // ⇒ повреждённое зеркало изделия скрипт перевёл бы в «Деталь».
+    expect(RECLASSIFY).toContain('readWarehouseNomenclatureSpec');
+    expect(RECLASSIFY).toContain('WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PRODUCT');
     // Скрипт не режет строки по `directory_kind` вовсе (ни «только product», ни «кроме»).
     expect(RECLASSIFY).not.toContain('erpNomenclature.directoryKind');
   });
@@ -147,12 +151,16 @@ describe('Э6.1b: складской документ изделия — поз�
 describe('Э6.1c: срез «Продукция на заводе» — остаток по позициям изделий', () => {
   it('сервер режет срез по позициям-зеркалам карточек изделий', () => {
     expect(SERVICE).toContain('productOnly');
-    expect(SERVICE).toContain("String(n?.directoryKind ?? '') !== 'product'");
+    // Признак зеркала — ссылка на карточку; потерянная ссылка узнаётся по спеке.
+    // Предикат — ДОМЕННЫЙ (сервер и клиент режут одинаково).
+    expect(SERVICE).toContain('isWarehouseProductNomenclatureMirrorRow');
+    expect(SERVICE).not.toContain("String(n?.directoryKind ?? '') !== 'product'");
   });
 
   it('локальная реплика режет так же — офлайн-срез не расходится с онлайном', () => {
     expect(CLIENT_SERVICE).toContain('productOnly');
-    expect(CLIENT_SERVICE).toContain("String(row.directoryKind ?? '') === 'product'");
+    expect(CLIENT_SERVICE).toContain('isWarehouseProductNomenclatureMirrorRow');
+    expect(CLIENT_SERVICE).not.toContain("String(row.directoryKind ?? '') === 'product'");
   });
 
   it('флаг реально уходит в запрос сервера', () => {

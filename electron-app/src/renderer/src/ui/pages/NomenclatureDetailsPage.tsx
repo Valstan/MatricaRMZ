@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_WAREHOUSE_BOM_RELATION_SCHEMA,
+  mergeNomenclatureSpecPayload,
   readWarehouseNomenclatureComponentTypeId,
+  readWarehouseNomenclatureSpec,
   sanitizeWarehouseBomRelationSchema,
   type EngineInstanceListItem,
   type NomenclatureItemType,
@@ -210,7 +212,8 @@ export function NomenclatureDetailsPage(props: {
       setParentNomenclatureId(found.parentNomenclatureId ?? null);
       setCertificate(String(found.certificate ?? ''));
       try {
-        const parsedSpec = found.specJson ? (JSON.parse(String(found.specJson)) as Record<string, unknown>) : {};
+        // Доменный разбор: спека может лежать вложенной (`raw`) — прежняя обёртка.
+        const parsedSpec = readWarehouseNomenclatureSpec(found.specJson) ?? {};
         const parsedTemplateId = typeof parsedSpec.templateId === 'string' && parsedSpec.templateId.trim() ? parsedSpec.templateId.trim() : null;
         const parsedPropertyValues =
           parsedSpec.propertyValues && typeof parsedSpec.propertyValues === 'object' && !Array.isArray(parsedSpec.propertyValues)
@@ -602,11 +605,11 @@ export function NomenclatureDetailsPage(props: {
       defaultBrandId,
       isSerialTracked,
       defaultWarehouseId,
-      specJson: JSON.stringify({
-        ...(specJson.trim() ? { raw: specJson.trim() } : {}),
-        ...(templateId ? { templateId } : {}),
-        propertyValues,
-      }),
+      // Спека — СЛИЯНИЕМ с прежней, а не обёрткой: признаки (в т.ч. зеркала —
+      // `source`, `partId`, `productId`) остаются на месте. Прежняя обёртка `raw`
+      // прятала их, и зеркало переставало узнаваться (находка 21.12.2026: отчёт
+      // «Продукция на заводе» пустел после сохранения позиции).
+      specJson: mergeNomenclatureSpecPayload({ specJson, templateId, propertyValues }),
       // v1.22.0 block D: componentTypeId is now a dedicated column on
       // erp_nomenclature (migration 0053). UI no longer stores it inside specJson.
       // Pass `null` explicitly so backend can clear the column if the operator unset it.

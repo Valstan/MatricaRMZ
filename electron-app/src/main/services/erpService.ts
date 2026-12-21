@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { filterRowsTiered } from '@matricarmz/shared';
+import { filterRowsTiered, isWarehouseProductNomenclatureMirrorRow } from '@matricarmz/shared';
 import type { GlobalSearchResponse, PartMetadata, PartSpec, WarehouseLookupOption, WarehouseLookups } from '@matricarmz/shared';
 
 import { httpAuthed } from './httpClient.js';
@@ -298,10 +298,11 @@ async function localWarehouseStockList(
       ? await db.select().from(erpNomenclature).where(and(inArray(erpNomenclature.id, nomenclatureIds as any), isNull(erpNomenclature.deletedAt)))
       : [];
   const byId = new Map(nomRows.map((row) => [String(row.id), row] as const));
-  // Срез «Продукция на заводе» (Э6.1c): только позиции-зеркала карточек изделий
-  // (`directory_kind='product'`). Сервер отдаёт тот же срез — офлайн и онлайн совпадают.
+  // Срез «Продукция на заводе» (Э6.1c): только позиции-зеркала карточек изделий.
+  // Признак зеркала — ссылка на карточку; потерянная ссылка узнаётся по спеке —
+  // сервер режет так же, иначе офлайн-срез разошёлся бы с онлайном.
   const productPositionIds = new Set(
-    nomRows.filter((row) => String(row.directoryKind ?? '') === 'product').map((row) => String(row.id)),
+    nomRows.filter((row) => isWarehouseProductNomenclatureMirrorRow(row)).map((row) => String(row.id)),
   );
   const search = String(args?.search ?? '').trim();
   const base = balances

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   describeFacetSelection,
+  readWarehouseNomenclatureSpec,
   tryParseWarehousePartNomenclatureMirror,
   type NomenclatureItemType,
   type WarehouseNomenclatureListItem,
@@ -153,13 +154,17 @@ export function NomenclatureDirectoryPage(props: {
     const code = String((row as any).code ?? '').trim().toLowerCase();
     const itemType = String((row as any).itemType ?? '').trim().toLowerCase();
     const specRaw = String((row as any).specJson ?? '');
-    const specJson = specRaw.trim().toLowerCase();
     const directoryKind = String((row as any).directoryKind ?? '').trim().toLowerCase();
     const category = String((row as any).category ?? '').trim().toLowerCase();
     const isPartMirror = tryParseWarehousePartNomenclatureMirror(specRaw) != null;
+    // Признак источника спеки — доменным разбором: спека может лежать вложенной
+    // (`{"raw":"{\"source\":\"good\",…}"}` — так её записывала карточка позиции, находка
+    // 21.12.2026), и литеральный поиск такую строку не видел ⇒ товар или услуга
+    // выпадали из своего каталога.
+    const specSource = String(readWarehouseNomenclatureSpec(specRaw)?.source ?? '').trim().toLowerCase();
 
     if (props.directoryKind === 'part') {
-      return itemType === 'component' || code.startsWith('det-') || specJson.includes('"source":"part"');
+      return itemType === 'component' || code.startsWith('det-') || isPartMirror || specSource === 'part';
     }
     if (props.directoryKind === 'tool') {
       if (['part', 'good', 'service', 'engine_brand'].includes(directoryKind)) return false;
@@ -172,13 +177,13 @@ export function NomenclatureDirectoryPage(props: {
       if (['part', 'tool', 'service', 'engine_brand', 'product'].includes(directoryKind)) return false;
       if (isPartMirror) return false;
       if (directoryKind === 'good') return true;
-      return (itemType === 'product' && category === 'assembly') || code.startsWith('prd-') || specJson.includes('"source":"good"');
+      return (itemType === 'product' && category === 'assembly') || code.startsWith('prd-') || specSource === 'good';
     }
     if (props.directoryKind === 'service') {
       if (['part', 'tool', 'good', 'engine_brand', 'product'].includes(directoryKind)) return false;
       if (isPartMirror) return false;
       if (directoryKind === 'service') return true;
-      return (itemType === 'product' && category === 'service') || code.startsWith('srv-') || specJson.includes('"source":"service"');
+      return (itemType === 'product' && category === 'service') || code.startsWith('srv-') || specSource === 'service';
     }
     return false;
   }, [props.directoryKind]);
