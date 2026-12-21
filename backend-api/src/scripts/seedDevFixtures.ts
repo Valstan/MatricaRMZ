@@ -2,10 +2,11 @@ import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 
-import { AttributeDataType, ACCESS_SECTION_CATALOG, EntityTypeCode } from '@matricarmz/shared';
+import { AttributeDataType, ACCESS_SECTION_CATALOG, EntityTypeCode, SyncTableName, SyncTableRegistry } from '@matricarmz/shared';
+import { LedgerTableName } from '@matricarmz/ledger';
 
 import { db, pool } from '../database/db.js';
-import { accessSections, attributeDefs, attributeValues, entities, entityTypes } from '../database/schema.js';
+import { accessSections, attributeDefs, attributeValues, entities, entityTypes, erpNomenclature } from '../database/schema.js';
 import { hashPassword } from '../auth/password.js';
 import {
   createEmployeeEntity,
@@ -26,6 +27,7 @@ import {
   listWarehouseNomenclaturePartSpecs,
   upsertWarehouseNomenclaturePartSpec,
 } from '../services/warehouseService.js';
+import { signAndAppendDetailed } from '../ledger/ledgerService.js';
 
 // row_owners.owner_user_id is uuid + FK on users.id on a prod-snapshot schema,
 // so ACTOR.id must be an existing user uuid by the time admin services run.
@@ -108,6 +110,47 @@ async function findEntityIdByTextAttr(typeId: string, attrCode: string, value: s
     )
     .limit(1);
   return rows[0]?.id ? String(rows[0].id) : null;
+}
+
+/**
+ * Артикул (код) позиции фикстуры — обязателен.
+ *
+ * Клиент дедуплицирует номенклатуру по `code` и ВЫКИДЫВАЕТ строки с пустым кодом
+ * (`electron-app/src/main/services/syncService.ts` → `dedupByKey`: `if (!key) continue`).
+ * Позиция без артикула не доезжает до реплики клиента ⇒ пикер позиции в приёме изделия
+ * (Э5.2b) пуст, и смоук приёма не проходит (поймано 21.12.2026 на стенде lane1).
+ *
+ * Пустой артикул у позиции — законное состояние (решение владельца 12.07.2026, дедуп Ф1:
+ * «нет синтетического DET- fallback — честное „артикула нет"»), поэтому сам дефект реплики
+ * чинится в клиенте (отдельный пункт `docs/pending/`), а фикстуре стенда артикул задаём явно.
+ */
+async function ensureFixturePartArticle(nomenclatureId: string, article: string): Promise<void> {
+  const rows = await db
+    .select({ code: erpNomenclature.code })
+    .from(erpNomenclature)
+    .where(eq(erpNomenclature.id, nomenclatureId))
+    .limit(1);
+  if (!rows[0]) return;
+  if (String(rows[0].code ?? '').trim() === article) return;
+
+  const ts = Date.now();
+  await db.update(erpNomenclature).set({ code: article, updatedAt: ts }).where(eq(erpNomenclature.id, nomenclatureId));
+  const saved = await db.select().from(erpNomenclature).where(eq(erpNomenclature.id, nomenclatureId)).limit(1);
+  const row = saved[0];
+  if (!row) return;
+  // Публикуем строку в журнал синка: инкрементальный pull отдаёт строку только по нему —
+  // без публикации клиент позицию не увидит (как было до этого фикса).
+  await signAndAppendDetailed([
+    {
+      type: 'upsert',
+      table: LedgerTableName.ErpNomenclature,
+      row_id: nomenclatureId,
+      row: SyncTableRegistry.toSyncRow(SyncTableName.ErpNomenclature, row) as Record<string, unknown>,
+      actor: { userId: ACTOR.id, username: ACTOR.username, role: ACTOR.role },
+      ts,
+    },
+  ]);
+  console.log(`[seed] артикул позиции проставлен: ${article}`);
 }
 
 async function ensureBrand(name: string): Promise<string> {
@@ -283,6 +326,9 @@ async function main() {
 
   console.log(`[seed] TEST-PART (qty=2 на TEST-BRAND, UN=UN-001) ...`);
   const partId = await ensurePartWithBrandLink('TEST-PART', brandId, 'UN-001', 2);
+  // Артикул фикстуры обязателен: без него позиция не доезжает до реплики клиента (см.
+  // `ensureFixturePartArticle`).
+  await ensureFixturePartArticle(partId, 'TEST-PART');
 
   console.log(`[seed] TEST-001 (двигатель TEST-BRAND) ...`);
   const engineId = await ensureEngine('TEST-001', 'TEST-BRAND', brandId);

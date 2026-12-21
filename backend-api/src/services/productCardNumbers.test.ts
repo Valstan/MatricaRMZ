@@ -17,6 +17,8 @@ const S = vi.hoisted(() => {
     candidates: [] as Row[],
     seqs: [] as number[],
     writes: [] as Array<{ inputs: Array<Record<string, unknown>>; opts: Record<string, unknown> }>,
+    /** Карточки, у которых номер уже выдан — повторная сверка их не выбирает. */
+    issued: new Set<string>(),
   };
 
   const tableName = (table: unknown): string => {
@@ -36,7 +38,13 @@ const S = vi.hoisted(() => {
     b['where'] = self;
     b['orderBy'] = self;
     b['limit'] = self;
-    b['then'] = (resolve: (rows: Row[]) => void) => resolve(tableName(table) === 'entities' ? state.candidates : []);
+    b['then'] = (resolve: (rows: Row[]) => void) =>
+      // Кандидаты — карточки БЕЗ номера: так же, как в SQL (`isNull` по реестру).
+      resolve(
+        tableName(table) === 'entities'
+          ? state.candidates.filter((c) => !state.issued.has(String(c.id)))
+          : [],
+      );
     return b;
   };
 
@@ -53,6 +61,10 @@ vi.mock('./sync/syncWriteService.js', () => ({
   writeSyncChanges: vi.fn(
     async (inputs: Array<Record<string, unknown>>, _actor: unknown, opts: Record<string, unknown>) => {
       S.state.writes.push({ inputs, opts });
+      for (const input of inputs) {
+        const row = input['row'] as Record<string, unknown> | undefined;
+        if (row?.['product_id']) S.state.issued.add(String(row['product_id']));
+      }
       return {
         dbApplied: inputs.length,
         ledgerApplied: inputs.length,
@@ -66,7 +78,10 @@ vi.mock('./sync/syncWriteService.js', () => ({
   ),
 }));
 
-import { reconcileProductCardNumbers } from './productCardNumbersService.js';
+import {
+  kickProductCardNumberReconcileAfterPush,
+  reconcileProductCardNumbers,
+} from './productCardNumbersService.js';
 
 const CARD_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -74,6 +89,7 @@ function reset() {
   S.state.candidates = [];
   S.state.seqs = [];
   S.state.writes = [];
+  S.state.issued.clear();
 }
 
 describe('reconcileProductCardNumbers', () => {
@@ -118,6 +134,22 @@ describe('reconcileProductCardNumbers', () => {
     expect(S.state.writes).toHaveLength(0);
   });
 
+  it('повторная сверка не выдаёт второй номер той же карточке', async () => {
+    // Реестр — источник правды: карточка с номером кандидатом больше не является
+    // (в SQL — `isNull` по реестру). Проверка на моке: после первой выдачи карточка
+    // попадает в «выданные», и второй проход её не выбирает.
+    S.state.candidates = [{ id: CARD_ID, createdAt: 1_700_000_000_000 }];
+    S.state.seqs = [12];
+
+    const first = await reconcileProductCardNumbers();
+    expect(first.issued).toBe(1);
+
+    const second = await reconcileProductCardNumbers();
+
+    expect(second.issued).toBe(0);
+    expect(S.state.writes).toHaveLength(1);
+  });
+
   it('номер выдаёт ПОСЛЕДОВАТЕЛЬНОСТЬ, а не MAX(seq)+1', async () => {
     // Счётчик сжигает значения: откат не должен отдавать номер заново.
     S.state.candidates = [
@@ -131,5 +163,39 @@ describe('reconcileProductCardNumbers', () => {
     expect(r.issued).toBe(2);
     const numbers = S.state.writes[0]!.inputs.map((i) => (i.row as Record<string, unknown>).product_number);
     expect(numbers).toEqual(['ИЗД12', 'ИЗД13']);
+  });
+});
+
+/**
+ * КЛИЕНТСКИЙ PUSH карточки изделия ⇒ номер должен быть выдан.
+ *
+ * Поведенческая проверка пути, который раньше молчал: карточка изделия приходит к серверу
+ * push'ом от клиента (цех с планшета, офлайн), а пинок выдачи жил только в серверном
+ * write-пути ⇒ номер изделия не выдавался (поймано смоуком 21.12.2026 на локальном стенде).
+ */
+describe('пинок выдачи номера после клиентского push карточки', () => {
+  beforeEach(reset);
+
+  it('карточка, доехавшая от клиента, получает номер и публикуется в реестре', async () => {
+    S.state.candidates = [{ id: CARD_ID, createdAt: 1_700_000_000_000 }];
+    S.state.seqs = [12];
+
+    await kickProductCardNumberReconcileAfterPush(true);
+
+    expect(S.state.writes).toHaveLength(1);
+    const row = S.state.writes[0]!.inputs[0]!.row as Record<string, unknown>;
+    expect(row.product_number).toBe('ИЗД12');
+    expect(row.product_id).toBe(CARD_ID);
+    // Публикация — в журнал синка (writeSyncChanges), чтобы номер приехал к клиенту.
+    expect(S.state.writes[0]!.opts).toBeDefined();
+  });
+
+  it('без карточек в батче пинок ничего не публикует', async () => {
+    S.state.candidates = [{ id: CARD_ID, createdAt: 1_700_000_000_000 }];
+    S.state.seqs = [12];
+
+    await kickProductCardNumberReconcileAfterPush(false);
+
+    expect(S.state.writes).toHaveLength(0);
   });
 });

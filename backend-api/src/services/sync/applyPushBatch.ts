@@ -22,6 +22,7 @@ import {
   erpContractPaymentRowSchema,
   erpEngineCardRowSchema,
   erpEngineNumberRowSchema,
+  erpProductCardNumberRowSchema,
   erpProductCardRowSchema,
   directoryEngineBrandRowSchema,
   erpEngineInventoryLineRowSchema,
@@ -60,6 +61,7 @@ import {
   erpContractPayments,
   erpEngineCards,
   erpEngineNumbers,
+  erpProductCardNumbers,
   erpProductCards,
   directoryEngineBrands,
   erpEngineInventoryLines,
@@ -393,6 +395,11 @@ export async function applyPushBatch(
     }
     return parsed;
   }
+
+  // В батче шли карточки (двигателя или изделия) — тогда после коммита надо дёрнуть
+  // сверку номера карточки изделия. Флаг объявлен ДО транзакции (внутри её он не виден
+  // после закрытия), а выставляется только при фактически применённых строках.
+  let sawCards = false;
 
   const result = await db.transaction(async (tx) => {
     // Обновляем/создаем sync_state строку (последнее время push).
@@ -2043,6 +2050,9 @@ export async function applyPushBatch(
           .returning({ id: erpEngineCards.id });
         const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
         const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+        // Применились карточки — после коммита транзакции надо дёрнуть сверку номера
+        // карточки изделия (карточка пришла от клиента, серверный write-путь её не видит).
+        if (stamped.length > 0) sawCards = true;
         reportLwwRefusedRows(SyncTableName.ErpEngineCards, rows, writtenIds);
         await updateSeqAndCollect(erpEngineCards, SyncTableName.ErpEngineCards, stamped);
         applied += stamped.length;
@@ -2210,6 +2220,106 @@ export async function applyPushBatch(
           const dropped = rows.filter((r) => !writtenIds.has(String(r.id))).map((r) => String(r.id));
           addSkipMetric('conflict', SyncTableName.ErpEngineNumbers, dropped.length);
           logSkip('engine rmz number rows stale skipped (LWW guard)', {
+            rows: dropped.length,
+            sample: dropped.slice(0, 5).join(','),
+            client_id: req.client_id,
+            user: actor.username,
+          });
+        }
+      }
+    }
+
+    // Реестр номеров ИЗДЕЛИЙ (`erp_product_card_numbers`, заказ владельца 17.12.2026, Э5.1).
+    //
+    // Пишет его ТОЛЬКО сервер: номер выдаёт сверка `productCardNumbersService` (номер
+    // принадлежит созданию карточки, клиент его только читает репликой). Обработчика не
+    // было — строка оставалась в журнале и не доезжала до таблицы, поэтому карточка
+    // изделия оставалась без номера: сверка отчитывалась «выдано 1», а таблица была пуста
+    // (поймано смоуком 21.12.2026 на локальном стенде).
+    //
+    // Клиент сюда не доходит: `erp_product_card_numbers` помечена владением `server`
+    // (`shared/src/domain/ledgerAuthz.ts` → `SYNC_TABLE_OWNERSHIP`), и табличный backstop
+    // в `ledgerAuthzGuard` отбивает клиентский push ещё ДО журнала — «выдать себе ИЗД…»
+    // с клиента нельзя.
+    //
+    // Содержимое переписывается целиком, как у реестра номеров РМЗ: у строки реестра нет
+    // «правок» — есть выданный номер, и `id` строки = `id` карточки (ключ «ровно один
+    // номер у карточки» держит сам ключ записи).
+    {
+      const raw = grouped.get(SyncTableName.ErpProductCardNumbers) ?? [];
+      const parsed = parseRows(SyncTableName.ErpProductCardNumbers, raw, erpProductCardNumberRowSchema);
+      const rows = await filterStaleBySeqOrUpdatedAt(
+        erpProductCardNumbers,
+        parsed,
+        SyncTableName.ErpProductCardNumbers,
+      );
+      // Применяем ТОЛЬКО доверенную серверную запись: сверка номера идёт через
+      // `writeSyncChanges(..., { allowSyncConflicts: true })`, реплей журнала — свой путь.
+      // Клиентская строка сюда не доходит (владение `server` + backstop в
+      // `ledgerAuthzGuard`), но если она всё же пришла — не применяем: номер выдаёт
+      // сервер, клиент не имеет права выдать себе `ИЗД…`.
+      const trustedServerWrite = isReplayClient || applyOpts.allowSyncConflicts === true;
+      if (!trustedServerWrite) {
+        if (rows.length > 0) {
+          addSkipMetric('conflict', SyncTableName.ErpProductCardNumbers, rows.length, 'server_managed_table');
+          logWarn('sync server-managed table push rejected', {
+            table: SyncTableName.ErpProductCardNumbers,
+            rows: rows.length,
+            client_id: req.client_id,
+            user: actor.username,
+          });
+          for (const r of rows) {
+            addSkippedRow({
+              table: SyncTableName.ErpProductCardNumbers,
+              row_id: String(r.id ?? ''),
+              reason: 'forbidden:server_managed_table',
+              permanent: true,
+            });
+          }
+        }
+      } else if (rows.length > 0) {
+        const written = await tx
+          .insert(erpProductCardNumbers)
+          .values(
+            rows.map((r) => ({
+              id: r.id as any,
+              productNumber: r.product_number,
+              productId: (r.product_id ?? null) as any,
+              issuedYear: (r.issued_year ?? null) as any,
+              issuedBy: (r.issued_by ?? null) as any,
+              issuedAt: r.issued_at as any,
+              createdAt: r.created_at,
+              updatedAt: r.updated_at,
+              deletedAt: (r.deleted_at ?? null) as any,
+              syncStatus: 'synced',
+            })),
+          )
+          .onConflictDoUpdate({
+            target: erpProductCardNumbers.id,
+            setWhere: sql`${erpProductCardNumbers.updatedAt} <= excluded.updated_at`,
+            set: {
+              productNumber: sql`excluded.product_number`,
+              productId: sql`excluded.product_id`,
+              issuedYear: sql`excluded.issued_year`,
+              issuedBy: sql`excluded.issued_by`,
+              issuedAt: sql`excluded.issued_at`,
+              updatedAt: sql`excluded.updated_at`,
+              deletedAt: sql`excluded.deleted_at`,
+              syncStatus: 'synced',
+            },
+          })
+          .returning({ id: erpProductCardNumbers.id });
+        const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
+        const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+        reportLwwRefusedRows(SyncTableName.ErpProductCardNumbers, rows, writtenIds);
+        await updateSeqAndCollect(erpProductCardNumbers, SyncTableName.ErpProductCardNumbers, stamped);
+        applied += stamped.length;
+        if (stamped.length < rows.length) {
+          // Отказ LWW молчаливым быть не должен: сверка считает номер выданным, а строка
+          // осталась прежней — это разъехавшийся реестр, а не «нечего делать».
+          const dropped = rows.filter((r) => !writtenIds.has(String(r.id))).map((r) => String(r.id));
+          addSkipMetric('conflict', SyncTableName.ErpProductCardNumbers, dropped.length);
+          logSkip('product card number rows stale skipped (LWW guard)', {
             rows: dropped.length,
             sample: dropped.slice(0, 5).join(','),
             client_id: req.client_id,
@@ -3399,6 +3509,23 @@ export async function applyPushBatch(
       engineTrails,
     };
   });
+
+  // Номер карточки ИЗДЕЛИЯ (`ИЗД…`) — из своего реестра (`erp_product_card_numbers`).
+  //
+  // Карточка изделия приходит к нам push'ом от клиента (цех с планшета, офлайн), поэтому
+  // серверный пинок выдачи (он живёт в `writeSyncChanges` — в серверных записях) её не
+  // видел: номер изделия не выдавался, и карточка оставалась без номера до следующего
+  // серверного прихода. Поэтому после коммита push-транзакции (номер выдаётся по committed
+  // данным) пинкуем сверку явно — и только если в батче были карточки.
+  //
+  // Сверка сама выбирает карточки-продукты без номера (`productCardNumbersService`:
+  // `PRODUCT_CARD_PRODUCT_TYPES`), поэтому лишних номеров она не выдаёт.
+  if (sawCards) {
+    const { kickProductCardNumberReconcileAfterPush } = await import(
+      '../productCardNumbersService.js'
+    );
+    await kickProductCardNumberReconcileAfterPush(true);
+  }
 
   if (telegramNotifications.length > 0) {
     void (async () => {
