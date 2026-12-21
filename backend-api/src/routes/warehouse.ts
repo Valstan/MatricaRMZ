@@ -981,6 +981,9 @@ warehouseRouter.post('/documents', requirePermission(PermissionCode.ErpDocuments
           cost: z.coerce.number().int().nullable().optional(),
           partCardId: z.string().uuid().nullable().optional(),
           nomenclatureId: z.string().uuid().nullable().optional(),
+          // id карточки ИЗДЕЛИЯ (Э6.1b): позицию изделия клиент не выбирает из списка —
+          // сервер находит зеркало позиции сам, по `directory_ref_id` = id карточки.
+          productCardId: z.string().uuid().nullable().optional(),
           unit: z.string().nullable().optional(),
           batch: z.string().nullable().optional(),
           note: z.string().nullable().optional(),
@@ -1018,6 +1021,8 @@ warehouseRouter.post('/documents', requirePermission(PermissionCode.ErpDocuments
       ...(line.cost !== undefined ? { cost: line.cost } : {}),
       ...(line.partCardId !== undefined ? { partCardId: line.partCardId } : {}),
       ...(line.nomenclatureId !== undefined ? { nomenclatureId: line.nomenclatureId } : {}),
+      // Карточка изделия (Э6.1b): сервер сам найдёт позицию-зеркало по карточке.
+      ...(line.productCardId !== undefined ? { productCardId: line.productCardId } : {}),
       ...(line.unit !== undefined ? { unit: line.unit } : {}),
       ...(line.batch !== undefined ? { batch: line.batch } : {}),
       ...(line.note !== undefined ? { note: line.note } : {}),

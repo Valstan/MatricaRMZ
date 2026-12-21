@@ -623,6 +623,14 @@ export type WarehouseDocumentHeaderPayload = {
 
 export type WarehouseDocumentLinePayload = {
   nomenclatureId: string | null;
+  /**
+   * id карточки ИЗДЕЛИЯ (шаг Э6.1b): складской документ изделия заводят ПО КАРТОЧКЕ.
+   *
+   * Позиция изделия — не общая позиция номенклатуры (в пикерах её нет), поэтому клиент
+   * не выбирает её из списка: он присылает карточку, а сервер сам находит зеркало позиции
+   * по `directory_ref_id` = id карточки. Оператор не может выбрать чужую позицию.
+   */
+  productCardId?: string | null;
   unit: string | null;
   batch: string | null;
   note: string | null;
@@ -679,6 +687,11 @@ export type WarehouseDocumentLineDto = {
   price: number | null;
   partCardId: string | null;
   nomenclatureId: string | null;
+  /**
+   * id карточки ИЗДЕЛИЯ (шаг Э6.1b): строка документа изделия заведена ПО КАРТОЧКЕ —
+   * позиция не выбиралась из списка, сервер нашёл зеркало сам.
+   */
+  productCardId?: string | null;
   unit?: string | null;
   batch?: string | null;
   note?: string | null;
@@ -761,6 +774,14 @@ export type WarehouseDocumentLineInput = {
   cost?: number | null;
   partCardId?: string | null;
   nomenclatureId?: string | null;
+  /**
+   * id карточки ИЗДЕЛИЯ (шаг Э6.1b): складской документ изделия заводят ПО КАРТОЧКЕ.
+   *
+   * Позиция изделия — не общая позиция номенклатуры (в пикерах её нет), поэтому клиент
+   * не выбирает её из списка: он присылает карточку, а сервер сам находит зеркало позиции
+   * по `directory_ref_id` = id карточки. Оператор не может выбрать чужую позицию.
+   */
+  productCardId?: string | null;
   unit?: string | null;
   batch?: string | null;
   note?: string | null;
