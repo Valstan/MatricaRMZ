@@ -167,13 +167,15 @@ export function NomenclatureDirectoryPage(props: {
       return directoryKind === 'tool' || itemType === 'tool_consumable' || code.startsWith('tls-');
     }
     if (props.directoryKind === 'good') {
-      if (['part', 'tool', 'service', 'engine_brand'].includes(directoryKind)) return false;
+      // `product` в списке — это позиции ИЗДЕЛИЙ (зеркала карточек, Э6.1): они не товары
+      // справочника, а складские единицы готовой продукции. В разделе «Товары» им не место.
+      if (['part', 'tool', 'service', 'engine_brand', 'product'].includes(directoryKind)) return false;
       if (isPartMirror) return false;
       if (directoryKind === 'good') return true;
       return (itemType === 'product' && category === 'assembly') || code.startsWith('prd-') || specJson.includes('"source":"good"');
     }
     if (props.directoryKind === 'service') {
-      if (['part', 'tool', 'good', 'engine_brand'].includes(directoryKind)) return false;
+      if (['part', 'tool', 'good', 'engine_brand', 'product'].includes(directoryKind)) return false;
       if (isPartMirror) return false;
       if (directoryKind === 'service') return true;
       return (itemType === 'product' && category === 'service') || code.startsWith('srv-') || specJson.includes('"source":"service"');

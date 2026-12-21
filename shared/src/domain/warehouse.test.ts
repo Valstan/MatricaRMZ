@@ -3,11 +3,16 @@ import { describe, expect, it } from 'vitest';
 import {
   CONTRACT_PART_RECEIPT_RULE,
   CONTRACT_POSITION_RECEIPT_STATE_LABELS,
+  NOMENCLATURE_ITEM_TYPE_HAS_STOCK,
+  NOMENCLATURE_ITEM_TYPE_LABELS,
   WAREHOUSE_INCOMING_SOURCE_LABELS,
   WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE,
   WAREHOUSE_WRITEOFF_REASON_CONTRACT_LABEL,
+  NomenclatureItemType,
+  WarehouseDirectoryKind,
   WarehouseIncomingSourceType,
   contractPositionReceiptState,
+  tryParseWarehouseProductNomenclatureMirror,
   warehouseIncomingSourceLabel,
 } from './warehouse.js';
 
@@ -74,5 +79,42 @@ describe('план и факт — разные вещи (п.15 промта)', 
     expect(CONTRACT_POSITION_RECEIPT_STATE_LABELS.not_received).toBe('не оприходовано');
     expect(CONTRACT_POSITION_RECEIPT_STATE_LABELS.partially_received).toBe('оприходовано частично');
     expect(CONTRACT_POSITION_RECEIPT_STATE_LABELS.received).toBe('оприходовано');
+  });
+});
+
+/**
+ * Э6.1 — складская позиция ИЗДЕЛИЯ (нитка «карточка продукции»).
+ *
+ * Позиция изделия — зеркало карточки экземпляра: отдельной таблицы «изделия» нет, а
+ * складская единица (остаток, движения) должна жить на позиции номенклатуры. Признак
+ * зеркала лежит в домене, чтобы сервер и клиент понимали строку одинаково.
+ */
+describe('Э6.1: зеркало карточки изделия', () => {
+  it('в справочнике источников есть вид «product» — зеркало карточки изделия', () => {
+    expect(WarehouseDirectoryKind.Product).toBe('product');
+  });
+
+  it('спека зеркала распознаётся по source + productId', () => {
+    const spec = tryParseWarehouseProductNomenclatureMirror(
+      JSON.stringify({ source: 'product', productId: '11111111-1111-4111-8111-111111111111' }),
+    );
+    expect(spec).toEqual({
+      source: 'product',
+      productId: '11111111-1111-4111-8111-111111111111',
+    });
+  });
+
+  it('чужая спека зеркалом изделия не считается', () => {
+    // Зеркало детали — другое зеркало.
+    expect(tryParseWarehouseProductNomenclatureMirror(JSON.stringify({ source: 'part', partId: 'x' }))).toBeNull();
+    // Без productId зеркала нет (ссылка на карточку — обязательная часть признака).
+    expect(tryParseWarehouseProductNomenclatureMirror(JSON.stringify({ source: 'product' }))).toBeNull();
+    expect(tryParseWarehouseProductNomenclatureMirror('не json')).toBeNull();
+    expect(tryParseWarehouseProductNomenclatureMirror(null)).toBeNull();
+  });
+
+  it('тип позиции изделия — «Готовая продукция», и он складской', () => {
+    expect(NOMENCLATURE_ITEM_TYPE_LABELS[NomenclatureItemType.Product]).toBe('Готовая продукция');
+    expect(NOMENCLATURE_ITEM_TYPE_HAS_STOCK[NomenclatureItemType.Product]).toBe(true);
   });
 });

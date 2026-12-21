@@ -1,6 +1,6 @@
 import 'dotenv/config';
 
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { SyncTableName, SyncTableRegistry } from '@matricarmz/shared';
 
 import { db, pool } from '../database/db.js';
@@ -35,7 +35,21 @@ async function main() {
   const rows = await db
     .select({ id: erpNomenclature.id, code: erpNomenclature.code, name: erpNomenclature.name, isActive: erpNomenclature.isActive })
     .from(erpNomenclature)
-    .where(and(eq(erpNomenclature.itemType, FROM), isNull(erpNomenclature.deletedAt)));
+    .where(
+      and(
+        eq(erpNomenclature.itemType, FROM),
+        isNull(erpNomenclature.deletedAt),
+        // Позиции ИЗДЕЛИЙ (Э6.1) — НЕ переводим: их тип «Готовая продукция» выбран
+        // осознанно (домен `shared/src/domain/warehouse.ts`), а скрипт существует ради
+        // легаси-строк «Изделие (legacy)».
+        // ⚠️ Исключаем ТОЛЬКО зеркала изделий — признак в `spec_json.source='product'`,
+        // а НЕ все строки `directory_kind='product'`: легаси-«Изделия» (goods-зеркала)
+        // скрипт как раз и должен переводить в «Деталь».
+        // Регулярка, а не `->>`: `spec_json` легаси-строк может быть не JSON ⇒ `->>`
+        // упал бы с ошибкой разбора на всё выполнение.
+        sql`${erpNomenclature.specJson} IS NULL OR ${erpNomenclature.specJson} !~ '"source"\\s*:\\s*"product"'`,
+      ),
+    );
 
   console.log(`[reclassify] erp_nomenclature item_type='${FROM}' (active+inactive, not deleted): ${rows.length}`);
   const sample = rows.slice(0, 20);
