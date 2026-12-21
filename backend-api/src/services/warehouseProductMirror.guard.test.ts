@@ -35,6 +35,8 @@ const SERVICE = read('warehouseService.ts');
 const PUSH = read('./sync/applyPushBatch.ts');
 const RECLASSIFY = read('../scripts/reclassifyProductToPartItemType.ts');
 const PAGE = read('../../../electron-app/src/renderer/src/ui/pages/NomenclatureDirectoryPage.tsx');
+const ROUTE = read('../routes/warehouse.ts');
+const SHARED = read('../../../shared/src/domain/warehouse.ts');
 
 describe('Э6.1: складская позиция изделия — зеркало карточки', () => {
   it('сервис зеркала есть и держит контракт позиции', () => {
@@ -92,5 +94,40 @@ describe('Э6.1: складская позиция изделия — зерка
     expect(RECLASSIFY).toMatch(/specJson[^\n]*!~ '"source"/);
     // Скрипт не режет строки по `directory_kind` вовсе (ни «только product», ни «кроме»).
     expect(RECLASSIFY).not.toContain('erpNomenclature.directoryKind');
+  });
+});
+
+/**
+ * Э6.1b — складской документ изделия заводится ПО КАРТОЧКЕ.
+ *
+ * Позиция изделия — не общая позиция номенклатуры: в пикерах её нет (иначе оператор выбрал бы
+ * зеркало чужой карточки). Поэтому документ изделия клиент НЕ выбирает позицию из списка —
+ * он присылает id карточки, а сервер сам находит зеркало (`directory_ref_id` = id карточки).
+ */
+describe('Э6.1b: складской документ изделия — позиция по карточке', () => {
+  it('сервер находит позицию изделия по ссылке на карточку', () => {
+    expect(SERVICE).toContain('async function resolveProductNomenclatureId');
+    expect(SERVICE).toContain("eq(erpNomenclature.directoryKind, 'product')");
+    expect(SERVICE).toContain('eq(erpNomenclature.directoryRefId, cardId)');
+    // Позиция подставляется в строку документа целиком (колонка + payload).
+    expect(SERVICE).toContain(
+      'resolvedLines.push({ ...line, partCardId: positionId, nomenclatureId: positionId })',
+    );
+  });
+
+  it('нет позиции — документ не создаётся, текст понятный', () => {
+    // Молча принять приход изделия без складской единицы — значит потом не сойдётся остаток.
+    expect(SERVICE).toContain('Позиция изделия не заведена');
+  });
+
+  it('карточка доезжает: маршрут, домен и разбор payload строки', () => {
+    expect(ROUTE).toContain('productCardId: z.string().uuid().nullable().optional()');
+    expect(ROUTE).toContain(
+      '...(line.productCardId !== undefined ? { productCardId: line.productCardId } : {})',
+    );
+    // Домен: вход строки и DTO строки документа несут карточку.
+    expect(SHARED).toContain('productCardId?: string | null');
+    // Разбор payload строки её вытаскивает — иначе клиент карточку не увидит.
+    expect(SERVICE).toContain("productCardId: strField(payload, 'productCardId') ?? null");
   });
 });

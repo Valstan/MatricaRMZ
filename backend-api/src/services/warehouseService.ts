@@ -119,6 +119,11 @@ type DocLineInput = {
   cost?: number | null;
   partCardId?: string | null;
   nomenclatureId?: string | null;
+  /**
+   * id карточки ИЗДЕЛИЯ (шаг Э6.1b): позицию изделия клиент не выбирает из списка —
+   * сервер находит зеркало позиции сам, по `directory_ref_id` = id карточки.
+   */
+  productCardId?: string | null;
   unit?: string | null;
   batch?: string | null;
   note?: string | null;
@@ -1359,6 +1364,8 @@ function parseWarehouseLinePayload(raw: string | null | undefined) {
   const payload = parseJsonObject(raw);
   return {
     nomenclatureId: strField(payload, 'nomenclatureId') ?? null,
+    // Карточка изделия — происхождение строки (Э6.1b): по ней видно, чьё это изделие.
+    productCardId: strField(payload, 'productCardId') ?? null,
     unit: strField(payload, 'unit') ?? null,
     batch: strField(payload, 'batch') ?? null,
     note: strField(payload, 'note') ?? null,
@@ -1392,6 +1399,11 @@ function mergeHeaderPayloadJson(raw: string | null | undefined, input?: HeaderPa
 function mergeLinePayloadJson(raw: string | null | undefined, input: DocLineInput) {
   const payload = parseJsonObject(raw);
   if (input.nomenclatureId !== undefined) payload.nomenclatureId = input.nomenclatureId;
+  // Карточка изделия — происхождение строки: по ней видно, чьё это изделие (Э6.1b).
+  // Значение берётся ТОЛЬКО из разрезолвленной строки: клиентский `payloadJson` не имеет
+  // права подсунуть свою карточку — иначе трассировка «чьё это изделие» недостоверна.
+  // `null` вычищается компактором ниже (значение пустое ⇒ поля нет).
+  payload.productCardId = input.productCardId ?? null;
   if (input.unit !== undefined) payload.unit = input.unit;
   if (input.batch !== undefined) payload.batch = input.batch;
   if (input.note !== undefined) payload.note = input.note;
@@ -3266,6 +3278,9 @@ export async function getWarehouseDocument(args: {
           return {
             ...line,
             nomenclatureId: payload.nomenclatureId,
+            // Карточка изделия (Э6.1b): по ней видно, чьё это изделие — позиция изделия
+            // не выбирается из списка, она найдена по карточке.
+            productCardId: payload.productCardId,
             nomenclatureCode: nomenclature?.code ?? null,
             nomenclatureName: nomenclature?.name ?? null,
             unit: payload.unit,
@@ -3290,6 +3305,32 @@ export async function getWarehouseDocument(args: {
   } catch (e) {
     return { ok: false, error: String(e) };
   }
+}
+
+/**
+ * ПОЗИЦИЯ ИЗДЕЛИЯ ПО КАРТОЧКЕ (нитка «карточка продукции», шаг Э6.1b).
+ *
+ * Позиция изделия — **не общая позиция номенклатуры**: в пикерах её нет, иначе оператор
+ * выбрал бы зеркало чужой карточки. Складской документ изделия заводят **ПО КАРТОЧКЕ**:
+ * клиент присылает id карточки, сервер сам находит зеркало позиции
+ * (`directory_kind='product'`, `directory_ref_id` = id карточки) — выбрать чужую позицию
+ * нельзя в принципе.
+ *
+ * Ищется по ССЫЛКЕ на карточку, а не по имени: переименование изделия позицию не плодит.
+ */
+async function resolveProductNomenclatureId(cardId: string): Promise<string | null> {
+  const rows = await db
+    .select({ id: erpNomenclature.id })
+    .from(erpNomenclature)
+    .where(
+      and(
+        eq(erpNomenclature.directoryKind, 'product'),
+        eq(erpNomenclature.directoryRefId, cardId),
+        isNull(erpNomenclature.deletedAt),
+      ),
+    )
+    .limit(1);
+  return rows[0]?.id ? String(rows[0].id) : null;
 }
 
 export async function createWarehouseDocument(args: {
@@ -3359,7 +3400,27 @@ export async function createWarehouseDocument(args: {
       }
       if (String(existing[0].status) !== 'draft') return { ok: false, error: 'Можно редактировать только документ в статусе черновика' };
     }
-    const lines = args.lines.map((line, idx) => {
+    // Позиция изделия в строке документа — ПО КАРТОЧКЕ (Э6.1b): клиент присылает id
+    // карточки, сервер находит зеркало позиции сам (см. `resolveProductNomenclatureId`).
+    // Позиции нет ⇒ документ не создаём: молча принять приход изделия без складской
+    // единицы — значит потом не сойдётся остаток.
+    const resolvedLines: DocLineInput[] = [];
+    for (const line of args.lines) {
+      const cardId = String(line.productCardId ?? '').trim();
+      if (!cardId) {
+        resolvedLines.push(line);
+        continue;
+      }
+      const positionId = await resolveProductNomenclatureId(cardId);
+      if (!positionId) {
+        return {
+          ok: false,
+          error: `Позиция изделия не заведена (карточка ${cardId}). Обновите карточку изделия и повторите.`,
+        };
+      }
+      resolvedLines.push({ ...line, partCardId: positionId, nomenclatureId: positionId });
+    }
+    const lines = resolvedLines.map((line, idx) => {
       return {
         id: randomUUID(),
         headerId: id,
