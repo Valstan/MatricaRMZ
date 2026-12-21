@@ -11,12 +11,14 @@ import {
   PRINT_IMAGE_PLACEMENT_TITLES,
   PRINT_IMAGE_PLACEMENTS,
   diffPrintTypography,
+  parsePrintSignatureSlots,
   printFormKind,
   resolvePrintTypography,
   type PrintFieldSource,
   type PrintFontWeight,
   type PrintImagePlacement,
   type PrintRoleStyle,
+  type PrintSignatureSlot,
   type PrintTemplateField,
   type PrintTemplateImage,
   type PrintTemplateLayout,
@@ -54,6 +56,14 @@ type EditorState = {
    * Пустой раздел берёт общую типографику.
    */
   sectionTypography: Record<string, PrintTypographyPatch>;
+  /**
+   * Состав подписей формы (Э7.3): должность + человек.
+   *
+   * `null` — состав не задан (в шаблоне его не было); пустой массив — оператор снял
+   * все подписи, и это УВАЖАЕТСЯ: правка шаблона не должна молча вернуть роли по
+   * умолчанию. Редактор их не показывает, но и НЕ ТЕРЕТ.
+   */
+  signatureSlots: PrintSignatureSlot[] | null;
 };
 
 const EMPTY: EditorState = {
@@ -70,6 +80,7 @@ const EMPTY: EditorState = {
   typography: getPrintTypography(),
   typographyBase: getPrintTypography(),
   sectionTypography: {},
+  signatureSlots: null,
 };
 
 function stateFromRow(row: PrintTemplateRow): EditorState {
@@ -97,6 +108,10 @@ function stateFromRow(row: PrintTemplateRow): EditorState {
     typography: typographyBase,
     typographyBase,
     sectionTypography: (layout.sectionTypography ?? {}) as Record<string, PrintTypographyPatch>,
+    // Состав подписей переносится в состояние и обратно: редактор их не показывает,
+    // но и не стирает (правка шаблона не должна убивать подписи карточки изделия).
+    // null — состава в шаблоне не было; [] — оператор снял все подписи (не путать!).
+    signatureSlots: layout.signatureSlots === undefined ? null : parsePrintSignatureSlots(layout.signatureSlots),
   };
 }
 
@@ -117,6 +132,7 @@ function layoutFromState(state: EditorState): PrintTemplateLayout {
     ...(state.images.length ? { images: state.images } : {}),
     ...(state.fields.length ? { fields: state.fields } : {}),
     ...(Object.keys(state.sectionTypography).length ? { sectionTypography: state.sectionTypography } : {}),
+    ...(state.signatureSlots !== null ? { signatureSlots: state.signatureSlots } : {}),
     ...(Object.keys(typography).length ? { typography } : {}),
   };
 }

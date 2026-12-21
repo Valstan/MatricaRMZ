@@ -7,6 +7,7 @@ import {
   type ResolvedPrintTypography,
 } from './printTypography.js';
 import type { PrintOrientation } from './printTypography.js';
+import { parsePrintSignatureSlots, type PrintSignatureSlot } from './printSignatures.js';
 
 /**
  * Печатные формы: единая модель шаблона.
@@ -147,6 +148,14 @@ export type PrintTemplateLayout = {
   /** Правила подстановки значений. */
   fields?: PrintTemplateField[];
   /**
+   * Состав блока подписей формы: должность + человек (Э7.3, карточка изделия).
+   *
+   * Хранится в личном шаблоне печати — тем же механизмом, что ширины колонок: шаблон
+   * помнит, что печатать. Пусто — печатаются роли по умолчанию (см.
+   * `productCardSignatures.ts`); пустой массив — подписей на листе нет вовсе.
+   */
+  signatureSlots?: PrintSignatureSlot[];
+  /**
    * Лист этой формы: ориентация и поля.
    *
    * Не заданы — берутся из общих настроек печати программы (`printTypography`).
@@ -282,6 +291,7 @@ export function parsePrintTemplateLayout(raw: string | null | undefined): PrintT
       ...(typeof obj.footerNote === 'string' ? { footerNote: obj.footerNote } : {}),
       ...(Array.isArray(obj.images) ? { images: obj.images.filter(isPrintTemplateImage) } : {}),
       ...(Array.isArray(obj.fields) ? { fields: obj.fields.filter(isPrintTemplateField) } : {}),
+      ...(obj.signatureSlots !== undefined ? { signatureSlots: parsePrintSignatureSlots(obj.signatureSlots) } : {}),
       ...(sheet ? { sheet } : {}),
       ...(sectionTypography ? { sectionTypography } : {}),
       ...(obj.typography ? { typography: parsePrintTypographyPatch(obj.typography) } : {}),
