@@ -152,6 +152,15 @@ export const WarehouseDirectoryKind = {
   Tool: 'tool',
   Good: 'good',
   Service: 'service',
+  /**
+   * ЗЕРКАЛО КАРТОЧКИ ИЗДЕЛИЯ (нитка «карточка продукции», шаг Э6.1).
+   *
+   * Позиция номенклатуры изделия — не строка справочника, а отражение карточки
+   * экземпляра: `directory_ref_id` = id карточки изделия. Отдельной таблицы
+   * «изделия» нет — изделие и есть карточка, а складская единица (остаток,
+   * движения) живёт на этом зеркале.
+   */
+  Product: 'product',
 } as const;
 
 export type WarehouseDirectoryKind = (typeof WarehouseDirectoryKind)[keyof typeof WarehouseDirectoryKind];
@@ -184,6 +193,50 @@ export type WarehouseNomenclatureEngineBrandMirrorSpec = {
   brandId: string;
   templateId?: string;
 };
+
+/**
+ * Значение `source` в `spec_json` номенклатуры для зеркала КАРТОЧКИ ИЗДЕЛИЯ.
+ *
+ * Позиция изделия — отражение карточки экземпляра (шаг Э6.1): складская единица
+ * готовой продукции с собственным остатком. Признак лежит в домене, а не в коде
+ * сервера: по нему строка отличается от обычной позиции.
+ */
+export const WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PRODUCT = 'product' as const;
+
+export type WarehouseNomenclatureProductMirrorSpec = {
+  source: typeof WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PRODUCT;
+  /** id карточки изделия (`erp_engine_cards.id`). */
+  productId: string;
+  templateId?: string;
+};
+
+/**
+ * Распознаёт зеркало позиции карточки изделия по `spec_json`.
+ *
+ * Зеркало детали распознаётся так же (`tryParseWarehousePartNomenclatureMirror`) —
+ * признак лежит в домене, чтобы сервер и клиент понимали строку одинаково.
+ */
+export function tryParseWarehouseProductNomenclatureMirror(
+  specJson: string | null | undefined,
+): WarehouseNomenclatureProductMirrorSpec | null {
+  if (!specJson || !String(specJson).trim()) return null;
+  try {
+    const parsed = JSON.parse(String(specJson)) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const obj = parsed as Record<string, unknown>;
+    if (obj.source !== WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PRODUCT) return null;
+    const productId = typeof obj.productId === 'string' && obj.productId.trim() ? obj.productId.trim() : '';
+    if (!productId) return null;
+    const templateId = typeof obj.templateId === 'string' && obj.templateId.trim() ? obj.templateId.trim() : undefined;
+    return {
+      source: WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PRODUCT,
+      productId,
+      ...(templateId ? { templateId } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Извлекает `componentTypeId` из specJson номенклатуры. Поле задаётся в карточке

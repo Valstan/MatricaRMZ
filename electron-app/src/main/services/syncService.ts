@@ -96,6 +96,7 @@ import type { SyncRunResult } from '@matricarmz/shared';
 import { clearSyncSession, readSyncSession, refreshSyncSession } from './syncSession.js';
 import { ensureClientSchemaCompatible } from './migrations/clientSchemaMigrations.js';
 import { buildOrphanCleanupSql } from './sync/repairSql.js';
+import { dedupNomenclatureByCode } from './sync/nomenclatureDedup.js';
 import { runPullLoopWithTimelineGuard } from './sync/pullTimelineGuard.js';
 import { buildStateSnapshotQueryParams } from './sync/stateSnapshotQuery.js';
 import { DEPENDENCY_TABLE, planDependencyRequeue, type SkippedRowLike } from './sync/dependencyRequeue.js';
@@ -3855,10 +3856,7 @@ async function applyPulledChanges(
   groups[SyncTableName.ErpEngineAssemblyBomBrandLinks] = dedupById(
     groups[SyncTableName.ErpEngineAssemblyBomBrandLinks],
   );
-  const dedupWarehouseNomenclature = dedupByKey(
-    dedupById(warehouseNomenclatureRows),
-    (row: any) => String(row.code ?? ''),
-  );
+  const dedupWarehouseNomenclature = dedupNomenclatureByCode(dedupById(warehouseNomenclatureRows));
   const dedupWarehouseBalances = dedupById(warehouseBalanceRows);
   const dedupWarehouseMovements = dedupById(warehouseMovementRows);
 

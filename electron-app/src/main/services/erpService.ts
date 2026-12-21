@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { filterRowsTiered } from '@matricarmz/shared';
 import type { GlobalSearchResponse, PartMetadata, PartSpec, WarehouseLookupOption, WarehouseLookups } from '@matricarmz/shared';
@@ -182,6 +182,17 @@ async function localWarehouseNomenclatureList(
   if (args?.id) where.push(eq(erpNomenclature.id, String(args.id)));
   if (args?.itemType) where.push(eq(erpNomenclature.itemType, String(args.itemType)));
   if (args?.directoryKind) where.push(eq(erpNomenclature.directoryKind, String(args.directoryKind)));
+  // Зеркала карточек изделий (Э6.1) — НЕ общие позиции номенклатуры: ни в пикерах, ни в
+  // общем списке их быть не должно (оператор выбрал бы зеркало чужой карточки, а остатки
+  // изделий смешались бы). Явный фильтр `directoryKind='product'` (складской контур изделия,
+  // Э6.1b) — показывает. То же исключение — на сервере (`listWarehouseNomenclature`).
+  if (!args?.directoryKind) {
+    const excludeProductMirrors = or(
+      isNull(erpNomenclature.directoryKind),
+      ne(erpNomenclature.directoryKind, 'product'),
+    );
+    if (excludeProductMirrors) where.push(excludeProductMirrors);
+  }
   if (args?.directoryRefId) where.push(eq(erpNomenclature.directoryRefId, String(args.directoryRefId)));
   if (args?.groupId) where.push(eq(erpNomenclature.groupId, String(args.groupId)));
   if (args?.isActive !== undefined) where.push(eq(erpNomenclature.isActive, Boolean(args.isActive)));
@@ -223,6 +234,14 @@ async function localWarehouseNomenclatureGroupCounts(
   const where = [isNull(erpNomenclature.deletedAt)];
   if (args?.itemType) where.push(eq(erpNomenclature.itemType, String(args.itemType)));
   if (args?.directoryKind) where.push(eq(erpNomenclature.directoryKind, String(args.directoryKind)));
+  // То же исключение, что и в списке: зеркала карточек изделий (Э6.1) — не общие позиции.
+  if (!args?.directoryKind) {
+    const excludeProductMirrors = or(
+      isNull(erpNomenclature.directoryKind),
+      ne(erpNomenclature.directoryKind, 'product'),
+    );
+    if (excludeProductMirrors) where.push(excludeProductMirrors);
+  }
   let allRows = await db
     .select({
       groupId: erpNomenclature.groupId,

@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { LedgerTableName } from '@matricarmz/ledger';
 import {
   WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_ENGINE_BRAND,
   WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PART,
+  WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PRODUCT,
   duplicateBlockReason,
   duplicateBlockReasonLabel,
   filterRowsTiered,
@@ -42,6 +43,7 @@ import {
   erpCounterparties,
   erpDocumentHeaders,
   erpDocumentLines,
+  erpEngineCards,
   erpEngineInstances,
   erpJournalDocuments,
   erpNomenclature,
@@ -188,6 +190,15 @@ const PART_DETAILS_GROUP_NAME = 'Детали';
  * названию — id жёстко не вшиваем.
  */
 const ENGINE_BRAND_NOMENCLATURE_GROUP_NAME = 'Производство · Готовая продукция (двигатели)';
+
+/**
+ * Группа номенклатуры для позиций ИЗДЕЛИЙ (нитка «карточка продукции», шаг Э6.1).
+ *
+ * Своя группа, а не та же, что у марок двигателей: в её названии прямо стоит
+ * «(двигатели)» — изделия туда не попадают. Ищется по названию (id жёстко не вшиваем),
+ * заводится при первом зеркале.
+ */
+const PRODUCT_NOMENCLATURE_GROUP_NAME = 'Производство · Готовая продукция (изделия)';
 
 function nowMs() {
   return Date.now();
@@ -1032,6 +1043,117 @@ export async function ensureEngineBrandNomenclatureMirror(
 }
 
 /**
+ * ЗЕРКАЛО КАРТОЧКИ ИЗДЕЛИЯ в номенклатуре (нитка «карточка продукции», шаг Э6.1).
+ *
+ * **Решение владельца 21.12.2026:** склад продукции — «полный склад» (вариант А), остаток
+ * изделия — **по позиции номенклатуры** (0 миграций, как у деталей). Позиция изделия —
+ * **зеркало карточки экземпляра**: `id` = id карточки, `directory_kind='product'`,
+ * `directory_ref_id` = id карточки, `item_type='product'` («Готовая продукция», домен
+ * `shared/src/domain/warehouse.ts`).
+ *
+ * ПРАВИЛА:
+ *  · **идемпотентность по ссылке на карточку** (`directory_ref_id`), а не по имени:
+ *    переименование изделия не плодит вторую позицию. Снятое зеркало молча не воскрешаем —
+ *    разбор вручную (как у зеркала марки).
+ *  · **артикула у изделия нет** ⇒ `code = ''` (частичный unique допускает пустой код — так
+ *    же, как у деталей без артикула, deep-dedup Ф1).
+ *  · **`item_type='product'`** — согласованный тип (в домене он есть и подписан: «остаток
+ *    готовой продукции живёт на позициях изделий»). Расхождение живых строк (`part`) и
+ *    зеркал (`product`), о котором писал `docs/pending/contract-position-receipt-877.md` §5,
+ *    здесь НЕ повторяем: у позиции изделия один тип — `product`.
+ *  · Позиция изделия — **не общая позиция номенклатуры**: в общем списке и в пикерах её
+ *    нет (`listWarehouseNomenclature` исключает `directory_kind='product'` без явного
+ *    фильтра), иначе оператор выбрал бы зеркало чужой карточки.
+ *
+ * Судьба зеркала при снятии карточки — отдельный вопрос (Э6.1b): снятая карточка не должна
+ * молча уносить складской остаток.
+ */
+export async function ensureProductNomenclatureMirror(
+  card: { id: string; name: string },
+  groupId?: string | null,
+): Promise<Result<{ id: string }>> {
+  const cardId = String(card.id ?? '').trim();
+  if (!cardId) return { ok: false, error: 'пустой id карточки изделия' };
+  const name = String(card.name ?? '').trim() || `Изделие ${cardId.slice(0, 8)}`;
+
+  // Идемпотентность по обеим конвенциям (как у зеркала марки): по `id` позиции и по
+  // `directory_ref_id`. Но нашлось зеркалом считается только строка с
+  // `directory_kind='product'` — посторонняя позиция с совпавшим id не должна выдавать себя
+  // за позицию изделия.
+  const rows = await db
+    .select()
+    .from(erpNomenclature)
+    .where(or(eq(erpNomenclature.id, cardId as any), eq(erpNomenclature.directoryRefId, cardId as any)))
+    .limit(5);
+  const mirror =
+    rows.find((row) => String(row.directoryKind ?? '') === 'product' && String(row.id) === cardId) ??
+    rows.find((row) => String(row.directoryKind ?? '') === 'product' && String(row.directoryRefId ?? '') === cardId);
+  if (mirror) {
+    // Снятая строка — тоже занятый id: воскрешать её молча нельзя.
+    if (mirror.deletedAt != null) {
+      return { ok: false, error: 'зеркало изделия снято — разбор вручную (строка удалена)' };
+    }
+    // Переименование изделия ⇒ позиция должна носить новое имя (иначе в складе она
+    // осталась бы под старым). Дверь пишет строку ЦЕЛИКОМ ⇒ прежние поля позиции
+    // (группа, единица, артикул, свойства) передаём обратно — иначе они молча
+    // обнулились бы.
+    if (String(mirror.name ?? '').trim() !== name) {
+      const renamed = await upsertWarehouseNomenclature({
+        id: String(mirror.id),
+        code: mirror.code ?? '',
+        sku: mirror.sku ?? null,
+        name,
+        itemType: String(mirror.itemType ?? 'product'),
+        category: mirror.category ?? null,
+        directoryKind: 'product',
+        directoryRefId: cardId,
+        directoryRefName: name,
+        groupId: mirror.groupId ?? null,
+        unitId: mirror.unitId ?? null,
+        barcode: mirror.barcode ?? null,
+        minStock: mirror.minStock ?? null,
+        maxStock: mirror.maxStock ?? null,
+        defaultBrandId: mirror.defaultBrandId ?? null,
+        isSerialTracked: Boolean(mirror.isSerialTracked),
+        defaultWarehouseId: mirror.defaultWarehouseId ?? null,
+        specJson: mirror.specJson ?? null,
+        isActive: mirror.isActive !== false,
+      });
+      if (!renamed.ok) return renamed;
+    }
+    return { ok: true, id: String(mirror.id) };
+  }
+  const foreign = rows.find((row) => String(row.directoryKind ?? '') !== 'product');
+  if (foreign) {
+    return {
+      ok: false,
+      error: `id занят посторонней позицией номенклатуры (источник: ${foreign.directoryKind ?? 'без источника'})`,
+    };
+  }
+
+  const group = groupId !== undefined ? groupId : await ensureNomenclatureGroupByName(PRODUCT_NOMENCLATURE_GROUP_NAME, 'Продукция');
+  const units = await listMasterdataLookup('unit');
+  const unitId = units[0]?.id ? String(units[0].id) : null;
+  const specJson = JSON.stringify({
+    source: WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PRODUCT,
+    productId: cardId,
+  });
+  return upsertWarehouseNomenclature({
+    id: cardId,
+    code: '',
+    name,
+    itemType: 'product',
+    directoryKind: 'product',
+    directoryRefId: cardId,
+    directoryRefName: name,
+    groupId: group ?? null,
+    unitId,
+    specJson,
+    isActive: true,
+  });
+}
+
+/**
  * Бэкофилл зеркал марок: позиция номенклатуры для каждой живой марки, у которой
  * её ещё нет. CREATE-only, идемпотентно (проверка — по обеим конвенциям).
  *
@@ -1663,6 +1785,19 @@ export async function listWarehouseNomenclature(args?: {
     if (args?.itemType) parts.push(eq(erpNomenclature.itemType, String(args.itemType)));
     if (args?.groupId) parts.push(eq(erpNomenclature.groupId, String(args.groupId)));
     if (args?.directoryKind) parts.push(eq(erpNomenclature.directoryKind, String(args.directoryKind)));
+    // Зеркала карточек изделий (Э6.1) — НЕ общие позиции номенклатуры: в общем списке и в
+    // пикерах их быть не должно (оператор выбрал бы зеркало ЧУЖОЙ карточки, а остатки
+    // изделий смешались бы). Явный фильтр `directoryKind='product'` (складской контур
+    // изделий — приход/перемещение/расход, Э6.1b) — показывает.
+    // ⚠️ `ne` по NULL-колонке даёт NULL (а не TRUE) ⇒ обычные позиции без источника
+    // отсеялись бы вместе с зеркалами. Поэтому — «NULL ИЛИ не 'product'».
+    if (!args?.directoryKind) {
+      const excludeProductMirrors = or(
+        isNull(erpNomenclature.directoryKind),
+        ne(erpNomenclature.directoryKind, 'product'),
+      );
+      if (excludeProductMirrors) parts.push(excludeProductMirrors);
+    }
     if (args?.directoryRefId) parts.push(eq(erpNomenclature.directoryRefId, String(args.directoryRefId)));
     if (args?.isActive !== undefined) parts.push(eq(erpNomenclature.isActive, Boolean(args.isActive)));
 
@@ -1722,6 +1857,15 @@ export async function listWarehouseNomenclatureGroupCounts(args?: {
     const parts = [isNull(erpNomenclature.deletedAt)];
     if (args?.itemType) parts.push(eq(erpNomenclature.itemType, String(args.itemType)));
     if (args?.directoryKind) parts.push(eq(erpNomenclature.directoryKind, String(args.directoryKind)));
+    // То же исключение, что и в списке: зеркала карточек изделий (Э6.1) — не общие позиции.
+    // ⚠️ `ne` по NULL-колонке даёт NULL ⇒ обычные позиции отсеялись бы вместе с зеркалами.
+    if (!args?.directoryKind) {
+      const excludeProductMirrors = or(
+        isNull(erpNomenclature.directoryKind),
+        ne(erpNomenclature.directoryKind, 'product'),
+      );
+      if (excludeProductMirrors) parts.push(excludeProductMirrors);
+    }
     const searchRaw = String(args?.search ?? '').trim();
     if (searchRaw) {
       parts.push(nomenclatureSearchCondition(searchRaw));
@@ -1843,9 +1987,36 @@ export async function upsertWarehouseNomenclature(args: {
       if (sourceKind === 'tool') {
         const rows = await db.select({ name: directoryTools.name }).from(directoryTools).where(and(eq(directoryTools.id, sourceRefId as any), isNull(directoryTools.deletedAt))).limit(1);
         resolvedSourceName = rows[0]?.name ? String(rows[0].name) : null;
-      } else if (sourceKind === 'good' || sourceKind === 'product') {
+      } else if (sourceKind === 'good') {
         const rows = await db.select({ name: directoryGoods.name }).from(directoryGoods).where(and(eq(directoryGoods.id, sourceRefId as any), isNull(directoryGoods.deletedAt))).limit(1);
         resolvedSourceName = rows[0]?.name ? String(rows[0].name) : null;
+      } else if (sourceKind === 'product') {
+        // Э6.1: зеркало КАРТОЧКИ ИЗДЕЛИЯ — имя берём из самой карточки
+        // (`erp_engine_cards.product_name`), а не из справочника товаров: изделие не
+        // товар справочника, у него нет строки в `directory_goods` — и заводить её
+        // фиктивно нельзя (это создало бы «товар» из изделия).
+        const cardRows = await db
+          .select({ productName: erpEngineCards.productName })
+          .from(erpEngineCards)
+          .where(eq(erpEngineCards.id, sourceRefId as any))
+          .limit(1);
+        if (cardRows[0]) {
+          // Карточка изделия есть (даже снятая — фильтр по `deleted_at` тут НЕ применяем) ⇒
+          // это наше зеркало, а не легаси-товар: имя берём из карточки, и фиктивная строка
+          // в `directory_goods` из изделия не заводится (легаси-ветка ниже недостижима для
+          // карточек изделий). Пустое имя у изделия невозможно (домен `productCard.ts`),
+          // но если вдруг — позицию не заводим, а не подставляем чужое имя.
+          const cardName = cardRows[0].productName ? String(cardRows[0].productName).trim() : '';
+          if (!cardName) {
+            return { ok: false, error: 'У карточки изделия нет наименования — позицию не заводим.' };
+          }
+          resolvedSourceName = cardName;
+        } else {
+          // Легаси-зеркала товаров: до Э6.1 вид `product` означал goods-зеркало
+          // (справочник товаров). Живая ветка сохранена, чтобы старые строки не сломались.
+          const rows = await db.select({ name: directoryGoods.name }).from(directoryGoods).where(and(eq(directoryGoods.id, sourceRefId as any), isNull(directoryGoods.deletedAt))).limit(1);
+          resolvedSourceName = rows[0]?.name ? String(rows[0].name) : null;
+        }
       } else if (sourceKind === 'service') {
         const rows = await db.select({ name: directoryServices.name }).from(directoryServices).where(and(eq(directoryServices.id, sourceRefId as any), isNull(directoryServices.deletedAt))).limit(1);
         resolvedSourceName = rows[0]?.name ? String(rows[0].name) : null;

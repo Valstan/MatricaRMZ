@@ -400,6 +400,9 @@ export async function applyPushBatch(
   // сверку номера карточки изделия. Флаг объявлен ДО транзакции (внутри её он не виден
   // после закрытия), а выставляется только при фактически применённых строках.
   let sawCards = false;
+  // Карточки ИЗДЕЛИЙ из этого батча: для них после коммита заводится складская позиция
+  // (зеркало карточки, Э6.1). Собираем здесь, применяем после транзакции.
+  const productCardsForMirror: Array<{ id: string; name: string }> = [];
 
   const result = await db.transaction(async (tx) => {
     // Обновляем/создаем sync_state строку (последнее время push).
@@ -2053,6 +2056,12 @@ export async function applyPushBatch(
         // Применились карточки — после коммита транзакции надо дёрнуть сверку номера
         // карточки изделия (карточка пришла от клиента, серверный write-путь её не видит).
         if (stamped.length > 0) sawCards = true;
+        // Карточки изделий из этого батча — для них после коммита заводится складская
+        // позиция (зеркало карточки, Э6.1). Вид экземпляра — по домену (`product`).
+        for (const r of stamped) {
+          if (String(r.product_type ?? '').trim().toLowerCase() !== 'product') continue;
+          productCardsForMirror.push({ id: String(r.id), name: String(r.product_name ?? '').trim() });
+        }
         reportLwwRefusedRows(SyncTableName.ErpEngineCards, rows, writtenIds);
         await updateSeqAndCollect(erpEngineCards, SyncTableName.ErpEngineCards, stamped);
         applied += stamped.length;
@@ -3525,6 +3534,33 @@ export async function applyPushBatch(
       '../productCardNumbersService.js'
     );
     await kickProductCardNumberReconcileAfterPush(true);
+  }
+
+  // СКЛАДСКАЯ ПОЗИЦИЯ изделия (Э6.1) — зеркало карточки.
+  //
+  // Изделие — складская единица со своим остатком, а отдельной таблицы «изделия» нет:
+  // позиция номенклатуры отражает карточку экземпляра (`directory_kind='product'`,
+  // `directory_ref_id` = id карточки). Заводим её после коммита push-транзакции — тогда
+  // карточка уже в БД, а позиция не потеряется при откате батча.
+  //
+  // Идемпотентность — по ссылке на карточку (`directory_ref_id`), не по имени: переименование
+  // изделия не плодит вторую позицию. Зеркало пишется своей дверью (`upsertWarehouseNomenclature`):
+  // строка уходит и в PG, и в журнал синка — клиент видит позицию обычным pull'ом.
+  if (productCardsForMirror.length > 0) {
+    const { ensureProductNomenclatureMirror } = await import('../warehouseService.js');
+    for (const card of productCardsForMirror) {
+      const mirror = await ensureProductNomenclatureMirror(card);
+      if (!mirror.ok) {
+        // Позиция — не «канон» карточки: карточка принята, номер выдан, а складская
+        // единица не завелась. Это замечание в лог, а не отказ батча.
+        logWarn('product nomenclature mirror failed', {
+          cardId: card.id,
+          error: mirror.error ?? 'unknown',
+          client_id: req.client_id,
+          user: actor.username,
+        });
+      }
+    }
   }
 
   if (telegramNotifications.length > 0) {
