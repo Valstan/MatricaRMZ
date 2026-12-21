@@ -212,6 +212,13 @@ export function StockBalancesPage(props: {
   const [printTarget, setPrintTarget] = useState<ListPrintTarget>('print');
   /** Спецификация письма — окно печати отдаёт её, письмо собирает страница. */
   const [mailSpec, setMailSpec] = useState<ListExportSpec | null>(null);
+  /**
+   * Не удалось подготовить данные карточек (номер изделия, этап).
+   *
+   * Отдельное поле, а не `status`: тот перетирается при каждой перезагрузке списка, и
+   * сообщение о неподгруженных колонках исчезало бы на глазах у оператора.
+   */
+  const [reportDataError, setReportDataError] = useState('');
   const [stageByCard, setStageByCard] = useState<Record<string, string>>({});
   const [productNumberByCard, setProductNumberByCard] = useState<Record<string, string>>({});
 
@@ -288,40 +295,52 @@ export function StockBalancesPage(props: {
    * Готовит ОДИН раз и для печати, и для выгрузки: выгрузка в Excel/Word берёт те же
    * колонки, что печать, — и без этих данных номер изделия и этап уезжали бы в файл
    * пустыми (дефект, найденный UI-смоуком 21.12.2026).
+   *
+   * Отказ здесь НЕ роняет кнопку: отчёт всё равно открывается, но говорит, что номер
+   * изделия и этап не подгрузились.
    */
   const prepareReportData = async () => {
-    if (!productOnly) {
+    try {
+      if (!productOnly) {
+        setStageByCard({});
+        setProductNumberByCard({});
+        setReportDataError('');
+        return;
+      }
+      // Потолок выборки карточек: 200 — чтобы отчёт не тянул сотни запросов за операциями.
+      const ids = Array.from(new Set(sortedRows.map((r) => String(r.nomenclatureId ?? '')).filter(Boolean))).slice(0, 200);
+      const stages: Record<string, string> = {};
+      const numbers: Record<string, string> = {};
+      // Номер изделия — из списка карточек (реестр `erp_product_card_numbers`).
+      try {
+        const list = await window.matrica.engines.list();
+        for (const card of list ?? []) {
+          const id = String((card as { id?: string }).id ?? '');
+          const number = String((card as { productNumber?: string | null }).productNumber ?? '').trim();
+          if (id && number) numbers[id] = number;
+        }
+      } catch {
+        /* номер изделия останется пустым — отчёт не врёт */
+      }
+      await Promise.all(
+        ids.map(async (id) => {
+          try {
+            const card = await window.matrica.engines.get(id);
+            stages[id] = productStageLabel((card?.attributes ?? {}) as Record<string, unknown>);
+          } catch {
+            stages[id] = '';
+          }
+        }),
+      );
+      setStageByCard(stages);
+      setProductNumberByCard(numbers);
+      setReportDataError('');
+    } catch (e) {
+      // Кнопка не должна оставаться мёртвой: говорим прямо, чего в отчёте не хватает.
+      setReportDataError(`Номер изделия и этап не подгрузились: ${String(e)}`);
       setStageByCard({});
       setProductNumberByCard({});
-      return;
     }
-    // Потолок выборки карточек: 200 — чтобы отчёт не тянул сотни запросов за операциями.
-    const ids = Array.from(new Set(sortedRows.map((r) => String(r.nomenclatureId ?? '')).filter(Boolean))).slice(0, 200);
-    const stages: Record<string, string> = {};
-    const numbers: Record<string, string> = {};
-    // Номер изделия — из списка карточек (реестр `erp_product_card_numbers`).
-    try {
-      const list = await window.matrica.engines.list();
-      for (const card of list ?? []) {
-        const id = String((card as { id?: string }).id ?? '');
-        const number = String((card as { productNumber?: string | null }).productNumber ?? '').trim();
-        if (id && number) numbers[id] = number;
-      }
-    } catch {
-      /* номер изделия останется пустым — отчёт не врёт */
-    }
-    await Promise.all(
-      ids.map(async (id) => {
-        try {
-          const card = await window.matrica.engines.get(id);
-          stages[id] = productStageLabel((card?.attributes ?? {}) as Record<string, unknown>);
-        } catch {
-          stages[id] = '';
-        }
-      }),
-    );
-    setStageByCard(stages);
-    setProductNumberByCard(numbers);
   };
 
   const openPrint = async () => {
@@ -334,6 +353,9 @@ export function StockBalancesPage(props: {
    * Выгрузка (Excel/Word/Почта) — окно печати у раздела ОДНО (владелец 05.12.2026): кнопки
    * выгрузки зовут его же, а не монтируют вторую копию. Поэтому данные карточек готовятся
    * ДО открытия окна — иначе колонки «Номер изделия» и «Этап» были бы пустыми.
+   *
+   * Отказ в подготовке НЕ оставляет кнопку мёртвой: окно всё равно открывается, а отчёт
+   * говорит, что номер изделия и этап не подгрузились (мёртвая кнопка хуже отсутствующей).
    */
   const openExportForm = async (target: ListPrintTarget) => {
     await prepareReportData();
@@ -625,6 +647,24 @@ export function StockBalancesPage(props: {
           Точных совпадений нет — показаны похожие.
         </div>
       )}
+
+      {/* Отказ в подготовке данных карточек: кнопка выгрузки остаётся живой, но оператор
+          должен видеть, что номер изделия и этап в отчёте не подгрузились. */}
+      {reportDataError ? (
+        <div
+          data-report-data-error=""
+          style={{
+            padding: '6px 10px',
+            borderRadius: 8,
+            background: 'rgba(185, 28, 28, 0.1)',
+            color: '#991b1b',
+            fontSize: 13,
+            flex: '0 0 auto',
+          }}
+        >
+          {reportDataError}
+        </div>
+      ) : null}
 
       {props.canCreateSupplyRequest && (() => {
         const reorderCount = sortedRows.filter((r) => suggestedOrderQty(r) > 0).length;
