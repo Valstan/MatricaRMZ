@@ -14,6 +14,7 @@ import { isScrapEngine } from '@matricarmz/shared';
 import { SectionCard } from '../components/SectionCard.js';
 import { RepairChecklistPanel } from '../components/RepairChecklistPanel.js';
 import { ScrapReturnToFundDialog } from '../components/ScrapReturnToFundDialog.js';
+import { ProductStockReceiptDialog } from '../components/ProductStockReceiptDialog.js';
 import { EngineHistoryFeedPanel } from '../components/EngineHistoryFeedPanel.js';
 import { EngineVisitsPanel } from '../components/EngineVisitsPanel.js';
 import { AttachmentsModule } from '../components/AttachmentsModule.js';
@@ -435,6 +436,13 @@ export function EngineDetailsPage(props: {
    * двигается склад, в том числе возврат детали из утиля в ремонтный фонд.
    */
   canPostWarehouseDocs?: boolean;
+  /**
+   * Право `erp.documents.edit` (Э6.1b): приход изделия заводит складской документ —
+   * без этого права кнопки нет, а сервер всё равно отобьёт документ.
+   */
+  canEditWarehouseDocs?: boolean;
+  /** Открыть складской документ (карточку документа) — из окна прихода изделия. */
+  onOpenStockDocument?: (id: string) => void;
   currentUserProfile?: { fullName: string; position: string } | null;
   onOpenEngine?: (engineId: string) => void;
   /** Ф2: открыть карточку другого двигателя сразу на вкладке «Рекламация» (путь «рекламация» из подсказки о дубле). */
@@ -801,6 +809,8 @@ export function EngineDetailsPage(props: {
   // Промт КАРМАНА #483: дверь «утиль → ремонтный фонд». Окно живёт ВНЕ вкладок карточки:
   // переключение вкладки под открытым окном не должно вырывать его у оператора.
   const [scrapReturnOpen, setScrapReturnOpen] = useState(false);
+  // Э6.1b: приход изделия на склад — окно живёт ВНЕ вкладок карточки (как окно утиля).
+  const [productStockReceiptOpen, setProductStockReceiptOpen] = useState(false);
   // Реквизиты накладных/дефектовки/отчётных документов: однотипные поля, поэтому
   // держатся одной картой code -> строка, а не отдельным useState на каждое.
   const [flatValues, setFlatValues] = useState<Record<string, string>>(() => {
@@ -3200,6 +3210,22 @@ export function EngineDetailsPage(props: {
           }
           extraActionsLeft={
             <>
+              {/* Э6.1b: приход изделия на склад. Кнопка только у ИЗДЕЛИЯ
+                  (`product_type === 'product'` — то же поле, по которому хук
+                  `applyPushBatch` заводит складскую позицию): у карточек вида
+                  «деталь»/«сборка» позиции нет, и сервер ответил бы ложным отказом. */}
+              {productType === 'product' &&
+              props.canEditWarehouseDocs === true &&
+              String(props.engineId || '').trim() !== '' ? (
+                <Button
+                  variant="outline"
+                  data-product-stock-receipt-open
+                  onClick={() => setProductStockReceiptOpen(true)}
+                  title="Принять изделие на склад: склад выбирается, количество — один экземпляр"
+                >
+                  Приход на склад…
+                </Button>
+              ) : null}
               {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке карточки,
                   рядом с прочими действиями карточки. */}
               <AiSectionButton section="engines" />
@@ -3830,6 +3856,17 @@ export function EngineDetailsPage(props: {
           engineLabel={String(engineNumber || props.engineId).trim()}
           canPost={props.canPostWarehouseDocs === true}
           onClose={() => setScrapReturnOpen(false)}
+        />
+      ) : null}
+      {/* Э6.1b: приход изделия на склад — документ заводится ПО КАРТОЧКЕ (позицию
+          оператор не выбирает: её находит сервер по ссылке на карточку). */}
+      {productStockReceiptOpen ? (
+        <ProductStockReceiptDialog
+          cardId={props.engineId}
+          productLabel={String(productName || engineNumber || props.engineId).trim()}
+          canEdit={props.canEditWarehouseDocs === true}
+          onClose={() => setProductStockReceiptOpen(false)}
+          {...(props.onOpenStockDocument ? { onOpenDocument: props.onOpenStockDocument } : {})}
         />
       ) : null}
     </EntityCardShell>

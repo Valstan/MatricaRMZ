@@ -6058,6 +6058,8 @@ export function App() {
             canConfirmEngineDisassemble={caps.canConfirmEngineDisassemble}
             canAssemblyReturn={caps.canAssemblyReturn}
             canPostWarehouseDocs={caps.canPostWarehouseDocs}
+            canEditWarehouseDocs={caps.canEditWarehouseDocs}
+            onOpenStockDocument={openStockDocument}
             currentUserProfile={currentUserProfile ? { fullName: currentUserProfile.fullName, position: currentUserProfile.position } : null}
             registerCardCloseActions={reg}
             requestClose={close}
@@ -6481,6 +6483,8 @@ export function App() {
             canConfirmEngineDisassemble={caps.canConfirmEngineDisassemble}
             canAssemblyReturn={caps.canAssemblyReturn}
             canPostWarehouseDocs={caps.canPostWarehouseDocs}
+            canEditWarehouseDocs={caps.canEditWarehouseDocs}
+            onOpenStockDocument={openStockDocument}
             currentUserProfile={currentUserProfile ? { fullName: currentUserProfile.fullName, position: currentUserProfile.position } : null}
             registerCardCloseActions={registerCardCloseActions}
             requestClose={requestCardClose}
