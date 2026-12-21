@@ -14,6 +14,7 @@ import {
   productCardNameMissing,
   productCardNameExplicitlyCleared,
   productTypeSelectionHasOnlyNonEngine,
+  productTypeSelectionHasOnlyEngine,
   productWorkKindLabel,
 } from './productCard.js';
 
@@ -141,6 +142,34 @@ describe('отбор вида экземпляра: только не-двига
     // Отбор из одних неизвестных кодов — это не отбор изделий: прятать колонки
     // двигателя нельзя, в списке могут быть двигатели.
     expect(productTypeSelectionHasOnlyNonEngine(['product_item'])).toBe(false);
+  });
+});
+
+// Э5.2c — обратная сторона Э4.2: изделиевые колонки («Наименование», «№ изделия»)
+// у карточек двигателей пустые, и при отборе ТОЛЬКО вида «Двигатель» их прячут.
+describe('отбор вида экземпляра: только двигатели', () => {
+  it('двигатель — да', () => {
+    expect(productTypeSelectionHasOnlyEngine(['engine'])).toBe(true);
+    expect(productTypeSelectionHasOnlyEngine(['engine', 'engine'])).toBe(true);
+  });
+
+  it('изделие или деталь в отборе — нет (список смешанный)', () => {
+    expect(productTypeSelectionHasOnlyEngine(['engine', 'product'])).toBe(false);
+    expect(productTypeSelectionHasOnlyEngine(['product'])).toBe(false);
+    expect(productTypeSelectionHasOnlyEngine(['part'])).toBe(false);
+  });
+
+  it('пустой отбор — не «только двигатели»: колонки изделия нужны', () => {
+    // Пустой отбор — смешанный список: и двигатели, и изделия в нём есть.
+    expect(productTypeSelectionHasOnlyEngine([])).toBe(false);
+    expect(productTypeSelectionHasOnlyEngine(null)).toBe(false);
+    expect(productTypeSelectionHasOnlyEngine(undefined)).toBe(false);
+  });
+
+  it('мусорный код не превращает отбор в «только двигатели»', () => {
+    // Отбор из одних неизвестных кодов — это не отбор двигателей: прятать колонки
+    // изделия нельзя, в списке могут быть изделия.
+    expect(productTypeSelectionHasOnlyEngine(['product_item'])).toBe(false);
   });
 });
 
