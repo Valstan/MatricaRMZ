@@ -165,3 +165,19 @@ export async function kickProductCardNumberReconcile(): Promise<void> {
 export function startProductCardNumbersReconcile(): void {
   void kickProductCardNumberReconcile();
 }
+
+/**
+ * Пинок выдачи номера карточки ИЗДЕЛИЯ после **клиентского** push карточек.
+ *
+ * Карточка изделия приходит к серверу push'ом от клиента (цех с планшета, офлайн), поэтому
+ * пинок внутри `writeSyncChanges` (серверные записи) её не видит: номер изделия не
+ * выдавался, и карточка оставалась без номера до следующего серверного прихода (поймано
+ * смоуком 21.12.2026 на локальном стенде).
+ *
+ * `sawCards` — были ли в батче **применённые** карточки: сверка нужна только после батча с
+ * карточками, а не после каждого пуша (иначе она крутится вхолостую).
+ */
+export async function kickProductCardNumberReconcileAfterPush(sawCards: boolean): Promise<void> {
+  if (!sawCards) return;
+  await kickProductCardNumberReconcile();
+}
