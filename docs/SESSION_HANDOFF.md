@@ -3,8 +3,8 @@
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
 **Status:** Релиз **v3.169.0 выпущен и выкачен 16.12.2026** (теги `v3.169.0`, `android-v3.169.0`, merge `8a6496c9`): оба инстанса бэкенда — 3.169.0, `/updates/status` → 3.169.0 с `lastError: null`, инсталлятор и APK на месте (хеши сошлись). Факты — [reports/release-v3-169-0-rollout-2026-12-16.md](reports/release-v3-169-0-rollout-2026-12-16.md).
-**Updated:** 2026-12-21 (MiniMax Code / MiniMax-M3.1-Flash, PC79 — нитка «Карточка продукции»: Э6.1a–Э6.1b слиты (#2523–#2528); в работе Э6.1c — срез «Продукция на заводе»)
-**Branch:** нитка «Карточка продукции» — `feat/product-plant-stock` в worktree `.worktrees/product-card-list` (Э6.1c: срез «Продукция на заводе»; дальше Э7 по плану нитки); нитка «Валентинки» — `feat/valentinki-fireworks-scene-2026-12-17` (основное рабочее дерево).
+**Updated:** 2026-12-21 (MiniMax Code / MiniMax-M3.1-Flash, PC79 — нитка «Карточка продукции»: Э6.1a–Э6.1c слиты (#2523–#2529); в работе Э7.1 — печатная форма карточки изделия)
+**Branch:** нитка «Карточка продукции» — `feat/product-print-forms` в worktree `.worktrees/product-card-list` (Э7.1: печатная форма карточки изделия; дальше Э7.2 — отчёт «продукция на заводе»); нитка «Валентинки» — `feat/valentinki-fireworks-scene-2026-12-17` (основное рабочее дерево).
 
 ## Текущая нитка
 
