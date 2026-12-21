@@ -53,7 +53,7 @@ describe('Э6.1b: складские действия с изделием из �
     expect(DIALOG).toContain('data-product-stock-document-warehouse');
     expect(DIALOG).toContain('Выберите склад');
     // Склад не подставляется молча: в документ уходит выбранный оператором.
-    expect(DIALOG).toMatch(/header: \{ warehouseId: fromWarehouseId \}/);
+    expect(DIALOG).toMatch(/header:\s*\{\s*warehouseId: fromWarehouseId/);
     expect(DIALOG).not.toMatch(/warehouseId: 'default'/);
   });
 
@@ -63,6 +63,24 @@ describe('Э6.1b: складские действия с изделием из �
     expect(DIALOG).toContain('toWarehouseId,');
     // Одинаковые склады — перемещение нечего делать: говорим, а не молчим.
     expect(DIALOG).toContain('Склады откуда и куда совпадают');
+  });
+
+  it('отгрузка — расход по договору карточки, склад только оттуда, где изделие лежит', () => {
+    // Кнопка отгрузки — только у карточки с договором: списание по договору и есть
+    // отгрузка заказчику по этому договору.
+    expect(PAGE).toContain('data-product-stock-shipment-open');
+    expect(PAGE).toContain("String(contractId || '').trim() !== ''");
+    // Документ списания — по договору, который наследуется из карточки.
+    expect(DIALOG).toContain("'stock_writeoff'");
+    expect(DIALOG).toContain('contractId: props.contractId ?? null');
+    // Откуда списывать — только локации, где изделие реально лежит (остаток > 0).
+    expect(DIALOG).toContain('Number(row.qty ?? 0) > 0');
+    expect(DIALOG).toContain('props.mode === \'writeoff\' ? writeoffSources : warehouses');
+    // Причина «Списание по договору» — как у деталей: её проставляет СЕРВЕР, оператор её
+    // не выбирает. Клиент не блокирует отгрузку из-за отсутствия причины в своей
+    // (отстающей) копии справочника — это был бы ложный отказ оператору.
+    expect(DIALOG).toContain('WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE');
+    expect(DIALOG).not.toContain('иначе списание по договору не сохранится');
   });
 
   it('результат различает «в очереди» и «создан» и говорит про проведение', () => {

@@ -811,7 +811,7 @@ export function EngineDetailsPage(props: {
   const [scrapReturnOpen, setScrapReturnOpen] = useState(false);
   // Э6.1b: складские действия с изделием (приход на склад, перемещение между цехами) —
   // окно живёт ВНЕ вкладок карточки (как окно утиля).
-  const [productStockMode, setProductStockMode] = useState<'receipt' | 'transfer' | null>(null);
+  const [productStockMode, setProductStockMode] = useState<'receipt' | 'transfer' | 'writeoff' | null>(null);
   // Реквизиты накладных/дефектовки/отчётных документов: однотипные поля, поэтому
   // держатся одной картой code -> строка, а не отдельным useState на каждое.
   const [flatValues, setFlatValues] = useState<Record<string, string>>(() => {
@@ -3235,6 +3235,19 @@ export function EngineDetailsPage(props: {
                   >
                     Перемещение…
                   </Button>
+                  {/* Отгрузка — расход по договору, как у деталей: договор наследуется
+                      из карточки (выбрать другой нельзя), причина — «Списание по договору»
+                      (её проставляет сервер). Без договора отгрузки не бывает. */}
+                  {String(contractId || '').trim() !== '' ? (
+                    <Button
+                      variant="outline"
+                      data-product-stock-shipment-open
+                      onClick={() => setProductStockMode('writeoff')}
+                      title="Отгрузить изделие заказчику: списание по договору из карточки"
+                    >
+                      Отгрузка…
+                    </Button>
+                  ) : null}
                 </>
               ) : null}
               {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке карточки,
@@ -3877,6 +3890,9 @@ export function EngineDetailsPage(props: {
           productLabel={String(productName || engineNumber || props.engineId).trim()}
           mode={productStockMode}
           canEdit={props.canEditWarehouseDocs === true}
+          {...(productStockMode === 'writeoff'
+            ? { contractId: String(contractId || '').trim(), contractLabel: linkLabel('contract_id', contractId) }
+            : {})}
           onClose={() => setProductStockMode(null)}
           {...(props.onOpenStockDocument ? { onOpenDocument: props.onOpenStockDocument } : {})}
         />
