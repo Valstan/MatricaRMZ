@@ -12,6 +12,10 @@ import {
   WarehouseDirectoryKind,
   WarehouseIncomingSourceType,
   contractPositionReceiptState,
+  isFlatWarehouseNomenclatureSpec,
+  isWarehouseProductNomenclatureMirrorRow,
+  mergeNomenclatureSpecPayload,
+  tryParseWarehousePartNomenclatureMirror,
   tryParseWarehouseProductNomenclatureMirror,
   warehouseIncomingSourceLabel,
 } from './warehouse.js';
@@ -116,5 +120,103 @@ describe('Э6.1: зеркало карточки изделия', () => {
   it('тип позиции изделия — «Готовая продукция», и он складской', () => {
     expect(NOMENCLATURE_ITEM_TYPE_LABELS[NomenclatureItemType.Product]).toBe('Готовая продукция');
     expect(NOMENCLATURE_ITEM_TYPE_HAS_STOCK[NomenclatureItemType.Product]).toBe(true);
+  });
+});
+
+/**
+ * Находка 21.12.2026: зеркало изделия теряло признаки.
+ *
+ * Карточка позиции сохраняла прежнюю спеку ПОД ключом `raw` (строкой) — плоские
+ * признаки зеркала (`source`, `partId`, `productId`) оказывались вложенными, и
+ * разбор переставал видеть зеркало. Домен обязан понимать обе формы, а запись —
+ * не прятать признаки.
+ */
+describe('спека позиции: плоская форма и вложенная (обёртка raw)', () => {
+  const productId = '11111111-1111-4111-8111-111111111111';
+  const flatSpec = JSON.stringify({ source: 'product', productId });
+  const wrappedSpec = JSON.stringify({ raw: flatSpec, propertyValues: {} });
+
+  it('вложенная спека распознаётся как зеркало изделия — так же, как плоская', () => {
+    expect(tryParseWarehouseProductNomenclatureMirror(wrappedSpec)).toEqual({
+      source: 'product',
+      productId,
+    });
+  });
+
+  it('вложенная спека распознаётся как зеркало детали', () => {
+    const partId = '22222222-2222-4222-8222-222222222222';
+    const wrapped = JSON.stringify({ raw: JSON.stringify({ source: 'part', partId }), propertyValues: {} });
+    expect(tryParseWarehousePartNomenclatureMirror(wrapped)).toEqual({ source: 'part', partId });
+  });
+
+  it('плоская спека читается как плоская, вложенная — как вложенная', () => {
+    expect(isFlatWarehouseNomenclatureSpec(flatSpec)).toBe(true);
+    expect(isFlatWarehouseNomenclatureSpec(wrappedSpec)).toBe(false);
+  });
+
+  it('зеркало узнаётся и по ссылке на карточку, и по спеке — потеря ссылки не прячет зеркало', () => {
+    // Ссылка на месте.
+    expect(isWarehouseProductNomenclatureMirrorRow({ directoryKind: 'product', specJson: flatSpec })).toBe(true);
+    // Ссылка потеряна, но спека говорит, что это зеркало изделия.
+    expect(isWarehouseProductNomenclatureMirrorRow({ directoryKind: null, specJson: wrappedSpec })).toBe(true);
+    // Чужая позиция зеркалом не считается.
+    expect(isWarehouseProductNomenclatureMirrorRow({ directoryKind: null, specJson: null })).toBe(false);
+    expect(
+      isWarehouseProductNomenclatureMirrorRow({
+        directoryKind: null,
+        specJson: JSON.stringify({ source: 'part', partId: '22222222-2222-4222-8222-222222222222' }),
+      }),
+    ).toBe(false);
+  });
+
+  it('сохранение позиции НЕ прячет признаки зеркала (прежняя обёртка raw — как раз прятала)', () => {
+    const merged = mergeNomenclatureSpecPayload({ specJson: flatSpec, templateId: null, propertyValues: {} });
+    expect(JSON.parse(merged)).toEqual({ source: 'product', productId, propertyValues: {} });
+    // Признак зеркала на месте — строка узнаётся.
+    expect(tryParseWarehouseProductNomenclatureMirror(merged)).toEqual({ source: 'product', productId });
+  });
+
+  it('сохранение позиции разворачивает прежнюю обёртку raw, а не строит новую', () => {
+    const merged = mergeNomenclatureSpecPayload({ specJson: wrappedSpec, templateId: null, propertyValues: {} });
+    const parsed = JSON.parse(merged) as Record<string, unknown>;
+    expect(parsed.raw).toBeUndefined();
+    expect(parsed.source).toBe('product');
+    expect(parsed.productId).toBe(productId);
+  });
+
+  it('шаблон и значения свойств дописываются, а не затирают прежнюю спеку', () => {
+    const merged = mergeNomenclatureSpecPayload({
+      specJson: flatSpec,
+      templateId: '33333333-3333-4333-8333-333333333333',
+      propertyValues: { p1: 'v' },
+    });
+    expect(JSON.parse(merged)).toEqual({
+      source: 'product',
+      productId,
+      templateId: '33333333-3333-4333-8333-333333333333',
+      propertyValues: { p1: 'v' },
+    });
+  });
+
+  it('неразобранная спека сохраняется как есть — ничего не теряется', () => {
+    const merged = mergeNomenclatureSpecPayload({ specJson: 'не json', templateId: null, propertyValues: {} });
+    expect(JSON.parse(merged)).toEqual({ raw: 'не json', propertyValues: {} });
+  });
+
+  it('шаблон можно снять — «не передан» и «снят» это разные вещи', () => {
+    const withTemplate = JSON.stringify({ source: 'product', productId, templateId: 't-1' });
+    // Не передали — прежний шаблон остаётся.
+    expect(JSON.parse(mergeNomenclatureSpecPayload({ specJson: withTemplate, propertyValues: {} }))).toEqual({
+      source: 'product',
+      productId,
+      templateId: 't-1',
+      propertyValues: {},
+    });
+    // Оператор снял шаблон (null) — ключ убирается, старый шаблон не применяется.
+    expect(JSON.parse(mergeNomenclatureSpecPayload({ specJson: withTemplate, templateId: null, propertyValues: {} }))).toEqual({
+      source: 'product',
+      productId,
+      propertyValues: {},
+    });
   });
 });

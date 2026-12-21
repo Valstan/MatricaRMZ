@@ -211,6 +211,112 @@ export type WarehouseNomenclatureProductMirrorSpec = {
 };
 
 /**
+ * Эффективная спека позиции номенклатуры — в одной форме.
+ *
+ * Спека лежит в `spec_json` строки. Исторически карточка позиции сохраняла прежнюю
+ * спеку ПОД ключом `raw` (строкой) и добавляла рядом governance-поля (`templateId`,
+ * `propertyValues`). Из-за этого плоские признаки зеркала (`source`, `partId`,
+ * `productId`) оказывались вложенными — и разбор переставал видеть зеркало (находка
+ * 21.12.2026: зеркало изделия теряло признаки, срез «Продукция на заводе» пустел).
+ *
+ * Поэтому читаем обе формы: плоскую (`{"source":"product",…}`) и вложенную
+ * (`{"raw":"{\"source\":\"product\",…}","propertyValues":{}}`). Вложенная разворачивается
+ * в плоскую, внешние governance-поля важнее внутренних (они свежее).
+ */
+export function readWarehouseNomenclatureSpec(
+  specJson: string | null | undefined,
+): Record<string, unknown> | null {
+  const raw = String(specJson ?? '').trim();
+  if (!raw) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const outer = parsed as Record<string, unknown>;
+  const nested = outer.raw;
+  if (typeof nested === 'string' && nested.trim()) {
+    try {
+      const inner = JSON.parse(nested) as unknown;
+      if (inner && typeof inner === 'object' && !Array.isArray(inner)) {
+        const { raw: _wrapper, ...outerRest } = outer;
+        return { ...(inner as Record<string, unknown>), ...outerRest };
+      }
+    } catch {
+      // Вложенная спека — не JSON: читаем внешнюю как есть.
+    }
+  }
+  return outer;
+}
+
+/**
+ * Спека лежит ПЛОСКО (без обёртки `raw`) — значит, признаки зеркала на месте и
+ * строку можно чинить, не теряя ничего.
+ */
+export function isFlatWarehouseNomenclatureSpec(specJson: string | null | undefined): boolean {
+  const raw = String(specJson ?? '').trim();
+  if (!raw) return false;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    return typeof (parsed as Record<string, unknown>).raw !== 'string';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Позиция — зеркало карточки изделия?
+ *
+ * Признак зеркала — ссылка на карточку (`directory_kind='product'` +
+ * `directory_ref_id` = id карточки). Но если признаки потерялись, зеркало узнаётся
+ * ещё и по спеке (`source='product'`) — иначе срез «Продукция на заводе» молча
+ * пустел бы, а кнопки выгрузки гасли.
+ */
+export function isWarehouseProductNomenclatureMirrorRow(
+  row: { directoryKind?: string | null; specJson?: string | null } | null | undefined,
+): boolean {
+  if (!row) return false;
+  if (String(row.directoryKind ?? '').trim() === WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PRODUCT) return true;
+  return tryParseWarehouseProductNomenclatureMirror(row.specJson ?? null) != null;
+}
+
+/**
+ * Спека позиции при сохранении карточки позиции — слиянием, а не обёрткой.
+ *
+ * Прежняя спека разворачивается (вложенная `raw` → плоская), к ней добавляются
+ * governance-поля. Признаки зеркала (`source`, `partId`, `productId`) при этом
+ * ОСТАЮТСЯ на месте: обёртка `raw` прятала их, и зеркало переставало узнаваться.
+ * Неразобранная спека сохраняется как есть (под `raw`) — ничего не теряется.
+ */
+export function mergeNomenclatureSpecPayload(input: {
+  /** Текущая спека позиции — как в строке (или правка оператора в карточке). */
+  specJson?: string | null;
+  /**
+   * Шаблон номенклатуры: `undefined` — не передан (прежний остаётся), `null`/пусто —
+   * оператор снял шаблон (ключ убирается).
+   */
+  templateId?: string | null;
+  propertyValues?: Record<string, unknown> | null;
+}): string {
+  const current = String(input.specJson ?? '').trim();
+  const effective = readWarehouseNomenclatureSpec(current);
+  const next: Record<string, unknown> = effective ? { ...effective } : {};
+  if (!effective && current) next.raw = current;
+  if (input.templateId !== undefined) {
+    const templateId = String(input.templateId ?? '').trim();
+    if (templateId) next.templateId = templateId;
+    else delete next.templateId;
+  }
+  const propertyValues = input.propertyValues;
+  next.propertyValues =
+    propertyValues && typeof propertyValues === 'object' && !Array.isArray(propertyValues) ? propertyValues : {};
+  return JSON.stringify(next);
+}
+
+/**
  * Распознаёт зеркало позиции карточки изделия по `spec_json`.
  *
  * Зеркало детали распознаётся так же (`tryParseWarehousePartNomenclatureMirror`) —
@@ -219,23 +325,17 @@ export type WarehouseNomenclatureProductMirrorSpec = {
 export function tryParseWarehouseProductNomenclatureMirror(
   specJson: string | null | undefined,
 ): WarehouseNomenclatureProductMirrorSpec | null {
-  if (!specJson || !String(specJson).trim()) return null;
-  try {
-    const parsed = JSON.parse(String(specJson)) as unknown;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    const obj = parsed as Record<string, unknown>;
-    if (obj.source !== WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PRODUCT) return null;
-    const productId = typeof obj.productId === 'string' && obj.productId.trim() ? obj.productId.trim() : '';
-    if (!productId) return null;
-    const templateId = typeof obj.templateId === 'string' && obj.templateId.trim() ? obj.templateId.trim() : undefined;
-    return {
-      source: WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PRODUCT,
-      productId,
-      ...(templateId ? { templateId } : {}),
-    };
-  } catch {
-    return null;
-  }
+  const obj = readWarehouseNomenclatureSpec(specJson);
+  if (!obj) return null;
+  if (obj.source !== WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PRODUCT) return null;
+  const productId = typeof obj.productId === 'string' && obj.productId.trim() ? obj.productId.trim() : '';
+  if (!productId) return null;
+  const templateId = typeof obj.templateId === 'string' && obj.templateId.trim() ? obj.templateId.trim() : undefined;
+  return {
+    source: WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PRODUCT,
+    productId,
+    ...(templateId ? { templateId } : {}),
+  };
 }
 
 /**
@@ -258,20 +358,14 @@ export function readWarehouseNomenclatureComponentTypeId(specJson: string | null
 }
 
 export function tryParseWarehousePartNomenclatureMirror(specJson: string | null | undefined): WarehouseNomenclaturePartMirrorSpec | null {
-  if (!specJson || !String(specJson).trim()) return null;
-  try {
-    const parsed = JSON.parse(String(specJson)) as unknown;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    const obj = parsed as Record<string, unknown>;
-    if (obj.source !== WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PART) return null;
-    const partId = typeof obj.partId === 'string' && obj.partId.trim() ? obj.partId.trim() : '';
-    if (!partId) return null;
-    const templateId = typeof obj.templateId === 'string' && obj.templateId.trim() ? obj.templateId.trim() : undefined;
-    const article = typeof obj.article === 'string' && obj.article.trim() ? obj.article.trim() : undefined;
-    return { source: WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PART, partId, ...(templateId ? { templateId } : {}), ...(article ? { article } : {}) };
-  } catch {
-    return null;
-  }
+  const obj = readWarehouseNomenclatureSpec(specJson);
+  if (!obj) return null;
+  if (obj.source !== WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PART) return null;
+  const partId = typeof obj.partId === 'string' && obj.partId.trim() ? obj.partId.trim() : '';
+  if (!partId) return null;
+  const templateId = typeof obj.templateId === 'string' && obj.templateId.trim() ? obj.templateId.trim() : undefined;
+  const article = typeof obj.article === 'string' && obj.article.trim() ? obj.article.trim() : undefined;
+  return { source: WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PART, partId, ...(templateId ? { templateId } : {}), ...(article ? { article } : {}) };
 }
 
 export type StockBalance = {

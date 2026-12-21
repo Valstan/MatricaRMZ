@@ -8,10 +8,14 @@ import {
   duplicateBlockReason,
   duplicateBlockReasonLabel,
   filterRowsTiered,
+  isFlatWarehouseNomenclatureSpec,
+  isWarehouseProductNomenclatureMirrorRow,
   keyboardLayoutVariants,
   parseContractSections,
   normalizeLookupCompact,
+  readWarehouseNomenclatureSpec,
   resolveNomenclatureComponentTypeId,
+  tryParseWarehouseProductNomenclatureMirror,
 } from '@matricarmz/shared';
 import type { DuplicateBlockReason, PartDimension, PartMetadata, PartSpec, PartSpecBrandLink } from '@matricarmz/shared';
 
@@ -1092,23 +1096,47 @@ export async function ensureProductNomenclatureMirror(
     .limit(5);
   const mirror =
     rows.find((row) => String(row.directoryKind ?? '') === 'product' && String(row.id) === cardId) ??
-    rows.find((row) => String(row.directoryKind ?? '') === 'product' && String(row.directoryRefId ?? '') === cardId);
+    rows.find((row) => String(row.directoryKind ?? '') === 'product' && String(row.directoryRefId ?? '') === cardId) ??
+    // ПОВРЕЖДЁННОЕ зеркало: строка заняла id карточки, но признаки потерялись (находка
+    // 21.12.2026: перезапись зеркала из карточки позиции обнуляла их). Узнаём по спеке.
+    rows.find(
+      (row) =>
+        String(row.id) === cardId &&
+        tryParseWarehouseProductNomenclatureMirror(row.specJson ?? null)?.productId === cardId,
+    );
   if (mirror) {
     // Снятая строка — тоже занятый id: воскрешать её молча нельзя.
     if (mirror.deletedAt != null) {
       return { ok: false, error: 'зеркало изделия снято — разбор вручную (строка удалена)' };
     }
+    // Зеркало обязано нести признаки: ссылку на карточку и ПЛОСКУЮ спеку. Если их
+    // потеряли — чиним строку (восстанавливаем ссылку и спеку), а не отвечаем «занято»:
+    // иначе зеркало уже не восстановилось бы никогда, а отчёт пустел бы молча.
+    const markersLost =
+      String(mirror.directoryKind ?? '') !== 'product' ||
+      String(mirror.directoryRefId ?? '') !== cardId ||
+      !isFlatWarehouseNomenclatureSpec(mirror.specJson ?? null) ||
+      tryParseWarehouseProductNomenclatureMirror(mirror.specJson ?? null) == null;
     // Переименование изделия ⇒ позиция должна носить новое имя (иначе в складе она
     // осталась бы под старым). Дверь пишет строку ЦЕЛИКОМ ⇒ прежние поля позиции
     // (группа, единица, артикул, свойства) передаём обратно — иначе они молча
     // обнулились бы.
-    if (String(mirror.name ?? '').trim() !== name) {
-      const renamed = await upsertWarehouseNomenclature({
+    const nameChanged = String(mirror.name ?? '').trim() !== name;
+    if (markersLost || nameChanged) {
+      // Прежняя спека разворачивается (вложенная `raw` → плоская), лишние ключи
+      // сохраняются; признак зеркала и ссылка на карточку — обязательные.
+      const effectiveSpec = readWarehouseNomenclatureSpec(mirror.specJson ?? null) ?? {};
+      const specJson = JSON.stringify({
+        ...effectiveSpec,
+        source: WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PRODUCT,
+        productId: cardId,
+      });
+      const rewritten = await upsertWarehouseNomenclature({
         id: String(mirror.id),
         code: mirror.code ?? '',
         sku: mirror.sku ?? null,
         name,
-        itemType: String(mirror.itemType ?? 'product'),
+        itemType: markersLost ? 'product' : String(mirror.itemType ?? 'product'),
         category: mirror.category ?? null,
         directoryKind: 'product',
         directoryRefId: cardId,
@@ -1121,10 +1149,10 @@ export async function ensureProductNomenclatureMirror(
         defaultBrandId: mirror.defaultBrandId ?? null,
         isSerialTracked: Boolean(mirror.isSerialTracked),
         defaultWarehouseId: mirror.defaultWarehouseId ?? null,
-        specJson: mirror.specJson ?? null,
+        specJson,
         isActive: mirror.isActive !== false,
       });
-      if (!renamed.ok) return renamed;
+      if (!rewritten.ok) return rewritten;
     }
     return { ok: true, id: String(mirror.id) };
   }
@@ -2221,8 +2249,17 @@ export async function upsertWarehouseNomenclature(args: {
       name: resolvedSourceName ?? String(args.name).trim(),
       itemType: nextItemType,
       category: args.category == null ? normalizeItemTypeToCategory(nextItemType) : String(args.category),
-      directoryKind: args.directoryKind == null ? null : String(args.directoryKind).trim() || null,
-      directoryRefId: args.directoryRefId == null ? null : String(args.directoryRefId).trim() || null,
+      // Признаки источника (`directory_kind`/`directory_ref_id`) — как `componentTypeId`
+      // и `certificate`: пишем ТОЛЬКО когда поле явно передали. `undefined` = «не трогай»
+      // (частичное обновление не должно обнулять признаки зеркала — находка 21.12.2026:
+      // карточка позиции сохранялась без этих полей, и зеркало изделия теряло признаки),
+      // `null` = «сними явно».
+      ...(args.directoryKind !== undefined
+        ? { directoryKind: args.directoryKind == null ? null : String(args.directoryKind).trim() || null }
+        : {}),
+      ...(args.directoryRefId !== undefined
+        ? { directoryRefId: args.directoryRefId == null ? null : String(args.directoryRefId).trim() || null }
+        : {}),
       groupId: args.groupId ?? null,
       unitId: args.unitId ?? null,
       barcode: args.barcode ?? null,
@@ -2958,7 +2995,9 @@ export async function listWarehouseStock(args?: {
       if (args?.nomenclatureId && String(row.nomenclatureId ?? '') !== String(args.nomenclatureId)) return false;
       const n = row.nomenclatureId ? nomenclatureById.get(String(row.nomenclatureId)) : undefined;
       // Срез «Продукция на заводе» (Э6.1c): только позиции-зеркала карточек изделий.
-      if (args?.productOnly && String(n?.directoryKind ?? '') !== 'product') return false;
+      // Признак — ссылка на карточку; если она потерялась (перезапись позиции), зеркало
+      // узнаётся ещё и по спеке — иначе отчёт пустел бы молча.
+      if (args?.productOnly && !isWarehouseProductNomenclatureMirrorRow(n)) return false;
       if (args?.lowStockOnly) {
         const min = Number(n?.minStock ?? NaN);
         if (!Number.isFinite(min)) return false;

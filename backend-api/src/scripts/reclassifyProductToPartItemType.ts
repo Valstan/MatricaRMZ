@@ -1,7 +1,12 @@
 import 'dotenv/config';
 
-import { and, eq, isNull, sql } from 'drizzle-orm';
-import { SyncTableName, SyncTableRegistry } from '@matricarmz/shared';
+import { and, eq, isNull } from 'drizzle-orm';
+import {
+  SyncTableName,
+  SyncTableRegistry,
+  WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PRODUCT,
+  readWarehouseNomenclatureSpec,
+} from '@matricarmz/shared';
 
 import { db, pool } from '../database/db.js';
 import { erpNomenclature } from '../database/schema.js';
@@ -32,24 +37,32 @@ const TO = 'part';
 const actor = { id: 'system', username: 'system', role: 'system' as const };
 
 async function main() {
-  const rows = await db
-    .select({ id: erpNomenclature.id, code: erpNomenclature.code, name: erpNomenclature.name, isActive: erpNomenclature.isActive })
+  const candidates = await db
+    .select({
+      id: erpNomenclature.id,
+      code: erpNomenclature.code,
+      name: erpNomenclature.name,
+      isActive: erpNomenclature.isActive,
+      specJson: erpNomenclature.specJson,
+    })
     .from(erpNomenclature)
-    .where(
-      and(
-        eq(erpNomenclature.itemType, FROM),
-        isNull(erpNomenclature.deletedAt),
-        // Позиции ИЗДЕЛИЙ (Э6.1) — НЕ переводим: их тип «Готовая продукция» выбран
-        // осознанно (домен `shared/src/domain/warehouse.ts`), а скрипт существует ради
-        // легаси-строк «Изделие (legacy)».
-        // ⚠️ Исключаем ТОЛЬКО зеркала изделий — признак в `spec_json.source='product'`,
-        // а НЕ все строки `directory_kind='product'`: легаси-«Изделия» (goods-зеркала)
-        // скрипт как раз и должен переводить в «Деталь».
-        // Регулярка, а не `->>`: `spec_json` легаси-строк может быть не JSON ⇒ `->>`
-        // упал бы с ошибкой разбора на всё выполнение.
-        sql`${erpNomenclature.specJson} IS NULL OR ${erpNomenclature.specJson} !~ '"source"\\s*:\\s*"product"'`,
-      ),
-    );
+    .where(and(eq(erpNomenclature.itemType, FROM), isNull(erpNomenclature.deletedAt)));
+
+  // Позиции ИЗДЕЛИЙ (Э6.1) — НЕ переводим: их тип «Готовая продукция» выбран
+  // осознанно (домен `shared/src/domain/warehouse.ts`), а скрипт существует ради
+  // легаси-строк «Изделие (legacy)».
+  // ⚠️ Исключаем ТОЛЬКО зеркала изделий — признак в `spec_json.source='product'`,
+  // а НЕ все строки `directory_kind='product'`: легаси-«Изделия» (goods-зеркала)
+  // скрипт как раз и должен переводить в «Деталь».
+  // Признак берём ДОМЕННЫМ разбором, а не регуляркой по тексту: спека зеркала может
+  // лежать вложенной (`{"raw":"{\"source\":\"product\",…}"}` — так её записывала
+  // карточка позиции, находка 21.12.2026), и регулярка по `"source"` её не увидела бы
+  // ⇒ повреждённое зеркало изделия скрипт перевёл бы в «Деталь».
+  // Исключаем по САМОМУ признаку `source='product'` (как прежняя регулярка), а не по
+  // разбору зеркала: строка с `source='product'` без `productId` — тоже зеркало по признаку.
+  const rows = candidates.filter(
+    (r) => readWarehouseNomenclatureSpec(r.specJson ?? null)?.source !== WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PRODUCT,
+  );
 
   console.log(`[reclassify] erp_nomenclature item_type='${FROM}' (active+inactive, not deleted): ${rows.length}`);
   const sample = rows.slice(0, 20);
