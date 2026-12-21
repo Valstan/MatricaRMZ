@@ -11,8 +11,20 @@ import { searchModeEmptyText } from '../components/SearchModeHint.js';
 import { useSearchMode } from '../hooks/useSearchMode.js';
 import { SearchSelect } from '../components/SearchSelect.js';
 import { VirtualTable, type VirtualTableRowProps } from '../components/VirtualTable.js';
-import { ListPrintDialog, type ListPrintColumn } from '../components/ListPrintDialog.js';
+import { ListPrintDialog, type ListPrintColumn, type ListPrintTarget } from '../components/ListPrintDialog.js';
 import { ListExportButtons } from '../components/ListExportButtons.js';
+import { MailComposeDialog } from '../components/MailComposeDialog.js';
+import { listSpecToText } from '../utils/mailText.js';
+import type { ListExportSpec } from '@matricarmz/shared';
+
+/** Правильное окончание: «1 строка», «2 строки», «5 строк». */
+function pluralRows(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'строка';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'строки';
+  return 'строк';
+}
 import { rollupStockByParent, type StockRollupRow } from '../utils/nomenclatureParent.js';
 import { TwoColumnList } from '../components/TwoColumnList.js';
 import { ListCount } from '../components/ListCount.js';
@@ -196,6 +208,10 @@ export function StockBalancesPage(props: {
   // (ListPrintDialog). Отчёт = остаток (из склада) + этап (из карточки) — по вердикту
   // совета Печатника 2026-12-21.
   const [printDialogOpen, setPrintDialogOpen] = useState(false);
+  /** Куда уходит результат окна печати: на бумагу, в Excel, в Word или почтой. */
+  const [printTarget, setPrintTarget] = useState<ListPrintTarget>('print');
+  /** Спецификация письма — окно печати отдаёт её, письмо собирает страница. */
+  const [mailSpec, setMailSpec] = useState<ListExportSpec | null>(null);
   const [stageByCard, setStageByCard] = useState<Record<string, string>>({});
   const [productNumberByCard, setProductNumberByCard] = useState<Record<string, string>>({});
 
@@ -266,39 +282,62 @@ export function StockBalancesPage(props: {
     return cols;
   }, [productOnly, productNumberByCard, stageByCard]);
 
-  const openPrint = async () => {
-    if (productOnly) {
-      // Потолок выборки карточек: 200 — чтобы отчёт не тянул сотни запросов за операциями.
-      const ids = Array.from(new Set(sortedRows.map((r) => String(r.nomenclatureId ?? '')).filter(Boolean))).slice(0, 200);
-      const stages: Record<string, string> = {};
-      const numbers: Record<string, string> = {};
-      // Номер изделия — из списка карточек (реестр `erp_product_card_numbers`).
-      try {
-        const list = await window.matrica.engines.list();
-        for (const card of list ?? []) {
-          const id = String((card as { id?: string }).id ?? '');
-          const number = String((card as { productNumber?: string | null }).productNumber ?? '').trim();
-          if (id && number) numbers[id] = number;
-        }
-      } catch {
-        /* номер изделия останется пустым — отчёт не врёт */
-      }
-      await Promise.all(
-        ids.map(async (id) => {
-          try {
-            const card = await window.matrica.engines.get(id);
-            stages[id] = productStageLabel((card?.attributes ?? {}) as Record<string, unknown>);
-          } catch {
-            stages[id] = '';
-          }
-        }),
-      );
-      setStageByCard(stages);
-      setProductNumberByCard(numbers);
-    } else {
+  /**
+   * Данные карточек для колонок отчёта: номер изделия (`ИЗД…`) и этап.
+   *
+   * Готовит ОДИН раз и для печати, и для выгрузки: выгрузка в Excel/Word берёт те же
+   * колонки, что печать, — и без этих данных номер изделия и этап уезжали бы в файл
+   * пустыми (дефект, найденный UI-смоуком 21.12.2026).
+   */
+  const prepareReportData = async () => {
+    if (!productOnly) {
       setStageByCard({});
       setProductNumberByCard({});
+      return;
     }
+    // Потолок выборки карточек: 200 — чтобы отчёт не тянул сотни запросов за операциями.
+    const ids = Array.from(new Set(sortedRows.map((r) => String(r.nomenclatureId ?? '')).filter(Boolean))).slice(0, 200);
+    const stages: Record<string, string> = {};
+    const numbers: Record<string, string> = {};
+    // Номер изделия — из списка карточек (реестр `erp_product_card_numbers`).
+    try {
+      const list = await window.matrica.engines.list();
+      for (const card of list ?? []) {
+        const id = String((card as { id?: string }).id ?? '');
+        const number = String((card as { productNumber?: string | null }).productNumber ?? '').trim();
+        if (id && number) numbers[id] = number;
+      }
+    } catch {
+      /* номер изделия останется пустым — отчёт не врёт */
+    }
+    await Promise.all(
+      ids.map(async (id) => {
+        try {
+          const card = await window.matrica.engines.get(id);
+          stages[id] = productStageLabel((card?.attributes ?? {}) as Record<string, unknown>);
+        } catch {
+          stages[id] = '';
+        }
+      }),
+    );
+    setStageByCard(stages);
+    setProductNumberByCard(numbers);
+  };
+
+  const openPrint = async () => {
+    await prepareReportData();
+    setPrintTarget('print');
+    setPrintDialogOpen(true);
+  };
+
+  /**
+   * Выгрузка (Excel/Word/Почта) — окно печати у раздела ОДНО (владелец 05.12.2026): кнопки
+   * выгрузки зовут его же, а не монтируют вторую копию. Поэтому данные карточек готовятся
+   * ДО открытия окна — иначе колонки «Номер изделия» и «Этап» были бы пустыми.
+   */
+  const openExportForm = async (target: ListPrintTarget) => {
+    await prepareReportData();
+    setPrintTarget(target);
     setPrintDialogOpen(true);
   };
 
@@ -564,6 +603,7 @@ export function StockBalancesPage(props: {
             storageKey="list:stockBalances:printFields"
             listUiState={{ sortKey: balanceSortKey, sortDir: balanceSortDir }}
             filtersSummary={describeFacetSelection([], {}, { search: query, extra: printFilterExtras })}
+            onOpenForm={(target) => void openExportForm(target)}
           />
           {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
               «ИИваныча» с вопросом, в котором едет контекст раздела «Остатки». */}
@@ -696,6 +736,7 @@ export function StockBalancesPage(props: {
       {printDialogOpen ? (
         <ListPrintDialog
           title={productOnly ? 'Продукция на заводе' : 'Остатки склада'}
+          target={printTarget}
           columns={printColumns}
           visibleColumnIds={printColumns.map((c) => c.id)}
           rows={sortedRows}
@@ -703,7 +744,22 @@ export function StockBalancesPage(props: {
           storageKey="list:stockBalances:printFields"
           listUiState={{ sortKey: balanceSortKey, sortDir: balanceSortDir }}
           filtersSummary={describeFacetSelection([], {}, { search: query, extra: printFilterExtras })}
+          onMail={({ spec }) => setMailSpec(spec)}
           onClose={() => setPrintDialogOpen(false)}
+        />
+      ) : null}
+      {/* Письмо со списком — то же окно печати, что и на других списках. */}
+      {mailSpec ? (
+        <MailComposeDialog
+          subject={`${productOnly ? 'Продукция на заводе' : 'Остатки склада'} — Матрица`}
+          summary={[
+            productOnly ? 'Продукция на заводе' : 'Остатки склада',
+            `${mailSpec.rows.length} ${pluralRows(mailSpec.rows.length)}`,
+            ...mailSpec.filters,
+          ]}
+          body={listSpecToText(mailSpec)}
+          attachment={{ kind: 'list', format: 'docx', spec: mailSpec }}
+          onClose={() => setMailSpec(null)}
         />
       ) : null}
     </div>
