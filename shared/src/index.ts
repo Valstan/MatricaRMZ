@@ -232,5 +232,6 @@ export * from './domain/printSheet.js';
 export * from './domain/printTypography.js';
 export * from './domain/printForms.js';
 export * from './domain/printDocuments.js';
+export * from './domain/productSignatures.js';
 export * from './domain/scanDocument.js';
 export * from './labels/auditAction.js';

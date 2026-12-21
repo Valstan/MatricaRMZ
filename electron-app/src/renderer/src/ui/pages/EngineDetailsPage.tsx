@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { EngineDetails, EngineDuplicateMatches, EngineInternalNumberDuplicate, FileRef, SupplyRequestItem } from '@matricarmz/shared';
 import { PermissionCode, canWriteRepairHistory } from '@matricarmz/shared';
+import { resolveProductSignatureSlots, type PrintSignatureSlot } from '@matricarmz/shared';
 import { looksLikeIdentifier, ENGINE_DOC_FIELDS, ENGINE_EXTRA_MAIN_FIELDS, ENGINE_FLAT_FIELDS, parseContractSections, DEFAULT_CONTRACT_REPAIR_DAYS, effectiveRepairDays, buildContractSectionOptions, canonicalContractSectionKey, PRIMARY_CONTRACT_SECTION_KEY, isEavFlagSet, isEngineDoneForCountdown, compareStageRecency, STATUS_CODES, STATUS_LABELS, statusDateCode, DEFECT_NATURE_SEED_LABELS, ENGINE_INTERNAL_NUMBER_CODE, ENGINE_INTERNAL_NUMBER_YEAR_CODE, ENGINE_RESERVATION_CODE, parseEngineReservation, engineReservationState, shouldRenewEngineReservation, formatEngineReservationHolder, formatEngineReservationUntil, formatEngineInternalNumber, formatEngineRmzNumber, parseEngineInternalNumberInput, resolveEngineInternalNumberYear, isValidEngineInternalNumberYear, engineInternalNumberDuplicateMessage, arrivalPlacements, arrivalPlacementLabel, REPAIR_HISTORY_OPERATION_TYPE, buildRepairHistoryMeta, SCRAP_RESOLVE_REASONS, CONTRACT_KIND_LABELS, NOMENCLATURE_ITEM_TYPE_LABELS, PRODUCT_CARD_TYPES, PRODUCT_CARD_TYPE_LABELS, PRODUCT_WORK_KINDS, PRODUCT_WORK_KIND_LABELS, parseProductCardType, parseProductWorkKind, type ArrivalListItem, type ArrivalPlacement, type ContractKind, type ContractSectionOption, type NomenclatureItemType, type ProductCardType, type ProductWorkKind, type StatusCode } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
@@ -15,6 +16,9 @@ import { SectionCard } from '../components/SectionCard.js';
 import { RepairChecklistPanel } from '../components/RepairChecklistPanel.js';
 import { ScrapReturnToFundDialog } from '../components/ScrapReturnToFundDialog.js';
 import { ProductStockDocumentDialog } from '../components/ProductStockDocumentDialog.js';
+import { ProductSignatureDialog } from '../components/ProductSignatureDialog.js';
+import { productSignatureHtml } from '../utils/productSignatureHtml.js';
+import { loadProductSignatureSlots } from '../services/productSignatureStore.js';
 import { EngineHistoryFeedPanel } from '../components/EngineHistoryFeedPanel.js';
 import { EngineVisitsPanel } from '../components/EngineVisitsPanel.js';
 import { AttachmentsModule } from '../components/AttachmentsModule.js';
@@ -576,6 +580,14 @@ export function EngineDetailsPage(props: {
   const [workKind, setWorkKind] = useState<ProductWorkKind | ''>(
     () => parseProductWorkKind(props.engine.attributes?.work_kind) ?? '',
   );
+  // Э7.3 (решение владельца 21.12.2026): печатная карточка изделия имеет блок
+  // «Подписи» — кто подписывает, оператор выбирает здесь, в карточке (окно печати
+  // состав не правит). Состав лежит в личном шаблоне печати; нет прав или сервера —
+  // печатаются роли по умолчанию.
+  // `null` — состав ещё не загружено (или прав нет): печать идёт с ролями по умолчанию;
+  // пустой массив — оператор снял все подписи, и это УВАЖАЕТСЯ (общее правило подписей).
+  const [signatureSlots, setSignatureSlots] = useState<PrintSignatureSlot[] | null>(null);
+  const [signatureDialogOpen, setSignatureDialogOpen] = useState(false);
   // Позиция номенклатуры экземпляра (марка, деталь, изделие) — заказ владельца
   // 17.12.2026: «в карточке двигателя выбирать не только марку двигателя но и
   // другие типы номенклатуры».
@@ -935,6 +947,21 @@ export function EngineDetailsPage(props: {
   useEffect(() => {
     if (productType !== 'engine' && activeTab === 'passport') setActiveTab('main');
   }, [productType, activeTab]);
+  // Э7.3: состав подписей печатной карточки изделия. Только у изделия — бланк двигателя
+  // не трогаем. Читаем один раз: нет прав или сервера — печатаются роли по умолчанию.
+  useEffect(() => {
+    if (productType !== 'product') {
+      setSignatureSlots(null);
+      return;
+    }
+    let alive = true;
+    void loadProductSignatureSlots().then((slots) => {
+      if (alive) setSignatureSlots(slots);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [productType]);
   // Phase 3d: recovery-draft движок пилота. Снимок = локальные несохранённые поля карточки
   // (батч saveAllAndClose); файлы/операции/детали пишутся сразу — не в черновике.
   const draftTimerRef = useRef<number | null>(null);
@@ -3117,6 +3144,18 @@ export function EngineDetailsPage(props: {
       } catch {
         // Остаток не прочитался — печатаем форму без блока «Склад».
       }
+      // Э7.3 (решение владельца 21.12.2026): блок подписей — только у изделия. Состав
+      // задан оператором в карточке; `null` (нет прав или шаблон не прочитан) — печатаются
+      // роли по умолчанию («Изделие сдал», «Изделие принял»), пустой набор — оператор снял
+      // все подписи, и блока на листе нет.
+      const slots = resolveProductSignatureSlots(signatureSlots);
+      if (slots.length > 0) {
+        extraSections.push({
+          id: 'signatures',
+          title: 'Подписи',
+          html: productSignatureHtml(slots),
+        });
+      }
     }
 
     printEngineReport(
@@ -3279,6 +3318,19 @@ export function EngineDetailsPage(props: {
           }
           extraActionsLeft={
             <>
+              {/* Э7.3: подписи печатной карточки изделия. Кнопка только у ИЗДЕЛИЯ и
+                  только когда карточку можно печатать: у двигателя такого блока на
+                  форме нет (совет Печатника 21.12.2026 — бланк двигателя не трогаем). */}
+              {productType === 'product' && props.canPrintEngineCard ? (
+                <Button
+                  variant="outline"
+                  data-product-signatures-open
+                  onClick={() => setSignatureDialogOpen(true)}
+                  title="Кто подписывает печатную карточку изделия: должность, сотрудник, порядок"
+                >
+                  Подписи…
+                </Button>
+              ) : null}
               {/* Э6.1b: приход изделия на склад. Кнопка только у ИЗДЕЛИЯ
                   (`product_type === 'product'` — то же поле, по которому хук
                   `applyPushBatch` заводит складскую позицию): у карточек вида
@@ -3963,6 +4015,14 @@ export function EngineDetailsPage(props: {
             : {})}
           onClose={() => setProductStockMode(null)}
           {...(props.onOpenStockDocument ? { onOpenDocument: props.onOpenStockDocument } : {})}
+        />
+      ) : null}
+      {/* Э7.3: состав подписей печатной карточки изделия. Правится здесь, в карточке:
+          окно печати состав не правит (на бумаге — то, что выбрал оператор). */}
+      {signatureDialogOpen ? (
+        <ProductSignatureDialog
+          onClose={() => setSignatureDialogOpen(false)}
+          onSaved={(slots) => setSignatureSlots([...slots])}
         />
       ) : null}
     </EntityCardShell>

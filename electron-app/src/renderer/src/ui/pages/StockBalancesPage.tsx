@@ -12,6 +12,7 @@ import { useSearchMode } from '../hooks/useSearchMode.js';
 import { SearchSelect } from '../components/SearchSelect.js';
 import { VirtualTable, type VirtualTableRowProps } from '../components/VirtualTable.js';
 import { ListPrintDialog, type ListPrintColumn } from '../components/ListPrintDialog.js';
+import { ListExportButtons } from '../components/ListExportButtons.js';
 import { rollupStockByParent, type StockRollupRow } from '../utils/nomenclatureParent.js';
 import { TwoColumnList } from '../components/TwoColumnList.js';
 import { ListCount } from '../components/ListCount.js';
@@ -204,29 +205,28 @@ export function StockBalancesPage(props: {
    * Раньше шапка называла только «Только изделия (продукция на заводе)», и лист уходил на
    * бумагу без сказа, по какому складу и по какому поиску он собран: отфильтровав список
    * по «Ремонтному фонду», оператор печатал отчёт, а в шапке читалось «Только изделия».
+   *
+   * Собранные строки отбора — одни и те же для печати и для выгрузки (Excel/Word): файл
+   * и лист собираются из одного и того же описания.
    */
-  const printFiltersSummary = useMemo(
-    () =>
-      describeFacetSelection([], {}, {
-        search: query,
-        extra: [
-          warehouseId ? `Склад: ${lookupLabelById(lookups.warehouses, warehouseId) || warehouseId}` : '',
-          nomenclatureId
-            ? `Номенклатура: ${
-                (() => {
-                  const item = nomenclature.find((row) => row.id === nomenclatureId);
-                  if (!item) return nomenclatureId;
-                  return item.code ? `${item.name} (${item.code})` : item.name;
-                })()
-              }`
-            : '',
-          itemTypeFilter ? `Тип: ${ITEM_TYPE_FILTER_LABELS[itemTypeFilter] ?? itemTypeFilter}` : '',
-          categoryFilter ? `Категория: ${CATEGORY_FILTER_LABELS[categoryFilter] ?? categoryFilter}` : '',
-          lowStockOnly ? 'Только ниже минимального' : '',
-          productOnly ? 'Только изделия (продукция на заводе)' : '',
-          rollupByParent ? 'Свод по обобщённым позициям' : '',
-        ],
-      }),
+  const printFilterExtras = useMemo(
+    () => [
+      warehouseId ? `Склад: ${lookupLabelById(lookups.warehouses, warehouseId) || warehouseId}` : '',
+      nomenclatureId
+        ? `Номенклатура: ${
+            (() => {
+              const item = nomenclature.find((row) => row.id === nomenclatureId);
+              if (!item) return nomenclatureId;
+              return item.code ? `${item.name} (${item.code})` : item.name;
+            })()
+          }`
+        : '',
+      itemTypeFilter ? `Тип: ${ITEM_TYPE_FILTER_LABELS[itemTypeFilter] ?? itemTypeFilter}` : '',
+      categoryFilter ? `Категория: ${CATEGORY_FILTER_LABELS[categoryFilter] ?? categoryFilter}` : '',
+      lowStockOnly ? 'Только ниже минимального' : '',
+      productOnly ? 'Только изделия (продукция на заводе)' : '',
+      rollupByParent ? 'Свод по обобщённым позициям' : '',
+    ],
     [
       categoryFilter,
       itemTypeFilter,
@@ -234,7 +234,6 @@ export function StockBalancesPage(props: {
       nomenclature,
       nomenclatureId,
       productOnly,
-      query,
       rollupByParent,
       warehouseId,
       lookups.warehouses,
@@ -554,6 +553,18 @@ export function StockBalancesPage(props: {
           <Button variant="ghost" onClick={() => void refreshRefs()}>
             Обновить справочники
           </Button>
+          {/* Выгрузка в Excel/Word/Почту — как на остальных списках (решение владельца
+              21.12.2026): те же колонки, те же строки и тот же отбор, что в печати. */}
+          <ListExportButtons
+            title={productOnly ? 'Продукция на заводе' : 'Остатки склада'}
+            columns={printColumns}
+            visibleColumnIds={printColumns.map((c) => c.id)}
+            rows={sortedRows}
+            selectedRows={[]}
+            storageKey="list:stockBalances:printFields"
+            listUiState={{ sortKey: balanceSortKey, sortDir: balanceSortDir }}
+            filtersSummary={describeFacetSelection([], {}, { search: query, extra: printFilterExtras })}
+          />
           {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): открывает тот же чат
               «ИИваныча» с вопросом, в котором едет контекст раздела «Остатки». */}
           <AiSectionButton section="stock_balances" />
@@ -690,7 +701,8 @@ export function StockBalancesPage(props: {
           rows={sortedRows}
           selectedRows={[]}
           storageKey="list:stockBalances:printFields"
-          filtersSummary={printFiltersSummary}
+          listUiState={{ sortKey: balanceSortKey, sortDir: balanceSortDir }}
+          filtersSummary={describeFacetSelection([], {}, { search: query, extra: printFilterExtras })}
           onClose={() => setPrintDialogOpen(false)}
         />
       ) : null}

@@ -56,7 +56,7 @@ describe('Э7.2: отчёт «Продукция на заводе»', () => {
 describe('Э7.2: шапка печатного листа называет отбор', () => {
   it('отбор описан общим способом, а не собран руками', () => {
     expect(PAGE).toContain('describeFacetSelection');
-    expect(PAGE).toContain('filtersSummary={printFiltersSummary}');
+    expect(PAGE).toContain('filtersSummary={describeFacetSelection(');
     // Ручная легенда из одного пункта — та самая поломка.
     expect(PAGE).not.toContain("filtersSummary={productOnly ? ['Только изделия (продукция на заводе)'] : []}");
   });
@@ -71,5 +71,31 @@ describe('Э7.2: шапка печатного листа называет от�
     expect(PAGE).toContain('Свод по обобщённым позициям');
     // Поиск приходит общим описателем — отдельной строкой «Поиск: «…»».
     expect(PAGE).toContain('search: query');
+  });
+});
+
+/**
+ * Выгрузка в Word/Excel из «Остатков склада» (решение владельца 21.12.2026) — как у
+ * остальных списков: те же колонки, те же строки и тот же отбор, что в печати.
+ */
+describe('Э7.2: выгрузка остатков в Word/Excel', () => {
+  it('кнопки выгрузки стоят в разделе', () => {
+    expect(PAGE).toContain('<ListExportButtons');
+  });
+
+  it('выгрузка берёт те же колонки, строки и отбор, что печать', () => {
+    const exportBlock = PAGE.slice(PAGE.indexOf('<ListExportButtons'));
+    const block = exportBlock.slice(0, exportBlock.indexOf('/>') + 2);
+    expect(block, 'колонки выгрузки собраны мимо печатных').toContain('columns={printColumns}');
+    expect(block, 'выгрузка не знает, какие строки выгружать').toContain('rows={');
+    expect(block, 'выгрузка не знает, что выбрано').toContain('selectedRows={');
+    expect(block, 'колонки на экране у выгрузки свои').toContain('visibleColumnIds=');
+    expect(block, 'выгрузка не называет отбор').toContain('filtersSummary={describeFacetSelection(');
+  });
+
+  it('печать и выгрузка помнят один и тот же набор колонок', () => {
+    const keys = [...PAGE.matchAll(/storageKey=(\{[^}]*\}?"[^"]*"|\{[^}]*\}|"[^"]*")/g)].map((m) => m[1]);
+    expect(keys.length, 'ключей памяти колонок не два').toBe(2);
+    expect(new Set(keys).size, 'печать и выгрузка помнят колонки порознь').toBe(1);
   });
 });

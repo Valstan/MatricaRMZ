@@ -36,9 +36,11 @@ const PAGES = [
   'reports/WorkSheetsReportPage',
 ].map((name) => [name, src(`../pages/${name}.tsx`)] as const);
 
-// Разделы, у которых есть печать, но нет выгрузки в Word/Excel: правило шапки печати на них
-// действует то же, а правило выгрузки — нет.
-const PRINT_ONLY_PAGES = ['StockBalancesPage'].map((name) => [name, src(`../pages/${name}.tsx`)] as const);
+// Разделы со списком, у которых печать и выгрузка есть, а хром списка — свой (не
+// `PageToolbar`/`ListColumnHeaderCell`): «Остатки склада». Правила печати и выгрузки на
+// них действуют те же, что на общих списках; правила общего хрома — нет (перевод раздела
+// на общий хром — отдельная задача, а не побочный эффект выгрузки).
+const CUSTOM_CHROME_LIST_PAGES = ['StockBalancesPage'].map((name) => [name, src(`../pages/${name}.tsx`)] as const);
 
 describe('тулбар списка — влево и с переносом', () => {
   it('ряд прижат влево, а не поместившееся переносится, а не срезается', () => {
@@ -508,7 +510,7 @@ describe('печать списка', () => {
   });
 
   it('каждая страница со списком называет отбор в шапке печати', () => {
-    for (const [name, text] of [...PAGES, ...PRINT_ONLY_PAGES]) {
+    for (const [name, text] of [...PAGES, ...CUSTOM_CHROME_LIST_PAGES]) {
       expect(text, `${name}: нет диалога печати`).toContain('<ListPrintDialog');
       expect(text, `${name}: шапка листа не узнает, что отобрано`).toContain('filtersSummary={');
       expect(text, `${name}: отбор собран руками вместо общего описания`).toContain('describeFacetSelection');
@@ -579,13 +581,13 @@ const EXPORT_BUTTONS = src('./ListExportButtons.tsx');
 // колонками, и обнаружится это у оператора в файле.
 describe('выгрузка списка в Word и Excel', () => {
   it('кнопки стоят на всех списках, где есть печать', () => {
-    for (const [name, text] of PAGES) {
+    for (const [name, text] of [...PAGES, ...CUSTOM_CHROME_LIST_PAGES]) {
       expect(text, `${name}: нет кнопок выгрузки`).toContain('<ListExportButtons');
     }
   });
 
   it('печать и выгрузка помнят один и тот же набор колонок', () => {
-    for (const [name, text] of PAGES) {
+    for (const [name, text] of [...PAGES, ...CUSTOM_CHROME_LIST_PAGES]) {
       const keys = [...text.matchAll(/storageKey=(\{[^}]*\}?"[^"]*"|\{[^}]*\}|"[^"]*")/g)].map((m) => m[1]);
       expect(keys.length, `${name}: ключей памяти колонок не два`).toBe(2);
       expect(new Set(keys).size, `${name}: печать и выгрузка помнят колонки порознь`).toBe(1);
@@ -593,7 +595,7 @@ describe('выгрузка списка в Word и Excel', () => {
   });
 
   it('строки, колонки и отбор выгрузка берёт те же, что печать', () => {
-    for (const [name, text] of PAGES) {
+    for (const [name, text] of [...PAGES, ...CUSTOM_CHROME_LIST_PAGES]) {
       const exportBlock = text.slice(text.indexOf('<ListExportButtons'));
       const block = exportBlock.slice(0, exportBlock.indexOf('/>') + 2);
       expect(block, `${name}: колонки выгрузки собраны мимо модельного слоя печати`).toMatch(
@@ -754,7 +756,7 @@ describe('мастер печати помнит раскладку списка
   });
 
   it('страницы отдают мастеру сортировку и группировку списка', () => {
-    for (const [name, page] of PAGES) {
+    for (const [name, page] of [...PAGES, ...CUSTOM_CHROME_LIST_PAGES]) {
       expect(page, `${name}: мастер печати не знает раскладки списка`).toContain('listUiState={');
     }
   });
