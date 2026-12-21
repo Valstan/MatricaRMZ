@@ -363,6 +363,9 @@ function printEngineReport(
   },
   orderedRows?: Array<[string, string]>,
   extraSections?: Array<{ id: string; title: string; html: string }>,
+  // Э7.1 (совет Печатника 2026-12-21): у карточки ИЗДЕЛИЯ своя форма — свой заголовок и
+  // подзаголовок. Отдельную печатную систему не заводим: тот же путь печати, другой бланк.
+  options?: { title?: string; subtitle?: string },
 ) {
   const attrs = engine.attributes ?? {};
   const mainRows: Array<[string, string]> =
@@ -383,11 +386,12 @@ function printEngineReport(
           ['Контракт', String(context?.contract ?? attrs.contract_id ?? '')],
         ];
 
+  const subtitle =
+    options?.subtitle ?? (context?.engineNumber ?? attrs.engine_number ? `Номер: ${String(context?.engineNumber ?? attrs.engine_number)}` : '');
+
   openPrintPreview({
-    title: `Карточка двигателя`,
-    ...((context?.engineNumber ?? attrs.engine_number)
-      ? { subtitle: `Номер: ${String(context?.engineNumber ?? attrs.engine_number)}` }
-      : {}),
+    title: options?.title ?? 'Карточка двигателя',
+    ...(subtitle ? { subtitle } : {}),
     sections: [
       { id: 'main', title: 'Основное', html: keyValueTable(mainRows) },
       ...(extraSections ?? []),
@@ -3057,6 +3061,64 @@ export function EngineDetailsPage(props: {
       }
     }
 
+    // Э7.1 (совет Печатника 2026-12-21): печатная форма карточки ИЗДЕЛИЯ — свой заголовок,
+    // изделиевые строки первыми и блок «Склад» (где изделие лежит). Остаток печатается из
+    // реплики клиента, источник истины — сервер: это сказано на самой форме.
+    const isProduct = productType === 'product';
+    const productPrintRows: Array<[string, string]> = isProduct
+      ? [
+          ['Наименование изделия', productName],
+          ['Номер изделия', productNumber],
+          ['Вид экземпляра', PRODUCT_CARD_TYPE_LABELS[productType] ?? productType],
+          ['Вид работ', workKind ? (PRODUCT_WORK_KIND_LABELS[workKind] ?? workKind) : ''],
+          ['Внутренний номер', internalNumberFull],
+          // Марка — только если она есть: у изделия марки может не быть вовсе.
+          ...(engineBrand ? ([['Марка', engineBrand]] as Array<[string, string]>) : []),
+          ['Контрагент', pickLabel('customer_id', effectiveCustomerId)],
+          ['Контракт', pickLabel('contract_id', contractId)],
+          ['Дата прихода', formatDateLabel(arrivalDate)],
+          // Жизненный цикл изделия печатаем: по этапу («начат ремонт» / «отремонтирован» /
+          // «отгружено») строится срез «продукция на заводе» (Э6.1c) — на форме он нужен
+          // цеху так же, как на бланке двигателя.
+          ['Начат ремонт', statusPrintValue(Boolean(statusFlags.status_repair_started), statusDates.status_repair_started)],
+          ['Отремонтирован', statusPrintValue(Boolean(statusFlags.status_repaired), statusDates.status_repaired)],
+          ['Дата отгрузки', statusPrintValue(Boolean(statusFlags.status_customer_sent), statusDates.status_customer_sent)],
+          ['Принято заказчиком', statusPrintValue(Boolean(statusFlags.status_customer_accepted), statusDates.status_customer_accepted)],
+        ]
+      : [];
+    if (isProduct) {
+      try {
+        const stock = await window.matrica.warehouse.stockList({ nomenclatureId: props.engineId, limit: 50 });
+        if (!stock?.ok) {
+          // Остаток недоступен (нет права на регистры или сервер не ответил) — говорим
+          // об этом прямо: молчаливый блок без остатка читался бы как «изделия нет».
+          extraSections.push({
+            id: 'warehouse',
+            title: 'Склад',
+            html: `<div class="muted">Остаток недоступен: ${escapeHtml(String(stock?.error ?? 'нет данных'))}</div>`,
+          });
+        } else {
+          const stockRows = (stock.rows ?? []).filter((row) => Number(row.qty ?? 0) > 0);
+          extraSections.push({
+            id: 'warehouse',
+            title: 'Склад',
+            html:
+              '<div style="font-size:11px;color:#555;margin-bottom:4px">Остаток изделия — по данным реплики клиента; источник истины — сервер.</div>' +
+              (stockRows.length > 0
+                ? `<table><thead><tr><th>Локация</th><th>Кол-во</th></tr></thead><tbody>${stockRows
+                    .map(
+                      (row) =>
+                        `<tr><td>${escapeHtml(String(row.warehouseName ?? row.warehouseId ?? ''))}</td><td>${escapeHtml(String(row.qty ?? 0))}</td></tr>`,
+                    )
+                    .join('')}</tbody></table>`
+                : '<div class="muted">Изделие на складе не числится.</div>'),
+          });
+        }
+      } catch {
+        // Остаток не прочитался — печатаем форму без блока «Склад».
+      }
+    }
+
     printEngineReport(
       props.engine,
       {
@@ -3066,8 +3128,14 @@ export function EngineDetailsPage(props: {
         customer: pickLabel('customer_id', effectiveCustomerId),
         contract: pickLabel('contract_id', contractId),
       },
-      orderedPrintRows,
+      isProduct ? productPrintRows : orderedPrintRows,
       extraSections,
+      isProduct
+        ? {
+            title: 'Карточка изделия',
+            ...(productNumber ? { subtitle: `Номер изделия: ${productNumber}` } : {}),
+          }
+        : undefined,
     );
   };
 
