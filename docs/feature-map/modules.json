@@ -2229,6 +2229,7 @@
       "tab.stock_receipts",
       "tab.stock_issues",
       "tab.stock_transfers",
+      "tab.stock_balances",
       "tab.ppe_cards",
       "tab.employees"
     ],
