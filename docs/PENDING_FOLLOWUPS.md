@@ -260,7 +260,9 @@
 
 ---
 
-## [🔴 Клиентский pull падает на `UNIQUE(erp_engine_numbers.seq)` — реестр номеров РМЗ расходится между клиентом и сервером 🗓 since:2026-12-21](pending/sync-rmz-numbers-unique-seq-2026-12-21.md)
+## [🔴 Номер изделия не выдаётся после push карточки от клиента 🗓 since:2026-12-21](pending/product-card-number-not-issued-after-client-push-2026-12-21.md)
+## [🔴 Клиентский pull: UNIQUE(erp_engine_numbers.seq) 🗓 since:2026-12-21](pending/sync-rmz-numbers-unique-seq-2026-12-21.md)
+## [🟡 migrate-and-seed.ps1 перезаписывает PGDATABASE 🗓 since:2026-12-21](pending/verifier-migrate-seed-overwrites-pgdatabase-2026-12-21.md)
 ## [🔴 «Валентинки»: установщик снимает антивирус, оформление не ставится 🗓 since:2026-12-15](pending/valentinki-defender-and-install-decisions-2026-12-15.md)
 
 ---

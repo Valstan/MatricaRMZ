@@ -1,5 +1,11 @@
 # Applies Drizzle migrations to the local DB and populates dev fixtures.
 # Run after setup-env + setup-db.
+#
+# -Stand <имя> — именованный стенд: своя БД (matricarmz_dev_<имя>), как у start-backend.ps1
+# и start-electron.ps1. Без него скрипт работает по .env.dev (стенд main).
+param(
+    [string]$Stand = ''
+)
 
 . (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) '_common.ps1')
 
@@ -9,7 +15,24 @@ if (-not (Test-Path $envPath)) {
     throw "$envPath missing - run setup-env.ps1 first"
 }
 
+# ⚠️ Import-DotEnv ПЕРЕЗАПИСЫВАЕТ переменные окружения, а .env.dev написан под стенд `main`
+# (PGDATABASE=matricarmz_dev). Раньше скрипт молча накатывал миграции и сиды в ОБЩУЮ
+# dev-БД — той, что использует чужой стенд на 3001 (2026-12-21, нитка «Карточка
+# продукции»). Поэтому явный выбор БД здесь главнее всего остального: сначала решаем,
+# в какую БД идём, и только потом импортируем окружение.
+$explicitDb = ''
+if ($Stand) {
+    $explicitDb = Get-StandDb -Stand $Stand
+} elseif ($env:PGDATABASE) {
+    $explicitDb = $env:PGDATABASE
+}
+
 Import-DotEnv -Path $envPath
+if ($explicitDb) {
+    # Возвращаем явный выбор поверх импорта: import не должен решать, в какую БД идти.
+    $env:PGDATABASE = $explicitDb
+    Write-Output "[migrate] база по выбору стенда: $($env:PGDATABASE)"
+}
 Set-Location $repo
 
 # ПОРЯДОК: миграции ПЕРВЫМИ. Прежде bootstrap стоял впереди — потому что
