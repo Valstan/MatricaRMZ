@@ -37,6 +37,8 @@ const RECLASSIFY = read('../scripts/reclassifyProductToPartItemType.ts');
 const PAGE = read('../../../electron-app/src/renderer/src/ui/pages/NomenclatureDirectoryPage.tsx');
 const ROUTE = read('../routes/warehouse.ts');
 const SHARED = read('../../../shared/src/domain/warehouse.ts');
+const CLIENT_SERVICE = read('../../../electron-app/src/main/services/erpService.ts');
+const BALANCES_PAGE = read('../../../electron-app/src/renderer/src/ui/pages/StockBalancesPage.tsx');
 
 describe('Э6.1: складская позиция изделия — зеркало карточки', () => {
   it('сервис зеркала есть и держит контракт позиции', () => {
@@ -129,5 +131,45 @@ describe('Э6.1b: складской документ изделия — поз�
     expect(SHARED).toContain('productCardId?: string | null');
     // Разбор payload строки её вытаскивает — иначе клиент карточку не увидит.
     expect(SERVICE).toContain("productCardId: strField(payload, 'productCardId') ?? null");
+  });
+});
+
+/**
+ * Э6.1c — «Продукция на заводе»: срез остатков по ПОЗИЦИЯМ изделий.
+ *
+ * Отдельного счётчика в карточке нет: остаток изделия живёт на его складской позиции
+ * (зеркало карточки, Э6.1a). Значит «продукция на заводе» — это срез остатков склада,
+ * отобранный по позициям-зеркалам карточек изделий.
+ *
+ * Сторож держит главное: сервер и локальная реплика режут ОДИНАКО, а флаг реально
+ * уходит в запрос — иначе офлайн-срез тихо разошёлся бы с онлайном.
+ */
+describe('Э6.1c: срез «Продукция на заводе» — остаток по позициям изделий', () => {
+  it('сервер режет срез по позициям-зеркалам карточек изделий', () => {
+    expect(SERVICE).toContain('productOnly');
+    expect(SERVICE).toContain("String(n?.directoryKind ?? '') !== 'product'");
+  });
+
+  it('локальная реплика режет так же — офлайн-срез не расходится с онлайном', () => {
+    expect(CLIENT_SERVICE).toContain('productOnly');
+    expect(CLIENT_SERVICE).toContain("String(row.directoryKind ?? '') === 'product'");
+  });
+
+  it('флаг реально уходит в запрос сервера', () => {
+    expect(CLIENT_SERVICE).toContain("qp.set('productOnly'");
+  });
+
+  it('флаг разбирается явно: «false» фильтр НЕ включает', () => {
+    // `z.coerce.boolean()` превратил бы строку "false" в true (Boolean("false") === true):
+    // сервер срезал бы остатки там, где оператор фильтр выключил, и офлайн-срез разошёлся бы
+    // с онлайном. Разбор — как у `similar`: включают только 'true'/'1'.
+    expect(ROUTE).toContain("z.literal('false')");
+    expect(ROUTE).not.toContain('productOnly: z.coerce.boolean()');
+    expect(CLIENT_SERVICE).toContain("args?.productOnly === true) qp.set('productOnly', 'true')");
+  });
+
+  it('на странице остатков склада есть переключатель среза', () => {
+    expect(BALANCES_PAGE).toContain('data-product-only');
+    expect(BALANCES_PAGE).toContain('productOnly: true');
   });
 });

@@ -1442,6 +1442,8 @@ const matricaApi = {
       search?: string;
       similar?: boolean;
       lowStockOnly?: boolean;
+      /** Срез «Продукция на заводе» (Э6.1c): только позиции-зеркала карточек изделий. */
+      productOnly?: boolean;
       limit?: number;
       offset?: number;
     }) => ipcRenderer.invoke('warehouse:stock:list', args),

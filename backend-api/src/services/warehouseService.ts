@@ -2928,6 +2928,12 @@ export async function listWarehouseStock(args?: {
   /** Тумблер «≈ Похожие»: без него поиск ищет только точное совпадение введённого. */
   similar?: boolean;
   lowStockOnly?: boolean;
+  /**
+   * СРЕЗ ПО ПОЗИЦИЯМ ИЗДЕЛИЙ (Э6.1c): «Продукция на заводе» — остаток складов по
+   * позициям-зеркалам карточек изделий (`directory_kind='product'`). Отдельного
+   * счётчика в карточке нет: остаток изделия живёт на его складской позиции.
+   */
+  productOnly?: boolean;
   limit?: number;
   offset?: number;
 }): Promise<Result<{ rows: Array<Record<string, unknown>>; hasMore?: boolean; searchSimilar?: boolean }>> {
@@ -2951,6 +2957,8 @@ export async function listWarehouseStock(args?: {
       if (targetLocationId && String(row.warehouseLocationId ?? '') !== targetLocationId) return false;
       if (args?.nomenclatureId && String(row.nomenclatureId ?? '') !== String(args.nomenclatureId)) return false;
       const n = row.nomenclatureId ? nomenclatureById.get(String(row.nomenclatureId)) : undefined;
+      // Срез «Продукция на заводе» (Э6.1c): только позиции-зеркала карточек изделий.
+      if (args?.productOnly && String(n?.directoryKind ?? '') !== 'product') return false;
       if (args?.lowStockOnly) {
         const min = Number(n?.minStock ?? NaN);
         if (!Number.isFinite(min)) return false;

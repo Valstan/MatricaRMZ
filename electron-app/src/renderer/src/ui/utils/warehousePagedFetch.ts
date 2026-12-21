@@ -15,6 +15,8 @@ export async function fetchWarehouseStockAllPages(args: {
   search?: string;
   similar?: boolean;
   lowStockOnly?: boolean;
+  /** Срез «Продукция на заводе»: только позиции-зеркала карточек изделий (Э6.1c). */
+  productOnly?: boolean;
 }): Promise<WarehouseStockListItem[]> {
   return (await fetchWarehouseStockAllPagesEx(args)).rows;
 }
@@ -27,6 +29,8 @@ export async function fetchWarehouseStockAllPagesEx(args: {
   /** Тумблер «≈ Похожие»: без него поиск ищет только точное совпадение введённого. */
   similar?: boolean;
   lowStockOnly?: boolean;
+  /** Срез «Продукция на заводе»: только позиции-зеркала карточек изделий (Э6.1c). */
+  productOnly?: boolean;
 }): Promise<{ rows: WarehouseStockListItem[]; searchSimilar: boolean }> {
   let offset = 0;
   const out: WarehouseStockListItem[] = [];
