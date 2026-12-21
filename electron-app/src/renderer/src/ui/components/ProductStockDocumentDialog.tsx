@@ -3,7 +3,11 @@ import React, { useEffect, useState } from 'react';
 import { Button } from './Button.js';
 
 /**
- * ПРИХОД ИЗДЕЛИЯ НА СКЛАД (нитка «карточка продукции», шаг Э6.1b).
+ * СКЛАДСКОЕ ДЕЙСТВИЕ С ИЗДЕЛИЕМ — приход или перемещение (нитка «карточка продукции`,
+ * шаг Э6.1b).
+ *
+ * Одно окно на два движения: приход на склад (приёмка изделия на завод) и перемещение
+ * между цехами. Копии окон не заводим — различаются только тип документа и поля строки.
  *
  * Что здесь принципиально:
  *  · **Позицию оператор не выбирает.** Позиция изделия — зеркало карточки экземпляра
@@ -12,18 +16,32 @@ import { Button } from './Button.js';
  *    (контракт шага Э6.1b, PR #2524).
  *  · **Количество — ровно 1.** Позиция отражает ОДИН экземпляр, а не тип изделия:
  *    свободное поле количества позволило бы вписать в остаток чужой карточки.
- *  · **Склад выбирает оператор и он виден.** Молчаливый `default` — это «склад по
- *    умолчанию» без указания, куда легло изделие; для изделия локация — часть смысла
- *    («приёмка на завод»).
+ *  · **Склады выбирает оператор и они видны.** Молчаливый `default` — это «склад по
+ *    умолчанию» без указания, где лежит изделие; для изделия локация — часть смысла
+ *    («приёмка на завод», «цех → цех»).
  *  · **Результат честный.** `queued: true` — это «команда в очереди», а не «создано»;
- *    остаток изделия меняется только ПОСЛЕ проведения документа, и диалог так и говорит.
+ *    остаток изделия меняется только ПОСЛЕ проведения документа, и окно так и говорит.
  */
 
-export function ProductStockReceiptDialog(props: {
+export type ProductStockDocumentMode = 'receipt' | 'transfer';
+
+const MODE_TITLES: Record<ProductStockDocumentMode, string> = {
+  receipt: 'Приход изделия на склад',
+  transfer: 'Перемещение изделия',
+};
+
+const MODE_HINTS: Record<ProductStockDocumentMode, string> = {
+  receipt: 'Изделие ложится на склад своей складской позицией — одной позицией на один экземпляр.',
+  transfer: 'Изделие переезжает между цехами: та же позиция, другое место.',
+};
+
+export function ProductStockDocumentDialog(props: {
   /** id карточки изделия. */
   cardId: string;
   /** Наименование изделия — для глаза оператора. */
   productLabel?: string;
+  /** Приход на склад или перемещение между цехами. */
+  mode: ProductStockDocumentMode;
   /** Право `erp.documents.edit` — без него кнопки нет, а сервер всё равно отобьёт. */
   canEdit: boolean;
   onClose: () => void;
@@ -33,12 +51,15 @@ export function ProductStockReceiptDialog(props: {
   onOpenDocument?: (docId: string) => void;
 }) {
   const [warehouses, setWarehouses] = useState<Array<{ id: string; label: string }>>([]);
-  const [warehouseId, setWarehouseId] = useState('');
+  const [fromWarehouseId, setFromWarehouseId] = useState('');
+  const [toWarehouseId, setToWarehouseId] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<{ docId: string; docNo: string; queued: boolean } | null>(null);
+
+  const isTransfer = props.mode === 'transfer';
 
   useEffect(() => {
     let cancelled = false;
@@ -68,13 +89,25 @@ export function ProductStockReceiptDialog(props: {
     };
   }, []);
 
-  async function createReceipt() {
+  async function createDocument() {
     if (!props.canEdit) {
       setError('Нет права вести складские документы.');
       return;
     }
-    if (!warehouseId) {
-      setError('Выберите склад — изделие должно лечь на конкретный склад.');
+    if (!fromWarehouseId) {
+      setError(
+        isTransfer
+          ? 'Выберите склад, откуда переезжает изделие.'
+          : 'Выберите склад — изделие должно лечь на конкретный склад.',
+      );
+      return;
+    }
+    if (isTransfer && !toWarehouseId) {
+      setError('Выберите склад, куда переезжает изделие.');
+      return;
+    }
+    if (isTransfer && fromWarehouseId === toWarehouseId) {
+      setError('Склады откуда и куда совпадают — перемещение нечего делать.');
       return;
     }
     setBusy(true);
@@ -83,15 +116,24 @@ export function ProductStockReceiptDialog(props: {
       const now = Date.now();
       const docNo = `WH-${String(now).slice(-8)}`;
       const created = await window.matrica.warehouse.documentCreate({
-        docType: 'stock_receipt',
+        docType: isTransfer ? 'stock_transfer' : 'stock_receipt',
         docNo,
         docDate: now,
-        header: { warehouseId },
+        header: { warehouseId: fromWarehouseId },
         // Позицию выбирать нельзя — только карточка: сервер найдёт зеркало сам.
-        lines: [{ qty: 1, productCardId: props.cardId, warehouseId }],
+        lines: [
+          isTransfer
+            ? {
+                qty: 1,
+                productCardId: props.cardId,
+                fromWarehouseId,
+                toWarehouseId,
+              }
+            : { qty: 1, productCardId: props.cardId, warehouseId: fromWarehouseId },
+        ],
       });
       if (!created?.ok) {
-        setError(String(created && !created.ok ? created.error : 'Не удалось создать приход'));
+        setError(String(created && !created.ok ? created.error : 'Не удалось создать документ'));
         return;
       }
       setResult({ docId: String(created.id), docNo, queued: created.queued === true });
@@ -103,11 +145,38 @@ export function ProductStockReceiptDialog(props: {
     }
   }
 
+  const warehouseSelect = (
+    label: string,
+    value: string,
+    onChange: (next: string) => void,
+    marker: string,
+    placeholder: string,
+  ) => (
+    <label style={{ display: 'grid', gap: 4 }}>
+      <span style={{ fontSize: 13 }}>{label}</span>
+      <select
+        value={value}
+        disabled={busy || loading || Boolean(result)}
+        data-product-stock-document-warehouse={marker}
+        onChange={(e) => onChange(e.target.value)}
+        style={{ padding: 6, borderRadius: 6, border: '1px solid #d1d5db', background: 'transparent', color: 'inherit' }}
+      >
+        <option value="">{loading ? 'Читаю склады…' : placeholder}</option>
+        {warehouses.map((w) => (
+          <option key={w.id} value={w.id}>
+            {w.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
   return (
     <div
       role="dialog"
-      aria-label="Приход изделия на склад"
-      data-product-stock-receipt
+      aria-label={MODE_TITLES[props.mode]}
+      data-product-stock-document
+      data-product-stock-document-mode={props.mode}
       style={{
         position: 'fixed',
         inset: 0,
@@ -135,48 +204,40 @@ export function ProductStockReceiptDialog(props: {
           boxShadow: '0 12px 40px rgba(0,0,0,0.25)',
         }}
       >
-        <div style={{ fontWeight: 700, fontSize: 16 }}>Приход изделия на склад</div>
+        <div style={{ fontWeight: 700, fontSize: 16 }}>{MODE_TITLES[props.mode]}</div>
         <div style={{ fontSize: 13, color: 'var(--muted)' }}>
-          Изделие ложится на склад своей складской позицией — одной позицией на один
-          экземпляр. {props.productLabel ? <>Изделие: <b>{props.productLabel}</b>.</> : null}
+          {MODE_HINTS[props.mode]} {props.productLabel ? <>Изделие: <b>{props.productLabel}</b>.</> : null}
         </div>
 
         {loadError ? (
-          <div style={{ fontSize: 12, color: 'var(--danger, #b91c1c)' }} data-product-stock-receipt-load-error>
+          <div style={{ fontSize: 12, color: 'var(--danger, #b91c1c)' }} data-product-stock-document-load-error>
             {loadError}
           </div>
         ) : null}
 
-        <label style={{ display: 'grid', gap: 4 }}>
-          <span style={{ fontSize: 13 }}>Склад</span>
-          <select
-            value={warehouseId}
-            disabled={busy || loading || Boolean(result)}
-            data-product-stock-receipt-warehouse
-            onChange={(e) => setWarehouseId(e.target.value)}
-            style={{ padding: 6, borderRadius: 6, border: '1px solid #d1d5db', background: 'transparent', color: 'inherit' }}
-          >
-            <option value="">{loading ? 'Читаю склады…' : '— выберите склад —'}</option>
-            {warehouses.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {warehouseSelect(
+          isTransfer ? 'Откуда' : 'Склад',
+          fromWarehouseId,
+          setFromWarehouseId,
+          isTransfer ? 'from' : 'to',
+          isTransfer ? '— выберите склад откуда —' : '— выберите склад —',
+        )}
+        {isTransfer
+          ? warehouseSelect('Куда', toWarehouseId, setToWarehouseId, 'to', '— выберите склад куда —')
+          : null}
 
         {error ? (
-          <div style={{ fontSize: 12, color: 'var(--danger, #b91c1c)' }} data-product-stock-receipt-error>
+          <div style={{ fontSize: 12, color: 'var(--danger, #b91c1c)' }} data-product-stock-document-error>
             {error}
           </div>
         ) : null}
 
         {result ? (
-          <div style={{ display: 'grid', gap: 6 }} data-product-stock-receipt-result>
+          <div style={{ display: 'grid', gap: 6 }} data-product-stock-document-result>
             <div style={{ fontSize: 13, color: 'var(--success, #15803d)' }}>
               {result.queued
-                ? `Приход №${result.docNo} поставлен в очередь — серверу он уедет при связи.`
-                : `Приход №${result.docNo} создан (черновик).`}
+                ? `Документ №${result.docNo} поставлен в очередь — серверу он уедет при связи.`
+                : `Документ №${result.docNo} создан (черновик).`}
             </div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>
               Остаток изделия изменится только после проведения документа.
@@ -193,7 +254,7 @@ export function ProductStockReceiptDialog(props: {
               <Button
                 variant="outline"
                 onClick={() => props.onOpenDocument?.(result.docId)}
-                data-product-stock-receipt-open-document
+                data-product-stock-document-open
               >
                 Открыть документ
               </Button>
@@ -201,10 +262,10 @@ export function ProductStockReceiptDialog(props: {
           ) : (
             <Button
               disabled={busy || loading || !props.canEdit}
-              onClick={() => void createReceipt()}
-              data-product-stock-receipt-create
+              onClick={() => void createDocument()}
+              data-product-stock-document-create
             >
-              {busy ? 'Создаю…' : 'Создать приход'}
+              {busy ? 'Создаю…' : isTransfer ? 'Создать перемещение' : 'Создать приход'}
             </Button>
           )}
         </div>
