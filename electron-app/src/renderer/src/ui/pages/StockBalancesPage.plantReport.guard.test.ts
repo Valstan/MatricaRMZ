@@ -98,4 +98,22 @@ describe('Э7.2: выгрузка остатков в Word/Excel', () => {
     expect(keys.length, 'ключей памяти колонок не два').toBe(2);
     expect(new Set(keys).size, 'печать и выгрузка помнят колонки порознь').toBe(1);
   });
+
+  /**
+   * Данные карточек (номер изделия и этап) готовит общий путь — и для печати, и для
+   * выгрузки.
+   *
+   * Дефект, найденный UI-смоуком 21.12.2026: выгрузка монтировала СВОЮ форму печати и
+   * подготовку карточек не вызывала ⇒ в Excel/Word колонки «Номер изделия» и «Этап»
+   * уезжали пустыми, хотя в печати те же колонки были заполнены.
+   */
+  it('выгрузка готовит те же данные, что печать', () => {
+    expect(PAGE).toContain('const prepareReportData = async () => {');
+    expect(PAGE).toContain('await prepareReportData();');
+    // Окно печати у раздела ОДНО: кнопки выгрузки зовут его же (владелец 05.12.2026).
+    expect(PAGE).toContain('onOpenForm={(target) => void openExportForm(target)}');
+    expect(PAGE).toContain('target={printTarget}');
+    // Колонки отчёта зависят от подготовленных данных — иначе они остались бы пустыми.
+    expect(PAGE).toContain('}, [productOnly, productNumberByCard, stageByCard]);');
+  });
 });
