@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { WarehouseMovementListItem, WarehouseStockListItem } from '@matricarmz/shared';
+import { statusDateCode, type StatusCode } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
 // Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
@@ -10,6 +11,7 @@ import { searchModeEmptyText } from '../components/SearchModeHint.js';
 import { useSearchMode } from '../hooks/useSearchMode.js';
 import { SearchSelect } from '../components/SearchSelect.js';
 import { VirtualTable, type VirtualTableRowProps } from '../components/VirtualTable.js';
+import { ListPrintDialog, type ListPrintColumn } from '../components/ListPrintDialog.js';
 import { rollupStockByParent, type StockRollupRow } from '../utils/nomenclatureParent.js';
 import { TwoColumnList } from '../components/TwoColumnList.js';
 import { ListCount } from '../components/ListCount.js';
@@ -23,6 +25,26 @@ import { lookupToSelectOptions, warehouseDocTypeLabel } from '../utils/warehouse
 
 type BalanceSortKey = 'warehouse' | 'code' | 'name' | 'group' | 'unit' | 'qty' | 'available' | 'reserved' | 'min' | 'max';
 type MovementSortKey = 'date' | 'doc' | 'docType' | 'operation' | 'qty' | 'reason';
+
+/**
+ * ЭТАП ИЗДЕЛИЯ по карточке (Э7.2: отчёт «Продукция на заводе» = остаток из склада + этап
+ * из карточки). Этапы лежат в атрибутах карточки как даты статусов — те же коды, что
+ * печатаются в карточке изделия (Э7.1).
+ */
+function productStageLabel(attrs: Record<string, unknown> | null | undefined): string {
+  // Этап в карточке может лежать и датой статуса, и флагом — берём оба источника.
+  const passed = (code: StatusCode) => {
+    if (Number(attrs?.[statusDateCode(code)] ?? 0) > 0) return true;
+    const flag = attrs?.[code];
+    return flag === true || flag === 1 || flag === 'true' || flag === '1';
+  };
+  if (passed('status_customer_accepted')) return 'принято заказчиком';
+  if (passed('status_customer_sent')) return 'отгружено';
+  if (passed('status_repaired')) return 'готов к отгрузке';
+  if (passed('status_repair_started')) return 'в ремонте';
+  if (passed('status_storage_received')) return 'на хранении';
+  return 'на приёмке';
+}
 
 export function StockBalancesPage(props: {
   onOpenDocument: (id: string) => void;
@@ -47,8 +69,7 @@ export function StockBalancesPage(props: {
   const [productOnly, setProductOnly] = useState(false);
   // Свод по обобщённым позициям (E3): варианты одного родителя на складе — одной строкой.
   const [rollupByParent, setRollupByParent] = useState(false);
-  const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
-  const [movements, setMovements] = useState<WarehouseMovementListItem[]>([]);
+  const [selectedRowId, setSelectedRowId] = useState<string | null>(null);  const [movements, setMovements] = useState<WarehouseMovementListItem[]>([]);
   const [movementsStatus, setMovementsStatus] = useState('');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const width = useWindowWidth();
@@ -152,6 +173,75 @@ export function StockBalancesPage(props: {
       return cmp * dir;
     });
   }, [displayRows, balanceSortDir, balanceSortKey]);
+
+  // ── Э7.2: печать отчёта «Продукция на заводе» — общий механизм печати списков
+  // (ListPrintDialog). Отчёт = остаток (из склада) + этап (из карточки) — по вердикту
+  // совета Печатника 2026-12-21.
+  const [printDialogOpen, setPrintDialogOpen] = useState(false);
+  const [stageByCard, setStageByCard] = useState<Record<string, string>>({});
+  const [productNumberByCard, setProductNumberByCard] = useState<Record<string, string>>({});
+
+  const printColumns = useMemo<ListPrintColumn<StockRollupRow>[]>(() => {
+    const cols: ListPrintColumn<StockRollupRow>[] = [
+      { id: 'warehouse', label: 'Склад', printValue: (row) => String(row.warehouseName ?? '') },
+      { id: 'name', label: 'Номенклатура', printValue: (row) => String(row.nomenclatureName ?? '') },
+      { id: 'code', label: 'Артикул', printValue: (row) => String(row.nomenclatureCode ?? '') },
+    ];
+    if (productOnly) {
+      // Номер изделия (`ИЗД…`) лежит в реестре `erp_product_card_numbers` и в списке
+      // карточек; без него отчёт был бы списком позиций с неоднозначными именами.
+      cols.push({
+        id: 'productNumber',
+        label: 'Номер изделия',
+        printValue: (row) => productNumberByCard[String(row.nomenclatureId ?? '')] ?? '',
+      });
+      // Этап из карточки: по нему видно, что с изделием (на приёмке → в ремонте → …).
+      cols.push({
+        id: 'stage',
+        label: 'Этап',
+        printValue: (row) => stageByCard[String(row.nomenclatureId ?? '')] ?? '',
+      });
+    }
+    cols.push({ id: 'qty', label: 'Кол-во', printValue: (row) => String(Number(row.qty ?? 0)) });
+    cols.push({ id: 'available', label: 'Доступно', printValue: (row) => String(Number(row.availableQty ?? 0)) });
+    return cols;
+  }, [productOnly, productNumberByCard, stageByCard]);
+
+  const openPrint = async () => {
+    if (productOnly) {
+      // Потолок выборки карточек: 200 — чтобы отчёт не тянул сотни запросов за операциями.
+      const ids = Array.from(new Set(sortedRows.map((r) => String(r.nomenclatureId ?? '')).filter(Boolean))).slice(0, 200);
+      const stages: Record<string, string> = {};
+      const numbers: Record<string, string> = {};
+      // Номер изделия — из списка карточек (реестр `erp_product_card_numbers`).
+      try {
+        const list = await window.matrica.engines.list();
+        for (const card of list ?? []) {
+          const id = String((card as { id?: string }).id ?? '');
+          const number = String((card as { productNumber?: string | null }).productNumber ?? '').trim();
+          if (id && number) numbers[id] = number;
+        }
+      } catch {
+        /* номер изделия останется пустым — отчёт не врёт */
+      }
+      await Promise.all(
+        ids.map(async (id) => {
+          try {
+            const card = await window.matrica.engines.get(id);
+            stages[id] = productStageLabel((card?.attributes ?? {}) as Record<string, unknown>);
+          } catch {
+            stages[id] = '';
+          }
+        }),
+      );
+      setStageByCard(stages);
+      setProductNumberByCard(numbers);
+    } else {
+      setStageByCard({});
+      setProductNumberByCard({});
+    }
+    setPrintDialogOpen(true);
+  };
 
   // Точка заказа: рекомендуемое кол-во к закупке — добрать доступный остаток до
   // max (или до min, если max не задан). >0 только когда остаток ≤ min.
@@ -396,6 +486,11 @@ export function StockBalancesPage(props: {
           <Button variant="ghost" onClick={() => void refresh()}>
             Обновить
           </Button>
+          {/* Э7.2: печать отчёта. При включённом «только изделия» это отчёт
+              «Продукция на заводе» (остаток + этап из карточки). */}
+          <Button variant="ghost" onClick={() => void openPrint()} data-print-balances>
+            Печать{productOnly ? ' («Продукция на заводе»)' : ''}
+          </Button>
           <Button variant="ghost" onClick={() => void refreshRefs()}>
             Обновить справочники
           </Button>
@@ -523,6 +618,21 @@ export function StockBalancesPage(props: {
             </tbody>
           </table>
         </div>
+      ) : null}
+
+      {/* Диалог печати списка — вне ряда кнопок (как на других страницах): в ряду он уехал бы
+          в меню переполнения вместе со своей кнопкой. */}
+      {printDialogOpen ? (
+        <ListPrintDialog
+          title={productOnly ? 'Продукция на заводе' : 'Остатки склада'}
+          columns={printColumns}
+          visibleColumnIds={printColumns.map((c) => c.id)}
+          rows={sortedRows}
+          selectedRows={[]}
+          storageKey="list:stockBalances:printFields"
+          filtersSummary={productOnly ? ['Только изделия (продукция на заводе)'] : []}
+          onClose={() => setPrintDialogOpen(false)}
+        />
       ) : null}
     </div>
   );

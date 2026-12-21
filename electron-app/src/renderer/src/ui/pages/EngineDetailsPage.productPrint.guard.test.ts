@@ -41,11 +41,16 @@ describe('Э7.1: печатная форма карточки изделия', (
   it('изделиевые строки идут первыми', () => {
     const at = CARD.indexOf('const productPrintRows');
     expect(at, 'изделиевых строк печати нет — сторож ослеп').toBeGreaterThan(-1);
-    const block = CARD.slice(at, at + 900);
+    const block = CARD.slice(at, at + 1900);
     expect(block).toContain("['Наименование изделия', productName]");
     expect(block).toContain("['Номер изделия', productNumber]");
     expect(block).toContain("['Вид экземпляра'");
     expect(block).toContain("['Вид работ'");
+    // Жизненный цикл изделия печатается: по этапу строится срез «продукция на заводе» (Э6.1c).
+    expect(block).toContain("['Начат ремонт'");
+    expect(block).toContain("['Отремонтирован'");
+    expect(block).toContain("['Дата отгрузки'");
+    expect(block).toContain("['Принято заказчиком'");
     // У изделия печатаются изделиевые строки, а не двигательные.
     expect(CARD).toContain('isProduct ? productPrintRows : orderedPrintRows');
   });
