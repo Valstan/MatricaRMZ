@@ -14,7 +14,7 @@ import { isScrapEngine } from '@matricarmz/shared';
 import { SectionCard } from '../components/SectionCard.js';
 import { RepairChecklistPanel } from '../components/RepairChecklistPanel.js';
 import { ScrapReturnToFundDialog } from '../components/ScrapReturnToFundDialog.js';
-import { ProductStockReceiptDialog } from '../components/ProductStockReceiptDialog.js';
+import { ProductStockDocumentDialog } from '../components/ProductStockDocumentDialog.js';
 import { EngineHistoryFeedPanel } from '../components/EngineHistoryFeedPanel.js';
 import { EngineVisitsPanel } from '../components/EngineVisitsPanel.js';
 import { AttachmentsModule } from '../components/AttachmentsModule.js';
@@ -809,8 +809,9 @@ export function EngineDetailsPage(props: {
   // Промт КАРМАНА #483: дверь «утиль → ремонтный фонд». Окно живёт ВНЕ вкладок карточки:
   // переключение вкладки под открытым окном не должно вырывать его у оператора.
   const [scrapReturnOpen, setScrapReturnOpen] = useState(false);
-  // Э6.1b: приход изделия на склад — окно живёт ВНЕ вкладок карточки (как окно утиля).
-  const [productStockReceiptOpen, setProductStockReceiptOpen] = useState(false);
+  // Э6.1b: складские действия с изделием (приход на склад, перемещение между цехами) —
+  // окно живёт ВНЕ вкладок карточки (как окно утиля).
+  const [productStockMode, setProductStockMode] = useState<'receipt' | 'transfer' | null>(null);
   // Реквизиты накладных/дефектовки/отчётных документов: однотипные поля, поэтому
   // держатся одной картой code -> строка, а не отдельным useState на каждое.
   const [flatValues, setFlatValues] = useState<Record<string, string>>(() => {
@@ -3217,14 +3218,24 @@ export function EngineDetailsPage(props: {
               {productType === 'product' &&
               props.canEditWarehouseDocs === true &&
               String(props.engineId || '').trim() !== '' ? (
-                <Button
-                  variant="outline"
-                  data-product-stock-receipt-open
-                  onClick={() => setProductStockReceiptOpen(true)}
-                  title="Принять изделие на склад: склад выбирается, количество — один экземпляр"
-                >
-                  Приход на склад…
-                </Button>
+                <>
+                  <Button
+                    variant="outline"
+                    data-product-stock-receipt-open
+                    onClick={() => setProductStockMode('receipt')}
+                    title="Принять изделие на склад: склад выбирается, количество — один экземпляр"
+                  >
+                    Приход на склад…
+                  </Button>
+                  <Button
+                    variant="outline"
+                    data-product-stock-transfer-open
+                    onClick={() => setProductStockMode('transfer')}
+                    title="Переместить изделие между цехами: склады откуда и куда выбираются"
+                  >
+                    Перемещение…
+                  </Button>
+                </>
               ) : null}
               {/* ИИваныч в разделе (промт КАРМАНА #176, разрез 4): кнопка в шапке карточки,
                   рядом с прочими действиями карточки. */}
@@ -3858,14 +3869,15 @@ export function EngineDetailsPage(props: {
           onClose={() => setScrapReturnOpen(false)}
         />
       ) : null}
-      {/* Э6.1b: приход изделия на склад — документ заводится ПО КАРТОЧКЕ (позицию
+      {/* Э6.1b: складские действия с изделием — документ заводится ПО КАРТОЧКЕ (позицию
           оператор не выбирает: её находит сервер по ссылке на карточку). */}
-      {productStockReceiptOpen ? (
-        <ProductStockReceiptDialog
+      {productStockMode ? (
+        <ProductStockDocumentDialog
           cardId={props.engineId}
           productLabel={String(productName || engineNumber || props.engineId).trim()}
+          mode={productStockMode}
           canEdit={props.canEditWarehouseDocs === true}
-          onClose={() => setProductStockReceiptOpen(false)}
+          onClose={() => setProductStockMode(null)}
           {...(props.onOpenStockDocument ? { onOpenDocument: props.onOpenStockDocument } : {})}
         />
       ) : null}
