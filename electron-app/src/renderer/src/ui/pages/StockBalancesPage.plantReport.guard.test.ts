@@ -44,3 +44,32 @@ describe('Э7.2: отчёт «Продукция на заводе»', () => {
     expect(PAGE).toContain("passed('status_repair_started')");
   });
 });
+
+/**
+ * Шапка печатного листа обязана называть ВЕСЬ отбор, а не один его пункт.
+ *
+ * Дефект, найденный UI-смоуком 21.12.2026: легенда листа собиралась руками и знала только
+ * «Только изделия (продукция на заводе)». Оператор, отфильтровавший остатки по складу и по
+ * поиску, уносил на бумагу лист, на котором не сказано, по какому отбору он собран, — а
+ * это ровно тот отбор, ради которого лист и печатают.
+ */
+describe('Э7.2: шапка печатного листа называет отбор', () => {
+  it('отбор описан общим способом, а не собран руками', () => {
+    expect(PAGE).toContain('describeFacetSelection');
+    expect(PAGE).toContain('filtersSummary={printFiltersSummary}');
+    // Ручная легенда из одного пункта — та самая поломка.
+    expect(PAGE).not.toContain("filtersSummary={productOnly ? ['Только изделия (продукция на заводе)'] : []}");
+  });
+
+  it('в отборе названы все фильтры раздела', () => {
+    expect(PAGE).toContain('Склад: ${lookupLabelById(lookups.warehouses, warehouseId)');
+    expect(PAGE).toContain('Номенклатура: ${');
+    expect(PAGE).toContain('Тип: ${ITEM_TYPE_FILTER_LABELS[itemTypeFilter]');
+    expect(PAGE).toContain('Категория: ${CATEGORY_FILTER_LABELS[categoryFilter]');
+    expect(PAGE).toContain('Только ниже минимального');
+    expect(PAGE).toContain('Только изделия (продукция на заводе)');
+    expect(PAGE).toContain('Свод по обобщённым позициям');
+    // Поиск приходит общим описателем — отдельной строкой «Поиск: «…»».
+    expect(PAGE).toContain('search: query');
+  });
+});

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { WarehouseMovementListItem, WarehouseStockListItem } from '@matricarmz/shared';
-import { statusDateCode, type StatusCode } from '@matricarmz/shared';
+import { describeFacetSelection, statusDateCode, type StatusCode } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
 // Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
@@ -21,7 +21,24 @@ import { useWindowWidth } from '../hooks/useWindowWidth.js';
 import { useListColumnsMode } from '../hooks/useListColumnsMode.js';
 import { useWarehouseReferenceData } from '../hooks/useWarehouseReferenceData.js';
 import { fetchWarehouseStockAllPagesEx } from '../utils/warehousePagedFetch.js';
-import { lookupToSelectOptions, warehouseDocTypeLabel } from '../utils/warehouseUi.js';
+import { lookupLabelById, lookupToSelectOptions, warehouseDocTypeLabel } from '../utils/warehouseUi.js';
+
+/**
+ * Подписи значений фильтров — те же слова, что и в списке. Шапка печатного листа обязана
+ * называть отбор словами, а не идентификатором (`material` вместо «Материал»).
+ */
+const ITEM_TYPE_FILTER_LABELS: Record<string, string> = {
+  engine: 'Двигатель',
+  component: 'Комплектующая',
+  assembly: 'Сборка',
+  material: 'Материал',
+};
+
+const CATEGORY_FILTER_LABELS: Record<string, string> = {
+  engine: 'Двигатель',
+  component: 'Комплектующая',
+  assembly: 'Сборка',
+};
 
 type BalanceSortKey = 'warehouse' | 'code' | 'name' | 'group' | 'unit' | 'qty' | 'available' | 'reserved' | 'min' | 'max';
 type MovementSortKey = 'date' | 'doc' | 'docType' | 'operation' | 'qty' | 'reason';
@@ -180,6 +197,49 @@ export function StockBalancesPage(props: {
   const [printDialogOpen, setPrintDialogOpen] = useState(false);
   const [stageByCard, setStageByCard] = useState<Record<string, string>>({});
   const [productNumberByCard, setProductNumberByCard] = useState<Record<string, string>>({});
+
+  /**
+   * Отбор в шапке печатного листа: тот же список, что видит оператор, — словами.
+   *
+   * Раньше шапка называла только «Только изделия (продукция на заводе)», и лист уходил на
+   * бумагу без сказа, по какому складу и по какому поиску он собран: отфильтровав список
+   * по «Ремонтному фонду», оператор печатал отчёт, а в шапке читалось «Только изделия».
+   */
+  const printFiltersSummary = useMemo(
+    () =>
+      describeFacetSelection([], {}, {
+        search: query,
+        extra: [
+          warehouseId ? `Склад: ${lookupLabelById(lookups.warehouses, warehouseId) || warehouseId}` : '',
+          nomenclatureId
+            ? `Номенклатура: ${
+                (() => {
+                  const item = nomenclature.find((row) => row.id === nomenclatureId);
+                  if (!item) return nomenclatureId;
+                  return item.code ? `${item.name} (${item.code})` : item.name;
+                })()
+              }`
+            : '',
+          itemTypeFilter ? `Тип: ${ITEM_TYPE_FILTER_LABELS[itemTypeFilter] ?? itemTypeFilter}` : '',
+          categoryFilter ? `Категория: ${CATEGORY_FILTER_LABELS[categoryFilter] ?? categoryFilter}` : '',
+          lowStockOnly ? 'Только ниже минимального' : '',
+          productOnly ? 'Только изделия (продукция на заводе)' : '',
+          rollupByParent ? 'Свод по обобщённым позициям' : '',
+        ],
+      }),
+    [
+      categoryFilter,
+      itemTypeFilter,
+      lowStockOnly,
+      nomenclature,
+      nomenclatureId,
+      productOnly,
+      query,
+      rollupByParent,
+      warehouseId,
+      lookups.warehouses,
+    ],
+  );
 
   const printColumns = useMemo<ListPrintColumn<StockRollupRow>[]>(() => {
     const cols: ListPrintColumn<StockRollupRow>[] = [
@@ -630,7 +690,7 @@ export function StockBalancesPage(props: {
           rows={sortedRows}
           selectedRows={[]}
           storageKey="list:stockBalances:printFields"
-          filtersSummary={productOnly ? ['Только изделия (продукция на заводе)'] : []}
+          filtersSummary={printFiltersSummary}
           onClose={() => setPrintDialogOpen(false)}
         />
       ) : null}

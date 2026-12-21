@@ -355,6 +355,7 @@
 
 ## 🟡 Техдолг
 
+- [🟡 «Остатки склада»: печать есть, выгрузки в Word/Excel — нет (находка UI-смоука 21.12) 🗓 since:2026-12-21](pending/ostatki-sklada-net-vygruzki-v-word-excel.md)
 - [🟡 План «Сквозной номер РМЗ» лежит активным, хотя код выкачен — проверить и закрыть 🗓 since:2026-10-29](pending/plan-nomerov-rmz-ne-zakryt-v-dokakh-proverit-i-dodelat.md)
 - [🟡 web-admin не показывает номер РМЗ: нужен REST-ответ с номером 🗓 since:2026-10-28](pending/web-admin-ne-pokazyvaet-nomer-rmz-nuzhen-rest.md)
 - [🟢 Экран «Номера РМЗ» не знает автора старых карточек 🗓 since:2026-10-28](pending/ekran-nomera-rmz-ne-znaet-avtora-starykh-kartochek.md)
