@@ -43,6 +43,8 @@ export function StockBalancesPage(props: {
   const [itemTypeFilter, setItemTypeFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
+  // Срез «Продукция на заводе» (Э6.1c): только остатки позиций-зеркал карточек изделий.
+  const [productOnly, setProductOnly] = useState(false);
   // Свод по обобщённым позициям (E3): варианты одного родителя на складе — одной строкой.
   const [rollupByParent, setRollupByParent] = useState(false);
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
@@ -66,6 +68,7 @@ export function StockBalancesPage(props: {
         ...(warehouseId ? { warehouseId } : {}),
         ...(nomenclatureId ? { nomenclatureId } : {}),
         ...(lowStockOnly ? { lowStockOnly: true } : {}),
+        ...(productOnly ? { productOnly: true } : {}),
       });
       setRows(fetched.rows);
       setResponseSimilar(fetched.searchSimilar);
@@ -73,7 +76,7 @@ export function StockBalancesPage(props: {
     } catch (e) {
       setStatus(`Ошибка: ${String(e)}`);
     }
-  }, [lowStockOnly, nomenclatureId, query, searchSimilar, warehouseId]);
+  }, [lowStockOnly, nomenclatureId, productOnly, query, searchSimilar, warehouseId]);
 
   useEffect(() => {
     void refresh();
@@ -370,6 +373,20 @@ export function StockBalancesPage(props: {
         <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, whiteSpace: 'nowrap' }}>
           <input type="checkbox" checked={lowStockOnly} onChange={(e) => setLowStockOnly(e.target.checked)} />
           Ниже минимального
+        </label>
+        {/* Срез «Продукция на заводе» (Э6.1c): остаток по позициям-зеркалам карточек
+            изделий. Отдельного счётчика в карточке нет — остаток живёт на позиции. */}
+        <label
+          style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, whiteSpace: 'nowrap' }}
+          title="Только позиции изделий: сколько готовой продукции лежит на складах"
+        >
+          <input
+            type="checkbox"
+            checked={productOnly}
+            onChange={(e) => setProductOnly(e.target.checked)}
+            data-product-only
+          />
+          Только изделия (продукция на заводе)
         </label>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, whiteSpace: 'nowrap' }} title="Варианты одной обобщённой позиции на складе складываются в одну строку">
           <input type="checkbox" checked={rollupByParent} onChange={(e) => setRollupByParent(e.target.checked)} data-rollup-parent />

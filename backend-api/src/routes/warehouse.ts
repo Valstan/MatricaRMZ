@@ -491,6 +491,14 @@ warehouseRouter.get('/stock', requirePermission(PermissionCode.ErpRegistersView)
       .optional()
       .transform((v) => v === 'true' || v === '1'),
     lowStockOnly: z.coerce.boolean().optional(),
+    // Срез «Продукция на заводе» (Э6.1c): только остатки позиций-зеркал карточек изделий.
+    // Разбор ЯВНЫЙ: `z.coerce.boolean()` превратил бы строку "false" в true (Boolean("false")
+    // === true) ⇒ сервер срезал бы остатки там, где оператор фильтр выключил, и офлайн-срез
+    // разошёлся бы с онлайном. Как у `similar`: только 'true'/'1' включают фильтр.
+    productOnly: z
+      .union([z.literal('true'), z.literal('false'), z.literal('1'), z.literal('0')])
+      .optional()
+      .transform((v) => v === 'true' || v === '1'),
     limit: z.coerce.number().int().min(1).max(10_000).optional(),
     offset: z.coerce.number().int().min(0).optional(),
   });
@@ -503,6 +511,7 @@ warehouseRouter.get('/stock', requirePermission(PermissionCode.ErpRegistersView)
     // Флаг намерения приезжает всегда (строго это тоже решение) — сервер не угадывает режим.
     similar: parsed.data.similar === true,
     ...(parsed.data.lowStockOnly !== undefined ? { lowStockOnly: parsed.data.lowStockOnly } : {}),
+    ...(parsed.data.productOnly !== undefined ? { productOnly: parsed.data.productOnly } : {}),
     ...(parsed.data.limit !== undefined ? { limit: parsed.data.limit } : {}),
     ...(parsed.data.offset !== undefined ? { offset: parsed.data.offset } : {}),
   });

@@ -4837,6 +4837,12 @@ export type MatricaApi = {
       /** Тумблер «≈ Похожие»: без него поиск ищет только точное совпадение введённого. */
       similar?: boolean;
       lowStockOnly?: boolean;
+      /**
+       * Срез «Продукция на заводе» (Э6.1c): только остатки позиций-зеркал карточек
+       * изделий (`directory_kind='product'`). Отдельного счётчика в карточке нет:
+       * остаток изделия живёт на его складской позиции.
+       */
+      productOnly?: boolean;
       limit?: number;
       offset?: number;
     }) => Promise<

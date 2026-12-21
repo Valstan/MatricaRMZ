@@ -280,7 +280,7 @@ async function localWarehouseNomenclatureGroupCounts(
 
 async function localWarehouseStockList(
   db: BetterSQLite3Database,
-  args?: { warehouseId?: string; nomenclatureId?: string; search?: string; similar?: boolean; lowStockOnly?: boolean; limit?: number; offset?: number },
+  args?: { warehouseId?: string; nomenclatureId?: string; search?: string; similar?: boolean; lowStockOnly?: boolean; productOnly?: boolean; limit?: number; offset?: number },
 ): Promise<{ ok: true; rows: Array<Record<string, unknown>>; hasMore: boolean; searchSimilar?: boolean; meta: OfflineReadMeta }> {
   const where = [];
   // Phase 2.4 PR 2: warehouseId-аргумент теперь uuid warehouse_location_id (UI после PR 1 шлёт UUID).
@@ -298,6 +298,11 @@ async function localWarehouseStockList(
       ? await db.select().from(erpNomenclature).where(and(inArray(erpNomenclature.id, nomenclatureIds as any), isNull(erpNomenclature.deletedAt)))
       : [];
   const byId = new Map(nomRows.map((row) => [String(row.id), row] as const));
+  // Срез «Продукция на заводе» (Э6.1c): только позиции-зеркала карточек изделий
+  // (`directory_kind='product'`). Сервер отдаёт тот же срез — офлайн и онлайн совпадают.
+  const productPositionIds = new Set(
+    nomRows.filter((row) => String(row.directoryKind ?? '') === 'product').map((row) => String(row.id)),
+  );
   const search = String(args?.search ?? '').trim();
   const base = balances
     .map((row) => {
@@ -315,6 +320,7 @@ async function localWarehouseStockList(
       } as Record<string, unknown>;
     })
     .filter((row) => {
+      if (args?.productOnly === true && !productPositionIds.has(String(row.nomenclatureId ?? ''))) return false;
       if (args?.lowStockOnly !== true) return true;
       const minStock = Number(row.minStock ?? NaN);
       const qty = Number(row.qty ?? 0);
@@ -1406,7 +1412,7 @@ export async function warehouseContractPositionResolve(
 export async function warehouseStockList(
   db: BetterSQLite3Database,
   apiBaseUrl: string,
-  args?: { warehouseId?: string; nomenclatureId?: string; search?: string; similar?: boolean; lowStockOnly?: boolean; limit?: number; offset?: number },
+  args?: { warehouseId?: string; nomenclatureId?: string; search?: string; similar?: boolean; lowStockOnly?: boolean; productOnly?: boolean; limit?: number; offset?: number },
 ) {  try {
     // Дрейн offline-команд перед чтением остаётся (сервер должен увидеть команды до
     // ответа), но с бюджетом: при недоступном сервере полный дрейн (до 15 POST × ретраи)
@@ -1424,6 +1430,10 @@ export async function warehouseStockList(
     // Иначе сервер сам угадывает режим, и его умолчание однажды разойдётся с клиентским.
     qp.set('similar', args?.similar === true ? 'true' : 'false');
     if (args?.lowStockOnly !== undefined) qp.set('lowStockOnly', args.lowStockOnly ? 'true' : 'false');
+    // Срез «Продукция на заводе» (Э6.1c) едет в запрос ЯВНО — иначе офлайн-срез разойдётся
+    // с серверным (сервер без флага отдаёт все остатки). Шлём только включённый флаг:
+    // строка "false" в разборе сервера означала бы «включить».
+    if (args?.productOnly === true) qp.set('productOnly', 'true');
     if (args?.limit !== undefined) qp.set('limit', String(Math.trunc(args.limit)));
     if (args?.offset !== undefined) qp.set('offset', String(Math.trunc(args.offset)));
     const path = `/warehouse/stock${qp.toString() ? `?${qp.toString()}` : ''}`;
