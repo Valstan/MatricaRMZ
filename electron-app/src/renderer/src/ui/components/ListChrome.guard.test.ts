@@ -36,6 +36,10 @@ const PAGES = [
   'reports/WorkSheetsReportPage',
 ].map((name) => [name, src(`../pages/${name}.tsx`)] as const);
 
+// Разделы, у которых есть печать, но нет выгрузки в Word/Excel: правило шапки печати на них
+// действует то же, а правило выгрузки — нет.
+const PRINT_ONLY_PAGES = ['StockBalancesPage'].map((name) => [name, src(`../pages/${name}.tsx`)] as const);
+
 describe('тулбар списка — влево и с переносом', () => {
   it('ряд прижат влево, а не поместившееся переносится, а не срезается', () => {
     // Владелец 24.11.2026 (промт КАРМАНА #118): «все управляющие кнопки нужно
@@ -504,7 +508,7 @@ describe('печать списка', () => {
   });
 
   it('каждая страница со списком называет отбор в шапке печати', () => {
-    for (const [name, text] of PAGES) {
+    for (const [name, text] of [...PAGES, ...PRINT_ONLY_PAGES]) {
       expect(text, `${name}: нет диалога печати`).toContain('<ListPrintDialog');
       expect(text, `${name}: шапка листа не узнает, что отобрано`).toContain('filtersSummary={');
       expect(text, `${name}: отбор собран руками вместо общего описания`).toContain('describeFacetSelection');
