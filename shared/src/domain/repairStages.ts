@@ -80,13 +80,13 @@ export type RepairStageTemplate = {
 };
 
 export const DEFAULT_REPAIR_STAGE_TEMPLATES: ReadonlyArray<RepairStageTemplate> = [
-  { code: 'card_created', name: 'Создание карточки двигателя', sortOrder: 5 },
-  { code: 'arrival', name: 'Приемка двигателя на завод', sortOrder: 10, autoFrom: 'kittingAct' },
+  { code: 'card_created', name: 'Создание карточки', sortOrder: 5 },
+  { code: 'arrival', name: 'Приемка на завод', sortOrder: 10, autoFrom: 'kittingAct' },
   // Приёмка по рекламации (владелец 11.11.2026): «Приход по рекламации приравнивается
   // к приёмке двигателя на заводе». Свой код и своя подпись — чтобы в колонке «этап»
   // было видно, что движок приехал по рекламации, а в фильтрах отбор по «приёмке»
   // ловил и его (см. REPAIR_STAGE_EQUIVALENT_GROUPS).
-  { code: 'arrival_reclamation', name: 'Приемка двигателя на завод по рекламации', sortOrder: 11 },
+  { code: 'arrival_reclamation', name: 'Приемка на завод по рекламации', sortOrder: 11 },
   { code: 'incoming_otk', name: 'Входной контроль ОТК', sortOrder: 15, autoFrom: 'kittingAct' },
   { code: 'disassembly_defect', name: 'Разборка/Дефектовка', sortOrder: 20, autoFrom: 'defectAct' },
   { code: 'parts_repair', name: 'Ремонт деталей', sortOrder: 30 },
@@ -97,16 +97,16 @@ export const DEFAULT_REPAIR_STAGE_TEMPLATES: ReadonlyArray<RepairStageTemplate> 
   // прецедент не-10-шаговых значений в линейке уже есть (5, 11, 15, 81).
   // Автоматики нет (`autoFrom` не задаём) — фазу ставит оператор, как «Ремонт деталей».
   { code: 'faza', name: 'Фаза', sortOrder: 45 },
-  { code: 'sborka', name: 'Сборка двигателя', sortOrder: 50 },
-  { code: 'obkatka', name: 'Обкатка двигателя', sortOrder: 60 },
+  { code: 'sborka', name: 'Сборка', sortOrder: 50 },
+  { code: 'obkatka', name: 'Обкатка', sortOrder: 60 },
   { code: 'otk', name: 'Выходной контроль ОТК', sortOrder: 70 },
-  { code: 'shipped', name: 'Отгрузка двигателя заказчику', sortOrder: 80 },
+  { code: 'shipped', name: 'Отгрузка заказчику', sortOrder: 80 },
   // Отгрузка по рекламации (владелец 13.11.2026): движок уехал заказчику после ремонта по
   // рекламации — и эта отправка должна быть этапом истории, а не полем вкладки. Свой код и
   // своя подпись — чтобы в колонке «этап» было видно, что это отправка по рекламации, а
   // отбор по отгрузке ловил и её (см. REPAIR_STAGE_EQUIVALENT_GROUPS).
-  { code: 'shipped_reclamation', name: 'Отгрузка двигателя заказчику по рекламации', sortOrder: 81 },
-  { code: 'accepted', name: 'Приемка двигателя заказчиком', sortOrder: 90 },
+  { code: 'shipped_reclamation', name: 'Отгрузка заказчику по рекламации', sortOrder: 81 },
+  { code: 'accepted', name: 'Приемка заказчиком', sortOrder: 90 },
   { code: 'scrap_branch', name: 'Утиль и брак', sortOrder: 0, sideBranch: true },
 ];
 

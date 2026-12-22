@@ -391,7 +391,7 @@ describe('ступени этапов: одна ступень «Этапы и �
     // заведении карточки, а не этап ремонта (решение владельца 02.11.2026).
     expect(options[0]?.value).toBe('stage:arrival');
     expect(options.some((o) => o.value === 'stage:card_created')).toBe(false);
-    expect(options.find((o) => o.value === 'stage:sborka')).toMatchObject({ label: 'Сборка двигателя' });
+    expect(options.find((o) => o.value === 'stage:sborka')).toMatchObject({ label: 'Сборка' });
     expect(options.find((o) => o.value === 'none')).toMatchObject({ label: 'этапов нет' });
   });
 
@@ -432,7 +432,7 @@ describe('ступени этапов: одна ступень «Этапы и �
     ] as unknown as EngineListItem[];
     const options = engineFacetOptions(rows, {}, 'stage');
     expect(options.find((o) => o.value === 'stage:arrival_reclamation')).toMatchObject({
-      label: 'Приемка двигателя на завод по рекламации',
+      label: 'Приемка на завод по рекламации',
       count: 1,
     });
     // Под «приёмкой» — оба: приёмка по рекламации отвечает на приёмку.
@@ -837,7 +837,6 @@ describe('лишние ступени списка — под спойлер (п
     const secondary = ENGINE_FACETS.filter((f) => f.secondary).map((f) => f.id);
     expect(secondary.sort()).toEqual([
       'arrival',
-      'hasRepeatPass',
       'reclamationAccepted',
       'reclamationShipped',
       'repairStartedDate',
@@ -845,9 +844,20 @@ describe('лишние ступени списка — под спойлер (п
     ]);
   });
 
+  it('ступени «Повторный заход» в фильтрах больше нет — она ничего не отсеивает', () => {
+    expect(ENGINE_FACETS.some((f) => f.id === 'hasRepeatPass')).toBe(false);
+    expect(activeEngineFacetCount({ hasRepeatPass: ['repeat'] } as unknown as Parameters<typeof activeEngineFacetCount>[0])).toBe(0);
+    const rows = [
+      { id: 'r1', lastStageCode: 'obkatka', lastStageName: 'Обкатка', lastStageAt: DAY_09, lastStagePass: 1 },
+      { id: 'r2', lastStageCode: 'obkatka', lastStageName: 'Обкатка', lastStageAt: DAY_09, lastStagePass: 2 },
+    ] as unknown as EngineListItem[];
+    expect(ids(applyEngineFacets(rows, { hasRepeatPass: ['first'] } as unknown as Parameters<typeof applyEngineFacets>[1]))).toEqual(['r1', 'r2']);
+    // Старое сохранённое значение снимается переездом выбора.
+    expect(migrateEngineListFacetSelection({ hasRepeatPass: ['first'], customer: ['c1'] })).toEqual({ customer: ['c1'] });
+  });
+
   it('выбор спрятанной ступени считается активной ступенью', () => {
     expect(activeEngineFacetCount({ arrival: ['current'] })).toBe(1);
-    expect(activeEngineFacetCount({ hasRepeatPass: ['repeat'] })).toBe(1);
   });
 
   it('спрятанные ступени по-прежнему отбирают', () => {

@@ -65,7 +65,7 @@ describe('приёмка по рекламации материализуетс�
     expect(rows).toHaveLength(1);
     expect(rows[0]?.code).toBe(RECLAMATION_ARRIVAL_STAGE_CODE);
     expect(rows[0]?.at).toBe(DAY_1);
-    expect(rows[0]?.name).toBe('Приемка двигателя на завод по рекламации');
+    expect(rows[0]?.name).toBe('Приемка на завод по рекламации');
     // Метка: строка порождена очередью — по ней её можно найти и снять.
     expect(rows[0]?.reclamationQueueNo).toBe(1);
   });
@@ -146,7 +146,7 @@ describe('отправка по рекламации материализует�
     const rows = await listRepairStageRows(db, 'eng-1');
     const shipped = rows.find((r) => r.code === RECLAMATION_SHIPPED_STAGE_CODE);
     expect(shipped?.at).toBe(DAY_3);
-    expect(shipped?.name).toBe('Отгрузка двигателя заказчику по рекламации');
+    expect(shipped?.name).toBe('Отгрузка заказчику по рекламации');
     expect(shipped?.reclamationQueueNo).toBe(1);
   });
 

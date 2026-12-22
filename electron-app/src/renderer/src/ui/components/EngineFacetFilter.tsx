@@ -67,7 +67,7 @@ export function EngineFacetFilter(props: {
    * Статистика списка — «Всего: N · Показано: M» (владелец 10.12.2026): живёт в ряду панели,
    * после плашек и кнопки «Ещё». `total` — строк всего (до отбора), `shown` — строк после.
    */
-  count?: { total?: number | null; shown: number };
+  count?: { total?: number | null; shown: number; extra?: React.ReactNode };
   onChangeSelection: (next: EngineFacetSelection) => void;
   onChangeFields: (next: EngineFacetId[]) => void;
   onReset: () => void;

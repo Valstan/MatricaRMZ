@@ -63,8 +63,8 @@ describe('buildConvertedMetaJson', () => {
       repeat: { pass: 2 },
     });
     const next = JSON.parse(buildConvertedMetaJson(JSON.stringify(meta)));
-    expect(next.stage).toEqual({ code: 'arrival', name: 'Приемка двигателя на завод' });
-    expect(next.action).toBe('Приемка двигателя на завод');
+    expect(next.stage).toEqual({ code: 'arrival', name: 'Приемка на завод' });
+    expect(next.action).toBe('Приемка на завод');
     expect(next.at).toBe(1000);
     expect(next.repeat).toEqual({ pass: 2 });
     expect(next.entryType).toBe('stage');
@@ -84,18 +84,18 @@ describe('buildConvertedMetaJson', () => {
 describe('canonicalStageMetaJson', () => {
   it('старое имя — переписывает action и stage.name, остальное untouched', () => {
     const meta = buildRepairHistoryMeta({
-      action: 'Сборка',
+      action: 'Сборка двигателя',
       auto: true,
       at: 2000,
       entryType: 'stage',
-      stage: { code: 'sborka', name: 'Сборка' },
+      stage: { code: 'sborka', name: 'Сборка двигателя' },
       note: 'заметка оператора',
     });
     const next = canonicalStageMetaJson(JSON.stringify(meta));
     expect(next).not.toBeNull();
     const parsed = JSON.parse(next!);
-    expect(parsed.action).toBe('Сборка двигателя');
-    expect(parsed.stage).toEqual({ code: 'sborka', name: 'Сборка двигателя' });
+    expect(parsed.action).toBe('Сборка');
+    expect(parsed.stage).toEqual({ code: 'sborka', name: 'Сборка' });
     expect(parsed.at).toBe(2000);
     expect(parsed.auto).toBe(true);
     expect(parsed.note).toBe('заметка оператора');
@@ -103,9 +103,9 @@ describe('canonicalStageMetaJson', () => {
 
   it('уже канон — null (записи нет)', () => {
     const meta = buildRepairHistoryMeta({
-      action: 'Сборка двигателя',
+      action: 'Сборка',
       entryType: 'stage',
-      stage: { code: 'sborka', name: 'Сборка двигателя' },
+      stage: { code: 'sborka', name: 'Сборка' },
     });
     expect(canonicalStageMetaJson(JSON.stringify(meta))).toBeNull();
   });

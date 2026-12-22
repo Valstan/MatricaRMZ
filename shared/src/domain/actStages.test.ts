@@ -41,7 +41,7 @@ describe('actStageEntries', () => {
 
   it('имена — из реестра этапов', () => {
     const entries = actStageEntries({ arrivalDate: T0, defectStartDate: T0 });
-    expect(entries.map((e) => e.name)).toEqual(['Приемка двигателя на завод', 'Разборка/Дефектовка']);
+    expect(entries.map((e) => e.name)).toEqual(['Приемка на завод', 'Разборка/Дефектовка']);
   });
 });
 

@@ -1079,6 +1079,13 @@
       "when": 1797714000000,
       "tag": "0150_product_card_numbers_seq",
       "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "7",
+      "when": 1797946595671,
+      "tag": "0151_repair_stage_clean_names",
+      "breakpoints": true
     }
   ]
 }

@@ -67,9 +67,12 @@ describe('режим «Сейчас на заводе» в списке двиг
     expect(PAGE, 'ступень не знает про режим').toContain('nowMode={atPlantOnly}');
   });
 
-  it('повторные проходы — переключатель в той же ступени, состояние едет в шаблон', () => {
-    expect(PAGE, 'в шапке ступени нет переключателя повторов').toContain('data-facet-repeats-toggle');
-    expect(PAGE, 'шапка ступени отдана панели фильтров').toContain('stepHeader={renderStageStepHeader}');
+  it('повторные проходы только считаются, а не отсеивают список (владелец 22.12.2026)', () => {
+    expect(PAGE, 'переключатель «Повторные проходы» вернулся').not.toContain('data-facet-repeats-toggle');
+    expect(PAGE, 'шапка ступени снова управляет повторами').not.toContain('renderStageStepHeader');
+    expect(PAGE, 'отбор по повторам вернулся в состояние').not.toContain('hasRepeatPass');
+    expect(PAGE, 'нет пассивного счётчика повторов').toContain('engineRepeatStageSummary(facetFiltered)');
+    expect(PAGE, 'счётчик повторов не выводится').toContain('data-engine-repeats-summary');
   });
 });
 

@@ -415,7 +415,7 @@ describe('шаблонный этап из карточки в списке', ()
     expect(rows.find((r) => r.id === 'st-1')).toMatchObject({
       origin: 'stage',
       typeCode: 'sborka',
-      typeName: 'Сборка двигателя',
+      typeName: 'Сборка',
       fields: [],
       engineNumber: 'ДВ-1',
     });

@@ -83,7 +83,6 @@ export type EngineFacetId =
   | 'repairStage'
   | 'stageDate'
   | 'factoryStage'
-  | 'hasRepeatPass'
   /** Объединённая ступень по этапам (промт КАРМАНА #277): «проходил» + «сейчас» + место. */
   | 'stage';
 
@@ -308,27 +307,56 @@ function repeatPassNote(rows: readonly EngineListItem[], value: string): string 
  * `code` — конкретный этап; без него «повтор есть хоть какой-то».
  */
 export function engineHasRepeatStagePass(e: EngineListItem, code?: string): boolean {
+  return engineRepeatStagePassCount(e, code) > 0;
+}
+
+/**
+ * Сколько повторных проходов (pass ≥ 2) у двигателя в ТЕКУЩЕМ заезде.
+ *
+ * Повтор — это один и тот же этап, пройденный дважды в одном заезде
+ * (`pass ≥ 2`); граница заезда — последняя приёмка (`currentVisitStartAt`).
+ * Без истории проходов остаётся прежний признак последнего этапа `returnsPass ≥ 2`.
+ * Это только счётчик для показа оператору — НЕ отбор списка (владелец 22.12.2026).
+ */
+export function engineRepeatStagePassCount(e: EngineListItem, code?: string): number {
   const entries = e.stageEntries ?? [];
   const wanted = code ? String(code).trim().toLowerCase() : '';
   if (entries.length > 0) {
-    // Точный путь: строка этапа с `pass ≥ 2` в границах ТЕКУЩЕГО заезда.
+    // Точный путь: строки этапов с `pass ≥ 2` в границах ТЕКУЩЕГО заезда.
     const visitStart = currentVisitStartAt(entries);
-    return entries.some((entry) => {
+    let count = 0;
+    for (const entry of entries) {
       const pass = Number(entry?.pass ?? 1);
-      if (!Number.isFinite(pass) || pass < 2) return false;
-      if (wanted && String(entry?.code ?? '').trim().toLowerCase() !== wanted) return false;
+      if (!Number.isFinite(pass) || pass < 2) continue;
+      if (wanted && String(entry?.code ?? '').trim().toLowerCase() !== wanted) continue;
       const at = Number(entry?.at ?? 0);
-      if (visitStart != null && at > 0 && at < visitStart) return false;
-      return true;
-    });
+      if (visitStart != null && at > 0 && at < visitStart) continue;
+      count += 1;
+    }
+    return count;
   }
   // Истории этапов у строки нет (строка пришла без проходов) — судим по последнему
   // этапу, как раньше: для таких строк это единственный доступный признак.
   if (wanted) {
     const lastCode = String(e.lastStageCode ?? '').trim().toLowerCase();
-    if (lastCode !== wanted) return false;
+    if (lastCode !== wanted) return 0;
   }
-  return returnsPass(e) >= 2;
+  return returnsPass(e) >= 2 ? 1 : 0;
+}
+
+/**
+ * Итог по строкам списка для пассивной подписи «повторов N»: сколько ДВИГАТЕЛЕЙ
+ * с повторными этапами и сколько всего повторных проходов. Ничего не отсеивает.
+ */
+export function engineRepeatStageSummary(rows: readonly EngineListItem[]): { engines: number; repeats: number } {
+  let engines = 0;
+  let repeats = 0;
+  for (const row of rows) {
+    const n = engineRepeatStagePassCount(row);
+    if (n > 0) engines += 1;
+    repeats += n;
+  }
+  return { engines, repeats };
 }
 
 /**
@@ -621,6 +649,10 @@ export function migrateEngineListFacetSelection(selection: EngineFacetSelection 
   const presenceNext = presence.filter((value) => value === 'on_site');
   if (presenceNext.length > 0) out.presence = presenceNext;
   else delete out.presence;
+  // Ступень «Повторный заход» убрана из отбора (владелец 22.12.2026: повторы только
+  // считаем, список не режем). Старое сохранённое значение `hasRepeatPass: ['first']`
+  // иначе молча сужало бы список и после удаления ступени — снимаем его при переезде.
+  delete (out as Record<string, unknown>).hasRepeatPass;
   return out;
 }
 
@@ -1104,18 +1136,6 @@ export function engineFacets(
       },
       options: repairStageFacetOptions(stageTemplates),
     },
-    {
-      kind: 'values',
-      // B4: отдельный счётчик повторных заходов — НЕ группа. Повторы остаются в группах
-      // своих этапов (иначе этапный отбор их терял бы), а сколько их — отвечает эта ступень.
-      id: 'hasRepeatPass',
-      label: 'Повторный заход',
-      // Повтор — это этап, пройденный дважды в ОДНОМ заезде (владелец 05.12.2026), а не
-      // «двигатель второй раз на заводе»: счёт по `returnsPass` (только последний этап)
-      // недосчитывал — двигатель «Сборка (возврат) → Обкатка» считался первым проходом.
-      valueOf: (e) =>
-        engineHasRepeatStagePass(e) ? { value: 'repeat', label: 'повторный' } : { value: 'first', label: 'первый проход' },
-    },
   ];
 }
 
@@ -1127,9 +1147,9 @@ export function engineFacets(
  * уже раскрытой панели, а выбранные их значения видны сразу (иначе оператор не поймёт,
  * почему список короче).
  *
- * Отдельная ступень «Повторный заход» в основном ряду тоже не нужна: повторы остаются
- * видны внутри ступеней своих этапов (пометка «повторов N»), а их отбор — отдельный
- * вопрос, доступный под спойлером.
+ * Ступени «Повторный заход» больше нет вовсе (владелец 22.12.2026): повторы только
+ * показываются числами — пометка «повторов N» у своих этапов и общий итог списка, —
+ * но список и остальные ступени они не сужают.
  */
 export const ENGINE_LIST_SECONDARY_FACET_IDS: ReadonlySet<EngineFacetId> = new Set<EngineFacetId>([
   'arrival', // Заезд
@@ -1137,7 +1157,6 @@ export const ENGINE_LIST_SECONDARY_FACET_IDS: ReadonlySet<EngineFacetId> = new S
   'reclamationShipped', // Дата отправки по рекламации
   'repairStartedDate', // Начало ремонта
   'repairedDate', // Окончание ремонта
-  'hasRepeatPass', // Повторный заход
 ]);
 
 /**
