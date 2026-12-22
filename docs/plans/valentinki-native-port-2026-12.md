@@ -99,6 +99,31 @@
 
 **Критерий:** в релизной сборке нет `Valentinki-Setup.exe`; на машине нет двух источников оформления.
 
+**Статус на 21.12.2026: Ф3 НЕ НАЧАТА.** Разведка сделана (что и где вырезать — проверено по коду),
+реализация отложена: срез затрагивает релизный контур сборки, а локально на этой машине
+electron-суиты не идут (`better-sqlite3` в worktree под Electron-ABI 148) — единственный гейт был бы CI,
+а обрезанный наполовину контур ломает и релиз, и клиента. Решения, которые уже выведены:
+
+- **Вырезать контур отдельной программы:** `electron-app/scripts/build-valentinki-zip.mjs`,
+  `electron-app/scripts/check-valentinki-supply.mjs`, `electron-app/scripts/valentinki-release-meta.json`,
+  `electron-app/src/main/services/valentinkiRelease.ts`, `electron-app/src/main/services/valentinkiSupply.test.ts`;
+  из сборки — `extraResources` (`valentinki.zip`, `valentinki-supply.json`) и скрипт `build:valentinki` в
+  `electron-app/package.json`; из хука `beforePack` — вызов сборщика и гейт поставки; из workflow
+  `release-electron-windows.yml` — шаги «Build Valentinki supply» и «Verify Valentinki supply is current»;
+  из `AGENTS.md` §Release process — шаг 2a.
+- **Клиент:** снять постановку оформления при старте (`ensureValentinkiOnBoot`) и фоновую сверку
+  манифеста (`checkValentinkiReleaseInBackground`), каналы `clientOps:valentinki:install` и
+  `clientOps:valentinki:check-release`, кнопки «Установить оформление» и «Проверить обновления
+  оформления»; `status`/`launch` перевести на натив (состояние оверлея, запуск оверлея).
+- **Настройки не трогаем:** тот же `settings.ini` (`%LOCALAPPDATA%\Валентинки\settings.ini`) — нативный
+  оверлей берёт из него те же ключи, выбор оператора переживает выкатку.
+- **Первый запуск натива:** явный выбор оператора — «Заменить отдельную программу нативной» /
+  «Оставить отдельную». При замене снимаются процессы, папка и автозапуск; `settings.ini` сохраняется.
+  **Пока выбор не сделан, натив не включать** — двух источников оформления на машине быть не должно.
+- **Чистка старой программы в `installer.nsh` остаётся** на один релиз (как и задумано планом).
+- **Сторож вместо прежнего:** `valentinkiService.guard.test.ts` (сегодня проверяет прежний контур)
+  переписать в проверку «контур `.exe` вырезан».
+
 ### Ф4 — сторож новых версий
 
 - Скрипт в существующей плановой автоматике: сверяет опубликованную версию «Компика» с версией, на которую сделан порт.
