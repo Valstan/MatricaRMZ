@@ -78,6 +78,7 @@ import { AttachmentsModule } from '../components/AttachmentsModule.js';
 import { CardTabs } from '../components/CardTabs.js';
 import { ListContextMenu, type ListContextMenuItem } from '../components/ListContextMenu.js';
 import { ListLassoLayer } from '../components/ListLassoLayer.js';
+import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
 import { ListRowHandle } from '../components/ListRowHandle.js';
 import { MailSendButton } from '../components/MailSendButton.js';
 import { MailComposeDialog } from '../components/MailComposeDialog.js';
@@ -4241,8 +4242,18 @@ export function ProductionProgramPage(props: Props) {
                         />
                       </th>
                       <th />
-                      <th title="Сквозной номер по программе">№ п/п</th>
-                      <th title="Номер двигателя внутри своего договора">№ в договоре</th>
+                      <RowNumberHeaderCell
+                        title="Сквозной номер по программе"
+                        ariaLabel="Сквозной номер по программе"
+                      >
+                        № п/п
+                      </RowNumberHeaderCell>
+                      <RowNumberHeaderCell
+                        title="Номер двигателя внутри своего договора"
+                        ariaLabel="Номер двигателя внутри своего договора"
+                      >
+                        № в договоре
+                      </RowNumberHeaderCell>
                       <th>Организация, договор</th>
                       {/* Список позиций — «готовая продукция» (промт КАРМАНА #876, п.15):
                           в плане бывают и двигатели, и детали. */}
@@ -4394,8 +4405,8 @@ export function ProductionProgramPage(props: Props) {
                                 {/* Номер — по позиции показа (доменный план нумерации),
                                     а не по карте по идентификатору: карта слепа к строке
                                     без идентификатора и к двум строкам с одинаковым. */}
-                                <td>{item.global}</td>
-                                <td>{item.inContract}</td>
+                                <RowNumberCell n={item.global} />
+                                <RowNumberCell n={item.inContract} />
                               <td title={item.organization}>{item.organization || '—'}</td>
                               <td>
                                 {/* Номер двигателя — ссылка в карточку (промт КАРМАНА #64):

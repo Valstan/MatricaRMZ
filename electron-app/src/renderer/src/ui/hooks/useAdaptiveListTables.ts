@@ -403,9 +403,11 @@ function measureTableColumns(table: HTMLTableElement, textMaxCh: number): Measur
   const measured: MeasuredColumn[] = [];
   for (let col = 0; col < colCount; col += 1) {
     const headerCell = headerCells[col];
-    // Колонка «№» (data-col-kind="rownum") сама схлопывается CSS; замер ей только вредит
-    // (получила бы --ui-list-col-1-max-ch «имени» и title на каждой ячейке). В план
-    // укладки она входит: свернуть служебную «№» нельзя.
+    // Колонка «№» (data-col-kind="rownum") живёт на своей переменной ширины
+    // (--ui-list-rownum-w), поэтому замер ей только вредит: она получила бы
+    // --ui-list-col-1-max-ch «имени» и title на каждой ячейке. В план укладки она
+    // входит: свернуть служебную «№» нельзя, а трёх-четырёхзначный номер должен
+    // оставаться видимым.
     const kind = columnKindOf(headerCell);
     if (headerCell?.getAttribute('data-col-kind') === 'rownum') {
       measured.push({

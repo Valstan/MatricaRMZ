@@ -1267,18 +1267,72 @@ table.list-table td[data-col-kind='date'] {
   white-space: nowrap;
 }
 
-/* Колонка «№» (components/RowNumberCell.tsx): нумерация на лету, схлопнута до контента. */
+/* Колонка «№» (components/RowNumberCell.tsx): нумерация на лету, не сворачивается
+   на планшете и раздвигается мышью. Ширину задаёт переменная таблицы
+   (--ui-list-rownum-w), её ставит ручка в шапке; без переменной — авто по контенту,
+   но с читаемым минимумом, чтобы номер не исчезал. */
 table.list-table th[data-col-kind='rownum'],
 table.list-table td[data-col-kind='rownum'] {
-  width: 1%;
-  max-width: 7ch;
+  width: var(--ui-list-rownum-w, 1%) !important;
+  min-width: var(--ui-list-rownum-w, 28px) !important;
+  max-width: var(--ui-list-rownum-w, 7ch) !important;
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
+table.list-table th[data-col-kind='rownum'] {
+  /* Ручка ширины лежит на правом краю шапки; подпись обрезает свой span,
+     поэтому сама шапка может быть visible — иначе ручку срезает overflow. */
+  overflow: visible;
+}
+
 table.list-table td[data-col-kind='rownum'] {
   color: #6b7280;
+}
+
+.row-number-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-number-resize {
+  display: none;
+}
+
+table.list-table th[data-col-kind='rownum'] .row-number-resize {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  bottom: 0;
+  display: block;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 3;
+  opacity: 0.45;
+  background: linear-gradient(
+    90deg,
+    transparent 55%,
+    color-mix(in srgb, currentColor 38%, transparent) 55%,
+    color-mix(in srgb, currentColor 38%, transparent) 62%,
+    transparent 62%
+  );
+}
+
+table.list-table th[data-col-kind='rownum']:hover .row-number-resize,
+.row-number-resize:active {
+  opacity: 1;
+}
+
+/* Нумерацию не прячем даже если план укладки по ошибке внёс её в свёрнутые:
+   оператор должен видеть, на какой строке стоит. */
+:root:is([data-ui-mode='tablet'], [data-ui-mode='compact'])
+  table.list-table[data-list-fit-hide]
+  tr
+  > :is(th, td)[data-col-kind='rownum']:not([colspan]) {
+  display: table-cell !important;
 }
 
 /* Отдельного правила для flag/num больше нет: одну строку с «…» держат теперь ВСЕ
