@@ -17,6 +17,7 @@ import {
   describeFacetSelectionForRows,
   engineFacetIsActive,
   engineStageFacetOptions,
+  engineRepeatStageSummary,
   ENGINE_KIND_SOURCE_LABELS,
   CONTRACT_KIND_LABELS,
   facetDateBound,
@@ -724,45 +725,6 @@ export function EnginesPage(props: {
   const whereNowActive = isFactoryStageActive(facets);
   const visibleFacetFields = whereNowActive ? facetFields.filter((id) => id !== 'stageDate') : facetFields;
 
-  /**
-   * Шапка ступени «Этапы и место» — переключатель повторных проходов.
-   *
-   * Переключатель «Сейчас на заводе» из шапки ступени УБРАН (владелец 09.12.2026,
-   * голосовой): он дублировал ступень «На заводе» и делал фильтр слишком сложным.
-   * Сам срез списка «Сейчас на заводе» как режим НЕ сломан — он живёт в шаблонах
-   * фильтров (поле `mode`) и в сохранённом состоянии списка, поэтому старый шаблон
-   * открывает список так же, как раньше. Убрана только кнопка, которой этот режим
-   * включался вручную.
-   *
-   * «Повторные проходы» — значение существующей ступени «Повторный заход»: отдельного
-   * флага в шаблонах нет, а состояние ступени едет в них само.
-   */
-  const renderStageStepHeader = (facetId: string) => {
-    if (facetId !== 'stage') return null;
-    const repeatsHidden = Array.isArray(facets.hasRepeatPass) && (facets.hasRepeatPass as string[]).includes('first');
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <label
-          style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12 }}
-          title="Показывать двигатели, у которых один и тот же этап проходили дважды в одном заезде"
-        >
-          <input
-            type="checkbox"
-            checked={!repeatsHidden}
-            onChange={(e) => {
-              const next = { ...facets };
-              if (e.target.checked) delete next.hasRepeatPass;
-              else next.hasRepeatPass = ['first'];
-              patchState({ facets: next, page: 0 });
-            }}
-            data-facet-repeats-toggle="true"
-          />
-          Повторные проходы
-        </label>
-      </div>
-    );
-  };
-
   // ШАБЛОНЫ ФИЛЬТРОВ списка (промт КАРМАНА #181; кнопки и режим — промт КАРМАНА #493):
   // тот же механизм, что у отчётов по пресетам — именованные наборы в профиле оператора,
   // едут на другой компьютер. Шаблон — это КНОПКА: нажал — список мгновенно отфильтрован,
@@ -912,6 +874,9 @@ export function EnginesPage(props: {
     () => applyEngineFacets(facetRows, facets, sheetTypes, stageTemplates, { nowMode: atPlantOnly }),
     [facetRows, facets, sheetTypes, stageTemplates, atPlantOnly],
   );
+  // Повторные этапы — только счётчик, не отбор (владелец 22.12.2026): считаем по
+  // строкам, прошедшим остальные фильтры, список не сужаем.
+  const repeatSummary = useMemo(() => engineRepeatStageSummary(facetFiltered), [facetFiltered]);
 
 
   // Этикетка клеится на тару с деталями двигателя: в QR — полный внутренний номер
@@ -2146,7 +2111,6 @@ export function EnginesPage(props: {
           stageTemplates={stageTemplates}
           {...(whereNowActive ? { hiddenFields: ['stageDate' as const] } : {})}
           nowMode={atPlantOnly}
-          stepHeader={renderStageStepHeader}
           onChangeSelection={(next) => patchState({ facets: stripStageDateWhenWhereNow(next), page: 0 })}
           onChangeFields={(next) => patchState({ facetFields: next, page: 0 })}
           onReset={() => {
@@ -2160,7 +2124,18 @@ export function EnginesPage(props: {
               page: 0,
             });
           }}
-          count={{ total: props.engines.length, shown: displayRows.length }}
+          count={{
+            total: props.engines.length,
+            shown: displayRows.length,
+            extra: (
+              <span
+                data-engine-repeats-summary="true"
+                title="Повторные проходы этапов в текущем заезде: сколько всего и у скольких двигателей"
+              >
+                повторов: {repeatSummary.repeats} · двигателей: {repeatSummary.engines}
+              </span>
+            ),
+          }}
         />
         {whereNowActive ? (
           <div className="ui-muted" style={{ fontSize: 12, marginTop: 4 }}>

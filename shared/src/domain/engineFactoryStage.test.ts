@@ -8,7 +8,7 @@ import {
   formatEngineFactoryStageLabel,
   isEngineAtPlant,
 } from './engineFactoryStage.js';
-import { applyEngineFacets } from './engineListFacets.js';
+import { applyEngineFacets, engineHasRepeatStagePass, engineRepeatStageSummary } from './engineListFacets.js';
 
 const ids = (rows: readonly EngineListItem[]): string[] => rows.map((r) => String(r.id));
 
@@ -522,11 +522,15 @@ describe('formatEngineFactoryStageLabel — подпись колонки (B4)',
     expect(formatEngineFactoryStageLabel(s)).toBe('Сборка · возврат');
   });
 
-  it('ступень «Повторный заход» считает повторы, не забирая двигатели из этапов', () => {
+  it('повторы считаются, но НЕ отбирают и не прячут двигатели (владелец 22.12.2026)', () => {
     const first = engine({ id: 'a', lastStageCode: 'obkatka', lastStageAt: 21 * DAY, lastStagePass: 1 });
     const repeat = engine({ id: 'b', lastStageCode: 'obkatka', lastStageAt: 21 * DAY, lastStagePass: 2 });
     expect(ids(applyEngineFacets([first, repeat], { repairStage: ['repair:obkatka'] }, TYPES))).toEqual(['a', 'b']);
-    expect(ids(applyEngineFacets([first, repeat], { hasRepeatPass: ['repeat'] }, TYPES))).toEqual(['b']);
-    expect(ids(applyEngineFacets([first, repeat], { hasRepeatPass: ['first'] }, TYPES))).toEqual(['a']);
+    expect(engineHasRepeatStagePass(first)).toBe(false);
+    expect(engineHasRepeatStagePass(repeat)).toBe(true);
+    expect(engineRepeatStageSummary([first, repeat])).toEqual({ engines: 1, repeats: 1 });
+    // Старый сохранённый выбор ступени «Повторный заход» больше не сужает список.
+    const legacy = { hasRepeatPass: ['first'] } as unknown as Parameters<typeof applyEngineFacets>[1];
+    expect(ids(applyEngineFacets([first, repeat], legacy, TYPES))).toEqual(['a', 'b']);
   });
 });

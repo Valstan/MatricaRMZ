@@ -203,7 +203,7 @@ describe('этап двигателя в плане', () => {
 
   it('название этапа берётся из реестра, если карточка его не принесла', () => {
     const stage = productionProgramEngineStage(engine({ lastStageCode: 'obkatka', lastStageName: null }));
-    expect(stage?.name).toBe('Обкатка двигателя');
+    expect(stage?.name).toBe('Обкатка');
   });
 
   it('меню этапов — по линейке ремонта, текущий помечен', () => {

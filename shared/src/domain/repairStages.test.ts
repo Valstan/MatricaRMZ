@@ -58,17 +58,17 @@ describe('шаблон этапов (состав 05.10.2026 + входной к
 
   it('имена линейки — по таблице этапов 05.10 (единый источник)', () => {
     const names = new Map(DEFAULT_REPAIR_STAGE_TEMPLATES.map((t) => [t.code, t.name]));
-    expect(names.get('card_created')).toBe('Создание карточки двигателя');
-    expect(names.get('arrival')).toBe('Приемка двигателя на завод');
+    expect(names.get('card_created')).toBe('Создание карточки');
+    expect(names.get('arrival')).toBe('Приемка на завод');
     expect(names.get('incoming_otk')).toBe('Входной контроль ОТК');
     expect(names.get('disassembly_defect')).toBe('Разборка/Дефектовка');
     expect(names.get('parts_repair')).toBe('Ремонт деталей');
     expect(names.get('ukladka')).toBe('Укладка вала');
     expect(names.get('faza')).toBe('Фаза');
-    expect(names.get('sborka')).toBe('Сборка двигателя');
-    expect(names.get('obkatka')).toBe('Обкатка двигателя');
-    expect(names.get('shipped')).toBe('Отгрузка двигателя заказчику');
-    expect(names.get('accepted')).toBe('Приемка двигателя заказчиком');
+    expect(names.get('sborka')).toBe('Сборка');
+    expect(names.get('obkatka')).toBe('Обкатка');
+    expect(names.get('shipped')).toBe('Отгрузка заказчику');
+    expect(names.get('accepted')).toBe('Приемка заказчиком');
   });
 });
 
@@ -344,7 +344,7 @@ describe('приёмка по рекламации — этап, равный п
   it('свой код и своя подпись — видно, что движок приехал по рекламации', () => {
     expect(RECLAMATION_ARRIVAL_STAGE_CODE).toBe('arrival_reclamation');
     const t = repairStageTemplate(RECLAMATION_ARRIVAL_STAGE_CODE);
-    expect(t.name).toBe('Приемка двигателя на завод по рекламации');
+    expect(t.name).toBe('Приемка на завод по рекламации');
     expect(t.sideBranch).toBeUndefined();
   });
 
@@ -380,7 +380,7 @@ describe('отправка по рекламации — этап, равный 
   it('свой код и своя подпись — видно, что движок уехал по рекламации', () => {
     expect(RECLAMATION_SHIPPED_STAGE_CODE).toBe('shipped_reclamation');
     const t = repairStageTemplate(RECLAMATION_SHIPPED_STAGE_CODE);
-    expect(t.name).toBe('Отгрузка двигателя заказчику по рекламации');
+    expect(t.name).toBe('Отгрузка заказчику по рекламации');
     expect(t.sideBranch).toBeUndefined();
     // Ранг — сразу за обычной отгрузкой: отправка по рекламации завершает свой заезд.
     expect(repairStageRank(RECLAMATION_SHIPPED_STAGE_CODE)).toBe(repairStageRank('shipped') + 1);
