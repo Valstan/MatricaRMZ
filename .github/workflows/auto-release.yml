@@ -275,7 +275,16 @@ jobs:
           fi
           branch="chore/valentinki-complek-$(date -u +%Y%m%d-%H%M)"
           git checkout -b "$branch"
-          git add docs/PENDING_FOLLOWUPS.md docs/pending
+          # Пункт и его файл — только свои: чужие правки в docs/pending в коммит не попадают.
+          git add docs/PENDING_FOLLOWUPS.md
+          git add 'docs/pending/valentinki-complek-*.md'
           git commit -m "docs(валентинки): новая версия «Компика» — пункт на сверку нативного порта"
           git push -u origin "$branch"
+          # Пока PR не смержен, маркера в репозитории нет ⇒ почасовая проверка нашла бы ту же
+          # версию снова. Поэтому: если открытый PR по новой версии уже есть — новый не создаём.
+          existing="$(gh pr list --repo "${{ github.repository }}" --state open --limit 30 --json title --jq '.[].title' | grep -F 'новой версии «Компик»' || true)"
+          if [ -n "$existing" ]; then
+            echo "Открытый PR по новой версии «Компика» уже есть — второй не создаём."
+            exit 0
+          fi
           gh pr create --repo "${{ github.repository }}" --title "«Компик»: новая версия — сверка нативного порта «Валентинок»" --body "Сторож новых версий «Компика» (фаза Ф4 плана docs/plans/valentinki-native-port-2026-12.md) нашёл опубликованную версию новее той, на которую сделан нативный порт. Пункт заведён в docs/PENDING_FOLLOWUPS.md; решение по версии — за владельцем."
