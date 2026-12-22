@@ -27,8 +27,9 @@ import { getGlobalUiDefaults, setGlobalUiDefaults } from '../services/clientSett
 
 const APPLY = process.argv.includes('--apply');
 
-// Excel-dense baseline (matches the new DEFAULT_UI_CONTROL_SETTINGS code default).
-const TARGET = { listsRowPaddingY: 3, cardsRowPaddingY: 3, cardsRowGap: 3 } as const;
+// Excel-dense baseline (matches DEFAULT_UI_CONTROL_SETTINGS): строка списка — 2px
+// сверху/снизу при line-height 1.2 в таблицах (владелец 22.12.2026: высота под кегль).
+const TARGET = { listsRowPaddingY: 2, cardsRowPaddingY: 3, cardsRowGap: 3 } as const;
 
 function tightenTuning(t: UiControlTuning): { changed: boolean; before: Record<string, number>; after: Record<string, number> } {
   const before = { listsRowPaddingY: t.lists.rowPaddingY, cardsRowPaddingY: t.cards.rowPaddingY, cardsRowGap: t.cards.rowGap };
