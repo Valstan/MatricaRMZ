@@ -130,7 +130,8 @@ type RowBinding = { id: string; engineNumber: string };
 
 /**
  * Пакетный приём двигателей списком («накладная»): номера вставляются из документа,
- * общие поля (марка, контрагент, договор, даты) — по желанию, на весь список.
+ * общие поля (марка, контрагент, договор, номер накладной, даты) — по желанию,
+ * на весь список.
  *
  * Решение по дублю принимает оператор: «пропустить» (двигатель уже есть),
  * «обновить» (дописать в карточку то, чего в ней нет — заполненное не трогаем) или
@@ -162,6 +163,7 @@ export function EngineBulkIntakeDialog(props: {
   const [engineKind, setEngineKind] = useState('');
   const [arrivalDate, setArrivalDate] = useState(toInputDateValue(Date.now()));
   const [defectDate, setDefectDate] = useState('');
+  const [waybillNumber, setWaybillNumber] = useState('');
   const [draft, setDraft] = useState('');
   const [rows, setRows] = useState<EngineBulkIntakePreviewRow[]>([]);
   const [overflow, setOverflow] = useState(0);
@@ -211,6 +213,7 @@ export function EngineBulkIntakeDialog(props: {
     setContractId('');
     setArrivalDate(toInputDateValue(Date.now()));
     setDefectDate('');
+    setWaybillNumber('');
     if (!props.canViewMasterData) {
       setError(
         'Нет доступа к справочникам: марку, контрагента и договор выбрать не из чего. Двигатели заведутся с номерами — марку и договор дозаполните позже.',
@@ -317,7 +320,7 @@ export function EngineBulkIntakeDialog(props: {
         internalNumber: null,
         internalNumberYear: null,
         defectDate: fromInputDate(defectDate),
-        waybillNumber: null,
+        waybillNumber: waybillNumber.trim() || null,
       });
       if (values.length === 0) {
         setError('Не выбрано ни одного поля для раскладки — поставьте галочку у нужного поля выше.');
@@ -343,23 +346,26 @@ export function EngineBulkIntakeDialog(props: {
             setRowOtk((prev) => ({ ...prev, [key]: toInputDateValue(Number(value.value)) }));
           } else if (value.field === 'defectDate') {
             setRowDefect((prev) => ({ ...prev, [key]: toInputDateValue(Number(value.value)) }));
+          } else if (value.field === 'waybillNumber') {
+            setRowWaybills((prev) => ({ ...prev, [key]: String(value.value) }));
           }
         }
       }
     },
-    [arrivalDate, brandId, contractId, customerId, defectDate, engineKind, massFieldList, rows, selectedRows],
+    [arrivalDate, brandId, contractId, customerId, defectDate, engineKind, massFieldList, rows, selectedRows, waybillNumber],
   );
 
   const selectedCount = useMemo(() => Object.values(selectedRows).filter(Boolean).length, [selectedRows]);
 
   const items = useMemo(() => {
-    const base: Omit<EngineBulkIntakeOffer, 'internalNumber' | 'internalNumberYear' | 'waybillNumber'> = {
+    const base: Omit<EngineBulkIntakeOffer, 'internalNumber' | 'internalNumberYear'> = {
       brandId: brandId || null,
       customerId: customerId || null,
       contractId: contractId || null,
       engineKind: engineKind || null,
       arrivalDate: fromInputDate(arrivalDate),
       defectDate: fromInputDate(defectDate),
+      waybillNumber: waybillNumber.trim() || null,
     };
     return rows.map((row) => {
       const rawInternal = internalNumbers[row.key] ?? '';
@@ -372,7 +378,7 @@ export function EngineBulkIntakeDialog(props: {
         contractId: rowContracts[row.key] || base.contractId,
         arrivalDate: fromInputDate(rowOtk[row.key] ?? '') ?? base.arrivalDate,
         defectDate: fromInputDate(rowDefect[row.key] ?? '') ?? base.defectDate,
-        waybillNumber: (rowWaybills[row.key] ?? '').trim() || null,
+        waybillNumber: (rowWaybills[row.key] ?? '').trim() || base.waybillNumber,
         internalNumber: internal.number,
         internalNumberYear: internal.year,
       };
@@ -393,7 +399,7 @@ export function EngineBulkIntakeDialog(props: {
         conflicts: (existing ? engineBulkIntakeConflictingFields(existing, offer) : []) as EngineBulkIntakeField[],
       };
     });
-  }, [rows, decisions, internalNumbers, rowBrands, rowCustomers, rowContracts, rowOtk, rowWaybills, rowDefect, bindings, brandId, customerId, contractId, engineKind, arrivalDate, defectDate, nowMs]);
+  }, [rows, decisions, internalNumbers, rowBrands, rowCustomers, rowContracts, rowOtk, rowWaybills, rowDefect, bindings, brandId, customerId, contractId, engineKind, arrivalDate, defectDate, waybillNumber, nowMs]);
 
   const summary = engineBulkIntakeSummary(items);
   const toCreate = summary.create + summary.repeat;
@@ -462,6 +468,7 @@ export function EngineBulkIntakeDialog(props: {
         engineKind: engineKind || null,
         arrivalDate: fromInputDate(arrivalDate),
         defectDate: fromInputDate(defectDate),
+        waybillNumber: waybillNumber.trim() || null,
         rows: items
           .filter((item) => item.action !== 'skip')
           .map((item) => ({
@@ -639,9 +646,9 @@ export function EngineBulkIntakeDialog(props: {
           </Button>
         </div>
         <div style={hintStyle}>
-          Все поля ниже — по желанию: можно принять пачку только с номерами, а марку, договор, внутренние номера и даты
-          дозаполнить позже тем же списком кнопкой «Обновить». Номера разделяйте пробелом, запятой, точкой с запятой
-          или переводом строки.
+          Все поля ниже — по желанию: можно принять пачку только с номерами, а марку, договор, номер накладной,
+          внутренние номера и даты дозаполнить позже тем же списком кнопкой «Обновить». Номера разделяйте пробелом,
+          запятой, точкой с запятой или переводом строки.
         </div>
 
         {listsBusy && (
@@ -747,6 +754,29 @@ export function EngineBulkIntakeDialog(props: {
               onChange={(next) => setContractId(next ?? '')}
               disabled={busy}
             />
+          </label>
+          <label style={{ display: 'grid', gap: 4 }}>
+            <span style={hintStyle}>
+              <input
+                type="checkbox"
+                checked={massFields.waybillNumber === true}
+                disabled={busy}
+                data-bulk-intake-mass="waybillNumber"
+                onChange={(e) => setMassFields((prev) => ({ ...prev, waybillNumber: e.target.checked }))}
+                style={{ marginRight: 6 }}
+              />
+              Номер накладной
+            </span>
+            <Input
+              value={waybillNumber}
+              onChange={(e) => setWaybillNumber(e.target.value)}
+              placeholder="например, 12345"
+              disabled={busy}
+              data-bulk-intake-waybill="true"
+            />
+            <span style={hintStyle}>
+              Один номер на всю пачку. Если в пачке несколько накладных — укажите свой номер в строке ниже.
+            </span>
           </label>
           {/* Вид двигателя (промты КАРМАНА #36/#37): при заведении вид обязателен — с
               договором он возьмётся сам, без договора оператор ставит его руками. */}
@@ -983,7 +1013,7 @@ export function EngineBulkIntakeDialog(props: {
                         <td style={{ padding: '4px 6px' }}>
                           <Input
                             value={rowWaybills[item.key] ?? ''}
-                            placeholder="накладная"
+                            placeholder={waybillNumber.trim() ? 'как в пачке' : 'накладная'}
                             disabled={busy}
                             data-bulk-intake-row-waybill="true"
                             onChange={(e) => setRowWaybills((prev) => ({ ...prev, [item.key]: e.target.value }))}
