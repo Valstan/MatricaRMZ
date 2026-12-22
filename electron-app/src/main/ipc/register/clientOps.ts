@@ -11,26 +11,20 @@ import {
   revealClientOpsBundle,
   saveClientOpsBundleCopy,
 } from '../../services/clientOpsService.js';
+import { matricarmzInstallDir } from '../../services/valentinkiLegacy.js';
 import {
-  checkValentinkiRelease,
+  chooseValentinkiLegacy,
   getValentinkiState,
-  installValentinki,
-  matricarmzInstallDir,
-  openValentinkiSettings,
+  launchValentinkiNative,
   readValentinkiSettings,
-  valentinkiSettingsPath,
-  valentinkiSupply,
+  stopValentinkiNative,
   writeValentinkiSettings,
+  type ValentinkiNativePaths,
 } from '../../services/valentinkiService.js';
-import {
-  startValentinkiOverlay,
-  stopValentinkiOverlay,
-  valentinkiOverlayStatus,
-} from '../../services/valentinkiOverlay.js';
 import { createFileLogger } from '../../utils/logger.js';
 
 /**
- * Каталог установки «Матрицы РМЗ» — «Валентинки» живут в нём (заказ владельца 07.12.2026).
+ * Каталог установки «Матрицы РМЗ» — там стояла прежняя отдельная программа «Валентинки».
  *
  * В собранной программе — папка, где лежит сам клиент; в запуске для разработки —
  * стандартный каталог установки (`%LOCALAPPDATA%\Programs\MatricaRMZ`).
@@ -40,7 +34,20 @@ function valentinkiAppDir(): string {
 }
 
 /**
- * Рассказать всем окнам, что происходит с «Валентинками» («проверяю…», «ставлю…»).
+ * Пути, которые нужны сервису оформления: где клиент, где его данные, где профиль
+ * пользователя (там ярлык автозапуска прежней программы) и где рабочий стол.
+ */
+function valentinkiPaths(): ValentinkiNativePaths {
+  return {
+    appDir: valentinkiAppDir(),
+    userDataDir: app.getPath('userData'),
+    appDataDir: app.getPath('appData'),
+    desktopDir: app.getPath('desktop'),
+  };
+}
+
+/**
+ * Рассказать всем окнам, что происходит с оформлением («проверяю…», «убираю…»).
  *
  * Окно могло закрыться — оператору состояние уже не нужно, поэтому ошибку молча гасим.
  */
@@ -71,73 +78,69 @@ export function registerClientOpsIpc(_ctx: IpcContext) {
   ipcMain.handle('clientOps:adminInstruction', async () => readAdminInstruction());
 
   /**
-   * «Валентинки» — программа агента «Компик» на машине оператора.
+   * Праздничное оформление рабочего стола — нативная часть (переход на натив, 21.12.2026).
    *
-   * Тоже работа на своей машине, поэтому прав администратора не нужно: программа ставится в
-   * каталог установки самой «Матрицы РМЗ» (`%LOCALAPPDATA%\Programs\MatricaRMZ\Валентинки`),
-   * а не в `Program Files`. Гейта по правам здесь нет намеренно — как и у остальных клиентских
-   * операций.
-   *
-   * Поставка едет ВНУТРИ клиента (зашитый архив в resources), поэтому интернет не нужен:
-   * нажатие достаёт установщик из ресурсов и ставит его тихо ключом `--install`.
+   * Оформление рисует нативный оверлей клиента; отдельная программа «Валентинки» больше не
+   * ставится и не запускается. Настройки оформления живут в её файле (`settings.ini`) —
+   * своего второго места настроек у клиента нет (ADR-0004, п.4).
    */
-  ipcMain.handle('clientOps:valentinki:status', async () =>
-    getValentinkiState({ supply: valentinkiSupply(app.getPath('userData')), appDir: valentinkiAppDir() }),
-  );
+  ipcMain.handle('clientOps:valentinki:status', async () => getValentinkiState(valentinkiPaths()));
+
   /**
-   * Открыть окно настроек **уже установленной** программы.
+   * Поднять нативное оформление.
    *
-   * Установщик отсюда не запускается НИКОГДА — живой факт 15.12.2026: клик по кнопке
-   * «Открыть настройки „Валентинок“» вместо окна с галочками уходил в установщик новой
-   * версии и падал с «UNKNOWN: spawn UNKNOWN». Если программы на машине нет — приходит
-   * честный отказ с `needsInstall`, и интерфейс предлагает отдельное действие.
+   * Отказ — честный и с причиной: при выборе «оставить» оформление ведёт отдельная
+   * программа, а без решения мы второй источник оформления поднимать не вправе.
    */
   ipcMain.handle('clientOps:valentinki:launch', async () => {
-    // След в журнале: нажатие «Открыть настройки „Валентинок“» — это тоже действие оператора
-    // (живой факт 15.12.2026, 15:35 МСК: нажатие было, а в журнале — пусто). Без следа разбор
-    // «что делала кнопка» после приёмки невозможен.
     const { logToFile } = createFileLogger(app);
     try {
-      const res = await openValentinkiSettings({
-        supply: valentinkiSupply(app.getPath('userData')),
-        appDir: valentinkiAppDir(),
-        onProgress: broadcastValentinkiProgress,
-      });
-      if (res.ok) {
-        logToFile(`valentinki launch: outcome=${res.outcome}, version=${res.state?.installedVersion || '?'}`);
-      } else {
-        logToFile(`valentinki launch failed: ${res.error}`);
-      }
+      const res = await launchValentinkiNative({ paths: valentinkiPaths() });
+      if (res.ok) logToFile('valentinki overlay: запущен');
+      else logToFile(`valentinki overlay failed: ${res.error}`);
       return res;
     } catch (e) {
-      logToFile(`valentinki launch error: ${String(e)}`);
+      logToFile(`valentinki overlay error: ${String(e)}`);
       throw e;
     }
   });
+
+  /** Снять нативное оформление. */
+  ipcMain.handle('clientOps:valentinki:stop', async () => stopValentinkiNative());
+
   /**
-   * Явное действие оператора: поставить или обновить праздничное оформление.
+   * Решение оператора по отдельной программе «Валентинки»: **заменить нативной** или
+   * **оставить**.
    *
-   * Только здесь запускается установщик — по нажатию оператора (уточнение владельца
-   * 15.12.2026: установка и обновление — только по явному действию пользователя).
+   * При «заменить» снимаются процессы, сносится папка установки и убираются ярлыки
+   * (включая автозапуск); `settings.ini` сохраняется — нативный оверлей читает его дальше.
+   * При «оставить» натив остаётся выключенным, а клиент в файл настроек не пишет.
+   *
+   * След в журнале: решение оператора — действие с последствиями, и «что было нажато» после
+   * приёмки разобрать должно быть можно.
    */
-  ipcMain.handle('clientOps:valentinki:install', async () => {
-    // След в журнале — по тем же основаниям, что и у кнопки настроек: явное действие
-    // оператора должно оставаться разбираемым после приёмки.
+  ipcMain.handle('clientOps:valentinki:legacy-choice', async (_e, choice: unknown) => {
     const { logToFile } = createFileLogger(app);
+    const value = choice === 'replace' || choice === 'keep' ? choice : '';
+    if (!value) {
+      const error = 'не понял решение: нужно «replace» (заменить нативной) или «keep» (оставить)';
+      logToFile(`valentinki legacy choice failed: ${error}`);
+      return { ok: false, error };
+    }
     try {
-      const res = await installValentinki({
-        supply: valentinkiSupply(app.getPath('userData')),
-        appDir: valentinkiAppDir(),
+      const res = await chooseValentinkiLegacy({
+        choice: value,
+        paths: valentinkiPaths(),
         onProgress: broadcastValentinkiProgress,
       });
       if (res.ok) {
-        logToFile(`valentinki install: action=${res.action}, version=${res.state?.installedVersion || '?'}`);
+        logToFile(`valentinki legacy choice: ${res.choice}, removed=${res.removed}${res.warning ? `, ${res.warning}` : ''}`);
       } else {
-        logToFile(`valentinki install failed: ${res.error}`);
+        logToFile(`valentinki legacy choice failed: ${res.error}`);
       }
       return res;
     } catch (e) {
-      logToFile(`valentinki install error: ${String(e)}`);
+      logToFile(`valentinki legacy choice error: ${String(e)}`);
       throw e;
     }
   });
@@ -145,9 +148,9 @@ export function registerClientOpsIpc(_ctx: IpcContext) {
   /**
    * Настройки оформления — прямо в «Матрице РМЗ» (заказ владельца 07.12.2026).
    *
-   * Хранятся в файле самой программы (`%LOCALAPPDATA%\Валентинки\settings.ini`): своего места
-   * настроек у клиента нет (ADR-0004, п.4). Утилиты перечитывают файл раз в секунду — значит,
-   * переключение действует сразу.
+   * Хранятся в файле прежней программы (`%LOCALAPPDATA%\Валентинки\settings.ini`): своего
+   * места настроек у клиента нет (ADR-0004, п.4). Утилиты перечитывают файл раз в секунду —
+   * значит, переключение действует сразу.
    */
   ipcMain.handle('clientOps:valentinki:settings', async () => readValentinkiSettings());
   ipcMain.handle('clientOps:valentinki:settings-set', async (_e, patch: Record<string, unknown>) => {
@@ -162,65 +165,6 @@ export function registerClientOpsIpc(_ctx: IpcContext) {
     if (typeof patch?.fireworksRepeatSame === 'boolean') {
       allowed.fireworksRepeatSame = patch.fireworksRepeatSame;
     }
-    return writeValentinkiSettings(allowed);
-  });
-
-  /**
-   * Проверка опубликованных релизов «Валентинок» — **и ставит то, чего на машине нет**.
-   *
-   * ⚠️ Это кнопка оператора, а не фоновая сверка: **оформления нет — ставим** (из поставки
-   * самого клиента, сеть для этого не нужна). Иначе кнопка отвечала бы «обновлений нет» на
-   * машине, где программы нет: метка версии переживает обновление клиента, а программа живёт
-   * в каталоге установки, который обновление переписывает (живой факт 15.12.2026).
-   *
-   * И след в журнале: нажатие оператора должно оставаться в `matricarmz.log` — фоновая
-   * проверка пишет туда, а ручная до сих пор не оставляла ничего.
-   */
-  ipcMain.handle('clientOps:valentinki:check-release', async () => {
-    const { logToFile } = createFileLogger(app);
-    try {
-      const res = await checkValentinkiRelease({
-        supply: valentinkiSupply(app.getPath('userData')),
-        appDir: valentinkiAppDir(),
-        installIfMissing: true,
-        onProgress: broadcastValentinkiProgress,
-      });
-      if (res.ok) {
-        logToFile(
-          `valentinki release check (кнопка): published ${res.status.publishedVersion || '?'}, ` +
-            `updated=${res.updated}, installed=${Boolean(res.installed)}, installedNow=${Boolean(res.installedNow)}, version=${res.version || '?'}`,
-        );
-        // Сеть не прошла — это заметка, а не поломка: в журнал идёт отдельной строкой.
-        if (res.note) logToFile(`valentinki release check note: ${res.note}`);
-      } else {
-        logToFile(`valentinki release check failed (кнопка): ${res.error}`);
-      }
-      return res;
-    } catch (e) {
-      logToFile(`valentinki release check error (кнопка): ${String(e)}`);
-      throw e;
-    }
-  });
-
-  /**
-   * Нативный оверлей оформления (фаза 1 порта) — управление из интерфейса и стенда.
-   *
-   * Сам себя оверлей не запускает: поднимает его явный вызов. Переключение с `.exe` на
-   * натив и вырезка старого контура — фаза 3 плана, поэтому здесь только ручки.
-   *
-   * Настройки оверлей читает из того же файла программы (`settings.ini`) — второго места
-   * настроек у клиента нет.
-   */
-  ipcMain.handle('clientOps:valentinki:overlay-status', async () => valentinkiOverlayStatus());
-  ipcMain.handle('clientOps:valentinki:overlay-start', async () => {
-    const { logToFile } = createFileLogger(app);
-    const res = await startValentinkiOverlay({ settingsPath: valentinkiSettingsPath() });
-    if (res.ok) logToFile('valentinki overlay: запущен');
-    else logToFile(`valentinki overlay failed: ${res.error}`);
-    return res;
-  });
-  ipcMain.handle('clientOps:valentinki:overlay-stop', async () => {
-    stopValentinkiOverlay();
-    return { ok: true };
+    return writeValentinkiSettings({ patch: allowed, paths: valentinkiPaths() });
   });
 }

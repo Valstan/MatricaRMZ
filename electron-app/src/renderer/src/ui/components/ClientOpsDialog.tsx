@@ -74,10 +74,11 @@ export function ClientOpsDialog(props: {
 
   if (!props.open) return null;
 
+  /** Поднять нативное оформление (оверлей). */
   const launchValentinki = async () => {
     setValentinkiBusy(true);
     setValentinkiError('');
-    setValentinkiStatus('Проверяю, установлена ли программа…');
+    setValentinkiStatus('Запускаю оформление…');
     try {
       const res = await window.matrica.clientOps.valentinki.launch();
       if (!res.ok) {
@@ -87,14 +88,29 @@ export function ClientOpsDialog(props: {
         return;
       }
       setValentinki(res.state);
-      setValentinkiStatus(
-        res.outcome === 'already-running'
-          ? 'Программа уже запущена — второй раз не открываю.'
-          : 'Программа запущена.',
-      );
-      props.notify?.('Валентинки запущены.');
+      setValentinkiStatus('Оформление запущено.');
+      props.notify?.('Оформление запущено.');
     } catch (e) {
-      const text = `Не удалось запустить «Валентинки»: ${String(e)}`;
+      const text = `Не удалось запустить оформление: ${String(e)}`;
+      setValentinkiError(text);
+      setValentinkiStatus('');
+      props.notify?.(text, 'error');
+    } finally {
+      setValentinkiBusy(false);
+    }
+  };
+
+  /** Снять нативное оформление. */
+  const stopValentinki = async () => {
+    setValentinkiBusy(true);
+    setValentinkiError('');
+    try {
+      await window.matrica.clientOps.valentinki.stop();
+      setValentinki(await window.matrica.clientOps.valentinki.status());
+      setValentinkiStatus('Оформление остановлено.');
+      props.notify?.('Оформление остановлено.');
+    } catch (e) {
+      const text = `Не удалось остановить оформление: ${String(e)}`;
       setValentinkiError(text);
       setValentinkiStatus('');
       props.notify?.(text, 'error');
@@ -104,17 +120,18 @@ export function ClientOpsDialog(props: {
   };
 
   /**
-   * Явное действие оператора: поставить или обновить праздничное оформление.
+   * Решение по отдельной программе «Валентинки»: заменить нативной или оставить.
    *
-   * Только здесь запускается установщик — по нажатию (уточнение владельца 15.12.2026:
-   * установка и обновление — только по явному действию пользователя).
+   * Одно решение на машину: пока его нет, нативное оформление не включается.
    */
-  const installValentinki = async () => {
+  const chooseValentinkiLegacy = async (choice: 'replace' | 'keep') => {
     setValentinkiBusy(true);
     setValentinkiError('');
-    setValentinkiStatus('Ставлю праздничное оформление…');
+    setValentinkiStatus(
+      choice === 'replace' ? 'Убираю прежнюю программу оформления…' : 'Отключаю нативное оформление…',
+    );
     try {
-      const res = await window.matrica.clientOps.valentinki.install();
+      const res = await window.matrica.clientOps.valentinki.legacyChoice(choice);
       if (!res.ok) {
         setValentinkiError(res.error);
         setValentinkiStatus('');
@@ -122,14 +139,15 @@ export function ClientOpsDialog(props: {
         return;
       }
       setValentinki(res.state);
-      setValentinkiStatus(
-        res.action === 'updated'
-          ? 'Праздничное оформление обновлено.'
-          : 'Праздничное оформление установлено.',
-      );
-      props.notify?.('Праздничное оформление поставлено.');
+      const text =
+        res.choice === 'replace'
+          ? 'Прежняя программа убрана, оформление рисует «Матрица РМЗ».'
+          : 'Отдельная программа оставлена, нативное оформление выключено.';
+      setValentinkiStatus(text);
+      props.notify?.(text);
+      if (res.warning) props.notify?.(res.warning, 'error');
     } catch (e) {
-      const text = `Не удалось поставить «Валентинки»: ${String(e)}`;
+      const text = `Не удалось выполнить выбор: ${String(e)}`;
       setValentinkiError(text);
       setValentinkiStatus('');
       props.notify?.(text, 'error');
@@ -209,10 +227,9 @@ export function ClientOpsDialog(props: {
         <div style={{ fontWeight: 700, fontSize: 18 }}>🧰 Скрипты обслуживания</div>
 
         {/*
-          «Валентинки» — программа агента «Компик» (календарь и напоминания) на машине оператора.
-          Живёт рядом с остальными пунктами обслуживания и НЕ зависит от архива скриптов: программа
-          едет в поставке клиента, ставится и запускается сама, в профиль пользователя, без прав
-          администратора и без единого вопроса оператору.
+          «Валентинки» — праздничное оформление рабочего стола (переход на натив, 21.12.2026).
+          Оформление рисует нативный оверлей клиента; отдельная программа на машине — тот
+          случай, когда оператору надо выбрать: заменить её нативной или оставить.
         */}
         <div
           style={{
@@ -225,30 +242,41 @@ export function ClientOpsDialog(props: {
           }}
         >
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            {valentinki?.unavailable ? null : (
+            {valentinki?.unavailable ? null : valentinki?.running ? (
+              <Button data-valentinki-stop="1" onClick={() => void stopValentinki()} disabled={valentinkiBusy}>
+                💌 Остановить оформление
+              </Button>
+            ) : (
               <Button data-valentinki-launch="1" onClick={() => void launchValentinki()} disabled={valentinkiBusy}>
-                💌 Валентинки
+                💌 Запустить оформление
               </Button>
             )}
-            {/* Установка — отдельное явное действие: кнопка «Валентинки» только открывает
-                окно уже установленной программы и никогда не запускает установщик сама. */}
-            {valentinki && !valentinki.unavailable && !valentinki.installed ? (
-              <Button data-valentinki-install="1" onClick={() => void installValentinki()} disabled={valentinkiBusy}>
-                Установить оформление
-              </Button>
-            ) : null}
             <span style={{ color: 'var(--subtle)', fontSize: 13 }}>{valentinkiStateText(valentinki)}</span>
           </div>
+          {/* Решение по отдельной программе — пока его нет, нативное оформление не включается. */}
+          {valentinki && !valentinki.unavailable && valentinki.legacyChoice === '' && valentinki.legacyInstalled ? (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <Button
+                data-valentinki-legacy-replace="1"
+                variant="primary"
+                onClick={() => void chooseValentinkiLegacy('replace')}
+                disabled={valentinkiBusy}
+              >
+                Заменить нативным оформлением
+              </Button>
+              <Button
+                data-valentinki-legacy-keep="1"
+                variant="ghost"
+                onClick={() => void chooseValentinkiLegacy('keep')}
+                disabled={valentinkiBusy}
+              >
+                Оставить отдельную программу
+              </Button>
+            </div>
+          ) : null}
           {valentinkiStatus ? (
             <div data-valentinki-status="1" style={{ fontSize: 13 }}>
               {valentinkiStatus}
-            </div>
-          ) : null}
-          {/* Сборка без режима «Автоматически» — говорим прямо: иначе выглядит «не работает». */}
-          {valentinki?.installed && !valentinki.autoNeonSupported ? (
-            <div data-valentinki-auto-neon="1" style={{ color: 'var(--danger)', fontSize: 12 }}>
-              Эта сборка оформления не знает режима «Автоматически (смена раз в минуту)» — нужен свежий релиз
-              «Валентинок».
             </div>
           ) : null}
           {valentinkiError ? (

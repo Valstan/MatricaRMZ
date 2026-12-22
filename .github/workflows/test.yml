@@ -69,6 +69,12 @@ jobs:
       - name: Test release scripts
         run: node --test scripts/release/release.test.mjs
 
+      # Сторож новых версий «Компика» для нативного порта «Валентинок» (фаза Ф4 плана
+      # docs/plans/valentinki-native-port-2026-12.md). Свой шаг гейта — по правилу репозитория
+      # (новый гейт = свой шаг в CI). Критерий фазы: строка заводится ровно один раз.
+      - name: Test Valentinki port watcher
+        run: node --test scripts/release/valentinki-port-version.test.mjs
+
       # Карта функций (`docs/feature-map/modules.json`): сверка справочника с кодом.
       # Появился раздел, переехал файл, переименовали кнопку или разошлись названия —
       # сборка падает. Скрипт живёт в корне (`scripts/feature-map/`), вне пакетов:

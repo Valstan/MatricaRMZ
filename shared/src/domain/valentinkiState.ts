@@ -1,4 +1,4 @@
-import type { ValentinkiReleaseInfo, ValentinkiSettings, ValentinkiState } from '../ipc/types.js';
+import type { ValentinkiSettings, ValentinkiState } from '../ipc/types.js';
 
 /**
  * Состояние «Валентинок» — приведение ответа канала к честному виду.
@@ -24,7 +24,7 @@ function isRefusal(raw: unknown): raw is Refusal {
 
 function isState(raw: unknown): raw is ValentinkiState {
   if (!raw || typeof raw !== 'object') return false;
-  return typeof (raw as { installed?: unknown }).installed === 'boolean';
+  return typeof (raw as { running?: unknown }).running === 'boolean';
 }
 
 /**
@@ -85,43 +85,38 @@ export const DEFAULT_VALENTINKI_SETTINGS: ValentinkiSettings = {
  * формулировки разошлись: в одном месте «поставьте его кнопкой ниже», в другом — «поставьте
  * её отдельной кнопкой». Оператору это читалось как два разных предмета, а предмет один.
  *
- * Формулировка одна и годится обоим: кнопка установки в обоих окнах своя, и «отдельной
- * кнопкой» — правда в обоих случаях.
+ * Формулировка одна и годится обоим: состояние у оформления одно — нативный оверлей.
  */
 export function valentinkiStateText(state: ValentinkiState | null): string {
   if (!state) return 'Состояние оформления неизвестно.';
-  // Планшет: канала нет, мост отвечает отказом — обещать установку там нельзя, её не будет.
+  // Планшет: канала нет, мост отвечает отказом — обещать оформление там нельзя, её не будет.
   if (state.unavailable) return state.unavailableReason || 'На этом устройстве оформление недоступно.';
-  // Программы нет — говорим правду: поставить её можно явным действием, автоматом она
-  // не появится (установщик неподписанный, антивирус его снимает).
-  if (!state.installed) return 'Оформление не установлено — поставьте его отдельной кнопкой.';
-  if (state.running) return 'Оформление установлено и работает.';
-  return 'Оформление установлено, но программа не запущена.';
+  // Решение по отдельной программе не принято — натив выключен, и это надо сказать прямо:
+  // оператор видит, что оформления сейчас нет, и знает, что делать дальше.
+  if (state.legacyChoice === '' && state.legacyInstalled) {
+    return 'На машине стоит отдельная программа «Валентинки» — выберите: «Заменить нативным оформлением» или «Оставить отдельную программу».';
+  }
+  // Отдельную программу оставили: оформление ведёт она, натив выключен.
+  if (state.legacyChoice === 'keep') {
+    return 'Оформление ведёт отдельная программа «Валентинки» — нативное оформление выключено.';
+  }
+  if (state.running && state.visible) return 'Оформление работает.';
+  if (state.running) return 'Оформление запущено, но сейчас скрыто.';
+  return 'Оформление выключено.';
 }
-
-/** Что известно о релизах «Валентинок», когда проверка не делалась. */
-export const EMPTY_VALENTINKI_RELEASE: ValentinkiReleaseInfo = {
-  publishedVersion: '',
-  updateAvailable: false,
-  checkedAt: '',
-  error: '',
-};
 
 /** Честное состояние «здесь украшать нечего». */
 export function unavailableValentinkiState(reason: string): ValentinkiState {
   return {
-    installed: false,
     running: false,
-    exePath: '',
-    installDir: '',
-    supplyAvailable: false,
-    supplyVersion: '',
-    installedVersion: '',
-    autoNeonSupported: false,
+    visible: false,
+    reason: 'выключено',
+    legacyInstalled: false,
+    legacyRunning: false,
+    legacyChoice: '',
     unavailable: true,
     unavailableReason: reason,
     settings: { ...DEFAULT_VALENTINKI_SETTINGS },
-    release: { ...EMPTY_VALENTINKI_RELEASE },
   };
 }
 
@@ -135,16 +130,22 @@ export function unavailableValentinkiState(reason: string): ValentinkiState {
 export function normalizeValentinkiState(raw: unknown): ValentinkiState {
   if (isState(raw)) {
     const settings = (raw as { settings?: Partial<ValentinkiSettings> }).settings ?? {};
-    const release = (raw as { release?: Partial<ValentinkiReleaseInfo> }).release ?? {};
+    const legacyChoice = raw.legacyChoice;
     return {
       ...raw,
-      autoNeonSupported: raw.autoNeonSupported === true,
+      running: raw.running === true,
+      visible: raw.visible === true,
+      reason: typeof raw.reason === 'string' ? raw.reason : '',
+      legacyInstalled: raw.legacyInstalled === true,
+      legacyRunning: raw.legacyRunning === true,
+      // Решение по отдельной программе приходит одним из двух значений; пустое — значит
+      // «ещё не принято» (и натив выключен).
+      legacyChoice: legacyChoice === 'replace' || legacyChoice === 'keep' ? legacyChoice : '',
       unavailable: raw.unavailable === true,
       unavailableReason: typeof raw.unavailableReason === 'string' ? raw.unavailableReason : '',
-      // Настройки и сведения о релизах могут не прийти (старая сборка, отказ моста) —
-      // тогда показываем честные умолчания, а не «undefined» в интерфейсе.
+      // Настройки могут не прийти (старая сборка, отказ моста) — тогда показываем честные
+      // умолчания, а не «undefined» в интерфейсе.
       settings: { ...DEFAULT_VALENTINKI_SETTINGS, ...settings },
-      release: { ...EMPTY_VALENTINKI_RELEASE, ...release },
     };
   }
   if (isRefusal(raw)) {

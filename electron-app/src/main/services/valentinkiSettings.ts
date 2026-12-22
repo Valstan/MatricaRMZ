@@ -268,7 +268,7 @@ export function hasValentinkiEntry(text: string, section: string, key: string): 
 /**
  * Записи дефолтов — для тех возможностей, которые **никто не менял**.
  *
- * Правило выбора (важно: файл настроек пишет сама программа, и в нём есть ВСЕ её ключи —
+ * Правило выбора (важно: файл настроек писала прежняя программа, и в нём есть ВСЕ её ключи —
  * то есть наличие ключа ещё не значит, что оператор что-то выбрал):
  *
  *  * ключа нет — пишем дефолт владельца;
@@ -279,16 +279,23 @@ export function hasValentinkiEntry(text: string, section: string, key: string): 
  *    (заказ владельца 04.12.2026: «если их пользователь выключил сам — принудительно включать
  *    не надо»).
  *
- * Режим неоновой ленты — исключение: это **наш** ключ, и мы его ставим (он отличается от
- * дефолта программы — «Волны» вместо «Автоматически (смена раз в минуту)»).
+ * Режим неоновой ленты — по тому же правилу: дефолт программы «Волны», наш дефолт
+ * «Автоматически (смена раз в минуту)». Раньше здесь было исключение («наш ключ — мы его
+ * ставим»), и оно было верно только пока оформление рисовала прежняя программа: она сама
+ * затирала чужой режим дефолтом. Нативный оверлей так не делает, поэтому и выбор оператора
+ * («Заливка», «Комета») переживает переход на натив.
  */
 export function valentinkiDefaultEntries(text: string, opts: { neonMode: string }): ValentinkiEntry[] {
-  const entries: ValentinkiEntry[] = [
-    { section: SECTION_FESTIVE, key: KEY_NEONMODE, value: opts.neonMode },
-  ];
+  const entries: ValentinkiEntry[] = [];
   const d = VALENTINKI_DEFAULT_SETTINGS;
   const p = PROGRAM_DEFAULTS;
   const candidates: Array<ValentinkiEntry & { programDefault: string }> = [
+    {
+      section: SECTION_FESTIVE,
+      key: KEY_NEONMODE,
+      value: opts.neonMode,
+      programDefault: p.neonMode,
+    },
     {
       section: SECTION_APP,
       key: KEY_WIDGET,
