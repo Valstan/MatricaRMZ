@@ -252,3 +252,40 @@ jobs:
             echo "PR #$number поставлен на авто-мерж (зелёный CI — мерж сам, как у ночного PR)."
           fi
           exit 0
+
+      # Сторож новых версий «Компика» для нативного порта «Валентинок» (фаза Ф4 плана
+      # docs/plans/valentinki-native-port-2026-12.md). Нашёл новую опубликованную версию —
+      # заводит ОДИН пункт в PENDING_FOLLOWUPS + файл пункта. Идемпотентно: на ту же версию
+      # повторный прогон ничего не меняет.
+      #
+      # Прямого пуша в main нет (ADR-0002): правка уходит отдельным PR, мержит человек.
+      - name: Сторож новых версий «Компика» (порт «Валентинок»)
+        if: github.event_name != 'push'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ env.GH_TOKEN }}
+        run: |
+          set +e
+          node scripts/release/valentinki-port-version.mjs --open
+          set -e
+          if [ -z "$(git status --porcelain -- docs/PENDING_FOLLOWUPS.md docs/pending)" ]; then
+            echo "Новой версии «Компика» нет — пункт не заводим."
+            exit 0
+          fi
+          # Пока PR не смержен, маркера в репозитории нет ⇒ почасовая проверка нашла бы ту же
+          # версию снова. Поэтому сперва смотрим открытые PR: если пункт по новой версии уже
+          # заведён — новый не создаём (и ветку не заводим).
+          existing="$(gh pr list --repo "${{ github.repository }}" --state open --limit 30 --json title --jq '.[].title' | grep -F '«Компик»: новая версия' || true)"
+          if [ -n "$existing" ]; then
+            echo "Открытый PR по новой версии «Компика» уже есть — второй не создаём."
+            exit 0
+          fi
+          branch="chore/valentinki-complek-$(date -u +%Y%m%d-%H%M)"
+          git checkout -b "$branch"
+          # Пункт и его файл — только свои: чужие правки в docs/pending в коммит не попадают.
+          git add docs/PENDING_FOLLOWUPS.md
+          git add 'docs/pending/valentinki-complek-*.md'
+          git commit -m "docs(валентинки): новая версия «Компика» — пункт на сверку нативного порта"
+          git push -u origin "$branch"
+          gh pr create --repo "${{ github.repository }}" --title "«Компик»: новая версия — сверка нативного порта «Валентинок»" --body "Сторож новых версий «Компика» (фаза Ф4 плана docs/plans/valentinki-native-port-2026-12.md) нашёл опубликованную версию новее той, на которую сделан нативный порт. Пункт заведён в docs/PENDING_FOLLOWUPS.md; решение по версии — за владельцем."

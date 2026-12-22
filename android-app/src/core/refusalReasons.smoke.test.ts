@@ -87,14 +87,20 @@ describe('причины отказа различаются', () => {
     expect(res.text).not.toContain('канал не заведён');
   });
 
-  it('праздничное оформление на планшете — честное «недоступно», а не обещание установки', async () => {
-    // Канала `clientOps:valentinki:*` на планшете нет: оформление рабочего стола — программа
-    // для Windows. Раньше renderer читал у отказа `installed === undefined` и обещал
-    // «поставится из поставки клиента» — на планшете этого не бывает никогда.
+  it('праздничное оформление на планшете — честное «недоступно», а не обещание оформления', async () => {
+    // Канала `clientOps:valentinki:*` на планшете нет: оформление рабочего стола рисует
+    // нативный оверлей клиента для Windows. Раньше renderer читал у отказа `installed ===
+    // undefined` и обещал «поставится из поставки клиента» — на планшете этого не бывает
+    // никогда. Теперь у состояния нет поля «установлено» вовсе: есть «натив запущен» и
+    // «прежняя отдельная программа на машине» — и на планшете обе вещи false.
     h = await startBridgeHarness();
     const state = await h!.matrica().clientOps.valentinki.status();
-    expect(state.unavailable, 'планшету обещают установку того, чего на нём не бывает').toBe(true);
-    expect(state.installed).toBe(false);
+    expect(state.unavailable, 'планшету обещают оформление того, чего на нём не бывает').toBe(true);
+    expect(state.running).toBe(false);
+    expect(state.visible).toBe(false);
+    expect(state.legacyInstalled).toBe(false);
+    expect(state.legacyRunning).toBe(false);
+    expect(state.legacyChoice).toBe('');
     expect(state.unavailableReason).toContain('на планшете украшать нечего');
   });
 });

@@ -34,12 +34,8 @@ import { setLanShareEnabled } from './services/lanUpdateService.js';
 import { readSidecarClientId, writeSidecarClientId } from './services/clientIdStore.js';
 import { isSameMigrationFailure } from './services/dbSelfHealLoopDetector.js';
 import { startClockChecks } from './services/clockSkewService.js';
-import {
-  checkValentinkiRelease,
-  ensureValentinkiInstalled,
-  matricarmzInstallDir,
-  valentinkiSupply,
-} from './services/valentinkiService.js';
+import { matricarmzInstallDir } from './services/valentinkiLegacy.js';
+import { prepareValentinkiNative } from './services/valentinkiService.js';
 import { tryEmergencyUpdate } from './services/emergencyUpdate.js';
 import {
   finishStartupStatus,
@@ -450,7 +446,7 @@ function restoreShortcutsHeadless(): boolean {
 }
 
 /**
- * Каталог установки «Матрицы РМЗ» — «Валентинки» живут в нём (заказ владельца 07.12.2026).
+ * Каталог установки «Матрицы РМЗ» — там стояла прежняя отдельная программа «Валентинки».
  *
  * В собранной программе — папка, где лежит сам клиент; в запуске для разработки —
  * стандартный каталог установки (`%LOCALAPPDATA%\Programs\MatricaRMZ`).
@@ -460,71 +456,38 @@ function valentinkiAppDir(): string {
 }
 
 /**
- * «Валентинки» при старте клиента: **проверяем факт — и не ставим**.
+ * Праздничное оформление при старте клиента — **нативное** (переход на натив, 21.12.2026).
  *
- * Раньше здесь стояла постановка оформления при каждом входе («на чистой машине оформление
- * должно быть уже готово»), и она стояла неверно: клиент при входе распаковывал установщик,
- * сносил прежнюю копию и запускал неподписанный `.exe`, который антивирус на машинах парка
- * снимает. Живой факт 15.12.2026 (PC79): три попытки за утро, в журнале «spawn UNKNOWN», а
- * прежняя копия оформления при этом уже снесена — программы не осталось.
+ * Клиент больше ничего не ставит и не запускает: оформление рисует нативный оверлей.
+ * На машине, где стоит прежняя отдельная программа, натив **не включается**, пока оператор
+ * не выберет «заменить нативной» или «оставить» — двух источников оформления на одной
+ * машине быть не должно.
  *
- * Теперь при старте мы только смотрим, стоит ли программа, и пишем это в журнал.
- * Установка — только по явному действию оператора (Настройки → Валентинки → «Установить
- * оформление»).
+ * Всё это в фоне и без вопросов: решение оператора живёт в настройках оформления.
  */
-async function ensureValentinkiOnBoot(): Promise<void> {
-  const supply = valentinkiSupply(app.getPath('userData'));
+async function startValentinkiNativeOnBoot(): Promise<void> {
+  const { logToFile } = createFileLogger(app);
   try {
-    const res = await ensureValentinkiInstalled({ supply, appDir: valentinkiAppDir() });
-    if (!res.ok) {
-      logToFile(`valentinki check failed: ${res.error}`);
-      return;
-    }
-    logToFile(`valentinki: ${res.action}`);
-    if (res.action === 'not-installed') {
-      // Не ставим сами: установщик неподписанный, антивирус его снимает. Оператор увидит
-      // в настройках честную строку и кнопку «Установить оформление».
-      logToFile('valentinki: не установлено — установка только по явному действию оператора');
-    }
-  } catch (e) {
-    logToFile(`valentinki check error: ${String(e)}`);
-  }
-}
-
-/**
- * Как часто клиент проверяет опубликованные релизы «Валентинок».
- *
- * Раз в шесть часов — тот же ритм, что у самой программы («Компик» проверяет свои обновления
- * раз в шесть часов). Чаще незачем: релиз «Валентинок» приезжает с обновлением «Матрицы РМЗ».
- */
-const VALENTINKI_RELEASE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-
-/**
- * Проверка опубликованных релизов «Валентинок» — в фоне, без вопросов оператору.
- *
- * Проверка **ничего не ставит**: она говорит, есть ли свежая сборка, а ставит её оператор
- * явной кнопкой (уточнение владельца 15.12.2026: установка и обновление — только по явному
- * действию пользователя).
- *
- * Неудача — не повод для модального окна: оформление работает и на прежней версии. Пишем
- * в журнал, а оператору показываем честную строку в настройках («Валентинки»).
- */
-async function checkValentinkiReleaseInBackground(): Promise<void> {
-  try {
-    const supply = valentinkiSupply(app.getPath('userData'));
-    const res = await checkValentinkiRelease({ supply, appDir: valentinkiAppDir() });
-    if (res.ok) {
+    const state = await prepareValentinkiNative({
+      paths: {
+        appDir: valentinkiAppDir(),
+        userDataDir: app.getPath('userData'),
+        appDataDir: app.getPath('appData'),
+        desktopDir: app.getPath('desktop'),
+      },
+      onProgress: (progress) => logToFile(`valentinki: ${progress.message}`),
+    });
+    if (state.legacyChoice === '' && state.legacyInstalled) {
       logToFile(
-        `valentinki release check: published ${res.status.publishedVersion || '?'}, installed=${res.installed}, updateAvailable=${res.status.updateAvailable}`,
+        'valentinki: на машине стоит прежняя отдельная программа — нативное оформление ждёт решения оператора',
       );
-      // Проверка без сети — не поломка: клиент ответил тем, что знает, и объяснил, что
-      // свежие сборки не проверены. В лог это идёт заметкой, а не «failed».
-      if (res.note) logToFile(`valentinki release check note: ${res.note}`);
+    } else if (state.legacyChoice === 'keep') {
+      logToFile('valentinki: отдельная программа оставлена оператором — нативное оформление выключено');
     } else {
-      logToFile(`valentinki release check failed: ${res.error}`);
+      logToFile(`valentinki: нативное оформление, запущено=${state.running}, видно=${state.visible}`);
     }
   } catch (e) {
-    logToFile(`valentinki release check error: ${String(e)}`);
+    logToFile(`valentinki error: ${String(e)}`);
   }
 }
 
@@ -965,18 +928,12 @@ app.whenReady().then(() => {
       scheduleShowMainWindow(updatesEnabled ? 800 : 0);
       logToFile(`startup: window created after ${Date.now() - STARTED_AT}ms`);
 
-      // Праздничное оформление ставится в фоне: запуск клиента не ждёт установщик, а на чистой
-      // машине оформление всё равно готово к первому входу оператора.
-      void ensureValentinkiOnBoot().then(() => {
-        // Релизы «Валентинок» (заказ владельца 07.12.2026): проверяем опубликованные
-        // релизы и, если вышел новый, забираем и внедряем его сами — отдельного действия
-        // оператора не требуется. Идёт в фоне, без вопросов и без модальных окон.
-        void checkValentinkiReleaseInBackground();
-        const timer = setInterval(() => {
-          void checkValentinkiReleaseInBackground();
-        }, VALENTINKI_RELEASE_CHECK_INTERVAL_MS);
-        timer.unref?.();
-      });
+      // Праздничное оформление поднимается в фоне: запуск клиента не ждёт оверлей, а на
+      // чистой машине оформление всё равно готово к первому входу оператора.
+      //
+      // Сверки релизов прежней отдельной программы больше нет: оформление рисует нативный
+      // оверлей, отдельной программы у клиента больше нет (переход на натив, 21.12.2026).
+      void startValentinkiNativeOnBoot();
 
       if (!simUpdate && updatesEnabled) {
         void runAutoUpdateFlow({ reason: 'startup', parentWindow: null })
