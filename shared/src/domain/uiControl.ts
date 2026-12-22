@@ -170,7 +170,9 @@ const DEFAULT_UI_CONTROL_TUNING: UiControlTuning = {
   },
   lists: {
     fontSize: DEFAULT_UI_DISPLAY_PREFS.listFontSize,
-    rowPaddingY: 3,
+    // Высота строки — под кегль, а не «просто пошире»: 2px сверху/снизу плюс
+    // line-height 1.2 в таблицах даёт плотную, но не сливающуюся строку (владелец 22.12.2026).
+    rowPaddingY: 2,
     rowPaddingX: 6,
     textColumnMaxCh: 48,
     autoColumnsEnabled: true,
@@ -273,7 +275,7 @@ const DEFAULT_UI_PRESET_PROFILES: Record<UiPresetId, UiControlTuning> = {
       },
     },
     cards: { ...DEFAULT_UI_CONTROL_TUNING.cards, fontSize: 13, rowPaddingY: 3, rowPaddingX: 5, rowGap: 3, sectionAltStrength: 6 },
-    lists: { ...DEFAULT_UI_CONTROL_TUNING.lists, fontSize: 13, rowPaddingY: 3, rowPaddingX: 5, textColumnMaxCh: 44, autoColumnsGapPx: 8 },
+    lists: { ...DEFAULT_UI_CONTROL_TUNING.lists, fontSize: 13, rowPaddingY: 2, rowPaddingX: 5, textColumnMaxCh: 44, autoColumnsGapPx: 8 },
     directories: { ...DEFAULT_UI_CONTROL_TUNING.directories, tableFontSize: 12, entityCardMinWidth: 420 },
     layout: { ...DEFAULT_UI_CONTROL_TUNING.layout, contentMaxWidth: 1280, blockMinWidth: 320, blockMaxWidth: 700 },
     misc: { ...DEFAULT_UI_CONTROL_TUNING.misc, datePickerScale: 1.6, datePickerFontSize: 13 },
@@ -295,7 +297,7 @@ const DEFAULT_UI_PRESET_PROFILES: Record<UiPresetId, UiControlTuning> = {
       },
     },
     cards: { ...DEFAULT_UI_CONTROL_TUNING.cards, fontSize: 15, rowPaddingY: 5, rowPaddingX: 7, rowGap: 5, sectionAltStrength: 10 },
-    lists: { ...DEFAULT_UI_CONTROL_TUNING.lists, fontSize: 15, rowPaddingY: 5, rowPaddingX: 7, textColumnMaxCh: 52, autoColumnsGapPx: 12 },
+    lists: { ...DEFAULT_UI_CONTROL_TUNING.lists, fontSize: 15, rowPaddingY: 3, rowPaddingX: 7, textColumnMaxCh: 52, autoColumnsGapPx: 12 },
     directories: { ...DEFAULT_UI_CONTROL_TUNING.directories, tableFontSize: 14, entityCardMinWidth: 560 },
     layout: { ...DEFAULT_UI_CONTROL_TUNING.layout, contentMaxWidth: 1900, blockMinWidth: 460, blockMaxWidth: 980 },
     misc: { ...DEFAULT_UI_CONTROL_TUNING.misc, datePickerScale: 2.1, datePickerFontSize: 15 },
@@ -316,7 +318,7 @@ const DEFAULT_UI_PRESET_PROFILES: Record<UiPresetId, UiControlTuning> = {
       },
     },
     cards: { ...DEFAULT_UI_CONTROL_TUNING.cards, fontSize: 15, rowPaddingY: 6, rowPaddingX: 8, rowGap: 6, sectionAltStrength: 10 },
-    lists: { ...DEFAULT_UI_CONTROL_TUNING.lists, fontSize: 15, rowPaddingY: 6, rowPaddingX: 8, textColumnMaxCh: 56, autoColumnsGapPx: 12 },
+    lists: { ...DEFAULT_UI_CONTROL_TUNING.lists, fontSize: 15, rowPaddingY: 3, rowPaddingX: 8, textColumnMaxCh: 56, autoColumnsGapPx: 12 },
     directories: { ...DEFAULT_UI_CONTROL_TUNING.directories, tableFontSize: 14, entityCardMinWidth: 620 },
     layout: { ...DEFAULT_UI_CONTROL_TUNING.layout, contentMaxWidth: 2300, blockMinWidth: 500, blockMaxWidth: 1100 },
     misc: { ...DEFAULT_UI_CONTROL_TUNING.misc, datePickerScale: 2.2, datePickerFontSize: 16 },

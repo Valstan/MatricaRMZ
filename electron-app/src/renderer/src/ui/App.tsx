@@ -202,8 +202,11 @@ const NAVIGATION_HISTORY_LIMIT = 10;
  * на токены, которые ставит этот канал (прецедент PR #330).
  */
 const UI_MODE_SIZE_BASE = {
-  comp: { title: 18, section: 15, body: 13, muted: 12, table: 13, list: 14, card: 14, datepicker: 14, rowPadY: 3, rowPadX: 6, cardGap: 3, cardPadY: 3, cardPadX: 6 },
-  tablet: { title: 22, section: 18, body: 16, muted: 14, table: 16, list: 17, card: 17, datepicker: 16, rowPadY: 10, rowPadX: 10, cardGap: 8, cardPadY: 10, cardPadX: 10 },
+  comp: { title: 18, section: 15, body: 13, muted: 12, table: 13, list: 14, card: 14, datepicker: 14, rowPadY: 2, rowPadX: 6, cardGap: 3, cardPadY: 3, cardPadX: 6 },
+  // Планшет «под палец» остаётся крупнее по шрифту, но вертикальный отступ строки
+  // прижат к кеглю (владелец 22.12.2026): 4px сверху/снизу, а не 10 — иначе на экран
+  // входило 15 строк вместо 20+.
+  tablet: { title: 22, section: 18, body: 16, muted: 14, table: 16, list: 17, card: 17, datepicker: 16, rowPadY: 4, rowPadX: 10, cardGap: 8, cardPadY: 10, cardPadX: 10 },
   compact: { title: 16, section: 13, body: 12, muted: 11, table: 12, list: 12, card: 12, datepicker: 12, rowPadY: 2, rowPadX: 4, cardGap: 3, cardPadY: 2, cardPadX: 4 },
 } as const;
 type UiSizeMode = keyof typeof UI_MODE_SIZE_BASE;

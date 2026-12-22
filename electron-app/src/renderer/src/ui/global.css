@@ -128,7 +128,7 @@ body {
   --list-row-bg-hover: #d8e2ee;
   --list-row-border: rgba(15, 23, 42, 0.2);
   --list-row-text: #0b1220;
-  --list-row-padding-y: 4px;
+  --list-row-padding-y: 2px;
   --list-row-padding-x: 6px;
   --ui-list-cell-default-max-ch: 30;
   --ui-list-cell-name-max-ch: 44;
@@ -462,7 +462,7 @@ body {
   --ui-button-lg-padding: 12px 18px;
   --ui-button-lg-font-size: calc(16px * var(--ui-scale));
 
-  --list-row-padding-y: 10px;
+  --list-row-padding-y: 4px;
   --list-row-padding-x: 10px;
   --card-row-padding-y: 10px;
   --card-row-padding-x: 10px;
@@ -1027,6 +1027,10 @@ table.list-table td {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: calc(var(--ui-list-cell-default-max-ch) * 1ch);
+  /* Строка списка живёт по кеглю: таблица — плотные данные, а не карточка.
+     Наследуемые 1.35 от body раздували каждую строку и шапку на треть
+     (владелец 22.12.2026: «на экран могло войти 20 строк, а входит 15»). */
+  line-height: 1.2;
 }
 
 /* Заголовок колонки — РОВНО одна строка (владелец 08.09.2026): что влезло, то видно,
@@ -1525,7 +1529,9 @@ table.list-table tbody tr[data-list-selected='true'] {
 }
 
 table.list-table th {
-  padding: calc(var(--list-row-padding-y) + 2px) var(--list-row-padding-x) !important;
+  /* Шапка выше строки данных лишь на 1px (а не на 2px): шрифт тот же, лишний
+     вертикальный воздух над подписями колонок не нужен. */
+  padding: calc(var(--list-row-padding-y) + 1px) var(--list-row-padding-x) !important;
   position: sticky;
   top: 0;
   z-index: 2;
@@ -1564,6 +1570,7 @@ table.list-table.list-table--catalog {
   border-bottom: 1px solid var(--list-row-border);
   padding: var(--list-row-padding-y) var(--list-row-padding-x);
   font-size: var(--ui-list-font-size);
+  line-height: 1.2;
 }
 
 .list-row:nth-child(even) {
