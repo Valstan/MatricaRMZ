@@ -50,6 +50,20 @@ UI-смоук печати отчёта (21.12.2026, стенд lane1) пойм�
 
 Тесты: `shared/src/domain/warehouse.test.ts`, `backend-api/src/tests/warehouseProductMirrorUpdate.test.ts`,
 `electron-app/src/renderer/src/ui/pages/NomenclatureDetailsPage.guard.test.ts`.
+
+**Живая проверка (21.12.2026, стенд lane1: backend :3002 + клиент CDP :9228, БД `matricarmz_dev_lane1`):**
+
+- **CDP-смоук `cdp-mirror-markers-keep.mjs` — все проверки зелёные:** «Склад → Остатки» →
+  строка изделия → её складская позиция → «Сохранить» ⇒ сервер запись принял
+  (`updatedAt` вырос), признаки зеркала **на месте** (`directory_kind='product'`,
+  `directory_ref_id` = id карточки), спека **плоская**.
+- Тот же смоук на **вложенной** спеке (строку заранее положили в БД в старой форме
+  `{"raw":"{\"source\":\"product\",…}","propertyValues":{}}`) — **зелёный**: сохранение в UI
+  развернуло обёртку ⇒ плоская спека. То есть разворачивание доказано **живым UI-путём**,
+  а не только доменным тестом.
+- **Починка повреждённого зеркала — на живой БД стенда:** строку поломали (пустые признаки +
+  вложенная спека) → `ensureProductNomenclatureMirror` вернул `directory_kind='product'`,
+  `directory_ref_id` = id карточки и плоскую спеку.
 Подробности — [`../plans/izdelia-repair-tracking-2026-12.md`](../plans/izdelia-repair-tracking-2026-12.md) §Э6.1a-д.
 
 ## Что осталось (за владельцем / следующим шагом)
