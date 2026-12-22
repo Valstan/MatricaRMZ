@@ -144,6 +144,24 @@ else
   fail "деструктивная миграция прошла мимо стопа: $out"
 fi
 
+# 7. Тегов в клоне ещё нет (тег релиза приходит с push'а) — миграции всё равно должны быть
+#    видны: без fetch тегов дифф молчит, db:migrate пропускается, а новый бэкенд падает
+#    на «column does not exist» (живой случай: релиз v3.170.0, 22.12.2026).
+SRC="$(mktemp -d -t auto-rollout-src.XXXXXX)"
+make_repo "$SRC" additive
+CLONE="$(mktemp -d -t auto-rollout-clone.XXXXXX)"
+git clone -q --no-tags "$SRC" "$CLONE" 2>/dev/null
+if git -C "$CLONE" tag --list | grep -q .; then
+  fail "фикстура сломана: теги в клоне уже есть"
+else
+  out="$(run_rollout 1 "$CLONE" v2.0.0 1.0.0)"
+  if [[ "$out" == *"db:migrate (аддитивные"* ]]; then
+    ok "миграции видны и без локальных тегов — теги тянутся до диффа"
+  else
+    fail "миграции не видны без локальных тегов: $out"
+  fi
+fi
+
 echo
 echo "Итог: $PASS ок, $FAILED провалов."
 [ "$FAILED" -eq 0 ]
