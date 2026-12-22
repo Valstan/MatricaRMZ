@@ -1741,14 +1741,13 @@ export function EnginesPage(props: {
             <RowNumberHeaderCell style={{ padding: 8, position: 'sticky', top: 0, zIndex: 2, borderBottom: '1px solid rgba(255,255,255,0.25)' }} />
           ) : null}
           {numberColumnsVisible.groupNumber ? (
-            <th
-              data-col-kind="rownum"
+            <RowNumberHeaderCell
               style={{ padding: 8, position: 'sticky', top: 0, zIndex: 2, borderBottom: '1px solid rgba(255,255,255,0.25)', textAlign: 'right' }}
               title="Номер строки внутри группы"
-              aria-label="Номер строки в группе"
+              ariaLabel="Номер строки в группе"
             >
               № в группе
-            </th>
+            </RowNumberHeaderCell>
           ) : null}
           {allInOrder.map((col) => {
             const visible = columnLayout.isVisible(col.id);
@@ -1799,9 +1798,7 @@ export function EnginesPage(props: {
           <RowNumberCell n={number} style={{ borderBottom: '1px solid #f3f4f6', padding: 8 }} />
         ) : null}
         {numberColumnsVisible.groupNumber ? (
-          <td data-col-kind="rownum" style={{ borderBottom: '1px solid #f3f4f6', padding: 8, textAlign: 'right' }}>
-            {groupNumber ?? ''}
-          </td>
+          <RowNumberCell n={groupNumber} style={{ borderBottom: '1px solid #f3f4f6', padding: 8 }} />
         ) : null}
       </>
     );

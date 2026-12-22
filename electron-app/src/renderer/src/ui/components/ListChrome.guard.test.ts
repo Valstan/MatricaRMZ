@@ -20,6 +20,8 @@ const CSS = src('../global.css');
 const WIDTHS = src('../hooks/useAdaptiveListTables.ts');
 const POPUP = src('./PopupLayer.tsx');
 const KINDS = src('../utils/listColumnKinds.ts');
+const ROW_NUMBER = src('./RowNumberCell.tsx');
+const ROW_NUMBER_WIDTH = src('../utils/rowNumberWidth.ts');
 const PAGES = [
   'EnginesPage',
   'ContractsPage',
@@ -378,10 +380,15 @@ describe('счётчик и нумерация строк', () => {
     expect(engines).toContain('leadingColumns={1 + numberColumnCount}');
   });
 
-  it('колонка «№» схлопнута CSS и не меряется хуком ширин', () => {
+  it('колонка «№» не исчезает, не меряется хуком ширин и раздвигается мышью', () => {
     expect(CSS).toContain("table.list-table td[data-col-kind='rownum']");
+    expect(CSS).toContain('--ui-list-rownum-w');
+    expect(CSS).toContain('display: table-cell !important');
     expect(WIDTHS).toContain("getAttribute('data-col-kind') === 'rownum'");
     expect(KINDS).toContain("'rownum'");
+    expect(ROW_NUMBER).toContain('data-rownum-resize="true"');
+    expect(ROW_NUMBER).toContain('readStoredRowNumberWidth');
+    expect(ROW_NUMBER_WIDTH).toContain("ROW_NUMBER_WIDTH_STORAGE_KEY = 'matrica:list-rownum-width'");
   });
 
   it('старый счётчик двигателей, знавший только текстовый поиск, снят', () => {

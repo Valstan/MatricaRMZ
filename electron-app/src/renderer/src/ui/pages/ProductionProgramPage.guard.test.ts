@@ -351,10 +351,11 @@ describe('порядок в производственной программе'
 
   it('две нумерации — общая и внутри договора, по позиции показа', () => {
     expect(PAGE).toContain('productionProgramNumberingPlan(rows)');
-    expect(PAGE).toContain('<th title="Сквозной номер по программе">№ п/п</th>');
-    expect(PAGE).toContain('<th title="Номер двигателя внутри своего договора">№ в договоре</th>');
-    expect(PAGE).toContain('<td>{item.global}</td>');
-    expect(PAGE).toContain('<td>{item.inContract}</td>');
+    expect(PAGE).toContain('title="Сквозной номер по программе"');
+    expect(PAGE).toContain('title="Номер двигателя внутри своего договора"');
+    expect(PAGE).toContain('<RowNumberHeaderCell');
+    expect(PAGE).toContain('<RowNumberCell n={item.global} />');
+    expect(PAGE).toContain('<RowNumberCell n={item.inContract} />');
   });
 
   it('номер берётся по позиции показа, а не по карте по идентификатору', () => {
@@ -902,5 +903,4 @@ describe('карточка производственной программы �
     expect(PAGE).toContain("setProgramTab('program')");
   });
 });
-
 
