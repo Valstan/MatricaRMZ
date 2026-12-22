@@ -135,6 +135,72 @@ describe('isEngineAtPlant — пришёл и не отгружен', () => {
   });
 });
 
+describe('isEngineAtPlant — приход и отгрузка в один день (заказ владельца 22.12.2026)', () => {
+  // Даты прихода и отгрузки дневной гранулярности: обе указывают на полночь одного
+  // дня. Раньше сравнение шло по миллисекундам (равны ⇒ «уезд не позже заезда»), и
+  // отгруженный в день прихода двигатель оставался в отборе «На заводе».
+  const noon = Date.UTC(2026, 11, 22, 12, 0, 0);
+
+  it('одинаковая дата прихода и отгрузки — двигатель уже НЕ на заводе', () => {
+    expect(isEngineAtPlant({ arrivalDate: noon, shippingDate: noon })).toBe(false);
+  });
+
+  it('в один день время не различает: отгрузка раньше прихода по часам всё равно уезд', () => {
+    expect(isEngineAtPlant({ arrivalDate: noon + 3 * 60 * 60 * 1000, shippingDate: noon })).toBe(false);
+  });
+
+  it('приёмка и отгрузка этапами одним днём — побеждает отгрузка (старший ранг)', () => {
+    expect(
+      isEngineAtPlant({
+        arrivalDate: noon,
+        shippingDate: null,
+        stageEntries: [
+          { code: 'arrival', name: 'Приемка двигателя на завод', at: noon, pass: 1 },
+          { code: 'shipped', name: 'Отгрузка двигателя заказчику', at: noon, pass: 1 },
+        ],
+      }),
+    ).toBe(false);
+  });
+
+  it('дата отгрузки в день прихода и этап отгрузки в тот же день — не на заводе', () => {
+    expect(
+      isEngineAtPlant({
+        arrivalDate: noon,
+        shippingDate: noon,
+        stageEntries: [
+          { code: 'arrival', name: 'Приемка двигателя на завод', at: noon, pass: 1 },
+          { code: 'accepted', name: 'Приемка двигателя заказчиком', at: noon, pass: 1 },
+        ],
+      }),
+    ).toBe(false);
+  });
+
+  it('приёмка по рекламации на СЛЕДУЮЩИЙ день после отгрузки — снова на заводе', () => {
+    expect(
+      isEngineAtPlant({
+        arrivalDate: noon,
+        shippingDate: noon,
+        stageEntries: [
+          { code: 'arrival', name: 'Приемка двигателя на завод', at: noon, pass: 1 },
+          { code: 'shipped', name: 'Отгрузка двигателя заказчику', at: noon, pass: 1 },
+          { code: 'arrival_reclamation', name: 'Приемка по рекламации', at: noon + DAY, pass: 1 },
+        ],
+      }),
+    ).toBe(true);
+  });
+
+  it('отгрузка по рекламации в день приёмки — тоже уезд', () => {
+    expect(
+      isEngineAtPlant({
+        arrivalDate: null,
+        shippingDate: null,
+        reclamationShippedDate: noon,
+        stageEntries: [{ code: 'arrival_reclamation', name: 'Приемка по рекламации', at: noon, pass: 1 }],
+      }),
+    ).toBe(false);
+  });
+});
+
 describe('engineFactoryStage — побеждает поздний признак', () => {
   it('утиль перебивает всё, даже отремонтированного с этапом работ', () => {
     const s = engineFactoryStage(engine({ isScrap: true, statusFlags: { status_repaired: true }, lastSheetNode: 'Обкатка' }), TYPES);

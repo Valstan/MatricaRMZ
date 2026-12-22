@@ -2,7 +2,13 @@ import type { EngineListItem } from '../ipc/types.js';
 import type { StatusCode } from './contract.js';
 import { timestampMs } from './dateTime.js';
 import { currentPassStageEntries } from './engineCurrentPass.js';
-import { DEFAULT_REPAIR_STAGE_TEMPLATES, isServiceStageCode, repairStageRank, type RepairStageTemplate } from './repairStages.js';
+import {
+  DEFAULT_REPAIR_STAGE_TEMPLATES,
+  compareStageRecency,
+  isServiceStageCode,
+  repairStageRank,
+  type RepairStageTemplate,
+} from './repairStages.js';
 
 /**
  * «Где двигатель на заводе» — этап ремонта по данным карточки и строк этапов работ (владелец
@@ -102,6 +108,13 @@ const SHIPPING_STAGE_CODES = new Set(['shipped', 'shipped_reclamation', 'accepte
  * который уехал и **вернулся по рекламации**, на заводе (уезд был ДО нового заезда) —
  * ровно так, как его и видит оператор.
  *
+ * Сравнение — по КАЛЕНДАРНОМУ ДНЮ (Москва) и рангу этапа, как везде в проекте
+ * (`compareStageRecency`), а не по миллисекундам: даты прихода и отгрузки обычно
+ * дневной гранулярности, и в один день они обе указывают на полночь. Тогда «уезд»
+ * и «заезд» равны по времени, но отгрузка — старший этап, и двигатель уже НЕ на
+ * заводе (заказ владельца 22.12.2026: двигатель с одинаковой датой прихода и
+ * отгрузки не должен оставаться в отборе «На заводе»).
+ *
  * Этапы берутся **текущего заезда** (`currentPassStageEntries`): прошлый заезд и
  * сброшенные шагом назад этапы не действуют — это то же «сейчас», что и в режиме
  * «Сейчас на заводе».
@@ -113,28 +126,38 @@ export function isEngineAtPlant(
   e: Pick<EngineListItem, 'arrivalDate' | 'shippingDate'> &
     Partial<Pick<EngineListItem, 'stageEntries' | 'reclamationShippedDate'>>,
 ): boolean {
-  let arrivalAt = timestampMs(e.arrivalDate);
-  let shippedAt = timestampMs(e.shippingDate);
+  // Маркеры заезда и уезда. Дата карточки получает код своего этапа — иначе в один
+  // день она не могла бы сравниться с этапом истории по рангу.
+  type VisitMarker = { code: string; at: number };
+  const arrivals: VisitMarker[] = [];
+  const departures: VisitMarker[] = [];
+  const arrivalAt = timestampMs(e.arrivalDate);
+  if (arrivalAt != null) arrivals.push({ code: 'arrival', at: arrivalAt });
+  const shippedAt = timestampMs(e.shippingDate);
+  if (shippedAt != null) departures.push({ code: 'shipped', at: shippedAt });
   // Отгрузка по рекламации — тоже уезд (в основном цикле такой даты на карточке нет).
   const reclamationShipped = timestampMs(e.reclamationShippedDate);
-  if (reclamationShipped != null && (shippedAt == null || reclamationShipped > shippedAt)) {
-    shippedAt = reclamationShipped;
+  if (reclamationShipped != null) {
+    departures.push({ code: 'shipped_reclamation', at: reclamationShipped });
   }
   for (const entry of currentPassStageEntries(e.stageEntries ?? [])) {
     const code = norm(entry?.code);
     const at = Number(entry?.at ?? 0);
     if (!code || !Number.isFinite(at) || at <= 0) continue;
     if (ARRIVAL_STAGE_CODES.has(code)) {
-      if (arrivalAt == null || at > arrivalAt) arrivalAt = at;
+      arrivals.push({ code, at });
     } else if (SHIPPING_STAGE_CODES.has(code)) {
-      if (shippedAt == null || at > shippedAt) shippedAt = at;
+      departures.push({ code, at });
     }
   }
   // Заезда не было — на заводе его нет.
-  if (arrivalAt == null) return false;
-  // Уехал после заезда — на заводе его тоже нет.
-  if (shippedAt != null && shippedAt > arrivalAt) return false;
-  return true;
+  if (arrivals.length === 0) return false;
+  if (departures.length === 0) return true;
+  const latest = (markers: readonly VisitMarker[]): VisitMarker =>
+    markers.reduce((a, b) => (compareStageRecency(b, a) > 0 ? b : a));
+  // Побеждает самый поздний признак: уезд после заезда (в т.ч. в тот же день —
+  // отгрузка старше приёмки по рангу) значит, что двигателя на заводе уже нет.
+  return compareStageRecency(latest(departures), latest(arrivals)) <= 0;
 }
 
 /** Виды работ по порядку справочника — ранг этапа работ растёт с индексом. */
