@@ -147,7 +147,10 @@ export type EngineBulkIntakeOffer = {
   internalNumberYear: number | null;
   /** Дата этапа «Разборка/Дефектовка» — отдельного поля в карточке нет с 01.10.2026. */
   defectDate: number | null;
-  /** Номер накладной прихода — у каждого двигателя свой, общей быть не может. */
+  /**
+   * Номер накладной прихода: общий на пачку. Если в пачке несколько накладных,
+   * строка перекрывает его своим номером (`EngineBulkIntakeRowInput.waybillNumber`).
+   */
   waybillNumber: string | null;
 };
 
@@ -271,6 +274,7 @@ export type EngineBulkIntakeRowInput = {
   customerId?: string | null;
   contractId?: string | null;
   incomingOtkDate?: number | null;
+  /** Номер накладной этой строки; пусто — берётся общий номер пачки. */
   waybillNumber?: string | null;
   defectDate?: number | null;
 };
@@ -278,8 +282,8 @@ export type EngineBulkIntakeRowInput = {
 /**
  * Поля, которые можно раскладывать массово (владелец 02.11.2026): общие поля
  * пачки — это шаблон, и по нему можно разложить значения сразу по всем
- * двигателям или по отмеченным. Накладная сюда НЕ входит: она у каждого
- * двигателя своя, общей быть не может (см. `EngineBulkIntakeOffer`).
+ * двигателям или по отмеченным. Номер накладной тоже может быть общим на пачку;
+ * строка при необходимости перекрывает его своим (владелец 22.12.2026).
  */
 export type EngineBulkIntakeMassField =
   | 'engineBrand'
@@ -287,7 +291,8 @@ export type EngineBulkIntakeMassField =
   | 'contract'
   | 'arrivalDate'
   | 'defectDate'
-  | 'internalNumber';
+  | 'internalNumber'
+  | 'waybillNumber';
 
 export const ENGINE_BULK_INTAKE_MASS_FIELD_LABELS: Readonly<Record<EngineBulkIntakeMassField, string>> = {
   engineBrand: 'марка двигателя',
@@ -296,6 +301,7 @@ export const ENGINE_BULK_INTAKE_MASS_FIELD_LABELS: Readonly<Record<EngineBulkInt
   arrivalDate: 'входной контроль ОТК',
   defectDate: 'дата дефектовки',
   internalNumber: 'внутренний номер',
+  waybillNumber: 'номер накладной',
 };
 
 /** Как вводится значение поля: ссылка на справочник, дата или текст. */
@@ -333,6 +339,9 @@ export function engineBulkIntakeMassValues(
       if (offer.defectDate != null && offer.defectDate > 0) out.push({ field, kind: 'date', value: offer.defectDate });
     } else if (field === 'internalNumber') {
       const value = trimOrNullValue(offer.internalNumber);
+      if (value) out.push({ field, kind: 'text', value });
+    } else if (field === 'waybillNumber') {
+      const value = trimOrNullValue(offer.waybillNumber);
       if (value) out.push({ field, kind: 'text', value });
     }
   }
@@ -445,6 +454,8 @@ export type EngineBulkIntakeApplyInput = {
   arrivalDate?: number | null;
   /** Дата этапа «Разборка/Дефектовка» одна на пакет, мс. */
   defectDate?: number | null;
+  /** Номер накладной прихода один на пакет; строка может перекрыть своим. */
+  waybillNumber?: string | null;
   rows: EngineBulkIntakeRowInput[];
 };
 

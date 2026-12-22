@@ -360,4 +360,11 @@ describe('массовая раскладка общих полей пачки',
     );
     expect(values.map((v) => v.kind)).toEqual(['ref', 'ref', 'ref', 'date', 'text']);
   });
+
+  it('общий номер накладной раскладывается по строкам как текст; пустой — не трогает строки', () => {
+    expect(engineBulkIntakeMassValues(['waybillNumber'], offer({ waybillNumber: 'Н-17' }))).toEqual([
+      { field: 'waybillNumber', kind: 'text', value: 'Н-17' },
+    ]);
+    expect(engineBulkIntakeMassValues(['waybillNumber'], offer({ waybillNumber: '   ' }))).toEqual([]);
+  });
 });

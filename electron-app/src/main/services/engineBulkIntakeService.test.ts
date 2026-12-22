@@ -506,6 +506,7 @@ describe('applyEngineBulkIntake', () => {
       customerId: 'cust-1',
       contractId: 'contract-1',
       arrivalDate: ARRIVAL,
+      waybillNumber: 'Н-ОБЩ',
       rows: [
         { number: 'OWN-1', action: 'create', brandId: 'brand-other', incomingOtkDate: DEFECT, waybillNumber: 'Н-7' },
         { number: 'OWN-2', action: 'create' },
@@ -527,6 +528,10 @@ describe('applyEngineBulkIntake', () => {
       .prepare("SELECT arrival_invoice AS w FROM erp_engine_cards WHERE id = ?")
       .get(r.createdIds[0]!) as { w: string | null };
     expect(waybill.w).toBe('Н-7');
+    const commonWaybill = sqlite
+      .prepare("SELECT arrival_invoice AS w FROM erp_engine_cards WHERE id = ?")
+      .get(r.createdIds[1]!) as { w: string | null };
+    expect(commonWaybill.w).toBe('Н-ОБЩ');
     sqlite.close();
   });
 

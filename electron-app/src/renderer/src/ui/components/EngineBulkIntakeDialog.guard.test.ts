@@ -24,11 +24,12 @@ describe('EngineBulkIntakeDialog — приём двигателей списк�
     expect(PAGE).not.toContain('>Принять двигатели списком<');
   });
 
-  it('в форме — марка, дата прихода, контрагент, договор, дата дефектовки и список номеров', () => {
+  it('в форме — марка, дата прихода, контрагент, договор, номер накладной, дата дефектовки и список номеров', () => {
     expect(DIALOG).toContain('target="engine_brand"');
     expect(DIALOG).toContain('target="customer"');
     expect(DIALOG).toContain('target="contract"');
     expect(DIALOG).toContain('data-bulk-intake-arrival="true"');
+    expect(DIALOG).toContain('data-bulk-intake-waybill="true"');
     expect(DIALOG).toContain('data-bulk-intake-defect="true"');
     expect(DIALOG).toContain('data-bulk-intake-numbers="true"');
   });
@@ -124,6 +125,13 @@ describe('EngineBulkIntakeDialog — приём двигателей списк�
     expect(SERVICE).toContain('arrival_invoice');
   });
 
+  it('номер накладной можно задать один на пачку; строка перекрывает его своим', () => {
+    expect(DIALOG).toContain('waybillNumber: waybillNumber.trim() || null');
+    expect(DIALOG).toContain('waybillNumber: (rowWaybills[row.key] ?? \'\').trim() || base.waybillNumber');
+    expect(SERVICE).toContain('waybillNumber: trimOrNull(row?.waybillNumber) ?? waybillNumber');
+    expect(SERVICE).toContain('fields.arrival_invoice = offer.waybillNumber');
+  });
+
   it('по умолчанию у заведённого двигателя «Обновить», а не «Пропустить»', () => {
     expect(DIALOG).toContain('effectiveEngineBulkIntakeAction');
     // Порядок кнопок в строке: Обновить → Повторный заезд → Пропустить.
@@ -157,7 +165,7 @@ describe('EngineBulkIntakeDialog — приём двигателей списк�
 // отмечают двигатели, к которым раскладку применяют.
 describe('массовое изменение в приёме списком', () => {
   it('у общих полей есть галочка «раскладывать по списку»', () => {
-    for (const field of ['engineBrand', 'customer', 'contract', 'arrivalDate', 'defectDate']) {
+    for (const field of ['engineBrand', 'customer', 'contract', 'arrivalDate', 'defectDate', 'waybillNumber']) {
       expect(DIALOG, `у поля ${field} нет галочки раскладки`).toContain(`data-bulk-intake-mass="${field}"`);
     }
   });

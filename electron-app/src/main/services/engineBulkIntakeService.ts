@@ -350,11 +350,12 @@ export type EngineBulkIntakeDeps = EngineCardWriteDeps & {
 
 /**
  * Завести карточки и дополнить существующие по решению оператора. Общие поля
- * (марка/контрагент/договор/даты) необязательны — карточка без них допустима и на
+ * (марка/контрагент/договор/накладная/даты) необязательны — карточка без них допустима и на
  * сервере (`erp_engine_cards`: все предметные колонки nullable).
  *
  * Всё, что у двигателя своё, приходит в строке (блок «Индивидуально по каждому») и
  * перекрывает общее поле пачки: марка, номер накладной, дата ОТК, дата дефектовки.
+ * Номер накладной может быть и общим на пачку (владелец 22.12.2026).
  */
 export async function applyEngineBulkIntake(
   deps: EngineBulkIntakeDeps,
@@ -365,6 +366,7 @@ export async function applyEngineBulkIntake(
   const contractId = trimOrNull(input?.contractId);
   const arrivalDate = msOrNull(input?.arrivalDate);
   const defectDate = msOrNull(input?.defectDate);
+  const waybillNumber = trimOrNull(input?.waybillNumber);
   const rows = Array.isArray(input?.rows) ? input.rows : [];
 
   if (rows.length === 0) return { ok: false, error: 'Список двигателей пуст.' };
@@ -476,7 +478,7 @@ export async function applyEngineBulkIntake(
       internalNumber: internal.number,
       internalNumberYear: internal.year,
       defectDate: msOrNull(row?.defectDate) ?? defectDate,
-      waybillNumber: trimOrNull(row?.waybillNumber),
+      waybillNumber: trimOrNull(row?.waybillNumber) ?? waybillNumber,
     };
   };
 
