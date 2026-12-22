@@ -1,8 +1,21 @@
-# 🟡 «Валентинки»: полевая приёмка кнопки на машине парка (промт #268) 🗓 since:2026-11-30
+# 🟡 «Валентинки»: полевая приёмка нативного оформления на машине парка 🗓 since:2026-11-30
 
-**Статус:** открыто · ждёт выката клиента с встроенной поставкой и глазами оператора на машине парка
+**Статус:** открыто · ждёт выката клиента с нативным оформлением и глазами оператора на машине парка
 **Заведено:** 30.11.2026 (промт КАРМАНА #268, полоса 2)
-**Где сделано:** `electron-app/src/main/services/valentinkiService.ts`, IPC `clientOps:valentinki:*`, кнопка «💌 Валентинки» в `electron-app/src/renderer/src/ui/components/ClientOpsDialog.tsx`, **пункт «Валентинки» в `electron-app/src/renderer/src/ui/pages/SettingsPage.tsx`**, поставка — `electron-app/scripts/build-valentinki-zip.mjs` + `extraResources` (`valentinki.zip`, `valentinki-supply.json`), решение — [`docs/adr/0004`](../adr/0004-valentinki-supply-in-client.md)
+**Переписано 22.12.2026** (релиз v3.170.0): прежняя отдельная программа «Валентинки» больше не
+ставится и не запускается — оформление рисует нативный оверлей клиента (PR #2545, фаза Ф3 плана
+[`plans/valentinki-native-port-2026-12.md`](../plans/valentinki-native-port-2026-12.md)). Пункт
+остаётся открытым, но предмет приёмки другой: на машине парка, где прежняя программа ещё стоит,
+оператор выбирает «Заменить нативным оформлением» (снимаются её процессы, папки и ярлыки
+автозапуска) или «Оставить отдельную программу», а нативное оформление принимается глазами.
+**Где сделано:** `electron-app/src/main/services/valentinkiService.ts` (нативное состояние, запуск
+оверлея, решение по прежней программе), `electron-app/src/main/services/valentinkiLegacy.ts`
+(поиск прежней программы и её разовый снос), `electron-app/src/main/services/valentinkiOverlay.ts`
+(оверлей), `electron-app/src/main/ipc/register/clientOps.ts` (каналы `clientOps:valentinki:*`),
+`electron-app/src/preload/index.ts`, `electron-app/src/renderer/src/ui/pages/SettingsPage.tsx`,
+`electron-app/src/renderer/src/ui/components/ClientOpsDialog.tsx`,
+`android-app/src/core/tabletDomains.ts` (отказ на планшете), решение —
+[`docs/adr/0004`](../adr/0004-valentinki-supply-in-client.md) (п.10)
 
 ## Что изменилось в промте #285 (30.11.2026)
 
