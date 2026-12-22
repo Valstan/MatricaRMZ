@@ -128,7 +128,7 @@ Add-MpPreference -ExclusionPath "$env:APPDATA\@matricarmz","$env:LOCALAPPDATA\Pr
 
 - Отчёт по модулю: `docs/reports/engine-data-import-fixes-2026-12-11.md`.
 - Отчёт по «Валентинкам»: `docs/reports/valentinki-check-fixes-2026-12-15.md`.
-- Пункт с решениями владельца: `docs/pending/valentinki-defender-and-install-decisions-2026-12-15.md`.
+- Пункт с решениями владельца (закрыт 22.12.2026 переходом на нативное оформление, PR #2545): решение — `docs/adr/0004-valentinki-supply-in-client.md` (п.10), план — `docs/plans/valentinki-native-port-2026-12.md`.
 - Живые проверки модуля: `docs/pending/engine-data-import-live-checks-2026-12-14.md`.
 - Правка кнопки: PR #2462 (`fix/valentinki-button-installs-missing-program`).
 - Снимки: `live-client-3.167.0-welcome/main-screen.png`, `live-client-3.168.0-welcome/main-screen.png`.
