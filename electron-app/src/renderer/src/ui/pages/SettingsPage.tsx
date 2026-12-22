@@ -153,6 +153,17 @@ export function SettingsPage(props: {
   // Настройки оформления — из файла прежней программы (своего места настроек у клиента
   // нет). Читаем их отдельным каналом: показ должен отражать файл, а не кэш.
   const [valentinkiSettingsState, setValentinkiSettingsState] = useState<ValentinkiSettings | null>(null);
+  /**
+   * Запуск оформления вручную — только там, где он вообще возможен.
+   *
+   * Пока оператор не выбрал, что делать с прежней отдельной программой, натив включать
+   * нельзя (два источника оформления на одной машине быть не должно) — кнопка запуска в
+   * этом состоянии обещала бы отказ. Значит, в этом состоянии остаются только две кнопки
+   * выбора.
+   */
+  const canStartOverlay = Boolean(
+    valentinki && !(valentinki.legacyChoice === '' && valentinki.legacyInstalled),
+  );
 
   function formatError(e: unknown): string {
     if (e == null) return 'unknown error';
@@ -1175,20 +1186,21 @@ export function SettingsPage(props: {
                   ) : null}
                 </div>
                 {/* Нативное оформление поднимает сам клиент; вручную — только если оператор
-                    его остановил (или пока не решён вопрос с прежней программой). */}
+                    его остановил (или пока не решён вопрос с прежней программой). Пока решение
+                    не принято, кнопки запуска нет: она бы только обещала отказ. */}
                 {valentinki?.running ? (
                   <div>
                     <Button variant="ghost" onClick={() => void stopValentinki()} disabled={valentinkiBusy}>
                       Остановить оформление
                     </Button>
                   </div>
-                ) : (
+                ) : canStartOverlay ? (
                   <div>
                     <Button variant="primary" onClick={() => void startValentinki()} disabled={valentinkiBusy}>
                       Запустить оформление
                     </Button>
                   </div>
-                )}
+                ) : null}
                 {/* Решение по отдельной программе — пока его нет, нативное оформление не
                     включается: двух источников оформления на одной машине быть не должно. */}
                 {valentinki && !valentinki.unavailable && valentinki.legacyChoice === '' && valentinki.legacyInstalled ? (

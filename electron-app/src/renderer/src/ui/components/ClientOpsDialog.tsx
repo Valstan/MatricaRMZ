@@ -39,6 +39,16 @@ export function ClientOpsDialog(props: {
   const [valentinkiBusy, setValentinkiBusy] = useState(false);
   const [valentinkiStatus, setValentinkiStatus] = useState('');
   const [valentinkiError, setValentinkiError] = useState('');
+  /**
+   * Запуск оформления вручную — только там, где он вообще возможен.
+   *
+   * Пока оператор не выбрал, что делать с прежней отдельной программой, натив включать
+   * нельзя (два источника оформления на одной машине быть не должно) — кнопка запуска в
+   * этом состоянии обещала бы отказ.
+   */
+  const canStartOverlay = Boolean(
+    valentinki && !(valentinki.legacyChoice === '' && valentinki.legacyInstalled),
+  );
 
   useEffect(() => {
     if (!props.open) return;
@@ -246,11 +256,11 @@ export function ClientOpsDialog(props: {
               <Button data-valentinki-stop="1" onClick={() => void stopValentinki()} disabled={valentinkiBusy}>
                 💌 Остановить оформление
               </Button>
-            ) : (
+            ) : canStartOverlay ? (
               <Button data-valentinki-launch="1" onClick={() => void launchValentinki()} disabled={valentinkiBusy}>
                 💌 Запустить оформление
               </Button>
-            )}
+            ) : null}
             <span style={{ color: 'var(--subtle)', fontSize: 13 }}>{valentinkiStateText(valentinki)}</span>
           </div>
           {/* Решение по отдельной программе — пока его нет, нативное оформление не включается. */}

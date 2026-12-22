@@ -137,6 +137,12 @@ describe('клиент: прежнего контура в нём нет', () =>
     expect(DIALOG).toContain('legacyChoice');
   });
 
+  it('кнопка запуска оформления спрятана, пока решение по прежней программе не принято', () => {
+    // Иначе кнопка обещала бы отказ: натив включать, пока прежняя программа стоит, нельзя.
+    expect(SETTINGS).toContain('canStartOverlay');
+    expect(DIALOG).toContain('canStartOverlay');
+  });
+
   it('типы прежнего контура удалены из общего пакета', () => {
     expect(TYPES).not.toContain('ValentinkiInstallResult');
     expect(TYPES).not.toContain('ValentinkiEnsureResult');
