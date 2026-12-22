@@ -867,6 +867,8 @@ describe('ступень «На заводе» — по истории этап�
     { id: 'p2', arrivalDate: 5 * DAY, stageEntries: [{ code: 'arrival', name: 'Приемка', at: 5 * DAY, pass: 1 }, { code: 'shipped', name: 'Отгрузка', at: 9 * DAY, pass: 1 }] },
     // не приезжал — на заводе его тоже нет
     { id: 'p3', stageEntries: [{ code: 'ukladka', name: 'Укладка', at: 7 * DAY, pass: 1 }] },
+    // приход и отгрузка одной датой (дневная гранулярность) — уже не на заводе
+    { id: 'p4', arrivalDate: 5 * DAY, shippingDate: 5 * DAY },
   ] as unknown as EngineListItem[];
 
   it('ступень называется «На заводе» и в ней ОДИН вариант', () => {
