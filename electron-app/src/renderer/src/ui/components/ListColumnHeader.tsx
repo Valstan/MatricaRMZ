@@ -7,6 +7,7 @@ import {
   closeColumnMenu,
   getColumnMenuState,
   getHeaderDragState,
+  headerDropTarget,
   openColumnMenu,
   setHeaderDragState,
   subscribeColumnMenu,
@@ -83,8 +84,23 @@ export function ListColumnHeaderCell(props: {
   const menuState = useColumnMenuState();
   /** Ключ шапки: по нему меню знает, кто его открыл. */
   const cellKey = React.useId();
-  /** Тяга началась с крестика или с ручки ширины — колонку так не тащат. */
-  const skipDragRef = React.useRef(false);
+  const thRef = React.useRef<HTMLTableCellElement | null>(null);
+  /**
+   * Тяга шапки мышью/пером: pointer capture на ячейке, цель и сторона — по координате.
+   *
+   * Раньше перетаскивание висело на нативном HTML5 drag-and-drop у `<th>`: в реальном
+   * окне Electron жест не поднимался (drag-and-drop табличной ячейки), хотя синтетические
+   * DragEvent в смоуке проходили. Поэтому тянем сами — pointer-событиями, как ручка ширины;
+   * клик без движения остаётся сортировкой.
+   */
+  const dragRef = React.useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    dragging: boolean;
+    targetId: string | null;
+    position: HeaderDropPosition;
+  } | null>(null);
 
   const width = props.layout.widthOf(props.columnId);
   const isDragging = dragState.draggingId === props.columnId;
@@ -102,51 +118,85 @@ export function ListColumnHeaderCell(props: {
     return [...ordered, ...extra];
   }, [props.columns, props.layout.order]);
 
+  /** Шапка под курсором в этой же таблице (кроме собственной). */
+  function headerUnderPointer(clientX: number): { id: string; position: HeaderDropPosition } | null {
+    const table = thRef.current?.closest('table');
+    if (!table) return null;
+    const cells = Array.from(table.querySelectorAll<HTMLTableCellElement>('thead th[data-list-col-header]')).map((cell) => {
+      const rect = cell.getBoundingClientRect();
+      return { id: cell.getAttribute('data-list-col-header') ?? '', left: rect.left, width: rect.width };
+    });
+    return headerDropTarget(clientX, cells, props.columnId);
+  }
+
   function handleMouseDown(event: React.MouseEvent<HTMLTableCellElement>) {
     const target = event.target as HTMLElement | null;
     // С крестика и с ручки ширины колонку не перетаскивают — это другие действия.
-    skipDragRef.current = Boolean(target?.closest?.('[data-list-col-hide], [data-col-resize]'));
-  }
-
-  function handleDragStart(event: React.DragEvent<HTMLTableCellElement>) {
-    if (skipDragRef.current) {
-      skipDragRef.current = false;
-      event.preventDefault();
-      return;
-    }
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', props.columnId);
-    setHeaderDragState({ draggingId: props.columnId, targetId: null, position: 'before' });
-  }
-
-  function handleDragOver(event: React.DragEvent<HTMLTableCellElement>) {
-    const state = getHeaderDragState();
-    if (!state.draggingId || state.draggingId === props.columnId) return;
-    // Колонка из другого списка сюда не встанет — и тянуть её нельзя.
-    if (!props.layout.order.includes(state.draggingId)) return;
+    if (target?.closest?.('[data-list-col-hide], [data-col-resize]')) return;
+    // Тяга шапки не должна выделять текст; click (сортировка) это не отменяет.
     event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    const rect = event.currentTarget.getBoundingClientRect();
-    const position: HeaderDropPosition = event.clientX < rect.left + rect.width / 2 ? 'before' : 'after';
-    if (state.targetId !== props.columnId || state.position !== position) {
-      setHeaderDragState({ ...state, targetId: props.columnId, position });
+  }
+
+  function handlePointerDown(event: React.PointerEvent<HTMLTableCellElement>) {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest?.('[data-list-col-hide], [data-col-resize]')) return;
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      dragging: false,
+      targetId: null,
+      position: 'before',
+    };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // pointer уже отпущен — тяга пойдёт без capture до первого up/cancel
     }
   }
 
-  function handleDrop(event: React.DragEvent<HTMLTableCellElement>) {
-    event.preventDefault();
+  function handlePointerMove(event: React.PointerEvent<HTMLTableCellElement>) {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!drag.dragging) {
+      // Порог, чтобы щелчок по шапке (сортировка) не считался перетаскиванием.
+      if (Math.abs(event.clientX - drag.startX) < 4 && Math.abs(event.clientY - drag.startY) < 4) return;
+      drag.dragging = true;
+      setHeaderDragState({ draggingId: props.columnId, targetId: null, position: 'before' });
+    }
+    const hit = headerUnderPointer(event.clientX);
+    drag.targetId = hit?.id ?? null;
+    drag.position = hit?.position ?? 'before';
     const state = getHeaderDragState();
-    const draggedId = state.draggingId;
+    if (state.targetId !== drag.targetId || state.position !== drag.position) {
+      setHeaderDragState({ draggingId: props.columnId, targetId: drag.targetId, position: drag.position });
+    }
+  }
+
+  function finishPointerDrag(event: React.PointerEvent<HTMLTableCellElement>) {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    dragRef.current = null;
+    try {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // capture уже нет — тяга всё равно завершена
+    }
     setHeaderDragState({ draggingId: null, targetId: null, position: 'before' });
-    if (!draggedId || draggedId === props.columnId) return;
-    if (!props.layout.order.includes(draggedId)) return;
-    props.layout.moveColumnTo(draggedId, props.columnId, state.position);
+    if (!drag.dragging) return;
+    // pointercancel — отмена без перестановки; при pointerup цель берём по точке отпускания.
+    const hit = event.type === 'pointerup' ? headerUnderPointer(event.clientX) : null;
+    const target = hit ?? (drag.targetId ? { id: drag.targetId, position: drag.position } : null);
+    if (target && props.layout.order.includes(props.columnId)) {
+      props.layout.moveColumnTo(props.columnId, target.id, target.position);
+    }
     swallowNextClick();
   }
 
-  function handleDragEnd() {
-    const state = getHeaderDragState();
-    if (state.draggingId !== props.columnId) return;
+  function handleLostPointerCapture() {
+    if (!dragRef.current) return;
+    dragRef.current = null;
     setHeaderDragState({ draggingId: null, targetId: null, position: 'before' });
     swallowNextClick();
   }
@@ -170,15 +220,16 @@ export function ListColumnHeaderCell(props: {
 
   return (
     <th
+      ref={thRef}
       data-list-col-header={props.columnId}
       data-list-col-drop={isDropTarget ? dragState.position : undefined}
       data-list-col-dragging={isDragging ? 'true' : undefined}
-      draggable
       onMouseDown={handleMouseDown}
-      onDragStart={handleDragStart}
-      onDragOver={handleDragOver}
-      onDrop={handleDrop}
-      onDragEnd={handleDragEnd}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={finishPointerDrag}
+      onPointerCancel={finishPointerDrag}
+      onLostPointerCapture={handleLostPointerCapture}
       onContextMenu={handleContextMenu}
       onClick={props.onClick}
       {...listHeaderKindProps(props.kind, props.label)}

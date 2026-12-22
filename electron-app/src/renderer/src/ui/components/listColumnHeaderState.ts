@@ -12,6 +12,29 @@
 /** Куда встанет перетаскиваемая колонка относительно колонки-цели. */
 export type HeaderDropPosition = 'before' | 'after';
 
+/** Клетка шапки для расчёта цели броска: id + горизонтальные координаты. */
+export type HeaderDropCell = { id: string; left: number; width: number };
+
+/**
+ * Куда встанет перетаскиваемая колонка при курсоре на `clientX`: ближайшая чужая
+ * шапка под курсором и её половина (левая — `before`, правая — `after`).
+ *
+ * Чистая функция: DOM-геометрию ей отдаёт компонент; так её можно проверить тестом
+ * без браузера. Своя колонка целью не считается (бросок на себя порядок не меняет).
+ */
+export function headerDropTarget(
+  clientX: number,
+  cells: readonly HeaderDropCell[],
+  sourceId: string,
+): { id: string; position: HeaderDropPosition } | null {
+  for (const cell of cells) {
+    if (!cell.id || cell.id === sourceId) continue;
+    if (clientX < cell.left || clientX > cell.left + cell.width) continue;
+    return { id: cell.id, position: clientX < cell.left + cell.width / 2 ? 'before' : 'after' };
+  }
+  return null;
+}
+
 export type HeaderDragState = {
   /** Колонка, которую сейчас тянут (null — тяги нет). */
   draggingId: string | null;

@@ -54,14 +54,17 @@ describe('шапка колонки — единый экран управлен
   });
 
   it('перетаскивание шапки меняет порядок колонок', () => {
-    expect(HEADER).toContain('draggable');
-    expect(HEADER).toContain('onDragStart');
-    expect(HEADER).toContain('onDragOver');
-    expect(HEADER).toContain('onDrop');
-    expect(HEADER).toContain('onDragEnd');
+    // Владелец 22.12.2026: в реальном окне нативный HTML5-drag табличной ячейки не
+    // поднимался — тянем шапку pointer-событиями (как ручку ширины), с pointer capture.
+    expect(HEADER).toContain('onPointerDown');
+    expect(HEADER).toContain('onPointerMove');
+    expect(HEADER).toContain('onPointerUp');
+    expect(HEADER).toContain('setPointerCapture');
+    expect(HEADER).not.toContain('draggable');
     // Порядок меняет раскладка, а не компонент: состояние — в общем хранилище.
     expect(LAYOUT).toContain('moveColumnTo');
     expect(STATE).toContain('export function setHeaderDragState');
+    expect(STATE).toContain('export function headerDropTarget');
   });
 
   it('с крестика и с ручки ширины колонку не перетаскивают', () => {
