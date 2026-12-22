@@ -297,8 +297,8 @@ export type ValentinkiState = {
   /** Оверлей сейчас виден (иначе скрыт — с причиной). */
   visible: boolean;
   /**
-   * Почему оверлей скрыт: «ok», «disabled», «screen-locked», «matrix-focused», «idle»
-   * или «выключен», когда окно не поднято вовсе.
+   * Почему оверлей скрыт: «ok», «disabled», «screen-locked» или «выключен»,
+   * когда окно не поднято вовсе.
    */
   reason: string;
   /** Настройки оформления — из файла самой программы (`settings.ini`). */
@@ -331,6 +331,28 @@ export type ValentinkiState = {
 export type ValentinkiPhase = 'checking' | 'removing' | 'starting' | 'done' | 'error';
 
 /**
+ * Место и масштаб нативного виджета «Календарь РМЗ» на основном экране.
+ *
+ * `x` и `y` — левый верхний угол виджета в координатах основного экрана (DIP),
+ * `scale` — множитель к базовым размерам из секции `[widget]` файла настроек.
+ * Это не настройка праздничного оформления: место и размер оператор задаёт мышью
+ * прямо на рабочем столе, поэтому хранит их сам нативный оверлей, а не `settings.ini`.
+ */
+export type ValentinkiOverlayWidgetLayout = {
+  x: number;
+  y: number;
+  scale: number;
+};
+
+/** Прямоугольник виджета в координатах окна оверлея (DIP). */
+export type ValentinkiOverlayBounds = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+/**
  * Состояние сцены оверлея — что рисовать прямо сейчас.
  *
  * Главный процесс читает настройки и раз в секунду отправляет это в сцену; сцена рисует
@@ -341,6 +363,8 @@ export type ValentinkiOverlaySceneState = {
   clock: boolean;
   /** Внешний вид виджета — секция `[widget]` файла программы. */
   appearance: ValentinkiWidgetAppearance;
+  /** Место и масштаб виджета; `null` — умолчание программы (справа над панелью задач). */
+  layout: ValentinkiOverlayWidgetLayout | null;
   /** Цвета этажей виджета: цвет этажа → общий `fg` → цвет темы. */
   colors: { floor1: string; floor2: string; floor3: string };
   /** Геометрия экрана: размеры и нижняя граница рабочей области (верх панели задач). */
@@ -5286,5 +5310,4 @@ export type MatricaApi = {
     logEvent: (args: AiAgentLogRequest) => Promise<AiAgentLogResponse>;
   };
 };
-
 

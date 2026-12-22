@@ -33,6 +33,7 @@ export default defineConfig({
           index: resolve(__dirname, 'src/preload/index.ts'),
           update: resolve(__dirname, 'src/preload/update.ts'),
           startup: resolve(__dirname, 'src/preload/startup.ts'),
+          overlay: resolve(__dirname, 'src/preload/overlay.ts'),
         },
         output: {
           // В Windows preload по умолчанию исполняется как CommonJS.
@@ -208,5 +209,4 @@ export default defineConfig({
     plugins: [react()],
   },
 });
-
 
