@@ -1,4 +1,8 @@
-import type { ValentinkiOverlaySceneState } from '@matricarmz/shared';
+import type {
+  ValentinkiOverlayBounds,
+  ValentinkiOverlaySceneState,
+  ValentinkiOverlayWidgetLayout,
+} from '@matricarmz/shared';
 
 import {
   VALENTINKI_FIREWORK_FIRST_SALVO_DELAY_SECONDS,
@@ -26,6 +30,12 @@ import {
   valentinkiNeonModeIndex,
   valentinkiNeonSegmentColor,
 } from './neon.js';
+import {
+  moveValentinkiWidget,
+  resizeValentinkiWidget,
+  type ValentinkiWidgetInteractionStart,
+  type ValentinkiWidgetRect,
+} from './widgetLayout.js';
 
 /**
  * Сцена нативного оверлея — то, что видно оператору поверх чужих программ.
@@ -53,6 +63,33 @@ const FIT_SIZE_MAX = 160;
 
 /** Текущее состояние сцены (последнее полученное от главного процесса). */
 let state: ValentinkiOverlaySceneState | null = null;
+
+type ValentinkiOverlayBridge = {
+  reportBounds: (bounds: ValentinkiOverlayBounds) => void;
+  commitLayout: (layout: ValentinkiOverlayWidgetLayout) => void;
+  beginInteraction: () => void;
+  endInteraction: () => void;
+  setPointerInside: (inside: boolean) => void;
+};
+
+/** Элементы виджета «Календарь РМЗ». */
+let clockEl: HTMLDivElement | null = null;
+let clockFloorsEl: HTMLDivElement | null = null;
+let clockResizeEl: HTMLDivElement | null = null;
+/** Локальная раскладка на время перетаскивания/изменения размера — чтобы не ждать тика. */
+let activeLayout: ValentinkiOverlayWidgetLayout | null = null;
+/** Текущее перетаскивание или изменение размера. */
+let widgetInteraction: {
+  kind: 'move' | 'resize';
+  pointerId: number;
+  startX: number;
+  startY: number;
+  start: ValentinkiWidgetInteractionStart;
+} | null = null;
+
+function overlayBridge(): ValentinkiOverlayBridge | null {
+  return window.matricaValentinkiOverlay ?? null;
+}
 
 /** Холст неоновой ленты. */
 let canvas: HTMLCanvasElement | null = null;
@@ -109,13 +146,29 @@ function capitalize(text: string): string {
  * Раскладка повторяет её: время вписывается в ширину из настроек, боковые этажи — в 0,9
  * ширины времени, у каждой строки тень со сдвигом +1/+2 px.
  */
-function renderClock(): void {
-  const root = document.getElementById('clock');
-  if (!root || !state) return;
-  root.textContent = '';
-  root.className = '';
-  if (!state.clock) return;
+function effectiveLayout(): ValentinkiOverlayWidgetLayout | null {
+  return activeLayout ?? state?.layout ?? null;
+}
 
+function widgetRect(rect: DOMRect): ValentinkiWidgetRect {
+  return { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+}
+
+function renderClock(): void {
+  const root = clockEl;
+  const floors = clockFloorsEl;
+  if (!root || !floors || !state) return;
+  floors.textContent = '';
+  if (!state.clock) {
+    root.style.display = 'none';
+    root.classList.remove('oneline');
+    overlayBridge()?.reportBounds({ x: 0, y: 0, width: 0, height: 0 });
+    return;
+  }
+  root.style.display = 'block';
+
+  const layout = effectiveLayout();
+  const scale = layout?.scale ?? 1;
   const a = state.appearance;
   const colors = state.colors;
   const now = new Date();
@@ -128,7 +181,18 @@ function renderClock(): void {
   const dayMonth = `${dayNumber} ${new Intl.DateTimeFormat('ru-RU', { month: 'long' }).format(now)}`;
 
   root.style.fontFamily = `"${font}", "Segoe UI", sans-serif`;
-  root.style.bottom = `${state.geometry.screenHeight - state.geometry.workAreaBottom + MARGIN_BOTTOM}px`;
+  if (layout) {
+    root.style.left = `${layout.x}px`;
+    root.style.top = `${layout.y}px`;
+    root.style.right = 'auto';
+    root.style.bottom = 'auto';
+  } else {
+    root.style.left = 'auto';
+    root.style.top = 'auto';
+    root.style.right = '10px';
+    root.style.bottom = `${state.geometry.screenHeight - state.geometry.workAreaBottom + MARGIN_BOTTOM}px`;
+  }
+  root.classList.toggle('oneline', a.variant === 1);
 
   const floor = (text: string, color: string, weight: string, sizePx: number): HTMLDivElement => {
     const el = document.createElement('div');
@@ -140,23 +204,111 @@ function renderClock(): void {
   };
 
   if (a.variant === 1) {
-    root.className = 'oneline';
-    root.appendChild(
-      floor(`${weekdayShort}, ${dayNumber} ${monthShort}, ${timeText}`, colors.floor2, a.bold ? '700' : '400', Math.round(a.size * 1.3333)),
+    floors.appendChild(
+      floor(
+        `${weekdayShort}, ${dayNumber} ${monthShort}, ${timeText}`,
+        colors.floor2,
+        a.bold ? '700' : '400',
+        a.size * 1.3333 * scale,
+      ),
     );
-    return;
+  } else {
+    const sideWeight = a.bold ? '700' : '400';
+    const timeSize = fitSize(timeText, font, '700', a.width * scale);
+    const timeWidth = measure(timeText, font, '700', timeSize);
+    const sideSize = Math.min(
+      fitSize(weekdayLong, font, sideWeight, timeWidth * SIDE_WIDTH_RATIO),
+      fitSize(dayMonth, font, sideWeight, timeWidth * SIDE_WIDTH_RATIO),
+    );
+    floors.appendChild(floor(weekdayLong, colors.floor1, sideWeight, sideSize));
+    floors.appendChild(floor(timeText, colors.floor2, '700', timeSize));
+    floors.appendChild(floor(dayMonth, colors.floor3, sideWeight, sideSize));
   }
 
-  const sideWeight = a.bold ? '700' : '400';
-  const timeSize = fitSize(timeText, font, '700', a.width);
-  const timeWidth = measure(timeText, font, '700', timeSize);
-  const sideSize = Math.min(
-    fitSize(weekdayLong, font, sideWeight, timeWidth * SIDE_WIDTH_RATIO),
-    fitSize(dayMonth, font, sideWeight, timeWidth * SIDE_WIDTH_RATIO),
-  );
-  root.appendChild(floor(weekdayLong, colors.floor1, sideWeight, sideSize));
-  root.appendChild(floor(timeText, colors.floor2, '700', timeSize));
-  root.appendChild(floor(dayMonth, colors.floor3, sideWeight, sideSize));
+  let rect = root.getBoundingClientRect();
+  if (layout) {
+    const x = Math.min(Math.max(0, layout.x), Math.max(0, state.geometry.screenWidth - rect.width));
+    const y = Math.min(Math.max(0, layout.y), Math.max(0, state.geometry.screenHeight - rect.height));
+    const clamped = { x: Math.round(x), y: Math.round(y), scale: layout.scale };
+    if (clamped.x !== layout.x || clamped.y !== layout.y) {
+      if (activeLayout) activeLayout = clamped;
+      else state.layout = clamped;
+      root.style.left = `${clamped.x}px`;
+      root.style.top = `${clamped.y}px`;
+      rect = root.getBoundingClientRect();
+      overlayBridge()?.commitLayout(clamped);
+    }
+  }
+  overlayBridge()?.reportBounds({
+    x: rect.left,
+    y: rect.top,
+    width: rect.width,
+    height: rect.height,
+  });
+}
+
+/* ───────────────────────── Перетаскивание и размер виджета ───────────────────────── */
+
+function beginWidgetInteraction(kind: 'move' | 'resize', event: PointerEvent): void {
+  if (!state?.clock || !clockEl || event.button !== 0 || widgetInteraction) return;
+  const rect = clockEl.getBoundingClientRect();
+  const layout = effectiveLayout() ?? {
+    x: Math.round(rect.left),
+    y: Math.round(rect.top),
+    scale: 1,
+  };
+  widgetInteraction = {
+    kind,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    start: { layout: { ...layout }, rect: widgetRect(rect) },
+  };
+  activeLayout = { ...layout };
+  overlayBridge()?.beginInteraction();
+  clockEl.setPointerCapture?.(event.pointerId);
+  clockEl.dataset[kind === 'move' ? 'dragging' : 'resizing'] = '1';
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+function onWidgetPointerMove(event: PointerEvent): void {
+  const interaction = widgetInteraction;
+  if (!interaction || event.pointerId !== interaction.pointerId || !state) return;
+  const next =
+    interaction.kind === 'move'
+      ? moveValentinkiWidget(
+          interaction.start,
+          event.clientX - interaction.startX,
+          event.clientY - interaction.startY,
+          state.geometry.screenWidth,
+          state.geometry.screenHeight,
+        )
+      : resizeValentinkiWidget(
+          interaction.start,
+          { x: interaction.startX, y: interaction.startY },
+          { x: event.clientX, y: event.clientY },
+          state.geometry.screenWidth,
+          state.geometry.screenHeight,
+        );
+  activeLayout = next;
+  renderClock();
+  overlayBridge()?.commitLayout(activeLayout ?? next);
+  event.preventDefault();
+}
+
+function endWidgetInteraction(event: PointerEvent): void {
+  const interaction = widgetInteraction;
+  if (!interaction || event.pointerId !== interaction.pointerId) return;
+  widgetInteraction = null;
+  if (clockEl?.hasPointerCapture(event.pointerId)) clockEl.releasePointerCapture(event.pointerId);
+  if (clockEl) {
+    delete clockEl.dataset.dragging;
+    delete clockEl.dataset.resizing;
+  }
+  if (activeLayout) overlayBridge()?.commitLayout(activeLayout);
+  overlayBridge()?.endInteraction();
+  event.preventDefault();
 }
 
 /* ───────────────────────── Сцена неоновой ленты ───────────────────────── */
@@ -569,6 +721,15 @@ function syncAnimation(): void {
 export function applyState(next: ValentinkiOverlaySceneState | null): void {
   const wasFireworks = Boolean(state?.fireworks.enabled);
   state = next;
+  if (
+    activeLayout &&
+    next?.layout &&
+    next.layout.x === activeLayout.x &&
+    next.layout.y === activeLayout.y &&
+    next.layout.scale === activeLayout.scale
+  ) {
+    activeLayout = null;
+  }
   renderClock();
   syncAnimation();
   if (state?.neon.enabled) {
@@ -596,12 +757,32 @@ function boot(): void {
   ctx = canvas?.getContext('2d') ?? null;
   const measureCanvas = document.createElement('canvas');
   measureCtx = measureCanvas.getContext('2d');
+  clockEl = document.getElementById('clock') as HTMLDivElement | null;
+  clockFloorsEl = document.getElementById('clock-floors') as HTMLDivElement | null;
+  clockResizeEl = document.getElementById('clock-resize') as HTMLDivElement | null;
+  clockEl?.addEventListener('pointerdown', (event) => {
+    if (event.target === clockResizeEl) return;
+    beginWidgetInteraction('move', event);
+  });
+  clockResizeEl?.addEventListener('pointerdown', (event) => {
+    event.stopPropagation();
+    beginWidgetInteraction('resize', event);
+  });
+  window.addEventListener('pointermove', onWidgetPointerMove);
+  window.addEventListener('pointerup', endWidgetInteraction);
+  window.addEventListener('pointercancel', endWidgetInteraction);
+  clockEl?.addEventListener('pointerenter', () => overlayBridge()?.setPointerInside(true));
+  clockEl?.addEventListener('pointerleave', () => {
+    if (!widgetInteraction) overlayBridge()?.setPointerInside(false);
+  });
   applyState(null);
 }
 
-// Сцена живёт в отдельном окне без прелоада: состояние приходит вызовом из главного процесса.
+// Сцена живёт в отдельном окне; состояние приходит вызовом из главного процесса, а жесты
+// виджета уходят в него через узкий preload-мост (`src/preload/overlay.ts`).
 declare global {
   interface Window {
+    matricaValentinkiOverlay?: ValentinkiOverlayBridge;
     __valentinkiApply?: (state: ValentinkiOverlaySceneState | null) => void;
     __valentinkiNeonDraws?: () => number;
     __valentinkiSalvoCount?: () => number;

@@ -1140,6 +1140,10 @@ export function SettingsPage(props: {
                   <div style={{ color: 'var(--muted)', fontSize: 12 }}>
                     Настройки оформления — здесь, в «Матрице РМЗ». Переключение действует сразу.
                   </div>
+                  <div style={{ color: 'var(--muted)', fontSize: 12 }}>
+                    Виджет «Календарь РМЗ» можно перетащить мышью и изменить размер за угол; он
+                    всегда поверх остальных окон.
+                  </div>
                   {valentinkiSettingsState
                     ? VALENTINKI_TOGGLES.map((item) => (
                         <div key={item.key} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -1702,4 +1706,3 @@ export function SettingsPage(props: {
     </div>
   );
 }
-

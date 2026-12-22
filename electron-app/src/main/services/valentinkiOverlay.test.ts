@@ -4,10 +4,15 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import {
+  normalizeValentinkiOverlayBounds,
+  normalizeValentinkiWidgetLayout,
+  parseValentinkiOverlayLayout,
   VALENTINKI_OVERLAY_DARK_COLOR,
-  VALENTINKI_OVERLAY_IDLE_SECONDS,
   VALENTINKI_OVERLAY_LIGHT_COLOR,
+  VALENTINKI_WIDGET_SCALE_MAX,
+  VALENTINKI_WIDGET_SCALE_MIN,
   valentinkiOverlayFloorColors,
+  valentinkiOverlayPointHitsWidget,
   valentinkiOverlayShowDecision,
 } from './valentinkiOverlay.js';
 import { VALENTINKI_WIDGET_DEFAULTS } from './valentinkiSettings.js';
@@ -16,20 +21,26 @@ import { VALENTINKI_WIDGET_DEFAULTS } from './valentinkiSettings.js';
  * Нативный оверлей «Валентинок» — хост окна и решение о показе.
  *
  * Electron в тесте не поднимается: проверяются чистые решения модуля — когда оверлей
- * показывается и какие цвета у виджета. Поведение окна (прозрачность, сквозной ввод,
- * always-on-top) проверено стендом Ф0 17.12.2026, а сама сцена — отдельным тестом.
+ * показывается, какие цвета у виджета, где он стоит и куда попадает мышь. Поведение окна
+ * (прозрачность, сквозной ввод, always-on-top) проверяется стендом и CI-сборкой.
  */
 
 /** Файл страницы сцены — в репозитории, а не в собранном клиенте. */
 const SCENE_HTML = readFileSync(fileURLToPath(new URL('../../renderer/overlay.html', import.meta.url)), 'utf8');
+const SCENE_SOURCE = readFileSync(
+  fileURLToPath(new URL('../../renderer/src/ui/valentinkiOverlay/scene.ts', import.meta.url)),
+  'utf8',
+);
+const PRELOAD_SOURCE = readFileSync(fileURLToPath(new URL('../../preload/overlay.ts', import.meta.url)), 'utf8');
+const VITE_CONFIG = readFileSync(
+  fileURLToPath(new URL('../../../electron.vite.config.ts', import.meta.url)),
+  'utf8',
+);
 
 describe('решение «показывать оверлей или прятать»', () => {
   const base = {
     enabled: true,
-    matrixFocused: false,
     screenLocked: false,
-    idleSeconds: 0,
-    idleThresholdSeconds: VALENTINKI_OVERLAY_IDLE_SECONDS,
   };
 
   it('включено, никто не мешает — показываем', () => {
@@ -50,31 +61,72 @@ describe('решение «показывать оверлей или прята
     });
   });
 
-  it('окно «Матрицы» в фокусе — прячем', () => {
-    expect(valentinkiOverlayShowDecision({ ...base, matrixFocused: true })).toEqual({
-      visible: false,
-      reason: 'matrix-focused',
+  it('фокус другого окна и простой не прячут: решение зависит только от включённости и блокировки', () => {
+    expect(valentinkiOverlayShowDecision({ enabled: true, screenLocked: false })).toEqual({
+      visible: true,
+      reason: 'ok',
     });
   });
 
-  it('простой дольше порога — прячем; меньше порога — показываем', () => {
-    expect(valentinkiOverlayShowDecision({ ...base, idleSeconds: VALENTINKI_OVERLAY_IDLE_SECONDS })).toEqual({
+  it('приоритет причин: выключено важнее блокировки', () => {
+    expect(valentinkiOverlayShowDecision({ enabled: false, screenLocked: true })).toEqual({
       visible: false,
-      reason: 'idle',
+      reason: 'disabled',
     });
-    expect(
-      valentinkiOverlayShowDecision({ ...base, idleSeconds: VALENTINKI_OVERLAY_IDLE_SECONDS - 1 }),
-    ).toEqual({ visible: true, reason: 'ok' });
-  });
-
-  it('приоритет причин: выключено важнее блокировки, блокировка — фокуса', () => {
-    expect(
-      valentinkiOverlayShowDecision({ ...base, enabled: false, screenLocked: true, matrixFocused: true }),
-    ).toEqual({ visible: false, reason: 'disabled' });
-    expect(valentinkiOverlayShowDecision({ ...base, screenLocked: true, matrixFocused: true })).toEqual({
+    expect(valentinkiOverlayShowDecision({ enabled: true, screenLocked: true })).toEqual({
       visible: false,
       reason: 'screen-locked',
     });
+  });
+});
+
+describe('место и размер виджета', () => {
+  it('нормализует раскладку и ограничивает масштаб разумными границами', () => {
+    expect(normalizeValentinkiWidgetLayout({ x: 100.4, y: 200.6, scale: 1.23456 })).toEqual({
+      x: 100,
+      y: 201,
+      scale: 1.235,
+    });
+    expect(normalizeValentinkiWidgetLayout({ x: -5, y: -6, scale: 99 })).toEqual({
+      x: 0,
+      y: 0,
+      scale: VALENTINKI_WIDGET_SCALE_MAX,
+    });
+    expect(normalizeValentinkiWidgetLayout({ x: 10, y: 20, scale: 0.01 })?.scale).toBe(
+      VALENTINKI_WIDGET_SCALE_MIN,
+    );
+    expect(normalizeValentinkiWidgetLayout(null)).toBeNull();
+    expect(normalizeValentinkiWidgetLayout({ x: '10', y: 20, scale: 1 })).toBeNull();
+  });
+
+  it('битый файл раскладки не роняет оверлей — берётся умолчание', () => {
+    expect(parseValentinkiOverlayLayout('{"x":12,"y":34,"scale":1.5}')).toEqual({
+      x: 12,
+      y: 34,
+      scale: 1.5,
+    });
+    expect(parseValentinkiOverlayLayout('not json')).toBeNull();
+    expect(parseValentinkiOverlayLayout(undefined)).toBeNull();
+  });
+
+  it('прямоугольник виджета принимается только с неотрицательными размерами', () => {
+    expect(normalizeValentinkiOverlayBounds({ x: 1, y: 2, width: 3, height: 4 })).toEqual({
+      x: 1,
+      y: 2,
+      width: 3,
+      height: 4,
+    });
+    expect(normalizeValentinkiOverlayBounds({ x: 1, y: 2, width: -1, height: 4 })).toBeNull();
+    expect(normalizeValentinkiOverlayBounds({ x: 1, y: 2, width: '3', height: 4 })).toBeNull();
+  });
+
+  it('мышь ловит только виджет с небольшим запасом, а не весь экран', () => {
+    const bounds = { x: 100, y: 200, width: 50, height: 40 };
+    expect(valentinkiOverlayPointHitsWidget({ x: 125, y: 220 }, bounds, 3)).toBe(true);
+    expect(valentinkiOverlayPointHitsWidget({ x: 98, y: 220 }, bounds, 3)).toBe(true);
+    expect(valentinkiOverlayPointHitsWidget({ x: 96, y: 220 }, bounds, 3)).toBe(false);
+    expect(valentinkiOverlayPointHitsWidget({ x: 125, y: 220 }, null, 3)).toBe(false);
+    expect(valentinkiOverlayPointHitsWidget({ x: 125, y: 220 }, { ...bounds, width: 0 }, 3)).toBe(false);
   });
 });
 
@@ -121,13 +173,32 @@ describe('страница сцены', () => {
   });
 
   it('сцена принимает состояние из главного процесса', () => {
-    const scene = readFileSync(
-      fileURLToPath(new URL('../../renderer/src/ui/valentinkiOverlay/scene.ts', import.meta.url)),
-      'utf8',
-    );
-    expect(scene).toContain('window.__valentinkiApply');
+    expect(SCENE_SOURCE).toContain('window.__valentinkiApply');
     // Формулы рисунков — из модуля, а не продублированы в сцене.
-    expect(scene).toContain("from './neon.js'");
-    expect(scene).not.toContain('function valentinkiNeonLevel');
+    expect(SCENE_SOURCE).toContain("from './neon.js'");
+    expect(SCENE_SOURCE).not.toContain('function valentinkiNeonLevel');
+  });
+
+  it('у виджета есть ручка изменения размера и перетаскивание', () => {
+    expect(SCENE_HTML).toContain('id="clock-resize"');
+    expect(SCENE_HTML).toContain('id="clock-floors"');
+    expect(SCENE_HTML).toContain('cursor: nwse-resize');
+    expect(SCENE_HTML).toContain('pointer-events: none');
+    expect(SCENE_SOURCE).toContain('beginWidgetInteraction');
+    expect(SCENE_SOURCE).toContain('resizeValentinkiWidget');
+    expect(SCENE_SOURCE).toContain('setPointerCapture');
+    expect(SCENE_SOURCE).toContain('reportBounds');
+    expect(SCENE_SOURCE).toContain('commitLayout');
+  });
+
+  it('сцена и главный процесс связаны отдельным preload-мостом', () => {
+    expect(PRELOAD_SOURCE).toContain("exposeInMainWorld('matricaValentinkiOverlay'");
+    expect(PRELOAD_SOURCE).toContain('valentinki-overlay:layout');
+    expect(PRELOAD_SOURCE).toContain('valentinki-overlay:bounds');
+    expect(PRELOAD_SOURCE).toContain('valentinki-overlay:interaction');
+    expect(PRELOAD_SOURCE).toContain('valentinki-overlay:pointer-inside');
+    expect(VITE_CONFIG, 'overlay.cjs должен собираться вместе с остальными preload').toContain(
+      "overlay: resolve(__dirname, 'src/preload/overlay.ts')",
+    );
   });
 });

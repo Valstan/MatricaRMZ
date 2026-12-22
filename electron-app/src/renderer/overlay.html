@@ -24,27 +24,69 @@
         position: absolute;
         inset: 0;
         display: block;
+        pointer-events: none;
       }
       #clock {
         position: absolute;
-        right: 10px;
+        display: block;
+        line-height: 1;
+        white-space: nowrap;
+        cursor: move;
+      }
+      #clock-floors {
         display: flex;
         flex-direction: column;
         align-items: center;
-        line-height: 1;
-        white-space: nowrap;
       }
-      #clock > div {
+      #clock-floors > div {
         text-shadow: 1px 2px 0 rgba(0, 0, 0, 0.51);
       }
-      #clock.oneline {
+      #clock.oneline #clock-floors {
         display: block;
+      }
+      #clock:hover,
+      #clock[data-dragging],
+      #clock[data-resizing] {
+        outline: 1px dashed rgba(255, 255, 255, 0.45);
+        outline-offset: 4px;
+        border-radius: 4px;
+      }
+      #clock-resize {
+        position: absolute;
+        right: -3px;
+        bottom: -3px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        border-radius: 4px;
+        background: rgba(20, 20, 20, 0.62);
+        cursor: nwse-resize;
+        opacity: 0;
+        transition: opacity 0.12s ease;
+      }
+      #clock:hover #clock-resize,
+      #clock[data-dragging] #clock-resize,
+      #clock[data-resizing] #clock-resize {
+        opacity: 1;
+      }
+      #clock-resize::after {
+        content: '';
+        box-sizing: border-box;
+        width: 9px;
+        height: 9px;
+        border-right: 2px solid #fff;
+        border-bottom: 2px solid #fff;
       }
     </style>
   </head>
   <body>
     <canvas id="neon"></canvas>
-    <div id="clock"></div>
+    <div id="clock" title="Перетащите часы, чтобы переместить. Потяните за угол, чтобы изменить размер.">
+      <div id="clock-floors"></div>
+      <div id="clock-resize" aria-hidden="true"></div>
+    </div>
     <script type="module" src="/src/ui/valentinkiOverlay/scene.ts"></script>
   </body>
 </html>
