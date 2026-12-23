@@ -61,3 +61,12 @@
 - **Заголовок колонки в шапке несёт служебные знаки**: «×» от кнопки отключения колонки и «▲/▼» от сортировки — искомый заголовок искать по тексту без них (`Вид× ▲` ⇒ «Вид»), иначе поиск колонки не находит (26.11.2026).
 - **Смоук в СВОЁМ worktree: ABI-свап делается в нём же** — `node_modules/.pnpm` в worktree свой, а `better_sqlite3.node` — hard link на стор pnpm. Рабочий порядок: снести файл (в корзину), положить бинарь из `.verifier-electron/abi-electron-20261021/` ГЛАВНОГО дерева, после смоука — вернуть Node-ABI тем же порядком (`abi-node-20261019/`). Стор при этом не портится: снятый hard link остаётся в сторе (26.11.2026, нитка «промт КАРМАНА #163»).
 - **`.env.dev` в worktree надо свой**: `backend-api/.env.dev` с `PGDATABASE=matricarmz_dev_lane1`, `PORT=3002`, `MATRICA_API_URL=http://127.0.0.1:3002` — скилловый `start-backend.ps1 -Stand lane1` ставит только `PG_VERIFY_DB`, а бэкенд читает `PG*`; без правки `.env.dev` стенд молча уходит в общую БД (26.11.2026).
+
+## ⚠️ Запуск CDP-стенда в сессии DSH (23.12.2026)
+
+- В окружении DSH выставлен `ELECTRON_RUN_AS_NODE=1` — Electron стартует как Node и падает на `import { net } from 'electron'`. Перед запуском: `Remove-Item Env:ELECTRON_RUN_AS_NODE`.
+- Без sandbox Electron в этой сессии падает с `0xC0000005` ещё до окна: `$env:ELECTRON_DISABLE_SANDBOX='1'` (или `--no-sandbox`).
+- Запись в `%APPDATA%\@matricarmz\electron-app-cdp-*` из Electron — `Отказано в доступе (0x5)` (DevToolsActivePort, lock file). Лечится dev-only переопределением: `$env:MATRICA_CDP_USER_DATA_DIR='D:\valstan\REPO\MatricaRMZ\.verifier-electron\ud-<port>'` (electron-app/src/main/index.ts, только для CDP и непакованной сборки) — каталог в рабочем дереве Electron пишет.
+- Electron запускать долгоживущим background-job (`start-electron.ps1 -Cdp ...; Start-Sleep 3600`), иначе дочерний процесс умирает вместе с вызовом агента.
+- Первый заход на новую вкладку может дёрнуть Vite optimize (например `qrcode` на карточке двигателя) и перезагрузить страницу — smoke пережидает/повторяет.
+- Меню: раздел «Заезды» — в группе «Производство» (кнопка `v2-section-header` с `▸Производство12`), пункт — `v2-menu-btn` `🧭Заезды`; после прямого `window.matrica.auth.login` для UI нужен reload страницы.

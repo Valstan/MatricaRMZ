@@ -662,6 +662,27 @@
     "status": "pending"
   },
   {
+    "id": "tab.engine_visits",
+    "title": "Заезды",
+    "aliases": [
+      "Заезды двигателя",
+      "Заезды двигателей"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "engine_visits",
+      "component": "EngineVisitsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/EngineVisitsPage.tsx"
+    },
+    "summary": "Заезды двигателя: каждый заезд — отдельная карточка (обычный, повторный, по рекламации); реестр erp_engine_visits.",
+    "links": [
+      "menu.production",
+      "mod.list-kit"
+    ],
+    "ownerRenameable": true,
+    "status": "on-kit"
+  },
+  {
     "id": "tab.services",
     "title": "Услуги",
     "aliases": [
@@ -2415,6 +2436,7 @@
     "links": [
       "tab.contracts",
       "tab.engines",
+      "tab.engine_visits",
       "tab.engine_rmz_numbers",
       "tab.production_program",
       "tab.engine_brands",

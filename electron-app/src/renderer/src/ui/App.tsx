@@ -339,6 +339,8 @@ const RepairFundAuditPage = lazyPage('./pages/RepairFundAuditPage.tsx', 'RepairF
 const WarehouseAnalyticsPage = lazyPage('./pages/WarehouseAnalyticsPage.tsx', 'WarehouseAnalyticsPage');
 const WorkshopStatsPage = lazyPage('./pages/WorkshopStatsPage.tsx', 'WorkshopStatsPage');
 const EngineRmzNumbersPage = lazyPage('./pages/EngineRmzNumbersPage.tsx', 'EngineRmzNumbersPage');
+// Заезды двигателя (этап A): один заезд — одна карточка списка.
+const EngineVisitsPage = lazyPage('./pages/EngineVisitsPage.tsx', 'EngineVisitsPage');
 // Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
 // 09.12.2026): свой список и своя карточка с этапами изделия.
 const ProductItemsPage = lazyPage('./pages/ProductItemsPage.tsx', 'ProductItemsPage');
@@ -654,6 +656,7 @@ function appTabTitle(tab: string): string {
     history: 'История',
     engines: 'Продукция',
     engine_rmz_numbers: 'Номера РМЗ',
+    engine_visits: 'Заезды',
     work_sheets: 'Этапы ремонта',
     assembly_forecast: 'Прогноз сборки',
     engine: 'Карточка двигателя',
@@ -745,6 +748,7 @@ const MENU_LABELS: Record<MenuTabId, string> = {
   product_items: 'Изделия',
   file_search: 'Поиск по файлам',
   engine_rmz_numbers: 'Номера РМЗ',
+  engine_visits: 'Заезды',
   production_program: 'Производственная программа',
   work_sheets: 'Этапы ремонта',
   assembly_forecast: 'Прогноз сборки',
@@ -3231,6 +3235,8 @@ export function App() {
     // Реестр номеров РМЗ — тот же контур, что и двигатели (право `engines.view`): там
     // видно, куда делась карточка, и кто её удалил.
     ...(['engine_rmz_numbers'] as const),
+    // Заезды двигателя (этап A): реестр заездов — отдельные карточки обычных/повторных/рекламаций.
+    ...(['engine_visits'] as const),
     // Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
     // 09.12.2026). Право отдельное (`products.view`), иначе граница «изделие ≠
     // двигатель» протёкла бы обратно через права.
@@ -6215,6 +6221,7 @@ export function App() {
           <div style={{ color: 'var(--muted)' }}>Выберите этап работ из списка.</div>
         )}
         {t === 'engine_rmz_numbers' && <EngineRmzNumbersPage onOpenEngine={(x: string) => void openEngine(x)} />}
+        {t === 'engine_visits' && <EngineVisitsPage onOpenEngine={(x: string) => void openEngine(x)} />}
 
         {/* Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
             09.12.2026). Список читает локальную реплику карточек изделий, карточка —

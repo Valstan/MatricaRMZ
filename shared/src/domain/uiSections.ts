@@ -9,6 +9,9 @@ export type TabId =
   | 'engines'
   | 'file_search'
   | 'engine_rmz_numbers'
+  // Заезды двигателя (этап A): один заезд — одна карточка списка (обычный / повторный /
+  // по рекламации); данные — реестр erp_engine_visits.
+  | 'engine_visits'
   | 'production_program'
   | 'work_sheets'
   | 'work_sheet'
@@ -190,6 +193,7 @@ const menuTabSet = new Set<MenuTabId>([
   'engines',
   'file_search',
   'engine_rmz_numbers',
+  'engine_visits',
   // Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
   // 09.12.2026). Без записи в реестре раздел не разрешался бы: `resolveMenuTab`
   // вернул бы null, и плитка «Изделия» не подсвечивалась бы активной.
@@ -309,6 +313,7 @@ export const MENU_TAB_LABELS: Record<MenuTabId, string> = {
   engines: 'Двигатели',
   file_search: 'Поиск по файлам',
   engine_rmz_numbers: 'Номера РМЗ',
+  engine_visits: 'Заезды',
   production_program: 'Производственная программа',
   work_sheets: 'Этапы ремонта',
   assembly_forecast: 'Прогноз сборки',
@@ -382,7 +387,7 @@ export const MENU_TAB_LABELS: Record<MenuTabId, string> = {
 export const DEFAULT_GROUP_ORDER: MenuGroupId[] = ['history', 'production', 'supply', 'warehouse', 'workwear', 'business', 'people', 'control'];
 export const DEFAULT_GROUP_TABS: Record<MenuGroupId, MenuTabId[]> = {
   history: ['history', 'user_screens'],
-  production: ['engines', 'product_items', 'file_search', 'engine_rmz_numbers', 'production_program', 'work_sheets', 'assembly_forecast', 'engine_brands', 'engine_brand_groups', 'parts', 'engine_assembly_bom', 'repair_norms', 'tools'],
+  production: ['engines', 'product_items', 'file_search', 'engine_rmz_numbers', 'production_program', 'work_sheets', 'assembly_forecast', 'engine_brands', 'engine_brand_groups', 'parts', 'engine_assembly_bom', 'repair_norms', 'tools', 'engine_visits'],
   supply: ['requests', 'work_orders', 'work_order_templates', 'services', 'services_by_brand', 'service_price_orders', 'tool_accounting'],
   warehouse: ['nomenclature', 'parts_dedupe', 'stock_balances', 'warehouse_locations', 'stock_documents', 'stock_receipts', 'stock_issues', 'stock_transfers', 'stock_inventory', 'repair_fund_audit', 'warehouse_analytics'],
   workwear: ['ppe_cards', 'ppe_norms', 'ppe_groups', 'ppe_collective', 'ppe_import', 'ppe_stock', 'ppe_reports', 'ppe_vacations'],

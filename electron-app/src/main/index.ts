@@ -189,7 +189,9 @@ if (cdpPort && app.isPackaged) {
   // freshly-logged-in verify session. A dedicated userData dir makes the verify login
   // authoritative and removes the single-instance contention. setPath must run before
   // app.whenReady / requestSingleInstanceLock — it does (top-level module code).
-  const isolatedUserData = `${app.getPath('userData')}-cdp-${cdpPort}`;
+  // Verification hook: a writable userData dir may be forced (e.g. AppData is
+  // locked for the agent session); dev/CDP only — packaged builds never reach here.
+  const isolatedUserData = process.env.MATRICA_CDP_USER_DATA_DIR?.trim() || `${app.getPath('userData')}-cdp-${cdpPort}`;
   app.setPath('userData', isolatedUserData);
   logToFile(`CDP enabled: remote-debugging-port=${cdpPort}, isolated userData=${isolatedUserData}`);
 }

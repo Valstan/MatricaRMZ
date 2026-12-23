@@ -7,6 +7,7 @@ import {
   groupEngineVisitRecords,
   isEngineVisitKind,
   sortEngineVisitRecords,
+  splitEngineHistoryByVisitRecords,
   type EngineVisitRecord,
 } from './engineVisitRecords.js';
 
@@ -70,5 +71,30 @@ describe('engineVisitRecords', () => {
     expect(grouped.get('e1')?.map((v) => v.id)).toEqual(['m1', 'r2']);
     expect(grouped.get('e2')?.map((v) => v.id)).toEqual(['other']);
     expect(grouped.size).toBe(2);
+  });
+
+  it('раздаёт события истории по заездам: последний начавшийся, ранние — в первый', () => {
+    const records = [
+      visit({ id: 'm', seq: 1, arrivalDate: 100 }),
+      visit({ id: 'r1', seq: 2, kind: 'reclamation', arrivalDate: 500 }),
+      visit({ id: 'r2', seq: 3, kind: 'reclamation', arrivalDate: 900 }),
+    ];
+    const items = [{ at: 50, id: 'a' }, { at: 100, id: 'b' }, { at: 499, id: 'c' }, { at: 500, id: 'd' }, { at: 1200, id: 'e' }];
+    const split = splitEngineHistoryByVisitRecords(records, items);
+    expect(split.get('m')?.map((i) => i.id)).toEqual(['a', 'b', 'c']);
+    expect(split.get('r1')?.map((i) => i.id)).toEqual(['d']);
+    expect(split.get('r2')?.map((i) => i.id)).toEqual(['e']);
+  });
+
+  it('удалённый заезд и заезд без даты прихода не забирают события', () => {
+    const records = [
+      visit({ id: 'm', seq: 1, arrivalDate: 100 }),
+      visit({ id: 'dead', seq: 2, kind: 'reclamation', arrivalDate: 500, deletedAt: 600 }),
+      visit({ id: 'undated', seq: 3, kind: 'reclamation', arrivalDate: null }),
+    ];
+    const split = splitEngineHistoryByVisitRecords(records, [{ at: 700, id: 'x' }]);
+    expect(split.get('m')?.map((i) => i.id)).toEqual(['x']);
+    expect(split.has('dead')).toBe(false);
+    expect(split.has('undated')).toBe(false);
   });
 });

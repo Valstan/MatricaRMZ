@@ -1,18 +1,11 @@
 # План: заезды как отдельные карточки, экземпляры деталей и сборка двигателя (22.12.2026)
 
-**Статус:** в работе (2026-12-23): этап A, шаг 1 — реестр заездов двигателя заведён
-(`erp_engine_visits`, миграция `0152`, синк и реплики, IPC `engineVisits:list`).
-Следующий шаг этапа A — UI-список и карточка заезда, затем `visit_id` у актов/истории.
+**Статус:** в работе (2026-12-23): этап A — реестр заездов и его UI (вкладка «Заезды»: список и карточка заезда) готовы; остался `visit_id` у актов/истории.
 
-**Сделано (этап A, шаг 1, 2026-12-23):**
-- домен `shared/src/domain/engineVisitRecords.ts` — виды заезда (`main`/`repeat`/`reclamation`), подписи, порядок и группировка записей;
-- таблица `erp_engine_visits` (миграция `0152_engine_visits.sql`): общий конверт заезда
-  (вид, `seq`, даты, договор/контрагент, накладные, номер и марка, `source`), триггеры
-  из `erp_engine_cards` и `erp_engine_reclamations` + бэкфилл существующих;
-  подробности рекламации пока остаются в `erp_engine_reclamations` под тем же id;
-- синк-контракт (`SyncTableName.ErpEngineVisits`), публикатор зеркала, pull/push,
-  реплики desktop/android/web (CREATE-таблицы), IPC `engineVisits:list`;
-- UI не менялся: список и карточка заезда — следующим шагом.
+**Сделано (этап A, 2026-12-23):**
+- шаг 1 (PR #2563): домен `shared/src/domain/engineVisitRecords.ts` — виды заезда (`main`/`repeat`/`reclamation`), подписи, порядок и группировка записей; таблица `erp_engine_visits` (миграция `0152_engine_visits.sql`): общий конверт заезда (вид, `seq`, даты, договор/контрагент, накладные, номер и марка, `source`), триггеры из `erp_engine_cards` и `erp_engine_reclamations` + бэкфилл; синк-контракт, публикатор зеркала, pull/push, реплики desktop/android/web, IPC `engineVisits:list`; подробности рекламации пока в `erp_engine_reclamations` под тем же id;
+- шаг 2 (UI): вкладка «Заезды» (`engine_visits`, группа «Производство») — `EngineVisitsPage.tsx`: список заездов-карточек (обычный / повторный / по рекламации; фильтры и поиск) и карточка заезда (реквизиты, рекламация, история ремонта по заездам через `splitEngineHistoryByVisitRecords`, переходы к другим заездам двигателя и в карточку двигателя); `App.tsx`, `uiSections.ts`, `sectionAccess.ts`, `Tabs.tsx`, `listKitRegistry.ts`, `feature-map/modules.json`, `sectionGate.ts` (`engineVisits:` → production); CDP-смоук `cdp-engine-visits-page.mjs` — PASS;
+- остаток этапа A: `visit_id` у `operations` (акты `engine_inventory` и история ремонта) + бэкфилл по границам заездов.
 
 ## Заказ владельца (22.12.2026, голосом)
 

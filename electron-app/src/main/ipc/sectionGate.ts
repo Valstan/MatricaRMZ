@@ -36,6 +36,9 @@ const PREFIX_RULES: ReadonlyArray<readonly [string, AccessSection]> = [
   ['fileSearch:', 'production'],
   ['ops:', 'production'],
   ['workSheets:', 'production'],
+  // Реестр заездов двигателя (этап A): список/карточка заезда — тот же раздел,
+  // что и двигатели (канал engineVisits:list читает реплику заездов).
+  ['engineVisits:', 'production'],
   // Производственная программа (ПП) — свой раздел (владелец 21.11.2026): план читает
   // весь завод, а пишет его узкий круг. Наблюдатель видит план (viewer), править его
   // может только editor этого раздела — тем же гейтом, что и остальные разделы.
