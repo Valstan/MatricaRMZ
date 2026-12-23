@@ -821,6 +821,8 @@ export type OperationItem = {
   performedAt: number | null;
   performedBy: string | null;
   metaJson: string | null;
+  /** Заезд операции (этап A): акт/история принадлежат заезду; null — не привязана. */
+  visitId?: string | null;
   createdAt: number;
   updatedAt: number;
   deletedAt: number | null;

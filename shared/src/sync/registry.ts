@@ -152,6 +152,7 @@ const OPERATION_FIELDS = withBase(
   { db: 'performedAt', dto: 'performed_at' },
   { db: 'performedBy', dto: 'performed_by' },
   { db: 'metaJson', dto: 'meta_json' },
+  { db: 'visitId', dto: 'visit_id' },
 );
 
 const AUDIT_LOG_FIELDS = withBase(

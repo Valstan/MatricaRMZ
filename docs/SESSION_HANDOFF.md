@@ -2,7 +2,7 @@
 
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
-**Status:** ACTIVE — этап A: реестр заездов и UI (список «Заезды» + карточка заезда) готовы; осталось `visit_id` у актов/истории.
+**Status:** ACTIVE — этап A закрыт (реестр заездов, вкладка «Заезды» и `visit_id` у актов/истории); следующий — этап B.
 **Updated:** 2026-12-23 (DeepSeek Harness / deepseek-flash session, на машине PC79)
 **Branch:** `main`
 **Last released version:** v3.170.0 на проде (выкачен 22.12.2026, merge `8078eeed`, теги `v3.170.0` + `android-v3.170.0`; приёмка по фактам зелёная)
@@ -20,26 +20,27 @@
 
 Сделано (этап A):
 - шаг 1, PR #2563: реестр заездов `erp_engine_visits` — миграция `0152_engine_visits.sql` (таблица, триггеры из `erp_engine_cards` (main/repeat) и `erp_engine_reclamations` (reclamation, seq = 1 + queue_no), бэкфилл), синк-контракт/публикатор/pull-push, реплики desktop/android/web, чтение `engineVisitReplica` + IPC `engineVisits:list`, домен `shared/domain/engineVisitRecords.ts`;
-- шаг 2, ветка `feat/engine-visits-ui`: вкладка «Заезды» (`engine_visits`, группа «Производство») — `EngineVisitsPage.tsx`: список заездов-карточек (вид, номер, марка, даты, накладные; фильтры по виду и поиск) и карточка заезда (реквизиты, рекламация, история ремонта по заездам через `splitEngineHistoryByVisitRecords`, переходы к другим заездам двигателя и в карточку двигателя);
+- шаг 2, PR #2564: вкладка «Заезды» (`engine_visits`, группа «Производство») — `EngineVisitsPage.tsx`: список заездов-карточек (вид, номер, марка, даты, накладные; фильтры по виду и поиск) и карточка заезда (реквизиты, рекламация, история ремонта по заездам через `splitEngineHistoryByVisitRecords`, переходы к другим заездам двигателя и в карточку двигателя);
 - UI: `App.tsx` (lazy-страница, меню, availableTabs), `uiSections.ts`, `sectionAccess.ts`, `Tabs.tsx`, `listKitRegistry.ts` (on-kit), `feature-map/modules.json`, `ipc/sectionGate.ts` (`engineVisits:` → production), `auditObject.ts`;
 - CDP-смоук `cdp-engine-visits-page.mjs` — PASS (16 проверок: меню, список, рекламация доезжает до реестра отдельной карточкой, фильтр, карточка заезда, переходы, карточка двигателя, уборка).
-- Для смоука в этой сессии: dev-only env `MATRICA_CDP_USER_DATA_DIR` (переопределить userData CDP-стенда; AppData в сессии DSH не пишется); подробности — `docs/machines/parts/PC79/stand.md`.
+- шаг 3, ветка `feat/engine-visit-operations`: `visit_id` у `operations` — миграция `0153_operation_visit_id.sql` (колонка + индекс, бэкфилл по границам заездов, `BEFORE INSERT` триггер `fill_operation_visit_id`); синк-контракт (`operationRowSchema`/`OPERATION_FIELDS`), `applyPushBatch` с COALESCE, реплики desktop/android/web, клиентский `operationVisitAssignment` перед push;
+- Для смоука в этой сессии: dev-only env `MATRICA_CDP_USER_DATA_DIR` (переопределить userData CDP-стенда; AppData в сессии DSH не пишется); подробности — `docs/machines/parts/PC79/cdp-drivers.md`.
 
 ## Следующий шаг
 
-- Этап A, шаг 3 (отдельный PR): `visit_id` у `operations` (акты `engine_inventory` и история ремонта) — аддитивная колонка в синк-контракте + бэкфилл по границам заездов (правило — `shared/domain/engineVisitRecords.ts` / `splitEngineHistoryByVisitRecords`; неоднозначные — в отчёт). После него этап A закрыт, дальше этап B.
+- Этап B (отдельный PR): реестр экземпляров деталей (`erp_part_instances` + журнал событий), уникальность `(nomenclatureId, serialNumber)` среди живых, серийный поиск без указания детали, приход из акта дефектовки/склада/изготовления. Открытые вопросы B–D — в плане; по умолчанию: количественные детали — остатком (экземпляр только для серийных).
 
 **При выкатке уже слитого (обязательно):**
-1. `db:migrate` применит `0151_repair_stage_clean_names.sql` и `0152_engine_visits.sql` (новый реестр заездов; бэкфилл-mark pending опубликует публикатор).
+1. `db:migrate` применит `0151_repair_stage_clean_names.sql`, `0152_engine_visits.sql` (реестр заездов; бэкфилл-mark pending опубликует публикатор) и `0153_operation_visit_id.sql` (visit_id у операций + триггер).
 2. На проде `stages:refresh-names -- --apply` — переписать старые снимки имён в `operations.meta_json`.
 3. На проде `ui:tighten-global-density` (dry-run), затем `--apply` — плотность строк списков (`lists.rowPaddingY 3 → 2`) + поднять версию настроек.
 4. Проверить: высота строк/шапок, перетаскивание колонок за шапку, чистые названия этапов, счётчик повторов, отбор «На заводе».
 
 ## Контекст
 
-- В `main` сверх `3.170.0`: семь доработок (#2551, #2552, #2553, #2555, #2557, #2559, #2560) + этап A шаг 1 (#2563); этап A шаг 2 — ветка `feat/engine-visits-ui` (этот PR).
+- В `main` сверх `3.170.0`: семь доработок (#2551, #2552, #2553, #2555, #2557, #2559, #2560) + этап A шаги 1–2 (#2563, #2564); этап A шаг 3 — ветка `feat/engine-visit-operations` (этот PR).
 - Текущий план: [`plans/engine-visits-and-part-instances-2026-12.md`](plans/engine-visits-and-part-instances-2026-12.md).
-- Прод не трогали: `v3.170.0`, `/health` ok, миграции `0148–0150`; `0151` и `0152` в `main`.
+- Прод не трогали: `v3.170.0`, `/health` ok, миграции `0148–0150`; `0151–0153` в `main`.
 - В рабочем дереве чужие незакоммиченные `AGENTS.md`, `PRODUCT.md`, `docs/agents/` — **не трогать и не коммитить**.
 - В stash — 10 записей, не трогать.
 

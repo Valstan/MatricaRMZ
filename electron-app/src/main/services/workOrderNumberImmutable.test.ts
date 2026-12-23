@@ -21,7 +21,7 @@ function makeDb() {
       note text,
       performed_at integer,
       performed_by text,
-      meta_json text,
+      meta_json text, visit_id text,
       created_at integer NOT NULL,
       updated_at integer NOT NULL,
       last_server_seq integer,

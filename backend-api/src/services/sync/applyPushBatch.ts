@@ -1497,6 +1497,9 @@ export async function applyPushBatch(
               performedAt: r.performed_at ?? null,
               performedBy: r.performed_by ?? null,
               metaJson: r.meta_json ?? null,
+              // Заезд операции: если клиент прислал — берём; если пусто — триггер
+              // BEFORE INSERT (миграция 0153) определит заезд по дате операции.
+              visitId: r.visit_id ?? null,
               createdAt: r.created_at,
               updatedAt: r.updated_at,
               deletedAt: r.deleted_at ?? null,
@@ -1513,6 +1516,8 @@ export async function applyPushBatch(
               performedAt: sql`excluded.performed_at`,
               performedBy: sql`excluded.performed_by`,
               metaJson: sql`excluded.meta_json`,
+              // Пустой visit_id из старой сборки не затирает уже проставленный заезд.
+              visitId: sql`COALESCE(excluded.visit_id, ${operations.visitId})`,
               updatedAt: sql`excluded.updated_at`,
               deletedAt: sql`excluded.deleted_at`,
               syncStatus: 'synced',
