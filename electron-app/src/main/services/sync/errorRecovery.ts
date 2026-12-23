@@ -134,6 +134,8 @@ export const DRIZZLE_TABLE_MAP: Record<SyncTableName, any> = {
   [SyncTableName.ErpProductionProgramRows]: undefined,
   // Рекламации двигателя — pull-only: очередь заездов ведёт серверная дверь, клиент читает.
   [SyncTableName.ErpEngineReclamations]: undefined,
+  // Реестр заездов двигателя — pull-only: строки ведут триггеры и публикатор, клиент читает.
+  [SyncTableName.ErpEngineVisits]: undefined,
   // Детский и организационный модуль — pull-only: ведёт серверная дверь, клиент читает.
   [SyncTableName.ErpEmployeeChildren]: erpEmployeeChildren,
   [SyncTableName.ErpOrgEvents]: erpOrgEvents,

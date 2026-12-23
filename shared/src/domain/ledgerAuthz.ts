@@ -153,6 +153,9 @@ export const SYNC_TABLE_OWNERSHIP: Readonly<Record<SyncTableName, SyncTableOwner
   // Рекламации двигателя (очередь заездов): ведёт серверная дверь
   // (engineReclamationService), клиент читает реплику.
   [SyncTableName.ErpEngineReclamations]: { owner: 'server', why: 'engineReclamationService + публикатор зеркала' },
+  // Реестр заездов двигателя: ведут триггеры из карточки двигателя и очереди
+  // рекламаций, публикатор зеркала доводит строки до журнала. Клиент только читает.
+  [SyncTableName.ErpEngineVisits]: { owner: 'server', why: 'триггеры заездов + публикатор зеркала' },
   // Детский модуль: ведёт серверная дверь (childrenService), клиент читает реплику.
   // Без строк крафт карточки ребёнка с клиента ушёл бы в журнал.
   [SyncTableName.ErpEmployeeChildren]: { owner: 'server', why: 'childrenService + публикатор зеркала' },
@@ -357,6 +360,8 @@ const TABLE_REQUIREMENT: Record<string, LedgerWriteRequirement> = {
   // Рекламации двигателя — вторая линия к безусловному табличному backstop'у выше.
   // Сама запись идёт серверной дверью REST, где право `engines.edit`.
   [SyncTableName.ErpEngineReclamations]: { kind: 'superadmin' },
+  // Реестр заездов — вторая линия к безусловному табличному backstop'у выше.
+  [SyncTableName.ErpEngineVisits]: { kind: 'superadmin' },
   // Детский и организационный модули — вторая линия к безусловному табличному
   // backstop'у выше. Сама запись идёт серверной дверью REST, где право
   // `children.edit` / `organization.edit`; клиентский push закрыт владением server.

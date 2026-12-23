@@ -1236,6 +1236,9 @@ const matricaApi = {
       mainShippingDate?: number | null;
     }) => ipcRenderer.invoke('engineReclamations:save', args),
   },
+  engineVisits: {
+    list: async (engineId?: string | null) => ipcRenderer.invoke('engineVisits:list', engineId ?? null),
+  },
   workSheets: {
     types: {
       list: async (args?: { includeArchived?: boolean }) => ipcRenderer.invoke('workSheets:types:list', args),
@@ -1751,5 +1754,4 @@ const matricaApi = {
 };
 
 contextBridge.exposeInMainWorld('matrica', matricaApi);
-
 

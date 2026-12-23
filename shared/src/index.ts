@@ -154,6 +154,8 @@ export * from './domain/productionProgramAttachments.js';
 export * from './domain/engineReclamations.js';
 // Заезды двигателя как сущность: текущий/прошлый, тон раздела, разбивка истории ремонта.
 export * from './domain/engineVisits.js';
+// Реестр заездов двигателя: один заезд — одна карточка списка (этап A).
+export * from './domain/engineVisitRecords.js';
 export * from './domain/adminUsers.js';
 export * from './domain/employees.js';
 // Детский модуль и организационный модуль: карточка ребёнка, мероприятия, журнал выдачи.

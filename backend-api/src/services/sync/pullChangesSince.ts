@@ -34,6 +34,7 @@ import {
   erpProductionPrograms,
   erpProductionProgramRows,
   erpEngineReclamations,
+  erpEngineVisits,
   erpEmployeeChildren,
   erpOrgEvents,
   erpGiftRecords,
@@ -274,6 +275,11 @@ const PG_SYNC_TABLES: Record<
   [SyncTableName.ErpEngineReclamations]: {
     drizzle: erpEngineReclamations,
     toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.ErpEngineReclamations, r),
+  },
+  // Реестр заездов двигателя — pull-only зеркало триггеров и публикатора.
+  [SyncTableName.ErpEngineVisits]: {
+    drizzle: erpEngineVisits,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.ErpEngineVisits, r),
   },
   // Детский и организационный модуль — pull-only зеркала серверных дверей.
   [SyncTableName.ErpEmployeeChildren]: {

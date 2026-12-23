@@ -35,6 +35,7 @@ import { registerDraftsIpc } from '../../../electron-app/src/main/ipc/register/d
 import { registerEmployeesIpc } from '../../../electron-app/src/main/ipc/register/employees.js';
 import { registerEngineActTemplatesIpc } from '../../../electron-app/src/main/ipc/register/engineActTemplates.js';
 import { registerEngineReclamationsIpc } from '../../../electron-app/src/main/ipc/register/engineReclamations.js';
+import { registerEngineVisitsIpc } from '../../../electron-app/src/main/ipc/register/engineVisits.js';
 import { registerEnginesOpsAuditIpc } from '../../../electron-app/src/main/ipc/register/enginesOpsAudit.js';
 import { registerEngineBulkIntakeIpc } from '../../../electron-app/src/main/ipc/register/engineBulkIntake.js';
 import { registerEngineCardsIpc } from '../../../electron-app/src/main/ipc/register/engineCards.js';
@@ -209,6 +210,7 @@ export function wireIpcForAndroid(core: AndroidCore): IpcContext {
   registerPpeIpc(ctx);
   registerToolsIpc(ctx);
   registerEngineReclamationsIpc(ctx);
+  registerEngineVisitsIpc(ctx);
   registerPrintFormsIpc(ctx);
   registerContractPaymentsIpc(ctx);
   registerServicePricingIpc(ctx);

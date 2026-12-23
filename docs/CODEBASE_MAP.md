@@ -65,6 +65,8 @@
 | **Маршруты** | `backend-api/src/routes/*.ts` | Точка входа Express: `warehouse`, `workOrders`, `parts`, `erp`, `sync`, `ledger`, `auth`, ... |
 | **Drizzle schema** | `backend-api/src/database/schema.ts` | Поля колонок, индексы, FK; миграции в `backend-api/drizzle/` (последняя — `0145`) |
 
+| **Заезды двигателя — реестр (этап A плана engine-visits-and-part-instances-2026-12)** | домен — `shared/src/domain/engineVisitRecords.ts` (виды заезда, подписи, порядок/группировка); сервер — `database/schema.ts` (`erp_engine_visits`), миграция `0152_engine_visits.sql` (таблица + триггеры из `erp_engine_cards` и `erp_engine_reclamations` + бэкфилл), `services/sync/engineVisitSyncPublisherService.ts`; синк-контракт — `SyncTableName.ErpEngineVisits`; клиент — реплика `erp_engine_visits` (`schema.ts`/`migrate.ts` desktop, android, client-core), `main/services/engineVisitReplica.ts`, IPC `engineVisits:list`; сторож — `syncUnpublishedRowsGuard.ts` | Один заезд — одна карточка списка (обычный / повторный / по рекламации). Строки ведут триггеры, клиент читает реплику; подробности рекламации пока в `erp_engine_reclamations` под тем же id. Дальше — UI-список/карточка и `visit_id` у операций |
+
 ## Frontend (`electron-app/src/renderer/src/ui/`)
 
 | Меню / страница | Файл | Когда сюда лезть |

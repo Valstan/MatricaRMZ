@@ -699,6 +699,25 @@ export const erpEngineReclamationRowSchema = z.object({
   comment: z.string().nullable().optional(),
 });
 
+// Реестр заездов двигателя: один заезд — одна карточка (обычный / повторный / по
+// рекламации). Общий конверт заезда; подробности рекламации живут в своей таблице
+// под тем же id. engine_number/engine_brand — снимок с карточки двигателя.
+export const erpEngineVisitRowSchema = z.object({
+  ...baseRowFields,
+  engine_id: z.string().uuid(),
+  kind: z.enum(['main', 'repeat', 'reclamation']),
+  seq: z.number().int(),
+  engine_number: z.string().nullable().optional(),
+  engine_brand: z.string().nullable().optional(),
+  arrival_date: z.number().int().nullable().optional(),
+  shipping_date: z.number().int().nullable().optional(),
+  contract_id: z.string().uuid().nullable().optional(),
+  customer_id: z.string().uuid().nullable().optional(),
+  arrival_invoice: z.string().nullable().optional(),
+  shipment_invoice: z.string().nullable().optional(),
+  source: z.enum(['engine_card', 'reclamation']),
+});
+
 // Карточка ребёнка сотрудника. employee_id — id сотрудника (EAV-сущность), без жёсткой
 // FK, как и остальные ссылки в контракте. birth_date — мс: возраст СЧИТАЕТСЯ в домене,
 // в строке его нет. tags_json — признаки отбора (дети СВО, на лечении) текстом:
@@ -795,6 +814,7 @@ export const syncRowSchemaByTable = {
   [SyncTableName.ErpProductionPrograms]: erpProductionProgramRowSchema,
   [SyncTableName.ErpProductionProgramRows]: erpProductionProgramLineRowSchema,
   [SyncTableName.ErpEngineReclamations]: erpEngineReclamationRowSchema,
+  [SyncTableName.ErpEngineVisits]: erpEngineVisitRowSchema,
   [SyncTableName.ErpEmployeeChildren]: erpEmployeeChildRowSchema,
   [SyncTableName.ErpOrgEvents]: erpOrgEventRowSchema,
   [SyncTableName.ErpGiftRecords]: erpGiftRecordRowSchema,
@@ -889,5 +909,3 @@ export const syncPullResponseSchema = z.object({
 });
 
 export type SyncPullResponse = z.infer<typeof syncPullResponseSchema>;
-
-

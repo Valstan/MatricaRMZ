@@ -3086,6 +3086,52 @@ export const erpEngineReclamations = pgTable(
 );
 
 /**
+ * Реестр заездов двигателя (этап A плана engine-visits-and-part-instances-2026-12).
+ *
+ * Один заезд — одна учётная единица и одна карточка списка: обычный (main),
+ * повторный (repeat) или по рекламации (reclamation). Общий конверт заезда —
+ * вид, номер по порядку, даты, договор/контрагент, накладные, номер и марка;
+ * подробности рекламации остаются в erp_engine_reclamations под тем же id.
+ *
+ * Строки ведут триггеры (из erp_engine_cards и erp_engine_reclamations) — клиент
+ * только читает реплику. Публикатор зеркала доводит изменённые строки до журнала.
+ */
+export const erpEngineVisits = pgTable(
+  'erp_engine_visits',
+  {
+    id: uuid('id').primaryKey(),
+    /** Двигатель-владелец (карточка двигателя); у рекламации — её двигатель. */
+    engineId: uuid('engine_id').notNull(),
+    /** Вид заезда: main | repeat | reclamation. */
+    kind: text('kind').notNull(),
+    /** Порядковый номер заезда в пределах двигателя: 1 — основной/повторный, 2+ — рекламации. */
+    seq: integer('seq').notNull().default(1),
+    /** Номер двигателя — снимок с карточки (списку заездов не нужен join). */
+    engineNumber: text('engine_number'),
+    /** Марка двигателя — снимок с карточки. */
+    engineBrand: text('engine_brand'),
+    arrivalDate: bigint('arrival_date', { mode: 'number' }),
+    shippingDate: bigint('shipping_date', { mode: 'number' }),
+    contractId: uuid('contract_id'),
+    customerId: uuid('customer_id'),
+    arrivalInvoice: text('arrival_invoice'),
+    shipmentInvoice: text('shipment_invoice'),
+    /** Какая дверь ведёт строку: engine_card | reclamation. */
+    source: text('source').notNull().default('engine_card'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+    syncStatus: text('sync_status').notNull().default('synced'),
+    lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
+  },
+  (t) => ({
+    engineIdx: index('erp_engine_visits_engine_idx').on(t.engineId),
+    engineSeqIdx: index('erp_engine_visits_engine_seq_idx').on(t.engineId, t.seq),
+    seqIdx: index('erp_engine_visits_seq_idx').on(t.lastServerSeq),
+  }),
+);
+
+/**
  * Карточка ребёнка сотрудника (миграция 0130).
  *
  * Отдельная строгая таблица, а не EAV-атрибут: EAV под заморожкой (AGENTS.md §EAV),
