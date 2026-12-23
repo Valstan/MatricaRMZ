@@ -62,6 +62,7 @@ import { registerSignatureDefaultsIpc } from './register/signatureDefaults.js';
 import { registerProductionProgramIpc } from './register/productionProgram.js';
 import { registerEngineReclamationsIpc } from './register/engineReclamations.js';
 import { registerEngineVisitsIpc } from './register/engineVisits.js';
+import { registerPartInstancesIpc } from './register/partInstances.js';
 import { registerChildrenIpc } from './register/children.js';
 import { registerOrganizationIpc } from './register/organization.js';
 import { registerPrintFormsIpc } from './register/printForms.js';
@@ -273,6 +274,7 @@ export function registerIpc(
   registerProductionProgramIpc(ctx);
   registerEngineReclamationsIpc(ctx);
   registerEngineVisitsIpc(ctx);
+  registerPartInstancesIpc(ctx);
   registerChildrenIpc(ctx);
   registerOrganizationIpc(ctx);
   registerPrintFormsIpc(ctx);
@@ -374,4 +376,3 @@ export function registerIpc(
     disposeData: () => ctx.engineList.dispose(),
   };
 }
-

@@ -78,7 +78,9 @@ $psi.UseShellExecute = $false
 $psi.CreateNoWindow = $true
 # Inherit all current env vars (loaded from .env.dev above).
 foreach ($k in [System.Environment]::GetEnvironmentVariables().Keys) {
-    $psi.EnvironmentVariables[$k] = [System.Environment]::GetEnvironmentVariable($k)
+    # PS 5.1: отдельные ключи (напр. OneDriveConsumer) не кладутся в StringDictionary —
+    # это не повод ронять стенд, дочернему процессу они не нужны.
+    try { $psi.EnvironmentVariables[$k] = [System.Environment]::GetEnvironmentVariable($k) } catch { }
 }
 
 $proc = [System.Diagnostics.Process]::Start($psi)

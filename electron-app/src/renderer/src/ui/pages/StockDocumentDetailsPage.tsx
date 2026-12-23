@@ -9,7 +9,7 @@ import type {
   WarehouseDocumentType,
   WarehouseIncomingSourceType,
 } from '@matricarmz/shared';
-import { tryParseWarehousePartNomenclatureMirror } from '@matricarmz/shared';
+import { parsePartSerialNumbers, tryParseWarehousePartNomenclatureMirror } from '@matricarmz/shared';
 import {
   WAREHOUSE_INCOMING_SOURCE_LABELS,
   WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE,
@@ -62,6 +62,8 @@ type EditableLine = {
   actualQty: string;
   adjustmentQty: string;
   reason: string;
+  /** Серийные номера строки: через запятую/перенос; пусто — деталь количественная. */
+  serialNumbers: string;
   defectOrigin: DefectOrigin | null;
 };
 
@@ -85,8 +87,10 @@ function isUuidLike(value: string): boolean {
 
 function toEditableLine(line: WarehouseDocumentLineDto, index: number): EditableLine {
   let defectOrigin: DefectOrigin | null = null;
+  let serialNumbers: string[] = [];
   try {
     const payload = line.payloadJson ? JSON.parse(line.payloadJson) as Record<string, unknown> : null;
+    serialNumbers = parsePartSerialNumbers(payload?.serialNumbers ?? payload?.serials ?? payload?.serialNumber);
     const raw = payload?.defectOrigin;
     if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
       const value = raw as Record<string, unknown>;
@@ -116,6 +120,7 @@ function toEditableLine(line: WarehouseDocumentLineDto, index: number): Editable
     actualQty: line.actualQty == null ? '' : String(line.actualQty),
     adjustmentQty: line.adjustmentQty == null ? '' : String(line.adjustmentQty),
     reason: line.reason ?? '',
+    serialNumbers: serialNumbers.join(', '),
     defectOrigin,
   };
 }
@@ -137,6 +142,7 @@ function createEmptyLine(index: number): EditableLine {
     actualQty: '',
     adjustmentQty: '',
     reason: '',
+    serialNumbers: '',
     defectOrigin: null,
   };
 }
@@ -396,6 +402,9 @@ export function StockDocumentDetailsPage(props: {
   const canEditDocument = props.canEdit && document?.header.status === 'draft';
   const isTransfer = docType === 'stock_transfer';
   const isInventory = docType === 'stock_inventory';
+  // Серийные номера строки: все приходные типы (включая «Приход» stock_receipt),
+  // перемещение и возврат из сборки — сервер принимает их в этих ветках проводки.
+  const showSerials = !isInventory && (isIncoming || isTransfer || docType === 'stock_receipt' || docType === 'assembly_return');
 
   const totals = useMemo(
     () =>
@@ -449,6 +458,7 @@ export function StockDocumentDetailsPage(props: {
         actualQty: String(Number(row.qty ?? 0)),
         adjustmentQty: '',
         reason: '',
+        serialNumbers: '',
         defectOrigin: null,
       }));
     setLines(nextLines);
@@ -478,6 +488,13 @@ export function StockDocumentDetailsPage(props: {
       if (!line) continue;
       if (!line.nomenclatureId) return `В строке ${index + 1} не выбрана номенклатура.`;
       if (!isInventory && Number(line.qty || 0) <= 0) return `В строке ${index + 1} количество должно быть больше нуля.`;
+      const serials = parsePartSerialNumbers(line.serialNumbers);
+      if (serials.length > 0 && !isInventory) {
+        const qty = Math.trunc(Number(line.qty || 0));
+        if (qty > 0 && serials.length !== qty) {
+          return `В строке ${index + 1} серийных номеров ${serials.length}, а количество ${qty} — число номеров должно совпадать.`;
+        }
+      }
       if (!isTransfer && !isInventory && !(line.warehouseId || warehouseId)) return `В строке ${index + 1} не указан склад.`;
       if (isTransfer) {
         if (!(line.fromWarehouseId || warehouseId) || !line.toWarehouseId) return `В строке ${index + 1} заполните склады перемещения.`;
@@ -508,6 +525,10 @@ export function StockDocumentDetailsPage(props: {
   });
 
   function toDocumentLineInput(line: EditableLine) {
+    const payload: Record<string, unknown> = {};
+    if (line.defectOrigin) payload.defectOrigin = line.defectOrigin;
+    const serials = parsePartSerialNumbers(line.serialNumbers);
+    if (serials.length > 0) payload.serialNumbers = serials;
     return {
       qty: Number(line.qty || 0),
       ...(line.price.trim() ? { price: Number(line.price), cost: Number(line.price) } : {}),
@@ -522,7 +543,7 @@ export function StockDocumentDetailsPage(props: {
       ...(line.actualQty.trim() ? { actualQty: Number(line.actualQty) } : {}),
       ...(line.adjustmentQty.trim() ? { adjustmentQty: Number(line.adjustmentQty) } : {}),
       ...(line.reason.trim() ? { reason: line.reason.trim() } : {}),
-      ...(line.defectOrigin ? { payloadJson: JSON.stringify({ defectOrigin: line.defectOrigin }) } : {}),
+      ...(Object.keys(payload).length > 0 ? { payloadJson: JSON.stringify(payload) } : {}),
     };
   }
 
@@ -1098,6 +1119,7 @@ export function StockDocumentDetailsPage(props: {
               {isInventory ? <th style={{ textAlign: 'left' }} data-col-kind="num" title="Корр.">Корр.</th> : null}
               {isInventory ? <th style={{ textAlign: 'left' }} data-col-kind="num" title="Дельта">Дельта</th> : null}
               {!isInventory ? <th style={{ textAlign: 'left' }} data-col-kind="num" title="Кол-во">Кол-во</th> : null}
+              {showSerials ? <th style={{ textAlign: 'left' }} data-col-kind="text" title="Серийные номера — через запятую">Серийные номера</th> : null}
               <th style={{ textAlign: 'left' }} data-col-kind="num" title="Цена">Цена</th>
               <th style={{ textAlign: 'left' }}>Ед.</th>
               <th style={{ textAlign: 'left' }} data-col-kind="text">Партия</th>
@@ -1286,6 +1308,16 @@ export function StockDocumentDetailsPage(props: {
                     {!isInventory ? (
                       <td data-col-kind="num">
                         <Input type="number" value={line.qty} disabled={!canEditDocument} onChange={(e) => updateLine(idx, { qty: e.target.value })} />
+                      </td>
+                    ) : null}
+                    {showSerials ? (
+                      <td data-col-kind="text" style={{ minWidth: 220 }}>
+                        <Input
+                          value={line.serialNumbers}
+                          disabled={!canEditDocument}
+                          onChange={(e) => updateLine(idx, { serialNumbers: e.target.value })}
+                          placeholder="Номера через запятую"
+                        />
                       </td>
                     ) : null}
                     <td data-col-kind="num">

@@ -12,6 +12,7 @@ import {
   isWarehouseProductNomenclatureMirrorRow,
   keyboardLayoutVariants,
   parseContractSections,
+  parsePartSerialNumbers,
   normalizeLookupCompact,
   readWarehouseNomenclatureSpec,
   resolveNomenclatureComponentTypeId,
@@ -68,7 +69,13 @@ import {
   listWarehouseLocations,
   resolveWarehouseLocationIdByCode,
   WAREHOUSE_LOCATION_DEFAULT_UUID,
+  WAREHOUSE_LOCATION_REPAIR_FUND_UUID,
 } from './warehouseLocationsService.js';
+import {
+  previewDocumentPartInstanceReceipts,
+  receiveDocumentPartInstances,
+  type DocumentPartInstanceReceiptItem,
+} from './partInstanceService.js';
 
 /**
  * Phase 2.4 helper — accept either a uuid (new format) or a legacy warehouse_id-code
@@ -4563,7 +4570,7 @@ export async function postWarehouseDocument(args: {
   documentId: string;
   actor: Actor;
   expectedUpdatedAt?: number;
-}): Promise<Result<{ id: string; posted: boolean }>> {
+}): Promise<Result<{ id: string; posted: boolean; partInstances?: { created: number; moved: number; reused: number; errors: string[] } }>> {
   try {
     const ts = nowMs();
     const headers = await db
@@ -4602,6 +4609,36 @@ export async function postWarehouseDocument(args: {
       .where(and(eq(erpDocumentLines.headerId, args.documentId), isNull(erpDocumentLines.deletedAt)))
       .orderBy(asc(erpDocumentLines.lineNo));
     const planned: PlannedMovement[] = [];
+    const partInstanceCandidates: Array<{
+      nomenclatureId: string;
+      serialNumbers: string[];
+      targetWarehouseId: string;
+      partLabel: string | null;
+      qty: number;
+      strictQty: boolean;
+    }> = [];
+    const addPartInstanceCandidate = (opts: {
+      nomenclatureId: string;
+      payload: Record<string, unknown>;
+      targetWarehouseId: string | null | undefined;
+      qty: number;
+      strictQty: boolean;
+    }): void => {
+      const target = String(opts.targetWarehouseId ?? '').trim();
+      if (!target || opts.qty <= 0) return;
+      const serialNumbers = parsePartSerialNumbers(
+        opts.payload.serialNumbers ?? opts.payload.serials ?? opts.payload.serialNumber,
+      );
+      if (serialNumbers.length === 0) return;
+      partInstanceCandidates.push({
+        nomenclatureId: opts.nomenclatureId,
+        serialNumbers,
+        targetWarehouseId: target,
+        partLabel: strField(opts.payload, 'partLabel') ?? null,
+        qty: opts.qty,
+        strictQty: opts.strictQty,
+      });
+    };
 
     for (const line of lines) {
       const qty = Math.max(0, Math.trunc(Number(line.qty ?? 0)));
@@ -4619,6 +4656,7 @@ export async function postWarehouseDocument(args: {
         if (targetLocation !== WAREHOUSE_LOCATION_REPAIR_FUND && targetLocation !== WAREHOUSE_LOCATION_SCRAP) {
           return { ok: false, error: `В строке ${line.lineNo} некорректное назначение разборки: ${targetLocation}` };
         }
+        addPartInstanceCandidate({ nomenclatureId, payload, targetWarehouseId: targetLocation, qty, strictQty: true });
         const movementType =
           targetLocation === WAREHOUSE_LOCATION_SCRAP ? StockMovementType.DismantleScrapIn : StockMovementType.DismantleIn;
         planned.push({
@@ -4710,6 +4748,7 @@ export async function postWarehouseDocument(args: {
         }
         const targetWarehouseId =
           mode === AssemblyReturnMode.Rework ? WAREHOUSE_LOCATION_REPAIR_FUND : WAREHOUSE_LOCATION_SCRAP;
+        addPartInstanceCandidate({ nomenclatureId, payload, targetWarehouseId, qty, strictQty: true });
         const inMovementType =
           mode === AssemblyReturnMode.Rework
             ? StockMovementType.AssemblyReturnInRework
@@ -4739,6 +4778,7 @@ export async function postWarehouseDocument(args: {
       } else if (headerDocType === 'stock_receipt' || isIncomingDocType(headerDocType)) {
         if (qty <= 0) continue;
         const warehouseId = strField(payload, 'warehouseId') ?? strField(headerPayload, 'warehouseId') ?? 'default';
+        addPartInstanceCandidate({ nomenclatureId, payload, targetWarehouseId: warehouseId, qty, strictQty: true });
         planned.push({ nomenclatureId, warehouseId, movementType: 'receipt', direction: 'in', qty, delta: qty, reason, counterpartyId, contractId: headerContractId });
       } else if (String(header.docType) === 'stock_issue') {
         if (qty <= 0) continue;
@@ -4758,6 +4798,7 @@ export async function postWarehouseDocument(args: {
         const toWarehouseId = strField(payload, 'toWarehouseId') ?? strField(headerPayload, 'toWarehouseId');
         if (!fromWarehouseId || !toWarehouseId) return { ok: false, error: `В строке ${line.lineNo} не заполнены склады перемещения` };
         if (fromWarehouseId === toWarehouseId) return { ok: false, error: `В строке ${line.lineNo} склады перемещения совпадают` };
+        addPartInstanceCandidate({ nomenclatureId, payload, targetWarehouseId: toWarehouseId, qty, strictQty: true });
         planned.push({ nomenclatureId, warehouseId: fromWarehouseId, movementType: 'transfer_out', direction: 'out', qty, delta: -qty, reason, counterpartyId });
         planned.push({ nomenclatureId, warehouseId: toWarehouseId, movementType: 'transfer_in', direction: 'in', qty, delta: qty, reason, counterpartyId });
       } else if (String(header.docType) === 'stock_inventory') {
@@ -4767,6 +4808,7 @@ export async function postWarehouseDocument(args: {
         const actualQty = numField(payload, 'actualQty');
         const delta = adjustment !== undefined ? Math.trunc(adjustment) : bookQty !== undefined && actualQty !== undefined ? Math.trunc(actualQty - bookQty) : qty;
         if (delta === 0) continue;
+        if (delta > 0) addPartInstanceCandidate({ nomenclatureId, payload, targetWarehouseId: warehouseId, qty: Math.abs(delta), strictQty: false });
         planned.push({
           nomenclatureId,
           warehouseId,
@@ -4802,6 +4844,47 @@ export async function postWarehouseDocument(args: {
         return { ok: false, error: `Склад не найден: ${movement.warehouseId}` };
       }
       locationIdByWarehouseId.set(movement.warehouseId, locationId);
+    }
+
+    const documentPartInstanceItems: DocumentPartInstanceReceiptItem[] = [];
+    if (partInstanceCandidates.length > 0) {
+      const locationCodes = new Map<string, string>();
+      const locations = await listWarehouseLocations();
+      if (locations.ok) {
+        for (const row of locations.rows) locationCodes.set(row.id, row.code);
+      }
+      for (const candidate of partInstanceCandidates) {
+        const targetId =
+          locationIdByWarehouseId.get(candidate.targetWarehouseId) ??
+          (await resolveLocationIdFromPayloadValue(candidate.targetWarehouseId));
+        if (!targetId) return { ok: false, error: `Склад не найден: ${candidate.targetWarehouseId}` };
+        const isRepairFund = targetId === WAREHOUSE_LOCATION_REPAIR_FUND_UUID;
+        if (!isRepairFund && headerDocType !== 'production_release') continue;
+        if (candidate.strictQty && candidate.serialNumbers.length !== candidate.qty) {
+          return {
+            ok: false,
+            error: `Серийных номеров ${candidate.serialNumbers.length}, а количество ${candidate.qty}: для номерных деталей число номеров должно совпадать с количеством`,
+          };
+        }
+        const locationCode = locationCodes.get(targetId) ?? candidate.targetWarehouseId;
+        for (const serialNumber of candidate.serialNumbers) {
+          documentPartInstanceItems.push({
+            nomenclatureId: candidate.nomenclatureId,
+            serialNumber,
+            partLabel: candidate.partLabel,
+            location: locationCode,
+          });
+        }
+      }
+      if (documentPartInstanceItems.length > 0) {
+        const preview = await previewDocumentPartInstanceReceipts(documentPartInstanceItems);
+        if (!preview.ok) return { ok: false, error: preview.error };
+        if (preview.conflicts.length > 0) {
+          const shown = preview.conflicts.slice(0, 3).map((c) => `${c.serialNumber} — ${c.reason}`).join('; ');
+          const rest = preview.conflicts.length > 3 ? ` и ещё ${preview.conflicts.length - 3}` : '';
+          return { ok: false, error: `Экземпляры деталей: ${shown}${rest}` };
+        }
+      }
     }
 
     const ownReservationRows = await db
@@ -5013,7 +5096,26 @@ export async function postWarehouseDocument(args: {
         }
       }
     }
-    return { ok: true, id: args.documentId, posted: true };
+    let partInstances: { created: number; moved: number; reused: number; errors: string[] } | undefined;
+    if (documentPartInstanceItems.length > 0) {
+      const applied = await receiveDocumentPartInstances({
+        items: documentPartInstanceItems,
+        documentHeaderId: args.documentId,
+        documentDocNo: String(header.docNo ?? ''),
+        documentDocType: headerDocType,
+        notePrefix: headerDocType === 'production_release' ? 'Приход (выпуск)' : 'Приход',
+        actor: args.actor,
+      });
+      if (applied.ok) {
+        partInstances = { created: applied.created, moved: applied.moved, reused: applied.reused, errors: applied.errors };
+        if (applied.errors.length > 0) {
+          console.warn('[warehouseService] part instance receipt errors:', applied.errors);
+        }
+      } else {
+        console.warn('[warehouseService] part instance receipt failed:', applied.error);
+      }
+    }
+    return { ok: true, id: args.documentId, posted: true, ...(partInstances ? { partInstances } : {}) };
   } catch (e) {
     return { ok: false, error: String(e) };
   }

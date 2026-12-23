@@ -1239,6 +1239,11 @@ const matricaApi = {
   engineVisits: {
     list: async (engineId?: string | null) => ipcRenderer.invoke('engineVisits:list', engineId ?? null),
   },
+  partInstances: {
+    list: async (args?: { query?: string | null; status?: string | null; nomenclatureId?: string | null }) =>
+      ipcRenderer.invoke('partInstances:list', args ?? {}),
+    events: async (instanceId: string) => ipcRenderer.invoke('partInstances:events', instanceId),
+  },
   workSheets: {
     types: {
       list: async (args?: { includeArchived?: boolean }) => ipcRenderer.invoke('workSheets:types:list', args),
@@ -1754,4 +1759,3 @@ const matricaApi = {
 };
 
 contextBridge.exposeInMainWorld('matrica', matricaApi);
-

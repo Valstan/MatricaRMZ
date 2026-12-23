@@ -39,6 +39,7 @@ import type {
 import type { ProductionProgramSignatureTemplate } from '../domain/productionProgramSignatureTemplate.js';
 import type { EngineReclamationDto } from '../domain/engineReclamations.js';
 import type { EngineVisitRecord } from '../domain/engineVisitRecords.js';
+import type { PartInstanceEventRecord, PartInstanceRecord } from '../domain/partInstances.js';
 import type { ChildDto, ChildSaveDto } from '../domain/children.js';
 import type {
   GiftRecordDto,
@@ -4323,6 +4324,20 @@ export type MatricaApi = {
   engineVisits: {
     list: (engineId?: string | null) => Promise<
       { ok: true; rows: EngineVisitRecord[] } | { ok: false; error: string }
+    >;
+  };
+  /**
+   * Реестр экземпляров деталей (этап B): серверный приход с дефектовки/склада/выпуска,
+   * клиент читает локальную реплику; поиск по серийному номеру — глобальный.
+   */
+  partInstances: {
+    list: (args?: {
+      query?: string | null;
+      status?: string | null;
+      nomenclatureId?: string | null;
+    }) => Promise<{ ok: true; rows: PartInstanceRecord[] } | { ok: false; error: string }>;
+    events: (instanceId: string) => Promise<
+      { ok: true; rows: PartInstanceEventRecord[] } | { ok: false; error: string }
     >;
   };
   /** Этапы работ: узлы — REST-справочник сервера; строки — записи истории ремонта (`operations`). */

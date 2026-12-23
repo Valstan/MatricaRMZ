@@ -11,6 +11,7 @@
 
 export const PART_INSTANCE_STATUSES = [
   'in_fund',
+  'in_stock',
   'reserved',
   'in_repair',
   'installed',
@@ -66,10 +67,60 @@ export function partInstanceStatusLabel(status: string): string {
       return 'возвращена';
     case 'transferred':
       return 'передана';
+    case 'in_stock':
+      return 'на складе';
     case 'in_fund':
     default:
       return 'в ремфонде';
   }
+}
+
+/** Человеческая подпись места хранения (локация склада). */
+export function partInstanceLocationLabel(location: unknown): string {
+  const value = String(location ?? '').trim();
+  switch (value) {
+    case 'repair_fund':
+      return 'Ремонтный фонд';
+    case 'scrap':
+      return 'Утиль / брак';
+    case 'assembly_in_progress':
+      return 'В сборке';
+    case 'default':
+      return 'Основной склад';
+    case '':
+      return '—';
+    default:
+      return value.startsWith('workshop_') ? 'Склад цеха' : value;
+  }
+}
+
+/** Локация по умолчанию для экземпляра — ремфонд (как в миграции 0154). */
+export function normalizePartInstanceLocation(value: unknown): string {
+  return String(value ?? '').trim() || 'repair_fund';
+}
+
+/** Статус по месту хранения: ремфонд → в ремфонде, любой другой склад → на складе. */
+export function partInstanceStatusForLocation(location: unknown): PartInstanceStatus {
+  return normalizePartInstanceLocation(location) === 'repair_fund' ? 'in_fund' : 'in_stock';
+}
+
+/**
+ * Серийные номера из строки складского документа: массив или строка через запятую/
+ * точку с запятой/перенос строки. Пустые значения отбрасываются, дубли — схлопываются.
+ */
+export function parsePartSerialNumbers(value: unknown): string[] {
+  const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,;\r\n]+/) : [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of raw) {
+    const serial = String(entry ?? '').trim();
+    if (!serial) continue;
+    const key = serial.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(serial);
+  }
+  return out;
 }
 
 export function partInstanceEventLabel(eventType: string): string {
@@ -223,9 +274,16 @@ export function planPartInstanceReceipt(
       plan.create += 1;
       continue;
     }
-    if (existing.status === 'in_fund' || existing.status === 'returned') {
-      plan.items.push({ key, action: 'noop', input, existing });
-      plan.noop += 1;
+    const movable = existing.status === 'in_fund' || existing.status === 'returned' || existing.status === 'in_stock';
+    if (movable) {
+      const desiredLocation = normalizePartInstanceLocation(input.location);
+      if (normalizePartInstanceLocation(existing.location) === desiredLocation) {
+        plan.items.push({ key, action: 'noop', input, existing });
+        plan.noop += 1;
+      } else {
+        plan.items.push({ key, action: 'update', input, existing });
+        plan.update += 1;
+      }
       continue;
     }
     plan.items.push({
@@ -239,3 +297,35 @@ export function planPartInstanceReceipt(
   }
   return plan;
 }
+
+/** Строка реестра экземпляров для UI (локальная реплика; имя детали резолвится на чтении). */
+export type PartInstanceRecord = {
+  id: string;
+  nomenclatureId: string;
+  serialNumber: string;
+  partId: string | null;
+  partLabel: string | null;
+  sourceVisitId: string | null;
+  sourceEngineEntityId: string | null;
+  classification: string | null;
+  status: string;
+  location: string;
+  createdBy: string | null;
+  createdAt: number;
+  updatedAt: number;
+  nomenclatureName?: string | null;
+  nomenclatureCode?: string | null;
+};
+
+/** Событие журнала экземпляра для UI. */
+export type PartInstanceEventRecord = {
+  id: string;
+  instanceId: string;
+  eventType: string;
+  visitId: string | null;
+  engineEntityId: string | null;
+  note: string | null;
+  payloadJson: string | null;
+  createdBy: string | null;
+  createdAt: number;
+};

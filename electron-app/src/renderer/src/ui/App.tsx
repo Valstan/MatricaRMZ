@@ -341,6 +341,7 @@ const WorkshopStatsPage = lazyPage('./pages/WorkshopStatsPage.tsx', 'WorkshopSta
 const EngineRmzNumbersPage = lazyPage('./pages/EngineRmzNumbersPage.tsx', 'EngineRmzNumbersPage');
 // Заезды двигателя (этап A): один заезд — одна карточка списка.
 const EngineVisitsPage = lazyPage('./pages/EngineVisitsPage.tsx', 'EngineVisitsPage');
+const PartInstancesPage = lazyPage('./pages/PartInstancesPage.tsx', 'PartInstancesPage');
 // Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
 // 09.12.2026): свой список и своя карточка с этапами изделия.
 const ProductItemsPage = lazyPage('./pages/ProductItemsPage.tsx', 'ProductItemsPage');
@@ -657,6 +658,7 @@ function appTabTitle(tab: string): string {
     engines: 'Продукция',
     engine_rmz_numbers: 'Номера РМЗ',
     engine_visits: 'Заезды',
+    part_instances: 'Экземпляры деталей',
     work_sheets: 'Этапы ремонта',
     assembly_forecast: 'Прогноз сборки',
     engine: 'Карточка двигателя',
@@ -749,6 +751,7 @@ const MENU_LABELS: Record<MenuTabId, string> = {
   file_search: 'Поиск по файлам',
   engine_rmz_numbers: 'Номера РМЗ',
   engine_visits: 'Заезды',
+  part_instances: 'Экземпляры деталей',
   production_program: 'Производственная программа',
   work_sheets: 'Этапы ремонта',
   assembly_forecast: 'Прогноз сборки',
@@ -3264,7 +3267,7 @@ export function App() {
     ...(['children'] as const),
     ...(['organization'] as const),
     ...(['timesheets'] as const),
-    ...(['nomenclature', 'parts_dedupe', 'stock_balances', 'warehouse_locations', 'stock_documents', 'stock_receipts', 'stock_issues', 'stock_transfers', 'stock_inventory', 'repair_fund_audit', 'warehouse_analytics', 'engine_assembly_bom', 'repair_norms', 'ppe_cards', 'ppe_norms', 'ppe_groups', 'ppe_collective', 'ppe_import', 'ppe_stock', 'ppe_reports', 'ppe_vacations'] as const),
+    ...(['nomenclature', 'parts_dedupe', 'stock_balances', 'warehouse_locations', 'stock_documents', 'stock_receipts', 'stock_issues', 'stock_transfers', 'stock_inventory', 'repair_fund_audit', 'part_instances', 'warehouse_analytics', 'engine_assembly_bom', 'repair_norms', 'ppe_cards', 'ppe_norms', 'ppe_groups', 'ppe_collective', 'ppe_import', 'ppe_stock', 'ppe_reports', 'ppe_vacations'] as const),
     ...(['changes'] as const),
     ...(authStatus.loggedIn ? (['notes'] as const) : []),
     ...(authStatus.loggedIn ? (['drafts'] as const) : []),
@@ -6222,6 +6225,7 @@ export function App() {
         )}
         {t === 'engine_rmz_numbers' && <EngineRmzNumbersPage onOpenEngine={(x: string) => void openEngine(x)} />}
         {t === 'engine_visits' && <EngineVisitsPage onOpenEngine={(x: string) => void openEngine(x)} />}
+        {t === 'part_instances' && <PartInstancesPage onOpenEngine={(x: string) => void openEngine(x)} />}
 
         {/* Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
             09.12.2026). Список читает локальную реплику карточек изделий, карточка —
