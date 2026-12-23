@@ -2,7 +2,7 @@
 
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
-**Status:** ACTIVE — этап A закрыт; этап B, шаг 1 (реестр экземпляров деталей, синк, серийный поиск, приход с дефектовки) в работе/сделан; дальше — склад/изготовление и UI экземпляра.
+**Status:** ACTIVE — этап A закрыт; этап B, шаг 1 (реестр экземпляров деталей, синк, серийный поиск, приход с дефектовки) слит (PR #2566); дальше — B2: склад/изготовление и UI экземпляра.
 **Updated:** 2026-12-23 (DeepSeek Harness / deepseek-flash session, на машине PC79)
 **Branch:** `main`
 **Last released version:** v3.170.0 на проде (выкачен 22.12.2026, merge `8078eeed`, теги `v3.170.0` + `android-v3.170.0`; приёмка по фактам зелёная)
@@ -26,7 +26,7 @@
 - шаг 3, ветка `feat/engine-visit-operations`: `visit_id` у `operations` — миграция `0153_operation_visit_id.sql` (колонка + индекс, бэкфилл по границам заездов, `BEFORE INSERT` триггер `fill_operation_visit_id`); синк-контракт (`operationRowSchema`/`OPERATION_FIELDS`), `applyPushBatch` с COALESCE, реплики desktop/android/web, клиентский `operationVisitAssignment` перед push;
 - Для смоука в этой сессии: dev-only env `MATRICA_CDP_USER_DATA_DIR` (переопределить userData CDP-стенда; AppData в сессии DSH не пишется); подробности — `docs/machines/parts/PC79/cdp-drivers.md`.
 
-Сделано (этап B, шаг 1, ветка `feat/part-instances-registry`):
+Сделано (этап B, шаг 1, PR #2566):
 - миграция `0154_part_instances.sql` — `erp_part_instances` (уникальность `(nomenclature_id, serial_number)` среди живых) + `erp_part_instance_events`; бэкфилл из `repair_fund_instance` (дедуп по номеру без регистра, статус/классификация/заезд), события миграции; `pending` → публикатор;
 - синк: `SyncTableName.ErpPartInstances`/`ErpPartInstanceEvents`, DTO/registry/authz/domains/ledger, `partInstanceSyncPublisherService` (+ старт в `index.ts`), pgSyncTables/pullChangesSince, реплики desktop/android/client-core, `syncService` pull/upsert; `syncUnpublishedRowsGuard`;
 - сервис `partInstanceService` (приход/список/события/поиск) + REST `/warehouse/repair-fund/part-instances`, `/…/:id/events`, `/…/receive`; захват дефектовки пишет реестр идемпотентно; домен `shared/src/domain/partInstances.ts` + тесты (уникальность, идемпотентность, конфликты).
@@ -43,9 +43,9 @@
 
 ## Контекст
 
-- В `main` сверх `3.170.0`: семь доработок (#2551, #2552, #2553, #2555, #2557, #2559, #2560) + этап A шаги 1–2 (#2563, #2564); этап A шаг 3 — ветка `feat/engine-visit-operations` (этот PR).
+- В `main` сверх `3.170.0`: семь доработок (#2551, #2552, #2553, #2555, #2557, #2559, #2560) + этап A (#2563, #2564, #2565) + этап B шаг 1 (#2566).
 - Текущий план: [`plans/engine-visits-and-part-instances-2026-12.md`](plans/engine-visits-and-part-instances-2026-12.md).
-- Прод не трогали: `v3.170.0`, `/health` ok, миграции `0148–0150`; `0151–0153` в `main`.
+- Прод не трогали: `v3.170.0`, `/health` ok, миграции `0148–0150`; `0151–0154` в `main`.
 - В рабочем дереве чужие незакоммиченные `AGENTS.md`, `PRODUCT.md`, `docs/agents/` — **не трогать и не коммитить**.
 - В stash — 11 записей, не трогать; верхняя (`stageB truncated migrate/schema`) — временный слепок обрезанных файлов из этой сессии, её можно удалить.
 
