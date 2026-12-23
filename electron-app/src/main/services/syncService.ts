@@ -79,6 +79,7 @@ import {
   erpProductionPrograms,
   erpProductionProgramRows,
   erpEngineReclamations,
+  erpEngineVisits,
   erpEmployeeChildren,
   erpOrgEvents,
   erpGiftRecords,
@@ -2459,6 +2460,8 @@ async function applyPulledChanges(
     [SyncTableName.ErpProductionProgramRows]: [],
     // Рекламации двигателя: очередь заездов ведёт сервер, клиент читает реплику.
     [SyncTableName.ErpEngineReclamations]: [],
+    // Реестр заездов двигателя: строки ведут триггеры на сервере, клиент читает реплику.
+    [SyncTableName.ErpEngineVisits]: [],
     // Детский и организационный модуль: карточки детей, мероприятия и журнал выдачи
     // ведёт сервер, клиент читает реплику.
     [SyncTableName.ErpEmployeeChildren]: [],
@@ -3485,6 +3488,33 @@ async function applyPulledChanges(
             actNumber: payload.act_number ?? null,
             actDate: payload.act_date ?? null,
             comment: payload.comment ?? null,
+            createdAt: payload.created_at,
+            updatedAt: payload.updated_at,
+            lastServerSeq: payload.last_server_seq ?? null,
+            deletedAt: payload.deleted_at ?? null,
+            syncStatus: 'synced',
+          });
+        }
+        break;
+      // Реестр заездов двигателя: один заезд — одна карточка списка. Без ветки строки
+      // исчезли бы: у switch нет default (см. комментарий у WarehouseLocations выше).
+      case SyncTableName.ErpEngineVisits:
+        {
+          const payload = payloadRaw;
+          groups.erp_engine_visits.push({
+            id: payload.id,
+            engineId: payload.engine_id,
+            kind: payload.kind,
+            seq: Number(payload.seq ?? 1),
+            engineNumber: payload.engine_number ?? null,
+            engineBrand: payload.engine_brand ?? null,
+            arrivalDate: payload.arrival_date ?? null,
+            shippingDate: payload.shipping_date ?? null,
+            contractId: payload.contract_id ?? null,
+            customerId: payload.customer_id ?? null,
+            arrivalInvoice: payload.arrival_invoice ?? null,
+            shipmentInvoice: payload.shipment_invoice ?? null,
+            source: payload.source ?? 'engine_card',
             createdAt: payload.created_at,
             updatedAt: payload.updated_at,
             lastServerSeq: payload.last_server_seq ?? null,
@@ -5013,6 +5043,30 @@ async function applyPulledChanges(
       actNumber: sql`excluded.act_number`,
       actDate: sql`excluded.act_date`,
       comment: sql`excluded.comment`,
+      updatedAt: sql`excluded.updated_at`,
+      lastServerSeq: sql`excluded.last_server_seq`,
+      deletedAt: sql`excluded.deleted_at`,
+      syncStatus: 'synced',
+    });
+  }
+
+  // Реестр заездов двигателя: один заезд — одна карточка списка. Реплика — server-write:
+  // строки ведут триггеры на сервере, клиент только читает.
+  if (groups.erp_engine_visits.length > 0) {
+    emitApply(SyncTableName.ErpEngineVisits, groups.erp_engine_visits.length);
+    await upsertPulledRowsInChunks(db, erpEngineVisits, groups.erp_engine_visits, erpEngineVisits.id, {
+      engineId: sql`excluded.engine_id`,
+      kind: sql`excluded.kind`,
+      seq: sql`excluded.seq`,
+      engineNumber: sql`excluded.engine_number`,
+      engineBrand: sql`excluded.engine_brand`,
+      arrivalDate: sql`excluded.arrival_date`,
+      shippingDate: sql`excluded.shipping_date`,
+      contractId: sql`excluded.contract_id`,
+      customerId: sql`excluded.customer_id`,
+      arrivalInvoice: sql`excluded.arrival_invoice`,
+      shipmentInvoice: sql`excluded.shipment_invoice`,
+      source: sql`excluded.source`,
       updatedAt: sql`excluded.updated_at`,
       lastServerSeq: sql`excluded.last_server_seq`,
       deletedAt: sql`excluded.deleted_at`,
@@ -7051,5 +7105,4 @@ export async function runSync(
   });
   return { ok: false, pushed: 0, pulled: 0, serverCursor: 0, error: err };
 }
-
 

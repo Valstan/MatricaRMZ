@@ -60,6 +60,7 @@ import {
   erpProductionProgramRowSchema,
   erpProductionProgramLineRowSchema,
   erpEngineReclamationRowSchema,
+  erpEngineVisitRowSchema,
   erpEmployeeChildRowSchema,
   erpOrgEventRowSchema,
   erpGiftRecordRowSchema,
@@ -823,6 +824,22 @@ const ERP_ENGINE_RECLAMATION_FIELDS = withBase(
   { db: 'comment', dto: 'comment' },
 );
 
+// Реестр заездов двигателя: общий конверт заезда (см. erp_engine_visits).
+const ERP_ENGINE_VISIT_FIELDS = withBase(
+  { db: 'engineId', dto: 'engine_id' },
+  { db: 'kind', dto: 'kind' },
+  { db: 'seq', dto: 'seq' },
+  { db: 'engineNumber', dto: 'engine_number' },
+  { db: 'engineBrand', dto: 'engine_brand' },
+  { db: 'arrivalDate', dto: 'arrival_date' },
+  { db: 'shippingDate', dto: 'shipping_date' },
+  { db: 'contractId', dto: 'contract_id' },
+  { db: 'customerId', dto: 'customer_id' },
+  { db: 'arrivalInvoice', dto: 'arrival_invoice' },
+  { db: 'shipmentInvoice', dto: 'shipment_invoice' },
+  { db: 'source', dto: 'source' },
+);
+
 // Карточка ребёнка сотрудника. Дата рождения nullable: без неё возраст неизвестен,
 // но карточка остаётся (оператор допишет). Признаки отбора — JSON-текстом.
 const ERP_EMPLOYEE_CHILD_FIELDS = withBase(
@@ -1334,6 +1351,17 @@ const ENTRIES: readonly SyncTableEntry[] = [
     ledgerName: SyncTableName.ErpEngineReclamations,
     schema: erpEngineReclamationRowSchema,
     fields: ERP_ENGINE_RECLAMATION_FIELDS,
+    conflictTarget: ['id'],
+    dependsOn: [],
+  },
+  // Реестр заездов двигателя: один заезд — одна карточка списка. Server-write /
+  // pull-only: строки ведут триггеры (из карточки двигателя и очереди рекламаций),
+  // публикатор зеркала доводит их до журнала; клиент читает реплику.
+  {
+    syncName: SyncTableName.ErpEngineVisits,
+    ledgerName: SyncTableName.ErpEngineVisits,
+    schema: erpEngineVisitRowSchema,
+    fields: ERP_ENGINE_VISIT_FIELDS,
     conflictTarget: ['id'],
     dependsOn: [],
   },

@@ -992,6 +992,35 @@ export const erpEngineReclamations = sqliteTable('erp_engine_reclamations', {
   engineIdx: index('erp_engine_reclamations_engine_idx').on(t.engineId),
 }));
 
+// Реестр заездов двигателя (этап A плана engine-visits-and-part-instances-2026-12):
+// один заезд — одна карточка списка (обычный / повторный / по рекламации).
+// Server-write / pull-only: строки ведут триггеры на сервере и публикатор зеркала,
+// клиент читает реплику. Общий конверт заезда; подробности рекламации — в своей
+// таблице под тем же id.
+export const erpEngineVisits = sqliteTable('erp_engine_visits', {
+  id: text('id').primaryKey(),
+  engineId: text('engine_id').notNull(),
+  kind: text('kind').notNull(),
+  seq: integer('seq').notNull().default(1),
+  engineNumber: text('engine_number'),
+  engineBrand: text('engine_brand'),
+  arrivalDate: integer('arrival_date'),
+  shippingDate: integer('shipping_date'),
+  contractId: text('contract_id'),
+  customerId: text('customer_id'),
+  arrivalInvoice: text('arrival_invoice'),
+  shipmentInvoice: text('shipment_invoice'),
+  source: text('source').notNull().default('engine_card'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  lastServerSeq: integer('last_server_seq'),
+  deletedAt: integer('deleted_at'),
+  syncStatus: text('sync_status').notNull().default('synced'),
+}, (t) => ({
+  engineIdx: index('erp_engine_visits_engine_idx').on(t.engineId),
+  engineSeqIdx: index('erp_engine_visits_engine_seq_idx').on(t.engineId, t.seq),
+}));
+
 export const erpEmployeeCards = sqliteTable(
   'erp_employee_cards',
   {

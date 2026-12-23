@@ -23,6 +23,7 @@ import { startPpeEmployeeMirror } from './services/ppeEmployeeMirror.js';
 import { startSignatureDefaultsSyncPublisher } from './services/sync/signatureDefaultsSyncPublisherService.js';
 import { startProductionProgramSyncPublisher } from './services/sync/productionProgramSyncPublisherService.js';
 import { startEngineReclamationSyncPublisher } from './services/sync/engineReclamationSyncPublisherService.js';
+import { startEngineVisitSyncPublisher } from './services/sync/engineVisitSyncPublisherService.js';
 import { startOrganizationSyncPublisher } from './services/sync/childrenSyncPublisherService.js';
 import { startDictionarySyncPublisher } from './services/sync/dictionarySyncPublisherService.js';
 import { startEngineNumbersReconcile } from './services/engineNumbersService.js';
@@ -131,6 +132,9 @@ async function bootstrap() {
     // Рекламации двигателя: очередь заездов ведёт серверная дверь, клиент читает
     // реплику — без публикатора строки не получат номера журнала и не приедут на парк.
     startEngineReclamationSyncPublisher();
+    // Реестр заездов двигателя: строки ведут триггеры из карточки и рекламаций.
+    // Без публикатора заезды не получат номер журнала и не приедут на парк.
+    startEngineVisitSyncPublisher();
     // Детский и организационный модуль: карточки детей, мероприятия и журнал выдачи
     // ведут серверные двери, клиент читает реплику — без публикатора строки не получат
     // номера журнала и не приедут на парк.
@@ -260,5 +264,4 @@ async function bootstrap() {
 }
 
 void bootstrap();
-
 

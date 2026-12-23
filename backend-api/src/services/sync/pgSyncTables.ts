@@ -24,6 +24,7 @@ import {
   erpProductionPrograms,
   erpProductionProgramRows,
   erpEngineReclamations,
+  erpEngineVisits,
   erpEmployeeChildren,
   erpOrgEvents,
   erpGiftRecords,
@@ -289,6 +290,12 @@ export const PG_SYNC_TABLES: Record<string, PgSyncTableEntry> = {
   [LedgerTableName.ErpEngineReclamations]: {
     drizzle: erpEngineReclamations,
     toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.ErpEngineReclamations, r),
+  },
+  // Реестр заездов двигателя: триггеры ведут, публикатор доводит до журнала, клиент
+  // читает реплику. Без записи здесь холодный снапшот отдавал бы пустоту.
+  [LedgerTableName.ErpEngineVisits]: {
+    drizzle: erpEngineVisits,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.ErpEngineVisits, r),
   },
   // Детский и организационный модуль: серверная дверь ведёт, клиент читает реплику.
   // Без записей здесь холодный снапшот отдавал бы пустоту.

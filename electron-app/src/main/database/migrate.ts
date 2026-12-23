@@ -761,6 +761,29 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS erp_engine_reclamations_engine_idx ON erp_engine_reclamations(engine_id);
 
+    CREATE TABLE IF NOT EXISTS erp_engine_visits (
+      id text PRIMARY KEY NOT NULL,
+      engine_id text NOT NULL,
+      kind text NOT NULL,
+      seq integer NOT NULL DEFAULT 1,
+      engine_number text,
+      engine_brand text,
+      arrival_date integer,
+      shipping_date integer,
+      contract_id text,
+      customer_id text,
+      arrival_invoice text,
+      shipment_invoice text,
+      source text NOT NULL DEFAULT 'engine_card',
+      created_at integer NOT NULL,
+      updated_at integer NOT NULL,
+      last_server_seq integer,
+      deleted_at integer,
+      sync_status text NOT NULL DEFAULT 'synced'
+    );
+    CREATE INDEX IF NOT EXISTS erp_engine_visits_engine_idx ON erp_engine_visits(engine_id);
+    CREATE INDEX IF NOT EXISTS erp_engine_visits_engine_seq_idx ON erp_engine_visits(engine_id, seq);
+
     CREATE TABLE IF NOT EXISTS erp_employee_children (
       id text PRIMARY KEY NOT NULL,
       employee_id text,

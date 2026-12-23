@@ -112,6 +112,11 @@ export const SyncTableName = {
   // дверь (engineReclamationService), клиент читает реплику и правит на вкладке
   // «Рекламация». Отдельная таблица, а не EAV-атрибут: EAV под заморозкой.
   ErpEngineReclamations: 'erp_engine_reclamations',
+  // Реестр заездов двигателя (этап A плана engine-visits-and-part-instances-2026-12):
+  // один заезд — одна учётная единица и одна карточка списка (обычный, повторный,
+  // по рекламации). Server-write / pull-only: строки ведут триггеры из карточки
+  // двигателя и очереди рекламаций, публикатор зеркала доводит их до журнала.
+  ErpEngineVisits: 'erp_engine_visits',
   // Детский модуль: карточка ребёнка сотрудника. Server-write / pull-only: ведёт
   // серверная дверь (childrenService), клиент читает реплику. Отдельная таблица, а не
   // EAV-атрибут: EAV под заморозкой, а у ребёнка свои фильтры и отчёты.
@@ -124,5 +129,4 @@ export const SyncTableName = {
 } as const;
 
 export type SyncTableName = (typeof SyncTableName)[keyof typeof SyncTableName];
-
 

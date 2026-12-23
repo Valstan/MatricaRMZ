@@ -317,6 +317,7 @@ changesRouter.get('/', async (req, res) => {
       [SyncTableName.ErpProductionPrograms]: 'Производственные программы',
       [SyncTableName.ErpProductionProgramRows]: 'Строки производственных программ',
       [SyncTableName.ErpEngineReclamations]: 'Рекламации двигателей',
+      [SyncTableName.ErpEngineVisits]: 'Заезды двигателей',
       [SyncTableName.ErpEmployeeChildren]: 'Карточки детей',
       [SyncTableName.ErpOrgEvents]: 'Мероприятия',
       [SyncTableName.ErpGiftRecords]: 'Выдача подарков',
@@ -567,5 +568,4 @@ changesRouter.post('/:id/reject', async (req, res) => {
     return res.status(500).json({ ok: false, error: String(e) });
   }
 });
-
 

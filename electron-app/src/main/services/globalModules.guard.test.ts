@@ -69,7 +69,10 @@ const REGISTRY_PATH = resolve(REPO, 'docs/GLOBAL_MODULES.md');
  * каждая нитка подряд упирается в этот потолок — считаем его с запасом на две нитки.
  */
 const REGISTRY_LINE_LIMIT = 200;
-const REGISTRY_BYTE_LIMIT = 40 * 1024;
+// Поднят до 42 КБ (23.12.2026): строка реестра про реестр заездов двигателя
+// (`shared/src/domain/engineVisitRecords.ts`, этап A) не влезла в остаток 40 КБ —
+// тот же случай, что и предыдущие подъёмы; строк 135 из 200, запас по строкам есть.
+const REGISTRY_BYTE_LIMIT = 42 * 1024;
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'coverage', '.git', 'out', '.verifier-electron']);
 

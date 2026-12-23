@@ -38,6 +38,7 @@ import type {
 } from '../domain/productionProgram.js';
 import type { ProductionProgramSignatureTemplate } from '../domain/productionProgramSignatureTemplate.js';
 import type { EngineReclamationDto } from '../domain/engineReclamations.js';
+import type { EngineVisitRecord } from '../domain/engineVisitRecords.js';
 import type { ChildDto, ChildSaveDto } from '../domain/children.js';
 import type {
   GiftRecordDto,
@@ -4312,6 +4313,16 @@ export type MatricaApi = {
       | { ok: false; error: string }
     >;
   };
+  /**
+   * Реестр заездов двигателя (этап A): один заезд — одна карточка списка.
+   * Чтение из локальной реплики (server-write / pull-only); без engineId — все живые
+   * заезды для списка, с engineId — заезды одного двигателя.
+   */
+  engineVisits: {
+    list: (engineId?: string | null) => Promise<
+      { ok: true; rows: EngineVisitRecord[] } | { ok: false; error: string }
+    >;
+  };
   /** Этапы работ: узлы — REST-справочник сервера; строки — записи истории ремонта (`operations`). */
   workSheets: {
     types: {
@@ -5310,4 +5321,3 @@ export type MatricaApi = {
     logEvent: (args: AiAgentLogRequest) => Promise<AiAgentLogResponse>;
   };
 };
-
