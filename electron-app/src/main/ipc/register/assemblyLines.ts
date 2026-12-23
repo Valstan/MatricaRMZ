@@ -18,7 +18,7 @@ import {
 export function registerAssemblyLinesIpc(ctx: IpcContext) {
   ipcMain.handle(
     'assemblyLines:list',
-    async (_e, args?: { visitId?: string | null; engineId?: string | null }) => {
+    async (_e, args?: { visitId?: string | null; engineId?: string | null; status?: string | null }) => {
       const gate = await requirePermOrResult(ctx, 'erp.documents.view');
       if (!gate.ok) return gate;
       return assemblyLinesList(ctx.sysDb, ctx.mgr.getApiBaseUrl(), args ?? {});

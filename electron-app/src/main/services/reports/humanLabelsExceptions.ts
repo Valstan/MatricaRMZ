@@ -118,6 +118,29 @@ export const HUMAN_LABEL_GUARD_UNCOVERED_PRESETS: HumanLabelGuardUncoveredPreset
       'Отчёт-список (presentation: list, B3 программы осень-2026): строится на экране из каталога ' +
       'двигателей, сервис отвечает отказом по замыслу. Подписи состояния держит `EnginesReportPage.guard.test.ts`.',
   },
+  {
+    presetId: 'assembly_composition',
+    reason:
+      'Строки сборки живут в серверной таблице `erp_assembly_lines` (REST `/warehouse/assembly-lines`) — ' +
+      'локальная фикстура строк не даёт; нужен стаб HTTP-слоя, как у норм ремонта.',
+  },
+  {
+    presetId: 'assembly_consumed_period',
+    reason:
+      'Считается по серверной таблице сборки (`installedAt`) через REST — локальная фикстура строк не даёт; ' +
+      'нужен стаб HTTP-слоя.',
+  },
+  {
+    presetId: 'repair_fund_reserves',
+    reason:
+      'Активные резервы — строки серверной сборки со статусом `reserved`; без HTTP-фикстуры отчёт пуст.',
+  },
+  {
+    presetId: 'part_instance_history',
+    reason:
+      'Журнал экземпляров читается из локальной реплики, но синтетическая фикстура сторожа не содержит ' +
+      'ни `erp_part_instances`, ни `erp_part_instance_events`; нужна своя фикстура событий.',
+  },
 ];
 
 /**

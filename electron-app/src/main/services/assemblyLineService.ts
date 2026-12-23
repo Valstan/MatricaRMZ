@@ -26,11 +26,12 @@ async function assemblyPost(db: BetterSQLite3Database, apiBaseUrl: string, path:
 export async function assemblyLinesList(
   db: BetterSQLite3Database,
   apiBaseUrl: string,
-  args?: { visitId?: string | null; engineId?: string | null },
+  args?: { visitId?: string | null; engineId?: string | null; status?: string | null },
 ) {
   const qp = new URLSearchParams();
   if (args?.visitId) qp.set('visitId', String(args.visitId));
   if (args?.engineId) qp.set('engineId', String(args.engineId));
+  if (args?.status) qp.set('status', String(args.status));
   return assemblyGet(db, apiBaseUrl, `/warehouse/assembly-lines${qp.toString() ? `?${qp.toString()}` : ''}`);
 }
 

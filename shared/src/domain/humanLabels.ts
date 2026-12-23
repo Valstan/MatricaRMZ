@@ -216,6 +216,7 @@ export const REPORT_TOTAL_LABELS: Record<string, string> = {
   deltaRub: 'Разница, ₽',
   payments: 'Платежей, шт.',
   movements: 'Движений, шт.',
+  events: 'Событий, шт.',
   openingQty: 'Остаток на начало, шт.',
   receiptQty: 'Приход, шт.',
   issueQty: 'Расход, шт.',

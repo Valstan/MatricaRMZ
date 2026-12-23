@@ -39,6 +39,18 @@ function shortId(id: string | null): string {
   return v ? v.slice(0, 8) + '…' : '—';
 }
 
+/** Документ из payload_json события (приход/перемещение по складскому документу). */
+function eventDocument(event: PartInstanceEventRecord): string {
+  if (!event.payloadJson) return '—';
+  try {
+    const payload = JSON.parse(event.payloadJson) as Record<string, unknown>;
+    const no = typeof payload.documentDocNo === 'string' ? payload.documentDocNo.trim() : '';
+    return no || '—';
+  } catch {
+    return '—';
+  }
+}
+
 function instanceMatches(row: PartInstanceRecord, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
@@ -154,7 +166,7 @@ function PartInstanceCard(props: {
           <table className="engine-visit-table" style={{ borderCollapse: 'collapse', width: '100%', fontSize: 12 }}>
             <thead>
               <tr>
-                {['Дата', 'Событие', 'Кто', 'Примечание', 'Заезд / двигатель'].map((h) => (
+                {['Дата', 'Событие', 'Кто', 'Документ', 'Примечание', 'Заезд / двигатель'].map((h) => (
                   <th key={h} style={{ textAlign: 'left', padding: '3px 6px', borderBottom: '1px solid #e2e8f0' }}>
                     {h}
                   </th>
@@ -167,6 +179,7 @@ function PartInstanceCard(props: {
                   <td style={{ padding: '3px 6px', whiteSpace: 'nowrap' }}>{dayTime(event.createdAt)}</td>
                   <td style={{ padding: '3px 6px' }}>{partInstanceEventLabel(event.eventType)}</td>
                   <td style={{ padding: '3px 6px' }}>{event.createdBy || '—'}</td>
+                  <td style={{ padding: '3px 6px', whiteSpace: 'nowrap' }}>{eventDocument(event)}</td>
                   <td style={{ padding: '3px 6px' }}>{event.note || '—'}</td>
                   <td style={{ padding: '3px 6px' }}>
                     {event.engineEntityId ? shortId(event.engineEntityId) : event.visitId ? shortId(event.visitId) : '—'}
