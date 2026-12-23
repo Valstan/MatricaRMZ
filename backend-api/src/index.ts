@@ -24,6 +24,7 @@ import { startSignatureDefaultsSyncPublisher } from './services/sync/signatureDe
 import { startProductionProgramSyncPublisher } from './services/sync/productionProgramSyncPublisherService.js';
 import { startEngineReclamationSyncPublisher } from './services/sync/engineReclamationSyncPublisherService.js';
 import { startEngineVisitSyncPublisher } from './services/sync/engineVisitSyncPublisherService.js';
+import { startPartInstanceSyncPublisher } from './services/sync/partInstanceSyncPublisherService.js';
 import { startOrganizationSyncPublisher } from './services/sync/childrenSyncPublisherService.js';
 import { startDictionarySyncPublisher } from './services/sync/dictionarySyncPublisherService.js';
 import { startEngineNumbersReconcile } from './services/engineNumbersService.js';
@@ -135,6 +136,8 @@ async function bootstrap() {
     // Реестр заездов двигателя: строки ведут триггеры из карточки и рекламаций.
     // Без публикатора заезды не получат номер журнала и не приедут на парк.
     startEngineVisitSyncPublisher();
+  // Реестр экземпляров деталей (этап B): строки, помеченные pending, → в журнал.
+  startPartInstanceSyncPublisher();
     // Детский и организационный модуль: карточки детей, мероприятия и журнал выдачи
     // ведут серверные двери, клиент читает реплику — без публикатора строки не получат
     // номера журнала и не приедут на парк.

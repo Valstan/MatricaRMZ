@@ -720,6 +720,33 @@ export const erpEngineVisitRowSchema = z.object({
   source: z.enum(['engine_card', 'reclamation']),
 });
 
+// Реестр экземпляров деталей (этап B): номерной физический экземпляр и события его жизни.
+export const erpPartInstanceRowSchema = z.object({
+  ...baseRowFields,
+  nomenclature_id: z.string().uuid(),
+  serial_number: z.string().min(1),
+  part_id: z.string().nullable().optional(),
+  part_label: z.string().nullable().optional(),
+  source_visit_id: z.string().uuid().nullable().optional(),
+  source_engine_entity_id: z.string().uuid().nullable().optional(),
+  classification: z.string().nullable().optional(),
+  status: z.string().min(1),
+  location: z.string().min(1),
+  created_by: z.string().nullable().optional(),
+});
+
+export const erpPartInstanceEventRowSchema = z.object({
+  ...baseRowFields,
+  instance_id: z.string().uuid(),
+  event_type: z.string().min(1),
+  visit_id: z.string().uuid().nullable().optional(),
+  engine_entity_id: z.string().uuid().nullable().optional(),
+  note: z.string().nullable().optional(),
+  payload_json: z.string().nullable().optional(),
+  created_by: z.string().nullable().optional(),
+});
+
+
 // Карточка ребёнка сотрудника. employee_id — id сотрудника (EAV-сущность), без жёсткой
 // FK, как и остальные ссылки в контракте. birth_date — мс: возраст СЧИТАЕТСЯ в домене,
 // в строке его нет. tags_json — признаки отбора (дети СВО, на лечении) текстом:
@@ -817,6 +844,8 @@ export const syncRowSchemaByTable = {
   [SyncTableName.ErpProductionProgramRows]: erpProductionProgramLineRowSchema,
   [SyncTableName.ErpEngineReclamations]: erpEngineReclamationRowSchema,
   [SyncTableName.ErpEngineVisits]: erpEngineVisitRowSchema,
+  [SyncTableName.ErpPartInstances]: erpPartInstanceRowSchema,
+  [SyncTableName.ErpPartInstanceEvents]: erpPartInstanceEventRowSchema,
   [SyncTableName.ErpEmployeeChildren]: erpEmployeeChildRowSchema,
   [SyncTableName.ErpOrgEvents]: erpOrgEventRowSchema,
   [SyncTableName.ErpGiftRecords]: erpGiftRecordRowSchema,

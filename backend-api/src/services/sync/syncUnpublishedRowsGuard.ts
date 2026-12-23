@@ -173,6 +173,8 @@ export const GUARDED_SYNC_TABLES: readonly GuardedSyncTable[] = [
   { table: 'erp_production_program_rows', kind: 'mirror', why: 'строки производственной программы: публикатор зеркала доводит строку до журнала' },
   { table: 'erp_engine_reclamations', kind: 'mirror', why: 'рекламации двигателя: публикатор зеркала доводит строку до журнала' },
   { table: 'erp_engine_visits', kind: 'mirror', why: 'реестр заездов двигателя: публикатор зеркала доводит строку до журнала' },
+  { table: 'erp_part_instances', kind: 'mirror', why: 'экземпляры деталей: публикатор зеркала доводит строку до журнала' },
+  { table: 'erp_part_instance_events', kind: 'mirror', why: 'события экземпляров: публикатор зеркала доводит строку до журнала' },
   { table: 'erp_employee_children', kind: 'mirror', why: 'карточки детей сотрудников: публикатор зеркала доводит строку до журнала' },
   { table: 'erp_org_events', kind: 'mirror', why: 'организационные мероприятия: публикатор зеркала доводит строку до журнала' },
   { table: 'erp_gift_records', kind: 'mirror', why: 'журнал выдачи подарков: публикатор зеркала доводит строку до журнала' },

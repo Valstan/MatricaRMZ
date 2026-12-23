@@ -30,6 +30,7 @@ import { db } from '../database/db.js';
 import { operations } from '../database/schema.js';
 import { recordSyncChanges, type SyncChange } from './sync/syncChangeService.js';
 import { resolvePartIdToNomenclatureMap } from './workOrderClosingService.js';
+import { registerPartInstancesFromCapture } from './partInstanceService.js';
 
 type Actor = { id: string; username: string; role?: string };
 
@@ -172,6 +173,8 @@ export async function captureStampedInstancesFromEngine(args: {
   engineId: string;
   instances: CaptureInstance[];
   actor: Actor;
+  /** Заезд-источник для реестра экземпляров (если не передать — основной заезд двигателя). */
+  visitId?: string | null;
 }): Promise<
   Result<{
     added: number;
@@ -258,6 +261,25 @@ export async function captureStampedInstancesFromEngine(args: {
     });
     if (changes.length > 0) {
       await recordSyncChanges({ id: args.actor.id, username: by, role }, changes);
+    }
+
+    // Этап B: те же номерные экземпляры — в строгий реестр (идемпотентно по ключу
+    // nomenclatureId+stampedNumber). Ошибка реестра не отменяет захват в operations —
+    // старый экран продолжает работать, а реестр догонит следующий захват.
+    const registry = await registerPartInstancesFromCapture({
+      engineId,
+      visitId: args.visitId ?? null,
+      instances: resolved.map((i) => ({
+        nomenclatureId: i.nomenclatureId,
+        partId: i.partId,
+        partLabel: i.partLabel,
+        stampedNumber: i.stampedNumber,
+        classification: i.classification,
+      })),
+      actor: args.actor,
+    });
+    if (!registry.ok) {
+      console.warn('[part-instances] capture registry failed:', registry.error);
     }
 
     const instances = await listStampedInstancesForEngine(engineId);

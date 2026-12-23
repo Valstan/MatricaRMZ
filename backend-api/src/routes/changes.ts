@@ -318,6 +318,8 @@ changesRouter.get('/', async (req, res) => {
       [SyncTableName.ErpProductionProgramRows]: 'Строки производственных программ',
       [SyncTableName.ErpEngineReclamations]: 'Рекламации двигателей',
       [SyncTableName.ErpEngineVisits]: 'Заезды двигателей',
+      [SyncTableName.ErpPartInstances]: 'Экземпляры деталей',
+      [SyncTableName.ErpPartInstanceEvents]: 'События экземпляров деталей',
       [SyncTableName.ErpEmployeeChildren]: 'Карточки детей',
       [SyncTableName.ErpOrgEvents]: 'Мероприятия',
       [SyncTableName.ErpGiftRecords]: 'Выдача подарков',

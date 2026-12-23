@@ -758,6 +758,48 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
     );
     CREATE INDEX IF NOT EXISTS erp_engine_visits_engine_idx ON erp_engine_visits(engine_id);
     CREATE INDEX IF NOT EXISTS erp_engine_visits_engine_seq_idx ON erp_engine_visits(engine_id, seq);
+    CREATE TABLE IF NOT EXISTS erp_part_instances (
+      id text PRIMARY KEY NOT NULL,
+      nomenclature_id text NOT NULL,
+      serial_number text NOT NULL,
+      part_id text,
+      part_label text,
+      source_visit_id text,
+      source_engine_entity_id text,
+      classification text,
+      status text NOT NULL DEFAULT 'in_fund',
+      location text NOT NULL DEFAULT 'repair_fund',
+      created_by text,
+      created_at integer NOT NULL,
+      updated_at integer NOT NULL,
+      last_server_seq integer,
+      deleted_at integer,
+      sync_status text NOT NULL DEFAULT 'synced'
+    );
+    CREATE INDEX IF NOT EXISTS erp_part_instances_nomenclature_idx ON erp_part_instances(nomenclature_id);
+    CREATE INDEX IF NOT EXISTS erp_part_instances_serial_idx ON erp_part_instances(serial_number);
+    CREATE INDEX IF NOT EXISTS erp_part_instances_status_idx ON erp_part_instances(status);
+    CREATE INDEX IF NOT EXISTS erp_part_instances_visit_idx ON erp_part_instances(source_visit_id);
+    CREATE INDEX IF NOT EXISTS erp_part_instances_engine_idx ON erp_part_instances(source_engine_entity_id);
+
+    CREATE TABLE IF NOT EXISTS erp_part_instance_events (
+      id text PRIMARY KEY NOT NULL,
+      instance_id text NOT NULL,
+      event_type text NOT NULL,
+      visit_id text,
+      engine_entity_id text,
+      note text,
+      payload_json text,
+      created_by text,
+      created_at integer NOT NULL,
+      updated_at integer NOT NULL,
+      last_server_seq integer,
+      deleted_at integer,
+      sync_status text NOT NULL DEFAULT 'synced'
+    );
+    CREATE INDEX IF NOT EXISTS erp_part_instance_events_instance_idx ON erp_part_instance_events(instance_id);
+    CREATE INDEX IF NOT EXISTS erp_part_instance_events_visit_idx ON erp_part_instance_events(visit_id);
+
 
 
     CREATE TABLE IF NOT EXISTS erp_employee_children (

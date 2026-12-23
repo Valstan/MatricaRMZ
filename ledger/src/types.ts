@@ -82,6 +82,9 @@ export const LedgerTableName = {
   ErpEngineReclamations: 'erp_engine_reclamations',
   // Реестр заездов двигателя: один заезд — одна карточка списка.
   ErpEngineVisits: 'erp_engine_visits',
+  // Реестр экземпляров деталей (этап B) и журнал событий экземпляра.
+  ErpPartInstances: 'erp_part_instances',
+  ErpPartInstanceEvents: 'erp_part_instance_events',
   // Детский модуль: карточка ребёнка сотрудника.
   ErpEmployeeChildren: 'erp_employee_children',
   // Организационный модуль: мероприятие и журнал выдачи подарков.

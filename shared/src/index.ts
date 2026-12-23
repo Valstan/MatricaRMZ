@@ -156,6 +156,7 @@ export * from './domain/engineReclamations.js';
 export * from './domain/engineVisits.js';
 // Реестр заездов двигателя: один заезд — одна карточка списка (этап A).
 export * from './domain/engineVisitRecords.js';
+export * from './domain/partInstances.js';
 export * from './domain/adminUsers.js';
 export * from './domain/employees.js';
 // Детский модуль и организационный модуль: карточка ребёнка, мероприятия, журнал выдачи.

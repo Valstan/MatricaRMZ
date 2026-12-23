@@ -35,6 +35,8 @@ import {
   erpProductionProgramRows,
   erpEngineReclamations,
   erpEngineVisits,
+  erpPartInstances,
+  erpPartInstanceEvents,
   erpEmployeeChildren,
   erpOrgEvents,
   erpGiftRecords,
@@ -280,6 +282,15 @@ const PG_SYNC_TABLES: Record<
   [SyncTableName.ErpEngineVisits]: {
     drizzle: erpEngineVisits,
     toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.ErpEngineVisits, r),
+  },
+  // Экземпляры деталей — pull-only зеркало серверной двери и миграции 0154.
+  [SyncTableName.ErpPartInstances]: {
+    drizzle: erpPartInstances,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.ErpPartInstances, r),
+  },
+  [SyncTableName.ErpPartInstanceEvents]: {
+    drizzle: erpPartInstanceEvents,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.ErpPartInstanceEvents, r),
   },
   // Детский и организационный модуль — pull-only зеркала серверных дверей.
   [SyncTableName.ErpEmployeeChildren]: {

@@ -81,6 +81,8 @@ import {
   erpProductionProgramRows,
   erpEngineReclamations,
   erpEngineVisits,
+  erpPartInstances,
+  erpPartInstanceEvents,
   erpEmployeeChildren,
   erpOrgEvents,
   erpGiftRecords,
@@ -2466,6 +2468,9 @@ async function applyPulledChanges(
     [SyncTableName.ErpEngineReclamations]: [],
     // Реестр заездов двигателя: строки ведут триггеры на сервере, клиент читает реплику.
     [SyncTableName.ErpEngineVisits]: [],
+    // Экземпляры деталей (этап B): серверная дверь и публикатор, клиент читает реплику.
+    [SyncTableName.ErpPartInstances]: [],
+    [SyncTableName.ErpPartInstanceEvents]: [],
     // Детский и организационный модуль: карточки детей, мероприятия и журнал выдачи
     // ведёт сервер, клиент читает реплику.
     [SyncTableName.ErpEmployeeChildren]: [],
@@ -3520,6 +3525,49 @@ async function applyPulledChanges(
             arrivalInvoice: payload.arrival_invoice ?? null,
             shipmentInvoice: payload.shipment_invoice ?? null,
             source: payload.source ?? 'engine_card',
+            createdAt: payload.created_at,
+            updatedAt: payload.updated_at,
+            lastServerSeq: payload.last_server_seq ?? null,
+            deletedAt: payload.deleted_at ?? null,
+            syncStatus: 'synced',
+          });
+        }
+        break;
+      case SyncTableName.ErpPartInstances:
+        {
+          const payload = payloadRaw;
+          groups.erp_part_instances.push({
+            id: payload.id,
+            nomenclatureId: payload.nomenclature_id,
+            serialNumber: payload.serial_number,
+            partId: payload.part_id ?? null,
+            partLabel: payload.part_label ?? null,
+            sourceVisitId: payload.source_visit_id ?? null,
+            sourceEngineEntityId: payload.source_engine_entity_id ?? null,
+            classification: payload.classification ?? null,
+            status: payload.status ?? 'in_fund',
+            location: payload.location ?? 'repair_fund',
+            createdBy: payload.created_by ?? null,
+            createdAt: payload.created_at,
+            updatedAt: payload.updated_at,
+            lastServerSeq: payload.last_server_seq ?? null,
+            deletedAt: payload.deleted_at ?? null,
+            syncStatus: 'synced',
+          });
+        }
+        break;
+      case SyncTableName.ErpPartInstanceEvents:
+        {
+          const payload = payloadRaw;
+          groups.erp_part_instance_events.push({
+            id: payload.id,
+            instanceId: payload.instance_id,
+            eventType: payload.event_type,
+            visitId: payload.visit_id ?? null,
+            engineEntityId: payload.engine_entity_id ?? null,
+            note: payload.note ?? null,
+            payloadJson: payload.payload_json ?? null,
+            createdBy: payload.created_by ?? null,
             createdAt: payload.created_at,
             updatedAt: payload.updated_at,
             lastServerSeq: payload.last_server_seq ?? null,
@@ -5073,6 +5121,43 @@ async function applyPulledChanges(
       arrivalInvoice: sql`excluded.arrival_invoice`,
       shipmentInvoice: sql`excluded.shipment_invoice`,
       source: sql`excluded.source`,
+      updatedAt: sql`excluded.updated_at`,
+      lastServerSeq: sql`excluded.last_server_seq`,
+      deletedAt: sql`excluded.deleted_at`,
+      syncStatus: 'synced',
+    });
+  }
+
+  // Экземпляры деталей (этап B): реплика server-write (серверная дверь/публикатор).
+  if (groups.erp_part_instances.length > 0) {
+    emitApply(SyncTableName.ErpPartInstances, groups.erp_part_instances.length);
+    await upsertPulledRowsInChunks(db, erpPartInstances, groups.erp_part_instances, erpPartInstances.id, {
+      nomenclatureId: sql`excluded.nomenclature_id`,
+      serialNumber: sql`excluded.serial_number`,
+      partId: sql`excluded.part_id`,
+      partLabel: sql`excluded.part_label`,
+      sourceVisitId: sql`excluded.source_visit_id`,
+      sourceEngineEntityId: sql`excluded.source_engine_entity_id`,
+      classification: sql`excluded.classification`,
+      status: sql`excluded.status`,
+      location: sql`excluded.location`,
+      createdBy: sql`excluded.created_by`,
+      updatedAt: sql`excluded.updated_at`,
+      lastServerSeq: sql`excluded.last_server_seq`,
+      deletedAt: sql`excluded.deleted_at`,
+      syncStatus: 'synced',
+    });
+  }
+  if (groups.erp_part_instance_events.length > 0) {
+    emitApply(SyncTableName.ErpPartInstanceEvents, groups.erp_part_instance_events.length);
+    await upsertPulledRowsInChunks(db, erpPartInstanceEvents, groups.erp_part_instance_events, erpPartInstanceEvents.id, {
+      instanceId: sql`excluded.instance_id`,
+      eventType: sql`excluded.event_type`,
+      visitId: sql`excluded.visit_id`,
+      engineEntityId: sql`excluded.engine_entity_id`,
+      note: sql`excluded.note`,
+      payloadJson: sql`excluded.payload_json`,
+      createdBy: sql`excluded.created_by`,
       updatedAt: sql`excluded.updated_at`,
       lastServerSeq: sql`excluded.last_server_seq`,
       deletedAt: sql`excluded.deleted_at`,

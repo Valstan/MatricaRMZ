@@ -61,6 +61,8 @@ import {
   erpProductionProgramLineRowSchema,
   erpEngineReclamationRowSchema,
   erpEngineVisitRowSchema,
+  erpPartInstanceRowSchema,
+  erpPartInstanceEventRowSchema,
   erpEmployeeChildRowSchema,
   erpOrgEventRowSchema,
   erpGiftRecordRowSchema,
@@ -841,6 +843,30 @@ const ERP_ENGINE_VISIT_FIELDS = withBase(
   { db: 'source', dto: 'source' },
 );
 
+// Реестр экземпляров деталей (этап B): экземпляр и журнал его событий.
+const ERP_PART_INSTANCE_FIELDS = withBase(
+  { db: 'nomenclatureId', dto: 'nomenclature_id' },
+  { db: 'serialNumber', dto: 'serial_number' },
+  { db: 'partId', dto: 'part_id' },
+  { db: 'partLabel', dto: 'part_label' },
+  { db: 'sourceVisitId', dto: 'source_visit_id' },
+  { db: 'sourceEngineEntityId', dto: 'source_engine_entity_id' },
+  { db: 'classification', dto: 'classification' },
+  { db: 'status', dto: 'status' },
+  { db: 'location', dto: 'location' },
+  { db: 'createdBy', dto: 'created_by' },
+);
+
+const ERP_PART_INSTANCE_EVENT_FIELDS = withBase(
+  { db: 'instanceId', dto: 'instance_id' },
+  { db: 'eventType', dto: 'event_type' },
+  { db: 'visitId', dto: 'visit_id' },
+  { db: 'engineEntityId', dto: 'engine_entity_id' },
+  { db: 'note', dto: 'note' },
+  { db: 'payloadJson', dto: 'payload_json' },
+  { db: 'createdBy', dto: 'created_by' },
+);
+
 // Карточка ребёнка сотрудника. Дата рождения nullable: без неё возраст неизвестен,
 // но карточка остаётся (оператор допишет). Признаки отбора — JSON-текстом.
 const ERP_EMPLOYEE_CHILD_FIELDS = withBase(
@@ -1365,6 +1391,25 @@ const ENTRIES: readonly SyncTableEntry[] = [
     fields: ERP_ENGINE_VISIT_FIELDS,
     conflictTarget: ['id'],
     dependsOn: [],
+  },
+  // Реестр экземпляров деталей (этап B): номерной экземпляр + журнал событий.
+  // Server-write / pull-only: пишет серверная дверь (partInstanceService) и миграция
+  // 0154, публикатор зеркала доводит строки до журнала, клиент читает реплику.
+  {
+    syncName: SyncTableName.ErpPartInstances,
+    ledgerName: SyncTableName.ErpPartInstances,
+    schema: erpPartInstanceRowSchema,
+    fields: ERP_PART_INSTANCE_FIELDS,
+    conflictTarget: ['id'],
+    dependsOn: [],
+  },
+  {
+    syncName: SyncTableName.ErpPartInstanceEvents,
+    ledgerName: SyncTableName.ErpPartInstanceEvents,
+    schema: erpPartInstanceEventRowSchema,
+    fields: ERP_PART_INSTANCE_EVENT_FIELDS,
+    conflictTarget: ['id'],
+    dependsOn: [SyncTableName.ErpPartInstances],
   },
   // Детский модуль: карточка ребёнка. Server-write / pull-only: ведёт серверная дверь
   // (childrenService), клиент читает реплику. Ребёнок ссылается на сотрудника по uuid
