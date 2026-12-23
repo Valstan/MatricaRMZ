@@ -3209,6 +3209,38 @@ export const erpPartInstanceEvents = pgTable(
 );
 
 /**
+ * Строки сборки заезда (этап C): что зарезервировано/установлено/снято. Номерная
+ * деталь ссылается на экземпляр, количественная — на номенклатуру и qty. Серверная
+ * таблица (ведёт assemblyLineService); клиент читает через REST/IPC.
+ */
+export const erpAssemblyLines = pgTable(
+  'erp_assembly_lines',
+  {
+    id: uuid('id').primaryKey(),
+    visitId: uuid('visit_id').notNull(),
+    engineEntityId: uuid('engine_entity_id').notNull(),
+    nomenclatureId: uuid('nomenclature_id').notNull(),
+    partInstanceId: uuid('part_instance_id'),
+    qty: integer('qty').notNull().default(1),
+    status: text('status').notNull().default('reserved'),
+    note: text('note'),
+    createdBy: text('created_by'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+  },
+  (t) => ({
+    visitIdx: index('erp_assembly_lines_visit_idx').on(t.visitId),
+    engineIdx: index('erp_assembly_lines_engine_idx').on(t.engineEntityId),
+    instanceIdx: index('erp_assembly_lines_instance_idx').on(t.partInstanceId),
+    statusIdx: index('erp_assembly_lines_status_idx').on(t.status),
+    activeInstanceUq: uniqueIndex('erp_assembly_lines_active_instance_uq')
+      .on(t.partInstanceId)
+      .where(sql`${t.deletedAt} is null and ${t.partInstanceId} is not null and ${t.status} in ('reserved', 'installed')`),
+  }),
+);
+
+/**
  * Карточка ребёнка сотрудника (миграция 0130).
  *
  * Отдельная строгая таблица, а не EAV-атрибут: EAV под заморожкой (AGENTS.md §EAV),

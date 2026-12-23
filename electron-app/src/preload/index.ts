@@ -1244,6 +1244,16 @@ const matricaApi = {
       ipcRenderer.invoke('partInstances:list', args ?? {}),
     events: async (instanceId: string) => ipcRenderer.invoke('partInstances:events', instanceId),
   },
+  assemblyLines: {
+    list: async (args?: { visitId?: string | null; engineId?: string | null }) =>
+      ipcRenderer.invoke('assemblyLines:list', args ?? {}),
+    reserve: async (args: { visitId: string; nomenclatureId?: string | null; partInstanceId?: string | null; qty?: number; note?: string | null }) =>
+      ipcRenderer.invoke('assemblyLines:reserve', args),
+    install: async (lineId: string) => ipcRenderer.invoke('assemblyLines:install', lineId),
+    cancel: async (lineId: string) => ipcRenderer.invoke('assemblyLines:cancel', lineId),
+    uninstall: async (args: { lineId: string; target?: 'in_fund' | 'scrapped' }) =>
+      ipcRenderer.invoke('assemblyLines:uninstall', args),
+  },
   workSheets: {
     types: {
       list: async (args?: { includeArchived?: boolean }) => ipcRenderer.invoke('workSheets:types:list', args),

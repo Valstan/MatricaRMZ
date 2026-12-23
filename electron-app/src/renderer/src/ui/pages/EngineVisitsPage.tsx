@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   buildEngineHistoryFeed,
+  assemblyLineStatusLabel,
   engineVisitKindLabel,
+  partInstanceStatusLabel,
   splitEngineHistoryByVisitRecords,
+  type AssemblyLineRecord,
   type EngineHistoryFeedItem,
   type EngineReclamationDto,
   type EngineVisitKind,
@@ -108,7 +111,252 @@ function Fact(props: { label: string; children: React.ReactNode }): React.JSX.El
   );
 }
 
+/** Сборка заезда: резерв → установка → снятие (этап C плана заездов). */
+function VisitAssemblySection(props: { visitId: string }): React.JSX.Element {
+  const [lines, setLines] = useState<AssemblyLineRecord[]>([]);
+  const [status, setStatus] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [serialQuery, setSerialQuery] = useState('');
+  const [partQuery, setPartQuery] = useState('');
+  const [partQty, setPartQty] = useState('1');
+  const [partMatches, setPartMatches] = useState<Array<{ id: string; name: string; code: string }>>([]);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await window.matrica.assemblyLines.list({ visitId: props.visitId });
+      if (!res.ok) {
+        setStatus('Ошибка загрузки сборки: ' + res.error);
+        return;
+      }
+      setLines(Array.isArray(res.rows) ? res.rows : []);
+    } catch (e) {
+      setStatus('Ошибка загрузки сборки: ' + String(e));
+    }
+  }, [props.visitId]);
+
+  useEffect(() => {
+    void load();
+  }, [load, refreshKey]);
+
+  async function runAction(
+    action: () => Promise<{ ok: true } | { ok: false; error: string }>,
+    done: string,
+  ): Promise<void> {
+    setStatus('');
+    try {
+      const res = await action();
+      if (!res.ok) {
+        setStatus('Ошибка: ' + res.error);
+        return;
+      }
+      setStatus(done);
+      setRefreshKey((n) => n + 1);
+    } catch (e) {
+      setStatus('Ошибка: ' + String(e));
+    }
+  }
+
+  async function reserveBySerial(): Promise<void> {
+    const serial = serialQuery.trim();
+    if (!serial) {
+      setStatus('Укажите серийный номер');
+      return;
+    }
+    setStatus('');
+    try {
+      const res = await window.matrica.partInstances.list({ query: serial });
+      if (!res.ok) {
+        setStatus('Ошибка поиска экземпляра: ' + res.error);
+        return;
+      }
+      const needle = serial.toLowerCase();
+      const row =
+        res.rows.find((r) => r.serialNumber.toLowerCase() === needle) ??
+        res.rows.find((r) => r.serialNumber.toLowerCase().includes(needle));
+      if (!row) {
+        setStatus('Экземпляр №' + serial + ' не найден в реестре');
+        return;
+      }
+      if (row.status !== 'in_fund') {
+        setStatus('Экземпляр №' + row.serialNumber + ' сейчас «' + partInstanceStatusLabel(row.status) + '» — резерв невозможен');
+        return;
+      }
+      await runAction(
+        () =>
+          window.matrica.assemblyLines.reserve({
+            visitId: props.visitId,
+            partInstanceId: row.id,
+            nomenclatureId: row.nomenclatureId,
+            qty: 1,
+          }),
+        'Экземпляр №' + row.serialNumber + ' зарезервирован',
+      );
+      setSerialQuery('');
+    } catch (e) {
+      setStatus('Ошибка: ' + String(e));
+    }
+  }
+
+  async function searchNomenclature(): Promise<void> {
+    const q = partQuery.trim();
+    if (!q) {
+      setPartMatches([]);
+      return;
+    }
+    try {
+      const res = await window.matrica.warehouse.nomenclatureList({ search: q, limit: 10 });
+      if (!res.ok) {
+        setStatus('Ошибка поиска номенклатуры: ' + res.error);
+        return;
+      }
+      setPartMatches(res.rows.slice(0, 10).map((r) => ({ id: String(r.id), name: String(r.name ?? ''), code: String(r.code ?? '') })));
+      if (res.rows.length === 0) setStatus('Номенклатура не найдена');
+    } catch (e) {
+      setStatus('Ошибка: ' + String(e));
+    }
+  }
+
+  async function reserveQuantitative(item: { id: string; name: string }): Promise<void> {
+    const qty = Math.max(1, Math.trunc(Number(partQty || '1')));
+    if (!Number.isFinite(qty)) {
+      setStatus('Количество должно быть числом');
+      return;
+    }
+    await runAction(
+      () => window.matrica.assemblyLines.reserve({ visitId: props.visitId, nomenclatureId: item.id, qty }),
+      'Деталь ' + item.name + ' зарезервирована (' + qty + ' шт.)',
+    );
+    setPartMatches([]);
+    setPartQuery('');
+  }
+
+  return (
+    <div data-assembly-section="true" style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 14px', display: 'grid', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ fontWeight: 600 }}>Сборка</div>
+        <span style={{ fontSize: 12, color: '#64748b' }}>
+          Детали из ремфонда: резерв → установка → снятие. Установка списывает остаток, снятие возвращает.
+        </span>
+        <Button variant="ghost" onClick={() => setRefreshKey((n) => n + 1)}>
+          Обновить сборку
+        </Button>
+      </div>
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <div style={{ width: 220 }}>
+            <Input
+              value={serialQuery}
+              onChange={(e) => setSerialQuery(e.target.value)}
+              placeholder="Серийный номер"
+              data-assembly-serial-input="true"
+            />
+          </div>
+          <Button variant="ghost" onClick={() => void reserveBySerial()}>
+            Зарезервировать по номеру
+          </Button>
+        </div>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ width: 240 }}>
+            <Input
+              value={partQuery}
+              onChange={(e) => setPartQuery(e.target.value)}
+              placeholder="Номенклатура (название или код)"
+            />
+          </div>
+          <div style={{ width: 80 }}>
+            <Input value={partQty} onChange={(e) => setPartQty(e.target.value)} placeholder="Кол-во" />
+          </div>
+          <Button variant="ghost" onClick={() => void searchNomenclature()}>
+            Найти деталь
+          </Button>
+        </div>
+      </div>
+
+      {partMatches.length > 0 ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {partMatches.map((item) => (
+            <Button key={item.id} variant="ghost" onClick={() => void reserveQuantitative(item)}>
+              {item.name}{item.code ? ' (' + item.code + ')' : ''}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+
+      {status ? (
+        <div style={{ fontSize: 12, color: status.startsWith('Ошибка') ? '#dc2626' : '#475569' }}>{status}</div>
+      ) : null}
+
+      <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 12 }}>
+        <thead>
+          <tr style={{ textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>
+            <th style={{ padding: '3px 6px' }}>Деталь</th>
+            <th style={{ padding: '3px 6px' }}>Серийный номер</th>
+            <th style={{ padding: '3px 6px' }}>Кол-во</th>
+            <th style={{ padding: '3px 6px' }}>Статус</th>
+            <th style={{ padding: '3px 6px' }}>Добавлено</th>
+            <th style={{ padding: '3px 6px' }}>Действия</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((line) => (
+            <tr
+              key={line.id}
+              data-assembly-line={line.id}
+              data-assembly-status={line.status}
+              data-assembly-instance={line.partInstanceId ?? ''}
+              data-assembly-serial={line.serialNumber ?? ''}
+              style={{ borderBottom: '1px solid #f1f5f9' }}
+            >
+              <td style={{ padding: '3px 6px' }}>
+                {line.nomenclatureName || line.nomenclatureCode || shortId(line.nomenclatureId)}
+              </td>
+              <td style={{ padding: '3px 6px', fontWeight: 700 }}>{line.serialNumber || '—'}</td>
+              <td style={{ padding: '3px 6px' }}>{line.qty}</td>
+              <td style={{ padding: '3px 6px' }}>{assemblyLineStatusLabel(line.status)}</td>
+              <td style={{ padding: '3px 6px', whiteSpace: 'nowrap' }}>{dayLabel(line.createdAt)}</td>
+              <td style={{ padding: '3px 6px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  {line.status === 'reserved' ? (
+                    <>
+                      <Button variant="primary" onClick={() => void runAction(() => window.matrica.assemblyLines.install(line.id), 'Деталь установлена')}>
+                        Установить
+                      </Button>
+                      <Button variant="ghost" onClick={() => void runAction(() => window.matrica.assemblyLines.cancel(line.id), 'Резерв снят')}>
+                        Снять резерв
+                      </Button>
+                    </>
+                  ) : null}
+                  {line.status === 'installed' ? (
+                    <>
+                      <Button variant="ghost" onClick={() => void runAction(() => window.matrica.assemblyLines.uninstall({ lineId: line.id, target: 'in_fund' }), 'Деталь возвращена в ремфонд')}>
+                        Снять
+                      </Button>
+                      <Button variant="ghost" onClick={() => void runAction(() => window.matrica.assemblyLines.uninstall({ lineId: line.id, target: 'scrapped' }), 'Деталь списана в утиль')}>
+                        В утиль
+                      </Button>
+                    </>
+                  ) : null}
+                  {line.status === 'removed' ? <span style={{ color: '#94a3b8' }}>—</span> : null}
+                </div>
+              </td>
+            </tr>
+          ))}
+          {lines.length === 0 ? (
+            <tr>
+              <td colSpan={6} style={{ padding: '8px 6px', color: '#94a3b8' }}>
+                Пока ничего не добавлено. Найдите деталь по серийному номеру или по номенклатуре.
+              </td>
+            </tr>
+          ) : null}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function EngineVisitCardView(props: {
+
   visit: EngineVisitRecord;
   visitsOfEngine: EngineVisitRecord[];
   contractNames: Record<string, string>;
@@ -225,6 +473,8 @@ function EngineVisitCardView(props: {
           )}
         </div>
       ) : null}
+
+      <VisitAssemblySection visitId={visit.id} />
 
       <div>
         <div style={{ fontWeight: 600, marginBottom: 4 }}>История ремонта заезда</div>
