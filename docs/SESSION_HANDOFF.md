@@ -2,7 +2,7 @@
 
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
-**Status:** ACTIVE — этап A закрыт (реестр заездов, вкладка «Заезды» и `visit_id` у актов/истории); следующий — этап B.
+**Status:** ACTIVE — этап A закрыт; этап B, шаг 1 (реестр экземпляров деталей, синк, серийный поиск, приход с дефектовки) в работе/сделан; дальше — склад/изготовление и UI экземпляра.
 **Updated:** 2026-12-23 (DeepSeek Harness / deepseek-flash session, на машине PC79)
 **Branch:** `main`
 **Last released version:** v3.170.0 на проде (выкачен 22.12.2026, merge `8078eeed`, теги `v3.170.0` + `android-v3.170.0`; приёмка по фактам зелёная)
@@ -26,12 +26,17 @@
 - шаг 3, ветка `feat/engine-visit-operations`: `visit_id` у `operations` — миграция `0153_operation_visit_id.sql` (колонка + индекс, бэкфилл по границам заездов, `BEFORE INSERT` триггер `fill_operation_visit_id`); синк-контракт (`operationRowSchema`/`OPERATION_FIELDS`), `applyPushBatch` с COALESCE, реплики desktop/android/web, клиентский `operationVisitAssignment` перед push;
 - Для смоука в этой сессии: dev-only env `MATRICA_CDP_USER_DATA_DIR` (переопределить userData CDP-стенда; AppData в сессии DSH не пишется); подробности — `docs/machines/parts/PC79/cdp-drivers.md`.
 
+Сделано (этап B, шаг 1, ветка `feat/part-instances-registry`):
+- миграция `0154_part_instances.sql` — `erp_part_instances` (уникальность `(nomenclature_id, serial_number)` среди живых) + `erp_part_instance_events`; бэкфилл из `repair_fund_instance` (дедуп по номеру без регистра, статус/классификация/заезд), события миграции; `pending` → публикатор;
+- синк: `SyncTableName.ErpPartInstances`/`ErpPartInstanceEvents`, DTO/registry/authz/domains/ledger, `partInstanceSyncPublisherService` (+ старт в `index.ts`), pgSyncTables/pullChangesSince, реплики desktop/android/client-core, `syncService` pull/upsert; `syncUnpublishedRowsGuard`;
+- сервис `partInstanceService` (приход/список/события/поиск) + REST `/warehouse/repair-fund/part-instances`, `/…/:id/events`, `/…/receive`; захват дефектовки пишет реестр идемпотентно; домен `shared/src/domain/partInstances.ts` + тесты (уникальность, идемпотентность, конфликты).
+
 ## Следующий шаг
 
-- Этап B (отдельный PR): реестр экземпляров деталей (`erp_part_instances` + журнал событий), уникальность `(nomenclatureId, serialNumber)` среди живых, серийный поиск без указания детали, приход из акта дефектовки/склада/изготовления. Открытые вопросы B–D — в плане; по умолчанию: количественные детали — остатком (экземпляр только для серийных).
+- Этап B, шаг 2 (отдельный PR): автоматический приход номерных экземпляров из складских документов (локация `repair_fund`) и `production_release`; UI-карточка/журнал экземпляра и серийный поиск на экране (API уже есть: `GET /warehouse/repair-fund/part-instances?search=`). Открытые вопросы B–D — в плане; по умолчанию: количественные детали — остатком (экземпляр только для серийных).
 
 **При выкатке уже слитого (обязательно):**
-1. `db:migrate` применит `0151_repair_stage_clean_names.sql`, `0152_engine_visits.sql` (реестр заездов; бэкфилл-mark pending опубликует публикатор) и `0153_operation_visit_id.sql` (visit_id у операций + триггер).
+1. `db:migrate` применит `0151_repair_stage_clean_names.sql`, `0152_engine_visits.sql` (реестр заездов; бэкфилл-mark pending опубликует публикатор), `0153_operation_visit_id.sql` (visit_id у операций + триггер) и `0154_part_instances.sql` (реестр экземпляров деталей; бэкфилл-mark pending опубликует публикатор).
 2. На проде `stages:refresh-names -- --apply` — переписать старые снимки имён в `operations.meta_json`.
 3. На проде `ui:tighten-global-density` (dry-run), затем `--apply` — плотность строк списков (`lists.rowPaddingY 3 → 2`) + поднять версию настроек.
 4. Проверить: высота строк/шапок, перетаскивание колонок за шапку, чистые названия этапов, счётчик повторов, отбор «На заводе».
@@ -42,7 +47,7 @@
 - Текущий план: [`plans/engine-visits-and-part-instances-2026-12.md`](plans/engine-visits-and-part-instances-2026-12.md).
 - Прод не трогали: `v3.170.0`, `/health` ok, миграции `0148–0150`; `0151–0153` в `main`.
 - В рабочем дереве чужие незакоммиченные `AGENTS.md`, `PRODUCT.md`, `docs/agents/` — **не трогать и не коммитить**.
-- В stash — 10 записей, не трогать.
+- В stash — 11 записей, не трогать; верхняя (`stageB truncated migrate/schema`) — временный слепок обрезанных файлов из этой сессии, её можно удалить.
 
 ## Что не сработало
 

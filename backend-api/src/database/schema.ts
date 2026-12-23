@@ -3135,6 +3135,80 @@ export const erpEngineVisits = pgTable(
 );
 
 /**
+ * Реестр экземпляров деталей (этап B плана engine-visits-and-part-instances-2026-12).
+ *
+ * Физический номерной экземпляр: уникальность (nomenclature_id, serial_number) среди
+ * живых; статус/место/провенанс. Детали без номера остаются количественным учётом.
+ * Строки пишет серверная дверь (partInstanceService) и миграция 0154; публикатор
+ * зеркала доводит их до журнала, клиент читает реплику.
+ */
+export const erpPartInstances = pgTable(
+  'erp_part_instances',
+  {
+    id: uuid('id').primaryKey(),
+    nomenclatureId: uuid('nomenclature_id').notNull(),
+    serialNumber: text('serial_number').notNull(),
+    /** Исходный partId (directory_parts или номенклатура) — для трассировки. */
+    partId: text('part_id'),
+    partLabel: text('part_label'),
+    /** Заезд-источник (откуда деталь пришла) и карточка двигателя-источника. */
+    sourceVisitId: uuid('source_visit_id'),
+    sourceEngineEntityId: uuid('source_engine_entity_id'),
+    /** Классификация дефектовки: repairable | scrap | replace. */
+    classification: text('classification'),
+    status: text('status').notNull().default('in_fund'),
+    location: text('location').notNull().default('repair_fund'),
+    createdBy: text('created_by'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+    syncStatus: text('sync_status').notNull().default('synced'),
+    lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
+  },
+  (t) => ({
+    nomenclatureSerialUq: uniqueIndex('erp_part_instances_nomenclature_serial_uq')
+      .on(t.nomenclatureId, t.serialNumber)
+      .where(sql`${t.deletedAt} is null`),
+    nomenclatureIdx: index('erp_part_instances_nomenclature_idx').on(t.nomenclatureId),
+    serialIdx: index('erp_part_instances_serial_idx').on(t.serialNumber),
+    statusIdx: index('erp_part_instances_status_idx').on(t.status),
+    visitIdx: index('erp_part_instances_visit_idx').on(t.sourceVisitId),
+    engineIdx: index('erp_part_instances_engine_idx').on(t.sourceEngineEntityId),
+    seqIdx: index('erp_part_instances_seq_idx').on(t.lastServerSeq),
+  }),
+);
+
+/**
+ * Журнал событий экземпляра детали (этап B): приход, классификация, ремонт, резерв,
+ * установка/снятие, перемещение, утиль. Каждое событие — строка с датой, автором,
+ * заездом и документом (payload_json).
+ */
+export const erpPartInstanceEvents = pgTable(
+  'erp_part_instance_events',
+  {
+    id: uuid('id').primaryKey(),
+    instanceId: uuid('instance_id').notNull(),
+    /** receipt | classification | reserve | install | uninstall | repair_start | repair_done | transfer | scrap. */
+    eventType: text('event_type').notNull(),
+    visitId: uuid('visit_id'),
+    engineEntityId: uuid('engine_entity_id'),
+    note: text('note'),
+    payloadJson: text('payload_json'),
+    createdBy: text('created_by'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+    syncStatus: text('sync_status').notNull().default('synced'),
+    lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
+  },
+  (t) => ({
+    instanceIdx: index('erp_part_instance_events_instance_idx').on(t.instanceId),
+    visitIdx: index('erp_part_instance_events_visit_idx').on(t.visitId),
+    seqIdx: index('erp_part_instance_events_seq_idx').on(t.lastServerSeq),
+  }),
+);
+
+/**
  * Карточка ребёнка сотрудника (миграция 0130).
  *
  * Отдельная строгая таблица, а не EAV-атрибут: EAV под заморожкой (AGENTS.md §EAV),

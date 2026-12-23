@@ -1,11 +1,17 @@
 # План: заезды как отдельные карточки, экземпляры деталей и сборка двигателя (22.12.2026)
 
-**Статус:** этап A закрыт (2026-12-23): реестр заездов, UI (вкладка «Заезды»: список и карточка заезда) и привязка актов/истории (`operations.visit_id`) сделаны. Следующий — этап B (реестр экземпляров деталей, серийный поиск, приход).
+**Статус:** этап A закрыт (2026-12-23); этап B, шаг 1 — реестр экземпляров деталей (`erp_part_instances` + журнал событий), синк, серийный поиск, приход с дефектовки и ручное оприходование — сделан. Осталось: автоматический приход из складских документов/изготовления и UI/карточка экземпляра.
 
 **Сделано (этап A, 2026-12-23):**
 - шаг 1 (PR #2563): домен `shared/src/domain/engineVisitRecords.ts` — виды заезда (`main`/`repeat`/`reclamation`), подписи, порядок и группировка записей; таблица `erp_engine_visits` (миграция `0152_engine_visits.sql`): общий конверт заезда (вид, `seq`, даты, договор/контрагент, накладные, номер и марка, `source`), триггеры из `erp_engine_cards` и `erp_engine_reclamations` + бэкфилл; синк-контракт, публикатор зеркала, pull/push, реплики desktop/android/web, IPC `engineVisits:list`; подробности рекламации пока в `erp_engine_reclamations` под тем же id;
 - шаг 2 (UI): вкладка «Заезды» (`engine_visits`, группа «Производство») — `EngineVisitsPage.tsx`: список заездов-карточек (обычный / повторный / по рекламации; фильтры и поиск) и карточка заезда (реквизиты, рекламация, история ремонта по заездам через `splitEngineHistoryByVisitRecords`, переходы к другим заездам двигателя и в карточку двигателя); `App.tsx`, `uiSections.ts`, `sectionAccess.ts`, `Tabs.tsx`, `listKitRegistry.ts`, `feature-map/modules.json`, `sectionGate.ts` (`engineVisits:` → production); CDP-смоук `cdp-engine-visits-page.mjs` — PASS;
 - шаг 3: `visit_id` у `operations` (миграция `0153_operation_visit_id.sql`): аддитивная колонка + индекс, бэкфилл по границам заездов (последний начавшийся заезд, иначе первый), серверный `BEFORE INSERT` триггер `fill_operation_visit_id`; синк-контракт (`operationRowSchema`/`OPERATION_FIELDS`), `applyPushBatch` (COALESCE — пустой `visit_id` старой сборки не затирает), реплики desktop/android/web (ALTER), клиентский помощник `operationVisitAssignment` перед push.
+
+**Сделано (этап B, шаг 1, 2026-12-23):**
+- миграция `0154_part_instances.sql`: таблицы `erp_part_instances` (уникальность `(nomenclature_id, serial_number)` среди живых, статус/место/провенанс) и `erp_part_instance_events`; бэкфилл существующих `repair_fund_instance` (id экземпляра = id операции, дедуп по номеру без регистра, классификация/статус/заезд), события миграции; строки `pending` для публикатора;
+- синк-контракт и реплики: `SyncTableName.ErpPartInstances`/`ErpPartInstanceEvents`, DTO/registry/authz/domains/ledger, серверный публикатор `partInstanceSyncPublisherService`, pgSyncTables/pullChangesSince, реплики desktop/android/client-core, `listPartInstances`/`listPartInstanceEvents`/`receivePartInstance` + REST `/warehouse/repair-fund/part-instances*`;
+- захват с дефектовки (`captureStampedInstancesFromEngine`) дополнительно пишет реестр (идемпотентно по ключу; классификация/статус), `setStampedInstanceRepaired` сохраняет старый контур; домен `shared/src/domain/partInstances.ts` + тесты уникальности/идемпотентности;
+- осталось этапу B: автоматический приход из складских документов и `production_release`, UI/карточка экземпляра (серийный поиск уже есть API).
 
 ## Заказ владельца (22.12.2026, голосом)
 

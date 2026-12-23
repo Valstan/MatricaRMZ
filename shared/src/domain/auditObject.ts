@@ -111,6 +111,9 @@ export const AUDIT_OBJECT_KIND_BY_TABLE: Record<string, AuditObjectKind> = {
   // определяется по типу сущности на сервере, а не по имени таблицы.
   erp_engine_cards: 'engine',
   erp_engine_visits: 'engine',
+  // Экземпляры деталей и их события — вид «Детали» в журнале действий.
+  erp_part_instances: 'part',
+  erp_part_instance_events: 'part',
   engine: 'engine',
   engines: 'engine',
   engine_visits: 'engine',

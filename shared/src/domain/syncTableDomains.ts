@@ -135,6 +135,9 @@ export const TABLE_DOMAINS: Readonly<Record<string, readonly SyncDomain[]>> = {
   // Реестр заездов двигателя: список и карточка перечитываются при появлении, смене
   // дат/вида заезда или его удалении.
   erp_engine_visits: ['engines'],
+  // Экземпляры деталей: меняются при дефектовке/сборке (двигатели) и складских операциях.
+  erp_part_instances: ['engines', 'warehouse'],
+  erp_part_instance_events: ['engines', 'warehouse'],
 
   // Детский модуль: карточки детей — свой домен, список детей перечитывается при
   // изменении карточек и журнала выдачи.

@@ -15,6 +15,7 @@ import {
   listDefectPartHistory,
 } from '../services/defectConductService.js';
 import { captureStampedInstancesFromEngine, setStampedInstanceRepaired } from '../services/repairFundInstanceService.js';
+import { listPartInstanceEvents, listPartInstances, receivePartInstance } from '../services/partInstanceService.js';
 import {
   cancelWarehouseDocument,
   createContractReceiptDocument,
@@ -1359,6 +1360,7 @@ warehouseRouter.get('/scrap/fund-discrepancies', requirePermission(PermissionCod
 warehouseRouter.post('/repair-fund/instances/capture-from-engine', requirePermission(PermissionCode.ErpDocumentsPost), async (req, res) => {
   const schema = z.object({
     engineId: z.string().min(1),
+    visitId: z.string().optional().nullable(),
     instances: z
       .array(
         z.object({
@@ -1375,6 +1377,7 @@ warehouseRouter.post('/repair-fund/instances/capture-from-engine', requirePermis
   const user = (req as any).user as { id?: string; username?: string; role?: string } | undefined;
   const result = await captureStampedInstancesFromEngine({
     engineId: parsed.data.engineId,
+    visitId: parsed.data.visitId ?? null,
     instances: parsed.data.instances.map((i) => ({
       partId: i.partId,
       partLabel: i.partLabel,
@@ -1386,6 +1389,58 @@ warehouseRouter.post('/repair-fund/instances/capture-from-engine', requirePermis
   if (!result.ok) return res.status(400).json(result);
   return res.json(result);
 });
+
+// Этап B плана заездов: поиск экземпляров деталей по серийному номеру (глобально,
+// без указания детали) и фильтрам; журнал событий экземпляра.
+warehouseRouter.get('/repair-fund/part-instances', requirePermission(PermissionCode.ErpDocumentsView), async (req, res) => {
+  const args: { query?: string | null; nomenclatureId?: string | null; status?: string | null; limit?: number } = {};
+  if (typeof req.query.search === 'string') args.query = req.query.search;
+  else if (typeof req.query.query === 'string') args.query = req.query.query;
+  if (typeof req.query.nomenclatureId === 'string') args.nomenclatureId = req.query.nomenclatureId;
+  if (typeof req.query.status === 'string') args.status = req.query.status;
+  if (typeof req.query.limit === 'string') args.limit = Number(req.query.limit);
+  const result = await listPartInstances(args);
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+warehouseRouter.get('/repair-fund/part-instances/:id/events', requirePermission(PermissionCode.ErpDocumentsView), async (req, res) => {
+  const result = await listPartInstanceEvents(String(req.params.id || ''));
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+// Приход номерного экземпляра в ремфонд (склад/изготовление/ручное оприходование).
+// Идемпотентен по (nomenclatureId, serialNumber); конфликт — если экземпляр уже
+// установлен/в ремонте/утилизирован.
+warehouseRouter.post('/repair-fund/part-instances/receive', requirePermission(PermissionCode.ErpDocumentsPost), async (req, res) => {
+  const schema = z.object({
+    nomenclatureId: z.string().min(1),
+    serialNumber: z.string().min(1),
+    partId: z.string().optional().nullable(),
+    partLabel: z.string().optional().nullable(),
+    sourceVisitId: z.string().optional().nullable(),
+    engineEntityId: z.string().optional().nullable(),
+    location: z.string().optional().nullable(),
+    note: z.string().optional().nullable(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
+  const user = (req as any).user as { id?: string; username?: string; role?: string } | undefined;
+  const result = await receivePartInstance({
+    nomenclatureId: parsed.data.nomenclatureId,
+    serialNumber: parsed.data.serialNumber,
+    partId: parsed.data.partId ?? null,
+    partLabel: parsed.data.partLabel ?? null,
+    sourceVisitId: parsed.data.sourceVisitId ?? null,
+    sourceEngineEntityId: parsed.data.engineEntityId ?? null,
+    location: parsed.data.location ?? null,
+    note: parsed.data.note ?? null,
+    actor: { id: String(user?.id ?? ''), username: String(user?.username ?? 'unknown'), role: String(user?.role ?? 'user') },
+  });
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
 
 // Ф3.1: ручная отметка экземпляра «отремонтирована» (in_fund↔repaired) с карточки двигателя.
 warehouseRouter.post('/repair-fund/instances/:id/repaired', requirePermission(PermissionCode.ErpDocumentsPost), async (req, res) => {

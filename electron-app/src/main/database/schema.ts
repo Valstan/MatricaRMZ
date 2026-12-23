@@ -1024,6 +1024,52 @@ export const erpEngineVisits = sqliteTable('erp_engine_visits', {
   engineSeqIdx: index('erp_engine_visits_engine_seq_idx').on(t.engineId, t.seq),
 }));
 
+// Реестр экземпляров деталей (этап B): server-write / pull-only реплика.
+export const erpPartInstances = sqliteTable('erp_part_instances', {
+  id: text('id').primaryKey(),
+  nomenclatureId: text('nomenclature_id').notNull(),
+  serialNumber: text('serial_number').notNull(),
+  partId: text('part_id'),
+  partLabel: text('part_label'),
+  sourceVisitId: text('source_visit_id'),
+  sourceEngineEntityId: text('source_engine_entity_id'),
+  classification: text('classification'),
+  status: text('status').notNull().default('in_fund'),
+  location: text('location').notNull().default('repair_fund'),
+  createdBy: text('created_by'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  lastServerSeq: integer('last_server_seq'),
+  deletedAt: integer('deleted_at'),
+  syncStatus: text('sync_status').notNull().default('synced'),
+}, (t) => ({
+  nomenclatureIdx: index('erp_part_instances_nomenclature_idx').on(t.nomenclatureId),
+  serialIdx: index('erp_part_instances_serial_idx').on(t.serialNumber),
+  statusIdx: index('erp_part_instances_status_idx').on(t.status),
+  visitIdx: index('erp_part_instances_visit_idx').on(t.sourceVisitId),
+  engineIdx: index('erp_part_instances_engine_idx').on(t.sourceEngineEntityId),
+}));
+
+export const erpPartInstanceEvents = sqliteTable('erp_part_instance_events', {
+  id: text('id').primaryKey(),
+  instanceId: text('instance_id').notNull(),
+  eventType: text('event_type').notNull(),
+  visitId: text('visit_id'),
+  engineEntityId: text('engine_entity_id'),
+  note: text('note'),
+  payloadJson: text('payload_json'),
+  createdBy: text('created_by'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  lastServerSeq: integer('last_server_seq'),
+  deletedAt: integer('deleted_at'),
+  syncStatus: text('sync_status').notNull().default('synced'),
+}, (t) => ({
+  instanceIdx: index('erp_part_instance_events_instance_idx').on(t.instanceId),
+  visitIdx: index('erp_part_instance_events_visit_idx').on(t.visitId),
+}));
+
+
 export const erpEmployeeCards = sqliteTable(
   'erp_employee_cards',
   {

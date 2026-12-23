@@ -117,6 +117,10 @@ export const SyncTableName = {
   // по рекламации). Server-write / pull-only: строки ведут триггеры из карточки
   // двигателя и очереди рекламаций, публикатор зеркала доводит их до журнала.
   ErpEngineVisits: 'erp_engine_visits',
+  // Реестр экземпляров деталей (этап B плана engine-visits-and-part-instances-2026-12):
+  // номерной экземпляр (nomenclature, serial) + журнал событий. Server-write / pull-only.
+  ErpPartInstances: 'erp_part_instances',
+  ErpPartInstanceEvents: 'erp_part_instance_events',
   // Детский модуль: карточка ребёнка сотрудника. Server-write / pull-only: ведёт
   // серверная дверь (childrenService), клиент читает реплику. Отдельная таблица, а не
   // EAV-атрибут: EAV под заморозкой, а у ребёнка свои фильтры и отчёты.
