@@ -26,6 +26,7 @@ export type StockDocSnapshotLine = {
   actualQty: string;
   adjustmentQty: string;
   reason: string;
+  serialNumbers: string;
 };
 
 export type StockDocSnapshotState = {
@@ -73,6 +74,7 @@ export function buildStockDocumentSnapshot(state: StockDocSnapshotState): string
       l.actualQty,
       l.adjustmentQty,
       l.reason,
+      l.serialNumbers,
     ]),
   });
 }

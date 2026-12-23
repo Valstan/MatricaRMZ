@@ -17,6 +17,7 @@ function line(partial: Partial<StockDocSnapshotLine> = {}): StockDocSnapshotLine
     actualQty: '',
     adjustmentQty: '',
     reason: '',
+    serialNumbers: '',
     ...partial,
   };
 }

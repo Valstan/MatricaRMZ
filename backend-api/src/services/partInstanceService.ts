@@ -13,7 +13,9 @@ import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm
 
 import {
   buildRepairFundInstanceNote,
+  normalizePartInstanceLocation,
   partInstanceKey,
+  partInstanceStatusForLocation,
   partInstanceStatusFromClassification,
   planPartInstanceCapture,
   planPartInstanceReceipt,
@@ -223,14 +225,18 @@ export async function receivePartInstance(args: {
   sourceEngineEntityId?: string | null;
   location?: string | null;
   note?: string | null;
+  documentHeaderId?: string | null;
+  documentDocNo?: string | null;
+  documentDocType?: string | null;
   actor: Actor;
-}): Promise<Result<{ id: string; created: boolean; reused: boolean }>> {
+}): Promise<Result<{ id: string; created: boolean; reused: boolean; moved: boolean }>> {
   try {
     const nomenclatureId = String(args.nomenclatureId ?? '').trim();
     const serialNumber = String(args.serialNumber ?? '').trim();
     if (!nomenclatureId) return { ok: false, error: 'Не задана номенклатура' };
     if (!serialNumber) return { ok: false, error: 'Не задан серийный номер' };
     const key = partInstanceKey(nomenclatureId, serialNumber);
+    const location = normalizePartInstanceLocation(args.location);
     const rows = await db
       .select()
       .from(erpPartInstances)
@@ -251,17 +257,53 @@ export async function receivePartInstance(args: {
         partLabel: args.partLabel ?? null,
         sourceVisitId: args.sourceVisitId ?? null,
         sourceEngineEntityId: args.sourceEngineEntityId ?? null,
-        location: args.location ?? null,
+        location,
       },
     ]);
     const item = plan.items.find((i) => i.key === key);
     if (!item) return { ok: false, error: 'Некорректный ключ экземпляра' };
     if (item.action === 'conflict') return { ok: false, error: item.reason ?? 'Конфликт экземпляра' };
-    if (item.action === 'noop' && item.existing) return { ok: true, id: item.existing.id, created: false, reused: true };
+    if (item.action === 'noop' && item.existing) {
+      return { ok: true, id: item.existing.id, created: false, reused: true, moved: false };
+    }
 
-    const id = randomUUID();
     const ts = nowMs();
     const by = args.actor.username || 'system';
+    const payloadJson = JSON.stringify({
+      nomenclatureId,
+      serialNumber,
+      partId: args.partId ?? null,
+      partLabel: args.partLabel ?? null,
+      documentHeaderId: args.documentHeaderId ?? null,
+      documentDocNo: args.documentDocNo ?? null,
+      documentDocType: args.documentDocType ?? null,
+      location,
+    });
+    if (item.action === 'update' && item.existing) {
+      const fromLocation = normalizePartInstanceLocation(item.existing.location);
+      await db
+        .update(erpPartInstances)
+        .set({
+          location,
+          status: partInstanceStatusForLocation(location),
+          updatedAt: ts,
+          syncStatus: 'pending',
+        })
+        .where(eq(erpPartInstances.id, item.existing.id));
+      await insertEvent({
+        instanceId: item.existing.id,
+        eventType: 'transfer',
+        visitId: args.sourceVisitId ?? null,
+        engineEntityId: args.sourceEngineEntityId ?? null,
+        note: args.note ?? `Перемещение: ${fromLocation} → ${location}`,
+        payloadJson,
+        actor: args.actor,
+        ts,
+      });
+      return { ok: true, id: item.existing.id, created: false, reused: false, moved: true };
+    }
+
+    const id = randomUUID();
     await db.insert(erpPartInstances).values({
       id,
       nomenclatureId,
@@ -271,8 +313,8 @@ export async function receivePartInstance(args: {
       sourceVisitId: args.sourceVisitId ?? null,
       sourceEngineEntityId: args.sourceEngineEntityId ?? null,
       classification: null,
-      status: 'in_fund',
-      location: args.location ?? 'repair_fund',
+      status: partInstanceStatusForLocation(location),
+      location,
       createdBy: by,
       createdAt: ts,
       updatedAt: ts,
@@ -285,16 +327,106 @@ export async function receivePartInstance(args: {
       visitId: args.sourceVisitId ?? null,
       engineEntityId: args.sourceEngineEntityId ?? null,
       note: args.note ?? null,
-      payloadJson: JSON.stringify({ nomenclatureId, serialNumber, partId: args.partId ?? null, partLabel: args.partLabel ?? null }),
+      payloadJson,
       actor: args.actor,
       ts,
     });
-    return { ok: true, id, created: true, reused: false };
+    return { ok: true, id, created: true, reused: false, moved: false };
   } catch (e) {
     const msg = String(e);
     if (msg.includes('erp_part_instances_nomenclature_serial_uq')) return { ok: false, error: 'Экземпляр с таким номером уже есть' };
     return { ok: false, error: msg };
   }
+}
+
+export type DocumentPartInstanceReceiptItem = {
+  nomenclatureId: string;
+  serialNumber: string;
+  partLabel?: string | null;
+  location: string;
+};
+
+/**
+ * Проверка до проводки складского документа: дубли номеров в документе и конфликты
+ * с уже существующими экземплярами. Документ с конфликтом не проводится.
+ */
+export async function previewDocumentPartInstanceReceipts(
+  items: readonly DocumentPartInstanceReceiptItem[],
+): Promise<Result<{ conflicts: Array<{ serialNumber: string; reason: string }> }>> {
+  try {
+    const clean = items
+      .map((item) => ({
+        nomenclatureId: String(item.nomenclatureId ?? '').trim(),
+        serialNumber: String(item.serialNumber ?? '').trim(),
+        partLabel: item.partLabel ?? null,
+        location: normalizePartInstanceLocation(item.location),
+      }))
+      .filter((item) => item.nomenclatureId && item.serialNumber);
+    if (clean.length === 0) return { ok: true, conflicts: [] };
+    const conflicts: Array<{ serialNumber: string; reason: string }> = [];
+    const seen = new Set<string>();
+    const unique: typeof clean = [];
+    for (const item of clean) {
+      const key = partInstanceKey(item.nomenclatureId, item.serialNumber);
+      if (seen.has(key)) {
+        conflicts.push({ serialNumber: item.serialNumber, reason: 'указан в документе дважды' });
+        continue;
+      }
+      seen.add(key);
+      unique.push(item);
+    }
+    const noms = [...new Set(unique.map((item) => item.nomenclatureId))];
+    const existing = await db
+      .select()
+      .from(erpPartInstances)
+      .where(and(inArray(erpPartInstances.nomenclatureId, noms), isNull(erpPartInstances.deletedAt)));
+    const plan = planPartInstanceReceipt(priorFromRows(existing), unique);
+    for (const item of plan.items) {
+      if (item.action === 'conflict') {
+        conflicts.push({ serialNumber: item.input.serialNumber, reason: item.reason ?? 'Конфликт экземпляра' });
+      }
+    }
+    return { ok: true, conflicts };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+/** Приход/перемещение номерных экземпляров по проведённому складскому документу. */
+export async function receiveDocumentPartInstances(args: {
+  items: readonly DocumentPartInstanceReceiptItem[];
+  documentHeaderId: string;
+  documentDocNo: string;
+  documentDocType: string;
+  notePrefix?: string | null;
+  actor: Actor;
+}): Promise<Result<{ created: number; moved: number; reused: number; errors: string[] }>> {
+  let created = 0;
+  let moved = 0;
+  let reused = 0;
+  const errors: string[] = [];
+  const notePrefix = String(args.notePrefix ?? 'Приход').trim() || 'Приход';
+  for (const item of args.items) {
+    const result = await receivePartInstance({
+      nomenclatureId: item.nomenclatureId,
+      serialNumber: item.serialNumber,
+      partLabel: item.partLabel ?? null,
+      location: item.location,
+      note: `${notePrefix} по документу ${args.documentDocNo}`.trim(),
+      documentHeaderId: args.documentHeaderId,
+      documentDocNo: args.documentDocNo,
+      documentDocType: args.documentDocType,
+      actor: args.actor,
+    });
+    if (!result.ok) {
+      errors.push(`${item.serialNumber}: ${result.error}`);
+      continue;
+    }
+    if (result.created) created += 1;
+    else if (result.moved) moved += 1;
+    else reused += 1;
+  }
+  return { ok: true, created, moved, reused, errors };
 }
 
 /** Поиск экземпляров: по серийному номеру (глобально, без указания детали) и фильтрам. */

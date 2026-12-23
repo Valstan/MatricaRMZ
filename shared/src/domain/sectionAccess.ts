@@ -141,6 +141,7 @@ export const ACCESS_SECTION_CATALOG: readonly AccessSectionMeta[] = [
       'stock_transfers',
       'stock_inventory',
       'repair_fund_audit',
+      'part_instances',
       'warehouse_analytics',
       // Кладовщик (СИЗ): инструмент кладовщика, доступ — складской.
       'ppe_cards',
