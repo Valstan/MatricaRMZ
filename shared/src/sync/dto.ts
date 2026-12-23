@@ -64,6 +64,8 @@ export const operationRowSchema = z.object({
   performed_at: z.number().int().nullable().optional(),
   performed_by: z.string().nullable().optional(),
   meta_json: z.string().nullable().optional(),
+  // Заезд операции (этап A): акт/история принадлежат заезду; null — ещё не привязана.
+  visit_id: z.string().uuid().nullable().optional(),
 });
 
 export const auditLogRowSchema = z.object({

@@ -1,11 +1,11 @@
 # План: заезды как отдельные карточки, экземпляры деталей и сборка двигателя (22.12.2026)
 
-**Статус:** в работе (2026-12-23): этап A — реестр заездов и его UI (вкладка «Заезды»: список и карточка заезда) готовы; остался `visit_id` у актов/истории.
+**Статус:** этап A закрыт (2026-12-23): реестр заездов, UI (вкладка «Заезды»: список и карточка заезда) и привязка актов/истории (`operations.visit_id`) сделаны. Следующий — этап B (реестр экземпляров деталей, серийный поиск, приход).
 
 **Сделано (этап A, 2026-12-23):**
 - шаг 1 (PR #2563): домен `shared/src/domain/engineVisitRecords.ts` — виды заезда (`main`/`repeat`/`reclamation`), подписи, порядок и группировка записей; таблица `erp_engine_visits` (миграция `0152_engine_visits.sql`): общий конверт заезда (вид, `seq`, даты, договор/контрагент, накладные, номер и марка, `source`), триггеры из `erp_engine_cards` и `erp_engine_reclamations` + бэкфилл; синк-контракт, публикатор зеркала, pull/push, реплики desktop/android/web, IPC `engineVisits:list`; подробности рекламации пока в `erp_engine_reclamations` под тем же id;
 - шаг 2 (UI): вкладка «Заезды» (`engine_visits`, группа «Производство») — `EngineVisitsPage.tsx`: список заездов-карточек (обычный / повторный / по рекламации; фильтры и поиск) и карточка заезда (реквизиты, рекламация, история ремонта по заездам через `splitEngineHistoryByVisitRecords`, переходы к другим заездам двигателя и в карточку двигателя); `App.tsx`, `uiSections.ts`, `sectionAccess.ts`, `Tabs.tsx`, `listKitRegistry.ts`, `feature-map/modules.json`, `sectionGate.ts` (`engineVisits:` → production); CDP-смоук `cdp-engine-visits-page.mjs` — PASS;
-- остаток этапа A: `visit_id` у `operations` (акты `engine_inventory` и история ремонта) + бэкфилл по границам заездов.
+- шаг 3: `visit_id` у `operations` (миграция `0153_operation_visit_id.sql`): аддитивная колонка + индекс, бэкфилл по границам заездов (последний начавшийся заезд, иначе первый), серверный `BEFORE INSERT` триггер `fill_operation_visit_id`; синк-контракт (`operationRowSchema`/`OPERATION_FIELDS`), `applyPushBatch` (COALESCE — пустой `visit_id` старой сборки не затирает), реплики desktop/android/web (ALTER), клиентский помощник `operationVisitAssignment` перед push.
 
 ## Заказ владельца (22.12.2026, голосом)
 

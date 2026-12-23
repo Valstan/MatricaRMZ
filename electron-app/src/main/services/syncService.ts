@@ -29,6 +29,7 @@ import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { getSyncHost } from './syncHost.js';
+import { assignOperationVisitIds } from './operationVisitAssignment.js';
 import { randomUUID } from 'node:crypto';
 
 import { getSqliteHandle } from '../database/db.js';
@@ -1199,6 +1200,9 @@ export async function resetSyncState(db: BetterSQLite3Database) {
 }
 
 async function collectPending(db: BetterSQLite3Database) {
+  // Заезд операции (этап A): незасинканным операциям без visit_id проставляем заезд по
+  // локальной реплике заездов — тем же правилом, что серверный триггер/бэкфилл 0153.
+  await assignOperationVisitIds(db);
   const pending = 'pending';
   const errored = 'error';
 
@@ -2561,6 +2565,7 @@ async function applyPulledChanges(
             performedAt: payload.performed_at ?? null,
             performedBy: payload.performed_by ?? null,
             metaJson: payload.meta_json ?? null,
+            visitId: payload.visit_id ?? null,
             createdAt: payload.created_at,
             updatedAt: payload.updated_at,
             lastServerSeq: payload.last_server_seq ?? null,
@@ -4270,6 +4275,7 @@ async function applyPulledChanges(
       performedAt: sql`excluded.performed_at`,
       performedBy: sql`excluded.performed_by`,
       metaJson: sql`excluded.meta_json`,
+      visitId: sql`excluded.visit_id`,
       updatedAt: sql`excluded.updated_at`,
       lastServerSeq: sql`excluded.last_server_seq`,
       deletedAt: sql`excluded.deleted_at`,

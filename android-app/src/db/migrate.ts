@@ -44,6 +44,15 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
     await sqlite.exec(`ALTER TABLE notes ADD COLUMN reminders_json text;`);
   }
 
+  // operations.visit_id — заезд операции (этап A, миграция 0153): аддитивная колонка;
+  // старые реплики получают её пустой, visit_id проставит клиентский помощник / сервер.
+  if ((await hasTable(sqlite, 'operations')) && !(await columnNames('operations')).has('visit_id')) {
+    await sqlite.exec(`ALTER TABLE operations ADD COLUMN visit_id text;`);
+  }
+  if (await hasTable(sqlite, 'operations')) {
+    await sqlite.exec(`CREATE INDEX IF NOT EXISTS operations_visit_idx ON operations(visit_id);`);
+  }
+
   // warehouse_command_outbox — локальный outbox, добавлен через clientSchemaMigrations 6->7.
   await sqlite.exec(`
     CREATE TABLE IF NOT EXISTS warehouse_command_outbox (

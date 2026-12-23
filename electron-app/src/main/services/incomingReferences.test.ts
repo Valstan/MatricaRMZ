@@ -24,7 +24,7 @@ function makeDb() {
       value_json text, created_at integer NOT NULL, updated_at integer NOT NULL, last_server_seq integer,
       deleted_at integer, sync_status text NOT NULL DEFAULT 'synced');
     CREATE TABLE operations (id text PRIMARY KEY, engine_entity_id text NOT NULL, operation_type text NOT NULL,
-      status text NOT NULL, note text, performed_at integer, performed_by text, meta_json text,
+      status text NOT NULL, note text, performed_at integer, performed_by text, meta_json text, visit_id text,
       created_at integer NOT NULL, updated_at integer NOT NULL, last_server_seq integer,
       deleted_at integer, sync_status text NOT NULL DEFAULT 'synced');
     CREATE TABLE erp_engine_assembly_bom_brand_links (id text PRIMARY KEY, bom_id text NOT NULL,

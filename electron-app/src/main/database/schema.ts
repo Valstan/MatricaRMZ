@@ -91,6 +91,8 @@ export const operations = sqliteTable(
     performedAt: integer('performed_at'),
     performedBy: text('performed_by'),
     metaJson: text('meta_json'),
+    /** Заезд операции (этап A): акт/история принадлежат заезду; см. миграцию 0153. */
+    visitId: text('visit_id'),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
     lastServerSeq: integer('last_server_seq'),
@@ -104,6 +106,7 @@ export const operations = sqliteTable(
     // full-scan'ила таблицу, поднимая чужие блобы.
     typeUpdatedIdx: index('operations_type_deleted_updated_idx').on(t.operationType, t.deletedAt, t.updatedAt),
     engineTypeIdx: index('operations_engine_type_idx').on(t.engineEntityId, t.operationType),
+    visitIdx: index('operations_visit_idx').on(t.visitId),
   }),
 );
 

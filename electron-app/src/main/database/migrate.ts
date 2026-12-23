@@ -1181,6 +1181,14 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
       `CREATE INDEX IF NOT EXISTS operations_engine_type_idx ON operations(engine_entity_id, operation_type);`,
     );
   }
+  // Заезд операции (этап A, миграция 0153): колонка аддитивная; старые реплики получают
+  // её пустой, а visit_id проставит клиентский помощник перед push / серверный триггер.
+  if (hasTable('operations') && !columnNames('operations').has('visit_id')) {
+    sqlite.exec(`ALTER TABLE operations ADD COLUMN visit_id text;`);
+  }
+  if (hasTable('operations')) {
+    sqlite.exec(`CREATE INDEX IF NOT EXISTS operations_visit_idx ON operations(visit_id);`);
+  }
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS chat_rooms (
       id text PRIMARY KEY NOT NULL,

@@ -108,6 +108,8 @@ export const operations = pgTable('operations', {
   performedAt: bigint('performed_at', { mode: 'number' }), // когда событие реально произошло (может отличаться от created_at)
   performedBy: text('performed_by'), // кто выполнил (пока строка; позже -> user_id)
   metaJson: text('meta_json'), // JSON-строка (табличные блоки, реквизиты актов, ссылки на файлы)
+  /** Заезд операции (этап A): акт/история принадлежат заезду; см. миграцию 0153. */
+  visitId: uuid('visit_id'),
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
   lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
@@ -115,6 +117,7 @@ export const operations = pgTable('operations', {
   syncStatus: text('sync_status').notNull().default('synced'),
 }, (t) => ({
   seqIdx: index('operations_seq_idx').on(t.lastServerSeq),
+  visitIdx: index('operations_visit_idx').on(t.visitId),
 }));
 
 export const auditLog = pgTable('audit_log', {
