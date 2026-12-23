@@ -269,15 +269,19 @@ async function publishStockLedger(
   await signAndAppendDetailed(payloads);
 }
 
-export async function listAssemblyLines(args: { visitId?: string | null; engineId?: string | null } = {}): Promise<
-  Result<{ rows: AssemblyLineRecord[] }>
-> {
+export async function listAssemblyLines(args: {
+  visitId?: string | null;
+  engineId?: string | null;
+  status?: string | null;
+} = {}): Promise<Result<{ rows: AssemblyLineRecord[] }>> {
   try {
     const conds = [isNull(erpAssemblyLines.deletedAt)];
     const visitId = String(args.visitId ?? '').trim();
     const engineId = String(args.engineId ?? '').trim();
+    const status = String(args.status ?? '').trim();
     if (visitId) conds.push(eq(erpAssemblyLines.visitId, visitId));
     if (engineId) conds.push(eq(erpAssemblyLines.engineEntityId, engineId));
+    if (status) conds.push(eq(erpAssemblyLines.status, status));
     const rows = await db
       .select({
         id: erpAssemblyLines.id,
@@ -291,13 +295,19 @@ export async function listAssemblyLines(args: { visitId?: string | null; engineI
         createdBy: erpAssemblyLines.createdBy,
         createdAt: erpAssemblyLines.createdAt,
         updatedAt: erpAssemblyLines.updatedAt,
+        installedAt: erpAssemblyLines.installedAt,
+        removedAt: erpAssemblyLines.removedAt,
+        removedReason: erpAssemblyLines.removedReason,
         nomenclatureName: erpNomenclature.name,
         nomenclatureCode: erpNomenclature.code,
         serialNumber: erpPartInstances.serialNumber,
+        visitSeq: erpEngineVisits.seq,
+        visitKind: erpEngineVisits.kind,
       })
       .from(erpAssemblyLines)
       .leftJoin(erpNomenclature, eq(erpNomenclature.id, erpAssemblyLines.nomenclatureId))
       .leftJoin(erpPartInstances, eq(erpPartInstances.id, erpAssemblyLines.partInstanceId))
+      .leftJoin(erpEngineVisits, eq(erpEngineVisits.id, erpAssemblyLines.visitId))
       .where(and(...conds))
       .orderBy(asc(erpAssemblyLines.createdAt), asc(erpAssemblyLines.id));
     return {
@@ -314,9 +324,14 @@ export async function listAssemblyLines(args: { visitId?: string | null; engineI
         createdBy: row.createdBy ?? null,
         createdAt: Number(row.createdAt),
         updatedAt: Number(row.updatedAt),
+        installedAt: row.installedAt == null ? null : Number(row.installedAt),
+        removedAt: row.removedAt == null ? null : Number(row.removedAt),
+        removedReason: row.removedReason ?? null,
         nomenclatureName: row.nomenclatureName ?? null,
         nomenclatureCode: row.nomenclatureCode ?? null,
         serialNumber: row.serialNumber ?? null,
+        visitSeq: row.visitSeq == null ? null : Number(row.visitSeq),
+        visitKind: row.visitKind ?? null,
       })),
     };
   } catch (e) {
@@ -552,7 +567,10 @@ export async function installAssemblyLine(args: { lineId: string; actor: Actor }
         });
       }
 
-      await tx.update(erpAssemblyLines).set({ status: 'installed', updatedAt: ts }).where(eq(erpAssemblyLines.id, lineId));
+      await tx
+        .update(erpAssemblyLines)
+        .set({ status: 'installed', installedAt: ts, updatedAt: ts })
+        .where(eq(erpAssemblyLines.id, lineId));
     });
     await publishStockLedger(args.actor, ts, balances, movements);
     return { ok: true, id: lineId };
@@ -616,7 +634,10 @@ export async function cancelAssemblyLine(args: { lineId: string; actor: Actor })
           ts,
         });
       }
-      await tx.update(erpAssemblyLines).set({ status: 'removed', updatedAt: ts }).where(eq(erpAssemblyLines.id, lineId));
+      await tx
+        .update(erpAssemblyLines)
+        .set({ status: 'removed', removedAt: ts, removedReason: 'cancelled', updatedAt: ts })
+        .where(eq(erpAssemblyLines.id, lineId));
     });
     await publishStockLedger(args.actor, ts, balances, []);
     return { ok: true, id: lineId };
@@ -733,7 +754,10 @@ export async function uninstallAssemblyLine(args: {
         });
       }
 
-      await tx.update(erpAssemblyLines).set({ status: 'removed', updatedAt: ts }).where(eq(erpAssemblyLines.id, lineId));
+      await tx
+        .update(erpAssemblyLines)
+        .set({ status: 'removed', removedAt: ts, removedReason: target === 'scrapped' ? 'scrapped' : 'uninstalled', updatedAt: ts })
+        .where(eq(erpAssemblyLines.id, lineId));
     });
     await publishStockLedger(args.actor, ts, balances, movements);
     return { ok: true, id: lineId };

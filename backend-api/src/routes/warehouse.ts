@@ -1710,7 +1710,8 @@ warehouseRouter.post('/contracts/positions/resolve', requirePermission(Permissio
 warehouseRouter.get('/assembly-lines', requirePermission(PermissionCode.ErpDocumentsView), async (req, res) => {
   const visitId = typeof req.query.visitId === 'string' ? req.query.visitId : null;
   const engineId = typeof req.query.engineId === 'string' ? req.query.engineId : null;
-  const result = await listAssemblyLines({ visitId, engineId });
+  const status = typeof req.query.status === 'string' ? req.query.status : null;
+  const result = await listAssemblyLines({ visitId, engineId, status });
   if (!result.ok) return res.status(400).json(result);
   return res.json(result);
 });

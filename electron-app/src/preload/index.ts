@@ -1245,7 +1245,7 @@ const matricaApi = {
     events: async (instanceId: string) => ipcRenderer.invoke('partInstances:events', instanceId),
   },
   assemblyLines: {
-    list: async (args?: { visitId?: string | null; engineId?: string | null }) =>
+    list: async (args?: { visitId?: string | null; engineId?: string | null; status?: string | null }) =>
       ipcRenderer.invoke('assemblyLines:list', args ?? {}),
     reserve: async (args: { visitId: string; nomenclatureId?: string | null; partInstanceId?: string | null; qty?: number; note?: string | null }) =>
       ipcRenderer.invoke('assemblyLines:reserve', args),

@@ -3224,6 +3224,10 @@ export const erpAssemblyLines = pgTable(
     qty: integer('qty').notNull().default(1),
     status: text('status').notNull().default('reserved'),
     note: text('note'),
+    /** Когда строка установлена и когда снята; причина снятия (cancelled/uninstalled/scrapped). */
+    installedAt: bigint('installed_at', { mode: 'number' }),
+    removedAt: bigint('removed_at', { mode: 'number' }),
+    removedReason: text('removed_reason'),
     createdBy: text('created_by'),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),

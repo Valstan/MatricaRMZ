@@ -22,6 +22,12 @@ import { buildEmployeesRosterReport, buildOrganizationStructureReport, buildTool
 import { buildEngineFlowByCounterpartyReport } from './presets/engineFlowByCounterparty.js';
 import { buildChildrenRosterReport } from './presets/children.js';
 import { buildAssemblyForecast7dReport } from './presets/assemblyForecast.js';
+import {
+  buildAssemblyCompositionReport,
+  buildAssemblyConsumedPeriodReport,
+  buildPartInstanceHistoryReport,
+  buildRepairFundReservesReport,
+} from './presets/assembly.js';
 import { buildContractPaymentsMatrixReport, buildPaymentsOverviewReport } from './presets/payments.js';
 import {
   buildPpeAnnualNeedReport,
@@ -164,6 +170,14 @@ async function dispatchReportPreset(
         return buildPpeCoverageReport(db, args.filters);
       case 'ppe_annual_need':
         return buildPpeAnnualNeedReport(db, args.filters);
+      case 'assembly_composition':
+        return buildAssemblyCompositionReport(db, args.filters, ctx);
+      case 'assembly_consumed_period':
+        return buildAssemblyConsumedPeriodReport(db, args.filters, ctx);
+      case 'part_instance_history':
+        return buildPartInstanceHistoryReport(db, args.filters);
+      case 'repair_fund_reserves':
+        return buildRepairFundReservesReport(db, args.filters, ctx);
       default:
         // Снятые id (`engine_factory_stages`, `engines_at_plant`) резолвятся в живой пресет
         // `engines` — старые ярлыки ведут на работающий экран, а не в «больше не выпускается».

@@ -53,7 +53,11 @@ export type ReportPresetId =
   | 'ppe_operations'
   | 'ppe_recipients'
   | 'ppe_coverage'
-  | 'ppe_annual_need';
+  | 'ppe_annual_need'
+  | 'assembly_composition'
+  | 'assembly_consumed_period'
+  | 'part_instance_history'
+  | 'repair_fund_reserves';
 
 export type ReportFilterOption = {
   value: string;
@@ -420,6 +424,10 @@ export const REPORT_PRESET_THEMES: Record<ReportPresetId, readonly [ReportThemeI
   ppe_recipients: ['warehouse', 'catalogs'],
   ppe_coverage: ['warehouse', 'catalogs'],
   ppe_annual_need: ['supply', 'warehouse'],
+  assembly_composition: ['engines', 'warehouse'],
+  assembly_consumed_period: ['engines', 'warehouse'],
+  part_instance_history: ['warehouse'],
+  repair_fund_reserves: ['warehouse'],
 };
 
 export function reportPresetThemes(presetId: ReportPresetId): readonly ReportThemeId[] {
@@ -2100,6 +2108,105 @@ export const REPORT_PRESET_DEFINITIONS: ReportPresetDefinition[] = [
       { key: 'annualQty', label: 'Итого в год (шт)', kind: 'number', align: 'right' },
       { key: 'priceRub', label: 'Цена, руб', kind: 'number', align: 'right' },
       { key: 'annualAmountRub', label: 'Сумма в год, руб', kind: 'number', align: 'right' },
+    ],
+  },
+  {
+    id: 'assembly_composition',
+    title: 'Из чего собран двигатель',
+    description: 'Строки сборки по двигателям и заездам: деталь, серийный номер, количество, статус и даты установки/снятия.',
+    filters: [
+      { type: 'multi_select', key: 'engineIds', label: 'Двигатели (пусто = все)', optionsSource: 'engines' },
+      {
+        type: 'select',
+        key: 'status',
+        label: 'Статус строки',
+        options: [
+          { value: 'all', label: 'Все' },
+          { value: 'reserved', label: 'Зарезервирована' },
+          { value: 'installed', label: 'Установлена' },
+          { value: 'removed', label: 'Снята' },
+        ],
+      },
+      { type: 'text', key: 'partSearch', label: 'Деталь или серийный номер', placeholder: 'часть названия/кода/номера' },
+    ],
+    columns: [
+      { key: 'engineLabel', label: 'Двигатель' },
+      { key: 'engineBrand', label: 'Марка' },
+      { key: 'visit', label: 'Заезд' },
+      { key: 'partName', label: 'Деталь' },
+      { key: 'partCode', label: 'Код' },
+      { key: 'serialNumber', label: 'Серийный номер' },
+      { key: 'qty', label: 'Кол-во', kind: 'number', align: 'right' },
+      { key: 'statusLabel', label: 'Статус' },
+      { key: 'installedAt', label: 'Установлена', kind: 'date' },
+      { key: 'removedAt', label: 'Снята', kind: 'date' },
+      { key: 'author', label: 'Автор' },
+    ],
+  },
+  {
+    id: 'assembly_consumed_period',
+    title: 'Детали, ушедшие на двигатели за период',
+    description: 'Установленные в сборку детали за выбранный период: двигатель, деталь, серийный номер, количество и дата установки.',
+    filters: [
+      { type: 'date_range', key: 'period', label: 'Период установки', startKey: 'startMs', endKey: 'endMs', unboundedByDefault: true },
+      { type: 'multi_select', key: 'engineIds', label: 'Двигатели (пусто = все)', optionsSource: 'engines' },
+      { type: 'text', key: 'partSearch', label: 'Деталь или серийный номер', placeholder: 'часть названия/кода/номера' },
+    ],
+    columns: [
+      { key: 'installedAt', label: 'Дата установки', kind: 'date' },
+      { key: 'engineLabel', label: 'Двигатель' },
+      { key: 'engineBrand', label: 'Марка' },
+      { key: 'visit', label: 'Заезд' },
+      { key: 'partName', label: 'Деталь' },
+      { key: 'partCode', label: 'Код' },
+      { key: 'serialNumber', label: 'Серийный номер' },
+      { key: 'qty', label: 'Кол-во', kind: 'number', align: 'right' },
+      { key: 'removedAt', label: 'Снята', kind: 'date' },
+      { key: 'statusLabel', label: 'Статус' },
+      { key: 'author', label: 'Автор' },
+    ],
+  },
+  {
+    id: 'part_instance_history',
+    title: 'Движение и история детали',
+    description: 'Журнал экземпляра: приход, резерв, установка, снятие, утиль и перемещения — с датой, автором, двигателем и документом.',
+    filters: [
+      { type: 'text', key: 'instanceQuery', label: 'Серийный номер или деталь', placeholder: 'часть номера/названия/кода' },
+      { type: 'date_range', key: 'period', label: 'Период события', startKey: 'startMs', endKey: 'endMs', unboundedByDefault: true },
+    ],
+    columns: [
+      { key: 'eventAt', label: 'Дата', kind: 'datetime' },
+      { key: 'eventLabel', label: 'Событие' },
+      { key: 'partName', label: 'Деталь' },
+      { key: 'partCode', label: 'Код' },
+      { key: 'serialNumber', label: 'Серийный номер' },
+      { key: 'qty', label: 'Кол-во', kind: 'number', align: 'right' },
+      { key: 'instanceStatusLabel', label: 'Статус экземпляра' },
+      { key: 'author', label: 'Кто' },
+      { key: 'engineLabel', label: 'Двигатель' },
+      { key: 'visit', label: 'Заезд' },
+      { key: 'document', label: 'Документ' },
+      { key: 'note', label: 'Примечание' },
+    ],
+  },
+  {
+    id: 'repair_fund_reserves',
+    title: 'Резервы ремфонда',
+    description: 'Детали, зарезервированные в ремфонде под сборку заездов: двигатель, деталь, серийный номер, количество и дата резерва.',
+    filters: [
+      { type: 'multi_select', key: 'engineIds', label: 'Двигатели (пусто = все)', optionsSource: 'engines' },
+      { type: 'text', key: 'partSearch', label: 'Деталь или серийный номер', placeholder: 'часть названия/кода/номера' },
+    ],
+    columns: [
+      { key: 'engineLabel', label: 'Двигатель' },
+      { key: 'engineBrand', label: 'Марка' },
+      { key: 'visit', label: 'Заезд' },
+      { key: 'partName', label: 'Деталь' },
+      { key: 'partCode', label: 'Код' },
+      { key: 'serialNumber', label: 'Серийный номер' },
+      { key: 'qty', label: 'Кол-во', kind: 'number', align: 'right' },
+      { key: 'reservedAt', label: 'Резерв с', kind: 'date' },
+      { key: 'author', label: 'Автор' },
     ],
   },
 ];

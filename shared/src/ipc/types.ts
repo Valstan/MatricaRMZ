@@ -4346,7 +4346,7 @@ export type MatricaApi = {
    * резерв → установка → снятие; список читается с сервера (не из реплики).
    */
   assemblyLines: {
-    list: (args?: { visitId?: string | null; engineId?: string | null }) => Promise<
+    list: (args?: { visitId?: string | null; engineId?: string | null; status?: string | null }) => Promise<
       { ok: true; rows: AssemblyLineRecord[] } | { ok: false; error: string }
     >;
     reserve: (args: {

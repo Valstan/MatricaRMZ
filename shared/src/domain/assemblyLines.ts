@@ -21,6 +21,19 @@ export function assemblyLineStatusLabel(status: string): string {
   }
 }
 
+export function assemblyRemovedReasonLabel(reason: string): string {
+  switch (String(reason ?? '').trim()) {
+    case 'cancelled':
+      return 'резерв снят';
+    case 'uninstalled':
+      return 'снята в ремфонд';
+    case 'scrapped':
+      return 'снята в утиль';
+    default:
+      return String(reason || '—');
+  }
+}
+
 /** Резерв номерного экземпляра: только живой в ремфонде. */
 export function canReserveAssemblyInstance(status: string): boolean {
   return status === 'in_fund';
@@ -128,6 +141,11 @@ export type AssemblyLineRecord = {
   createdBy: string | null;
   createdAt: number;
   updatedAt: number;
+  installedAt?: number | null;
+  removedAt?: number | null;
+  removedReason?: string | null;
+  visitSeq?: number | null;
+  visitKind?: string | null;
   nomenclatureName?: string | null;
   nomenclatureCode?: string | null;
   serialNumber?: string | null;
