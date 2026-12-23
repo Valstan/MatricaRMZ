@@ -1107,6 +1107,13 @@
       "when": 1798021244720,
       "tag": "0154_part_instances",
       "breakpoints": true
+    },
+    {
+      "idx": 158,
+      "version": "7",
+      "when": 1798035514617,
+      "tag": "0155_assembly_lines",
+      "breakpoints": true
     }
   ]
 }

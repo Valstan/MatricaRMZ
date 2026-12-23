@@ -26,6 +26,7 @@ export const PART_INSTANCE_EVENT_TYPES = [
   'receipt',
   'classification',
   'reserve',
+  'unreserve',
   'install',
   'uninstall',
   'repair_start',
@@ -131,6 +132,8 @@ export function partInstanceEventLabel(eventType: string): string {
       return 'классификация';
     case 'reserve':
       return 'резерв';
+    case 'unreserve':
+      return 'резерв снят';
     case 'install':
       return 'установка';
     case 'uninstall':

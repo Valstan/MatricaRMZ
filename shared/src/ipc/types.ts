@@ -40,6 +40,7 @@ import type { ProductionProgramSignatureTemplate } from '../domain/productionPro
 import type { EngineReclamationDto } from '../domain/engineReclamations.js';
 import type { EngineVisitRecord } from '../domain/engineVisitRecords.js';
 import type { PartInstanceEventRecord, PartInstanceRecord } from '../domain/partInstances.js';
+import type { AssemblyLineRecord } from '../domain/assemblyLines.js';
 import type { ChildDto, ChildSaveDto } from '../domain/children.js';
 import type {
   GiftRecordDto,
@@ -4338,6 +4339,27 @@ export type MatricaApi = {
     }) => Promise<{ ok: true; rows: PartInstanceRecord[] } | { ok: false; error: string }>;
     events: (instanceId: string) => Promise<
       { ok: true; rows: PartInstanceEventRecord[] } | { ok: false; error: string }
+    >;
+  };
+  /**
+   * Сборка заезда (этап C): строки «собран из деталей». Серверная дверь (REST) —
+   * резерв → установка → снятие; список читается с сервера (не из реплики).
+   */
+  assemblyLines: {
+    list: (args?: { visitId?: string | null; engineId?: string | null }) => Promise<
+      { ok: true; rows: AssemblyLineRecord[] } | { ok: false; error: string }
+    >;
+    reserve: (args: {
+      visitId: string;
+      nomenclatureId?: string | null;
+      partInstanceId?: string | null;
+      qty?: number;
+      note?: string | null;
+    }) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
+    install: (lineId: string) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
+    cancel: (lineId: string) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
+    uninstall: (args: { lineId: string; target?: 'in_fund' | 'scrapped' }) => Promise<
+      { ok: true; id: string } | { ok: false; error: string }
     >;
   };
   /** Этапы работ: узлы — REST-справочник сервера; строки — записи истории ремонта (`operations`). */

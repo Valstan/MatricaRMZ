@@ -17,6 +17,13 @@ import {
 import { captureStampedInstancesFromEngine, setStampedInstanceRepaired } from '../services/repairFundInstanceService.js';
 import { listPartInstanceEvents, listPartInstances, receivePartInstance } from '../services/partInstanceService.js';
 import {
+  cancelAssemblyLine,
+  installAssemblyLine,
+  listAssemblyLines,
+  reserveAssemblyLine,
+  uninstallAssemblyLine,
+} from '../services/assemblyLineService.js';
+import {
   cancelWarehouseDocument,
   createContractReceiptDocument,
   createWarehouseDocument,
@@ -1692,6 +1699,80 @@ warehouseRouter.post('/contracts/positions/resolve', requirePermission(Permissio
   const result = await resolveContractPositionNomenclature({
     ...(parsed.data.nomenclatureId !== undefined ? { nomenclatureId: parsed.data.nomenclatureId } : {}),
     ...(parsed.data.partId !== undefined ? { partId: parsed.data.partId } : {}),
+  });
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+// Этап C плана engine-visits-and-part-instances-2026-12: сборка заезда —
+// резерв → установка → снятие. Строки ведёт серверная дверь, клиент читает
+// список через REST; изменения остатков уходят в ledger.
+warehouseRouter.get('/assembly-lines', requirePermission(PermissionCode.ErpDocumentsView), async (req, res) => {
+  const visitId = typeof req.query.visitId === 'string' ? req.query.visitId : null;
+  const engineId = typeof req.query.engineId === 'string' ? req.query.engineId : null;
+  const result = await listAssemblyLines({ visitId, engineId });
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+warehouseRouter.post('/assembly-lines/reserve', requirePermission(PermissionCode.ErpDocumentsPost), async (req, res) => {
+  const schema = z.object({
+    visitId: z.string().min(1),
+    nomenclatureId: z.string().optional().nullable(),
+    partInstanceId: z.string().optional().nullable(),
+    qty: z.coerce.number().int().positive().optional(),
+    note: z.string().optional().nullable(),
+  });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
+  const user = (req as any).user as { id?: string; username?: string; role?: string } | undefined;
+  const result = await reserveAssemblyLine({
+    visitId: parsed.data.visitId,
+    nomenclatureId: parsed.data.nomenclatureId ?? null,
+    partInstanceId: parsed.data.partInstanceId ?? null,
+    ...(parsed.data.qty !== undefined ? { qty: parsed.data.qty } : {}),
+    note: parsed.data.note ?? null,
+    actor: { id: String(user?.id ?? ''), username: String(user?.username ?? 'unknown'), role: String(user?.role ?? 'user') },
+  });
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+warehouseRouter.post('/assembly-lines/:id/install', requirePermission(PermissionCode.ErpDocumentsPost), async (req, res) => {
+  const lineId = String(req.params.id || '').trim();
+  if (!lineId) return res.status(400).json({ ok: false, error: 'id обязателен' });
+  const user = (req as any).user as { id?: string; username?: string; role?: string } | undefined;
+  const result = await installAssemblyLine({
+    lineId,
+    actor: { id: String(user?.id ?? ''), username: String(user?.username ?? 'unknown'), role: String(user?.role ?? 'user') },
+  });
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+warehouseRouter.post('/assembly-lines/:id/cancel', requirePermission(PermissionCode.ErpDocumentsPost), async (req, res) => {
+  const lineId = String(req.params.id || '').trim();
+  if (!lineId) return res.status(400).json({ ok: false, error: 'id обязателен' });
+  const user = (req as any).user as { id?: string; username?: string; role?: string } | undefined;
+  const result = await cancelAssemblyLine({
+    lineId,
+    actor: { id: String(user?.id ?? ''), username: String(user?.username ?? 'unknown'), role: String(user?.role ?? 'user') },
+  });
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+warehouseRouter.post('/assembly-lines/:id/uninstall', requirePermission(PermissionCode.ErpDocumentsPost), async (req, res) => {
+  const lineId = String(req.params.id || '').trim();
+  if (!lineId) return res.status(400).json({ ok: false, error: 'id обязателен' });
+  const schema = z.object({ target: z.enum(['in_fund', 'scrapped']).optional() });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
+  const user = (req as any).user as { id?: string; username?: string; role?: string } | undefined;
+  const result = await uninstallAssemblyLine({
+    lineId,
+    target: parsed.data.target ?? 'in_fund',
+    actor: { id: String(user?.id ?? ''), username: String(user?.username ?? 'unknown'), role: String(user?.role ?? 'user') },
   });
   if (!result.ok) return res.status(400).json(result);
   return res.json(result);
