@@ -110,8 +110,10 @@ export const AUDIT_OBJECT_KIND_BY_TABLE: Record<string, AuditObjectKind> = {
   // `entities` (EAV) сюда НЕ входит: под ним лежат все типы сразу, и вид объекта
   // определяется по типу сущности на сервере, а не по имени таблицы.
   erp_engine_cards: 'engine',
+  erp_engine_visits: 'engine',
   engine: 'engine',
   engines: 'engine',
+  engine_visits: 'engine',
   // Карточки изделий (заказ владельца 09.12.2026) — отдельный вид, а не `engine`:
   // в журнале действий изделие должно называться «Изделия».
   erp_product_cards: 'product_item',
@@ -159,6 +161,7 @@ export const AUDIT_OBJECT_KIND_BY_TABLE: Record<string, AuditObjectKind> = {
  */
 export const AUDIT_OBJECT_KIND_BY_CARD_KEY: Record<string, AuditObjectKind> = {
   engine: 'engine',
+  engine_visits: 'engine',
   contract: 'contract',
   counterparty: 'counterparty',
   request: 'supply_request',

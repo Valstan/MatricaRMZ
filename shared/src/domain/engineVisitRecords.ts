@@ -109,3 +109,33 @@ export function groupEngineVisitRecords<T extends EngineVisitRecord>(
   return grouped;
 }
 
+/**
+ * Раздаёт строки истории ремонта по заездам реестра: событие относится к тому заезду,
+ * который к этому моменту шёл — к последнему начавшемуся (по дате прихода).
+ *
+ * Событие раньше первого прихода падает в первый заезд (как в `splitEngineHistoryByVisits`);
+ * удалённые записи и записи без даты прихода якорем не служат. Заезды — одного двигателя.
+ */
+export function splitEngineHistoryByVisitRecords<T extends { at: number }>(
+  records: readonly EngineVisitRecord[],
+  items: readonly T[],
+): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  const anchored = sortEngineVisitRecords(records ?? []).filter(
+    (v) => v.deletedAt == null && timestampMsLoose(v.arrivalDate) != null,
+  );
+  for (const v of anchored) out.set(v.id, []);
+  if (anchored.length === 0) return out;
+  for (const item of items ?? []) {
+    const at = Number(item?.at ?? 0);
+    let target: EngineVisitRecord | null = null;
+    for (const v of anchored) {
+      const from = timestampMsLoose(v.arrivalDate);
+      if (from != null && at >= from) target = v;
+    }
+    if (!target) target = anchored[0] ?? null;
+    if (!target) continue;
+    out.get(target.id)?.push(item);
+  }
+  return out;
+}

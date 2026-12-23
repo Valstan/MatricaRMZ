@@ -113,6 +113,8 @@ export const LIST_KIT_PAGES: ListKitPageEntry[] = [
   // изделия. Вне кита — обычные таблицы; перевод на кит (общее поведение списка:
   // выделение, перестановка, печать по колонкам) — следующий заход.
   { file: './pages/ProductItemsPage.tsx', kind: 'list-page', status: 'pending', note: 'перевести на кит списков' },
+  // Заезды двигателя (этап A): новый список на общем ките (выделение, контур, меню).
+  { file: './pages/EngineVisitsPage.tsx', kind: 'list-page', status: 'on-kit' },
   { file: './pages/ProductItemDetailsPage.tsx', kind: 'card', status: 'pending', note: 'перевести на кит списков' },
   { file: './pages/PrintDocumentsPage.tsx', kind: 'list-page', status: 'pending' },
   { file: './pages/PrintFormsPage.tsx', kind: 'list-page', status: 'pending' },
