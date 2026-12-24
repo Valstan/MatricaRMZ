@@ -33,6 +33,13 @@
 - **T4** `todo` — живой прогон ветки «ИИ советует write» с рабочей моделью не начат.
 - **T10** `todo` — реализация стоимостей и сумм в четырёх отчётах сборки по решению T8 (вариант 1).
 
+## Следующий шаг
+
+1. **T9:** прогнать CDP-смоук по карточке продукции (десктоп и веб-админка) на стенде `main`;
+   код и тесты уже в `main` (PR #2576), нужен живой прогон.
+2. **T4:** живой прогон «ИИ советует write» с рабочей моделью на стенде/копии книги.
+3. **T10:** реализовать стоимости в четырёх отчётах сборки по варианту 1 (T8).
+
 ## Что закрыто в v3.171.0
 
 - **Этап A (PR #2563–#2565)** — заезды двигателя отдельными карточками: реестр `erp_engine_visits` (миграция 0152), вкладка «Заезды» и карточка заезда, `operations.visit_id` (0153).
@@ -48,7 +55,7 @@
 - Новые sync-таблицы релиза (`erp_engine_visits`, `erp_part_instances`, `erp_part_instance_events`) после выкатки проштампованы `sync:restamp`, чтобы старые клиенты после обновления получили строки.
 - CDP-смоуки: `cdp-engine-visits-page.mjs`, `cdp-part-instances-page.mjs`, `cdp-assembly-lines.mjs`, `cdp-assembly-reports.mjs` — PASS.
 - Локальная dev-БД `main`: миграции `0153–0156` применены; фикстура `SMOKE-B2-0001` (TEST-PART) в ремфонде.
-- В рабочем дереве чужие незакоммиченные `AGENTS.md`, `PRODUCT.md`, `docs/agents/` — **не трогать и не коммитить**.
+- В рабочем дереве чужие незакоммиченные `AGENTS.md`, `PRODUCT.md`, `docs/agents/`, `docs/plan/`, `scripts/plan.mjs` — **не трогать и не коммитить** (планировщик «Мои проекты»).
 - В stash — 11 записей, не трогать; верхняя (`stageB truncated migrate/schema`) — временный слепок обрезанных файлов этой сессии, её можно удалить.
 - `meow-memory`: в профиле DSH выставлен `promptLang: 'ru'`, плагин нужно перезагрузить; память рабочей области на паузе из-за untracked `.dsh-meow/`.
 
@@ -59,6 +66,7 @@
 - Electron-vite dev (Vite FS-ватчер) в сессии упал с `EBUSY` на временном каталоге `*.tmpdir` после атомарной правки `StockDocumentDetailsPage.tsx` при запущенном стенде — не править файлы под работающим CDP-стендом (или перезапустить его после правки); после падения watcher удалить оставшийся `.*tmpdir` и перезапустить `start-electron.ps1 -Cdp`.
 - `start-backend.ps1`/`start-electron.ps1` должны оставаться в UTF-8 **с BOM**: PowerShell 5.1 читает файл без BOM как ANSI, кириллица в комментариях ломает парсер. При правке этих скриптов BOM сохранять; `setup-db.ps1 -Stand` без `PGPASSWORD`/pgpass висит на вводе пароля — для env использовать `Import-DotEnv`, как в `start-backend.ps1`.
 - Правка `electron-app/src/main/**` при запущенном `electron-vite dev` в этой сессии не пересобрала `dist/main` — после изменения main-кода перезапускать `start-electron.ps1 -Cdp`.
+- `electron-builder install-app-deps` в этой сессии не пересобрал `better-sqlite3-multiple-ciphers` под Electron (остался Node ABI 137 при нужном 148); рабочий путь — вручную скопировать бинарники из `.verifier-electron/abi-electron-20261223/` в `node_modules/.pnpm/better-sqlite3*`, после стенда вернуть Node ABI из `.verifier-electron/abi-node-20261019/` (сделано; стенд остановлен).
 - `httpAuthed` не выставляет `Content-Type`: для новых POST-дверей (`assemblyLineService` в main) заголовок `Content-Type: application/json` задаётся явно, иначе express отдаёт пустой `req.body` и zod отвечает `visitId: Required`.
 
 ## Открытые вопросы для пользователя
