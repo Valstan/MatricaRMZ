@@ -35,6 +35,8 @@
     "engines:first-save-check": "tsx src/scripts/checkEngineFirstSave.ts",
     "engines:restore-first-save": "tsx src/scripts/restoreEngineFirstSave.ts",
     "engines:restore-first-save:apply": "tsx src/scripts/restoreEngineFirstSave.ts --apply",
+    "engines:repair-visits": "tsx src/scripts/repairEngineVisitCards.ts",
+    "engines:repair-visits:apply": "tsx src/scripts/repairEngineVisitCards.ts --apply",
     "demo:seed": "tsx src/scripts/seedPortfolioDemo.ts",
     "warehouse:reclassify-product-to-part": "tsx src/scripts/reclassifyProductToPartItemType.ts",
     "warehouse:reclassify-product-to-part:apply": "tsx src/scripts/reclassifyProductToPartItemType.ts --apply",

@@ -2,10 +2,20 @@
 
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
-**Status:** IDLE — план `engine-visits-and-part-instances-2026-12` (этапы A–D) завершён и выпущен в v3.171.0 (23.12.2026); открытых ниток по нему нет. Следующая работа — из `PENDING_FOLLOWUPS.md` / новых промтов.
-**Updated:** 2026-12-23 (DeepSeek Harness / deepseek-flash session, на машине PC79)
-**Branch:** `main`
+**Status:** ACTIVE — T1 (починка карточек двигателей, где отгрузка раньше прихода, из `docs/plan/tasks.json`): правило и скрипт готовы, прогон на копии прод-БД зелёный; **прод не менялся — ждёт явного согласия владельца**. Следующая работа — после согласия применить на проде, затем T2 из плана.
+**Updated:** 2026-12-24 (DeepSeek Harness / deepseek-flash session, на машине PC79)
+**Branch:** `fix/engine-visit-card-repair`
 **Last released version:** v3.171.0 на проде (выкачен 23.12.2026, теги `v3.171.0` + `android-v3.171.0`; health/updates/APK приняты)
+
+## Текущая нитка — T1 (24.12.2026)
+
+- Правило разделения заездов — `shared/src/domain/engineVisitRepair.ts` (+ тесты); скрипт —
+  `backend-api/src/scripts/repairEngineVisitCards.ts` (`engines:repair-visits`, dry-run по умолчанию).
+- На 24.12.2026 в прод-БД **13** карточек с отгрузкой раньше прихода (на 18.12 было 16 — три уже не нарушают).
+- Прогон на копии прод-БД: dry-run 13/13, apply → 0 нарушений, повторный dry-run пуст; отчёт —
+  [`evidence/2026-12-24-engine-visit-repair/report.md`](evidence/2026-12-24-engine-visit-repair/report.md).
+- Нужно согласие владельца на прод-применение; затем T2 (умный перенос: два вопроса владельцу) и дальше
+  по `docs/plan/tasks.json` (там же T7/T9/T5/T6/T8).
 
 ## Что закрыто в v3.171.0
 
