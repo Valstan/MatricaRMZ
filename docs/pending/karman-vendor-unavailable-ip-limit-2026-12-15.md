@@ -34,6 +34,39 @@
 Продлений больше нет — истёкший вход заменяется следующим аккаунтом по кругу.
 Код: [`plans/karman-roundrobin-issuance-contract-2026-12.md`](../plans/karman-roundrobin-issuance-contract-2026-12.md).
 
+### 24.12.2026 — T3: честный `/health` и отдельный код 429-по-IP
+
+- **`/health` воркера** отдаёт отдельное поле `poolToken` (`configured` /
+  `not_configured`): раньше `pool: configured` говорил только про адрес ручек, и
+  по нему нельзя было понять, почему `/v1/messages` отвечает `token_missing`.
+  Значение токена наружу не отдаётся.
+- **429-по-IP — отдельная причина `vendor_ip_limited`** (маркеры `429`,
+  `too many requests`, `rate limit`, код `1400011431`). Воркер ловит её до
+  замены аккаунта, оставляет аккаунт в аренде и отвечает `503 vendor_ip_limited`;
+  5xx/сеть до вендора — по-прежнему `vendor_unavailable`.
+- **Свой код события** `server.ai.minimax_vendor_ip_limited` (`error`) в
+  стороже отказов: отдельно от «вендор не ответил» (`minimax_vendor_unavailable`)
+  и от «пул не дал аккаунт» (`minimax_pool_unavailable`). В сообщении сказано,
+  что аккаунты пула не расходуются и чинить надо сеть/прокси.
+- Код: `backend-api/src/minimaxWorker/server.ts`,
+  `backend-api/src/services/ai/llmFailoverGuard.ts`; тесты — `server.test.ts`
+  (наличие токена в `/health`, 429 → `vendor_ip_limited` без второго аккаунта,
+  5xx → `vendor_unavailable`) и `tests/llmFailoverGuard.test.ts` (свой код события).
+
+## Живая проверка 24.12.2026
+
+- **С бокса (прод-воркер, старый ещё код):** `/health` → 200
+  `pool: configured` (без поля `poolToken` — на проде пока прежняя сборка);
+  `POST /v1/messages` → **503 `token_missing`** («Нет токена пула Кармана…»).
+  Значит, токена пула у воркера по-прежнему нет, и до вендора запрос не доходит.
+- **С домашней сети (через SSH-туннель к тому же воркеру):** `/health` → 200
+  без поля `poolToken`; `POST /v1/messages` → **503 `token_missing`** — тот же
+  ответ, воркер и туннель живы.
+- **Вендор напрямую с домашней сети:** проба существующей области `main` →
+  «вендор ответил 200 (остаток 1399.59 очков)» — маршрут с домашней сети живой.
+- На прод новый код **не выкатывался**; после выкладки проверить поле `poolToken`
+  и событие `minimax_vendor_ip_limited` на живой машине.
+
 ## Что осталось за владельцем
 
 - **Пул.** В служебной комнате `matricarmz-minimax` аккаунтов мало либо нет; с

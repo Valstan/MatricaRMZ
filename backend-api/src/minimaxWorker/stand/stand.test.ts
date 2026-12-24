@@ -8,6 +8,7 @@ import {
   scenarioExpiredLease,
   scenarioNoTokens,
   scenarioSuccess,
+  scenarioVendorIpLimited,
   scenarioVendorUnavailable,
 } from './scenario.js';
 
@@ -72,6 +73,18 @@ describe('стенд воркера MiniMax', () => {
 
     expect(result.facts.status).toBe(503);
     expect(result.facts.body.reason).toBe('vendor_unavailable');
+    expect(Number(result.facts.body.retryAfterMs)).toBeGreaterThan(0);
+    expect(result.facts.agentRuns).toBe(1);
+    expect(result.facts.issuedAccountIds).toEqual([401]);
+    expect(result.facts.pool.available).toBe(1);
+    expect(result.ok).toBe(true);
+  });
+
+  it('вендор режет по IP (429): 503 vendor_ip_limited, аккаунты не жгли', async () => {
+    const result = await scenarioVendorIpLimited();
+
+    expect(result.facts.status).toBe(503);
+    expect(result.facts.body.reason).toBe('vendor_ip_limited');
     expect(Number(result.facts.body.retryAfterMs)).toBeGreaterThan(0);
     expect(result.facts.agentRuns).toBe(1);
     expect(result.facts.issuedAccountIds).toEqual([401]);

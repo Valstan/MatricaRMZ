@@ -177,9 +177,22 @@ const VENDOR_FAILURE_MARKERS = [
   '1406010471',
 ];
 
+/**
+ * Отказ вендора именно по IP/сети (429, «too many requests», код 1400011431).
+ *
+ * Это отдельный класс: аккаунт тут ни при чём, и следующий не поможет; при
+ * этом отказ 5xx/сеть до вендора — другой случай и другое событие.
+ */
+const VENDOR_IP_LIMIT_MARKERS = ['429', 'too many requests', 'rate limit', '1400011431'];
+
 export function isVendorFailure(detail: string): boolean {
   const text = String(detail ?? '').toLowerCase();
   return VENDOR_FAILURE_MARKERS.some((marker) => text.includes(marker));
+}
+
+export function isVendorIpLimitFailure(detail: string): boolean {
+  const text = String(detail ?? '').toLowerCase();
+  return VENDOR_IP_LIMIT_MARKERS.some((marker) => text.includes(marker));
 }
 
 /**
@@ -299,12 +312,17 @@ export function createWorkerApp(
     next();
   });
 
-  app.get('/health', (_req, res) => {
+  app.get('/health', async (_req, res) => {
     const snapshot = backoff.snapshot();
+    // Наличие токена пула — отдельное поле: «pool: configured» говорит только
+    // про адрес ручек, и по нему нельзя понять, почему /v1/messages отвечает
+    // token_missing. Сам токен наружу не отдаём — только признак.
+    const token = await resolved.resolveToken(config).catch(() => '');
     res.json({
       ok: true,
       service: 'minimax-worker',
       pool: config.karmanApiBase ? 'configured' : 'not_configured',
+      poolToken: String(token ?? '').trim() ? 'configured' : 'not_configured',
       cli: config.cli,
       model: config.model,
       paused: backoff.isPaused(),
@@ -531,15 +549,17 @@ export function createWorkerApp(
     // ⚠️ Проверка вендора — ПОСЛЕ проверки аккаунта: отказ входа или нулевого
     // баланса это про аккаунт, и там следующий помогает.
     if (!run.ok && isVendorFailure(run.detail) && !isStaleLeaseFailure(run.detail)) {
+      const ipLimited = isVendorIpLimitFailure(run.detail);
       state.vendorFailureAt = Date.now();
       logWarn('minimax worker: вендор не ответил — аккаунты не трогаю', {
         account: lease.accountId,
         reason: run.reason,
+        vendorReason: ipLimited ? 'vendor_ip_limited' : 'vendor_unavailable',
         retryInMs: VENDOR_RETRY_HINT_MS,
       });
       res.status(503).json({
         error: run.detail,
-        reason: 'vendor_unavailable',
+        reason: ipLimited ? 'vendor_ip_limited' : 'vendor_unavailable',
         // Подсказка вызывающему, а не пауза пула: пул не трогаем.
         retryAfterMs: VENDOR_RETRY_HINT_MS,
       });

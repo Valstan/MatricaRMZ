@@ -59,6 +59,15 @@ export const MINIMAX_POOL_UNAVAILABLE_EVENT_CODE = 'server.ai.minimax_pool_unava
 export const MINIMAX_VENDOR_UNAVAILABLE_EVENT_CODE = 'server.ai.minimax_vendor_unavailable';
 
 /**
+ * Код события «вендор MiniMax режет запросы по IP/сети (429)».
+ *
+ * Отдельное от `minimax_vendor_unavailable`: там вендор не ответил (5xx/сеть),
+ * здесь — ответил отказом по адресу (429, код 1400011431). Аккаунт при этом не
+ * расходуется: воркер ловит 429 до замены аккаунта и оставляет его в аренде.
+ */
+export const MINIMAX_VENDOR_IP_LIMITED_EVENT_CODE = 'server.ai.minimax_vendor_ip_limited';
+
+/**
  * Причины отказа, за которыми стоит «аккаунт взять нечем».
  *
  * `pool_empty` / `pool_no_tokens` / `no_handable_accounts` — честная пустота пула,
@@ -84,6 +93,13 @@ const POOL_UNAVAILABLE_REASONS = new Set([
  * сеть или IP-лимит MiniMax. Пул тут ни при чём, и наполнять его бесполезно.
  */
 const VENDOR_UNAVAILABLE_REASONS = new Set(['vendor_unavailable']);
+
+/**
+ * Причины «вендор режет по IP/сети»: 429, «too many requests», код 1400011431.
+ * Отдельное событие, потому что лечится сетью/прокси, а не ожиданием или
+ * наполнением пула; аккаунты пула при этом не расходуются.
+ */
+const VENDOR_IP_LIMITED_REASONS = new Set(['vendor_ip_limited']);
 
 /** Интервал прохода по умолчанию: 15 минут. */
 export const DEFAULT_FAILOVER_GUARD_INTERVAL_MS = 15 * 60_000;
@@ -246,6 +262,29 @@ export async function runLlmFailoverGuardOnce(): Promise<{ raised: number; total
       aiDetails: {
         total: vendorTotal,
         reasons: vendorFailures.map((r) => ({ scope: r.scope, reason: r.reason, count: r.count, firstAt: r.firstAt, lastAt: r.lastAt })),
+      },
+    });
+  }
+  // 429 вендора по IP/сети — свой код события: это не «вендор недоступен
+  // вообще» и не «пул пуст», а лимит по адресу; аккаунты пула не расходуются.
+  const ipLimitedFailures = reasons.filter((r) => VENDOR_IP_LIMITED_REASONS.has(r.reason));
+  if (ipLimitedFailures.length > 0) {
+    raised += 1;
+    const ipTotal = ipLimitedFailures.reduce((sum, r) => sum + r.count, 0);
+    ingestServerCriticalEvent({
+      eventCode: MINIMAX_VENDOR_IP_LIMITED_EVENT_CODE,
+      title: 'Вендор MiniMax режет запросы по IP',
+      humanMessage:
+        `Поставщик MiniMax ответил 429 / лимитом по сети — ${ipTotal} отказов за окно. ` +
+        'Аккаунт «Карман» отдан, но с этой машины вендор не пускает (код 1400011431 — ' +
+        '«Too many free accounts are active from your current network»). Аккаунты пула не расходуются; ' +
+        'чинить сеть до вендора (или прокси/адрес выхода). Запросы оператора обслуживает платный страхователь (DeepSeek).',
+      category: 'backend',
+      severity: 'error',
+      dedupMessage: 'minimax_vendor_ip_limited',
+      aiDetails: {
+        total: ipTotal,
+        reasons: ipLimitedFailures.map((r) => ({ scope: r.scope, reason: r.reason, count: r.count, firstAt: r.firstAt, lastAt: r.lastAt })),
       },
     });
   }

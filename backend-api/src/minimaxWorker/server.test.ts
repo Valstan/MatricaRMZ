@@ -158,6 +158,59 @@ describe('POST /v1/messages', () => {
   });
 });
 
+describe('вендор режет по IP', () => {
+  it('429 вендора — свой код vendor_ip_limited и аккаунт не меняется', async () => {
+    let taken = 0;
+    const { app } = createWorkerApp(
+      config,
+      deps({
+        takeAccount: async () => {
+          taken += 1;
+          return {
+            account: { id: 7, email: 'pool@example.com' },
+            access_token: 'access-1',
+            expires_at_ms: 9_999_999_999_999,
+          };
+        },
+        runAgent: (async () => ({
+          ok: false,
+          reason: 'agent_failed',
+          detail: '429 Too Many Requests: code 1400011431 Too many free accounts are active from your current network',
+          payload: null,
+        })) as unknown as WorkerDeps['runAgent'],
+      }),
+    );
+    const res = await request(app)
+      .post('/v1/messages')
+      .set('Authorization', 'Bearer worker-token')
+      .send(MESSAGES);
+    expect(res.status).toBe(503);
+    expect(res.body.reason).toBe('vendor_ip_limited');
+    // Второй аккаунт за отказом по IP не берём: аккаунт ни при чём.
+    expect(taken).toBe(1);
+  });
+
+  it('5xx/сеть вендора — по-прежнему vendor_unavailable', async () => {
+    const { app } = createWorkerApp(
+      config,
+      deps({
+        runAgent: (async () => ({
+          ok: false,
+          reason: 'agent_failed',
+          detail: '502 Bad Gateway',
+          payload: null,
+        })) as unknown as WorkerDeps['runAgent'],
+      }),
+    );
+    const res = await request(app)
+      .post('/v1/messages')
+      .set('Authorization', 'Bearer worker-token')
+      .send(MESSAGES);
+    expect(res.status).toBe(503);
+    expect(res.body.reason).toBe('vendor_unavailable');
+  });
+});
+
 describe('аренда аккаунта', () => {
   it('аккаунт берётся один и переиспользуется — пул не сгорает на каждый вопрос', async () => {
     let calls = 0;
@@ -329,5 +382,16 @@ describe('GET /health', () => {
     expect(res.status).toBe(200);
     expect(res.body.service).toBe('minimax-worker');
     expect(res.body.pool).toBe('configured');
+  });
+
+  it('отдельно говорит, есть ли токен пула, и не отдаёт его значение', async () => {
+    const withToken = createWorkerApp(config, deps({ resolveToken: async () => 'skm_secret' }));
+    const resWith = await request(withToken.app).get('/health');
+    expect(resWith.body.poolToken).toBe('configured');
+    expect(JSON.stringify(resWith.body)).not.toContain('skm_secret');
+
+    const withoutToken = createWorkerApp(config, deps({ resolveToken: async () => '' }));
+    const resWithout = await request(withoutToken.app).get('/health');
+    expect(resWithout.body.poolToken).toBe('not_configured');
   });
 });
