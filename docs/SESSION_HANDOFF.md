@@ -58,8 +58,8 @@ T10 (реализация стоимостей по решению T8) в пла
 - Локальная dev-БД `main`: накатаны миграции `0151–0156` (были не применены, несмотря на прежнюю запись); фикстура `SMOKE-B2-0001` (TEST-PART) в ремфонде.
 - T9-смоук: `cdp-product-name-autofill.mjs` (десктоп и веб-админка, `SMOKE_MODE`/`MATRICA_CDP_PORT`); веб-оболочка проверяется из собранного `dist-web` (`build:web` + `vite preview`), dev `dev:web` падает на `process is not defined`.
 - Файлы панели «Мои проекты» (`AGENTS.md` §протокол, `PRODUCT.md`, `docs/agents/`, `docs/plan/`, `scripts/plan.mjs`) закоммичены в `main` — рабочее дерево чистое, устаревший `docs/plan/HANDOFF.md` удалён.
-- В stash — 11 записей (старые WIP), не трогать; верхняя (`stageB truncated migrate/schema`) — временный слепок, но cc-safety-net блокирует `git stash drop`.
-- Локальные ветки 9 слитых PR (`docs/handoff-*`, `feat/assembly-*`, `feat/engine-visit-operations`, `feat/part-instance*`, `release/v3.171.0`) не удалены: cc-safety-net блокирует `git branch -D`, а `-d` не считает squash-мержи слитыми. Удалить вручную после снятия блокировки.
+- В stash — 10 записей (старые WIP), не трогать.
+- Локальные ветки 9 слитых PR и верхний stash удалены владельцем 24.12.2026; рабочее дерево чистое.
 - `meow-memory`: в профиле DSH выставлен `promptLang: 'ru'`, плагин нужно перезагрузить; память рабочей области на паузе из-за untracked `.dsh-meow/`.
 
 ## Что не сработало
