@@ -548,6 +548,14 @@ export function EngineDetailsPage(props: {
   const [isNewEngine, setIsNewEngine] = useState(false);
   const [engineBrand, setEngineBrand] = useState(String(props.engine.attributes?.engine_brand ?? ''));
   const [engineBrandId, setEngineBrandId] = useState(String(props.engine.attributes?.engine_brand_id ?? ''));
+  // Последняя непустая марка: при вводе новой марки EntityReferenceField сначала
+  // шлёт onChange(null) (сброс выбранного), и state engineBrand очищается раньше,
+  // чем придёт выбор новой марки. Без этой памяти правило автоподстановки теряло
+  // «прежнюю марку» и не заменяло автозначение на новую (найдено CDP-смоуком T9).
+  const lastBrandLabelRef = useRef(engineBrand);
+  useEffect(() => {
+    if (engineBrand.trim()) lastBrandLabelRef.current = engineBrand;
+  }, [engineBrand]);
   // Внутренний номер («клеймо» из журнала дефектовки) + год присвоения: годовая нумерация
   // сбрасывается, уникальна только пара. Год — строка, т.к. это ввод в <Input>.
   const [internalNumber, setInternalNumber] = useState(
@@ -2437,10 +2445,12 @@ export function EngineDetailsPage(props: {
               setEngineBrandId(nextId);
               setEngineBrand(label);
               if (productType !== 'engine') {
+                const previousBrand = lastBrandLabelRef.current;
+                if (label.trim()) lastBrandLabelRef.current = label;
                 setProductName((current) =>
                   productNameAfterBrandChange({
                     productName: current,
-                    previousBrand: engineBrand,
+                    previousBrand,
                     nextBrand: label,
                   }),
                 );
@@ -2453,10 +2463,12 @@ export function EngineDetailsPage(props: {
               setEngineBrandId(id);
               setEngineBrand(label);
               if (productType !== 'engine') {
+                const previousBrand = lastBrandLabelRef.current;
+                if (label.trim()) lastBrandLabelRef.current = label;
                 setProductName((current) =>
                   productNameAfterBrandChange({
                     productName: current,
-                    previousBrand: engineBrand,
+                    previousBrand,
                     nextBrand: label,
                   }),
                 );
@@ -4046,5 +4058,4 @@ export function EngineDetailsPage(props: {
     </EntityCardShell>
   );
 }
-
 

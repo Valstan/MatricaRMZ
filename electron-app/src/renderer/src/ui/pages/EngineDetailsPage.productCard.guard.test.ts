@@ -74,8 +74,12 @@ describe('карточка продукции: вид экземпляра в к
     // Решение владельца 23.12.2026: марка заполняет пустое/автозначение, ручное
     // не трогает. Правило — в домене, карточка его только зовёт.
     expect(CARD).toContain('productNameAfterBrandChange({');
-    expect(CARD).toContain('previousBrand: engineBrand');
     expect(CARD).toContain("if (productType !== 'engine')");
+    // Прежняя марка запоминается отдельно: при вводе новой EntityReferenceField
+    // сначала шлёт onChange(null), state engineBrand очищается, и правило теряло
+    // «прежнюю марку» — автозначение не заменялось (найдено CDP-смоуком T9).
+    expect(CARD).toContain('lastBrandLabelRef');
+    expect(CARD).toContain('const previousBrand = lastBrandLabelRef.current;');
   });
 });
 
