@@ -6262,6 +6262,7 @@ export function App() {
             }}
             canCreate={caps.canEditEngines}
             canViewMasterData={caps.canViewMasterData}
+            canEditMasterData={caps.canEditMasterData}
             // Право справочника номенклатуры (`erp.dictionary.view`) — приём изделия
             // выбирает позицию номенклатуры (Э5.2).
             canViewNomenclature={caps.canViewNomenclature}
