@@ -758,7 +758,7 @@ export function WorkSheetsPage(props: {
 
 
 
-  const { similar: searchSimilar, reset: resetSearchMode } = useSearchMode({ query: ui.query });
+  const { similar: searchSimilar, toggle: toggleSearchMode, reset: resetSearchMode } = useSearchMode({ query: ui.query });
   const deep = useListDeepFilter(
 
 
@@ -990,7 +990,7 @@ export function WorkSheetsPage(props: {
             «ИИваныча» с вопросом, в котором едет контекст раздела «Этапы ремонта». */}
         <AiSectionButton key="ai" section="work_sheets" />
         <ToolbarPin key="search" keep>
-          <ToolbarSearchField value={ui.query} onChange={(v) => patchState({ query: v })} placeholder="Поиск по этапам работ…" />
+          <ToolbarSearchField value={ui.query} onChange={(v) => patchState({ query: v })} placeholder="Поиск по этапам работ…" searchSimilar={searchSimilar} onToggleSearchMode={toggleSearchMode} />
         </ToolbarPin>
 
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
@@ -1226,7 +1226,7 @@ export function WorkSheetsPage(props: {
           colCount={Math.max(1, visibleColumns.length) + 1}
           rowNumbers
           estimateSize={40}
-          emptyState={rows.length === 0 ? 'Этапов работ пока нет' : searchModeEmptyText(searchSimilar, ui.query, 'Ничего не найдено', { hasToggle: false })}
+          emptyState={rows.length === 0 ? 'Этапов работ пока нет' : searchModeEmptyText(searchSimilar, ui.query, 'Ничего не найдено', { hasToggle: true })}
           columnWidths={visibleColumns.map((c) => ({ id: c.id, width: columnLayout.widthOf(c.id) }))}
         />
       </div>

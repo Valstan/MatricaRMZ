@@ -4,6 +4,7 @@ import type { SearchFieldOption } from '@matricarmz/shared';
 
 import { Input } from './Input.js';
 import { SearchFieldScope, resolveSearchFieldOption } from './SearchFieldPicker.js';
+import { SearchModeToggle } from './SearchModeToggle.js';
 import { type SearchFieldChoice } from '../hooks/useSearchField.js';
 
 /**
@@ -124,9 +125,13 @@ export function ToolbarSearchField(props: {
   /** Выбранное поле; `null` — «искать везде». */
   fieldChoice?: SearchFieldChoice | null;
   onSelectField?: (choice: SearchFieldChoice | null) => void;
+  /** Режим поиска и тумблер: кнопка живёт внутри всплывшего поля (T6, вариант 3). */
+  searchSimilar?: boolean;
+  onToggleSearchMode?: () => void;
 }) {
   const [collapsedWidth, setCollapsedWidth] = useState<number | null>(null);
   const [scopeWidth, setScopeWidth] = useState(0);
+  const [modeWidth, setModeWidth] = useState(0);
   const [chromeWidth, setChromeWidth] = useState(0);
   const [textWidth, setTextWidth] = useState(0);
   const [fittedPlaceholder, setFittedPlaceholder] = useState<string | null>(null);
@@ -139,6 +144,7 @@ export function ToolbarSearchField(props: {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const probeRef = useRef<HTMLSpanElement | null>(null);
   const scopeRef = useRef<HTMLButtonElement | null>(null);
+  const modeRef = useRef<HTMLSpanElement | null>(null);
   const dragRef = useRef<{ pointerId: number; dx: number; dy: number; moved: boolean } | null>(null);
 
   const options = props.fieldOptions ?? NO_OPTIONS;
@@ -196,12 +202,17 @@ export function ToolbarSearchField(props: {
     setTextWidth(Math.ceil(measureText(props.value ?? '')));
   }, [props.placeholder, props.value, optionKey, chosen?.kind, chosen?.id, measureText]);
 
+  /** Ширина кнопки «≈ Похожие», когда она показана внутри всплывшего поля. */
+  useLayoutEffect(() => {
+    setModeWidth(expanded && props.onToggleSearchMode ? (modeRef.current?.getBoundingClientRect().width ?? 0) : 0);
+  }, [expanded, props.onToggleSearchMode, props.searchSimilar]);
+
   /** Ширина всплывшего поля: по набранному тексту, но не шире потолка. */
   const expandedWidth = useMemo(() => {
     const base = collapsedWidth ?? 0;
-    const need = scopeWidth + textWidth + chromeWidth + GRIP_WIDTH;
+    const need = scopeWidth + modeWidth + textWidth + chromeWidth + GRIP_WIDTH;
     return Math.max(base, Math.min(MAX_WIDTH, need));
-  }, [collapsedWidth, scopeWidth, textWidth, chromeWidth]);
+  }, [collapsedWidth, scopeWidth, modeWidth, textWidth, chromeWidth]);
 
   /**
    * Место плавающего поля. Ряд кнопок при этом не трогаем: карточка ушла из потока,
@@ -394,6 +405,19 @@ export function ToolbarSearchField(props: {
             onSelect={props.onSelectField ?? (() => {})}
             buttonRef={scopeRef}
           />
+        ) : null}
+        {expanded && props.onToggleSearchMode ? (
+          <span
+            ref={modeRef}
+            onMouseDown={(event) => event.preventDefault()}
+            style={{ flex: '0 0 auto', marginRight: 2 }}
+          >
+            <SearchModeToggle
+              compact
+              similar={props.searchSimilar === true}
+              onToggle={props.onToggleSearchMode}
+            />
+          </span>
         ) : null}
         <Input
           ref={inputRef}

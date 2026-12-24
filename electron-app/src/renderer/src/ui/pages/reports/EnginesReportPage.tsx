@@ -225,7 +225,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
     return whereNowActive ? all.filter((f) => f.id !== 'stageDate') : all;
   }, [types, stageTemplates, whereNowActive, activeFacets]);
 
-  const { similar: searchSimilar, reset: resetSearchMode } = useSearchMode({ query: ui.query });
+  const { similar: searchSimilar, toggle: toggleSearchMode, reset: resetSearchMode } = useSearchMode({ query: ui.query });
   const deep = useListDeepFilter(
     rows,
     (r) => r.id,
@@ -393,7 +393,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
           К списку Отчётов
         </Button>
         <ToolbarPin key="search" keep>
-          <ToolbarSearchField value={ui.query} onChange={(v) => patchState({ query: v })} placeholder="Поиск по двигателям…" />
+          <ToolbarSearchField value={ui.query} onChange={(v) => patchState({ query: v })} placeholder="Поиск по двигателям…" searchSimilar={searchSimilar} onToggleSearchMode={toggleSearchMode} />
         </ToolbarPin>
 
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
@@ -491,7 +491,7 @@ export function EnginesReportPage(props: ListReportPageProps) {
           colCount={Math.max(1, visibleColumns.length) + 1}
           rowNumbers
           estimateSize={40}
-          emptyState={rows.length === 0 ? 'В каталоге пока нет двигателей' : searchModeEmptyText(searchSimilar, ui.query, 'Ничего не найдено', { hasToggle: false })}
+          emptyState={rows.length === 0 ? 'В каталоге пока нет двигателей' : searchModeEmptyText(searchSimilar, ui.query, 'Ничего не найдено', { hasToggle: true })}
           columnWidths={visibleColumns.map((c) => ({ id: c.id, width: columnLayout.widthOf(c.id) }))}
         />
       </div>

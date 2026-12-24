@@ -825,7 +825,7 @@ export function EnginesPage(props: {
     },
     [selectedStageCode, stageDateRange],
   );
-  const { similar: searchSimilar, reset: resetSearchMode } = useSearchMode({ query });
+  const { similar: searchSimilar, toggle: toggleSearchMode, reset: resetSearchMode } = useSearchMode({ query });
   // Выбор поля — «где искать» (промт КАРМАНА #138): сужает выдачу до совпадений ПО
   // ВЫБРАННОМУ полю (номер двигателя, внутренний номер, номер контракта…). Отдельный
   // переключатель от режима поиска: одно не ломает другое.
@@ -1841,7 +1841,7 @@ export function EnginesPage(props: {
             {items.length === 0 && (
               <tr>
                 <td style={{ padding: 10, color: '#6b7280' }} colSpan={Math.max(1, visibleColumns.length) + 1 + numberColumnCount}>
-                  {searchModeEmptyText(searchSimilar, query, 'Ничего не найдено', { hasToggle: false })}
+                  {searchModeEmptyText(searchSimilar, query, 'Ничего не найдено', { hasToggle: true })}
                 </td>
               </tr>
             )}
@@ -2015,6 +2015,8 @@ export function EnginesPage(props: {
             fieldOptions={engineFieldOptions}
             fieldChoice={fieldChoice}
             onSelectField={selectField}
+            searchSimilar={searchSimilar}
+            onToggleSearchMode={toggleSearchMode}
           />
         </ToolbarPin>
 
@@ -2259,7 +2261,7 @@ export function EnginesPage(props: {
             }}
             colCount={Math.max(1, visibleColumns.length) + 1 + numberColumnCount}
             estimateSize={previewsVisible ? 64 : 40}
-            emptyState={searchModeEmptyText(searchSimilar, query, 'Ничего не найдено', { hasToggle: false })}
+            emptyState={searchModeEmptyText(searchSimilar, query, 'Ничего не найдено', { hasToggle: true })}
             columnWidths={visibleColumns.map((c) => ({ id: c.id, width: columnLayout.widthOf(c.id) }))}
             leadingColumns={1 + numberColumnCount}
           />

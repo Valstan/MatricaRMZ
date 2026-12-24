@@ -54,7 +54,7 @@ export function RepairFundAuditPage(props: {
   const [status, setStatus] = useState('');
   const [reason, setReason] = useState('Ревизия ремонтного фонда');
   const [query, setQuery] = useState('');
-  const { similar: searchSimilar } = useSearchMode({ query });
+  const { similar: searchSimilar, toggle: toggleSearchMode } = useSearchMode({ query });
   const [rows, setRows] = useState<FundLine[]>([]);
   const [loadingRows, setLoadingRows] = useState(false);
   const [posting, setPosting] = useState(false);
@@ -294,6 +294,8 @@ export function RepairFundAuditPage(props: {
               value={query}
               onChange={(v) => setQuery(v)}
               placeholder="Поиск по коду и наименованию..."
+              searchSimilar={searchSimilar}
+              onToggleSearchMode={toggleSearchMode}
             />
           </ToolbarPin>
           
@@ -320,7 +322,7 @@ export function RepairFundAuditPage(props: {
                   <tr>
                     <td style={{ padding: 10, color: '#6b7280' }} colSpan={8}>
                       {query.trim()
-                        ? searchModeEmptyText(searchSimilar, query, 'Ничего не найдено', { hasToggle: false })
+                        ? searchModeEmptyText(searchSimilar, query, 'Ничего не найдено', { hasToggle: true })
                         : 'Список пуст. Добавьте детали через поле «Добавить деталь» выше.'}
                     </td>
                   </tr>

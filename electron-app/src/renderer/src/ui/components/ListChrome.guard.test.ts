@@ -195,7 +195,7 @@ describe('панель кнопок: общее поле поиска и кор�
     // Ширина поля не зависит от ширины окна: подпись замера её не знает.
     expect(SEARCH_FIELD).not.toContain('rowWidth');
     // Ширину задаёт набранный текст; окно участвует только в прижиме карточки к краям.
-    expect(SEARCH_FIELD).toContain('const need = scopeWidth + textWidth + chromeWidth + GRIP_WIDTH;');
+    expect(SEARCH_FIELD).toContain('const need = scopeWidth + modeWidth + textWidth + chromeWidth + GRIP_WIDTH;');
     expect(SEARCH_FIELD).toContain('window.innerWidth - width - EDGE');
   });
 

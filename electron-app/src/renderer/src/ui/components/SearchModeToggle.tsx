@@ -10,7 +10,12 @@ import type { SearchMode } from '@matricarmz/shared';
  * раскладки, частичные совпадения слов и опечатки. Кнопка нужна на каждом списке, где
  * включён точный режим: без неё вернуть прежнее поведение было бы нечем.
  */
-export function SearchModeToggle(props: { similar: boolean; onToggle: () => void }) {
+export function SearchModeToggle(props: {
+  similar: boolean;
+  onToggle: () => void;
+  /** Компактный вид для места внутри всплывшего поля поиска (T6). */
+  compact?: boolean;
+}) {
   return (
     <button
       type="button"
@@ -22,11 +27,14 @@ export function SearchModeToggle(props: { similar: boolean; onToggle: () => void
           : 'Сейчас только точные совпадения. Нажмите, чтобы показать ещё и похожее: опечатки, часть слова, другая раскладка'
       }
       style={{
-        padding: '6px 10px',
-        borderRadius: 8,
+        padding: props.compact ? '0 8px' : '6px 10px',
+        height: props.compact ? 'calc(var(--ui-input-height, 28px) - 4px)' : undefined,
+        borderRadius: props.compact ? 6 : 8,
         border: '1px solid var(--border)',
         background: props.similar ? 'rgba(37, 99, 235, 0.15)' : 'var(--surface)',
         fontWeight: props.similar ? 700 : 400,
+        fontSize: props.compact ? 12 : undefined,
+        lineHeight: props.compact ? 1.2 : undefined,
         whiteSpace: 'nowrap',
         cursor: 'pointer',
         // Поле поиска при фокусе накладывается поверх соседних кнопок. Эту кнопку накладка
