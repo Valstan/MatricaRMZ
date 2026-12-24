@@ -119,7 +119,7 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
   }, [listState.facetFields, facets]);
   const { containerRef, onScroll } = usePersistedScrollTop('list:employees');
   const query = String(listState.query ?? '');
-  const { similar: searchSimilar, reset: resetSearchMode } = useSearchMode({ query });
+  const { similar: searchSimilar, toggle: toggleSearchMode, reset: resetSearchMode } = useSearchMode({ query });
   const searchMode = searchModeOf(searchSimilar);
   const [rows, setRows] = useState<Row[]>([]);
   const [dedupeOpen, setDedupeOpen] = useState(false);
@@ -555,7 +555,7 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
             {items.length === 0 && (
               <tr>
                 <td colSpan={Math.max(1, visibleColumns.length) + 2} style={{ padding: '16px 12px', textAlign: 'center', color: '#6b7280', fontSize: 14 }}>
-                  {rows.length === 0 ? 'Нет сотрудников' : searchModeEmptyText(searchSimilar, query, 'Не найдено', { hasToggle: false })}
+                  {rows.length === 0 ? 'Нет сотрудников' : searchModeEmptyText(searchSimilar, query, 'Не найдено', { hasToggle: true })}
                 </td>
               </tr>
             )}
@@ -599,7 +599,7 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
           </Button>
         )}
         <ToolbarPin key="search" keep>
-          <ToolbarSearchField value={query} onChange={(v) => patchState({ query: v, pageIndex: 0 })} placeholder="Поиск по всем данным сотрудника (и внутри карточек)…" />
+          <ToolbarSearchField value={query} onChange={(v) => patchState({ query: v, pageIndex: 0 })} placeholder="Поиск по всем данным сотрудника (и внутри карточек)…" searchSimilar={searchSimilar} onToggleSearchMode={toggleSearchMode} />
         </ToolbarPin>
 
         {/* Панель фильтров открывается и сворачивается этой кнопкой (владелец 25.11.2026,
@@ -707,7 +707,7 @@ export function EmployeesPage(props: { onOpen: (id: string) => Promise<void>; ca
             colCount={Math.max(1, visibleColumns.length) + 1}
             rowNumbers
             estimateSize={showPreviews ? 56 : 44}
-            emptyState={rows.length === 0 ? 'Нет сотрудников' : searchModeEmptyText(searchSimilar, query, 'Не найдено', { hasToggle: false })}
+            emptyState={rows.length === 0 ? 'Нет сотрудников' : searchModeEmptyText(searchSimilar, query, 'Не найдено', { hasToggle: true })}
             columnWidths={visibleColumns.map((c) => ({ id: c.id, width: columnLayout.widthOf(c.id) }))}
           />
         )}

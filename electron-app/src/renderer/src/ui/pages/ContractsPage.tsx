@@ -584,7 +584,7 @@ export function ContractsPage(props: {
   );
 
   // Верхний поиск: поля строки + внутрь карточки (EAV).
-  const { similar: searchSimilar, reset: resetSearchMode } = useSearchMode({ query });
+  const { similar: searchSimilar, toggle: toggleSearchMode, reset: resetSearchMode } = useSearchMode({ query });
   const searchMode = searchModeOf(searchSimilar);
   // Выбор поля — «где искать» (промт КАРМАНА #138): сужает выдачу до совпадений ПО
   // ВЫБРАННОМУ полю. Отдельный переключатель от режима поиска.
@@ -1117,7 +1117,7 @@ export function ContractsPage(props: {
             {items.length === 0 && (
               <tr>
                 <td colSpan={Math.max(1, visibleColumns.length) + 2} style={{ padding: 10, color: '#6b7280' }}>
-                  {searchModeEmptyText(searchSimilar, query, 'Ничего не найдено', { hasToggle: false })}
+                  {searchModeEmptyText(searchSimilar, query, 'Ничего не найдено', { hasToggle: true })}
                 </td>
               </tr>
             )}
@@ -1161,6 +1161,8 @@ export function ContractsPage(props: {
             fieldOptions={contractFieldOptions}
             fieldChoice={fieldChoice}
             onSelectField={selectField}
+            searchSimilar={searchSimilar}
+            onToggleSearchMode={toggleSearchMode}
           />
         </ToolbarPin>
 

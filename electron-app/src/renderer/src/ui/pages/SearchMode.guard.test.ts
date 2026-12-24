@@ -52,10 +52,13 @@ describe('точный поиск по умолчанию', () => {
   it('режим «похожее» на экране либо доступен кнопкой, либо ведёт в глобальный поиск', () => {
     for (const { name, code } of SEARCH_SCREENS) {
       expect(code, `${name}: режим не проброшен`).toContain('searchModeOf');
-      const hasToggle = code.includes('<SearchModeToggle');
+      // Кнопка либо стоит в своём ряду/диалоге, либо живёт внутри всплывшего поля списка
+      // (`onToggleSearchMode` у ToolbarSearchField, T6-вариант 3).
+      const hasToggle =
+        code.includes('<SearchModeToggle') || code.includes('onToggleSearchMode');
       // Экран без кнопки (общий ряд управляющих кнопок, 10.12.2026) — подсказка пустой
       // выдачи уводит в глобальный поиск, где кнопка «≈ Похожие» осталась.
-      const hasGlobalHint = /searchModeEmptyText\([^)]*hasToggle: false/.test(code);
+      const hasGlobalHint = /searchModeEmptyText\([^)]*hasToggle:\s*false/.test(code);
       expect(
         hasToggle || hasGlobalHint,
         `${name}: ни кнопки «Похожие», ни подсказки про глобальный поиск — оператору нечем искать по опечатке`,
@@ -74,6 +77,18 @@ describe('точный поиск по умолчанию', () => {
       if (end === -1) continue;
       expect(code.slice(start, end), `${name}: кнопка «Похожие» вернулась в общий ряд`).not.toContain(
         '<SearchModeToggle',
+      );
+    }
+  });
+
+  it('кнопка «Похожие» внутри всплывшего поля: видна при фокусе и не уводит в Ctrl+K', () => {
+    const field = src('../components/ToolbarSearchField.tsx');
+    expect(field).toContain('SearchModeToggle');
+    expect(field).toContain('expanded && props.onToggleSearchMode');
+    for (const { name, code } of SEARCH_SCREENS) {
+      if (!code.includes('onToggleSearchMode')) continue;
+      expect(code, `${name}: кнопка есть в поле, а подсказка уводит в глобальный поиск`).not.toMatch(
+        /searchModeEmptyText\([^)]*hasToggle:\s*false/,
       );
     }
   });
@@ -167,9 +182,10 @@ describe('точный поиск по умолчанию', () => {
       expect(code, `${name}: пустая выдача молчит — оператор не знает, чем искать`).toMatch(
         /searchModeEmptyText|SearchModeEmptyHint|SEARCH_MODE_HINT/,
       );
-      // Экрана без кнопки «≈ Похожие» (общий ряд списков) подсказка звать её не может —
-      // она уводит в глобальный поиск, где кнопка есть.
-      if (code.includes('<SearchModeToggle')) continue;
+      // Экран без кнопки «≈ Похожие» (общий ряд списков) подсказка звать её не может —
+      // она уводит в глобальный поиск, где кнопка есть. Кнопка внутри всплывшего поля
+      // (`onToggleSearchMode`) считается доступной.
+      if (code.includes('<SearchModeToggle') || code.includes('onToggleSearchMode')) continue;
       expect(code, `${name}: кнопки «Похожие» нет, а подсказка зовёт её нажать`).toMatch(
         /hasToggle: false|SEARCH_MODE_HINT_GLOBAL/,
       );
