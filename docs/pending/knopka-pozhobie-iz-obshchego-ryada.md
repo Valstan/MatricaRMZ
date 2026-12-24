@@ -48,3 +48,41 @@
 - Отчёт: [`reports/list-search-field-2026-12-10.md`](../reports/list-search-field-2026-12-10.md).
 - Код: `electron-app/src/renderer/src/ui/components/SearchModeToggle.tsx`,
   `electron-app/src/renderer/src/ui/hooks/useSearchMode.ts`.
+
+## T6 (24.12.2026): таблица экранов и цена вариантов
+
+### Восемь экранов, откуда кнопку убрали
+
+| Экран | Файл | Где вызов сейчас |
+|---|---|---|
+| Двигатели | `pages/EnginesPage.tsx` | кнопки в ряду нет; пустая выдача ведёт в глобальный поиск Ctrl+K (`hasToggle: false`) |
+| Контракты | `pages/ContractsPage.tsx` | кнопки в ряду нет; подсказка → Ctrl+K |
+| Контрагенты | `pages/CounterpartiesPage.tsx` | кнопки в ряду нет; подсказка → Ctrl+K |
+| Сотрудники | `pages/EmployeesPage.tsx` | кнопки в ряду нет; подсказка → Ctrl+K |
+| Ревизия фонда | `pages/RepairFundAuditPage.tsx` | кнопки в ряду нет; подсказка → Ctrl+K |
+| Этапы работ | `pages/WorkSheetsPage.tsx` | кнопки в ряду нет; подсказка → Ctrl+K |
+| Отчёт «Двигатели» | `pages/reports/EnginesReportPage.tsx` | кнопки в ряду нет; подсказка → Ctrl+K |
+| Отчёт «Этапы ремонтов» | `pages/reports/WorkSheetsReportPage.tsx` | кнопки в ряду нет; подсказка → Ctrl+K |
+
+На всех восьми режим «похожие» в самом списке недоступен: поиск точный, подсказка пустой выдачи
+отправляет в Ctrl+K.
+
+### Где кнопка «≈ Похожие» осталась
+
+- глобальный поиск Ctrl+K — `components/GlobalSearchOverlay.tsx`;
+- диалог выбора цели «Верстака» — `components/DesktopAttachTargetDialog.tsx`;
+- справочники и служебные списки: `EngineBrandsPage`, `EngineBrandGroupsPage`,
+  `EngineBrandDetailsPage`, `ToolPropertiesPage`, `WorkOrderTemplatesPage`,
+  `ServicesByBrandPage`, `AdminPage`, `ChangesPage`;
+- склад: `StockBalancesPage`, `StockInventoryPage`.
+
+### Три варианта и цена каждого
+
+| Вариант | Объём правок | Что это даёт / последствия |
+|---|---|---|
+| 1. Оставить как есть | 0 строк кода | Ряд чистый, поиск в списках только точный. По опечатке/части слова/другой раскладке в списке не найти — только через Ctrl+K. Никаких правок сторожей и смоуков не требуется |
+| 2. Вернуть кнопку в общий ряд | 8 файлов по ~3 строки (импорт, `toggle` из `useSearchMode`, `ToolbarPin` с `SearchModeToggle`), плюс переписать `SearchMode.guard.test.ts`, `ListChrome.guard.test.ts`, `PanelItems.guard.test.ts` и прогнать CDP-смоук `cdp-toolbar-panel.mjs` | Список снова ищет по опечатке без Ctrl+K. Прежняя причина (кнопка наезжала на поле) снята плавающим полем, но в ряду снова на одну кнопку больше |
+| 3. Перенести кнопку внутрь всплывшего поля | правка общего `ToolbarSearchField`/`SearchFieldScope` (слот под тумблер) + 8 файлов (передать `similar`/`onToggle`), обновление тех же сторожей и смоука — средний объём | Ряд остаётся чистым, поиск по опечатке в списке сохраняется. Кнопка видна только при фокусе/открытом поле; подсказка пустой выдачи уже ведёт туда же |
+
+**Рекомендация агента:** вариант 3 — сохраняет функцию и не возвращает лишнюю кнопку в ряд
+(решение за владельцем).
