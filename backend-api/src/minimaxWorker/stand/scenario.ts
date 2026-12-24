@@ -428,17 +428,17 @@ export async function scenarioNoTokens(): Promise<ScenarioResult> {
 }
 
 /**
- * Сценарий c2: вендор не ответил — аккаунт выдан, а сеть до вендора не прошла.
+ * Сценарий c2: вендор не ответил — аккаунт выдан, а сеть/5xx до вендора не прошла.
  *
  * ⚠️ Это НЕ причина пула: выдача к вендору не ходит (контракт 15.12.2026), и
  * пул такой причины не отдаёт. Отказ вендора воркер узнаёт сам — по ответу
- * агента — и тогда аккаунты не жжёт: следующий не поможет, вендор режет по IP.
+ * агента — и тогда аккаунты не жжёт: следующий не поможет.
  */
 export async function scenarioVendorUnavailable(): Promise<ScenarioResult> {
   const facts = await runScenario({
     stub: { accounts: [{ id: 401, email: 'stand-401@example.invalid' }] },
-    // Агент упёрся в лимит вендора: 429 от MiniMax по сети этой машины.
-    plans: [{ status: 'failed', error: '429 Too Many Requests', exitCode: 1 }],
+    // 5xx вендора — не лимит по IP: своя причина.
+    plans: [{ status: 'failed', error: '502 Bad Gateway', exitCode: 1 }],
   });
   const checks: ScenarioCheck[] = [
     { label: 'воркер ответил 503', ok: facts.status === 503 },
@@ -451,6 +451,33 @@ export async function scenarioVendorUnavailable(): Promise<ScenarioResult> {
   return {
     key: 'vendor_unavailable',
     title: 'вендор не ответил: аккаунты не жжём',
+    facts,
+    checks,
+    ok: checks.every((c) => c.ok),
+    lines: [...commonLines(facts), reasonLine(facts)],
+  };
+}
+
+/**
+ * Сценарий c2a: вендор режет по IP/сети (429 / код 1400011431) — своя причина
+ * и свой код события, аккаунты не расходуются.
+ */
+export async function scenarioVendorIpLimited(): Promise<ScenarioResult> {
+  const facts = await runScenario({
+    stub: { accounts: [{ id: 401, email: 'stand-401@example.invalid' }] },
+    plans: [{ status: 'failed', error: '429 Too Many Requests (1400011431)', exitCode: 1 }],
+  });
+  const checks: ScenarioCheck[] = [
+    { label: 'воркер ответил 503', ok: facts.status === 503 },
+    { label: 'причина в ответе — vendor_ip_limited', ok: facts.body.reason === 'vendor_ip_limited' },
+    { label: 'сказано, когда повторить', ok: Number(facts.body.retryAfterMs ?? 0) > 0 },
+    { label: 'агент запускался один раз', ok: facts.agentRuns === 1 },
+    { label: 'аккаунты не жгли: новых не брали', ok: facts.issuedAccountIds.length === 1 },
+    { label: 'пул опрошен один раз', ok: facts.pool.available === 1 },
+  ];
+  return {
+    key: 'vendor_ip_limited',
+    title: 'вендор режет по IP: аккаунты не жжём',
     facts,
     checks,
     ok: checks.every((c) => c.ok),
@@ -586,6 +613,11 @@ export const STAND_SCENARIOS: StandScenario[] = [
     key: 'vendor_unavailable',
     title: 'вендор не ответил: аккаунты не жжём',
     run: scenarioVendorUnavailable,
+  },
+  {
+    key: 'vendor_ip_limited',
+    title: 'вендор режет по IP: аккаунты не жжём',
+    run: scenarioVendorIpLimited,
   },
   {
     key: 'account_rejected',

@@ -91,6 +91,19 @@ describe('сторож отказов ИИ-звена', () => {
     expect(String(vendor?.humanMessage)).toContain('MiniMax');
   });
 
+  it('вендор режет по IP (429) — отдельный код события, не «вендор не ответил» и не «пул»', async () => {
+    guard.noteLlmFailover({ scope: 'ai_chat', reason: 'vendor_ip_limited' });
+    const res = await guard.runLlmFailoverGuardOnce();
+    expect(res.raised).toBe(2);
+    expect(events.some((e) => e.eventCode === 'server.ai.minimax_pool_unavailable')).toBe(false);
+    expect(events.some((e) => e.eventCode === 'server.ai.minimax_vendor_unavailable')).toBe(false);
+    const ip = events.find((e) => e.eventCode === 'server.ai.minimax_vendor_ip_limited');
+    expect(ip).toBeTruthy();
+    expect(ip?.severity).toBe('error');
+    expect(String(ip?.humanMessage)).toContain('429');
+    expect(String(ip?.humanMessage)).toContain('не расходуются');
+  });
+
   it('отказ не про пул (страхователь) — события «пул не дал аккаунт» нет', async () => {
     guard.noteLlmFailover({ scope: 'ai_chat', reason: 'http_500' });
     await guard.runLlmFailoverGuardOnce();
