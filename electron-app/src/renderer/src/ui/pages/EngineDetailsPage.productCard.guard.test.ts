@@ -69,6 +69,14 @@ describe('карточка продукции: вид экземпляра в к
     // правка молча возвращалась бы. Пустая строка — явный признак «снято».
     expect(CARD).toContain('product_name: productName.trim()');
   });
+
+  it('выбор/смена марки подставляет наименование продукции по доменному правилу', () => {
+    // Решение владельца 23.12.2026: марка заполняет пустое/автозначение, ручное
+    // не трогает. Правило — в домене, карточка его только зовёт.
+    expect(CARD).toContain('productNameAfterBrandChange({');
+    expect(CARD).toContain('previousBrand: engineBrand');
+    expect(CARD).toContain("if (productType !== 'engine')");
+  });
 });
 
 /**

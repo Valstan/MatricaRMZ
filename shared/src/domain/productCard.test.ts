@@ -13,6 +13,7 @@ import {
   productCardTypeOf,
   productCardNameMissing,
   productCardNameExplicitlyCleared,
+  productNameAfterBrandChange,
   productTypeSelectionHasOnlyNonEngine,
   productTypeSelectionHasOnlyEngine,
   productWorkKindLabel,
@@ -204,5 +205,44 @@ describe('наименование карточки изделия', () => {
     expect(productCardNameExplicitlyCleared({ productType: 'product' })).toBe(false);
     expect(productCardNameExplicitlyCleared({ productType: 'product', productName: 'Редуктор' })).toBe(false);
     expect(productCardNameExplicitlyCleared({ productType: 'engine', productName: '' })).toBe(false);
+  });
+});
+
+describe('наименование продукции при выборе марки двигателя', () => {
+  it('пустое поле — подставляется марка', () => {
+    expect(productNameAfterBrandChange({ productName: '', previousBrand: '', nextBrand: 'В-84 АМС' })).toBe('В-84 АМС');
+    expect(productNameAfterBrandChange({ productName: '   ', previousBrand: 'В-59', nextBrand: 'В-84 АМС' })).toBe(
+      'В-84 АМС',
+    );
+  });
+
+  it('своё непустое наименование — не трогаем', () => {
+    expect(
+      productNameAfterBrandChange({ productName: 'Редуктор РМ-1', previousBrand: '', nextBrand: 'В-84 АМС' }),
+    ).toBe('Редуктор РМ-1');
+  });
+
+  it('смена марки после автоподстановки — заменяет автозначение новой маркой', () => {
+    expect(
+      productNameAfterBrandChange({ productName: 'В-84 АМС', previousBrand: 'В-84 АМС', nextBrand: 'В-59 УМС' }),
+    ).toBe('В-59 УМС');
+  });
+
+  it('смена марки после ручной правки — ручное наименование остаётся', () => {
+    expect(
+      productNameAfterBrandChange({ productName: 'В-84 АМС (ремонт)', previousBrand: 'В-84 АМС', nextBrand: 'В-59 УМС' }),
+    ).toBe('В-84 АМС (ремонт)');
+  });
+
+  it('стёртое в ноль — снова пустое, при следующем выборе марки заполняется', () => {
+    expect(productNameAfterBrandChange({ productName: '', previousBrand: 'В-84 АМС', nextBrand: 'В-59 УМС' })).toBe(
+      'В-59 УМС',
+    );
+  });
+
+  it('очистка марки наименование не трогает (открытый вопрос владельцу)', () => {
+    expect(productNameAfterBrandChange({ productName: 'В-84 АМС', previousBrand: 'В-84 АМС', nextBrand: '' })).toBe(
+      'В-84 АМС',
+    );
   });
 });

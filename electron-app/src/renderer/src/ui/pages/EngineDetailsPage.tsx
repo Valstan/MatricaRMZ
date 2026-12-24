@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { EngineDetails, EngineDuplicateMatches, EngineInternalNumberDuplicate, FileRef, SupplyRequestItem } from '@matricarmz/shared';
 import { PermissionCode, canWriteRepairHistory } from '@matricarmz/shared';
 import { resolveProductSignatureSlots, type PrintSignatureSlot } from '@matricarmz/shared';
-import { looksLikeIdentifier, ENGINE_DOC_FIELDS, ENGINE_EXTRA_MAIN_FIELDS, ENGINE_FLAT_FIELDS, parseContractSections, DEFAULT_CONTRACT_REPAIR_DAYS, effectiveRepairDays, buildContractSectionOptions, canonicalContractSectionKey, PRIMARY_CONTRACT_SECTION_KEY, isEavFlagSet, isEngineDoneForCountdown, compareStageRecency, STATUS_CODES, STATUS_LABELS, statusDateCode, DEFECT_NATURE_SEED_LABELS, ENGINE_INTERNAL_NUMBER_CODE, ENGINE_INTERNAL_NUMBER_YEAR_CODE, ENGINE_RESERVATION_CODE, parseEngineReservation, engineReservationState, shouldRenewEngineReservation, formatEngineReservationHolder, formatEngineReservationUntil, formatEngineInternalNumber, formatEngineRmzNumber, parseEngineInternalNumberInput, resolveEngineInternalNumberYear, isValidEngineInternalNumberYear, engineInternalNumberDuplicateMessage, arrivalPlacements, arrivalPlacementLabel, REPAIR_HISTORY_OPERATION_TYPE, buildRepairHistoryMeta, SCRAP_RESOLVE_REASONS, CONTRACT_KIND_LABELS, NOMENCLATURE_ITEM_TYPE_LABELS, PRODUCT_CARD_TYPES, PRODUCT_CARD_TYPE_LABELS, PRODUCT_WORK_KINDS, PRODUCT_WORK_KIND_LABELS, parseProductCardType, parseProductWorkKind, type ArrivalListItem, type ArrivalPlacement, type ContractKind, type ContractSectionOption, type NomenclatureItemType, type ProductCardType, type ProductWorkKind, type StatusCode } from '@matricarmz/shared';
+import { looksLikeIdentifier, ENGINE_DOC_FIELDS, ENGINE_EXTRA_MAIN_FIELDS, ENGINE_FLAT_FIELDS, parseContractSections, DEFAULT_CONTRACT_REPAIR_DAYS, effectiveRepairDays, buildContractSectionOptions, canonicalContractSectionKey, PRIMARY_CONTRACT_SECTION_KEY, isEavFlagSet, isEngineDoneForCountdown, compareStageRecency, STATUS_CODES, STATUS_LABELS, statusDateCode, DEFECT_NATURE_SEED_LABELS, ENGINE_INTERNAL_NUMBER_CODE, ENGINE_INTERNAL_NUMBER_YEAR_CODE, ENGINE_RESERVATION_CODE, parseEngineReservation, engineReservationState, shouldRenewEngineReservation, formatEngineReservationHolder, formatEngineReservationUntil, formatEngineInternalNumber, formatEngineRmzNumber, parseEngineInternalNumberInput, resolveEngineInternalNumberYear, isValidEngineInternalNumberYear, engineInternalNumberDuplicateMessage, arrivalPlacements, arrivalPlacementLabel, REPAIR_HISTORY_OPERATION_TYPE, buildRepairHistoryMeta, SCRAP_RESOLVE_REASONS, CONTRACT_KIND_LABELS, NOMENCLATURE_ITEM_TYPE_LABELS, PRODUCT_CARD_TYPES, PRODUCT_CARD_TYPE_LABELS, PRODUCT_WORK_KINDS, PRODUCT_WORK_KIND_LABELS, parseProductCardType, parseProductWorkKind, productNameAfterBrandChange, type ArrivalListItem, type ArrivalPlacement, type ContractKind, type ContractSectionOption, type NomenclatureItemType, type ProductCardType, type ProductWorkKind, type StatusCode } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
 // Кнопка «ИИваныч» в разделе — одна на всю программу (промт КАРМАНА #176, разрез 4).
@@ -2436,6 +2436,15 @@ export function EngineDetailsPage(props: {
               setSessionChanged(true);
               setEngineBrandId(nextId);
               setEngineBrand(label);
+              if (productType !== 'engine') {
+                setProductName((current) =>
+                  productNameAfterBrandChange({
+                    productName: current,
+                    previousBrand: engineBrand,
+                    nextBrand: label,
+                  }),
+                );
+              }
             }}
             onCreate={async (label) => {
               const id = await createMasterDataItem('engine_brand', label);
@@ -2443,6 +2452,15 @@ export function EngineDetailsPage(props: {
               setSessionChanged(true);
               setEngineBrandId(id);
               setEngineBrand(label);
+              if (productType !== 'engine') {
+                setProductName((current) =>
+                  productNameAfterBrandChange({
+                    productName: current,
+                    previousBrand: engineBrand,
+                    nextBrand: label,
+                  }),
+                );
+              }
               return id;
             }}
             onQuickCreate={async (request) => {

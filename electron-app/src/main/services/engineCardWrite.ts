@@ -7,6 +7,8 @@ import {
   engineKindRequirement,
   normalizeLookupCompact,
   productCardNameMissing,
+  productCardTypeOf,
+  productNameAfterBrandChange,
 } from '@matricarmz/shared';
 
 import {
@@ -226,8 +228,24 @@ export async function saveEngineCardGated(
     const cardReplica = replica as Record<string, unknown> | null;
     const effectiveProductType =
       fields.product_type != null ? String(fields.product_type) : String(cardReplica?.productType ?? '');
-    const effectiveProductName =
+    let effectiveProductName =
       fields.product_name != null ? String(fields.product_name) : String(cardReplica?.productName ?? '');
+    // Массовый ввод/импорт присылает марку без product_name: если имя карточки
+    // продукции пустое, подставляем марку (решение владельца 23.12.2026). Явно
+    // присланное пустое имя (ручное сохранение карточки) не подставляем — его
+    // отбивает гейт ниже. Заполненное имя не перетираем.
+    if (fields.product_name == null && productCardTypeOf({ productType: effectiveProductType }) !== 'engine') {
+      const brand = pickField(fields.engine_brand, cardReplica?.engineBrand);
+      const nextName = productNameAfterBrandChange({
+        productName: effectiveProductName,
+        previousBrand: '',
+        nextBrand: brand,
+      });
+      if (nextName !== effectiveProductName) {
+        fields.product_name = nextName;
+        effectiveProductName = nextName;
+      }
+    }
     if (productCardNameMissing({ productType: effectiveProductType, productName: effectiveProductName })) {
       return { ok: false, error: PRODUCT_CARD_NAME_REQUIRED_MESSAGE };
     }
