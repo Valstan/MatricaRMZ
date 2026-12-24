@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
   CONTRACT_KIND_LABELS,
@@ -7,6 +7,7 @@ import {
   effectiveEngineBulkIntakeAction,
   engineBulkIntakeConflictingFields,
   engineBulkIntakeFieldList,
+  engineBulkIntakeKey,
   engineBulkIntakeInternalNumberDuplicates,
   engineBulkIntakeMassValues,
   engineBulkIntakeMissingFields,
@@ -29,7 +30,12 @@ import { Spinner } from './LoadingOverlay.js';
 import { placeEngineIntoContractSlot } from '../utils/engineContractSlot.js';
 import { listAllPartSpecs } from '../utils/partsPagination.js';
 import { buildBrandRowsForStage, markScrapRow, toQtyValue, type ChecklistTableRow } from '../utils/repairChecklistRows.js';
-import { mapEntityRowsToSearchOptions, type SearchableSelectOption } from '../utils/selectOptions.js';
+import {
+  buildSearchOption,
+  mapEntityRowsToSearchOptions,
+  sortSearchOptions,
+  type SearchableSelectOption,
+} from '../utils/selectOptions.js';
 import { toInputDateValue } from '../utils/dateUtils.js';
 
 export type EngineBulkIntakeResult = {
@@ -128,6 +134,62 @@ type RowState = { action: EngineBulkIntakeAction };
 /** «Опечатка?» — оператор привязывает строку к найденному двигателю, а не заводит двойника. */
 type RowBinding = { id: string; engineNumber: string };
 
+/** Один список номеров одной марки: своя марка/договор/накладная/дата и свои номера. */
+type BrandGroup = {
+  id: string;
+  brandId: string;
+  customerId: string;
+  contractId: string;
+  arrivalDate: string;
+  waybillNumber: string;
+  text: string;
+};
+
+function makeBrandGroup(): BrandGroup {
+  return {
+    id: crypto.randomUUID(),
+    brandId: '',
+    customerId: '',
+    contractId: '',
+    arrivalDate: '',
+    waybillNumber: '',
+    text: '',
+  };
+}
+
+type PreviewRowWithGroup = EngineBulkIntakePreviewRow & { groupId: string | null };
+
+type ContractAttrRow = { id: string; attributes?: Record<string, unknown> };
+
+function buildContractOptions(
+  rows: ContractAttrRow[],
+  customerLabels: Map<string, string>,
+): { options: SearchableSelectOption[]; customerById: Record<string, string> } {
+  const customerById: Record<string, string> = {};
+  const options: SearchableSelectOption[] = [];
+  for (const row of rows) {
+    const attrs = row.attributes ?? {};
+    const number = String(attrs.number ?? attrs.name ?? '').trim() || row.id;
+    const internal = String(attrs.internal_number ?? '').trim();
+    const customerId = String(attrs.customer_id ?? '').trim();
+    const customerName = customerId ? customerLabels.get(customerId) ?? '' : '';
+    if (customerId) customerById[row.id] = customerId;
+    const hint = [internal ? `внутр. ${internal}` : '', customerName].filter(Boolean).join(' • ');
+    options.push(
+      buildSearchOption({
+        id: row.id,
+        label: number,
+        ...(hint ? { hintText: hint } : {}),
+        searchText: [number, internal, customerId, customerName, row.id, attrs.goz_name]
+          .map((v) => String(v ?? '').trim())
+          .filter(Boolean)
+          .join(' '),
+      }),
+    );
+  }
+  return { options: sortSearchOptions(options), customerById };
+}
+
 /**
  * Пакетный приём двигателей списком («накладная»): номера вставляются из документа,
  * общие поля (марка, контрагент, договор, номер накладной, даты) — по желанию,
@@ -146,6 +208,8 @@ type RowBinding = { id: string; engineNumber: string };
 export function EngineBulkIntakeDialog(props: {
   open: boolean;
   canViewMasterData: boolean;
+  /** Право вести справочники: создание марки прямо из приёма списком. */
+  canEditMasterData?: boolean;
   onClose: () => void;
   /** Пачка обработана: родитель обновляет список и говорит оператору итог. */
   onCreated: (result: EngineBulkIntakeResult) => void | Promise<void>;
@@ -153,6 +217,8 @@ export function EngineBulkIntakeDialog(props: {
   const [brands, setBrands] = useState<SearchableSelectOption[]>([]);
   const [customers, setCustomers] = useState<SearchableSelectOption[]>([]);
   const [contracts, setContracts] = useState<SearchableSelectOption[]>([]);
+  const [contractCustomers, setContractCustomers] = useState<Record<string, string>>({});
+  const [brandTypeId, setBrandTypeId] = useState('');
   const [listsBusy, setListsBusy] = useState(false);
   const [brandId, setBrandId] = useState('');
   const [customerId, setCustomerId] = useState('');
@@ -164,8 +230,8 @@ export function EngineBulkIntakeDialog(props: {
   const [arrivalDate, setArrivalDate] = useState(toInputDateValue(Date.now()));
   const [defectDate, setDefectDate] = useState('');
   const [waybillNumber, setWaybillNumber] = useState('');
-  const [draft, setDraft] = useState('');
-  const [rows, setRows] = useState<EngineBulkIntakePreviewRow[]>([]);
+  const [groups, setGroups] = useState<BrandGroup[]>(() => [makeBrandGroup()]);
+  const [rows, setRows] = useState<PreviewRowWithGroup[]>([]);
   const [overflow, setOverflow] = useState(0);
   const [decisions, setDecisions] = useState<Record<string, RowState>>({});
   const [internalNumbers, setInternalNumbers] = useState<Record<string, string>>({});
@@ -193,7 +259,7 @@ export function EngineBulkIntakeDialog(props: {
   useEffect(() => {
     if (!props.open) return;
     setError('');
-    setDraft('');
+    setGroups([makeBrandGroup()]);
     setRows([]);
     setOverflow(0);
     setDecisions({});
@@ -226,6 +292,7 @@ export function EngineBulkIntakeDialog(props: {
       try {
         const types = await window.matrica.admin.entityTypes.list();
         const byCode = new Map(types.map((t) => [String(t.code), String(t.id)] as const));
+        setBrandTypeId(byCode.get('engine_brand') ?? '');
         const load = async (code: string): Promise<SearchableSelectOption[]> => {
           const typeId = byCode.get(code);
           if (!typeId) return [];
@@ -236,15 +303,28 @@ export function EngineBulkIntakeDialog(props: {
             return [];
           }
         };
-        const [brandOptions, customerOptions, contractOptions] = await Promise.all([
+        const loadContracts = async (): Promise<ContractAttrRow[]> => {
+          const typeId = byCode.get('contract');
+          if (!typeId) return [];
+          try {
+            return (await window.matrica.admin.entities.listByEntityTypeWithAttrs(typeId)) as ContractAttrRow[];
+          } catch {
+            // Справочник в чужом разделе отказывает исключением — остальные не валим.
+            return [];
+          }
+        };
+        const [brandOptions, customerOptions, contractRows] = await Promise.all([
           load('engine_brand'),
           load('customer'),
-          load('contract'),
+          loadContracts(),
         ]);
         if (!alive) return;
+        const customerLabels = new Map(customerOptions.map((o) => [o.id, o.label] as const));
+        const built = buildContractOptions(contractRows, customerLabels);
         setBrands(brandOptions);
         setCustomers(customerOptions);
-        setContracts(contractOptions);
+        setContracts(built.options);
+        setContractCustomers(built.customerById);
       } catch (e) {
         if (alive) setError(`Справочники не загрузились: ${e instanceof Error ? e.message : String(e)}`);
       } finally {
@@ -256,10 +336,15 @@ export function EngineBulkIntakeDialog(props: {
     };
   }, [props.open, props.canViewMasterData]);
 
+  const combinedText = useMemo(
+    () => groups.map((group) => group.text).filter((text) => text.trim()).join('\n'),
+    [groups],
+  );
+
   // Превью дублей считает main: там реплика карточек, этапы и те же гейты, что у записи.
   useEffect(() => {
     if (!props.open) return;
-    const text = draft.trim();
+    const text = combinedText.trim();
     if (!text) {
       setRows([]);
       setOverflow(0);
@@ -269,12 +354,19 @@ export function EngineBulkIntakeDialog(props: {
     let alive = true;
     setPreviewBusy(true);
     const timer = setTimeout(() => {
+      const keyToGroup = new Map<string, string>();
+      for (const group of groups) {
+        for (const token of splitEngineBulkIntakeNumbers(group.text)) {
+          const key = engineBulkIntakeKey(token);
+          if (key && !keyToGroup.has(key)) keyToGroup.set(key, group.id);
+        }
+      }
       void window.matrica.engines.bulkIntake
         .preview({ text })
         .then((r) => {
           if (!alive) return;
           if (r.ok) {
-            setRows(r.preview.rows);
+            setRows(r.preview.rows.map((row) => ({ ...row, groupId: keyToGroup.get(row.key) ?? null })));
             setOverflow(r.preview.overflow);
           } else {
             setRows([]);
@@ -293,11 +385,66 @@ export function EngineBulkIntakeDialog(props: {
       alive = false;
       clearTimeout(timer);
     };
-  }, [draft, props.open]);
+  }, [combinedText, groups, props.open]);
 
-  const contractOptions = useMemo(
-    () => contracts.filter((o) => !customerId || (o.searchText ?? '').includes(customerId)),
-    [contracts, customerId],
+  const contractOptionsFor = useCallback(
+    (customer: string) => contracts.filter((o) => !customer || contractCustomers[o.id] === customer),
+    [contracts, contractCustomers],
+  );
+
+  const contractOptions = useMemo(() => contractOptionsFor(customerId), [contractOptionsFor, customerId]);
+
+  const canCreateBrand = Boolean(brandTypeId) && props.canViewMasterData && props.canEditMasterData === true;
+
+  /** Создать марку прямо из поля выбора: имя + запись в справочник, затем выбрать её. */
+  const createBrand = useCallback(
+    async (label: string): Promise<string | null> => {
+      const name = label.trim();
+      if (!name) return null;
+      if (!brandTypeId) {
+        setError('Не удалось создать марку: справочник марок не загружен.');
+        return null;
+      }
+      try {
+        const created = await window.matrica.admin.entities.create(brandTypeId);
+        if (!created || !created.ok) {
+          setError(
+            `Не удалось создать марку «${name}»: ${created && !created.ok ? created.error : 'нет ответа справочника'}`,
+          );
+          return null;
+        }
+        const saved = await window.matrica.admin.entities.setAttr(created.id, 'name', name);
+        if (!saved || !saved.ok) {
+          await window.matrica.admin.entities.softDelete(created.id).catch(() => null);
+          setError(
+            `Не удалось сохранить марку «${name}»: ${saved && !saved.ok ? saved.error : 'нет ответа справочника'}`,
+          );
+          return null;
+        }
+        const option = buildSearchOption({
+          id: created.id,
+          label: name,
+          searchText: `${name} ${created.id}`,
+        });
+        setBrands((prev) => sortSearchOptions([...prev, option]));
+        return created.id;
+      } catch (e) {
+        setError(`Не удалось создать марку «${name}»: ${e instanceof Error ? e.message : String(e)}`);
+        return null;
+      }
+    },
+    [brandTypeId],
+  );
+
+  const addGroup = useCallback(() => setGroups((prev) => [...prev, makeBrandGroup()]), []);
+  const updateGroup = useCallback(
+    (id: string, patch: Partial<BrandGroup>) =>
+      setGroups((prev) => prev.map((group) => (group.id === id ? { ...group, ...patch } : group))),
+    [],
+  );
+  const removeGroup = useCallback(
+    (id: string) => setGroups((prev) => (prev.length > 1 ? prev.filter((group) => group.id !== id) : prev)),
+    [],
   );
 
   // Раскладка общих полей пачки по строкам (владелец 02.11.2026): общие поля — это
@@ -357,6 +504,10 @@ export function EngineBulkIntakeDialog(props: {
 
   const selectedCount = useMemo(() => Object.values(selectedRows).filter(Boolean).length, [selectedRows]);
 
+  const groupById = useMemo(() => new Map(groups.map((group) => [group.id, group] as const)), [groups]);
+  const brandLabelById = useMemo(() => new Map(brands.map((o) => [o.id, o.label] as const)), [brands]);
+  const contractLabelById = useMemo(() => new Map(contracts.map((o) => [o.id, o.label] as const)), [contracts]);
+
   const items = useMemo(() => {
     const base: Omit<EngineBulkIntakeOffer, 'internalNumber' | 'internalNumberYear'> = {
       brandId: brandId || null,
@@ -368,17 +519,29 @@ export function EngineBulkIntakeDialog(props: {
       waybillNumber: waybillNumber.trim() || null,
     };
     return rows.map((row) => {
+      const group = row.groupId ? groupById.get(row.groupId) ?? null : null;
       const rawInternal = internalNumbers[row.key] ?? '';
       const internal = readBulkIntakeInternalNumber(rawInternal, nowMs);
       const binding = bindings[row.key] ?? null;
+      const effectiveBrandId = rowBrands[row.key] || group?.brandId || base.brandId || '';
+      let effectiveCustomerId = rowCustomers[row.key] || group?.customerId || base.customerId || '';
+      const effectiveContractId = rowContracts[row.key] || group?.contractId || base.contractId || '';
+      if (!effectiveCustomerId && effectiveContractId) {
+        effectiveCustomerId = contractCustomers[effectiveContractId] ?? '';
+      }
+      const effectiveArrivalDate =
+        fromInputDate(rowOtk[row.key] ?? '') ?? fromInputDate(group?.arrivalDate ?? '') ?? base.arrivalDate;
+      const effectiveDefectDate = fromInputDate(rowDefect[row.key] ?? '') ?? base.defectDate;
+      const effectiveWaybillNumber =
+        (rowWaybills[row.key] ?? '').trim() || (group?.waybillNumber ?? '').trim() || base.waybillNumber;
       const offer: EngineBulkIntakeOffer = {
         ...base,
-        brandId: rowBrands[row.key] || base.brandId,
-        customerId: rowCustomers[row.key] || base.customerId,
-        contractId: rowContracts[row.key] || base.contractId,
-        arrivalDate: fromInputDate(rowOtk[row.key] ?? '') ?? base.arrivalDate,
-        defectDate: fromInputDate(rowDefect[row.key] ?? '') ?? base.defectDate,
-        waybillNumber: (rowWaybills[row.key] ?? '').trim() || base.waybillNumber,
+        brandId: effectiveBrandId || null,
+        customerId: effectiveCustomerId || null,
+        contractId: effectiveContractId || null,
+        arrivalDate: effectiveArrivalDate,
+        defectDate: effectiveDefectDate,
+        waybillNumber: effectiveWaybillNumber || null,
         internalNumber: internal.number,
         internalNumberYear: internal.year,
       };
@@ -397,9 +560,37 @@ export function EngineBulkIntakeDialog(props: {
         internal,
         missing,
         conflicts: (existing ? engineBulkIntakeConflictingFields(existing, offer) : []) as EngineBulkIntakeField[],
+        effectiveBrandId,
+        effectiveCustomerId,
+        effectiveContractId,
+        effectiveArrivalDate,
+        effectiveDefectDate,
+        effectiveWaybillNumber,
+        groupId: row.groupId,
       };
     });
-  }, [rows, decisions, internalNumbers, rowBrands, rowCustomers, rowContracts, rowOtk, rowWaybills, rowDefect, bindings, brandId, customerId, contractId, engineKind, arrivalDate, defectDate, waybillNumber, nowMs]);
+  }, [
+    rows,
+    decisions,
+    internalNumbers,
+    rowBrands,
+    rowCustomers,
+    rowContracts,
+    rowOtk,
+    rowWaybills,
+    rowDefect,
+    bindings,
+    brandId,
+    customerId,
+    contractId,
+    engineKind,
+    arrivalDate,
+    defectDate,
+    waybillNumber,
+    nowMs,
+    groupById,
+    contractCustomers,
+  ]);
 
   const summary = engineBulkIntakeSummary(items);
   const toCreate = summary.create + summary.repeat;
@@ -477,12 +668,12 @@ export function EngineBulkIntakeDialog(props: {
             action: item.action,
             ...(item.action === 'repeat_arrival' && item.existing ? { previousEngineId: item.existing.id } : {}),
             ...(item.rawInternal.trim() ? { internalNumber: item.rawInternal.trim() } : {}),
-            ...(rowBrands[item.key] ? { brandId: rowBrands[item.key] } : {}),
-            ...(rowCustomers[item.key] ? { customerId: rowCustomers[item.key] } : {}),
-            ...(rowContracts[item.key] ? { contractId: rowContracts[item.key] } : {}),
-            ...(fromInputDate(rowOtk[item.key] ?? '') ? { incomingOtkDate: fromInputDate(rowOtk[item.key] ?? '') } : {}),
-            ...((rowWaybills[item.key] ?? '').trim() ? { waybillNumber: (rowWaybills[item.key] ?? '').trim() } : {}),
-            ...(fromInputDate(rowDefect[item.key] ?? '') ? { defectDate: fromInputDate(rowDefect[item.key] ?? '') } : {}),
+            ...(item.effectiveBrandId ? { brandId: item.effectiveBrandId } : {}),
+            ...(item.effectiveCustomerId ? { customerId: item.effectiveCustomerId } : {}),
+            ...(item.effectiveContractId ? { contractId: item.effectiveContractId } : {}),
+            ...(item.effectiveArrivalDate ? { incomingOtkDate: item.effectiveArrivalDate } : {}),
+            ...(item.effectiveWaybillNumber ? { waybillNumber: item.effectiveWaybillNumber } : {}),
+            ...(item.effectiveDefectDate ? { defectDate: item.effectiveDefectDate } : {}),
           })),
       });
       const createdIds = r.ok ? r.createdIds : (r.createdIds ?? []);
@@ -490,36 +681,31 @@ export function EngineBulkIntakeDialog(props: {
       // под него в плане договора нет. Сбой слота карточку не отменяет — сообщаем итогом.
       // Дополненные карточки, которым договор дописали только сейчас, — тоже сюда.
       const slotTargets = [...createdIds, ...(r.ok ? r.contractedIds : (r.contractedIds ?? []))];
-      const anyRowBrand = Object.values(rowBrands).some((id) => Boolean(id));
       let overPlan = 0;
       let slotErrors = 0;
-      if (contractId) {
-        for (const id of slotTargets) {
-          // Своя марка в строке — плановое место ищем по ней, а не по общей марке пачки.
-          let targetBrandId = brandId;
-          if (anyRowBrand) {
-            const card = (await window.matrica.admin.entities.get(id).catch(() => null)) as {
-              attributes?: Record<string, unknown>;
-            } | null;
-            const own = String(card?.attributes?.engine_brand_id ?? '').trim();
-            if (own) targetBrandId = own;
-          }
-          const placed = await placeEngineIntoContractSlot({
-            contractId,
-            engineId: id,
-            ...(targetBrandId ? { engineBrandId: targetBrandId } : {}),
-          });
-          if (!placed) {
-            slotErrors += 1;
-            continue;
-          }
-          if (placed.overPlan) overPlan += 1;
-          if (!placed.sectionKey) continue;
-          try {
-            await window.matrica.engines.card.save({ id, fields: { contract_section_number: placed.sectionKey } });
-          } catch {
-            slotErrors += 1;
-          }
+      for (const id of slotTargets) {
+        // Договор и марку берём из самой карточки: в пачке могут быть разные договоры.
+        const card = (await window.matrica.admin.entities.get(id).catch(() => null)) as {
+          attributes?: Record<string, unknown>;
+        } | null;
+        const cardContractId = String(card?.attributes?.contract_id ?? '').trim();
+        if (!cardContractId) continue;
+        const cardBrandId = String(card?.attributes?.engine_brand_id ?? '').trim();
+        const placed = await placeEngineIntoContractSlot({
+          contractId: cardContractId,
+          engineId: id,
+          ...(cardBrandId ? { engineBrandId: cardBrandId } : {}),
+        });
+        if (!placed) {
+          slotErrors += 1;
+          continue;
+        }
+        if (placed.overPlan) overPlan += 1;
+        if (!placed.sectionKey) continue;
+        try {
+          await window.matrica.engines.card.save({ id, fields: { contract_section_number: placed.sectionKey } });
+        } catch {
+          slotErrors += 1;
         }
       }
       // Утиль верхнего картера — после карточек: строка помечается в списке деталей двигателя
@@ -540,7 +726,7 @@ export function EngineBulkIntakeDialog(props: {
             scrapMissing += 1;
             continue;
           }
-          const ownBrand = rowBrands[key] || brandId || null;
+          const ownBrand = item.effectiveBrandId || null;
           try {
             const result = await markUpperCarterScrap(engineId, ownBrand);
             if (result === 'ok') scrapApplied += 1;
@@ -658,8 +844,8 @@ export function EngineBulkIntakeDialog(props: {
         )}
 
         <div style={hintStyle}>
-          Галочка у поля означает «это свойство раскладывается по списку». Дальше можно разложить его на все
-          двигатели или только на отмеченные галочками — так в пачке меняют марку или договор сразу у группы.
+          Общие поля ниже — значения по умолчанию для всех списков. Галочка у поля означает «это свойство
+          раскладывается по списку»: можно разложить его на все двигатели или только на отмеченные.
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(220px, 1fr))', gap: 12 }}>
@@ -673,7 +859,7 @@ export function EngineBulkIntakeDialog(props: {
                 onChange={(e) => setMassFields((prev) => ({ ...prev, engineBrand: e.target.checked }))}
                 style={{ marginRight: 6 }}
               />
-              Марка двигателя
+              Марка по умолчанию
             </span>
             <EntityReferenceField
               target="engine_brand"
@@ -682,6 +868,8 @@ export function EngineBulkIntakeDialog(props: {
               options={brands}
               placeholder={brands.length ? 'Начните набирать марку…' : 'Справочник марок пуст'}
               onChange={(next) => setBrandId(next ?? '')}
+              canCreate={canCreateBrand}
+              onCreate={createBrand}
               disabled={busy}
             />
           </label>
@@ -750,10 +938,22 @@ export function EngineBulkIntakeDialog(props: {
               targetLabel="Договор"
               value={contractId || null}
               options={contractOptions}
-              placeholder={customerId ? 'Начните набирать номер договора…' : 'Сначала выберите контрагента'}
-              onChange={(next) => setContractId(next ?? '')}
+              placeholder={
+                contracts.length === 0
+                  ? 'В справочнике нет договоров'
+                  : customerId
+                    ? 'Начните набирать номер договора…'
+                    : 'Начните набирать договор или выберите контрагента…'
+              }
+              onChange={(next) => {
+                const nextId = next ?? '';
+                setContractId(nextId);
+                const contractCustomer = nextId ? contractCustomers[nextId] ?? '' : '';
+                if (contractCustomer && !customerId) setCustomerId(contractCustomer);
+              }}
               disabled={busy}
             />
+            <span style={hintStyle}>Нет нужного договора? Создайте его в разделе «Договоры».</span>
           </label>
           <label style={{ display: 'grid', gap: 4 }}>
             <span style={hintStyle}>
@@ -775,7 +975,7 @@ export function EngineBulkIntakeDialog(props: {
               data-bulk-intake-waybill="true"
             />
             <span style={hintStyle}>
-              Один номер на всю пачку. Если в пачке несколько накладных — укажите свой номер в строке ниже.
+              Один номер на всю пачку. У списка марки или отдельной строки можно указать свой номер.
             </span>
           </label>
           {/* Вид двигателя (промты КАРМАНА #36/#37): при заведении вид обязателен — с
@@ -816,7 +1016,7 @@ export function EngineBulkIntakeDialog(props: {
             )}
             {!contractId && !engineKind ? (
               <span style={hintStyle} data-bulk-intake-kind-required="true">
-                Без договора вид обязателен: без него карточки не заведутся.
+                Для строк без договора вид обязателен: без него такие карточки не заведутся.
               </span>
             ) : null}
           </div>
@@ -849,32 +1049,144 @@ export function EngineBulkIntakeDialog(props: {
           <div style={{ fontSize: 13, color: '#b45309' }}>
             {customers.length === 0
               ? 'В базе нет контрагентов — двигатели заведутся без контрагента. Заведите его в справочнике, чтобы привязать пачку.'
-              : 'В базе нет договоров — двигатели заведутся без договора. Заведите договор, чтобы пачка заняла места в плане.'}
+              : 'В базе нет договоров — двигатели заведутся без договора. Создайте договор в разделе «Договоры», чтобы пачка заняла места в плане.'}
           </div>
         )}
 
-        <label style={{ display: 'grid', gap: 4 }}>
-          <span style={hintStyle}>Номера двигателей — вставьте список</span>
-          <textarea
-            data-bulk-intake-numbers="true"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            disabled={busy}
-            rows={6}
-            placeholder={'Например:\n1234567\n7654321, 1112223\n4567890'}
-            style={{
-              width: '100%',
-              resize: 'vertical',
-              padding: 8,
-              borderRadius: 8,
-              border: '1px solid var(--input-border, #cbd5e1)',
-              background: 'var(--input-bg, #fff)',
-              fontFamily: 'monospace',
-              fontSize: 13,
-              lineHeight: 1.45,
-            }}
-          />
-        </label>
+        <div data-bulk-intake-groups="true" style={{ display: 'grid', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontWeight: 700, fontSize: 13 }}>Списки по маркам</span>
+            <span style={hintStyle}>
+              У каждой марки свой список номеров. Пустые поля списка берут значение из общих полей выше.
+              Если марки нет в справочнике — введите её название в поле марки и выберите «Создать».
+              Один и тот же номер в двух списках склеится в один — марка берётся из первого списка.
+            </span>
+            <Button size="sm" variant="outline" tone="neutral" disabled={busy} onClick={addGroup}>
+              + Добавить марку
+            </Button>
+          </div>
+          {groups.map((group, index) => {
+            const groupCustomerId = group.customerId || customerId;
+            const groupContractOptions = contractOptionsFor(groupCustomerId);
+            const groupNumberCount = new Set(
+              splitEngineBulkIntakeNumbers(group.text)
+                .map((number) => engineBulkIntakeKey(number))
+                .filter(Boolean),
+            ).size;
+            return (
+              <div
+                key={group.id}
+                data-bulk-intake-group="true"
+                data-group-id={group.id}
+                style={{
+                  border: '1px solid var(--border, #e2e8f0)',
+                  borderRadius: 10,
+                  padding: 10,
+                  display: 'grid',
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontWeight: 600 }}>Список {index + 1}</span>
+                  <span style={hintStyle}>номеров: {groupNumberCount}</span>
+                  {groups.length > 1 && (
+                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => removeGroup(group.id)}>
+                      Удалить список
+                    </Button>
+                  )}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(180px, 1fr))', gap: 8 }}>
+                  <label style={{ display: 'grid', gap: 4 }}>
+                    <span style={hintStyle}>Марка двигателя</span>
+                    <EntityReferenceField
+                      target="engine_brand"
+                      targetLabel="Марка двигателя"
+                      value={group.brandId || null}
+                      options={brands}
+                      placeholder={brands.length ? 'Начните набирать марку…' : 'Справочник марок пуст'}
+                      onChange={(next) => updateGroup(group.id, { brandId: next ?? '' })}
+                      canCreate={canCreateBrand}
+                      onCreate={createBrand}
+                      disabled={busy}
+                    />
+                  </label>
+                  <label style={{ display: 'grid', gap: 4 }}>
+                    <span style={hintStyle}>Контрагент списка</span>
+                    <EntityReferenceField
+                      target="customer"
+                      targetLabel="Контрагент"
+                      value={group.customerId || null}
+                      options={customers}
+                      placeholder={customerId ? 'как в общих' : 'не выбран'}
+                      onChange={(next) => updateGroup(group.id, { customerId: next ?? '', contractId: '' })}
+                      disabled={busy}
+                    />
+                  </label>
+                  <label style={{ display: 'grid', gap: 4 }}>
+                    <span style={hintStyle}>Договор списка</span>
+                    <EntityReferenceField
+                      target="contract"
+                      targetLabel="Договор"
+                      value={group.contractId || null}
+                      options={groupContractOptions}
+                      placeholder="Начните набирать договор…"
+                      onChange={(next) => {
+                        const nextId = next ?? '';
+                        const contractCustomer = nextId ? contractCustomers[nextId] ?? '' : '';
+                        updateGroup(group.id, {
+                          contractId: nextId,
+                          ...(contractCustomer && !group.customerId ? { customerId: contractCustomer } : {}),
+                        });
+                      }}
+                      disabled={busy}
+                    />
+                  </label>
+                  <label style={{ display: 'grid', gap: 4 }}>
+                    <span style={hintStyle}>Дата прихода списка</span>
+                    <Input
+                      type="date"
+                      value={group.arrivalDate}
+                      onChange={(e) => updateGroup(group.id, { arrivalDate: e.target.value })}
+                      disabled={busy}
+                    />
+                  </label>
+                  <label style={{ display: 'grid', gap: 4 }}>
+                    <span style={hintStyle}>Номер накладной списка</span>
+                    <Input
+                      value={group.waybillNumber}
+                      onChange={(e) => updateGroup(group.id, { waybillNumber: e.target.value })}
+                      placeholder={waybillNumber.trim() ? 'как в общих' : 'накладная'}
+                      disabled={busy}
+                    />
+                  </label>
+                </div>
+                <label style={{ display: 'grid', gap: 4 }}>
+                  <span style={hintStyle}>Номера двигателей этой марки — вставьте список</span>
+                  <textarea
+                    {...(index === 0 ? { 'data-bulk-intake-numbers': 'true' } : {})}
+                    data-bulk-intake-group-numbers="true"
+                    value={group.text}
+                    onChange={(e) => updateGroup(group.id, { text: e.target.value })}
+                    disabled={busy}
+                    rows={4}
+                    placeholder={'Например:\n1234567\n7654321, 1112223\n4567890'}
+                    style={{
+                      width: '100%',
+                      resize: 'vertical',
+                      padding: 8,
+                      borderRadius: 8,
+                      border: '1px solid var(--input-border, #cbd5e1)',
+                      background: 'var(--input-bg, #fff)',
+                      fontFamily: 'monospace',
+                      fontSize: 13,
+                      lineHeight: 1.45,
+                    }}
+                  />
+                </label>
+              </div>
+            );
+          })}
+        </div>
 
         {previewBusy && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, ...hintStyle }}>
@@ -887,7 +1199,7 @@ export function EngineBulkIntakeDialog(props: {
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <span style={{ fontSize: 13 }}>
                 Номеров: <b>{rows.length}</b> · заведём: <b>{toCreate}</b> · дополним: <b>{toUpdate}</b> · пропустим:{' '}
-                <b>{summary.skip}</b>
+                <b>{summary.skip}</b> · списков: <b>{groups.length}</b>
               </span>
               <Button size="sm" variant="outline" tone="neutral" disabled={busy} onClick={() => applyMassTemplate('all')}>
                 Разложить по всем
@@ -936,7 +1248,7 @@ export function EngineBulkIntakeDialog(props: {
             >
               <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>Индивидуально по каждому</summary>
               <div style={hintStyle}>
-                Общее поле пачки — значение по умолчанию. Пустая ячейка значит «как в пачке».
+                Значение списка или общее поле — по умолчанию. Пустая ячейка значит «как в списке / общих».
               </div>
               <div style={{ maxHeight: 300, overflow: 'auto' }}>
                 <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 12 }}>
@@ -954,94 +1266,134 @@ export function EngineBulkIntakeDialog(props: {
                     </tr>
                   </thead>
                   <tbody>
-                    {items.map((item) => (
-                      <tr key={`ind#${item.key}`} style={{ borderTop: '1px solid var(--border, #e2e8f0)' }}>
-                        <td style={{ padding: '4px 6px', textAlign: 'center' }}>
-                          <input
-                            type="checkbox"
-                            aria-label={`Отметить двигатель ${item.number}`}
-                            data-bulk-intake-row-select="true"
-                            checked={selectedRows[item.key] === true}
-                            disabled={busy}
-                            onChange={(e) => setSelectedRows((prev) => ({ ...prev, [item.key]: e.target.checked }))}
-                          />
-                        </td>
-                        <td style={{ padding: '4px 6px', fontFamily: 'monospace' }}>{item.number}</td>
-                        <td style={{ padding: '4px 6px', minWidth: 180 }}>
-                          <EntityReferenceField
-                            target="engine_brand"
-                            targetLabel="Марка двигателя"
-                            value={rowBrands[item.key] || null}
-                            options={brands}
-                            placeholder={brandId ? 'как в пачке' : 'марка не выбрана'}
-                            onChange={(next) => setRowBrands((prev) => ({ ...prev, [item.key]: next ?? '' }))}
-                            disabled={busy}
-                          />
-                        </td>
-                        <td style={{ padding: '4px 6px', minWidth: 170 }}>
-                          <EntityReferenceField
-                            target="customer"
-                            targetLabel="Контрагент"
-                            value={rowCustomers[item.key] || null}
-                            options={customers}
-                            placeholder={customerId ? 'как в пачке' : 'контрагент не выбран'}
-                            onChange={(next) => setRowCustomers((prev) => ({ ...prev, [item.key]: next ?? '' }))}
-                            disabled={busy}
-                          />
-                        </td>
-                        <td style={{ padding: '4px 6px', minWidth: 170 }}>
-                          <EntityReferenceField
-                            target="contract"
-                            targetLabel="Договор"
-                            value={rowContracts[item.key] || null}
-                            options={contractOptions}
-                            placeholder={contractId ? 'как в пачке' : 'договор не выбран'}
-                            onChange={(next) => setRowContracts((prev) => ({ ...prev, [item.key]: next ?? '' }))}
-                            disabled={busy}
-                          />
-                        </td>
-                        <td style={{ padding: '4px 6px' }}>
-                          <Input
-                            type="date"
-                            value={rowOtk[item.key] ?? ''}
-                            placeholder={arrivalDate || ''}
-                            disabled={busy}
-                            data-bulk-intake-row-otk="true"
-                            onChange={(e) => setRowOtk((prev) => ({ ...prev, [item.key]: e.target.value }))}
-                          />
-                        </td>
-                        <td style={{ padding: '4px 6px' }}>
-                          <Input
-                            value={rowWaybills[item.key] ?? ''}
-                            placeholder={waybillNumber.trim() ? 'как в пачке' : 'накладная'}
-                            disabled={busy}
-                            data-bulk-intake-row-waybill="true"
-                            onChange={(e) => setRowWaybills((prev) => ({ ...prev, [item.key]: e.target.value }))}
-                            style={{ width: 130 }}
-                          />
-                        </td>
-                        <td style={{ padding: '4px 6px' }}>
-                          <Input
-                            type="date"
-                            value={rowDefect[item.key] ?? ''}
-                            placeholder={defectDate || ''}
-                            disabled={busy}
-                            data-bulk-intake-row-defect="true"
-                            onChange={(e) => setRowDefect((prev) => ({ ...prev, [item.key]: e.target.value }))}
-                          />
-                        </td>
-                        <td style={{ padding: '4px 6px', textAlign: 'center' }}>
-                          <input
-                            type="checkbox"
-                            aria-label={`Картер верхний в утиль — двигатель ${item.number}`}
-                            data-bulk-intake-row-scrap="true"
-                            checked={Boolean(rowScrap[item.key])}
-                            disabled={busy}
-                            onChange={(e) => setRowScrap((prev) => ({ ...prev, [item.key]: e.target.checked }))}
-                          />
-                        </td>
-                      </tr>
-                    ))}
+                    {items.map((item) => {
+                      const rowGroup = item.groupId ? groupById.get(item.groupId) ?? null : null;
+                      const rowCustomer = rowCustomers[item.key] || rowGroup?.customerId || customerId || '';
+                      const rowContractOptions = contractOptionsFor(rowCustomer);
+                      return (
+                        <tr key={`ind#${item.key}`} style={{ borderTop: '1px solid var(--border, #e2e8f0)' }}>
+                          <td style={{ padding: '4px 6px', textAlign: 'center' }}>
+                            <input
+                              type="checkbox"
+                              aria-label={`Отметить двигатель ${item.number}`}
+                              data-bulk-intake-row-select="true"
+                              checked={selectedRows[item.key] === true}
+                              disabled={busy}
+                              onChange={(e) => setSelectedRows((prev) => ({ ...prev, [item.key]: e.target.checked }))}
+                            />
+                          </td>
+                          <td style={{ padding: '4px 6px', fontFamily: 'monospace' }}>{item.number}</td>
+                          <td style={{ padding: '4px 6px', minWidth: 180 }}>
+                            <EntityReferenceField
+                              target="engine_brand"
+                              targetLabel="Марка двигателя"
+                              value={rowBrands[item.key] || null}
+                              options={brands}
+                              placeholder={
+                                rowGroup?.brandId ? 'как в списке' : brandId ? 'как в общих' : 'марка не выбрана'
+                              }
+                              onChange={(next) => setRowBrands((prev) => ({ ...prev, [item.key]: next ?? '' }))}
+                              canCreate={canCreateBrand}
+                              onCreate={createBrand}
+                              disabled={busy}
+                            />
+                          </td>
+                          <td style={{ padding: '4px 6px', minWidth: 170 }}>
+                            <EntityReferenceField
+                              target="customer"
+                              targetLabel="Контрагент"
+                              value={rowCustomers[item.key] || null}
+                              options={customers}
+                              placeholder={
+                                rowGroup?.customerId
+                                  ? 'как в списке'
+                                  : customerId
+                                    ? 'как в общих'
+                                    : 'контрагент не выбран'
+                              }
+                              onChange={(next) => {
+                                setRowCustomers((prev) => ({ ...prev, [item.key]: next ?? '' }));
+                                setRowContracts((prev) => ({ ...prev, [item.key]: '' }));
+                              }}
+                              disabled={busy}
+                            />
+                          </td>
+                          <td style={{ padding: '4px 6px', minWidth: 170 }}>
+                            <EntityReferenceField
+                              target="contract"
+                              targetLabel="Договор"
+                              value={rowContracts[item.key] || null}
+                              options={rowContractOptions}
+                              placeholder={
+                                rowGroup?.contractId
+                                  ? 'как в списке'
+                                  : contractId
+                                    ? 'как в общих'
+                                    : 'договор не выбран'
+                              }
+                              onChange={(next) => {
+                                const nextId = next ?? '';
+                                setRowContracts((prev) => ({ ...prev, [item.key]: nextId }));
+                                const contractCustomer = nextId ? contractCustomers[nextId] ?? '' : '';
+                                if (contractCustomer) {
+                                  setRowCustomers((prev) => ({
+                                    ...prev,
+                                    [item.key]: prev[item.key] || contractCustomer,
+                                  }));
+                                }
+                              }}
+                              disabled={busy}
+                            />
+                          </td>
+                          <td style={{ padding: '4px 6px' }}>
+                            <Input
+                              type="date"
+                              value={rowOtk[item.key] ?? ''}
+                              placeholder={rowGroup?.arrivalDate || arrivalDate || ''}
+                              disabled={busy}
+                              data-bulk-intake-row-otk="true"
+                              onChange={(e) => setRowOtk((prev) => ({ ...prev, [item.key]: e.target.value }))}
+                            />
+                          </td>
+                          <td style={{ padding: '4px 6px' }}>
+                            <Input
+                              value={rowWaybills[item.key] ?? ''}
+                              placeholder={
+                                rowGroup?.waybillNumber
+                                  ? 'как в списке'
+                                  : waybillNumber.trim()
+                                    ? 'как в общих'
+                                    : 'накладная'
+                              }
+                              disabled={busy}
+                              data-bulk-intake-row-waybill="true"
+                              onChange={(e) => setRowWaybills((prev) => ({ ...prev, [item.key]: e.target.value }))}
+                              style={{ width: 130 }}
+                            />
+                          </td>
+                          <td style={{ padding: '4px 6px' }}>
+                            <Input
+                              type="date"
+                              value={rowDefect[item.key] ?? ''}
+                              placeholder={defectDate || ''}
+                              disabled={busy}
+                              data-bulk-intake-row-defect="true"
+                              onChange={(e) => setRowDefect((prev) => ({ ...prev, [item.key]: e.target.value }))}
+                            />
+                          </td>
+                          <td style={{ padding: '4px 6px', textAlign: 'center' }}>
+                            <input
+                              type="checkbox"
+                              aria-label={`Картер верхний в утиль — двигатель ${item.number}`}
+                              data-bulk-intake-row-scrap="true"
+                              checked={Boolean(rowScrap[item.key])}
+                              disabled={busy}
+                              onChange={(e) => setRowScrap((prev) => ({ ...prev, [item.key]: e.target.checked }))}
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1055,11 +1407,14 @@ export function EngineBulkIntakeDialog(props: {
                 borderRadius: 10,
               }}
             >
-              <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
+              <table data-bulk-intake-preview="true" style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--muted, #64748b)', fontSize: 12 }}>
                     <th style={{ padding: '6px 8px' }}>№</th>
                     <th style={{ padding: '6px 8px' }}>Номер</th>
+                    <th style={{ padding: '6px 8px' }}>Марка</th>
+                    <th style={{ padding: '6px 8px' }}>Договор</th>
+                    <th style={{ padding: '6px 8px' }}>Накладная</th>
                     <th style={{ padding: '6px 8px' }}>Внутренний номер</th>
                     <th style={{ padding: '6px 8px' }}>Что с ним</th>
                     <th style={{ padding: '6px 8px' }}>Действие</th>
@@ -1070,6 +1425,9 @@ export function EngineBulkIntakeDialog(props: {
                     <tr key={`${item.key}#${index}`} style={{ borderTop: '1px solid var(--border, #e2e8f0)' }}>
                       <td style={{ padding: '6px 8px', color: 'var(--muted, #64748b)' }}>{index + 1}</td>
                       <td style={{ padding: '6px 8px', fontFamily: 'monospace' }}>{item.number}</td>
+                      <td style={{ padding: '6px 8px' }}>{brandLabelById.get(item.effectiveBrandId) ?? '—'}</td>
+                      <td style={{ padding: '6px 8px' }}>{contractLabelById.get(item.effectiveContractId) ?? '—'}</td>
+                      <td style={{ padding: '6px 8px' }}>{item.effectiveWaybillNumber || '—'}</td>
                       <td style={{ padding: '6px 8px' }}>
                         {item.existing?.internalNumber ? (
                           <span

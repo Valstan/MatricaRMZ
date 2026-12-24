@@ -601,6 +601,8 @@ export function EnginesPage(props: {
   canCreate: boolean;
   /** Доступ к справочникам: пакетный приём выбирает марку, контрагента и договор. */
   canViewMasterData?: boolean;
+  /** Право вести справочники: создание марки прямо из приёма списком. */
+  canEditMasterData?: boolean;
   /**
    * Право видеть справочник номенклатуры (`erp.dictionary.view`) — приём изделия
    * выбирает позицию номенклатуры (Э5.2). Без права позицию не выбрать.
@@ -2308,6 +2310,7 @@ export function EnginesPage(props: {
         <EngineBulkIntakeDialog
           open={bulkIntakeOpen}
           canViewMasterData={props.canViewMasterData === true}
+          canEditMasterData={props.canEditMasterData === true}
           onClose={() => setBulkIntakeOpen(false)}
           onCreated={async (r) => {
             setBulkIntakeOpen(false);

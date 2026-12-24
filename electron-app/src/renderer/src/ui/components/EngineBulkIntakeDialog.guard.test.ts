@@ -15,6 +15,7 @@ describe('EngineBulkIntakeDialog — приём двигателей списк�
     expect(PAGE).toContain('Принять двигатели списком');
     expect(PAGE).toContain('EngineBulkIntakeDialog');
     expect(PAGE).toContain('canViewMasterData={props.canViewMasterData === true}');
+    expect(PAGE).toContain('canEditMasterData={props.canEditMasterData === true}');
   });
 
   it('тулбар списка: короткие «+Двигатель» / «+Списком», полный смысл — в подсказках', () => {
@@ -31,7 +32,8 @@ describe('EngineBulkIntakeDialog — приём двигателей списк�
     expect(DIALOG).toContain('data-bulk-intake-arrival="true"');
     expect(DIALOG).toContain('data-bulk-intake-waybill="true"');
     expect(DIALOG).toContain('data-bulk-intake-defect="true"');
-    expect(DIALOG).toContain('data-bulk-intake-numbers="true"');
+    expect(DIALOG).toContain("'data-bulk-intake-numbers': 'true'");
+    expect(DIALOG).toContain('data-bulk-intake-group-numbers="true"');
   });
 
   it('все поля необязательны: обязательных подписей и отказов «некуда добавить» нет', () => {
@@ -127,7 +129,8 @@ describe('EngineBulkIntakeDialog — приём двигателей списк�
 
   it('номер накладной можно задать один на пачку; строка перекрывает его своим', () => {
     expect(DIALOG).toContain('waybillNumber: waybillNumber.trim() || null');
-    expect(DIALOG).toContain('waybillNumber: (rowWaybills[row.key] ?? \'\').trim() || base.waybillNumber');
+    expect(DIALOG).toContain("(group?.waybillNumber ?? '').trim()");
+    expect(DIALOG).toContain('effectiveWaybillNumber');
     expect(SERVICE).toContain('waybillNumber: trimOrNull(row?.waybillNumber) ?? waybillNumber');
     expect(SERVICE).toContain('fields.arrival_invoice = offer.waybillNumber');
   });
@@ -185,10 +188,52 @@ describe('массовое изменение в приёме списком', (
   it('свойства строки перекрывают общие — в том числе контрагент и договор', () => {
     expect(DIALOG).toContain('rowCustomers');
     expect(DIALOG).toContain('rowContracts');
-    expect(DIALOG).toContain('customerId: rowCustomers[row.key] || base.customerId');
-    expect(DIALOG).toContain('contractId: rowContracts[row.key] || base.contractId');
-    expect(DIALOG).toContain('customerId: rowCustomers[item.key] }');
+    expect(DIALOG).toContain('rowCustomers[row.key] || group?.customerId || base.customerId');
+    expect(DIALOG).toContain('rowContracts[row.key] || group?.contractId || base.contractId');
+    expect(DIALOG).toContain('effectiveCustomerId');
+    expect(DIALOG).toContain('effectiveContractId');
+    expect(DIALOG).toContain('customerId: item.effectiveCustomerId');
+    expect(DIALOG).toContain('contractId: item.effectiveContractId');
     expect(SERVICE).toContain('customerId: trimOrNull(row?.customerId) ?? customerId');
     expect(SERVICE).toContain('contractId: trimOrNull(row?.contractId) ?? contractId');
+  });
+});
+
+// Владелец 24.12.2026: в одной накладной бывают разные марки, у каждой — свой список
+// номеров; марку нужно уметь создать тут же, а договор выбирать по контрагенту.
+describe('списки по маркам, создание марки и привязка к договору', () => {
+  it('несколько списков по маркам со своими полями', () => {
+    expect(DIALOG).toContain('data-bulk-intake-groups="true"');
+    expect(DIALOG).toContain('Списки по маркам');
+    expect(DIALOG).toContain('+ Добавить марку');
+    expect(DIALOG).toContain('data-bulk-intake-group="true"');
+    expect(DIALOG).toContain('updateGroup(group.id');
+    expect(DIALOG).toContain('addGroup');
+    expect(DIALOG).toContain('removeGroup');
+  });
+
+  it('марку можно создать из поля выбора', () => {
+    expect(DIALOG).toContain('onCreate={createBrand}');
+    expect(DIALOG).toContain('canCreate={canCreateBrand}');
+    expect(DIALOG).toContain('window.matrica.admin.entities.create(brandTypeId)');
+    expect(DIALOG).toContain("setAttr(created.id, 'name', name)");
+  });
+
+  it('договор фильтруется по контрагенту и сам подставляет контрагента', () => {
+    expect(DIALOG).toContain('contractCustomers');
+    expect(DIALOG).toContain('contractOptionsFor');
+    expect(DIALOG).toContain('contractCustomers[o.id] === customer');
+    expect(DIALOG).toContain('contractCustomer && !customerId');
+  });
+
+  it('место в договоре ищется по договору самой карточки', () => {
+    expect(DIALOG).toContain('cardContractId');
+    expect(DIALOG).toContain('contractId: cardContractId');
+  });
+
+  it('в превью видно марку, договор и накладную каждой строки', () => {
+    expect(DIALOG).toContain('brandLabelById.get(item.effectiveBrandId)');
+    expect(DIALOG).toContain('contractLabelById.get(item.effectiveContractId)');
+    expect(DIALOG).toContain("item.effectiveWaybillNumber || '—'");
   });
 });
