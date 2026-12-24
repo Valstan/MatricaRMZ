@@ -399,3 +399,30 @@ Updates status: `curl -fsSk https://127.0.0.1/updates/status`
 - No error handling for impossible cases
 - No abstractions beyond what the task requires
 - Prefer editing existing files to creating new ones
+
+## Agent skills
+
+### Issue tracker
+
+Задачи владельца — промты КАРМАНА и `docs/PENDING_FOLLOWUPS.md`; GitHub Issues не используются. См. `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Стандартные метки triage: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. См. `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `CONTEXT.md` в корне (создаётся по мере надобности) и ADR в `docs/adr/`. См. `docs/agents/domain.md`.
+
+<!-- dsh-my-projects:start -->
+## Протокол задач разработки (управляется панелью «Мои проекты»)
+
+Проект использует `docs/plan/tasks.json` для задач, зависимостей и статусов. Прочитайте его перед началом кодирования и выполняйте по порядку:
+
+1. `node scripts/plan.mjs next --json` — получить следующую задачу, которую можно начать, и её критерии приёмки.
+2. `node scripts/plan.mjs start <ID задачи>` — отметить начало.
+3. После выполнения задачи и самопроверки выполните `node scripts/plan.mjs done <ID задачи> --note "что изменено, результат проверки"`.
+4. При блокировке выполните `node scripts/plan.mjs block <ID задачи> --note "на чём застряли"`.
+
+Правила: не редактируйте `tasks.json` вручную; продвигайте по одной задаче за раз; перед `done` должны быть выполнены `acceptance` этой задачи; подробный протокол — `docs/plan/AGENTS-PROTOCOL.md`.
+<!-- dsh-my-projects:end -->

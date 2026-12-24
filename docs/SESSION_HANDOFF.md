@@ -55,8 +55,8 @@
 - Новые sync-таблицы релиза (`erp_engine_visits`, `erp_part_instances`, `erp_part_instance_events`) после выкатки проштампованы `sync:restamp`, чтобы старые клиенты после обновления получили строки.
 - CDP-смоуки: `cdp-engine-visits-page.mjs`, `cdp-part-instances-page.mjs`, `cdp-assembly-lines.mjs`, `cdp-assembly-reports.mjs` — PASS.
 - Локальная dev-БД `main`: миграции `0153–0156` применены; фикстура `SMOKE-B2-0001` (TEST-PART) в ремфонде.
-- В рабочем дереве чужие незакоммиченные `AGENTS.md`, `PRODUCT.md`, `docs/agents/`, `docs/plan/`, `scripts/plan.mjs` — **не трогать и не коммитить** (планировщик «Мои проекты»).
-- В stash — 11 записей, не трогать; верхняя (`stageB truncated migrate/schema`) — временный слепок обрезанных файлов этой сессии, её можно удалить.
+- Файлы панели «Мои проекты» (`AGENTS.md` §протокол, `PRODUCT.md`, `docs/agents/`, `docs/plan/`, `scripts/plan.mjs`) закоммичены в `main` — рабочее дерево чистое, устаревший `docs/plan/HANDOFF.md` удалён.
+- В stash — 10 записей (старые WIP), не трогать.
 - `meow-memory`: в профиле DSH выставлен `promptLang: 'ru'`, плагин нужно перезагрузить; память рабочей области на паузе из-за untracked `.dsh-meow/`.
 
 ## Что не сработало
