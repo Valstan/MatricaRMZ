@@ -4,7 +4,7 @@
 
 **Status:** ACTIVE — T1/T2/T3/T5/T6/T7/T8/T9 `done`; T4 (живой прогон ИИ-совета) не начат;
 T10 (реализация стоимостей по решению T8) в плане.
-**Updated:** 2026-12-24 (DeepSeek Harness / deepseek-flash session, на машине PC79)
+**Updated:** 2026-12-24 (DeepSeek Harness / deepseek-flash session, на машине PC79; закрытие после PR #2589)
 **Branch:** `main`
 **Last released version:** v3.171.0 на проде (выкачен 23.12.2026, теги `v3.171.0` + `android-v3.171.0`; health/updates/APK приняты)
 
@@ -57,11 +57,12 @@ T10 (реализация стоимостей по решению T8) в пла
 - CDP-смоуки: `cdp-engine-visits-page.mjs`, `cdp-part-instances-page.mjs`, `cdp-assembly-lines.mjs`, `cdp-assembly-reports.mjs` — PASS.
 - Локальная dev-БД `main`: накатаны миграции `0151–0156` (были не применены, несмотря на прежнюю запись); фикстура `SMOKE-B2-0001` (TEST-PART) в ремфонде.
 - T9-смоук: `cdp-product-name-autofill.mjs` (десктоп и веб-админка, `SMOKE_MODE`/`MATRICA_CDP_PORT`); веб-оболочка проверяется из собранного `dist-web` (`build:web` + `vite preview`), dev `dev:web` падает на `process is not defined`.
+- CDP-смоук пакетного приёма: `cdp-engine-bulk-intake.mjs` на именованном стенде `lane3` (backend 3004 / renderer 5176 / CDP 9225, БД `matricarmz_dev_lane3`) — PASS; смоуку нужен `MATRICA_RENDERER_PORT`, раздел двигателей в меню — «Продукция».
 - Файлы панели «Мои проекты» (`AGENTS.md` §протокол, `PRODUCT.md`, `docs/agents/`, `docs/plan/`, `scripts/plan.mjs`) закоммичены в `main` — рабочее дерево чистое, устаревший `docs/plan/HANDOFF.md` удалён.
 - В stash — 10 записей (старые WIP), не трогать.
 - Локальные ветки 9 слитых PR и верхний stash удалены владельцем 24.12.2026; рабочее дерево чистое.
-- Сессия 24.12.2026: PR #2585 (файлы «Мои проекты»), #2586 (счётчик стэшей), #2587 (T9-фикс + CDP-смоук), #2588 (handoff после уборки) — все в `main`.
-- Открытый PR #2589 — чужая ветка `feat/engine-bulk-intake-multi-brand` (worktree `.agents/worktrees/feat/engine-bulk-intake-multi-brand`, не наш); не трогали.
+- Сессия 24.12.2026: PR #2585 (файлы «Мои проекты»), #2586 (счётчик стэшей), #2587 (T9-фикс + CDP-смоук), #2588 (handoff после уборки), #2589 (пакетный приём: списки по маркам, создание марки, договор по контрагенту; CDP-смоук lane3 PASS) — все в `main`.
+- PR #2589 слит в `main` 24.12.2026; remote-ветка и worktree удалены. Локальная ветка `feat/engine-bulk-intake-multi-brand` осталась: squash-мерж, `git branch -d` не видит его, а force-delete заблокирован гейтом — удалить вручную `git branch -D`.
 - `meow-memory`: в профиле DSH выставлен `promptLang: 'ru'`, плагин нужно перезагрузить; память рабочей области на паузе из-за untracked `.dsh-meow/`.
 
 ## Что не сработало
