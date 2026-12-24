@@ -46,6 +46,7 @@ import { registerEngineReclamationsIpc } from '../../../../electron-app/src/main
 import { registerEngineVisitsIpc } from '../../../../electron-app/src/main/ipc/register/engineVisits.js';
 import { registerPartInstancesIpc } from '../../../../electron-app/src/main/ipc/register/partInstances.js';
 import { registerAssemblyLinesIpc } from '../../../../electron-app/src/main/ipc/register/assemblyLines.js';
+import { registerPartLotsIpc } from '../../../../electron-app/src/main/ipc/register/partLots.js';
 import { registerEnginesOpsAuditIpc } from '../../../../electron-app/src/main/ipc/register/enginesOpsAudit.js';
 import { registerEngineBulkIntakeIpc } from '../../../../electron-app/src/main/ipc/register/engineBulkIntake.js';
 import { registerEngineCardsIpc } from '../../../../electron-app/src/main/ipc/register/engineCards.js';
@@ -197,6 +198,7 @@ export function wireIpcForWeb(core: WebCore): IpcContext {
   registerEngineVisitsIpc(ctx);
   registerPartInstancesIpc(ctx);
   registerAssemblyLinesIpc(ctx);
+  registerPartLotsIpc(ctx);
 
   // Узкий мост вложений — общий для планшета и веба (client-core/src/ipc/
   // filesBridge.ts): десктопный домен вложений построен вокруг путей на диске,
