@@ -170,7 +170,7 @@ async function main() {
   await sleep(1500);
   await evaluate(ws, `await dismissModals(); return true;`);
 
-  await openSection(ws, 'Производство', 'Двигатели');
+  await openSection(ws, 'Производство', 'Продукция');
 
   // 2. Панель не уезжает за правый край окна.
   const edges = await evaluate(
@@ -328,7 +328,7 @@ async function main() {
     `const b = bar();
      return {
        ok: true,
-       inRow: Boolean(b.querySelector('[data-search-similar]')),
+       inRow: [...b.querySelectorAll('[data-search-similar]')].some((x) => !x.closest('[data-toolbar-search]')),
        labels: [...b.querySelectorAll('button')].filter(visible).map(txt),
      };`,
   );
@@ -375,7 +375,7 @@ async function main() {
       overflowCount: more.length,
       overflowRight: mr ? Math.round(mr.right) : null,
       searchInRow: Boolean(b.querySelector('[data-toolbar-search]')),
-      similarInRow: Boolean(b.querySelector('[data-search-similar]')),
+      similarInRow: [...b.querySelectorAll('[data-search-similar]')].some((x) => !x.closest('[data-toolbar-search]')),
       rowLabels: [...b.querySelectorAll('button')].filter(visible).map(txt),
     };`;
   let narrow = null;
