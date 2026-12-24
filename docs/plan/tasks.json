@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "MatricaRMZ",
-  "updatedAt": "2026-12-24T22:01:29.038Z",
+  "updatedAt": "2026-12-24T22:23:08.799Z",
   "tasks": [
     {
       "id": "T1",
@@ -248,14 +248,45 @@
       "id": "T11",
       "title": "Партии деталей по позиции договора",
       "description": "",
-      "status": "doing",
+      "status": "done",
       "deps": [],
       "priority": "P1",
       "owner": "",
       "acceptance": [],
-      "notes": [],
+      "notes": [
+        {
+          "at": "2026-12-24T22:23:08.659Z",
+          "text": "PR #2592 слит: партия = позиция договора (erp_part_lots/erp_part_lot_movements), серверный partLotService + REST, страница «Партии деталей» (приход, этапы, отчёт по договору). Гейты и CI зелёные; CDP-смоук не гнался (доступ к локальным файлам окружения заблокирован), связка со складом/экземплярами — следующий этап."
+        }
+      ],
       "createdAt": "2026-12-24T22:01:16.288Z",
-      "updatedAt": "2026-12-24T22:01:29.037Z"
+      "updatedAt": "2026-12-24T22:23:08.658Z"
+    },
+    {
+      "id": "T12",
+      "title": "CDP-смоук и полевая приёмка страницы «Партии деталей»",
+      "description": "",
+      "status": "todo",
+      "deps": [],
+      "priority": "P2",
+      "owner": "",
+      "acceptance": [],
+      "notes": [],
+      "createdAt": "2026-12-24T22:23:08.731Z",
+      "updatedAt": "2026-12-24T22:23:08.732Z"
+    },
+    {
+      "id": "T13",
+      "title": "Связать партии деталей со складскими документами и экземплярами",
+      "description": "",
+      "status": "todo",
+      "deps": [],
+      "priority": "P2",
+      "owner": "",
+      "acceptance": [],
+      "notes": [],
+      "createdAt": "2026-12-24T22:23:08.798Z",
+      "updatedAt": "2026-12-24T22:23:08.799Z"
     }
   ]
 }

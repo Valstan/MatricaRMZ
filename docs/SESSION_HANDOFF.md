@@ -2,20 +2,20 @@
 
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
-**Status:** ACTIVE — T1/T2/T3/T5/T6/T7/T8/T9 `done`; T4 (живой прогон ИИ-совета) не начат;
+**Status:** ACTIVE — T1/T2/T3/T5/T6/T7/T8/T9/T11 `done`; T4 (живой прогон ИИ-совета) не начат;
 T10 (реализация стоимостей по решению T8) в плане.
-**Updated:** 2026-12-25 (DeepSeek Harness / deepseek-flash session, на машине PC79; нитка T11 — партии деталей)
+**Updated:** 2026-12-25 (DeepSeek Harness / deepseek-flash session, на машине PC79; T11 — партии деталей, PR #2592)
 **Branch:** `main`
 **Last released version:** v3.171.0 на проде (выкачен 23.12.2026, теги `v3.171.0` + `android-v3.171.0`; health/updates/APK приняты)
 
-## Активная нитка: партии деталей — T11 (25.12.2026)
+## Закрыто: партии деталей — T11 (25.12.2026, PR #2592)
 
 Владелец: «партия — это позиция договора (24 люльки — одна карточка, приходы копятся в ней)».
 Сделано: домен `partLots`, миграция 0157 (`erp_part_lots`, `erp_part_lot_movements`), `partLotService` +
 REST `/warehouse/part-lots*`, IPC `partLots:*`, страница «Партии деталей» (`part_lots`), отчёт по договору.
 Таблицы серверные (в sync не входят). План — `plans/part-lots-by-contract-position-2026-12.md`.
 Не сделано: связка со складом/экземплярами; CDP-смоук не гнался (`.env*` заблокированы гейтом); 0157 на стенде
-не накатывалась. Гейты: typecheck/test/lint зелёные (shared 3139, backend 2246, electron 4619).
+не накатывалась. PR #2592 слит; CI и `-r test` зелёные.
 
 ## План задач `docs/plan/tasks.json` — состояние на 24.12.2026
 
