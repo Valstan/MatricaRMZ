@@ -117,6 +117,8 @@ export const LIST_KIT_PAGES: ListKitPageEntry[] = [
   { file: './pages/EngineVisitsPage.tsx', kind: 'list-page', status: 'on-kit' },
   // Экземпляры деталей (этап B плана заездов): обычная таблица; перевод на кит — следующий заход.
   { file: './pages/PartInstancesPage.tsx', kind: 'list-page', status: 'pending', note: 'перевести на кит списков' },
+  // Партии деталей (решение владельца 25.12.2026): обычная таблица; перевод на кит — следующий заход.
+  { file: './pages/PartLotsPage.tsx', kind: 'list-page', status: 'pending', note: 'перевести на кит списков' },
   { file: './pages/ProductItemDetailsPage.tsx', kind: 'card', status: 'pending', note: 'перевести на кит списков' },
   { file: './pages/PrintDocumentsPage.tsx', kind: 'list-page', status: 'pending' },
   { file: './pages/PrintFormsPage.tsx', kind: 'list-page', status: 'pending' },

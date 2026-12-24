@@ -1006,6 +1006,28 @@
     "status": "pending"
   },
   {
+    "id": "tab.part_lots",
+    "title": "Партии деталей",
+    "aliases": [
+      "Партии",
+      "Партия по договору",
+      "Партионный учёт"
+    ],
+    "kind": "list",
+    "code": {
+      "route": "part_lots",
+      "component": "PartLotsPage",
+      "path": "electron-app/src/renderer/src/ui/pages/PartLotsPage.tsx"
+    },
+    "summary": "Партия — позиция договора: одна карточка на позицию, приходы копятся в ней, готовность ведётся количеством по этапам; отчёт по договору.",
+    "links": [
+      "menu.production",
+      "ent.part"
+    ],
+    "ownerRenameable": true,
+    "status": "pending"
+  },
+  {
     "id": "tab.warehouse_analytics",
     "title": "Аналитика выпуска",
     "aliases": [

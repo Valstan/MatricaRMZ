@@ -1254,6 +1254,36 @@ const matricaApi = {
     uninstall: async (args: { lineId: string; target?: 'in_fund' | 'scrapped' }) =>
       ipcRenderer.invoke('assemblyLines:uninstall', args),
   },
+  partLots: {
+    list: async (args?: { contractId?: string | null; search?: string | null }) =>
+      ipcRenderer.invoke('partLots:list', args ?? {}),
+    get: async (lotId: string) => ipcRenderer.invoke('partLots:get', lotId),
+    receipt: async (args: {
+      lotId?: string | null;
+      contractId?: string | null;
+      contractSection?: string | null;
+      nomenclatureId: string;
+      qty: number;
+      occurredAt?: number | null;
+      documentRef?: string | null;
+      note?: string | null;
+      plannedQty?: number | null;
+      createNew?: boolean;
+    }) => ipcRenderer.invoke('partLots:receipt', args),
+    move: async (args: {
+      lotId: string;
+      fromState: string;
+      toState: string;
+      qty: number;
+      occurredAt?: number | null;
+      documentRef?: string | null;
+      note?: string | null;
+    }) => ipcRenderer.invoke('partLots:move', args),
+    updatePlan: async (args: { lotId: string; plannedQty: number; note?: string | null }) =>
+      ipcRenderer.invoke('partLots:updatePlan', args),
+    contractReport: async (contractId: string) =>
+      ipcRenderer.invoke('partLots:contractReport', contractId),
+  },
   workSheets: {
     types: {
       list: async (args?: { includeArchived?: boolean }) => ipcRenderer.invoke('workSheets:types:list', args),

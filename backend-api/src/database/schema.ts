@@ -3245,6 +3245,68 @@ export const erpAssemblyLines = pgTable(
 );
 
 /**
+ * Партии деталей по позиции договора (решение владельца 25.12.2026).
+ *
+ * Партия = позиция договора: «люлька 1 — 24 шт» — одна карточка, приходы копятся
+ * в ней. Количество по этапам ведёт журнал `erp_part_lot_movements`; карточка на
+ * каждую деталь не заводится. Таблица серверная (ведёт partLotService, клиент
+ * читает через REST/IPC) — в sync-контракт не входит, как строки сборки.
+ */
+export const erpPartLots = pgTable(
+  'erp_part_lots',
+  {
+    id: uuid('id').primaryKey(),
+    /** Внутренний номер партии, `П-000001` (выдаёт последовательность). */
+    lotNo: text('lot_no').notNull(),
+    contractId: uuid('contract_id'),
+    contractSection: text('contract_section'),
+    nomenclatureId: uuid('nomenclature_id').notNull(),
+    plannedQty: integer('planned_qty').notNull().default(0),
+    note: text('note'),
+    createdBy: text('created_by'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+  },
+  (t) => ({
+    lotNoUq: uniqueIndex('erp_part_lots_lot_no_uq').on(t.lotNo).where(sql`${t.deletedAt} is null`),
+    contractNomenclatureUq: uniqueIndex('erp_part_lots_contract_nomenclature_uq')
+      .on(t.contractId, t.nomenclatureId)
+      .where(sql`${t.deletedAt} is null and ${t.contractId} is not null`),
+    nomenclatureIdx: index('erp_part_lots_nomenclature_idx').on(t.nomenclatureId),
+    contractIdx: index('erp_part_lots_contract_idx').on(t.contractId),
+  }),
+);
+
+/**
+ * Журнал движений партии: приход (from_state NULL) и переводы количества между
+ * этапами. Баланс по состояниям считается из этих строк (см. `computePartLotBalance`).
+ */
+export const erpPartLotMovements = pgTable(
+  'erp_part_lot_movements',
+  {
+    id: uuid('id').primaryKey(),
+    lotId: uuid('lot_id').notNull(),
+    /** receipt | move. */
+    movementType: text('movement_type').notNull(),
+    qty: integer('qty').notNull(),
+    fromState: text('from_state'),
+    toState: text('to_state').notNull(),
+    occurredAt: bigint('occurred_at', { mode: 'number' }).notNull(),
+    documentRef: text('document_ref'),
+    note: text('note'),
+    createdBy: text('created_by'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+  },
+  (t) => ({
+    lotIdx: index('erp_part_lot_movements_lot_idx').on(t.lotId),
+    occurredIdx: index('erp_part_lot_movements_occurred_idx').on(t.occurredAt),
+  }),
+);
+
+/**
  * Карточка ребёнка сотрудника (миграция 0130).
  *
  * Отдельная строгая таблица, а не EAV-атрибут: EAV под заморожкой (AGENTS.md §EAV),

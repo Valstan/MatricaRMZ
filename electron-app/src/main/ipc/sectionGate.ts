@@ -41,6 +41,8 @@ const PREFIX_RULES: ReadonlyArray<readonly [string, AccessSection]> = [
   ['engineVisits:', 'production'],
   ['partInstances:', 'warehouse'],
   ['assemblyLines:', 'production'],
+  // Партии деталей по позиции договора — производственный поток (этапы ремонта).
+  ['partLots:', 'production'],
   // Производственная программа (ПП) — свой раздел (владелец 21.11.2026): план читает
   // весь завод, а пишет его узкий круг. Наблюдатель видит план (viewer), править его
   // может только editor этого раздела — тем же гейтом, что и остальные разделы.

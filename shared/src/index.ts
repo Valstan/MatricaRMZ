@@ -159,6 +159,8 @@ export * from './domain/engineVisits.js';
 export * from './domain/engineVisitRecords.js';
 export * from './domain/partInstances.js';
 export * from './domain/assemblyLines.js';
+// Партии деталей по позиции договора: количество по этапам, а не карточка на деталь.
+export * from './domain/partLots.js';
 export * from './domain/adminUsers.js';
 export * from './domain/employees.js';
 // Детский модуль и организационный модуль: карточка ребёнка, мероприятия, журнал выдачи.
