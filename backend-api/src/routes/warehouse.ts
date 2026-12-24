@@ -24,6 +24,14 @@ import {
   uninstallAssemblyLine,
 } from '../services/assemblyLineService.js';
 import {
+  buildPartLotContractReport,
+  getPartLot,
+  listPartLots,
+  movePartLot,
+  receivePartLot,
+  updatePartLotPlan,
+} from '../services/partLotService.js';
+import {
   cancelWarehouseDocument,
   createContractReceiptDocument,
   createWarehouseDocument,
@@ -1773,6 +1781,107 @@ warehouseRouter.post('/assembly-lines/:id/uninstall', requirePermission(Permissi
   const result = await uninstallAssemblyLine({
     lineId,
     target: parsed.data.target ?? 'in_fund',
+    actor: { id: String(user?.id ?? ''), username: String(user?.username ?? 'unknown'), role: String(user?.role ?? 'user') },
+  });
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+// Партии деталей по позиции договора (решение владельца 25.12.2026): одна карточка
+// на позицию, приходы копятся в ней, готовность — количеством по этапам. Таблицы
+// серверные; клиент читает и меняет их через REST/IPC, как строки сборки.
+warehouseRouter.get('/part-lots', requirePermission(PermissionCode.ErpDocumentsView), async (req, res) => {
+  const contractId = typeof req.query.contractId === 'string' ? req.query.contractId : null;
+  const search = typeof req.query.search === 'string' ? req.query.search : null;
+  const result = await listPartLots({ contractId, search });
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+warehouseRouter.get('/part-lots/contract-report', requirePermission(PermissionCode.ErpDocumentsView), async (req, res) => {
+  const contractId = typeof req.query.contractId === 'string' ? req.query.contractId : '';
+  const result = await buildPartLotContractReport(contractId);
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+warehouseRouter.get('/part-lots/:id', requirePermission(PermissionCode.ErpDocumentsView), async (req, res) => {
+  const result = await getPartLot(String(req.params.id || ''));
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+warehouseRouter.post('/part-lots/receipt', requirePermission(PermissionCode.ErpDocumentsPost), async (req, res) => {
+  const schema = z.object({
+    lotId: z.string().optional().nullable(),
+    contractId: z.string().optional().nullable(),
+    contractSection: z.string().optional().nullable(),
+    nomenclatureId: z.string().min(1),
+    qty: z.coerce.number().int().positive(),
+    occurredAt: z.coerce.number().optional().nullable(),
+    documentRef: z.string().optional().nullable(),
+    note: z.string().optional().nullable(),
+    plannedQty: z.coerce.number().int().min(0).optional().nullable(),
+    createNew: z.boolean().optional(),
+  });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
+  const user = (req as any).user as { id?: string; username?: string; role?: string } | undefined;
+  const result = await receivePartLot({
+    lotId: parsed.data.lotId ?? null,
+    contractId: parsed.data.contractId ?? null,
+    contractSection: parsed.data.contractSection ?? null,
+    nomenclatureId: parsed.data.nomenclatureId,
+    qty: parsed.data.qty,
+    occurredAt: parsed.data.occurredAt ?? null,
+    documentRef: parsed.data.documentRef ?? null,
+    note: parsed.data.note ?? null,
+    plannedQty: parsed.data.plannedQty ?? null,
+    ...(parsed.data.createNew !== undefined ? { createNew: parsed.data.createNew } : {}),
+    actor: { id: String(user?.id ?? ''), username: String(user?.username ?? 'unknown'), role: String(user?.role ?? 'user') },
+  });
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+warehouseRouter.post('/part-lots/:id/move', requirePermission(PermissionCode.ErpDocumentsPost), async (req, res) => {
+  const schema = z.object({
+    fromState: z.string().min(1),
+    toState: z.string().min(1),
+    qty: z.coerce.number().int().positive(),
+    occurredAt: z.coerce.number().optional().nullable(),
+    documentRef: z.string().optional().nullable(),
+    note: z.string().optional().nullable(),
+  });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
+  const user = (req as any).user as { id?: string; username?: string; role?: string } | undefined;
+  const result = await movePartLot({
+    lotId: String(req.params.id || ''),
+    fromState: parsed.data.fromState,
+    toState: parsed.data.toState,
+    qty: parsed.data.qty,
+    occurredAt: parsed.data.occurredAt ?? null,
+    documentRef: parsed.data.documentRef ?? null,
+    note: parsed.data.note ?? null,
+    actor: { id: String(user?.id ?? ''), username: String(user?.username ?? 'unknown'), role: String(user?.role ?? 'user') },
+  });
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+warehouseRouter.post('/part-lots/:id/plan', requirePermission(PermissionCode.ErpDocumentsPost), async (req, res) => {
+  const schema = z.object({
+    plannedQty: z.coerce.number().int().min(0),
+    note: z.string().optional().nullable(),
+  });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
+  const user = (req as any).user as { id?: string; username?: string; role?: string } | undefined;
+  const result = await updatePartLotPlan({
+    lotId: String(req.params.id || ''),
+    plannedQty: parsed.data.plannedQty,
+    ...(parsed.data.note !== undefined ? { note: parsed.data.note } : {}),
     actor: { id: String(user?.id ?? ''), username: String(user?.username ?? 'unknown'), role: String(user?.role ?? 'user') },
   });
   if (!result.ok) return res.status(400).json(result);

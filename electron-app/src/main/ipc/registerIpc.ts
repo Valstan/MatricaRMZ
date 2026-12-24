@@ -64,6 +64,7 @@ import { registerEngineReclamationsIpc } from './register/engineReclamations.js'
 import { registerEngineVisitsIpc } from './register/engineVisits.js';
 import { registerPartInstancesIpc } from './register/partInstances.js';
 import { registerAssemblyLinesIpc } from './register/assemblyLines.js';
+import { registerPartLotsIpc } from './register/partLots.js';
 import { registerChildrenIpc } from './register/children.js';
 import { registerOrganizationIpc } from './register/organization.js';
 import { registerPrintFormsIpc } from './register/printForms.js';
@@ -277,6 +278,7 @@ export function registerIpc(
   registerEngineVisitsIpc(ctx);
   registerPartInstancesIpc(ctx);
   registerAssemblyLinesIpc(ctx);
+  registerPartLotsIpc(ctx);
   registerChildrenIpc(ctx);
   registerOrganizationIpc(ctx);
   registerPrintFormsIpc(ctx);

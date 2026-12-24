@@ -41,6 +41,11 @@ import type { EngineReclamationDto } from '../domain/engineReclamations.js';
 import type { EngineVisitRecord } from '../domain/engineVisitRecords.js';
 import type { PartInstanceEventRecord, PartInstanceRecord } from '../domain/partInstances.js';
 import type { AssemblyLineRecord } from '../domain/assemblyLines.js';
+import type {
+  PartLotMovementRecord,
+  PartLotRecord,
+  PartLotReportRow,
+} from '../domain/partLots.js';
 import type { ChildDto, ChildSaveDto } from '../domain/children.js';
 import type {
   GiftRecordDto,
@@ -4360,6 +4365,45 @@ export type MatricaApi = {
     cancel: (lineId: string) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
     uninstall: (args: { lineId: string; target?: 'in_fund' | 'scrapped' }) => Promise<
       { ok: true; id: string } | { ok: false; error: string }
+    >;
+  };
+  /**
+   * Партии деталей по позиции договора: одна карточка на позицию, приходы копятся
+   * в ней, готовность — количеством по этапам. Серверная дверь (REST), как сборка.
+   */
+  partLots: {
+    list: (args?: { contractId?: string | null; search?: string | null }) => Promise<
+      { ok: true; rows: PartLotRecord[] } | { ok: false; error: string }
+    >;
+    get: (lotId: string) => Promise<
+      { ok: true; lot: PartLotRecord; movements: PartLotMovementRecord[] } | { ok: false; error: string }
+    >;
+    receipt: (args: {
+      lotId?: string | null;
+      contractId?: string | null;
+      contractSection?: string | null;
+      nomenclatureId: string;
+      qty: number;
+      occurredAt?: number | null;
+      documentRef?: string | null;
+      note?: string | null;
+      plannedQty?: number | null;
+      createNew?: boolean;
+    }) => Promise<{ ok: true; lot: PartLotRecord; created: boolean } | { ok: false; error: string }>;
+    move: (args: {
+      lotId: string;
+      fromState: string;
+      toState: string;
+      qty: number;
+      occurredAt?: number | null;
+      documentRef?: string | null;
+      note?: string | null;
+    }) => Promise<{ ok: true; lot: PartLotRecord } | { ok: false; error: string }>;
+    updatePlan: (args: { lotId: string; plannedQty: number; note?: string | null }) => Promise<
+      { ok: true; lot: PartLotRecord } | { ok: false; error: string }
+    >;
+    contractReport: (contractId: string) => Promise<
+      { ok: true; rows: PartLotReportRow[]; total: PartLotReportRow } | { ok: false; error: string }
     >;
   };
   /** Этапы работ: узлы — REST-справочник сервера; строки — записи истории ремонта (`operations`). */

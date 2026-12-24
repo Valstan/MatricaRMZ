@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "MatricaRMZ",
-  "updatedAt": "2026-12-24T13:35:16.219Z",
+  "updatedAt": "2026-12-24T22:01:29.038Z",
   "tasks": [
     {
       "id": "T1",
@@ -243,6 +243,19 @@
       "notes": [],
       "createdAt": "2026-12-24T09:47:11.627Z",
       "updatedAt": "2026-12-24T09:47:11.628Z"
+    },
+    {
+      "id": "T11",
+      "title": "Партии деталей по позиции договора",
+      "description": "",
+      "status": "doing",
+      "deps": [],
+      "priority": "P1",
+      "owner": "",
+      "acceptance": [],
+      "notes": [],
+      "createdAt": "2026-12-24T22:01:16.288Z",
+      "updatedAt": "2026-12-24T22:01:29.037Z"
     }
   ]
 }

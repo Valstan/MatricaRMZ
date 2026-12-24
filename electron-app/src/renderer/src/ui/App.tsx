@@ -342,6 +342,7 @@ const EngineRmzNumbersPage = lazyPage('./pages/EngineRmzNumbersPage.tsx', 'Engin
 // Заезды двигателя (этап A): один заезд — одна карточка списка.
 const EngineVisitsPage = lazyPage('./pages/EngineVisitsPage.tsx', 'EngineVisitsPage');
 const PartInstancesPage = lazyPage('./pages/PartInstancesPage.tsx', 'PartInstancesPage');
+const PartLotsPage = lazyPage('./pages/PartLotsPage.tsx', 'PartLotsPage');
 // Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
 // 09.12.2026): свой список и своя карточка с этапами изделия.
 const ProductItemsPage = lazyPage('./pages/ProductItemsPage.tsx', 'ProductItemsPage');
@@ -659,6 +660,7 @@ function appTabTitle(tab: string): string {
     engine_rmz_numbers: 'Номера РМЗ',
     engine_visits: 'Заезды',
     part_instances: 'Экземпляры деталей',
+    part_lots: 'Партии деталей',
     work_sheets: 'Этапы ремонта',
     assembly_forecast: 'Прогноз сборки',
     engine: 'Карточка двигателя',
@@ -752,6 +754,7 @@ const MENU_LABELS: Record<MenuTabId, string> = {
   engine_rmz_numbers: 'Номера РМЗ',
   engine_visits: 'Заезды',
   part_instances: 'Экземпляры деталей',
+  part_lots: 'Партии деталей',
   production_program: 'Производственная программа',
   work_sheets: 'Этапы ремонта',
   assembly_forecast: 'Прогноз сборки',
@@ -3240,6 +3243,9 @@ export function App() {
     ...(['engine_rmz_numbers'] as const),
     // Заезды двигателя (этап A): реестр заездов — отдельные карточки обычных/повторных/рекламаций.
     ...(['engine_visits'] as const),
+    // Партии деталей по позиции договора (решение владельца 25.12.2026): количественный
+    // учёт по этапам, одна карточка на позицию, а не на каждую деталь.
+    ...(['part_lots'] as const),
     // Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
     // 09.12.2026). Право отдельное (`products.view`), иначе граница «изделие ≠
     // двигатель» протёкла бы обратно через права.
@@ -6226,6 +6232,7 @@ export function App() {
         {t === 'engine_rmz_numbers' && <EngineRmzNumbersPage onOpenEngine={(x: string) => void openEngine(x)} />}
         {t === 'engine_visits' && <EngineVisitsPage onOpenEngine={(x: string) => void openEngine(x)} />}
         {t === 'part_instances' && <PartInstancesPage onOpenEngine={(x: string) => void openEngine(x)} />}
+        {t === 'part_lots' && <PartLotsPage />}
 
         {/* Изделия (продукция) — свой раздел рядом с двигателями (заказ владельца
             09.12.2026). Список читает локальную реплику карточек изделий, карточка —
