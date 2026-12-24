@@ -56,7 +56,8 @@
 - CDP-смоуки: `cdp-engine-visits-page.mjs`, `cdp-part-instances-page.mjs`, `cdp-assembly-lines.mjs`, `cdp-assembly-reports.mjs` — PASS.
 - Локальная dev-БД `main`: миграции `0153–0156` применены; фикстура `SMOKE-B2-0001` (TEST-PART) в ремфонде.
 - Файлы панели «Мои проекты» (`AGENTS.md` §протокол, `PRODUCT.md`, `docs/agents/`, `docs/plan/`, `scripts/plan.mjs`) закоммичены в `main` — рабочее дерево чистое, устаревший `docs/plan/HANDOFF.md` удалён.
-- В stash — 10 записей (старые WIP), не трогать.
+- В stash — 11 записей (старые WIP), не трогать; верхняя (`stageB truncated migrate/schema`) — временный слепок, но cc-safety-net блокирует `git stash drop`.
+- Локальные ветки 9 слитых PR (`docs/handoff-*`, `feat/assembly-*`, `feat/engine-visit-operations`, `feat/part-instance*`, `release/v3.171.0`) не удалены: cc-safety-net блокирует `git branch -D`, а `-d` не считает squash-мержи слитыми. Удалить вручную после снятия блокировки.
 - `meow-memory`: в профиле DSH выставлен `promptLang: 'ru'`, плагин нужно перезагрузить; память рабочей области на паузе из-за untracked `.dsh-meow/`.
 
 ## Что не сработало
