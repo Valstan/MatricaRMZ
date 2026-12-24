@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const PORT = (process.env.MATRICA_CDP_PORT || '9222').trim();
+const RENDERER_PORT = (process.env.MATRICA_RENDERER_PORT || '5173').trim();
 const REPO_ROOT = process.argv[2] || join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 const STATE_DIR = join(REPO_ROOT, '.verifier-electron');
 const STAMP = String(Date.now() % 1000000);
@@ -70,7 +71,14 @@ async function discoverTarget() {
     try {
       const list = await httpGetJson('/json/list');
       const pages = list.filter((x) => x.type === 'page' && x.webSocketDebuggerUrl && !String(x.url || '').startsWith('devtools://'));
-      const t = pages.find((x) => String(x.url || '').includes(':5173')) ?? pages.find((x) => !String(x.url || '').startsWith('about:'));
+      const t =
+        pages.find(
+          (x) =>
+            String(x.url || '').includes(`:${RENDERER_PORT}`) &&
+            !String(x.url || '').includes('/overlay.html'),
+        ) ??
+        pages.find((x) => !String(x.url || '').startsWith('about:') && !String(x.url || '').includes('/overlay.html')) ??
+        pages.find((x) => !String(x.url || '').startsWith('about:'));
       if (t) return t;
     } catch {
       /* retry */
@@ -161,7 +169,7 @@ window.__bi = {
   dlgText(){ const d = window.__bi.dialog(); return d ? window.__bi.txt(d) : ''; },
   dlgButtons(){ const d = window.__bi.dialog(); return d ? [...d.querySelectorAll('button')].filter(window.__bi.vis).map(b => window.__bi.txt(b)) : []; },
   clickIn(prefix){ const d = window.__bi.dialog(); if(!d) return false; const b = [...d.querySelectorAll('button')].filter(window.__bi.vis).find(x => window.__bi.txt(x) === prefix || window.__bi.txt(x).startsWith(prefix)); if(!b) return false; window.__bi.click(b); return true; },
-  field(labelStart){ const d = window.__bi.dialog(); if(!d) return null; const lab = [...d.querySelectorAll('label')].find(l => window.__bi.txt(l).startsWith(labelStart)); return lab ? [...lab.querySelectorAll('input')].find(window.__bi.vis) || null : null; },
+  field(labelStart){ const d = window.__bi.dialog(); if(!d) return null; const lab = [...d.querySelectorAll('label')].find(l => window.__bi.txt(l).startsWith(labelStart)); return lab ? [...lab.querySelectorAll('input')].find(i => window.__bi.vis(i) && i.type !== 'checkbox' && i.type !== 'radio') || null : null; },
   async pick(labelStart, needle){
     const input = window.__bi.field(labelStart);
     if (!input) return { ok: false, reason: 'нет поля «' + labelStart + '»' };
@@ -180,7 +188,7 @@ window.__bi = {
     await new Promise(r => setTimeout(r, 600));
     return { ok: true, picked: window.__bi.txt(hit).slice(0, 100) };
   },
-  rows(){ const d = window.__bi.dialog(); if(!d) return []; return [...d.querySelectorAll('tbody tr')].map(tr => [...tr.querySelectorAll('td')].map(td => window.__bi.txt(td))); },
+  rows(){ const d = window.__bi.dialog(); if(!d) return []; const t = d.querySelector('[data-bulk-intake-preview="true"]') || d.querySelector('table'); if(!t) return []; return [...t.querySelectorAll('tbody tr')].map(tr => [...tr.querySelectorAll('td')].map(td => window.__bi.txt(td))); },
   async openDialog(){ const b = window.__bi.byText('button', '+Списком'); return window.__bi.click(b); },
   async setNumbers(text){ const t = document.querySelector('[data-bulk-intake-numbers="true"]'); return window.__bi.setInput(t, text); },
   async enginesByPrefix(prefix, suffix){
@@ -231,9 +239,9 @@ async function openEnginesList(cdp) {
       await sleep(900);
     }
     const inMenu = (re) => `[...document.querySelectorAll('.v3-menu-overlay button')].filter(b => window.__bi.vis(b)).find(b => ${re}.test(window.__bi.txt(b)))`;
-    const item = inMenu('/\\S\\s*Двигатели$/');
+    const item = inMenu('/\\S\\s*Продукция$/');
     if (!(await cdp.ev(`return Boolean(${item})`))) {
-      await cdp.ev(`return window.__bi.click(${inMenu('/Производство/')})`);
+      await cdp.ev(`return window.__bi.click(${inMenu('/ПРОИЗВОДСТВО/i')})`);
       await sleep(700);
     }
     await cdp.ev(`return window.__bi.click(${item})`);
@@ -429,7 +437,7 @@ async function main() {
   await cdp.ev(`return window.__bi.pick('Номер договора', ${JSON.stringify(CONTRACT_NAME)})`);
   await cdp.ev(`return window.__bi.setNumbers(${JSON.stringify(`${NUM_A} ${NUM_D}`)})`);
   const dupRows = await waitFor(() => cdp.ev("return window.__bi.rows().length === 2 ? window.__bi.rows() : null"), 'превью на 2 строки', 20000);
-  check('дубль узнан: «уже есть» с датой прихода', Array.isArray(dupRows) && dupRows.some((r) => String(r[1]) === NUM_A && String(r[3]).includes('уже есть')), JSON.stringify(dupRows));
+  check('дубль узнан: «уже есть» с датой прихода', Array.isArray(dupRows) && dupRows.some((r) => String(r[1]) === NUM_A && r.some((c) => String(c).includes('уже есть'))), JSON.stringify(dupRows));
   const dupDlg = await cdp.ev('return window.__bi.dlgText();');
   check('новый номер помечен «новый»', String(dupDlg).includes('новый'), String(dupDlg).slice(0, 300));
   check(
@@ -481,7 +489,7 @@ async function main() {
   check('внутренний номер вводится в строке, а не в шапке формы', internalSet === true);
   await cdp.ev(`const el = document.querySelector('[data-bulk-intake-defect="true"]'); return window.__bi.setInput(el, ${JSON.stringify(today)});`);
   const updateRows = await waitFor(
-    () => cdp.ev(`return window.__bi.rows().find(r => String(r[1]) === ${JSON.stringify(NUM_C)} && String(r[3]).includes('не хватает: внутренний номер, дата дефектовки')) ?? null`),
+    () => cdp.ev(`return window.__bi.rows().find(r => String(r[1]) === ${JSON.stringify(NUM_C)} && r.some(c => String(c).includes('не хватает: внутренний номер, дата дефектовки'))) ?? null`),
     'строка говорит, чего не хватает',
     20000,
   );
@@ -571,7 +579,7 @@ async function main() {
     const all = await window.__bi.enginesByPrefix('SMK-BI-');
     let deleted = 0;
     for (const e of all) {
-      const r = await window.__bi.call(window.matrica.engines.delete(e.id)).catch((err) => ({ ok: false, error: String(err) }));
+      const r = await window.__bi.call(window.matrica.engines.delete(e.id, 'смоук: очистка фикстур')).catch((err) => ({ ok: false, error: String(err) }));
       if (r && r.ok !== false) deleted += 1;
     }
     const types = await window.__bi.call(window.matrica.admin.entityTypes.list());

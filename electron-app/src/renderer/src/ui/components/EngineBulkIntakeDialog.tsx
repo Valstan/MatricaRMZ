@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
   CONTRACT_KIND_LABELS,
@@ -1407,7 +1407,7 @@ export function EngineBulkIntakeDialog(props: {
                 borderRadius: 10,
               }}
             >
-              <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
+              <table data-bulk-intake-preview="true" style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--muted, #64748b)', fontSize: 12 }}>
                     <th style={{ padding: '6px 8px' }}>№</th>
