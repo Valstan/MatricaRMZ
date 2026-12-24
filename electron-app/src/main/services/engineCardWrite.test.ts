@@ -238,3 +238,66 @@ describe('карточка другого заезда того же номер�
     sqlite.close();
   });
 });
+
+describe('наименование продукции при записи карточки', () => {
+  it('массовый ввод без product_name: марка заполняет пустое наименование', async () => {
+    const { sqlite, db } = makeDb();
+    sqlite
+      .prepare(
+        `INSERT INTO erp_engine_cards (id, engine_brand, product_type, created_at, updated_at) VALUES (?,?,?,?,?)`,
+      )
+      .run('p-1', 'В-84 АМС', 'product', 10, 20);
+
+    const res = await saveEngineCardGated(
+      { db, actor: 'tester', canWriteStageRow: true },
+      'p-1',
+      { engine_brand: 'В-84 АМС' },
+    );
+    expect(res.ok).toBe(true);
+    const row = sqlite.prepare(`SELECT product_name FROM erp_engine_cards WHERE id='p-1'`).get() as {
+      product_name: string | null;
+    };
+    expect(row.product_name).toBe('В-84 АМС');
+    sqlite.close();
+  });
+
+  it('заполненное наименование не перетирается маркой', async () => {
+    const { sqlite, db } = makeDb();
+    sqlite
+      .prepare(
+        `INSERT INTO erp_engine_cards (id, engine_brand, product_type, product_name, created_at, updated_at) VALUES (?,?,?,?,?,?)`,
+      )
+      .run('p-2', 'В-59 УМС', 'product', 'Редуктор РМ-1', 10, 20);
+
+    const res = await saveEngineCardGated(
+      { db, actor: 'tester', canWriteStageRow: true },
+      'p-2',
+      { engine_brand: 'В-59 УМС' },
+    );
+    expect(res.ok).toBe(true);
+    const row = sqlite.prepare(`SELECT product_name FROM erp_engine_cards WHERE id='p-2'`).get() as {
+      product_name: string | null;
+    };
+    expect(row.product_name).toBe('Редуктор РМ-1');
+    sqlite.close();
+  });
+
+  it('явно пустое наименование при заполненной марке — сохранение отбито', async () => {
+    const { sqlite, db } = makeDb();
+    sqlite
+      .prepare(
+        `INSERT INTO erp_engine_cards (id, engine_brand, product_type, product_name, created_at, updated_at) VALUES (?,?,?,?,?,?)`,
+      )
+      .run('p-3', 'В-84 АМС', 'product', 'Редуктор РМ-1', 10, 20);
+
+    const res = await saveEngineCardGated(
+      { db, actor: 'tester', canWriteStageRow: true },
+      'p-3',
+      { engine_brand: 'В-84 АМС', product_name: '' },
+    );
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error).toContain('наименование');
+    sqlite.close();
+  });
+});

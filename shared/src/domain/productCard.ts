@@ -165,6 +165,33 @@ export const PRODUCT_CARD_NAME_REQUIRED_MESSAGE =
   'У карточки изделия должно быть наименование: изделие называется своим именем, а не маркой двигателя.';
 
 /**
+ * Наименование продукции при выборе/смене марки двигателя (решение владельца 23.12.2026).
+ *
+ * Подставляем марку только в пустое поле или в поле, где ещё стоит автозначение
+ * ПРЕЖНЕЙ марки. Своё (ручное) наименование и наименование, заполненное до выбора
+ * марки, не трогаем. Стёртое в ноль поле снова считается пустым и заполняется при
+ * следующем выборе марки. Очистка марки наименование не трогает: это отдельный
+ * вопрос владельцу (в T9 не решён).
+ *
+ * Признак «правили вручную» не храним: автозначение узнаём по совпадению с прежней
+ * маркой — это переживает переоткрытие карточки и не требует колонки/флага миграции.
+ */
+export function productNameAfterBrandChange(input: {
+  productName?: string | null;
+  previousBrand?: string | null;
+  nextBrand?: string | null;
+}): string {
+  const current = String(input.productName ?? '');
+  const name = current.trim();
+  const previous = String(input.previousBrand ?? '').trim();
+  const next = String(input.nextBrand ?? '').trim();
+  if (!next) return current;
+  if (!name) return next;
+  if (previous && name === previous) return next;
+  return current;
+}
+
+/**
  * Вид работ по изделию: ремонт или изготовление.
  *
  * Это НЕ то же, что вид экземпляра: изделие может быть и ремонтом, и
