@@ -5371,3 +5371,56 @@ export async function getContractSections(contractId: string): Promise<{ ok: tru
     return { ok: false, error: String(e) };
   }
 }
+
+/**
+ * Строки проведённых приходных складских документов для отчётов сборки:
+ * фактическая цена на дату события (T8 вариант 1, T10). Отдаём минимальный
+ * набор полей — цена, дата документа, payload (серийные номера/номенклатура).
+ */
+export async function listIncomingDocumentPrices(): Promise<
+  Result<{
+    rows: Array<{
+      nomenclatureId: string | null;
+      price: number | null;
+      payloadJson: string | null;
+      docDate: number;
+      createdAt: number;
+      lineNo: number;
+    }>;
+  }>
+> {
+  try {
+    const rows = await db
+      .select({
+        nomenclatureId: erpDocumentLines.nomenclatureId,
+        price: erpDocumentLines.price,
+        payloadJson: erpDocumentLines.payloadJson,
+        docDate: erpDocumentHeaders.docDate,
+        createdAt: erpDocumentHeaders.createdAt,
+        lineNo: erpDocumentLines.lineNo,
+      })
+      .from(erpDocumentLines)
+      .innerJoin(erpDocumentHeaders, eq(erpDocumentLines.headerId, erpDocumentHeaders.id))
+      .where(
+        and(
+          eq(erpDocumentHeaders.status, 'posted'),
+          inArray(erpDocumentHeaders.docType, [...INCOMING_DOC_TYPES, 'stock_receipt']),
+          isNull(erpDocumentHeaders.deletedAt),
+          isNull(erpDocumentLines.deletedAt),
+        ),
+      );
+    return {
+      ok: true,
+      rows: rows.map((row) => ({
+        nomenclatureId: row.nomenclatureId == null ? null : String(row.nomenclatureId),
+        price: row.price == null ? null : Number(row.price),
+        payloadJson: row.payloadJson ?? null,
+        docDate: Number(row.docDate),
+        createdAt: Number(row.createdAt),
+        lineNo: Number(row.lineNo),
+      })),
+    };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}

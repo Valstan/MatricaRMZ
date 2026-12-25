@@ -175,7 +175,7 @@ async function dispatchReportPreset(
       case 'assembly_consumed_period':
         return buildAssemblyConsumedPeriodReport(db, args.filters, ctx);
       case 'part_instance_history':
-        return buildPartInstanceHistoryReport(db, args.filters);
+    return buildPartInstanceHistoryReport(db, args.filters, ctx);
       case 'repair_fund_reserves':
         return buildRepairFundReservesReport(db, args.filters, ctx);
       default:
@@ -191,4 +191,3 @@ async function dispatchReportPreset(
     }
   }
 }
-

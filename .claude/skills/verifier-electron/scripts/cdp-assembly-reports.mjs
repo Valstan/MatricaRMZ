@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const PORT = process.env.MATRICA_CDP_PORT || '9222';
+const RENDERER_PORT = process.env.MATRICA_RENDERER_PORT || '5173';
 const OUT_DIR = '.verifier-electron';
 const OUT = OUT_DIR + '/cdp-assembly-reports-report.json';
 const SERIAL = 'SMOKE-B2-0001';
@@ -36,7 +37,7 @@ function note(ok, what, extra) {
 async function appTarget() {
   const res = await fetch('http://127.0.0.1:' + PORT + '/json/list');
   const list = await res.json();
-  return list.find((t) => t.type === 'page' && String(t.url).includes('127.0.0.1:5173')) ?? list.find((t) => String(t.title).includes('Матрица')) ?? list[0];
+  return list.find((t) => t.type === 'page' && String(t.url).includes('127.0.0.1:' + RENDERER_PORT)) ?? list.find((t) => String(t.title).includes('Матрица')) ?? list[0];
 }
 function connect(url) {
   return new Promise((resolve, reject) => {
@@ -142,15 +143,6 @@ async function main() {
   note(sync.ok, 'экземпляр и его журнал доехали до локальной реплики', sync.ok ? sync : sync);
   if (!sync.ok) throw new Error('нет экземпляра/журнала в реплике');
 
-  const compose = await evaluate(
-    ws,
-    `const res = await call(() => window.matrica.reports.presetPreview({ presetId: 'assembly_composition' }), 30000);
-     return res && res.ok ? { ok: true, presetId: res.presetId, rows: res.rows || [], title: res.title } : { ok: false, error: res && res.error };`,
-    60000,
-  );
-  note(compose.ok && compose.rows.some((r) => r.serialNumber === SERIAL), 'отчёт «Из чего собран двигатель» видит строки сборки SMOKE-B2-0001', compose.ok ? { title: compose.title, rows: compose.rows.length } : compose);
-  if (!compose.ok) throw new Error('assembly_composition: ' + compose.error);
-
   const installCycle = await evaluate(
     ws,
     `for (let i = 0; i < 20; i++) {
@@ -178,24 +170,59 @@ async function main() {
   note(installCycle.ok, 'создана установка с отметкой installedAt (цикл резерв → установка → снятие)', installCycle);
   if (!installCycle.ok) throw new Error('installCycle: ' + installCycle.error);
 
+  const compose = await evaluate(
+    ws,
+    `const res = await call(() => window.matrica.reports.presetPreview({ presetId: 'assembly_composition' }), 30000);
+     return res && res.ok ? { ok: true, presetId: res.presetId, rows: res.rows || [], title: res.title, columns: (res.columns || []).map((c) => String(c.key)), footerNotes: res.footerNotes || [] } : { ok: false, error: res && res.error };`,
+    60000,
+  );
+  note(compose.ok && compose.rows.some((r) => r.serialNumber === SERIAL), 'отчёт «Из чего собран двигатель» видит строки сборки SMOKE-B2-0001', compose.ok ? { title: compose.title, rows: compose.rows.length } : compose);
+  if (!compose.ok) throw new Error('assembly_composition: ' + compose.error);
+  note(
+    compose.columns.includes('priceRub') && compose.columns.includes('amountRub') && typeof compose.rows.find((r) => r.serialNumber === SERIAL)?.priceRub === 'number',
+    'в отчёте «Из чего собран двигатель» есть цена и сумма по фактической цене прихода',
+    { columns: compose.columns.filter((c) => c.includes('price') || c.includes('amount')), footer: compose.footerNotes },
+  );
+
   const consumed = await evaluate(
     ws,
     `const res = await call(() => window.matrica.reports.presetPreview({ presetId: 'assembly_consumed_period' }), 30000);
-     return res && res.ok ? { ok: true, rows: res.rows || [], title: res.title } : { ok: false, error: res && res.error };`,
+     return res && res.ok ? { ok: true, rows: res.rows || [], title: res.title, columns: (res.columns || []).map((c) => String(c.key)) } : { ok: false, error: res && res.error };`,
     60000,
   );
   note(consumed.ok && consumed.rows.some((r) => r.serialNumber === SERIAL), 'отчёт «Детали, ушедшие на двигатели за период» видит установку SMOKE-B2-0001', consumed.ok ? { title: consumed.title, rows: consumed.rows.length } : consumed);
   if (!consumed.ok) throw new Error('assembly_consumed_period: ' + consumed.error);
+  note(
+    consumed.columns.includes('priceRub') && consumed.columns.includes('amountRub'),
+    'в отчёте «Детали, ушедшие на двигатели за период» есть цена и сумма',
+    { columns: consumed.columns.filter((c) => c.includes('price') || c.includes('amount')) },
+  );
 
   const history = await evaluate(
     ws,
-    `const res = await call(() => window.matrica.reports.presetPreview({ presetId: 'part_instance_history' }), 30000);
-     return res && res.ok ? { ok: true, rows: res.rows || [], title: res.title } : { ok: false, error: res && res.error };`,
-    60000,
+    `let last = { ok: false, rows: [], title: '', columns: [] };
+     for (let i = 0; i < 30; i++) {
+       try { await call(() => window.matrica.sync.run(), 20000); } catch (e) {}
+       const res = await call(() => window.matrica.reports.presetPreview({ presetId: 'part_instance_history' }), 30000);
+       if (res && res.ok) {
+         last = { ok: true, rows: res.rows || [], title: res.title, columns: (res.columns || []).map((c) => String(c.key)) };
+         if (last.rows.some((r) => String(r.eventLabel ?? '').includes('установка'))) break;
+       } else {
+         last = { ok: false, error: res && res.error, rows: [], title: '', columns: [] };
+       }
+       await wait(3000);
+     }
+     return last;`,
+    180000,
   );
   note(history.ok && history.rows.some((r) => r.serialNumber === SERIAL), 'отчёт «Движение и история детали» видит журнал SMOKE-B2-0001', history.ok ? { title: history.title, rows: history.rows.length } : history);
   if (!history.ok) throw new Error('part_instance_history: ' + history.error);
   note(history.rows.some((r) => String(r.eventLabel ?? '').includes('установка')), 'в истории есть событие установки', history.rows.slice(0, 6).map((r) => r.eventLabel));
+  note(
+    history.columns.includes('priceRub') && history.columns.includes('amountRub') && history.rows.some((r) => ['приход', 'установка'].includes(String(r.eventLabel ?? '')) && typeof r.priceRub === 'number'),
+    'в истории детали цена/сумма есть у прихода или установки',
+    { columns: history.columns.filter((c) => c.includes('price') || c.includes('amount')) },
+  );
 
   const reserve = await evaluate(
     ws,
@@ -223,11 +250,16 @@ async function main() {
   const reserves = await evaluate(
     ws,
     `const res = await call(() => window.matrica.reports.presetPreview({ presetId: 'repair_fund_reserves' }), 30000);
-     return res && res.ok ? { ok: true, rows: res.rows || [], title: res.title } : { ok: false, error: res && res.error };`,
+     return res && res.ok ? { ok: true, rows: res.rows || [], title: res.title, columns: (res.columns || []).map((c) => String(c.key)) } : { ok: false, error: res && res.error };`,
     60000,
   );
   note(reserves.ok && reserves.rows.some((r) => r.serialNumber === SERIAL), 'отчёт «Резервы ремфонда» видит активный резерв SMOKE-B2-0001', reserves.ok ? { title: reserves.title, rows: reserves.rows.length } : reserves);
   if (!reserves.ok) throw new Error('repair_fund_reserves: ' + reserves.error);
+  note(
+    reserves.columns.includes('priceRub') && reserves.columns.includes('amountRub'),
+    'в отчёте «Резервы ремфонда» есть цена и сумма',
+    { columns: reserves.columns.filter((c) => c.includes('price') || c.includes('amount')) },
+  );
   const cleanup = await evaluate(
     ws,
     `const res = await call(() => window.matrica.assemblyLines.cancel(${JSON.stringify(reserve.lineId)}), 20000);
