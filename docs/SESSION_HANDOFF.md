@@ -3,7 +3,7 @@
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
 **Status:** ACTIVE — нитка «Партии деталей»: T11 `done`, T12 `done` (CDP-смоук; полевая приёмка — за владельцем), T13 `done` (списание брака и экземпляры в партии), T10 `done` (стоимости в отчётах сборки); T4 в плане.
-**Updated:** 2026-12-25 (DeepSeek Harness / deepseek-flash session, на машине PC79; T13 и T10 закрыты)
+**Updated:** 2026-12-25 (DeepSeek Harness / deepseek-flash session, на машине PC79; сессия закрыта, T13 и T10 закрыты)
 **Branch:** `main`
 **Last released version:** v3.171.0 на проде (выкачен 23.12.2026, теги `v3.171.0` + `android-v3.171.0`; health/updates/APK приняты)
 
@@ -38,6 +38,7 @@
   #2595 (приход по документу, 0158), #2596 (отчёт с позициями без прихода), #2597 (отгрузка по договору),
   #2598 (расширенный смоук 35/35 PASS), #2600 (списание брака, 0159), #2601 (экземпляры
   в партии, 0160); T10 (стоимости в отчётах сборки) — PR #2602.
+- Открытых PR: нет.
 - Стенд: `lane3` (backend 3004, renderer 5176, CDP 9225, БД `matricarmz_dev_lane3`), свой лаунчер
   `.verifier-electron/start-lane3-backend.ps1`; миграции 0157–0160 накатаны. Смоук —
   `cdp-part-lots-page.mjs` (50 PASS, включая экземпляры в партии), `cdp-assembly-reports.mjs`
@@ -45,8 +46,9 @@
   `evidence/2026-12-25-part-lots-*.md`, `...scrap-writeoff/report.md`,
   `...instance-link/report.md`, `evidence/2026-12-25-assembly-reports-cost/report.md`.
 - Прод на `v3.171.0`; миграции `0151–0156` применены; в `main` уже лежат `0157–0160`.
-- Локальная ветка `feat/engine-bulk-intake-multi-brand` — squash-мерж, удалить вручную `git branch -D`;
-  в stash — 10 старых записей, не трогать.
+- Локальные ветки после squash-мержей: `feat/engine-bulk-intake-multi-brand`,
+  `feat/part-lots-scrap-writeoff`, `feat/part-instances-lot-link`, `feat/assembly-reports-cost` —
+  удалить вручную `git branch -D` (safety-гейт не даёт); в stash — 10 старых записей, не трогать.
 - Полевая приёмка «Партий деталей» и новых связок — за владельцем (отметки ставит владелец).
 
 ## Что не сработало
