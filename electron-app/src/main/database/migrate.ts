@@ -791,6 +791,7 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
       part_label text,
       source_visit_id text,
       source_engine_entity_id text,
+      lot_id text,
       classification text,
       status text NOT NULL DEFAULT 'in_fund',
       location text NOT NULL DEFAULT 'repair_fund',
@@ -1373,6 +1374,15 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
     if (!cols.has('product_name')) {
       sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN product_name text;`);
     }
+  }
+
+  // erp_part_instances.lot_id — ярлык номерного экземпляра внутри партии
+  // (решение владельца 25.12.2026, миграция сервера 0160). Колонка nullable.
+  if (hasTable('erp_part_instances')) {
+    if (!columnNames('erp_part_instances').has('lot_id')) {
+      sqlite.exec(`ALTER TABLE erp_part_instances ADD COLUMN lot_id text;`);
+    }
+    sqlite.exec(`CREATE INDEX IF NOT EXISTS erp_part_instances_lot_idx ON erp_part_instances(lot_id);`);
   }
 
   // erp_production_program_rows.operator_note — ручная отметка оператора на строке

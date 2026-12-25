@@ -1240,9 +1240,11 @@ const matricaApi = {
     list: async (engineId?: string | null) => ipcRenderer.invoke('engineVisits:list', engineId ?? null),
   },
   partInstances: {
-    list: async (args?: { query?: string | null; status?: string | null; nomenclatureId?: string | null }) =>
+    list: async (args?: { query?: string | null; status?: string | null; nomenclatureId?: string | null; lotId?: string | null }) =>
       ipcRenderer.invoke('partInstances:list', args ?? {}),
     events: async (instanceId: string) => ipcRenderer.invoke('partInstances:events', instanceId),
+    setLot: async (args: { instanceId: string; lotId: string | null }) =>
+      ipcRenderer.invoke('partInstances:setLot', args),
   },
   assemblyLines: {
     list: async (args?: { visitId?: string | null; engineId?: string | null; status?: string | null }) =>

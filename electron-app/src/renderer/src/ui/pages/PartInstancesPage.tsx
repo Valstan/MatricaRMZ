@@ -5,6 +5,7 @@ import {
   partInstanceStatusLabel,
   type PartInstanceEventRecord,
   type PartInstanceRecord,
+  type PartLotRecord,
 } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
@@ -84,6 +85,10 @@ function PartInstanceCard(props: {
   const { instance } = props;
   const [events, setEvents] = useState<PartInstanceEventRecord[]>([]);
   const [status, setStatus] = useState('');
+  const [lots, setLots] = useState<PartLotRecord[]>([]);
+  const [lotId, setLotId] = useState<string | null>(instance.lotId);
+  const [lotBusy, setLotBusy] = useState(false);
+  const [lotStatus, setLotStatus] = useState('');
 
   const loadEvents = useCallback(async () => {
     setStatus('');
@@ -102,6 +107,44 @@ function PartInstanceCard(props: {
   useEffect(() => {
     void loadEvents();
   }, [loadEvents]);
+
+  useEffect(() => {
+    setLotId(instance.lotId);
+    setLotStatus('');
+  }, [instance.id, instance.lotId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await window.matrica.partLots.list({});
+        if (!cancelled && res.ok) setLots(Array.isArray(res.rows) ? res.rows : []);
+      } catch {
+        if (!cancelled) setLots([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function saveLot(next: string | null): Promise<void> {
+    setLotBusy(true);
+    setLotStatus('');
+    try {
+      const res = await window.matrica.partInstances.setLot({ instanceId: instance.id, lotId: next });
+      if (!res.ok) {
+        setLotStatus('Ошибка: ' + res.error);
+        return;
+      }
+      setLotId(res.lotId ?? null);
+      setLotStatus('Сохранено; журнал обновится после синхронизации');
+    } catch (e) {
+      setLotStatus('Ошибка: ' + String(e));
+    } finally {
+      setLotBusy(false);
+    }
+  }
 
   return (
     <div data-part-instance-card={instance.id} style={{ display: 'grid', gap: 12 }}>
@@ -144,6 +187,35 @@ function PartInstanceCard(props: {
         <Fact label="Серийный номер">{instance.serialNumber}</Fact>
         <Fact label="Статус">{partInstanceStatusLabel(instance.status)}</Fact>
         <Fact label="Место">{partInstanceLocationLabel(instance.location)}</Fact>
+        <Fact label="Партия">
+          <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <select
+              data-part-instance-lot
+              value={lotId ?? ''}
+              disabled={lotBusy}
+              onChange={(e) => void saveLot(e.target.value || null)}
+              style={{ padding: '6px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13 }}
+            >
+              <option value="">— вне партии —</option>
+              {lots
+                .filter((lot) => lot.nomenclatureId === instance.nomenclatureId)
+                .map((lot) => (
+                  <option key={lot.id} value={lot.id}>
+                    {lot.lotNo}
+                    {lot.contractLabel ? ` · ${lot.contractLabel}` : ''}
+                  </option>
+                ))}
+              {lotId && !lots.some((lot) => lot.id === lotId) ? (
+                <option value={lotId}>Партия {shortId(lotId)}</option>
+              ) : null}
+            </select>
+            {lotStatus ? (
+              <span style={{ fontSize: 12, color: lotStatus.startsWith('Ошибка') ? '#dc2626' : '#64748b' }}>
+                {lotStatus}
+              </span>
+            ) : null}
+          </span>
+        </Fact>
         <Fact label="Деталь">{instance.nomenclatureName || instance.partLabel || '—'}</Fact>
         <Fact label="Код детали">{instance.nomenclatureCode || '—'}</Fact>
         <Fact label="Классификация">{instance.classification || '—'}</Fact>

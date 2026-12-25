@@ -37,6 +37,8 @@ describe('partInstances', () => {
     expect(partInstanceStatusForLocation('repair_fund')).toBe('in_fund');
     expect(partInstanceStatusForLocation('workshop_1')).toBe('in_stock');
     expect(partInstanceEventLabel('receipt')).toBe('приход');
+    expect(partInstanceEventLabel('lot_link')).toBe('привязка к партии');
+    expect(partInstanceEventLabel('lot_unlink')).toBe('отвязка от партии');
     expect(partInstanceEventLabel('unknown')).toBe('unknown');
   });
 

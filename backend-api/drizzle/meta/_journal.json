@@ -1142,6 +1142,13 @@
       "when": 1798193962873,
       "tag": "0159_part_lot_movement_per_state",
       "breakpoints": true
+    },
+    {
+      "idx": 163,
+      "version": "7",
+      "when": 1798206703709,
+      "tag": "0160_part_instance_lot",
+      "breakpoints": true
     }
   ]
 }

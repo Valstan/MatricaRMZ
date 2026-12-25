@@ -3,8 +3,11 @@ import {
   PART_LOT_IN_PLANT_STATES,
   PART_LOT_STATES,
   PART_LOT_STATE_LABELS,
+  partInstanceLocationLabel,
+  partInstanceStatusLabel,
   partLotNextStates,
   partLotStateLabel,
+  type PartInstanceRecord,
   type PartLotMovementRecord,
   type PartLotRecord,
   type PartLotReportRow,
@@ -108,6 +111,7 @@ function BalanceChips(props: { lot: PartLotRecord }): React.JSX.Element {
 function PartLotCard(props: { lotId: string; onBack: () => void }): React.JSX.Element {
   const [lot, setLot] = useState<PartLotRecord | null>(null);
   const [movements, setMovements] = useState<PartLotMovementRecord[]>([]);
+  const [instances, setInstances] = useState<PartInstanceRecord[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [fromState, setFromState] = useState<string>('incoming');
@@ -127,6 +131,12 @@ function PartLotCard(props: { lotId: string; onBack: () => void }): React.JSX.El
       }
       setLot(res.lot);
       setMovements(Array.isArray(res.movements) ? res.movements : []);
+      try {
+        const instRes = await window.matrica.partInstances.list({ lotId: props.lotId });
+        setInstances(instRes.ok && Array.isArray(instRes.rows) ? instRes.rows : []);
+      } catch {
+        setInstances([]);
+      }
       setPlanInput(String(res.lot.plannedQty ?? 0));
       const available = PART_LOT_IN_PLANT_STATES.filter((s) => (res.lot.balance.byState[s] ?? 0) > 0);
       const nextFrom = available[0] ?? 'incoming';
@@ -299,6 +309,38 @@ function PartLotCard(props: { lotId: string; onBack: () => void }): React.JSX.El
         <div style={{ fontSize: 12, color: '#64748b' }}>
           Отгрузить можно только из «готово»; списать — из любого состояния на заводе. Перед отгрузкой переведите готовое количество в «готово».
         </div>
+      </div>
+
+      <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
+        <div style={{ fontWeight: 600, padding: '10px 14px', borderBottom: '1px solid #e2e8f0' }}>
+          Экземпляры партии ({instances.length})
+        </div>
+        {instances.length === 0 ? (
+          <div style={{ padding: '10px 14px', color: '#94a3b8', fontSize: 13 }}>
+            Номерных экземпляров в партии нет. Приход по договору с серийными номерами привязывает
+            их автоматически; вручную партию выбирают в карточке экземпляра. Количество партии
+            ведёт журнал движений — экземпляры лишь ярлыки внутри неё.
+          </div>
+        ) : (
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <thead>
+              <tr style={{ background: '#f8fafc', color: '#64748b', textAlign: 'left' }}>
+                <th style={{ padding: '6px 10px' }}>Серийный номер</th>
+                <th style={{ padding: '6px 10px' }}>Статус</th>
+                <th style={{ padding: '6px 10px' }}>Место</th>
+              </tr>
+            </thead>
+            <tbody>
+              {instances.map((instance) => (
+                <tr key={instance.id} data-part-lot-instance={instance.id} style={{ borderTop: '1px solid #f1f5f9' }}>
+                  <td style={{ padding: '6px 10px', fontWeight: 700 }}>{instance.serialNumber}</td>
+                  <td style={{ padding: '6px 10px' }}>{partInstanceStatusLabel(instance.status)}</td>
+                  <td style={{ padding: '6px 10px' }}>{partInstanceLocationLabel(instance.location)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
 
       <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>

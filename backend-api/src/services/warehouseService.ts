@@ -72,6 +72,7 @@ import {
   WAREHOUSE_LOCATION_REPAIR_FUND_UUID,
 } from './warehouseLocationsService.js';
 import {
+  linkPartInstancesToLots,
   previewDocumentPartInstanceReceipts,
   receiveDocumentPartInstances,
   type DocumentPartInstanceReceiptItem,
@@ -5169,6 +5170,7 @@ export async function postWarehouseDocument(args: {
         console.warn('[warehouseService] part instance receipt failed:', applied.error);
       }
     }
+    let lotByNomenclature: Record<string, { id: string; lotNo: string }> = {};
     if (headerContractId && lotReceiptLines.length > 0) {
       const lotReceipt = await applyPartLotReceiptsFromDocument({
         sourceDocumentId: args.documentId,
@@ -5178,7 +5180,19 @@ export async function postWarehouseDocument(args: {
         lines: lotReceiptLines,
         actor: args.actor,
       });
-      if (!lotReceipt.ok) console.warn('[warehouseService] part lot receipt failed:', lotReceipt.error);
+      if (lotReceipt.ok) lotByNomenclature = lotReceipt.lotByNomenclature;
+      else console.warn('[warehouseService] part lot receipt failed:', lotReceipt.error);
+    }
+    if (Object.keys(lotByNomenclature).length > 0 && documentPartInstanceItems.length > 0) {
+      const linked = await linkPartInstancesToLots({
+        lotByNomenclature,
+        items: documentPartInstanceItems.map((item) => ({
+          nomenclatureId: item.nomenclatureId,
+          serialNumber: item.serialNumber,
+        })),
+        actor: args.actor,
+      });
+      if (!linked.ok) console.warn('[warehouseService] part instance lot link failed:', linked.error);
     }
     if (headerContractId && lotShipmentLines.length > 0) {
       const lotShipment = await applyPartLotShipmentsFromDocument({

@@ -441,10 +441,17 @@ export async function applyPartLotReceiptsFromDocument(args: {
   lines: Array<{ nomenclatureId: string; qty: number }>;
   note?: string | null;
   actor: Actor;
-}): Promise<Result<{ lots: number; movements: number; skipped: number }>> {
+}): Promise<
+  Result<{
+    lots: number;
+    movements: number;
+    skipped: number;
+    lotByNomenclature: Record<string, { id: string; lotNo: string }>;
+  }>
+> {
   const contractId = cleanText(args.contractId);
   const sourceDocumentId = cleanText(args.sourceDocumentId);
-  if (!contractId) return { ok: true, lots: 0, movements: 0, skipped: 0 };
+  if (!contractId) return { ok: true, lots: 0, movements: 0, skipped: 0, lotByNomenclature: {} };
   if (!sourceDocumentId) return { ok: false, error: 'Не указан документ-источник' };
 
   const qtyByNomenclature = new Map<string, number>();
@@ -454,7 +461,7 @@ export async function applyPartLotReceiptsFromDocument(args: {
     if (!nomenclatureId || qty <= 0) continue;
     qtyByNomenclature.set(nomenclatureId, (qtyByNomenclature.get(nomenclatureId) ?? 0) + qty);
   }
-  if (qtyByNomenclature.size === 0) return { ok: true, lots: 0, movements: 0, skipped: 0 };
+  if (qtyByNomenclature.size === 0) return { ok: true, lots: 0, movements: 0, skipped: 0, lotByNomenclature: {} };
 
   try {
     const contractRows = await db
@@ -473,6 +480,7 @@ export async function applyPartLotReceiptsFromDocument(args: {
       let lots = 0;
       let movements = 0;
       let skipped = 0;
+      const lotByNomenclature: Record<string, { id: string; lotNo: string }> = {};
 
       for (const [nomenclatureId, qty] of qtyByNomenclature) {
         const nomenclatureRows = await tx
@@ -523,6 +531,7 @@ export async function applyPartLotReceiptsFromDocument(args: {
           lots += 1;
         }
         if (!lot) throw new Error('Не удалось завести партию');
+        lotByNomenclature[nomenclatureId] = { id: String(lot.id), lotNo: String(lot.lotNo) };
 
         const existing = await tx
           .select({ id: erpPartLotMovements.id })
@@ -562,7 +571,7 @@ export async function applyPartLotReceiptsFromDocument(args: {
           .where(eq(erpPartLots.id, String(lot.id) as any));
         movements += 1;
       }
-      return { lots, movements, skipped };
+      return { lots, movements, skipped, lotByNomenclature };
     });
 
     return { ok: true, ...outcome };

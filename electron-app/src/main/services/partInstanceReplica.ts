@@ -19,7 +19,7 @@ import { erpNomenclature, erpPartInstanceEvents, erpPartInstances } from '../dat
  */
 export async function listPartInstanceRecords(
   db: BetterSQLite3Database,
-  args?: { query?: string | null; status?: string | null; nomenclatureId?: string | null },
+  args?: { query?: string | null; status?: string | null; nomenclatureId?: string | null; lotId?: string | null },
 ): Promise<PartInstanceRecord[]> {
   const rows = await db
     .select()
@@ -35,11 +35,13 @@ export async function listPartInstanceRecords(
   const byId = new Map(nomenclatures.map((n) => [String(n.id), n]));
   const status = String(args?.status ?? '').trim();
   const nomenclatureId = String(args?.nomenclatureId ?? '').trim();
+  const lotId = String(args?.lotId ?? '').trim();
   const needle = String(args?.query ?? '').trim().toLowerCase();
   const out: PartInstanceRecord[] = [];
   for (const r of rows) {
     if (status && String(r.status) !== status) continue;
     if (nomenclatureId && String(r.nomenclatureId) !== nomenclatureId) continue;
+    if (lotId && String(r.lotId ?? '') !== lotId) continue;
     const nom = byId.get(String(r.nomenclatureId));
     const record: PartInstanceRecord = {
       id: String(r.id),
@@ -49,6 +51,7 @@ export async function listPartInstanceRecords(
       partLabel: r.partLabel == null ? null : String(r.partLabel),
       sourceVisitId: r.sourceVisitId == null ? null : String(r.sourceVisitId),
       sourceEngineEntityId: r.sourceEngineEntityId == null ? null : String(r.sourceEngineEntityId),
+      lotId: r.lotId == null ? null : String(r.lotId),
       classification: r.classification == null ? null : String(r.classification),
       status: String(r.status),
       location: String(r.location),
