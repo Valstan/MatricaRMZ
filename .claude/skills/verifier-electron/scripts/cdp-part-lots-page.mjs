@@ -13,7 +13,18 @@
  *  5. перевод 7 шт. incoming → ready, затем 7 шт. ready → shipped;
  *  6. карточка показывает «На заводе 17», «Отремонтировано 7», «Отгружено 7»;
  *  7. журнал движений показывает приход и переводы;
- *  8. возврат к списку; отчёт по договору открывается (если на стенде есть договоры).
+ *  8. возврат к списку;
+ *  9. связка со складскими документами (T13): договор с позицией → приход по договору
+ *     (`stock_receipt` с contractId) наполняет партию (план 24), перевод 7 шт. в «готово»,
+ *     отгрузка `stock_writeoff` с договором переводит 7 шт. в «отгружено»; повторное
+ *     проведение идемпотентно; отчёт по договору включает вторую позицию без прихода
+ *     (итог плана 39);
+ * 10. после перезагрузки — карточка партии по договору в UI (журнал помнит номера
+ *     прихода и отгрузки) и отчёт по своему договору: TEST-PART (план 24, поступило 24,
+ *     отгружено 7), итог плана 39.
+ *
+ *  Свежий стенд: тип contract может не иметь EAV-атрибутов секций — смоук заводит их
+ *  через админский мост, как это делает карточка договора при первом открытии.
  *
  * Запуск (стенд lane3: CDP 9225, renderer 5176, backend 3004):
  *   $env:MATRICA_CDP_PORT='9225'; $env:MATRICA_RENDERER_PORT='5176'; node .claude/skills/verifier-electron/scripts/cdp-part-lots-page.mjs
@@ -219,7 +230,7 @@ async function main() {
      }), 30000);
      if (!res || !res.ok || !res.lot) return { ok: false, reason: 'приход не создан: ' + (res && res.error ? res.error : ''), detail: res };
      const lot = res.lot;
-     return { ok: true, lotId: String(lot.id), lotNo: String(lot.lotNo), incoming: lot.balance.byState.incoming, received: lot.balance.received, nom: String(nom.name ?? nom.code ?? '') };`,
+     return { ok: true, lotId: String(lot.id), lotNo: String(lot.lotNo), incoming: lot.balance.byState.incoming, received: lot.balance.received, nom: String(nom.name ?? nom.code ?? ''), nomId: String(nom.id) };`,
     60000,
   );
   note(fixture.ok, 'фикстура: приход 24 шт. новой партии через мост', fixture.ok ? { lotNo: fixture.lotNo, nom: fixture.nom } : fixture);
@@ -243,8 +254,13 @@ async function main() {
 
   const listPre = await evaluate(
     ws,
-    `const th = [...document.querySelectorAll('th')].map((x) => txt(x));
-     const inp = [...document.querySelectorAll('input')].find((x) => /Поиск: номер партии/.test(x.placeholder || ''));
+    `const pane = activePane();
+     const th = [...pane.querySelectorAll('th')].map((x) => txt(x));
+     // Вкладка могла быть восстановлена из прошлой сессии со старым списком — жмём «Обновить»,
+     // как это делает оператор.
+     const refresh = [...pane.querySelectorAll('button')].filter(visible).find((x) => txt(x) === 'Обновить');
+     if (refresh) { click(refresh); await wait(900); }
+     const inp = [...pane.querySelectorAll('input')].find((x) => /Поиск: номер партии/.test(x.placeholder || ''));
      if (!inp) return { ok: false, reason: 'поле поиска партий не найдено', th };
      setVal(inp, ${JSON.stringify(fixture.lotNo)});
      await wait(800);
@@ -377,29 +393,214 @@ async function main() {
   );
   note(backToList.ok, 'возврат к списку партий работает', backToList);
 
+  // Связка партии со складскими документами (T13): договор → приход по договору →
+  // перевод в «готово» → отгрузка списанием по договору. Проверяем через мост, затем
+  // смотрим карточку и отчёт глазами UI после перезагрузки (договор создан после
+  // монтирования страницы, поэтому список договоров надо перечитать).
+  const stockLink = await evaluate(
+    ws,
+    `// Свежий стенд: у типа contract может не быть EAV-атрибутов секций (их заводит
+     // карточка договора при первом открытии). Без них агентский след договора
+     // отклоняется, и зеркало затирает sections_json. Заводим заранее, как карточка.
+     const types = await call(() => window.matrica.admin.entityTypes.list(), 15000);
+     const contractType = (Array.isArray(types) ? types : []).find((t) => String(t.code ?? '') === 'contract');
+     if (!contractType) return { ok: false, reason: 'тип contract не найден на стенде' };
+     const defs = await call(() => window.matrica.admin.attributeDefs.listByEntityType(String(contractType.id)), 15000);
+     const defCodes = new Set((Array.isArray(defs) ? defs : []).map((d) => String(d.code ?? '')));
+     let ensuredDefs = false;
+     for (const [code, name, sortOrder] of [
+       ['contract_sections', 'Секции контракта', 5],
+       ['contract_execution_parts', 'Детали исполнения контракта', 6],
+     ]) {
+       if (defCodes.has(code)) continue;
+       const r = await call(() => window.matrica.admin.attributeDefs.upsert({
+         entityTypeId: String(contractType.id), code, name, dataType: 'json', isRequired: false, sortOrder, metaJson: null,
+       }), 15000);
+       if (!r || !r.ok) return { ok: false, reason: 'не удалось завести атрибут ' + code + ': ' + (r && r.error ? r.error : '') };
+       ensuredDefs = true;
+     }
+     if (ensuredDefs) {
+       try { await call(() => window.matrica.sync.run(), 20000); } catch (e) {}
+       await wait(1500);
+     }
+     const nomId = ${JSON.stringify(fixture.nomId)};
+     const contractNo = 'SMOKE-LOT-STOCK-' + String(Date.now()).slice(-8);
+     const sections = {
+       primary: {
+         number: contractNo,
+         parts: [
+           { partId: nomId, qty: 24, unitPrice: 0 },
+           { partId: '22222222-2222-4222-8222-222222222222', qty: 15, unitPrice: 0 },
+         ],
+         engineBrands: [],
+       },
+       addons: [],
+     };
+     const created = await call(() => window.matrica.contracts.contract.create({
+       fields: {
+         number: contractNo,
+         internal_number: contractNo,
+         sections_json: JSON.stringify(sections),
+         execution_parts_json: '[]',
+       },
+     }), 30000);
+     if (!created || !created.ok || !created.row) return { ok: false, reason: 'договор не создан: ' + (created && created.error ? created.error : '') };
+     const contractId = String(created.row.id);
+     const mkDoc = async (docType, qty, suffix) => {
+       const docNo = 'SMK-' + contractNo.slice(-12) + '-' + suffix;
+       const doc = await call(() => window.matrica.warehouse.documentCreate({
+         docType,
+         docNo,
+         docDate: Date.now(),
+         header: { warehouseId: 'default', contractId, reason: null },
+         lines: [{ qty, nomenclatureId: nomId, warehouseId: 'default', price: 0 }],
+       }), 30000);
+       if (!doc || !doc.ok || !doc.id) return { ok: false, reason: 'документ ' + docNo + ' не создан: ' + (doc && doc.error ? doc.error : ''), docNo };
+       const posted = await call(() => window.matrica.warehouse.documentPost(String(doc.id)), 30000);
+       return { ok: Boolean(posted && posted.ok), docId: String(doc.id), docNo, error: posted && !posted.ok ? posted.error : '' };
+     };
+     const r1 = await mkDoc('stock_receipt', 24, 'RECEIPT');
+     if (!r1.ok) return { ok: false, reason: 'приход по договору не проведён: ' + r1.error, contractNo, r1 };
+     const listed = await call(() => window.matrica.partLots.list({ contractId }), 15000);
+     const lot = (listed && listed.ok ? listed.rows : []).find((l) => l.nomenclatureId === nomId);
+     if (!lot) return { ok: false, reason: 'партия по договору не заведена приходом', contractNo };
+     const mv = await call(() => window.matrica.partLots.move({ lotId: lot.id, fromState: 'incoming', toState: 'ready', qty: 7 }), 15000);
+     if (!mv || !mv.ok) return { ok: false, reason: 'перевод в готово не прошёл: ' + (mv && mv.error ? mv.error : ''), lotId: lot.id };
+     const r2 = await mkDoc('stock_writeoff', 7, 'SHIP');
+     if (!r2.ok) return { ok: false, reason: 'отгрузка по договору не проведена: ' + r2.error, lotId: lot.id };
+     const repost = await call(() => window.matrica.warehouse.documentPost(String(r2.docId)), 30000);
+     const rep = await call(() => window.matrica.partLots.contractReport(contractId), 15000);
+     const card = await call(() => window.matrica.partLots.get(String(lot.id)), 15000);
+     if (!card || !card.ok) return { ok: false, reason: 'карточка партии не прочитана', lotId: lot.id };
+     return {
+       ok: true,
+       contractId, contractNo, lotId: String(lot.id), lotNo: String(lot.lotNo),
+       plannedQty: card.lot.plannedQty, received: card.lot.balance.received, atPlant: card.lot.balance.atPlant,
+       ready: card.lot.balance.byState.ready, shipped: card.lot.balance.shipped,
+       repostOk: Boolean(repost && repost.ok),
+       receiptNo: r1.docNo, shipmentNo: r2.docNo,
+       docRefs: card.movements.map((m) => String(m.documentRef || '')),
+       reportRows: rep && rep.ok ? rep.rows.length : -1,
+       reportPlan: rep && rep.ok ? rep.total.plan : -1,
+       reportShipped: rep && rep.ok ? rep.total.shipped : -1,
+     };`,
+    180000,
+  );
+  note(stockLink.ok, 'связка T13: договор → приход по договору → перевод в готово → отгрузка по договору', stockLink.ok ? { contractNo: stockLink.contractNo, lotNo: stockLink.lotNo } : stockLink);
+  if (!stockLink.ok) throw new Error('связка T13: ' + stockLink.reason);
+  note(
+    stockLink.plannedQty === 24 && stockLink.received === 24 && stockLink.atPlant === 17 &&
+    stockLink.ready === 0 && stockLink.shipped === 7,
+    'партия по договору: план 24, поступило 24, на заводе 17, отгружено 7',
+    { plannedQty: stockLink.plannedQty, received: stockLink.received, atPlant: stockLink.atPlant, shipped: stockLink.shipped },
+  );
+  note(stockLink.repostOk, 'повторное проведение документа отгрузки идемпотентно');
+  note(
+    stockLink.docRefs.includes(stockLink.receiptNo) && stockLink.docRefs.includes(stockLink.shipmentNo),
+    'журнал партии помнит номера прихода и отгрузки',
+    { receiptNo: stockLink.receiptNo, shipmentNo: stockLink.shipmentNo },
+  );
+  note(
+    stockLink.reportRows === 2 && stockLink.reportPlan === 39 && stockLink.reportShipped === 7,
+    'отчёт по договору: две позиции (план 39 — вторая без прихода) и отгружено 7',
+    { reportRows: stockLink.reportRows, reportPlan: stockLink.reportPlan, reportShipped: stockLink.reportShipped },
+  );
+
+  // Перезагрузка: страница читает список договоров один раз при монтировании.
+  await evaluate(ws, 'location.reload(); true;');
+  await sleep(6000);
+  await evaluate(ws, 'await dismissModals(); return true;');
+  const menuAgain = await openSection(ws, 'Производство', 'Партии деталей');
+  note(Boolean(menuAgain && menuAgain.ok), 'меню после перезагрузки: Производство → Партии деталей', menuAgain);
+
+  const linkedCard = await evaluate(
+    ws,
+    `const lotNo = ${JSON.stringify(stockLink.lotNo)};
+     const pane = activePane();
+     const inp = [...pane.querySelectorAll('input')].find((x) => /Поиск: номер партии/.test(x.placeholder || ''));
+     if (!inp) return { ok: false, reason: 'поле поиска не найдено' };
+     setVal(inp, lotNo);
+     await wait(800);
+     const row = [...pane.querySelectorAll('[data-part-lot-row]')].find((r) => txt(r).includes(lotNo));
+     if (!row) return { ok: false, reason: 'строка партии ' + lotNo + ' не найдена' };
+     click(row);
+     for (let i = 0; i < 40; i++) {
+       const c = document.querySelector('[data-part-lot-card]');
+       if (c) return {
+         ok: true,
+         text: txt(c),
+         received: factValue(c, 'Поступило'),
+         atPlant: factValue(c, 'На заводе'),
+         repaired: factValue(c, 'Отремонтировано'),
+         shipped: factValue(c, 'Отгружено'),
+       };
+       await wait(400);
+     }
+     return { ok: false, reason: 'карточка партии не открылась' };`,
+    60000,
+  );
+  note(linkedCard.ok, 'карточка партии по договору открывается из списка', linkedCard.ok ? { received: linkedCard.received, atPlant: linkedCard.atPlant } : linkedCard);
+  if (!linkedCard.ok) throw new Error('карточка партии по договору: ' + linkedCard.reason);
+  note(
+    linkedCard.received === '24' && linkedCard.atPlant === '17' && linkedCard.repaired === '7' && linkedCard.shipped === '7',
+    'карточка: поступило 24, на заводе 17, отремонтировано 7, отгружено 7',
+    { received: linkedCard.received, atPlant: linkedCard.atPlant, repaired: linkedCard.repaired, shipped: linkedCard.shipped },
+  );
+  note(
+    linkedCard.text.includes(stockLink.receiptNo) && linkedCard.text.includes(stockLink.shipmentNo),
+    'в журнале карточки видны номера прихода и отгрузки',
+  );
+  await shot(ws, '3-contract-lot-card');
+
+  const backToReport = await evaluate(
+    ws,
+    `const b = [...document.querySelectorAll('button')].filter(visible).find((x) => txt(x).includes('К списку партий'));
+     if (b) click(b);
+     for (let i = 0; i < 20; i++) {
+       if (lotRows().length > 0) break;
+       await wait(400);
+     }
+     return { ok: true };`,
+    30000,
+  );
+  note(backToReport.ok, 'возврат к списку перед отчётом');
+
   const report = await evaluate(
     ws,
-    `const sel = [...document.querySelectorAll('select')].find((s) => s.getAttribute('aria-label') === 'Договор отчёта');
+    `const contractNo = ${JSON.stringify(stockLink.contractNo)};
+     const pane = activePane();
+     const sel = [...pane.querySelectorAll('select')].find((s) => s.getAttribute('aria-label') === 'Договор отчёта');
      if (!sel) return { ok: false, reason: 'селектор договора отчёта не найден' };
-     const options = [...sel.options].filter((o) => o.value);
-     if (options.length === 0) return { ok: true, skipped: true };
-     setVal(sel, options[0].value);
+     const opt = [...sel.options].find((o) => txt(o).includes(contractNo));
+     if (!opt) return { ok: false, reason: 'в списке договоров нет ' + contractNo, options: [...sel.options].map((o) => txt(o)).slice(0, 10) };
+     setVal(sel, opt.value);
      await wait(300);
-     const btn = [...document.querySelectorAll('button')].filter(visible).find((x) => txt(x) === 'Показать отчёт');
+     const btn = [...pane.querySelectorAll('button')].filter(visible).find((x) => txt(x) === 'Показать отчёт');
      if (!btn) return { ok: false, reason: 'кнопки «Показать отчёт» нет' };
      click(btn);
      for (let i = 0; i < 40; i++) {
-       const t = document.querySelector('[data-part-lot-report]');
-       if (t) return { ok: true, rows: t.querySelectorAll('tr').length, hasTotal: txt(t).includes('Итого'), text: txt(t).slice(0, 300) };
+       const t = pane.querySelector('[data-part-lot-report]');
+       if (t) {
+         const rows = [...t.querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('td')].map((td) => txt(td)));
+         const part = rows.find((r) => String(r[0] ?? '').includes('TEST-PART'));
+         const total = rows.find((r) => String(r[0] ?? '').includes('Итого'));
+         return { ok: true, rows, part, total, hasTotal: txt(t).includes('Итого'), text: txt(t).slice(0, 400) };
+       }
        await wait(400);
      }
      return { ok: false, reason: 'таблица отчёта не появилась' };`,
     60000,
   );
-  note(report.ok, report.skipped ? 'отчёт по договору: на стенде нет договоров (пропущено)' : 'отчёт по договору открывается', report.ok ? { rows: report.rows, hasTotal: report.hasTotal } : report);
-  if (report.ok && !report.skipped) {
+  note(report.ok, 'отчёт по своему договору открывается в UI', report.ok ? { rows: report.rows.length } : report);
+  if (report.ok) {
     note(Boolean(report.hasTotal), 'в отчёте есть строка «Итого»');
-    await shot(ws, '3-report');
+    note(
+      Boolean(report.part) && report.part[1] === '24' && report.part[2] === '24' && report.part[6] === '7',
+      'в отчёте позиция TEST-PART: план 24, поступило 24, отгружено 7',
+      report.part,
+    );
+    note(Boolean(report.total) && report.total[1] === '39', 'итог отчёта: план 39 (позиция без прихода учтена)', report.total);
+    await shot(ws, '4-contract-report');
   }
 
   const failed = steps.filter((s) => !s.ok);
