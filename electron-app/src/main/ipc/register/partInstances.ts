@@ -1,8 +1,10 @@
 import { ipcMain } from 'electron';
 
 import type { IpcContext } from '../ipcContext.js';
+import { isViewMode, requirePermOrResult, viewModeWriteError } from '../ipcContext.js';
 import type { PartInstanceEventRecord, PartInstanceRecord } from '@matricarmz/shared';
 import { listPartInstanceEventRecords, listPartInstanceRecords } from '../../services/partInstanceReplica.js';
+import { partInstanceSetLot } from '../../services/partInstanceService.js';
 
 /**
  * Реестр экземпляров деталей — клиентский контур (этап B плана
@@ -15,7 +17,7 @@ import { listPartInstanceEventRecords, listPartInstanceRecords } from '../../ser
 export function registerPartInstancesIpc(ctx: IpcContext) {
   ipcMain.handle(
     'partInstances:list',
-    async (_e, args?: { query?: string | null; status?: string | null; nomenclatureId?: string | null }): Promise<{ ok: true; rows: PartInstanceRecord[] } | { ok: false; error: string }> => {
+    async (_e, args?: { query?: string | null; status?: string | null; nomenclatureId?: string | null; lotId?: string | null }): Promise<{ ok: true; rows: PartInstanceRecord[] } | { ok: false; error: string }> => {
       try {
         const rows = await listPartInstanceRecords(ctx.dataDb(), args ?? {});
         return { ok: true, rows };
@@ -33,6 +35,15 @@ export function registerPartInstancesIpc(ctx: IpcContext) {
       } catch (e) {
         return { ok: false, error: String(e) };
       }
+    },
+  );
+  ipcMain.handle(
+    'partInstances:setLot',
+    async (_e, args: { instanceId: string; lotId: string | null }) => {
+      if (isViewMode(ctx)) return viewModeWriteError();
+      const gate = await requirePermOrResult(ctx, 'erp.documents.post');
+      if (!gate.ok) return gate;
+      return partInstanceSetLot(ctx.sysDb, ctx.mgr.getApiBaseUrl(), args);
     },
   );
 }

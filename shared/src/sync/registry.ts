@@ -851,6 +851,7 @@ const ERP_PART_INSTANCE_FIELDS = withBase(
   { db: 'partLabel', dto: 'part_label' },
   { db: 'sourceVisitId', dto: 'source_visit_id' },
   { db: 'sourceEngineEntityId', dto: 'source_engine_entity_id' },
+  { db: 'lotId', dto: 'lot_id' },
   { db: 'classification', dto: 'classification' },
   { db: 'status', dto: 'status' },
   { db: 'location', dto: 'location' },

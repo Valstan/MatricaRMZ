@@ -26,6 +26,10 @@
  *     складского списания выбираются партия и этап (поля «Партия (учёт)» /
  *     «Этап партии»), документ проводится, партия уменьшается на выбранном этапе
  *     и растёт «Списано»; журнал помнит номер документа.
+ * 12. номерные экземпляры внутри партии (решение владельца 25.12): приход по
+ *     договору с серийными номерами автоматически ставит экземплярам `lot_id`;
+ *     карточка партии показывает экземпляры, в карточке экземпляра партию можно
+ *     сменить вручную.
  *
  *  Свежий стенд: тип contract может не иметь EAV-атрибутов секций — смоук заводит их
  *  через админский мост, как это делает карточка договора при первом открытии.
@@ -752,6 +756,123 @@ async function main() {
   );
   note(scrapResult.docRefs.includes(scrapSetup.docNo), 'журнал партии помнит номер акта списания', { docNo: scrapSetup.docNo });
   await shot(ws, '5-scrap-writeoff');
+
+  // T13, часть 3: номерные экземпляры внутри партии. Приход по договору с
+  // серийными номерами привязывает их к партии позиции; затем проверяем карточку
+  // партии и ручную смену партии в карточке экземпляра.
+  const serialSetup = await evaluate(
+    ws,
+    `const suffix = String(Date.now()).slice(-8);
+     const serials = ['SMK-SN-' + suffix + '-1', 'SMK-SN-' + suffix + '-2'];
+     const docNo = 'SMK-LOT-SERIAL-' + suffix;
+     const doc = await call(() => window.matrica.warehouse.documentCreate({
+       docType: 'stock_receipt',
+       docNo,
+       docDate: Date.now(),
+       header: { warehouseId: 'repair_fund', contractId: ${JSON.stringify(stockLink.contractId)}, reason: null },
+       lines: [{
+         qty: 2,
+         nomenclatureId: ${JSON.stringify(fixture.nomId)},
+         warehouseId: 'repair_fund',
+         price: 0,
+         payloadJson: JSON.stringify({ serialNumbers: serials }),
+       }],
+     }), 30000);
+     if (!doc || !doc.ok || !doc.id) return { ok: false, reason: 'документ с серийными номерами не создан: ' + (doc && doc.error ? doc.error : '') };
+     const posted = await call(() => window.matrica.warehouse.documentPost(String(doc.id)), 30000);
+     if (!posted || !posted.ok) return { ok: false, reason: 'документ с серийными номерами не проведён: ' + (posted && posted.error ? posted.error : '') };
+     return { ok: true, serials, docId: String(doc.id), docNo };`,
+    90000,
+  );
+  note(serialSetup.ok, 'приход по договору с серийными номерами проведён', serialSetup.ok ? { docNo: serialSetup.docNo, serials: serialSetup.serials } : serialSetup);
+  if (!serialSetup.ok) throw new Error('серийный приход: ' + serialSetup.reason);
+
+  const serialLinked = await evaluate(
+    ws,
+    `const lotId = ${JSON.stringify(stockLink.lotId)};
+     const serials = ${JSON.stringify(serialSetup.serials)};
+     let last = { ok: false, rows: [] };
+     for (let i = 0; i < 18; i++) {
+       try { await call(() => window.matrica.sync.run(), 20000); } catch (e) {}
+       const res = await call(() => window.matrica.partInstances.list({ lotId }), 15000);
+       const rows = res && res.ok ? res.rows : [];
+       last = { ok: Boolean(res && res.ok), rows: rows.map((r) => ({ serial: r.serialNumber, lotId: r.lotId })) };
+       if (serials.every((sn) => rows.some((r) => r.serialNumber === sn && r.lotId === lotId))) {
+         return { ok: true, rows: last.rows };
+       }
+       await wait(5000);
+     }
+     return { ok: false, reason: 'экземпляры не приехали в реплику с lot_id', last };`,
+    180000,
+  );
+  note(serialLinked.ok, 'автопривязка: экземпляры прихода по договору получили lot_id партии', serialLinked.ok ? { rows: serialLinked.rows } : serialLinked);
+  if (!serialLinked.ok) throw new Error('автопривязка экземпляров: ' + serialLinked.reason);
+
+  const lotMenuAgain = await openSection(ws, 'Производство', 'Партии деталей');
+  note(Boolean(lotMenuAgain && lotMenuAgain.ok), 'меню: Производство → Партии деталей (к экземплярам партии)', lotMenuAgain);
+  const lotInstancesUi = await evaluate(
+    ws,
+    `const lotNo = ${JSON.stringify(stockLink.lotNo)};
+     const serials = ${JSON.stringify(serialSetup.serials)};
+     const pane = activePane();
+     const inp = [...pane.querySelectorAll('input')].find((x) => /Поиск: номер партии/.test(x.placeholder || ''));
+     if (!inp) return { ok: false, reason: 'поле поиска партий не найдено' };
+     setVal(inp, lotNo);
+     await wait(900);
+     const row = [...pane.querySelectorAll('[data-part-lot-row]')].find((r) => txt(r).includes(lotNo));
+     if (!row) return { ok: false, reason: 'строка партии ' + lotNo + ' не найдена' };
+     click(row);
+     for (let i = 0; i < 60; i++) {
+       const card = document.querySelector('[data-part-lot-card]');
+       if (card) {
+         const inst = [...card.querySelectorAll('[data-part-lot-instance]')].map((el) => txt(el));
+         if (serials.every((sn) => inst.some((text) => text.includes(sn)))) {
+           return { ok: true, instances: inst };
+         }
+       }
+       await wait(500);
+     }
+     return { ok: false, reason: 'в карточке партии нет обоих серийных номеров' };`,
+    90000,
+  );
+  note(lotInstancesUi.ok, 'карточка партии показывает привязанные экземпляры', lotInstancesUi.ok ? { count: lotInstancesUi.instances.length } : lotInstancesUi);
+  if (!lotInstancesUi.ok) throw new Error('экземпляры в карточке партии: ' + lotInstancesUi.reason);
+
+  const instancesMenu = await openSection(ws, 'Склад', 'Экземпляры деталей');
+  note(Boolean(instancesMenu && instancesMenu.ok), 'меню: Склад → Экземпляры деталей', instancesMenu);
+  const manualLink = await evaluate(
+    ws,
+    `const serial = ${JSON.stringify(serialSetup.serials[0])};
+     const currentLot = ${JSON.stringify(stockLink.lotId)};
+     const nextLot = ${JSON.stringify(scrapSetup.lotId)};
+     const pane = activePane();
+     const inp = [...pane.querySelectorAll('input')].find((x) => /Серийный номер/.test(x.placeholder || ''));
+     if (!inp) return { ok: false, reason: 'поле поиска экземпляров не найдено' };
+     setVal(inp, serial);
+     await wait(700);
+     const row = [...pane.querySelectorAll('[data-part-instance-row]')].find((r) => r.getAttribute('data-part-instance-serial') === serial);
+     if (!row) return { ok: false, reason: 'строка экземпляра ' + serial + ' не найдена' };
+     click(row);
+     for (let i = 0; i < 50; i++) {
+       const sel = document.querySelector('[data-part-instance-lot]');
+       if (sel) {
+         if (sel.value !== currentLot) return { ok: false, reason: 'автопривязка в карточке не видна', value: sel.value, currentLot };
+         const opt = [...sel.options].find((o) => o.value === nextLot);
+         if (!opt) return { ok: false, reason: 'в списке партий экземпляра нет второй партии', options: [...sel.options].map((o) => txt(o)).slice(0, 8) };
+         setVal(sel, nextLot);
+         await wait(1200);
+         const sel2 = document.querySelector('[data-part-instance-lot]');
+         const saved = [...document.querySelectorAll('span')].some((s) => txt(s).includes('Сохранено'));
+         return { ok: Boolean(sel2 && sel2.value === nextLot && saved), value: sel2 ? sel2.value : null, saved };
+       }
+       await wait(400);
+     }
+     return { ok: false, reason: 'карточка экземпляра не открылась' };`,
+    90000,
+  );
+  note(manualLink.ok, 'в карточке экземпляра видна автопривязка и работает ручная смена партии', manualLink);
+  if (!manualLink.ok) throw new Error('ручная привязка экземпляра: ' + manualLink.reason);
+  await shot(ws, '6-instance-lot-link');
 
   const failed = steps.filter((s) => !s.ok);
   writeFileSync(OUT, JSON.stringify({ verdict: failed.length === 0 ? 'PASS' : 'FAIL', steps }, null, 2));

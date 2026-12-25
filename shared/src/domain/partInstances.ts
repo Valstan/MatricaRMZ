@@ -33,6 +33,8 @@ export const PART_INSTANCE_EVENT_TYPES = [
   'repair_done',
   'transfer',
   'scrap',
+  'lot_link',
+  'lot_unlink',
 ] as const;
 
 export type PartInstanceEventType = (typeof PART_INSTANCE_EVENT_TYPES)[number];
@@ -146,6 +148,10 @@ export function partInstanceEventLabel(eventType: string): string {
       return 'перемещение';
     case 'scrap':
       return 'в утиль';
+    case 'lot_link':
+      return 'привязка к партии';
+    case 'lot_unlink':
+      return 'отвязка от партии';
     default:
       return String(eventType || 'событие');
   }
@@ -310,6 +316,8 @@ export type PartInstanceRecord = {
   partLabel: string | null;
   sourceVisitId: string | null;
   sourceEngineEntityId: string | null;
+  /** Партия, внутри которой числится экземпляр; null — вне партии. */
+  lotId: string | null;
   classification: string | null;
   status: string;
   location: string;

@@ -56,7 +56,7 @@ type Migration = {
 //
 // 20 → 21: карточка продукции (заказ владельца 17.12.2026) — три колонки
 // карточки двигателя: позиция номенклатуры, вид экземпляра, вид работ.
-export const CURRENT_CLIENT_SCHEMA_VERSION = 22;
+export const CURRENT_CLIENT_SCHEMA_VERSION = 23;
 
 const MIGRATIONS: Migration[] = [
   {
@@ -664,6 +664,21 @@ const MIGRATIONS: Migration[] = [
           sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN ${column} text;`);
         }
       }
+    },
+  },
+  {
+    from: 22,
+    to: 23,
+    name: 'erp_part_instances lot_id (ярлык экземпляра внутри партии)',
+    up: async (_db, sqlite) => {
+      // Колонка аддитивная и nullable: номерной экземпляр входит в партию как
+      // ярлык, количество ведёт журнал партии (миграция сервера 0160).
+      const cols = sqlite.prepare(`PRAGMA table_info('erp_part_instances')`).all() as Array<{ name: string }>;
+      if (cols.length === 0) return;
+      if (!cols.some((c) => c.name === 'lot_id')) {
+        sqlite.exec(`ALTER TABLE erp_part_instances ADD COLUMN lot_id text;`);
+      }
+      sqlite.exec(`CREATE INDEX IF NOT EXISTS erp_part_instances_lot_idx ON erp_part_instances(lot_id);`);
     },
   },
 ];

@@ -3544,6 +3544,7 @@ async function applyPulledChanges(
             partLabel: payload.part_label ?? null,
             sourceVisitId: payload.source_visit_id ?? null,
             sourceEngineEntityId: payload.source_engine_entity_id ?? null,
+            lotId: payload.lot_id ?? null,
             classification: payload.classification ?? null,
             status: payload.status ?? 'in_fund',
             location: payload.location ?? 'repair_fund',
@@ -5138,6 +5139,7 @@ async function applyPulledChanges(
       partLabel: sql`excluded.part_label`,
       sourceVisitId: sql`excluded.source_visit_id`,
       sourceEngineEntityId: sql`excluded.source_engine_entity_id`,
+      lotId: sql`excluded.lot_id`,
       classification: sql`excluded.classification`,
       status: sql`excluded.status`,
       location: sql`excluded.location`,
@@ -7196,4 +7198,3 @@ export async function runSync(
   });
   return { ok: false, pushed: 0, pulled: 0, serverCursor: 0, error: err };
 }
-

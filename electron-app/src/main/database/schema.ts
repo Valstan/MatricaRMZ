@@ -1033,6 +1033,7 @@ export const erpPartInstances = sqliteTable('erp_part_instances', {
   partLabel: text('part_label'),
   sourceVisitId: text('source_visit_id'),
   sourceEngineEntityId: text('source_engine_entity_id'),
+  lotId: text('lot_id'),
   classification: text('classification'),
   status: text('status').notNull().default('in_fund'),
   location: text('location').notNull().default('repair_fund'),
@@ -1048,6 +1049,7 @@ export const erpPartInstances = sqliteTable('erp_part_instances', {
   statusIdx: index('erp_part_instances_status_idx').on(t.status),
   visitIdx: index('erp_part_instances_visit_idx').on(t.sourceVisitId),
   engineIdx: index('erp_part_instances_engine_idx').on(t.sourceEngineEntityId),
+  lotIdx: index('erp_part_instances_lot_idx').on(t.lotId),
 }));
 
 export const erpPartInstanceEvents = sqliteTable('erp_part_instance_events', {

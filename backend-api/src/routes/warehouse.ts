@@ -15,7 +15,12 @@ import {
   listDefectPartHistory,
 } from '../services/defectConductService.js';
 import { captureStampedInstancesFromEngine, setStampedInstanceRepaired } from '../services/repairFundInstanceService.js';
-import { listPartInstanceEvents, listPartInstances, receivePartInstance } from '../services/partInstanceService.js';
+import {
+  listPartInstanceEvents,
+  listPartInstances,
+  receivePartInstance,
+  setPartInstanceLot,
+} from '../services/partInstanceService.js';
 import {
   cancelAssemblyLine,
   installAssemblyLine,
@@ -1408,11 +1413,12 @@ warehouseRouter.post('/repair-fund/instances/capture-from-engine', requirePermis
 // Этап B плана заездов: поиск экземпляров деталей по серийному номеру (глобально,
 // без указания детали) и фильтрам; журнал событий экземпляра.
 warehouseRouter.get('/repair-fund/part-instances', requirePermission(PermissionCode.ErpDocumentsView), async (req, res) => {
-  const args: { query?: string | null; nomenclatureId?: string | null; status?: string | null; limit?: number } = {};
+  const args: { query?: string | null; nomenclatureId?: string | null; status?: string | null; lotId?: string | null; limit?: number } = {};
   if (typeof req.query.search === 'string') args.query = req.query.search;
   else if (typeof req.query.query === 'string') args.query = req.query.query;
   if (typeof req.query.nomenclatureId === 'string') args.nomenclatureId = req.query.nomenclatureId;
   if (typeof req.query.status === 'string') args.status = req.query.status;
+  if (typeof req.query.lotId === 'string') args.lotId = req.query.lotId;
   if (typeof req.query.limit === 'string') args.limit = Number(req.query.limit);
   const result = await listPartInstances(args);
   if (!result.ok) return res.status(400).json(result);
@@ -1420,6 +1426,20 @@ warehouseRouter.get('/repair-fund/part-instances', requirePermission(PermissionC
 });
 warehouseRouter.get('/repair-fund/part-instances/:id/events', requirePermission(PermissionCode.ErpDocumentsView), async (req, res) => {
   const result = await listPartInstanceEvents(String(req.params.id || ''));
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+warehouseRouter.post('/repair-fund/part-instances/:id/lot', requirePermission(PermissionCode.ErpDocumentsPost), async (req, res) => {
+  const schema = z.object({ lotId: z.string().uuid().nullable().optional() });
+  const parsed = schema.safeParse(req.body ?? {});
+  if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
+  const user = (req as any).user as { id?: string; username?: string; role?: string } | undefined;
+  const result = await setPartInstanceLot({
+    instanceId: String(req.params.id || ''),
+    ...(parsed.data.lotId !== undefined ? { lotId: parsed.data.lotId } : {}),
+    actor: { id: String(user?.id ?? ''), username: String(user?.username ?? 'unknown'), role: String(user?.role ?? 'user') },
+  });
   if (!result.ok) return res.status(400).json(result);
   return res.json(result);
 });

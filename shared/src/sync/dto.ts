@@ -729,6 +729,7 @@ export const erpPartInstanceRowSchema = z.object({
   part_label: z.string().nullable().optional(),
   source_visit_id: z.string().uuid().nullable().optional(),
   source_engine_entity_id: z.string().uuid().nullable().optional(),
+  lot_id: z.string().uuid().nullable().optional(),
   classification: z.string().nullable().optional(),
   status: z.string().min(1),
   location: z.string().min(1),

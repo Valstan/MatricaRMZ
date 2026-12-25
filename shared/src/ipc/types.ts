@@ -4341,9 +4341,13 @@ export type MatricaApi = {
       query?: string | null;
       status?: string | null;
       nomenclatureId?: string | null;
+      lotId?: string | null;
     }) => Promise<{ ok: true; rows: PartInstanceRecord[] } | { ok: false; error: string }>;
     events: (instanceId: string) => Promise<
       { ok: true; rows: PartInstanceEventRecord[] } | { ok: false; error: string }
+    >;
+    setLot: (args: { instanceId: string; lotId: string | null }) => Promise<
+      { ok: true; id: string; lotId: string | null } | { ok: false; error: string }
     >;
   };
   /**

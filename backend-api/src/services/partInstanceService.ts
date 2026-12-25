@@ -26,7 +26,7 @@ import {
 } from '@matricarmz/shared';
 
 import { db } from '../database/db.js';
-import { erpEngineVisits, erpPartInstanceEvents, erpPartInstances } from '../database/schema.js';
+import { erpEngineVisits, erpPartInstanceEvents, erpPartInstances, erpPartLots } from '../database/schema.js';
 
 type Actor = { id: string; username: string; role?: string };
 type Ok<T> = { ok: true } & T;
@@ -429,17 +429,138 @@ export async function receiveDocumentPartInstances(args: {
   return { ok: true, created, moved, reused, errors };
 }
 
+/**
+ * Автопривязка экземпляров прихода по договору к партиям позиций. Экземпляр —
+ * ярлык внутри партии: количество ведёт журнал партии, поэтому здесь меняется
+ * только ссылка `lot_id` (и событие журнала экземпляра), балансы партии не трогаем.
+ */
+export async function linkPartInstancesToLots(args: {
+  lotByNomenclature: Record<string, { id: string; lotNo: string }>;
+  items: ReadonlyArray<{ nomenclatureId: string; serialNumber: string }>;
+  actor: Actor;
+}): Promise<Result<{ linked: number; skipped: number }>> {
+  let linked = 0;
+  let skipped = 0;
+  const ts = nowMs();
+  try {
+    for (const item of args.items) {
+      const nomenclatureId = String(item.nomenclatureId ?? '').trim();
+      const serialNumber = String(item.serialNumber ?? '').trim();
+      const lot = args.lotByNomenclature[nomenclatureId];
+      if (!nomenclatureId || !serialNumber || !lot) {
+        skipped += 1;
+        continue;
+      }
+      const rows = await db
+        .select()
+        .from(erpPartInstances)
+        .where(
+          and(
+            eq(erpPartInstances.nomenclatureId, nomenclatureId),
+            isNull(erpPartInstances.deletedAt),
+            sql`lower(${erpPartInstances.serialNumber}) = lower(${serialNumber})`,
+          ),
+        )
+        .limit(1);
+      const instance = rows[0];
+      if (!instance) {
+        skipped += 1;
+        continue;
+      }
+      if (String(instance.lotId ?? '') === lot.id) {
+        skipped += 1;
+        continue;
+      }
+      await db
+        .update(erpPartInstances)
+        .set({ lotId: lot.id, updatedAt: ts, syncStatus: 'pending' })
+        .where(eq(erpPartInstances.id, instance.id));
+      await insertEvent({
+        instanceId: String(instance.id),
+        eventType: 'lot_link',
+        note: `Партия ${lot.lotNo}`,
+        payloadJson: JSON.stringify({ lotId: lot.id, lotNo: lot.lotNo }),
+        actor: args.actor,
+        ts,
+      });
+      linked += 1;
+    }
+    return { ok: true, linked, skipped };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+/**
+ * Ручная привязка экземпляра к партии (или отвязка — `lotId: null`). Партия
+ * обязана быть той же номенклатуры. Количество партии не меняется: экземпляр —
+ * ярлык внутри неё.
+ */
+export async function setPartInstanceLot(args: {
+  instanceId: string;
+  lotId?: string | null;
+  actor: Actor;
+}): Promise<Result<{ id: string; lotId: string | null }>> {
+  const instanceId = String(args.instanceId ?? '').trim();
+  if (!instanceId) return { ok: false, error: 'Не задан экземпляр' };
+  const lotId = String(args.lotId ?? '').trim() || null;
+  try {
+    const instanceRows = await db
+      .select()
+      .from(erpPartInstances)
+      .where(and(eq(erpPartInstances.id, instanceId), isNull(erpPartInstances.deletedAt)))
+      .limit(1);
+    const instance = instanceRows[0];
+    if (!instance) return { ok: false, error: 'Экземпляр не найден' };
+    let lotNo: string | null = null;
+    if (lotId) {
+      const lotRows = await db
+        .select()
+        .from(erpPartLots)
+        .where(and(eq(erpPartLots.id, lotId), isNull(erpPartLots.deletedAt)))
+        .limit(1);
+      const lot = lotRows[0];
+      if (!lot) return { ok: false, error: 'Партия не найдена' };
+      if (String(lot.nomenclatureId) !== String(instance.nomenclatureId)) {
+        return { ok: false, error: 'Партия другой номенклатуры' };
+      }
+      lotNo = String(lot.lotNo);
+    }
+    if (String(instance.lotId ?? '') === String(lotId ?? '')) {
+      return { ok: true, id: instanceId, lotId };
+    }
+    const ts = nowMs();
+    await db
+      .update(erpPartInstances)
+      .set({ lotId, updatedAt: ts, syncStatus: 'pending' })
+      .where(eq(erpPartInstances.id, instanceId));
+    await insertEvent({
+      instanceId,
+      eventType: lotId ? 'lot_link' : 'lot_unlink',
+      note: lotId ? `Партия ${lotNo ?? lotId}` : 'Партия снята',
+      payloadJson: JSON.stringify({ lotId, lotNo }),
+      actor: args.actor,
+      ts,
+    });
+    return { ok: true, id: instanceId, lotId };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
 /** Поиск экземпляров: по серийному номеру (глобально, без указания детали) и фильтрам. */
 export async function listPartInstances(args: {
   query?: string | null;
   nomenclatureId?: string | null;
   status?: string | null;
+  lotId?: string | null;
   limit?: number;
 } = {}): Promise<Result<{ rows: Array<typeof erpPartInstances.$inferSelect> }>> {
   try {
     const conds = [isNull(erpPartInstances.deletedAt)];
     if (args.nomenclatureId) conds.push(eq(erpPartInstances.nomenclatureId, String(args.nomenclatureId).trim()));
     if (args.status) conds.push(eq(erpPartInstances.status, String(args.status).trim()));
+    if (args.lotId) conds.push(eq(erpPartInstances.lotId, String(args.lotId).trim() as any));
     const q = String(args.query ?? '').trim();
     if (q) {
       const like = '%' + q + '%';

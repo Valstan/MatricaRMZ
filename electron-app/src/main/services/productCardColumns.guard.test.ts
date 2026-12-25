@@ -84,13 +84,17 @@ describe('карточка продукции: колонки в реплике'
     // Разрыв в цепочке обернулся бы пересборкой локальной БД у части парка.
     expect(WEB_COMPAT).toContain('from: 21');
     expect(WEB_COMPAT).toContain('to: 22');
-    expect(WEB_COMPAT).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 22');
+    expect(WEB_COMPAT).toContain('from: 22');
+    expect(WEB_COMPAT).toContain('to: 23');
+    expect(WEB_COMPAT).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 23');
   });
 
   it('десктоп поднял версию схемы и добавил шаг', () => {
     expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('from: 21');
     expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('to: 22');
-    expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 22');
+    expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('from: 22');
+    expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('to: 23');
+    expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 23');
   });
 
   it('планшет поднял версию схемы и добавил шаг (зеркало десктопа)', () => {
@@ -98,6 +102,8 @@ describe('карточка продукции: колонки в реплике'
     // версии сверяет тест android-app. Без зеркала планшет остался бы на 20.
     expect(ANDROID_SCHEMA_COMPAT).toContain('from: 21');
     expect(ANDROID_SCHEMA_COMPAT).toContain('to: 22');
-    expect(ANDROID_SCHEMA_COMPAT).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 22');
+    expect(ANDROID_SCHEMA_COMPAT).toContain('from: 22');
+    expect(ANDROID_SCHEMA_COMPAT).toContain('to: 23');
+    expect(ANDROID_SCHEMA_COMPAT).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 23');
   });
 });

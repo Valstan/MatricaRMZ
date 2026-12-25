@@ -3154,6 +3154,8 @@ export const erpPartInstances = pgTable(
     /** Заезд-источник (откуда деталь пришла) и карточка двигателя-источника. */
     sourceVisitId: uuid('source_visit_id'),
     sourceEngineEntityId: uuid('source_engine_entity_id'),
+    /** Партия, внутри которой числится номерной экземпляр (ярлык; количество ведёт партия). */
+    lotId: uuid('lot_id'),
     /** Классификация дефектовки: repairable | scrap | replace. */
     classification: text('classification'),
     status: text('status').notNull().default('in_fund'),
@@ -3174,6 +3176,7 @@ export const erpPartInstances = pgTable(
     statusIdx: index('erp_part_instances_status_idx').on(t.status),
     visitIdx: index('erp_part_instances_visit_idx').on(t.sourceVisitId),
     engineIdx: index('erp_part_instances_engine_idx').on(t.sourceEngineEntityId),
+    lotIdx: index('erp_part_instances_lot_idx').on(t.lotId).where(sql`${t.lotId} is not null`),
     seqIdx: index('erp_part_instances_seq_idx').on(t.lastServerSeq),
   }),
 );

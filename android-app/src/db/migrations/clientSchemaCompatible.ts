@@ -34,7 +34,7 @@ import { sha256Hex } from '../../core/hex.js';
 // Поднятие до 20 оживляет и его, и добавляет шаг 19→20 (колонка `attachments` —
 // фото и документы программы, заказ владельца 04.12.2026). Путь 18→19→20
 // непрерывный: разрыв обернулся бы пересборкой локальной БД у части парка.
-export const CURRENT_CLIENT_SCHEMA_VERSION = 22;
+export const CURRENT_CLIENT_SCHEMA_VERSION = 23;
 
 type Migration = {
   from: number;
@@ -74,6 +74,21 @@ const MIGRATIONS: Migration[] = [
       if (!cols.some((c) => c.name === 'product_name')) {
         await sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN product_name text;`);
       }
+    },
+  },
+  {
+    from: 22,
+    to: 23,
+    name: 'erp_part_instances lot_id (ярлык экземпляра внутри партии)',
+    up: async (_db, sqlite) => {
+      // Колонка аддитивная и nullable: номерной экземпляр входит в партию как
+      // ярлык, количество ведёт журнал партии (миграция сервера 0160).
+      const cols = await sqlite.all<{ name: string }>(`PRAGMA table_info('erp_part_instances')`);
+      if (cols.length === 0) return;
+      if (!cols.some((c) => c.name === 'lot_id')) {
+        await sqlite.exec(`ALTER TABLE erp_part_instances ADD COLUMN lot_id text;`);
+      }
+      await sqlite.exec(`CREATE INDEX IF NOT EXISTS erp_part_instances_lot_idx ON erp_part_instances(lot_id);`);
     },
   },
   {
