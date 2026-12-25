@@ -4,12 +4,18 @@ import type {
   DefectConductedVersionSummary,
   DefectOrigin,
   DefectPartHistoryEvent,
+  PartLotRecord,
   WarehouseDocumentDetails,
   WarehouseDocumentLineDto,
   WarehouseDocumentType,
   WarehouseIncomingSourceType,
 } from '@matricarmz/shared';
-import { parsePartSerialNumbers, tryParseWarehousePartNomenclatureMirror } from '@matricarmz/shared';
+import {
+  PART_LOT_IN_PLANT_STATES,
+  PART_LOT_STATE_LABELS,
+  parsePartSerialNumbers,
+  tryParseWarehousePartNomenclatureMirror,
+} from '@matricarmz/shared';
 import {
   WAREHOUSE_INCOMING_SOURCE_LABELS,
   WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE,
@@ -65,6 +71,9 @@ type EditableLine = {
   /** Серийные номера строки: через запятую/перенос; пусто — деталь количественная. */
   serialNumbers: string;
   defectOrigin: DefectOrigin | null;
+  /** Партия деталей и её этап для недоговорного списания брака/утиля. */
+  partLotId: string | null;
+  partLotFromState: string;
 };
 
 const INCOMING_DOC_TYPES: WarehouseDocumentType[] = [
@@ -88,9 +97,13 @@ function isUuidLike(value: string): boolean {
 function toEditableLine(line: WarehouseDocumentLineDto, index: number): EditableLine {
   let defectOrigin: DefectOrigin | null = null;
   let serialNumbers: string[] = [];
+  let partLotId = '';
+  let partLotFromState = '';
   try {
     const payload = line.payloadJson ? JSON.parse(line.payloadJson) as Record<string, unknown> : null;
     serialNumbers = parsePartSerialNumbers(payload?.serialNumbers ?? payload?.serials ?? payload?.serialNumber);
+    if (typeof payload?.partLotId === 'string') partLotId = payload.partLotId.trim();
+    if (typeof payload?.partLotFromState === 'string') partLotFromState = payload.partLotFromState.trim();
     const raw = payload?.defectOrigin;
     if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
       const value = raw as Record<string, unknown>;
@@ -122,6 +135,8 @@ function toEditableLine(line: WarehouseDocumentLineDto, index: number): Editable
     reason: line.reason ?? '',
     serialNumbers: serialNumbers.join(', '),
     defectOrigin,
+    partLotId: partLotId || null,
+    partLotFromState,
   };
 }
 
@@ -144,6 +159,8 @@ function createEmptyLine(index: number): EditableLine {
     reason: '',
     serialNumbers: '',
     defectOrigin: null,
+    partLotId: null,
+    partLotFromState: '',
   };
 }
 
@@ -188,6 +205,7 @@ export function StockDocumentDetailsPage(props: {
   const [defectVersions, setDefectVersions] = useState<DefectConductedVersionSummary[]>([]);
   const [defectHistory, setDefectHistory] = useState<DefectPartHistoryEvent[]>([]);
   const [lines, setLines] = useState<EditableLine[]>([]);
+  const [partLots, setPartLots] = useState<PartLotRecord[]>([]);
   const [incomingSaveStatus, setIncomingSaveStatus] = useState<'draft' | 'planned'>('draft');
   const isIncoming = INCOMING_DOC_TYPES.includes(docType);
   // Ф3 (G3): адресная выдача/списание — привязка к двигателю/наряду (опциональная, анти-бюрократия).
@@ -207,6 +225,8 @@ export function StockDocumentDetailsPage(props: {
   }, [lookups.writeoffReasons]);
   const contractSelected = Boolean(contractId.trim());
   const writeoffByContract = isWriteoff && contractSelected;
+  /** Недоговорное списание: оператор явно указывает партию и этап списания. */
+  const showPartLotLink = isWriteoff && !contractSelected;
   const contractLabel = contractOptions.find((option) => option.id === contractId)?.label ?? '';
   // Сохраняем договор только как идентификатор: сервер проверяет, что такой договор есть
   // (промт КАРМАНА #877, п.9). Старый свободный текст в этом поле — не договор.
@@ -333,6 +353,30 @@ export function StockDocumentDetailsPage(props: {
     if (reason !== contractWriteoffReason.id) setReason(contractWriteoffReason.id);
   }, [contractId, contractWriteoffReason, isWriteoff, reason]);
 
+  useEffect(() => {
+    if (!isWriteoff || contractSelected) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const result = await window.matrica.partLots.list({});
+        if (!cancelled) setPartLots(result?.ok && Array.isArray(result.rows) ? result.rows : []);
+      } catch {
+        if (!cancelled) setPartLots([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [contractSelected, isWriteoff]);
+
+  useEffect(() => {
+    if (!isWriteoff || !contractSelected) return;
+    setLines((current) => {
+      if (!current.some((line) => line.partLotId || line.partLotFromState)) return current;
+      return current.map((line) => ({ ...line, partLotId: null, partLotFromState: '' }));
+    });
+  }, [contractSelected, isWriteoff]);
+
   // Ф3 (G3): справочники двигателей/нарядов подгружаются лениво для адресных и связанных с дефектовкой типов.
   // Нет прав на разделы — селекты остаются пустыми, привязка просто недоступна (не ошибка).
   const addressableRefsLoaded = useRef(false);
@@ -427,6 +471,14 @@ export function StockDocumentDetailsPage(props: {
     setLines((prev) => prev.map((line, lineIndex) => (lineIndex === index ? { ...line, ...patch } : line)));
   }
 
+  function changeContractId(value: string | null | undefined) {
+    const next = value ?? '';
+    setContractId(next);
+    if (next.trim() && isWriteoff) {
+      setLines((current) => current.map((line) => ({ ...line, partLotId: null, partLotFromState: '' })));
+    }
+  }
+
   async function loadInventoryLines() {
     if (!warehouseId) {
       setStatus('Для загрузки остатков выберите склад в шапке документа.');
@@ -460,6 +512,8 @@ export function StockDocumentDetailsPage(props: {
         reason: '',
         serialNumbers: '',
         defectOrigin: null,
+        partLotId: null,
+        partLotFromState: '',
       }));
     setLines(nextLines);
     setStatus(nextLines.length ? 'Остатки загружены. Укажите фактическое количество.' : 'На выбранном складе нет остатков.');
@@ -510,6 +564,10 @@ export function StockDocumentDetailsPage(props: {
       if (docType === 'customer_supplied' && !line.defectOrigin) {
         return `В строке ${index + 1} выберите исходную строку проведённой дефектовки.`;
       }
+      if (showPartLotLink && (line.partLotId || line.partLotFromState)) {
+        if (!line.partLotId) return `В строке ${index + 1} выберите партию`;
+        if (!line.partLotFromState) return `В строке ${index + 1} выберите этап списания партии`;
+      }
     }
     return null;
   }
@@ -529,6 +587,10 @@ export function StockDocumentDetailsPage(props: {
     if (line.defectOrigin) payload.defectOrigin = line.defectOrigin;
     const serials = parsePartSerialNumbers(line.serialNumbers);
     if (serials.length > 0) payload.serialNumbers = serials;
+    if (showPartLotLink && line.partLotId) {
+      payload.partLotId = line.partLotId;
+      if (line.partLotFromState) payload.partLotFromState = line.partLotFromState;
+    }
     return {
       qty: Number(line.qty || 0),
       ...(line.price.trim() ? { price: Number(line.price), cost: Number(line.price) } : {}),
@@ -970,7 +1032,7 @@ export function StockDocumentDetailsPage(props: {
               placeholder="Договор (опц.)"
               showAllWhenEmpty
               emptyQueryLimit={15}
-              onChange={(value) => setContractId(value ?? '')}
+              onChange={changeContractId}
             />
           ) : null}
           {isWriteoff ? <div>Договор</div> : null}
@@ -982,7 +1044,7 @@ export function StockDocumentDetailsPage(props: {
               placeholder="Договор (опц.)"
               showAllWhenEmpty
               emptyQueryLimit={15}
-              onChange={(value) => setContractId(value ?? '')}
+              onChange={changeContractId}
             />
           ) : null}
           {writeoffByContract && !contractWriteoffReason ? (
@@ -1119,6 +1181,16 @@ export function StockDocumentDetailsPage(props: {
               {isInventory ? <th style={{ textAlign: 'left' }} data-col-kind="num" title="Корр.">Корр.</th> : null}
               {isInventory ? <th style={{ textAlign: 'left' }} data-col-kind="num" title="Дельта">Дельта</th> : null}
               {!isInventory ? <th style={{ textAlign: 'left' }} data-col-kind="num" title="Кол-во">Кол-во</th> : null}
+              {showPartLotLink ? (
+                <th style={{ textAlign: 'left' }} data-col-kind="text" title="Партия, движение которой идёт этим списанием">
+                  Партия (учёт)
+                </th>
+              ) : null}
+              {showPartLotLink ? (
+                <th style={{ textAlign: 'left' }} data-col-kind="text" title="С какого этапа партии списываем">
+                  Этап партии
+                </th>
+              ) : null}
               {showSerials ? <th style={{ textAlign: 'left' }} data-col-kind="text" title="Серийные номера — через запятую">Серийные номера</th> : null}
               <th style={{ textAlign: 'left' }} data-col-kind="num" title="Цена">Цена</th>
               <th style={{ textAlign: 'left' }}>Ед.</th>
@@ -1148,6 +1220,12 @@ export function StockDocumentDetailsPage(props: {
                         event.nomenclatureId === line.nomenclatureId &&
                         event.eventType === 'replacement_required',
                     )
+                  : [];
+                const selectedPartLot = line.partLotId
+                  ? partLots.find((lot) => lot.id === line.partLotId) ?? null
+                  : null;
+                const lotsForNomenclature = line.nomenclatureId
+                  ? partLots.filter((lot) => lot.nomenclatureId === line.nomenclatureId)
                   : [];
                 return (
                   <tr
@@ -1222,7 +1300,10 @@ export function StockDocumentDetailsPage(props: {
                           : {})}
                         onChange={(value) => {
                           pushRecent('nomenclatureId', value);
-                          updateLine(idx, { nomenclatureId: value });
+                          updateLine(idx, {
+                            nomenclatureId: value,
+                            ...(showPartLotLink ? { partLotId: null, partLotFromState: '' } : {}),
+                          });
                         }}
                         {...(props.onOpenNomenclature ? { onOpen: props.onOpenNomenclature } : {})}
                       />
@@ -1308,6 +1389,44 @@ export function StockDocumentDetailsPage(props: {
                     {!isInventory ? (
                       <td data-col-kind="num">
                         <Input type="number" value={line.qty} disabled={!canEditDocument} onChange={(e) => updateLine(idx, { qty: e.target.value })} />
+                      </td>
+                    ) : null}
+                    {showPartLotLink ? (
+                      <td data-col-kind="text" style={{ minWidth: 240 }}>
+                        <select
+                          value={line.partLotId ?? ''}
+                          disabled={!canEditDocument || !line.nomenclatureId}
+                          onChange={(event) =>
+                            updateLine(idx, { partLotId: event.target.value || null, partLotFromState: '' })
+                          }
+                          style={{ width: '100%', padding: '7px 8px' }}
+                          data-part-lot-id
+                        >
+                          <option value="">— не указана —</option>
+                          {lotsForNomenclature.map((lot) => (
+                            <option key={lot.id} value={lot.id}>
+                              {lot.lotNo} · {lot.contractLabel ?? 'без договора'} · на заводе {lot.balance.atPlant}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    ) : null}
+                    {showPartLotLink ? (
+                      <td data-col-kind="text" style={{ minWidth: 160 }}>
+                        <select
+                          value={line.partLotFromState}
+                          disabled={!canEditDocument || !line.partLotId}
+                          onChange={(event) => updateLine(idx, { partLotFromState: event.target.value })}
+                          style={{ width: '100%', padding: '7px 8px' }}
+                          data-part-lot-state
+                        >
+                          <option value="">—</option>
+                          {PART_LOT_IN_PLANT_STATES.map((state) => (
+                            <option key={state} value={state}>
+                              {PART_LOT_STATE_LABELS[state]} ({selectedPartLot?.balance.byState[state] ?? 0})
+                            </option>
+                          ))}
+                        </select>
                       </td>
                     ) : null}
                     {showSerials ? (

@@ -3287,7 +3287,7 @@ export const erpPartLotMovements = pgTable(
   {
     id: uuid('id').primaryKey(),
     lotId: uuid('lot_id').notNull(),
-    /** receipt | move. */
+    /** receipt | move | scrap. */
     movementType: text('movement_type').notNull(),
     /** Складской документ-источник (приход по договору): одна живая строка на (документ, партия). */
     sourceDocumentId: uuid('source_document_id'),
@@ -3306,8 +3306,8 @@ export const erpPartLotMovements = pgTable(
     lotIdx: index('erp_part_lot_movements_lot_idx').on(t.lotId),
     occurredIdx: index('erp_part_lot_movements_occurred_idx').on(t.occurredAt),
     sourceDocumentIdx: index('erp_part_lot_movements_source_document_idx').on(t.sourceDocumentId),
-    sourceDocumentLotUq: uniqueIndex('erp_part_lot_movements_source_document_lot_uq')
-      .on(t.sourceDocumentId, t.lotId)
+    sourceDocumentLotStateUq: uniqueIndex('erp_part_lot_movements_source_document_lot_state_uq')
+      .on(t.sourceDocumentId, t.lotId, sql`coalesce(${t.fromState}, '')`, t.toState)
       .where(sql`${t.sourceDocumentId} is not null and ${t.deletedAt} is null`),
   }),
 );

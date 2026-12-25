@@ -78,7 +78,9 @@ import {
 } from './partInstanceService.js';
 import {
   applyPartLotReceiptsFromDocument,
+  applyPartLotScrapsFromDocument,
   applyPartLotShipmentsFromDocument,
+  previewPartLotScraps,
   previewPartLotShipments,
 } from './partLotService.js';
 
@@ -4618,6 +4620,14 @@ export async function postWarehouseDocument(args: {
     const lotReceiptLines: Array<{ nomenclatureId: string; qty: number }> = [];
     // Отгрузка по договору (stock_writeoff с договором в шапке) двигает готовое в «отгружено».
     const lotShipmentLines: Array<{ nomenclatureId: string; qty: number }> = [];
+    // Недоговорное списание с явной партией: списывает выбранный этап в «списано».
+    const lotScrapLines: Array<{
+      lotId: string;
+      fromState: string;
+      nomenclatureId: string;
+      qty: number;
+      note: string | null;
+    }> = [];
     const partInstanceCandidates: Array<{
       nomenclatureId: string;
       serialNumbers: string[];
@@ -4797,6 +4807,8 @@ export async function postWarehouseDocument(args: {
       } else if (String(header.docType) === 'stock_writeoff') {
         if (qty <= 0) continue;
         const warehouseId = strField(payload, 'warehouseId') ?? strField(headerPayload, 'warehouseId') ?? 'default';
+        const partLotId = strField(payload, 'partLotId');
+        const partLotFromState = strField(payload, 'partLotFromState');
         // Промт КАРМАНА #877, п.13: позиция, пришедшая по контракту, списывается на основании
         // того же контракта. Если в шапке договора нет — берём договор последнего прихода этой
         // позиции (так списание из ремонтного фонда и закрытие наряда наследуют договор).
@@ -4805,7 +4817,26 @@ export async function postWarehouseDocument(args: {
         // Только явный договор в шапке — это отгрузка заказчику (сервер сам ставит причину
         // «Списание по договору»). Наследованный договор — обычное списание, этапы партии
         // оно не двигает.
-        if (headerContractId) lotShipmentLines.push({ nomenclatureId, qty });
+        if (headerContractId) {
+          if (partLotId || partLotFromState) {
+            return {
+              ok: false,
+              error: `В строке ${line.lineNo} договор уже указан в шапке: партия отгружается по договору, поле партии не нужно`,
+            };
+          }
+          lotShipmentLines.push({ nomenclatureId, qty });
+        } else if (partLotId || partLotFromState) {
+          if (!partLotId || !partLotFromState) {
+            return { ok: false, error: `В строке ${line.lineNo} укажите и партию, и этап списания` };
+          }
+          lotScrapLines.push({
+            lotId: partLotId,
+            fromState: partLotFromState,
+            nomenclatureId,
+            qty,
+            note: strField(payload, 'note') ?? null,
+          });
+        }
       } else if (String(header.docType) === 'stock_transfer') {
         if (qty <= 0) continue;
         const fromWarehouseId = strField(payload, 'fromWarehouseId') ?? strField(headerPayload, 'fromWarehouseId');
@@ -4842,6 +4873,10 @@ export async function postWarehouseDocument(args: {
 
     if (headerContractId && lotShipmentLines.length > 0) {
       const lotCheck = await previewPartLotShipments({ contractId: headerContractId, lines: lotShipmentLines });
+      if (!lotCheck.ok) return { ok: false, error: lotCheck.error };
+    }
+    if (lotScrapLines.length > 0) {
+      const lotCheck = await previewPartLotScraps({ lines: lotScrapLines });
       if (!lotCheck.ok) return { ok: false, error: lotCheck.error };
     }
 
@@ -5155,6 +5190,16 @@ export async function postWarehouseDocument(args: {
         actor: args.actor,
       });
       if (!lotShipment.ok) console.warn('[warehouseService] part lot shipment failed:', lotShipment.error);
+    }
+    if (lotScrapLines.length > 0) {
+      const lotScrap = await applyPartLotScrapsFromDocument({
+        sourceDocumentId: args.documentId,
+        documentRef: String(header.docNo ?? ''),
+        occurredAt: ts,
+        lines: lotScrapLines,
+        actor: args.actor,
+      });
+      if (!lotScrap.ok) console.warn('[warehouseService] part lot scrap failed:', lotScrap.error);
     }
     return { ok: true, id: args.documentId, posted: true, ...(partInstances ? { partInstances } : {}) };
   } catch (e) {

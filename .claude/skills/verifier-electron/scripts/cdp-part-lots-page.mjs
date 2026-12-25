@@ -22,6 +22,10 @@
  * 10. после перезагрузки — карточка партии по договору в UI (журнал помнит номера
  *     прихода и отгрузки) и отчёт по своему договору: TEST-PART (план 24, поступило 24,
  *     отгружено 7), итог плана 39.
+ * 11. недоговорное списание брака (T13, решение владельца 25.12): в карточке
+ *     складского списания выбираются партия и этап (поля «Партия (учёт)» /
+ *     «Этап партии»), документ проводится, партия уменьшается на выбранном этапе
+ *     и растёт «Списано»; журнал помнит номер документа.
  *
  *  Свежий стенд: тип contract может не иметь EAV-атрибутов секций — смоук заводит их
  *  через админский мост, как это делает карточка договора при первом открытии.
@@ -602,6 +606,152 @@ async function main() {
     note(Boolean(report.total) && report.total[1] === '39', 'итог отчёта: план 39 (позиция без прихода учтена)', report.total);
     await shot(ws, '4-contract-report');
   }
+
+  // T13, часть 2: недоговорное списание брака — партия и этап выбираются в строке
+  // складского документа. Сначала готовим отдельную партию через мост, затем
+  // проходим живой путь оператора: документ → поле партии/этапа → сохранить → провести.
+  const scrapSetup = await evaluate(
+    ws,
+    `const nomId = ${JSON.stringify(fixture.nomId)};
+     const res = await call(() => window.matrica.partLots.receipt({
+       nomenclatureId: nomId,
+       qty: 10,
+       occurredAt: Date.now(),
+       note: 'SMOKE-LOT-SCRAP-' + Date.now(),
+       createNew: true,
+     }), 30000);
+     if (!res || !res.ok || !res.lot) return { ok: false, reason: 'партия для списания не создана: ' + (res && res.error ? res.error : '') };
+     const lotId = String(res.lot.id);
+     const mv = await call(() => window.matrica.partLots.move({ lotId, fromState: 'incoming', toState: 'in_repair', qty: 4 }), 15000);
+     if (!mv || !mv.ok) return { ok: false, reason: 'перевод партии в ремонт не прошёл: ' + (mv && mv.error ? mv.error : ''), lotId };
+     const docNo = 'SMK-LOT-SCRAP-' + String(Date.now()).slice(-8);
+     const draft = await call(() => window.matrica.warehouse.documentCreate({
+       docType: 'stock_writeoff',
+       docNo,
+       docDate: Date.now(),
+       header: { warehouseId: 'default', reason: null },
+       lines: [{ qty: 3, nomenclatureId: nomId, warehouseId: 'default', price: 0, note: 'SMOKE-LOT-SCRAP' }],
+     }), 30000);
+     if (!draft || !draft.ok || !draft.id) return { ok: false, reason: 'черновик списания не создан: ' + (draft && draft.error ? draft.error : '') };
+     return { ok: true, lotId, lotNo: String(res.lot.lotNo), docId: String(draft.id), docNo };`,
+    90000,
+  );
+  note(scrapSetup.ok, 'фикстура: партия 10 шт. (4 в ремонте) и недоговорное списание на 3 шт.', scrapSetup.ok ? { lotNo: scrapSetup.lotNo, docNo: scrapSetup.docNo } : scrapSetup);
+  if (!scrapSetup.ok) throw new Error('фикстура списания: ' + scrapSetup.reason);
+
+  const docsMenu = await openSection(ws, 'Склад', 'Документы');
+  note(Boolean(docsMenu && docsMenu.ok), 'меню: Склад → Документы', docsMenu);
+  const docSearch = await evaluate(
+    ws,
+    `const want = ${JSON.stringify(scrapSetup.docNo)};
+     for (let i = 0; i < 80; i++) {
+       const inp = vis('input').find((x) => /Поиск по номеру/.test(x.placeholder || ''));
+       if (inp) {
+         setVal(inp, want);
+         for (let j = 0; j < 40; j++) {
+           const tr = vis('tr').find((r) => txt(r).includes(want));
+           if (tr) {
+             click(tr);
+             for (let k = 0; k < 80; k++) {
+               const lotSel = vis('[data-part-lot-id]', activePane())[0];
+               if (lotSel) {
+                 const th = [...activePane().querySelectorAll('th')].map((x) => txt(x));
+                 const stateSel = vis('[data-part-lot-state]', activePane())[0];
+                 return {
+                   ok: true,
+                   headers: th.includes('Партия (учёт)') && th.includes('Этап партии'),
+                   lotOptions: [...lotSel.options].map((o) => txt(o)),
+                   stageOptions: stateSel ? [...stateSel.options].map((o) => txt(o)) : [],
+                 };
+               }
+               await wait(400);
+             }
+             return { ok: false, reason: 'карточка документа не открылась или в строке нет полей партии' };
+           }
+           await wait(300);
+         }
+         return { ok: false, reason: 'строка документа ' + want + ' не найдена' };
+       }
+       await wait(400);
+     }
+     return { ok: false, reason: 'список документов не открылся' };`,
+    90000,
+  );
+  note(docSearch.ok, 'карточка недоговорного списания открыта в UI', docSearch.ok ? { headers: docSearch.headers } : docSearch);
+  if (!docSearch.ok) throw new Error('карточка списания: ' + docSearch.reason);
+  note(docSearch.headers, 'у строки списания есть колонки «Партия (учёт)» и «Этап партии»');
+
+  const scrapUi = await evaluate(
+    ws,
+    `const lotId = ${JSON.stringify(scrapSetup.lotId)};
+     const lotSel = vis('[data-part-lot-id]', activePane())[0];
+     const stateSel = vis('[data-part-lot-state]', activePane())[0];
+     if (!lotSel || !stateSel) return { ok: false, reason: 'поля партии/этапа не найдены' };
+     if (![...lotSel.options].some((o) => o.value === lotId)) {
+       return { ok: false, reason: 'в списке партий нет SMOKE-партии', options: [...lotSel.options].map((o) => txt(o)).slice(0, 8) };
+     }
+     setVal(lotSel, lotId);
+     await wait(500);
+     const stateSel2 = vis('[data-part-lot-state]', activePane())[0];
+     if (!stateSel2) return { ok: false, reason: 'поле этапа пропало после выбора партии' };
+     setVal(stateSel2, 'in_repair');
+     await wait(500);
+     const save = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b) === 'Сохранить');
+     if (!save) return { ok: false, reason: 'кнопки «Сохранить» нет' };
+     click(save);
+     await wait(2200);
+     const lotAfterSave = vis('[data-part-lot-id]', activePane())[0];
+     const stateAfterSave = vis('[data-part-lot-state]', activePane())[0];
+     if (!lotAfterSave || !stateAfterSave) return { ok: false, reason: 'после сохранения полей партии нет' };
+     if (lotAfterSave.value !== lotId || stateAfterSave.value !== 'in_repair') {
+       return { ok: false, reason: 'выбранные партия/этап не сохранились', lotValue: lotAfterSave.value, stateValue: stateAfterSave.value };
+     }
+     const post = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b) === 'Провести');
+     if (!post) return { ok: false, reason: 'кнопки «Провести» нет' };
+     click(post);
+     await wait(2800);
+     return { ok: true, lotValue: lotAfterSave.value, stateValue: stateAfterSave.value };`,
+    90000,
+  );
+  note(scrapUi.ok, 'в строке выбраны партия и этап, документ сохранён и проведён', scrapUi);
+  if (!scrapUi.ok) throw new Error('списание брака в UI: ' + scrapUi.reason);
+
+  const scrapResult = await evaluate(
+    ws,
+    `const lotId = ${JSON.stringify(scrapSetup.lotId)};
+     const docId = ${JSON.stringify(scrapSetup.docId)};
+     const card = await call(() => window.matrica.partLots.get(lotId), 15000);
+     if (!card || !card.ok) return { ok: false, reason: 'карточка партии не прочитана' };
+     const doc = await call(() => window.matrica.warehouse.documentGet(docId), 15000);
+     const line = (doc && doc.ok ? doc.document.lines : [])[0];
+     let payload = null;
+     try { payload = line && line.payloadJson ? JSON.parse(line.payloadJson) : null; } catch (e) {}
+     return {
+       ok: true,
+       incoming: card.lot.balance.byState.incoming,
+       inRepair: card.lot.balance.byState.in_repair,
+       scrapped: card.lot.balance.scrapped,
+       atPlant: card.lot.balance.atPlant,
+       docRefs: card.movements.map((m) => String(m.documentRef || '')),
+       status: doc && doc.ok ? doc.document.header.status : null,
+       payloadLot: payload ? payload.partLotId : null,
+       payloadState: payload ? payload.partLotFromState : null,
+     };`,
+    60000,
+  );
+  note(
+    scrapResult.ok && scrapResult.incoming === 6 && scrapResult.inRepair === 1 && scrapResult.scrapped === 3 && scrapResult.atPlant === 7,
+    'списание брака: было 4 в ремонте → 1 в ремонте и 3 списано, на заводе 7',
+    scrapResult,
+  );
+  note(scrapResult.status === 'posted', 'документ списания проведён', { status: scrapResult.status });
+  note(
+    scrapResult.payloadLot === scrapSetup.lotId && scrapResult.payloadState === 'in_repair',
+    'строка документа сохранила партию и этап',
+    { lot: scrapResult.payloadLot, state: scrapResult.payloadState },
+  );
+  note(scrapResult.docRefs.includes(scrapSetup.docNo), 'журнал партии помнит номер акта списания', { docNo: scrapSetup.docNo });
+  await shot(ws, '5-scrap-writeoff');
 
   const failed = steps.filter((s) => !s.ok);
   writeFileSync(OUT, JSON.stringify({ verdict: failed.length === 0 ? 'PASS' : 'FAIL', steps }, null, 2));
