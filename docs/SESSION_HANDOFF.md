@@ -43,14 +43,16 @@
 - PR нитки: #2592 (ядро партий), #2593 (закрытие T11), #2594 (CDP-смоук 22 PASS),
   #2595 (приход по документу, 0158), #2596 (отчёт с позициями без прихода), #2597 (отгрузка по договору),
   #2598 (расширенный смоук 35/35 PASS), #2600 (списание брака, 0159), #2601 (экземпляры
-  в партии, 0160); T10 (стоимости в отчётах сборки) — PR #2602.
+  в партии, 0160); T10 (стоимости в отчётах сборки) — PR #2602; этап 3 (отчёт по договору
+  в общем каталоге и печать) — PR #2604.
 - Открытых PR: нет.
 - Стенд: `lane3` (backend 3004, renderer 5176, CDP 9225, БД `matricarmz_dev_lane3`), свой лаунчер
   `.verifier-electron/start-lane3-backend.ps1`; миграции 0157–0160 накатаны. Смоук —
-  `cdp-part-lots-page.mjs` (50 PASS, включая экземпляры в партии), `cdp-assembly-reports.mjs`
+  `cdp-part-lots-page.mjs` (58 PASS, включая отчёт в каталоге и экземпляры в партии), `cdp-assembly-reports.mjs`
   (15 PASS, цены и суммы в четырёх отчётах); отчёты —
   `evidence/2026-12-25-part-lots-*.md`, `...scrap-writeoff/report.md`,
-  `...instance-link/report.md`, `evidence/2026-12-25-assembly-reports-cost/report.md`.
+  `...instance-link/report.md`, `evidence/2026-12-25-assembly-reports-cost/report.md`,
+  `evidence/2026-12-25-part-lots-report-catalog/report.md`.
 - Прод на `v3.171.0`; миграции `0151–0156` применены; в `main` уже лежат `0157–0160`.
 - Локальные ветки после squash-мержей: `feat/engine-bulk-intake-multi-brand`,
   `feat/part-lots-scrap-writeoff`, `feat/part-instances-lot-link`, `feat/assembly-reports-cost` —
