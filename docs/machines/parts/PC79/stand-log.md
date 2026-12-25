@@ -41,3 +41,17 @@
 - **⚠️ Возврат на Node-ABI: `npx prebuild-install` в каталоге пакета, а НЕ самосборка node-gyp.** node-gyp-сборка работает, но на Windows роняет worker-пул vitest («Assertion failed: (env) != nullptr» в `node::RemoveEnvironmentCleanupHook») — прогон `electron-app` падает «Unhandled Error: Worker forks emitted error» при зелёных тестах. Официальный prebuild (`prebuild-install`) возвращает ровно тот бинарник, что ставит pnpm, и гонка исчезает. Заметка 23.11 («рабочий путь — node-gyp») верна для падения по ABI, но для возврата к pnpm-состоянию лучше prebuild.
 - **Смоук:** драйвер `.verifier-electron/lane3/cdp-search-progress.mjs` (вне git, в каталоге стенда) — вход, навигация «Производство → Поиск по файлам», режим «В папках по названию», папка-источник с тестовым деревом (120 папок / 24 000 файлов), старт поиска, поимка полосы, нажатие «Отмена», проверка статуса. Отчёт и снимки — рядом, в `.verifier-electron/lane3/`.
 - **Хитрость драйва:** полоса живёт ~200 мс из-за троттлинга, поэтому «сейчас смотрим» надо ловить ПОЛИРОВАНИЕМ DOM (цикл по 20 мс), а не одним снимком: снимок сразу после «Искать» показывает ещё состояние `start` без текущего объекта.
+
+## Стенд lane3: партии деталей (25.12.2026)
+
+- **Запуск смоука:** `migrate-and-seed.ps1 -Stand lane3` теперь накатывает и сиды (2026-12-25: миграции 0157–0158
+  накатаны); `.ps1` — с `-ExecutionPolicy Bypass -File`. Лаунчер backend — свой
+  `.verifier-electron/start-lane3-backend.ps1` (PGDATABASE=matricarmz_dev_lane3, port 3004), Electron — штатный
+  `start-electron.ps1 -Stand lane3 -Cdp`; после прогона ABI вернуть на Node (`abi-node-20261019`).
+- **⚠️ Свежая база: у типа `contract` нет EAV-атрибутов `contract_sections` / `contract_execution_parts`.**
+  Их заводит карточка договора при первом открытии (`ensureAttributeDefs` → `admin.attributeDefs.upsert`).
+  Договор, созданный через `POST /contracts` или мостом `contracts.contract.create` до этого, теряет
+  `sections_json`: агентский след отклоняется («Неизвестный атрибут: contract_sections»), а зеркало
+  затирает секции. Для смоука/API-создания договора — завести атрибуты, как карточка, и прогнать `sync.run()`.
+- **Вкладка, восстановленная из прошлой сессии, держит старый список** (страница читает данные при монтировании):
+  смоук жмёт «Обновить», как это делает оператор.
