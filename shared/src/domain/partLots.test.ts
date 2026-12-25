@@ -204,4 +204,26 @@ describe('partLots: отчёт по договору', () => {
     expect(total.scrapped).toBe(4);
     expect(total.atPlant).toBe(24);
   });
+
+  it('позиция договора без прихода видна в отчёте с планом и нулями', () => {
+    const balanceA = computePartLotBalance(movements([[20, null, 'incoming']]));
+    const { rows, total } = buildPartLotReportFromLots(
+      [lot({ nomenclatureId: 'n1', nomenclatureName: 'Люлька 1', balance: balanceA, plannedQty: 24 })],
+      [
+        { nomenclatureId: 'n1', nomenclatureName: 'Люлька 1', nomenclatureCode: null, plannedQty: 24 },
+        { nomenclatureId: 'n2', nomenclatureName: 'Каркас', nomenclatureCode: 'K-2', plannedQty: 15 },
+      ],
+    );
+    const empty = rows.find((r) => r.nomenclatureId === 'n2')!;
+    expect(empty.plan).toBe(15);
+    expect(empty.received).toBe(0);
+    expect(empty.atPlant).toBe(0);
+    expect(empty.repaired).toBe(0);
+    expect(empty.shipped).toBe(0);
+    // План существующей партии не удваивается планом позиции договора.
+    expect(rows.find((r) => r.nomenclatureId === 'n1')!.plan).toBe(24);
+    expect(total.plan).toBe(39);
+    expect(total.received).toBe(20);
+    expect(total.atPlant).toBe(20);
+  });
 });
