@@ -241,6 +241,11 @@ export const REPORT_TOTAL_LABELS: Record<string, string> = {
   annualAmountRub: 'В год, ₽',
   covered: 'Обеспечены, чел.',
   coveragePct: 'Обеспеченность, %',
+  // Партии деталей по договору: итоги отчёта по позициям.
+  receivedQty: 'Поступило, шт.',
+  inWorkQty: 'В работе, шт.',
+  readyQty: 'Готово, шт.',
+  scrappedQty: 'Списано, шт.',
 };
 
 const OPERATION_TYPE_LABELS: Record<string, string> = Object.fromEntries(

@@ -57,6 +57,7 @@ export type ReportPresetId =
   | 'assembly_composition'
   | 'assembly_consumed_period'
   | 'part_instance_history'
+  | 'part_lots_contract'
   | 'repair_fund_reserves';
 
 export type ReportFilterOption = {
@@ -427,6 +428,7 @@ export const REPORT_PRESET_THEMES: Record<ReportPresetId, readonly [ReportThemeI
   assembly_composition: ['engines', 'warehouse'],
   assembly_consumed_period: ['engines', 'warehouse'],
   part_instance_history: ['warehouse'],
+  part_lots_contract: ['warehouse', 'contracts'],
   repair_fund_reserves: ['warehouse'],
 };
 
@@ -2215,6 +2217,32 @@ export const REPORT_PRESET_DEFINITIONS: ReportPresetDefinition[] = [
       { key: 'amountRub', label: 'Сумма, ₽', kind: 'number', align: 'right' },
       { key: 'reservedAt', label: 'Резерв с', kind: 'date' },
       { key: 'author', label: 'Автор' },
+    ],
+  },
+  {
+    id: 'part_lots_contract',
+    title: 'Партии деталей по договору',
+    description:
+      'Позиции договора и их партии: план, поступление, работа, готовность, отгрузка и списание — для отчёта перед руководством.',
+    filters: [
+      {
+        type: 'select',
+        key: 'contractId',
+        label: 'Договор',
+        optionsSource: 'contracts',
+        labelHint: 'Отчёт строится по всем позициям выбранного договора. Договор обязателен.',
+      },
+    ],
+    columns: [
+      { key: 'partName', label: 'Деталь' },
+      { key: 'partCode', label: 'Код' },
+      { key: 'plan', label: 'План, шт', kind: 'number', align: 'right' },
+      { key: 'received', label: 'Поступило, шт', kind: 'number', align: 'right' },
+      { key: 'inWork', label: 'В работе, шт', kind: 'number', align: 'right' },
+      { key: 'ready', label: 'Готово, шт', kind: 'number', align: 'right' },
+      { key: 'repaired', label: 'Отремонтировано, шт', kind: 'number', align: 'right' },
+      { key: 'shipped', label: 'Отгружено, шт', kind: 'number', align: 'right' },
+      { key: 'scrapped', label: 'Списано, шт', kind: 'number', align: 'right' },
     ],
   },
 ];
