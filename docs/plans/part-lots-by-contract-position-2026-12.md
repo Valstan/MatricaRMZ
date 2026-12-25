@@ -74,6 +74,7 @@
 
 ## Проверка
 
-- `partLots.test.ts` — 11 тестов; typecheck shared/backend/electron — зелёные; lint —
+- `partLots.test.ts` — 12 тестов; typecheck shared/backend/electron — зелёные; lint —
   зелёный; backend — 2246 тестов; UI-гварды и карта функций — зелёные.
-- CDP-смоук страницы — смоук прогнан / не гнался (указать в PR).
+- CDP-смоук страницы пройден 25.12.2026 на стенде lane3: 22 проверки PASS, отчёт по договору
+  пропущен (на стенде нет договоров). Отчёт и кадры — `docs/evidence/2026-12-25-part-lots-smoke/report.md`.
