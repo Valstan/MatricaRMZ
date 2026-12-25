@@ -30,6 +30,9 @@
  *     договору с серийными номерами автоматически ставит экземплярам `lot_id`;
  *     карточка партии показывает экземпляры, в карточке экземпляра партию можно
  *     сменить вручную.
+ * 13. этап 3: отчёт «Партии деталей по договору» есть в общем каталоге отчётов
+ *     (Контроль и аналитика → Отчёты), фильтр «Договор», строится по позициям,
+ *     показывает план/поступило/отгружено и итог, у отчёта есть кнопка «Печать».
  *
  *  Свежий стенд: тип contract может не иметь EAV-атрибутов секций — смоук заводит их
  *  через админский мост, как это делает карточка договора при первом открытии.
@@ -610,6 +613,93 @@ async function main() {
     note(Boolean(report.total) && report.total[1] === '39', 'итог отчёта: план 39 (позиция без прихода учтена)', report.total);
     await shot(ws, '4-contract-report');
   }
+
+  // Этап 3: отчёт «Партии деталей по договору» в ОБЩЕМ каталоге отчётов и печать.
+  const catalogMenu = await openSection(ws, 'Контроль и аналитика', 'Отчёты');
+  note(Boolean(catalogMenu && catalogMenu.ok), 'меню: Контроль и аналитика → Отчёты', catalogMenu);
+  const catalogOpen = await evaluate(
+    ws,
+    `for (let i = 0; i < 60; i++) {
+       const inp = [...document.querySelectorAll('input')].find((x) => /Поиск по названию и описанию/.test(x.placeholder || ''));
+       if (inp) return { ok: true };
+       await wait(500);
+     }
+     return { ok: false, reason: 'каталог отчётов не открылся' };`,
+    60000,
+  );
+  note(catalogOpen.ok, 'каталог отчётов открыт', catalogOpen);
+  if (!catalogOpen.ok) throw new Error('каталог отчётов: ' + catalogOpen.reason);
+
+  const catalogPreset = await evaluate(
+    ws,
+    `const inp = [...document.querySelectorAll('input')].find((x) => /Поиск по названию и описанию/.test(x.placeholder || ''));
+     if (!inp) return { ok: false, reason: 'нет поиска по шаблонам' };
+     setVal(inp, 'Партии деталей по договору');
+     await wait(900);
+     const card = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b).includes('Партии деталей по договору'));
+     if (!card) return { ok: false, reason: 'пресет не найден в каталоге' };
+     click(card);
+     for (let i = 0; i < 60; i++) {
+       const title = [...document.querySelectorAll('*')].find((e) => txt(e) === 'Фильтры и настройки: Партии деталей по договору');
+       if (title) return { ok: true, title: txt(title) };
+       await wait(500);
+     }
+     return { ok: false, reason: 'страница отчёта не открылась' };`,
+    90000,
+  );
+  note(catalogPreset.ok, 'в каталоге найден и открыт шаблон «Партии деталей по договору»', catalogPreset);
+  if (!catalogPreset.ok) throw new Error('каталог: ' + catalogPreset.reason);
+
+  const catalogReport = await evaluate(
+    ws,
+    `const contractNo = ${JSON.stringify(stockLink.contractNo)};
+     const inp = [...document.querySelectorAll('input')].find((x) => /Начните вводить для поиска/.test(x.placeholder || ''));
+     if (!inp) return { ok: false, reason: 'нет фильтра «Договор»' };
+     inp.focus(); click(inp); await wait(300);
+     setVal(inp, contractNo);
+     await wait(1200);
+     const row = [...document.querySelectorAll('[data-idx]')].find((e) => txt(e).includes(contractNo));
+     if (!row) {
+       return { ok: false, reason: 'в списке договоров нет ' + contractNo, popup: txt(document.querySelector('[data-entity-lookup-popup]')).slice(0, 300) };
+     }
+     click(row);
+     await wait(700);
+     const btn = [...document.querySelectorAll('button')].filter(visible).find((b) => txt(b) === 'Сформировать отчёт');
+     if (!btn) return { ok: false, reason: 'нет кнопки «Сформировать отчёт»' };
+     click(btn);
+     for (let i = 0; i < 80; i++) {
+       const root = document.querySelector('.report-preview-root');
+       if (root && root.querySelector('table')) {
+         const rows = [...root.querySelectorAll('table tbody tr')].map((r) => [...r.querySelectorAll('td')].map((td) => txt(td)));
+         return {
+           ok: true,
+           text: txt(root),
+           rows,
+           hasPrint: [...document.querySelectorAll('button')].filter(visible).some((b) => txt(b) === 'Печать'),
+         };
+       }
+       await wait(400);
+     }
+     return { ok: false, reason: 'отчёт не построился' };`,
+    120000,
+  );
+  note(catalogReport.ok, 'отчёт по договору строится из общего каталога', catalogReport.ok ? { rows: catalogReport.rows.length } : catalogReport);
+  if (!catalogReport.ok) throw new Error('отчёт в каталоге: ' + catalogReport.reason);
+  // Общая таблица отчётов добавляет слева колонку номера строки: [№, деталь, код, план,
+  // поступило, в работе, готово, отремонтировано, отгружено, списано].
+  const catPart = catalogReport.rows.find((r) => String(r[1] ?? '').includes('TEST-PART'));
+  note(
+    Boolean(catPart) && catPart[3] === '24' && catPart[4] === '24' && catPart[8] === '7',
+    'в отчёте из каталога позиция TEST-PART: план 24, поступило 24, отгружено 7',
+    catPart,
+  );
+  note(
+    Boolean(catalogReport.text && catalogReport.text.includes('План, шт.: 39')),
+    'итог отчёта из каталога: план 39',
+  );
+  note(Boolean(catalogReport.text && catalogReport.text.includes(stockLink.contractNo)), 'в отчёте указан номер договора', { contractNo: stockLink.contractNo });
+  note(Boolean(catalogReport.hasPrint), 'у отчёта из каталога есть кнопка «Печать»');
+  await shot(ws, '4b-catalog-report');
 
   // T13, часть 2: недоговорное списание брака — партия и этап выбираются в строке
   // складского документа. Сначала готовим отдельную партию через мост, затем

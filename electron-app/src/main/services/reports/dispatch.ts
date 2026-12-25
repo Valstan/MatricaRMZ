@@ -43,6 +43,7 @@ import {
   buildPpeUnissuedReport,
   buildPpeWriteoffsReport,
 } from './presets/ppe.js';
+import { buildPartLotsContractReport } from './presets/partLots.js';
 import { app } from 'electron';
 
 import { appendMainLogLine } from '../../utils/logger.js';
@@ -178,6 +179,8 @@ async function dispatchReportPreset(
     return buildPartInstanceHistoryReport(db, args.filters, ctx);
       case 'repair_fund_reserves':
         return buildRepairFundReservesReport(db, args.filters, ctx);
+      case 'part_lots_contract':
+        return buildPartLotsContractReport(db, args.filters, ctx);
       default:
         // Снятые id (`engine_factory_stages`, `engines_at_plant`) резолвятся в живой пресет
         // `engines` — старые ярлыки ведут на работающий экран, а не в «больше не выпускается».

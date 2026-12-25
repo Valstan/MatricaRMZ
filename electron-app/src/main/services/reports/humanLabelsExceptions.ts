@@ -141,6 +141,12 @@ export const HUMAN_LABEL_GUARD_UNCOVERED_PRESETS: HumanLabelGuardUncoveredPreset
       'Журнал экземпляров читается из локальной реплики, но синтетическая фикстура сторожа не содержит ' +
       'ни `erp_part_instances`, ни `erp_part_instance_events`; нужна своя фикстура событий.',
   },
+  {
+    presetId: 'part_lots_contract',
+    reason:
+      'Партии живут только в серверных таблицах `erp_part_lots`/`erp_part_lot_movements` и читаются через ' +
+      'REST `/warehouse/part-lots/contract-report` — локальная фикстура строк не даёт; нужен стаб HTTP-слоя.',
+  },
 ];
 
 /**
