@@ -202,6 +202,14 @@ export type PartLotReportRow = {
   scrapped: number;
 };
 
+/** Позиция договора, ещё не получившая партию: нужна в отчёте, чтобы план был виден целиком. */
+export type PartLotContractPosition = {
+  nomenclatureId: string;
+  nomenclatureName: string | null;
+  nomenclatureCode: string | null;
+  plannedQty: number;
+};
+
 function emptyReportRow(nomenclatureId: string, nomenclatureName: string | null, nomenclatureCode: string | null): PartLotReportRow {
   return {
     nomenclatureId,
@@ -225,7 +233,10 @@ function emptyReportRow(nomenclatureId: string, nomenclatureName: string | null,
  * Итог по позициям договора из уже прочитанных партий: одна строка на номенклатуру
  * плюс строка «Итого». Чистое правило — сервер и тесты считают его одинаково.
  */
-export function buildPartLotReportFromLots(lots: readonly PartLotRecord[]): {
+export function buildPartLotReportFromLots(
+  lots: readonly PartLotRecord[],
+  contractPositions: readonly PartLotContractPosition[] = [],
+): {
   rows: PartLotReportRow[];
   total: PartLotReportRow;
 } {
@@ -248,6 +259,19 @@ export function buildPartLotReportFromLots(lots: readonly PartLotRecord[]): {
     row.shipped += lot.balance.shipped;
     row.scrapped += lot.balance.scrapped;
     byNomenclature.set(lot.nomenclatureId, row);
+  }
+  // Позиции договора без единого прихода не должны пропадать из отчёта:
+  // показываем план и нулевые факты. Если партия уже есть, её план (с учётом
+  // ручной правки оператора) остаётся главнее.
+  for (const position of contractPositions ?? []) {
+    if (byNomenclature.has(position.nomenclatureId)) continue;
+    const row = emptyReportRow(
+      position.nomenclatureId,
+      position.nomenclatureName,
+      position.nomenclatureCode,
+    );
+    row.plan = Math.max(0, Math.trunc(Number(position.plannedQty) || 0));
+    byNomenclature.set(position.nomenclatureId, row);
   }
   const rows = [...byNomenclature.values()].sort((a, b) =>
     String(a.nomenclatureName ?? '').localeCompare(String(b.nomenclatureName ?? ''), 'ru'),

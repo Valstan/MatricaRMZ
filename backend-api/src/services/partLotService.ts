@@ -9,7 +9,7 @@
  * Баланс считается из движений чистым правилом `computePartLotBalance`.
  */
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import {
   buildPartLotReportFromLots,
@@ -18,6 +18,7 @@ import {
   planPartLotMove,
   planPartLotReceipt,
   type PartLotBalance,
+  type PartLotContractPosition,
   type PartLotMovementRecord,
   type PartLotRecord,
   type PartLotReportRow,
@@ -26,6 +27,7 @@ import {
 
 import { db } from '../database/db.js';
 import {
+  directoryParts,
   erpContracts,
   erpNomenclature,
   erpPartLotMovements,
@@ -664,8 +666,83 @@ export async function updatePartLotPlan(args: {
 }
 
 /**
+ * Запланированные позиции договора: что должно быть по договору, даже если партии
+ * ещё нет. `partId` договора сверяется с номенклатурой по id и по directory_ref_id;
+ * если складской карточки нет — подпись берём из справочника деталей.
+ */
+async function contractPositionsOf(contractId: string): Promise<PartLotContractPosition[]> {
+  const contractRows = await db
+    .select({ sectionsJson: erpContracts.sectionsJson })
+    .from(erpContracts)
+    .where(and(eq(erpContracts.id, contractId as any), isNull(erpContracts.deletedAt)))
+    .limit(1);
+  const raw = contractRows[0]?.sectionsJson;
+  if (!raw) return [];
+  let parsed: { primary?: { parts?: Array<{ partId?: string; qty?: number }> }; addons?: Array<{ parts?: Array<{ partId?: string; qty?: number }> }> };
+  try {
+    parsed = JSON.parse(String(raw)) as typeof parsed;
+  } catch {
+    return [];
+  }
+  const qtyByPart = new Map<string, number>();
+  const sections = [parsed.primary, ...(Array.isArray(parsed.addons) ? parsed.addons : [])];
+  for (const section of sections) {
+    for (const part of section?.parts ?? []) {
+      const partId = String(part?.partId ?? '').trim();
+      if (!partId) continue;
+      qtyByPart.set(partId, (qtyByPart.get(partId) ?? 0) + Math.max(0, normalizeQty(part?.qty)));
+    }
+  }
+  if (qtyByPart.size === 0) return [];
+
+  const partIds = [...qtyByPart.keys()];
+  const noms = await db
+    .select({
+      id: erpNomenclature.id,
+      name: erpNomenclature.name,
+      code: erpNomenclature.code,
+      directoryRefId: erpNomenclature.directoryRefId,
+    })
+    .from(erpNomenclature)
+    .where(
+      and(
+        or(
+          inArray(erpNomenclature.id, partIds as any),
+          inArray(erpNomenclature.directoryRefId, partIds as any),
+        ),
+        isNull(erpNomenclature.deletedAt),
+      ),
+    );
+  const nomById = new Map(noms.map((n) => [String(n.id), n]));
+  const nomByRef = new Map(
+    noms.filter((n) => n.directoryRefId).map((n) => [String(n.directoryRefId), n]),
+  );
+  const dirParts = await db
+    .select({ id: directoryParts.id, name: directoryParts.name, code: directoryParts.code })
+    .from(directoryParts)
+    .where(inArray(directoryParts.id, partIds as any));
+  const dirPartById = new Map(dirParts.map((p) => [String(p.id), p]));
+
+  const result = new Map<string, PartLotContractPosition>();
+  for (const [partId, plannedQty] of qtyByPart) {
+    const nom = nomById.get(partId) ?? nomByRef.get(partId) ?? null;
+    const dirPart = dirPartById.get(partId) ?? null;
+    const key = nom ? String(nom.id) : partId;
+    const prev = result.get(key);
+    result.set(key, {
+      nomenclatureId: key,
+      nomenclatureName: nom?.name ?? dirPart?.name ?? prev?.nomenclatureName ?? null,
+      nomenclatureCode: nom?.code ?? dirPart?.code ?? prev?.nomenclatureCode ?? null,
+      plannedQty: (prev?.plannedQty ?? 0) + plannedQty,
+    });
+  }
+  return [...result.values()];
+}
+
+/**
  * Отчёт по договору: по каждой позиции (номенклатуре) — план, поступило, на заводе,
- * отремонтировано, отгружено, списано. Строки и итог считаются из партий договора.
+ * отремонтировано, отгружено, списано. Помимо партий в отчёт попадают позиции
+ * договора без прихода — с планом и нулевыми фактами, чтобы план был виден целиком.
  */
 export async function buildPartLotContractReport(contractId: string): Promise<
   Result<{ rows: PartLotReportRow[]; total: PartLotReportRow }>
@@ -674,5 +751,11 @@ export async function buildPartLotContractReport(contractId: string): Promise<
   if (!id) return { ok: false, error: 'Не выбран договор' };
   const listed = await listPartLots({ contractId: id });
   if (!listed.ok) return listed;
-  return { ok: true, ...buildPartLotReportFromLots(listed.rows) };
+  let positions: PartLotContractPosition[] = [];
+  try {
+    positions = await contractPositionsOf(id);
+  } catch {
+    positions = [];
+  }
+  return { ok: true, ...buildPartLotReportFromLots(listed.rows, positions) };
 }
