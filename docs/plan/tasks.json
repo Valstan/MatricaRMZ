@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "MatricaRMZ",
-  "updatedAt": "2026-12-25T14:39:57.652Z",
+  "updatedAt": "2026-12-25T17:29:34.918Z",
   "tasks": [
     {
       "id": "T1",
@@ -235,14 +235,19 @@
       "id": "T10",
       "title": "Стоимости и суммы в четырёх отчётах сборки (T8, вариант 1)",
       "description": "",
-      "status": "todo",
+      "status": "done",
       "deps": [],
       "priority": "P2",
       "owner": "",
       "acceptance": [],
-      "notes": [],
+      "notes": [
+        {
+          "at": "2026-12-25T17:29:34.918Z",
+          "text": "T10 закрыт: в четырёх отчётах сборки — «Цена, ₽» и «Сумма, ₽»; цена — фактическая цена приходной строки на дату события (серверный /warehouse/incoming-prices, приоритет серийного номера, fallback номенклатуры из payload); нет цены — пусто и оговорка; сумма только по строкам с ценой. Тесты assemblyPrices (6), assemblyReports.cost (2), reports.test; CDP-смоук lane3 15/15 PASS."
+        }
+      ],
       "createdAt": "2026-12-24T09:47:11.627Z",
-      "updatedAt": "2026-12-24T09:47:11.628Z"
+      "updatedAt": "2026-12-25T17:29:34.917Z"
     },
     {
       "id": "T11",

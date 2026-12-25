@@ -56,6 +56,7 @@ import {
   upsertWarehouseNomenclatureTemplate,
   deleteWarehouseNomenclatureTemplate,
   listWarehouseDocuments,
+  listIncomingDocumentPrices,
   listWarehouseEngineInstances,
   listWarehouseMovements,
   getWarehouseNomenclaturePartSpec,
@@ -974,6 +975,12 @@ warehouseRouter.get('/documents/:id', requirePermission(PermissionCode.ErpDocume
   if (!id) return res.status(400).json({ ok: false, error: 'id обязателен' });
   const result = await getWarehouseDocument({ id });
   if (!result.ok) return res.status(404).json(result);
+  return res.json(result);
+});
+
+warehouseRouter.get('/incoming-prices', requirePermission(PermissionCode.ErpDocumentsView), async (_req, res) => {
+  const result = await listIncomingDocumentPrices();
+  if (!result.ok) return res.status(400).json(result);
   return res.json(result);
 });
 

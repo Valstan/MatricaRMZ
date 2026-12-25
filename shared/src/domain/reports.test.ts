@@ -251,3 +251,16 @@ describe.each(['engine_flow_by_counterparty'])('отбор отчёта %s ка�
     expect(keys.indexOf('contractIds')).toBeLessThan(keys.indexOf('brandIds'));
   });
 });
+
+describe('отчёты сборки: цена и сумма по фактической цене прихода', () => {
+  it.each(['assembly_composition', 'assembly_consumed_period', 'part_instance_history', 'repair_fund_reserves'])(
+    '%s показывает колонки «Цена, ₽» и «Сумма, ₽»',
+    (id) => {
+      const report = preset(id);
+      expect(report, `пресет ${id} на месте`).toBeTruthy();
+      const keys = report!.columns.map((column) => column.key);
+      expect(keys).toContain('priceRub');
+      expect(keys).toContain('amountRub');
+    },
+  );
+});

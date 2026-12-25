@@ -30,6 +30,37 @@ import { assemblyLinesList } from '../../assemblyLineService.js';
 import { asArray, normalizeText, readPeriod, safeJsonParse, toNumber } from '../format.js';
 import { getPreset, loadSnapshot, type ReportBuildContext, type Snapshot } from '../context.js';
 import { BRAND_MISSING, UNKNOWN_ENGINE_NUMBER_LABEL, relatedEntityLabel } from '../options.js';
+import {
+  buildIncomingPriceIndex,
+  priceAtDate,
+  type IncomingPriceIndex,
+  type IncomingPriceSourceRow,
+} from './assemblyPrices.js';
+import { httpAuthed } from '../../httpClient.js';
+
+const PRICE_METHOD_NOTE =
+  'Цена — фактическая цена приходной строки складского документа на дату события; пустая ячейка — цены нет; сумма считается только по строкам с ценой.';
+
+async function loadIncomingPriceIndex(ctx?: ReportBuildContext): Promise<IncomingPriceIndex> {
+  const apiBaseUrl = String(ctx?.apiBaseUrl ?? '').trim();
+  if (!ctx?.sysDb || !apiBaseUrl) return new Map();
+  try {
+    const res = await httpAuthed(ctx.sysDb, apiBaseUrl, '/warehouse/incoming-prices', { method: 'GET' });
+    if (!res.ok) return new Map();
+    const body = res.json as { ok?: boolean; rows?: unknown } | null;
+    const rows = body && body.ok !== false && Array.isArray(body.rows) ? body.rows : [];
+    return buildIncomingPriceIndex(rows as IncomingPriceSourceRow[]);
+  } catch {
+    return new Map();
+  }
+}
+
+function sumAmountRub(rows: ReadonlyArray<Record<string, ReportCellValue>>): number {
+  return rows.reduce((sum, row) => {
+    const amount = row.amountRub;
+    return sum + (typeof amount === 'number' && Number.isFinite(amount) ? amount : 0);
+  }, 0);
+}
 
 function engineIdentity(snapshot: Snapshot, engineId: string): { number: string; brand: string } {
   const attrs = snapshot.attrsByEntity.get(engineId) ?? {};
@@ -75,11 +106,17 @@ export async function buildAssemblyCompositionReport(
   const fetched = await loadAssemblyRows(ctx, status && status !== 'all' ? { status } : {});
   if (!fetched.ok) return { ok: false, error: fetched.error };
   const snapshot = await loadSnapshot(db);
+  const priceIndex = await loadIncomingPriceIndex(ctx);
   const rows: Array<Record<string, ReportCellValue>> = [];
+  let unpricedRows = 0;
   for (const line of fetched.rows) {
     if (engineIds.length > 0 && !engineIds.includes(line.engineEntityId)) continue;
     if (!matchesPartQuery(line, partQuery)) continue;
     const engine = engineIdentity(snapshot, line.engineEntityId);
+    const eventAt = line.installedAt ?? line.createdAt;
+    const price = priceAtDate(priceIndex, line.nomenclatureId, line.serialNumber ?? null, eventAt);
+    if (price == null) unpricedRows += 1;
+    const qty = Number(line.qty ?? 0);
     rows.push({
       engineLabel: engine.number,
       engineBrand: engine.brand,
@@ -88,6 +125,8 @@ export async function buildAssemblyCompositionReport(
       partCode: line.nomenclatureCode || '',
       serialNumber: line.serialNumber || '',
       qty: line.qty,
+      priceRub: price,
+      amountRub: price == null ? null : price * qty,
       statusLabel: assemblyLineStatusLabel(line.status),
       installedAt: line.installedAt ?? null,
       removedAt: line.removedAt ?? null,
@@ -103,7 +142,15 @@ export async function buildAssemblyCompositionReport(
     subtitle: rows.length === 0 ? 'Нет строк сборки по фильтру' : 'Строк: ' + rows.length,
     columns: preset.columns,
     rows,
-    totals: { lines: rows.length, totalQty: rows.reduce((sum, row) => sum + Number(row.qty ?? 0), 0) },
+    totals: {
+      lines: rows.length,
+      totalQty: rows.reduce((sum, row) => sum + Number(row.qty ?? 0), 0),
+      totalAmountRub: sumAmountRub(rows),
+    },
+    footerNotes: [
+      PRICE_METHOD_NOTE,
+      ...(unpricedRows > 0 ? [`Строк без цены: ${unpricedRows}.`] : []),
+    ],
     generatedAt: Date.now(),
   };
 }
@@ -119,7 +166,9 @@ export async function buildAssemblyConsumedPeriodReport(
   const fetched = await loadAssemblyRows(ctx, {});
   if (!fetched.ok) return { ok: false, error: fetched.error };
   const snapshot = await loadSnapshot(db);
+  const priceIndex = await loadIncomingPriceIndex(ctx);
   const rows: Array<Record<string, ReportCellValue>> = [];
+  let unpricedRows = 0;
   for (const line of fetched.rows) {
     if (line.installedAt == null) continue;
     if (period.startMs !== undefined && line.installedAt < period.startMs) continue;
@@ -127,6 +176,9 @@ export async function buildAssemblyConsumedPeriodReport(
     if (engineIds.length > 0 && !engineIds.includes(line.engineEntityId)) continue;
     if (!matchesPartQuery(line, partQuery)) continue;
     const engine = engineIdentity(snapshot, line.engineEntityId);
+    const price = priceAtDate(priceIndex, line.nomenclatureId, line.serialNumber ?? null, line.installedAt);
+    if (price == null) unpricedRows += 1;
+    const qty = Number(line.qty ?? 0);
     rows.push({
       installedAt: line.installedAt,
       engineLabel: engine.number,
@@ -136,6 +188,8 @@ export async function buildAssemblyConsumedPeriodReport(
       partCode: line.nomenclatureCode || '',
       serialNumber: line.serialNumber || '',
       qty: line.qty,
+      priceRub: price,
+      amountRub: price == null ? null : price * qty,
       removedAt: line.removedAt ?? null,
       statusLabel: assemblyLineStatusLabel(line.status),
       author: line.createdBy || '',
@@ -150,7 +204,15 @@ export async function buildAssemblyConsumedPeriodReport(
     subtitle: rows.length === 0 ? 'Нет установленных деталей за период' : 'Установлено строк: ' + rows.length,
     columns: preset.columns,
     rows,
-    totals: { lines: rows.length, totalQty: rows.reduce((sum, row) => sum + Number(row.qty ?? 0), 0) },
+    totals: {
+      lines: rows.length,
+      totalQty: rows.reduce((sum, row) => sum + Number(row.qty ?? 0), 0),
+      totalAmountRub: sumAmountRub(rows),
+    },
+    footerNotes: [
+      PRICE_METHOD_NOTE,
+      ...(unpricedRows > 0 ? [`Строк без цены: ${unpricedRows}.`] : []),
+    ],
     generatedAt: Date.now(),
   };
 }
@@ -158,15 +220,17 @@ export async function buildAssemblyConsumedPeriodReport(
 export async function buildPartInstanceHistoryReport(
   db: BetterSQLite3Database,
   filters: ReportPresetFilters | undefined,
+  ctx?: ReportBuildContext,
 ): Promise<ReportPresetPreviewResult> {
   const period = readPeriod(filters);
   const query = normalizeText(filters?.instanceQuery, '').toLowerCase();
-  const [eventRows, instanceRows, visitRows, nomenRows, snapshot] = await Promise.all([
+  const [eventRows, instanceRows, visitRows, nomenRows, snapshot, priceIndex] = await Promise.all([
     db.select().from(erpPartInstanceEvents).where(isNull(erpPartInstanceEvents.deletedAt)),
     db.select().from(erpPartInstances).where(isNull(erpPartInstances.deletedAt)),
     db.select().from(erpEngineVisits).where(isNull(erpEngineVisits.deletedAt)),
     db.select({ id: erpNomenclature.id, code: erpNomenclature.code, name: erpNomenclature.name }).from(erpNomenclature).where(isNull(erpNomenclature.deletedAt)),
     loadSnapshot(db),
+    loadIncomingPriceIndex(ctx),
   ]);
   const instanceById = new Map<string, typeof erpPartInstances.$inferSelect>();
   for (const row of instanceRows) instanceById.set(String(row.id), row);
@@ -176,6 +240,7 @@ export async function buildPartInstanceHistoryReport(
   for (const row of visitRows) visitById.set(String(row.id), row);
 
   const rows: Array<Record<string, ReportCellValue>> = [];
+  let unpricedEvents = 0;
   for (const raw of eventRows) {
     const eventAt = Number(raw.createdAt ?? 0);
     if (period.startMs !== undefined && eventAt < period.startMs) continue;
@@ -201,13 +266,24 @@ export async function buildPartInstanceHistoryReport(
     const visit = visitId ? visitById.get(visitId) : undefined;
     const documentNo = payload && typeof payload.documentDocNo === 'string' ? payload.documentDocNo : '';
     const qtyValue = payload && payload.qty != null ? toNumber(payload.qty) : null;
+    const eventType = String(raw.eventType ?? '');
+    const priceEligible = eventType === 'receipt' || eventType === 'install';
+    const price =
+      priceEligible && instance
+        ? priceAtDate(priceIndex, String(instance.nomenclatureId), instance.serialNumber, eventAt)
+        : null;
+    if (priceEligible && price == null) unpricedEvents += 1;
+    const amountQty = priceEligible ? qtyValue ?? 1 : null;
+    const amountRub = price != null && amountQty != null ? price * amountQty : null;
     rows.push({
       eventAt,
-      eventLabel: partInstanceEventLabel(String(raw.eventType ?? '')),
+      eventLabel: partInstanceEventLabel(eventType),
       partName: nomen?.name || instance?.partLabel || '—',
       partCode: nomen?.code || '',
       serialNumber: instance?.serialNumber || '',
       qty: qtyValue,
+      priceRub: price,
+      amountRub,
       instanceStatusLabel: instance ? partInstanceStatusLabel(String(instance.status)) : '—',
       author: raw.createdBy ? String(raw.createdBy) : '',
       engineLabel: engineId ? engine.number : '—',
@@ -225,7 +301,12 @@ export async function buildPartInstanceHistoryReport(
     subtitle: rows.length === 0 ? 'Нет событий по фильтру' : 'Записей: ' + rows.length,
     columns: preset.columns,
     rows,
-    totals: { events: rows.length },
+    totals: { events: rows.length, totalAmountRub: sumAmountRub(rows) },
+    footerNotes: [
+      PRICE_METHOD_NOTE,
+      'Цена и сумма показываются только для событий «приход» и «установка»; для прихода количество принимается за 1.',
+      ...(unpricedEvents > 0 ? [`Событий без цены: ${unpricedEvents}.`] : []),
+    ],
     generatedAt: Date.now(),
   };
 }
@@ -240,11 +321,16 @@ export async function buildRepairFundReservesReport(
   const fetched = await loadAssemblyRows(ctx, { status: 'reserved' });
   if (!fetched.ok) return { ok: false, error: fetched.error };
   const snapshot = await loadSnapshot(db);
+  const priceIndex = await loadIncomingPriceIndex(ctx);
   const rows: Array<Record<string, ReportCellValue>> = [];
+  let unpricedRows = 0;
   for (const line of fetched.rows) {
     if (engineIds.length > 0 && !engineIds.includes(line.engineEntityId)) continue;
     if (!matchesPartQuery(line, partQuery)) continue;
     const engine = engineIdentity(snapshot, line.engineEntityId);
+    const price = priceAtDate(priceIndex, line.nomenclatureId, line.serialNumber ?? null, line.createdAt);
+    if (price == null) unpricedRows += 1;
+    const qty = Number(line.qty ?? 0);
     rows.push({
       engineLabel: engine.number,
       engineBrand: engine.brand,
@@ -253,6 +339,8 @@ export async function buildRepairFundReservesReport(
       partCode: line.nomenclatureCode || '',
       serialNumber: line.serialNumber || '',
       qty: line.qty,
+      priceRub: price,
+      amountRub: price == null ? null : price * qty,
       reservedAt: line.createdAt,
       author: line.createdBy || '',
     });
@@ -266,7 +354,15 @@ export async function buildRepairFundReservesReport(
     subtitle: rows.length === 0 ? 'Активных резервов нет' : 'Резервов: ' + rows.length,
     columns: preset.columns,
     rows,
-    totals: { lines: rows.length, totalQty: rows.reduce((sum, row) => sum + Number(row.qty ?? 0), 0) },
+    totals: {
+      lines: rows.length,
+      totalQty: rows.reduce((sum, row) => sum + Number(row.qty ?? 0), 0),
+      totalAmountRub: sumAmountRub(rows),
+    },
+    footerNotes: [
+      PRICE_METHOD_NOTE,
+      ...(unpricedRows > 0 ? [`Строк без цены: ${unpricedRows}.`] : []),
+    ],
     generatedAt: Date.now(),
   };
 }

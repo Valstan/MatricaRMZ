@@ -2113,7 +2113,7 @@ export const REPORT_PRESET_DEFINITIONS: ReportPresetDefinition[] = [
   {
     id: 'assembly_composition',
     title: 'Из чего собран двигатель',
-    description: 'Строки сборки по двигателям и заездам: деталь, серийный номер, количество, статус и даты установки/снятия.',
+    description: 'Строки сборки по двигателям и заездам: деталь, серийный номер, количество, статус, даты установки/снятия, фактическая цена приходной строки и сумма.',
     filters: [
       { type: 'multi_select', key: 'engineIds', label: 'Двигатели (пусто = все)', optionsSource: 'engines' },
       {
@@ -2137,6 +2137,8 @@ export const REPORT_PRESET_DEFINITIONS: ReportPresetDefinition[] = [
       { key: 'partCode', label: 'Код' },
       { key: 'serialNumber', label: 'Серийный номер' },
       { key: 'qty', label: 'Кол-во', kind: 'number', align: 'right' },
+      { key: 'priceRub', label: 'Цена, ₽', kind: 'number', align: 'right' },
+      { key: 'amountRub', label: 'Сумма, ₽', kind: 'number', align: 'right' },
       { key: 'statusLabel', label: 'Статус' },
       { key: 'installedAt', label: 'Установлена', kind: 'date' },
       { key: 'removedAt', label: 'Снята', kind: 'date' },
@@ -2146,7 +2148,7 @@ export const REPORT_PRESET_DEFINITIONS: ReportPresetDefinition[] = [
   {
     id: 'assembly_consumed_period',
     title: 'Детали, ушедшие на двигатели за период',
-    description: 'Установленные в сборку детали за выбранный период: двигатель, деталь, серийный номер, количество и дата установки.',
+    description: 'Установленные в сборку детали за выбранный период: двигатель, деталь, серийный номер, количество, дата установки, фактическая цена приходной строки и сумма.',
     filters: [
       { type: 'date_range', key: 'period', label: 'Период установки', startKey: 'startMs', endKey: 'endMs', unboundedByDefault: true },
       { type: 'multi_select', key: 'engineIds', label: 'Двигатели (пусто = все)', optionsSource: 'engines' },
@@ -2161,6 +2163,8 @@ export const REPORT_PRESET_DEFINITIONS: ReportPresetDefinition[] = [
       { key: 'partCode', label: 'Код' },
       { key: 'serialNumber', label: 'Серийный номер' },
       { key: 'qty', label: 'Кол-во', kind: 'number', align: 'right' },
+      { key: 'priceRub', label: 'Цена, ₽', kind: 'number', align: 'right' },
+      { key: 'amountRub', label: 'Сумма, ₽', kind: 'number', align: 'right' },
       { key: 'removedAt', label: 'Снята', kind: 'date' },
       { key: 'statusLabel', label: 'Статус' },
       { key: 'author', label: 'Автор' },
@@ -2169,7 +2173,7 @@ export const REPORT_PRESET_DEFINITIONS: ReportPresetDefinition[] = [
   {
     id: 'part_instance_history',
     title: 'Движение и история детали',
-    description: 'Журнал экземпляра: приход, резерв, установка, снятие, утиль и перемещения — с датой, автором, двигателем и документом.',
+    description: 'Журнал экземпляра: приход, резерв, установка, снятие, утиль и перемещения — с датой, автором, двигателем, документом, фактической ценой приходной строки и суммой (для прихода и установки).',
     filters: [
       { type: 'text', key: 'instanceQuery', label: 'Серийный номер или деталь', placeholder: 'часть номера/названия/кода' },
       { type: 'date_range', key: 'period', label: 'Период события', startKey: 'startMs', endKey: 'endMs', unboundedByDefault: true },
@@ -2181,6 +2185,8 @@ export const REPORT_PRESET_DEFINITIONS: ReportPresetDefinition[] = [
       { key: 'partCode', label: 'Код' },
       { key: 'serialNumber', label: 'Серийный номер' },
       { key: 'qty', label: 'Кол-во', kind: 'number', align: 'right' },
+      { key: 'priceRub', label: 'Цена, ₽', kind: 'number', align: 'right' },
+      { key: 'amountRub', label: 'Сумма, ₽', kind: 'number', align: 'right' },
       { key: 'instanceStatusLabel', label: 'Статус экземпляра' },
       { key: 'author', label: 'Кто' },
       { key: 'engineLabel', label: 'Двигатель' },
@@ -2192,7 +2198,7 @@ export const REPORT_PRESET_DEFINITIONS: ReportPresetDefinition[] = [
   {
     id: 'repair_fund_reserves',
     title: 'Резервы ремфонда',
-    description: 'Детали, зарезервированные в ремфонде под сборку заездов: двигатель, деталь, серийный номер, количество и дата резерва.',
+    description: 'Детали, зарезервированные в ремфонде под сборку заездов: двигатель, деталь, серийный номер, количество, дата резерва, фактическая цена приходной строки и сумма.',
     filters: [
       { type: 'multi_select', key: 'engineIds', label: 'Двигатели (пусто = все)', optionsSource: 'engines' },
       { type: 'text', key: 'partSearch', label: 'Деталь или серийный номер', placeholder: 'часть названия/кода/номера' },
@@ -2205,6 +2211,8 @@ export const REPORT_PRESET_DEFINITIONS: ReportPresetDefinition[] = [
       { key: 'partCode', label: 'Код' },
       { key: 'serialNumber', label: 'Серийный номер' },
       { key: 'qty', label: 'Кол-во', kind: 'number', align: 'right' },
+      { key: 'priceRub', label: 'Цена, ₽', kind: 'number', align: 'right' },
+      { key: 'amountRub', label: 'Сумма, ₽', kind: 'number', align: 'right' },
       { key: 'reservedAt', label: 'Резерв с', kind: 'date' },
       { key: 'author', label: 'Автор' },
     ],
