@@ -16,9 +16,11 @@ REST `/warehouse/part-lots*`, IPC `partLots:*`, страница «Партии 
 Таблицы серверные (в sync не входят). План — `plans/part-lots-by-contract-position-2026-12.md`.
 Не сделано: связка со складом/экземплярами; CDP-смоук не гнался (`.env*` заблокированы гейтом); 0157 на стенде
 не накатывалась. PR #2592 слит; CI и `-r test` зелёные.
-**25.12 CDP-смоук пройден** на lane3 (backend 3004, renderer 5176, CDP 9225, БД `matricarmz_dev_lane3`):
-22 PASS, отчёт по договору пропущен (нет договоров); 0157 накатана. Отчёт — `evidence/2026-12-25-part-lots-smoke/report.md`,
-смоук — `cdp-part-lots-page.mjs`. Полевая приёмка (T12) — за владельцем.
+**25.12 CDP-смоук пройден** на lane3: 22 PASS, отчёт по договору пропущен (нет договоров); 0157 накатана.
+Отчёт — `evidence/2026-12-25-part-lots-smoke/report.md`, смоук — `cdp-part-lots-page.mjs`. Полевая приёмка (T12) — за владельцем.
+**Этап 2 (часть 1): приход по договору из складского документа сам наполняет партию** (0158,
+`applyPartLotReceiptsFromDocument`, идемпотентно); живая проверка — `evidence/2026-12-25-part-lots-document-link/report.md`.
+Осталось: отгрузка/списание партии ↔ склад, экземпляры внутри партии (T13).
 
 ## План задач `docs/plan/tasks.json` — состояние на 24.12.2026
 
@@ -60,7 +62,6 @@ REST `/warehouse/part-lots*`, IPC `partLots:*`, страница «Партии 
 - **Этап B (PR #2566, #2568)** — реестр номерных экземпляров `erp_part_instances` + журнал (0154), синк/реплики, поиск по серийному номеру, приход с дефектовки/склада/выпуска/вручную, вкладка «Экземпляры деталей».
 - **Этап C (PR #2570)** — сборка заезда: `erp_assembly_lines` (0155), резерв → установка → снятие, списание из ремфонда в «в сборке», защита от двойной установки, раздел «Сборка» в карточке заезда.
 - **Этап D (PR #2572)** — отметки переходов `installed_at`/`removed_at`/`removed_reason` (0156) и 4 отчёта: «Из чего собран двигатель», «Детали, ушедшие на двигатели за период», «Движение и история детали», «Резервы ремфонда»; колонка «Документ» в журнале экземпляра.
-- В релиз также вошли семь доработок 22.12.2026 (плотные строки, перетаскивание колонок, чистые названия этапов, «На заводе», номер накладной в пакетном приёме, нумерация строк, виджет «Валентинок»).
 - План: [`plans/engine-visits-and-part-instances-2026-12.md`](plans/engine-visits-and-part-instances-2026-12.md) — этапы A–D закрыты; себестоимость/суммы — отложены до методики (решение 14.07.2026).
 
 ## Контекст
@@ -80,15 +81,12 @@ REST `/warehouse/part-lots*`, IPC `partLots:*`, страница «Партии 
 
 ## Что не сработало
 
-- Локальный `pg`-скрипт создания скретч-базы подвесился на connect; psql с тем же пользователем работает — для проверки миграции брать psql (и `db:migrate` с env PGHOST/PGDATABASE на скретч-БД).
 - CDP-стенд в сессии DSH: `ELECTRON_RUN_AS_NODE=1` в окружении ломает запуск Electron (падает на `import { net } from 'electron'`), без sandbox Electron падает с 0xC0000005 → перед запуском `Remove-Item Env:ELECTRON_RUN_AS_NODE` и `$env:ELECTRON_DISABLE_SANDBOX='1'`; AppData-Roaming в сессии не пишется (0x5) → `MATRICA_CDP_USER_DATA_DIR=<workspace>\...`; Electron стартовать долгоживущим background-job, иначе умирает вместе с вызовом; первый заход на новую вкладку может дёрнуть Vite-optimize и перезагрузить страницу.
 - Electron-vite dev (Vite FS-ватчер) в сессии упал с `EBUSY` на временном каталоге `*.tmpdir` после атомарной правки `StockDocumentDetailsPage.tsx` при запущенном стенде — не править файлы под работающим CDP-стендом (или перезапустить его после правки); после падения watcher удалить оставшийся `.*tmpdir` и перезапустить `start-electron.ps1 -Cdp`.
 - `start-backend.ps1`/`start-electron.ps1` должны оставаться в UTF-8 **с BOM**: PowerShell 5.1 читает файл без BOM как ANSI, кириллица в комментариях ломает парсер. При правке этих скриптов BOM сохранять; `setup-db.ps1 -Stand` без `PGPASSWORD`/pgpass висит на вводе пароля — для env использовать `Import-DotEnv`, как в `start-backend.ps1`.
 - Правка `electron-app/src/main/**` при запущенном `electron-vite dev` в этой сессии не пересобрала `dist/main` — после изменения main-кода перезапускать `start-electron.ps1 -Cdp`.
 - `electron-builder install-app-deps` в этой сессии не пересобрал `better-sqlite3-multiple-ciphers` под Electron (остался Node ABI 137 при нужном 148); рабочий путь — вручную скопировать бинарники из `.verifier-electron/abi-electron-20261223/` в `node_modules/.pnpm/better-sqlite3*`, после стенда вернуть Node ABI из `.verifier-electron/abi-node-20261019/` (сделано; стенд остановлен).
 - `httpAuthed` не выставляет `Content-Type`: для новых POST-дверей (`assemblyLineService` в main) заголовок `Content-Type: application/json` задаётся явно, иначе express отдаёт пустой `req.body` и zod отвечает `visitId: Required`.
-
-- На T9-смоуке (вне T9): создание марки через «+Создать и Вставить» открывает `QuickCreateDialog`; после «Создать» марка создаётся, но поле её не выбирает — `EntityReferenceField.onChange` не находит новый id в ещё не перечитанном `options`. Кандидат в PENDING (отдельный фикс).
 
 ## Открытые вопросы для пользователя
 

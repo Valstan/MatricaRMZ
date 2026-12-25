@@ -3289,6 +3289,8 @@ export const erpPartLotMovements = pgTable(
     lotId: uuid('lot_id').notNull(),
     /** receipt | move. */
     movementType: text('movement_type').notNull(),
+    /** Складской документ-источник (приход по договору): одна живая строка на (документ, партия). */
+    sourceDocumentId: uuid('source_document_id'),
     qty: integer('qty').notNull(),
     fromState: text('from_state'),
     toState: text('to_state').notNull(),
@@ -3303,6 +3305,10 @@ export const erpPartLotMovements = pgTable(
   (t) => ({
     lotIdx: index('erp_part_lot_movements_lot_idx').on(t.lotId),
     occurredIdx: index('erp_part_lot_movements_occurred_idx').on(t.occurredAt),
+    sourceDocumentIdx: index('erp_part_lot_movements_source_document_idx').on(t.sourceDocumentId),
+    sourceDocumentLotUq: uniqueIndex('erp_part_lot_movements_source_document_lot_uq')
+      .on(t.sourceDocumentId, t.lotId)
+      .where(sql`${t.sourceDocumentId} is not null and ${t.deletedAt} is null`),
   }),
 );
 

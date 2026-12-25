@@ -178,6 +178,8 @@ export type PartLotMovementRecord = {
   toState: PartLotState;
   occurredAt: number;
   documentRef: string | null;
+  /** Складской документ-источник прихода по договору (null — ручной приход/перевод). */
+  sourceDocumentId: string | null;
   note: string | null;
   createdBy: string | null;
   createdAt: number;

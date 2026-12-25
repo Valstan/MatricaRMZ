@@ -76,6 +76,7 @@ import {
   receiveDocumentPartInstances,
   type DocumentPartInstanceReceiptItem,
 } from './partInstanceService.js';
+import { applyPartLotReceiptsFromDocument } from './partLotService.js';
 
 /**
  * Phase 2.4 helper — accept either a uuid (new format) or a legacy warehouse_id-code
@@ -4609,6 +4610,8 @@ export async function postWarehouseDocument(args: {
       .where(and(eq(erpDocumentLines.headerId, args.documentId), isNull(erpDocumentLines.deletedAt)))
       .orderBy(asc(erpDocumentLines.lineNo));
     const planned: PlannedMovement[] = [];
+    // Приход по договору копится в партии позиции договора (этап 2 плана партий).
+    const lotReceiptLines: Array<{ nomenclatureId: string; qty: number }> = [];
     const partInstanceCandidates: Array<{
       nomenclatureId: string;
       serialNumbers: string[];
@@ -4780,6 +4783,7 @@ export async function postWarehouseDocument(args: {
         const warehouseId = strField(payload, 'warehouseId') ?? strField(headerPayload, 'warehouseId') ?? 'default';
         addPartInstanceCandidate({ nomenclatureId, payload, targetWarehouseId: warehouseId, qty, strictQty: true });
         planned.push({ nomenclatureId, warehouseId, movementType: 'receipt', direction: 'in', qty, delta: qty, reason, counterpartyId, contractId: headerContractId });
+        if (headerContractId) lotReceiptLines.push({ nomenclatureId, qty });
       } else if (String(header.docType) === 'stock_issue') {
         if (qty <= 0) continue;
         const warehouseId = strField(payload, 'warehouseId') ?? strField(headerPayload, 'warehouseId') ?? 'default';
@@ -5114,6 +5118,17 @@ export async function postWarehouseDocument(args: {
       } else {
         console.warn('[warehouseService] part instance receipt failed:', applied.error);
       }
+    }
+    if (headerContractId && lotReceiptLines.length > 0) {
+      const lotReceipt = await applyPartLotReceiptsFromDocument({
+        sourceDocumentId: args.documentId,
+        documentRef: String(header.docNo ?? ''),
+        occurredAt: ts,
+        contractId: headerContractId,
+        lines: lotReceiptLines,
+        actor: args.actor,
+      });
+      if (!lotReceipt.ok) console.warn('[warehouseService] part lot receipt failed:', lotReceipt.error);
     }
     return { ok: true, id: args.documentId, posted: true, ...(partInstances ? { partInstances } : {}) };
   } catch (e) {
