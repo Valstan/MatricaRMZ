@@ -68,8 +68,17 @@ async function allocateLotNo(tx: Tx): Promise<string> {
   return 'П-' + String(seq).padStart(6, '0');
 }
 
-/** План по позиции договора: сумма строк `parts` с этой номенклатурой (по всем разделам). */
-async function plannedQtyFromContract(contractId: string, nomenclatureId: string): Promise<number | null> {
+/**
+ * План по позиции договора: сумма строк `parts` с этой номенклатурой (по всем разделам).
+ * В договоре `partId` — id детали; номенклатура может быть зеркалом по id-тождеству
+ * либо через мост `directory_ref_id` (легаси-конвенция), поэтому сверяем оба.
+ */
+async function plannedQtyFromContract(
+  contractId: string,
+  nomenclature: { id: string; directoryRefId?: string | null },
+): Promise<number | null> {
+  const nomenclatureId = String(nomenclature.id);
+  const directoryRefId = nomenclature.directoryRefId ? String(nomenclature.directoryRefId) : null;
   const rows = await db
     .select({ sectionsJson: erpContracts.sectionsJson })
     .from(erpContracts)
@@ -84,7 +93,8 @@ async function plannedQtyFromContract(contractId: string, nomenclatureId: string
     let matched = false;
     for (const section of sections) {
       for (const part of section?.parts ?? []) {
-        if (String(part?.partId ?? '') !== nomenclatureId) continue;
+        const partId = String(part?.partId ?? '');
+        if (partId !== nomenclatureId && (!directoryRefId || partId !== directoryRefId)) continue;
         total += Math.max(0, normalizeQty(part?.qty));
         matched = true;
       }
@@ -108,6 +118,7 @@ function mapMovement(row: MovementRow): PartLotMovementRecord {
     toState: (isPartLotState(row.toState) ? row.toState : 'incoming') as PartLotState,
     occurredAt: Number(row.occurredAt),
     documentRef: row.documentRef ?? null,
+    sourceDocumentId: row.sourceDocumentId ? String(row.sourceDocumentId) : null,
     note: row.note ?? null,
     createdBy: row.createdBy ?? null,
     createdAt: Number(row.createdAt),
@@ -282,11 +293,15 @@ export async function receivePartLot(args: {
 
   try {
     const nomRows = await db
-      .select({ id: erpNomenclature.id })
+      .select({ id: erpNomenclature.id, directoryRefId: erpNomenclature.directoryRefId })
       .from(erpNomenclature)
       .where(and(eq(erpNomenclature.id, nomenclatureId as any), isNull(erpNomenclature.deletedAt)))
       .limit(1);
     if (!nomRows[0]) return { ok: false, error: 'Позиция номенклатуры не найдена' };
+    const nomenclature = {
+      id: String(nomRows[0].id),
+      directoryRefId: nomRows[0].directoryRefId ?? null,
+    };
 
     const contractId = cleanText(args.contractId);
     const section = cleanText(args.contractSection);
@@ -352,7 +367,7 @@ export async function receivePartLot(args: {
           normalizeQty(args.plannedQty) > 0
             ? normalizeQty(args.plannedQty)
             : contractId
-              ? (await plannedQtyFromContract(contractId, nomenclatureId)) ?? 0
+              ? (await plannedQtyFromContract(contractId, nomenclature)) ?? 0
               : 0;
         const lotNo = await allocateLotNo(tx);
         const id = randomUUID();
@@ -403,6 +418,150 @@ export async function receivePartLot(args: {
     const lot = await loadLotRecord(outcome.lotId);
     if (!lot) return { ok: false, error: 'Партия не найдена после прихода' };
     return { ok: true, lot, created: outcome.created };
+  } catch (e) {
+    return { ok: false, error: errorText(e) };
+  }
+}
+
+/**
+ * Приход по складскому документу с договором (этап 2): каждая строка прихода
+ * ложится в партию своей позиции договора (или заводит её). Строки одного
+ * документа с одной номенклатурой агрегируются; повторный вызов идемпотентен —
+ * одна живая строка движения на (документ, партия) держит уникальный индекс.
+ */
+export async function applyPartLotReceiptsFromDocument(args: {
+  sourceDocumentId: string;
+  documentRef?: string | null;
+  occurredAt?: number | null;
+  contractId?: string | null;
+  lines: Array<{ nomenclatureId: string; qty: number }>;
+  note?: string | null;
+  actor: Actor;
+}): Promise<Result<{ lots: number; movements: number; skipped: number }>> {
+  const contractId = cleanText(args.contractId);
+  const sourceDocumentId = cleanText(args.sourceDocumentId);
+  if (!contractId) return { ok: true, lots: 0, movements: 0, skipped: 0 };
+  if (!sourceDocumentId) return { ok: false, error: 'Не указан документ-источник' };
+
+  const qtyByNomenclature = new Map<string, number>();
+  for (const line of args.lines ?? []) {
+    const nomenclatureId = cleanText(line?.nomenclatureId);
+    const qty = normalizeQty(line?.qty);
+    if (!nomenclatureId || qty <= 0) continue;
+    qtyByNomenclature.set(nomenclatureId, (qtyByNomenclature.get(nomenclatureId) ?? 0) + qty);
+  }
+  if (qtyByNomenclature.size === 0) return { ok: true, lots: 0, movements: 0, skipped: 0 };
+
+  try {
+    const contractRows = await db
+      .select({ id: erpContracts.id })
+      .from(erpContracts)
+      .where(and(eq(erpContracts.id, contractId as any), isNull(erpContracts.deletedAt)))
+      .limit(1);
+    if (!contractRows[0]) return { ok: false, error: 'Договор не найден' };
+
+    const ts = nowMs();
+    const occurredAt =
+      Number.isFinite(Number(args.occurredAt)) && Number(args.occurredAt) > 0 ? Number(args.occurredAt) : ts;
+    const documentRef = cleanText(args.documentRef);
+
+    const outcome = await db.transaction(async (tx) => {
+      let lots = 0;
+      let movements = 0;
+      let skipped = 0;
+
+      for (const [nomenclatureId, qty] of qtyByNomenclature) {
+        const nomenclatureRows = await tx
+          .select({ id: erpNomenclature.id, directoryRefId: erpNomenclature.directoryRefId })
+          .from(erpNomenclature)
+          .where(and(eq(erpNomenclature.id, nomenclatureId as any), isNull(erpNomenclature.deletedAt)))
+          .limit(1);
+        const nomenclature = nomenclatureRows[0];
+        if (!nomenclature) throw new Error(`Позиция номенклатуры не найдена: ${nomenclatureId}`);
+
+        const found = await tx
+          .select()
+          .from(erpPartLots)
+          .where(
+            and(
+              isNull(erpPartLots.deletedAt),
+              eq(erpPartLots.contractId, contractId as any),
+              eq(erpPartLots.nomenclatureId, nomenclatureId as any),
+            ),
+          )
+          .limit(1)
+          .for('update');
+        let lot = found[0];
+        if (!lot) {
+          const planned =
+            (await plannedQtyFromContract(contractId, {
+              id: String(nomenclature.id),
+              directoryRefId: nomenclature.directoryRefId ?? null,
+            })) ?? 0;
+          const lotNo = await allocateLotNo(tx);
+          const inserted = await tx
+            .insert(erpPartLots)
+            .values({
+              id: randomUUID(),
+              lotNo,
+              contractId,
+              contractSection: null,
+              nomenclatureId,
+              plannedQty: planned,
+              note: cleanText(args.note),
+              createdBy: args.actor.username || 'system',
+              createdAt: ts,
+              updatedAt: ts,
+              deletedAt: null,
+            })
+            .returning();
+          lot = inserted[0];
+          lots += 1;
+        }
+        if (!lot) throw new Error('Не удалось завести партию');
+
+        const existing = await tx
+          .select({ id: erpPartLotMovements.id })
+          .from(erpPartLotMovements)
+          .where(
+            and(
+              isNull(erpPartLotMovements.deletedAt),
+              eq(erpPartLotMovements.sourceDocumentId, sourceDocumentId as any),
+              eq(erpPartLotMovements.lotId, String(lot.id) as any),
+            ),
+          )
+          .limit(1);
+        if (existing[0]) {
+          skipped += 1;
+          continue;
+        }
+
+        await tx.insert(erpPartLotMovements).values({
+          id: randomUUID(),
+          lotId: String(lot.id),
+          movementType: 'receipt',
+          sourceDocumentId,
+          qty,
+          fromState: null,
+          toState: 'incoming',
+          occurredAt,
+          documentRef,
+          note: cleanText(args.note),
+          createdBy: args.actor.username || 'system',
+          createdAt: ts,
+          updatedAt: ts,
+          deletedAt: null,
+        });
+        await tx
+          .update(erpPartLots)
+          .set({ updatedAt: ts })
+          .where(eq(erpPartLots.id, String(lot.id) as any));
+        movements += 1;
+      }
+      return { lots, movements, skipped };
+    });
+
+    return { ok: true, ...outcome };
   } catch (e) {
     return { ok: false, error: errorText(e) };
   }
