@@ -16,6 +16,9 @@ REST `/warehouse/part-lots*`, IPC `partLots:*`, страница «Партии 
 Таблицы серверные (в sync не входят). План — `plans/part-lots-by-contract-position-2026-12.md`.
 Не сделано: связка со складом/экземплярами; CDP-смоук не гнался (`.env*` заблокированы гейтом); 0157 на стенде
 не накатывалась. PR #2592 слит; CI и `-r test` зелёные.
+**25.12 CDP-смоук пройден** на lane3 (backend 3004, renderer 5176, CDP 9225, БД `matricarmz_dev_lane3`):
+22 PASS, отчёт по договору пропущен (нет договоров); 0157 накатана. Отчёт — `evidence/2026-12-25-part-lots-smoke/report.md`,
+смоук — `cdp-part-lots-page.mjs`. Полевая приёмка (T12) — за владельцем.
 
 ## План задач `docs/plan/tasks.json` — состояние на 24.12.2026
 
