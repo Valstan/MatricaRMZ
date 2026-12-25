@@ -14,7 +14,9 @@ import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   buildPartLotReportFromLots,
   computePartLotBalance,
+  isPartLotInPlantState,
   isPartLotState,
+  partLotStateLabel,
   planPartLotMove,
   planPartLotReceipt,
   type PartLotBalance,
@@ -724,6 +726,215 @@ export async function applyPartLotShipmentsFromDocument(args: {
           .update(erpPartLots)
           .set({ updatedAt: ts })
           .where(eq(erpPartLots.id, String(lot.id) as any));
+        moved += 1;
+      }
+      return { moved, skipped };
+    });
+    return { ok: true, ...outcome };
+  } catch (e) {
+    return { ok: false, error: errorText(e) };
+  }
+}
+
+type PartLotScrapLine = {
+  lotId: string;
+  fromState: string;
+  nomenclatureId?: string | null;
+  qty: number;
+  note?: string | null;
+};
+
+type PartLotScrapGroup = {
+  lotId: string;
+  fromState: string;
+  nomenclatureId: string | null;
+  qty: number;
+  note: string | null;
+};
+
+function aggregatePartLotScrapLines(lines: readonly PartLotScrapLine[]): PartLotScrapGroup[] {
+  const byKey = new Map<string, PartLotScrapGroup>();
+  for (const line of lines ?? []) {
+    const lotId = cleanText(line?.lotId);
+    const fromState = cleanText(line?.fromState);
+    const qty = normalizeQty(line?.qty);
+    if (!lotId || !fromState || qty <= 0) continue;
+    const key = `${lotId}::${fromState}`;
+    const prev = byKey.get(key);
+    if (prev) {
+      prev.qty += qty;
+      if (!prev.note) prev.note = cleanText(line?.note);
+      continue;
+    }
+    byKey.set(key, {
+      lotId,
+      fromState,
+      nomenclatureId: cleanText(line?.nomenclatureId),
+      qty,
+      note: cleanText(line?.note),
+    });
+  }
+  return [...byKey.values()];
+}
+
+/**
+ * Проверка перед проведением недоговорного `stock_writeoff`: списать брак/утиль
+ * партии можно только с этапа «на заводе» и не больше, чем на нём есть. Партия
+ * обязана подходить к строке по номенклатуре — иначе один документ может списать
+ * чужую деталь.
+ */
+export async function previewPartLotScraps(args: {
+  lines: readonly PartLotScrapLine[];
+}): Promise<Result<{ checked: number }>> {
+  const groups = aggregatePartLotScrapLines(args.lines);
+  if (groups.length === 0) return { ok: true, checked: 0 };
+  try {
+    const lotIds = [...new Set(groups.map((group) => group.lotId))];
+    const lots = await db
+      .select()
+      .from(erpPartLots)
+      .where(and(inArray(erpPartLots.id, lotIds as any), isNull(erpPartLots.deletedAt)));
+    const lotById = new Map(lots.map((lot) => [String(lot.id), lot]));
+    for (const lotId of lotIds) {
+      if (!lotById.has(lotId)) return { ok: false, error: `Партия не найдена: ${lotId}` };
+    }
+    for (const group of groups) {
+      const lot = lotById.get(group.lotId)!;
+      if (group.nomenclatureId && String(lot.nomenclatureId) !== group.nomenclatureId) {
+        return {
+          ok: false,
+          error: `Партия «${String(lot.lotNo)}» — это другая номенклатура`,
+        };
+      }
+      if (!isPartLotInPlantState(group.fromState)) {
+        return {
+          ok: false,
+          error:
+            `Партия «${String(lot.lotNo)}»: списать можно только с этапа на заводе — ` +
+            `«${partLotStateLabel(group.fromState)}» для этого не подходит`,
+        };
+      }
+    }
+    const movements = await db
+      .select()
+      .from(erpPartLotMovements)
+      .where(and(inArray(erpPartLotMovements.lotId, lotIds as any), isNull(erpPartLotMovements.deletedAt)));
+    const movementsByLot = new Map<string, MovementRow[]>();
+    for (const movement of movements) {
+      const key = String(movement.lotId);
+      const list = movementsByLot.get(key) ?? [];
+      list.push(movement);
+      movementsByLot.set(key, list);
+    }
+    for (const group of groups) {
+      const lot = lotById.get(group.lotId)!;
+      const balance = computePartLotBalance(
+        (movementsByLot.get(group.lotId) ?? []).map((m) => ({
+          qty: Number(m.qty),
+          fromState: m.fromState,
+          toState: m.toState,
+        })),
+      );
+      const plan = planPartLotMove(balance, group.fromState, 'scrapped', group.qty);
+      if (!plan.ok) return { ok: false, error: `Партия «${String(lot.lotNo)}»: ${plan.error}` };
+    }
+    return { ok: true, checked: groups.length };
+  } catch (e) {
+    return { ok: false, error: errorText(e) };
+  }
+}
+
+/**
+ * Списание брака/утиля партии складским документом (недоговорный `stock_writeoff`).
+ * Строки агрегируются по (партия, этап); повторное проведение идемпотентно по
+ * (документ, партия, откуда, куда) — один документ может списать партию из
+ * нескольких этапов.
+ */
+export async function applyPartLotScrapsFromDocument(args: {
+  sourceDocumentId: string;
+  documentRef?: string | null;
+  occurredAt?: number | null;
+  lines: readonly PartLotScrapLine[];
+  note?: string | null;
+  actor: Actor;
+}): Promise<Result<{ moved: number; skipped: number }>> {
+  const sourceDocumentId = cleanText(args.sourceDocumentId);
+  if (!sourceDocumentId) return { ok: false, error: 'Не указан документ-источник' };
+  const groups = aggregatePartLotScrapLines(args.lines);
+  if (groups.length === 0) return { ok: true, moved: 0, skipped: 0 };
+
+  try {
+    const ts = nowMs();
+    const occurredAt =
+      Number.isFinite(Number(args.occurredAt)) && Number(args.occurredAt) > 0 ? Number(args.occurredAt) : ts;
+    const documentRef = cleanText(args.documentRef);
+    const outcome = await db.transaction(async (tx) => {
+      let moved = 0;
+      let skipped = 0;
+      for (const group of groups) {
+        const lotRows = await tx
+          .select()
+          .from(erpPartLots)
+          .where(and(eq(erpPartLots.id, group.lotId as any), isNull(erpPartLots.deletedAt)))
+          .limit(1)
+          .for('update');
+        const lot = lotRows[0];
+        if (!lot) throw new Error(`Партия не найдена: ${group.lotId}`);
+        if (group.nomenclatureId && String(lot.nomenclatureId) !== group.nomenclatureId) {
+          throw new Error(`Партия «${String(lot.lotNo)}» — это другая номенклатура`);
+        }
+        if (!isPartLotInPlantState(group.fromState)) {
+          throw new Error(
+            `Партия «${String(lot.lotNo)}»: списать можно только с этапа на заводе — ` +
+              `«${partLotStateLabel(group.fromState)}» для этого не подходит`,
+          );
+        }
+        const existing = await tx
+          .select({ id: erpPartLotMovements.id })
+          .from(erpPartLotMovements)
+          .where(
+            and(
+              isNull(erpPartLotMovements.deletedAt),
+              eq(erpPartLotMovements.sourceDocumentId, sourceDocumentId as any),
+              eq(erpPartLotMovements.lotId, group.lotId as any),
+              eq(erpPartLotMovements.fromState, group.fromState),
+              eq(erpPartLotMovements.toState, 'scrapped'),
+            ),
+          )
+          .limit(1);
+        if (existing[0]) {
+          skipped += 1;
+          continue;
+        }
+        const movements = await tx
+          .select()
+          .from(erpPartLotMovements)
+          .where(and(eq(erpPartLotMovements.lotId, group.lotId as any), isNull(erpPartLotMovements.deletedAt)));
+        const balance = computePartLotBalance(
+          movements.map((m) => ({ qty: Number(m.qty), fromState: m.fromState, toState: m.toState })),
+        );
+        const plan = planPartLotMove(balance, group.fromState, 'scrapped', group.qty);
+        if (!plan.ok) throw new Error(`Партия «${String(lot.lotNo)}»: ${plan.error}`);
+        await tx.insert(erpPartLotMovements).values({
+          id: randomUUID(),
+          lotId: group.lotId,
+          movementType: 'scrap',
+          sourceDocumentId,
+          qty: group.qty,
+          fromState: group.fromState,
+          toState: 'scrapped',
+          occurredAt,
+          documentRef,
+          note: group.note ?? cleanText(args.note),
+          createdBy: args.actor.username || 'system',
+          createdAt: ts,
+          updatedAt: ts,
+          deletedAt: null,
+        });
+        await tx
+          .update(erpPartLots)
+          .set({ updatedAt: ts })
+          .where(eq(erpPartLots.id, group.lotId as any));
         moved += 1;
       }
       return { moved, skipped };

@@ -1135,6 +1135,13 @@
       "when": 1798175937451,
       "tag": "0158_part_lot_document_link",
       "breakpoints": true
+    },
+    {
+      "idx": 162,
+      "version": "7",
+      "when": 1798193962873,
+      "tag": "0159_part_lot_movement_per_state",
+      "breakpoints": true
     }
   ]
 }

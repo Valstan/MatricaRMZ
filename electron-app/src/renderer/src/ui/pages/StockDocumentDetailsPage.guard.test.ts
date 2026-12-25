@@ -86,3 +86,27 @@ describe('StockDocumentDetailsPage: договор выбирается из с�
     );
   });
 });
+
+/**
+ * T13 (решение владельца 25.12.2026): недоговорное списание брака/утиля
+ * привязывается к партии и этапу в строке документа; при договоре в шапке
+ * партия отгружается по-прежнему автоматически, ручные поля не нужны.
+ */
+describe('StockDocumentDetailsPage: списание брака привязано к партии', () => {
+  it('в строке есть выбор партии и этапа для недоговорного списания', () => {
+    expect(PAGE, 'страница обязана различать недоговорное списание').toContain('const showPartLotLink = isWriteoff && !contractSelected;');
+    expect(PAGE, 'в строке нет выбора партии').toContain('data-part-lot-id');
+    expect(PAGE, 'в строке нет выбора этапа партии').toContain('data-part-lot-state');
+    expect(PAGE, 'список партий получается через IPC').toContain('window.matrica.partLots.list({})');
+  });
+
+  it('партия и этап уходят в payload строки и проверяются до сохранения', () => {
+    expect(PAGE, 'payload строки не несёт партию').toContain('payload.partLotId = line.partLotId');
+    expect(PAGE, 'payload строки не несёт этап').toContain('payload.partLotFromState = line.partLotFromState');
+    expect(PAGE, 'сохранение не проверяет выбранный этап').toContain('выберите этап списания партии');
+  });
+
+  it('выбор договора снимает ручную привязку к партии', () => {
+    expect(PAGE, 'смена договора не очищает поля партии').toContain('partLotId: null, partLotFromState: \'\'');
+  });
+});
