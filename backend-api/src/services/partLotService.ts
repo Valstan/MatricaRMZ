@@ -569,6 +569,171 @@ export async function applyPartLotReceiptsFromDocument(args: {
   }
 }
 
+/**
+ * Проверка перед проведением документа: отгрузка по договору (`stock_writeoff` с
+ * договором в шапке) может отгрузить только готовое. Партии, которой ещё нет,
+ * не мешаем — это не партийная позиция (или приход ещё не оформлен).
+ */
+export async function previewPartLotShipments(args: {
+  contractId?: string | null;
+  lines: Array<{ nomenclatureId: string; qty: number }>;
+}): Promise<Result<{ checked: number }>> {
+  const contractId = cleanText(args.contractId);
+  if (!contractId) return { ok: true, checked: 0 };
+  const qtyByNomenclature = new Map<string, number>();
+  for (const line of args.lines ?? []) {
+    const nomenclatureId = cleanText(line?.nomenclatureId);
+    const qty = normalizeQty(line?.qty);
+    if (!nomenclatureId || qty <= 0) continue;
+    qtyByNomenclature.set(nomenclatureId, (qtyByNomenclature.get(nomenclatureId) ?? 0) + qty);
+  }
+  let checked = 0;
+  try {
+    for (const [nomenclatureId, qty] of qtyByNomenclature) {
+      const lotRows = await db
+        .select()
+        .from(erpPartLots)
+        .where(
+          and(
+            isNull(erpPartLots.deletedAt),
+            eq(erpPartLots.contractId, contractId as any),
+            eq(erpPartLots.nomenclatureId, nomenclatureId as any),
+          ),
+        )
+        .limit(1);
+      const lot = lotRows[0];
+      if (!lot) continue;
+      checked += 1;
+      const movements = await db
+        .select()
+        .from(erpPartLotMovements)
+        .where(and(eq(erpPartLotMovements.lotId, String(lot.id) as any), isNull(erpPartLotMovements.deletedAt)));
+      const balance = computePartLotBalance(
+        movements.map((m) => ({ qty: Number(m.qty), fromState: m.fromState, toState: m.toState })),
+      );
+      if (balance.byState.ready < qty) {
+        return {
+          ok: false,
+          error:
+            `Партия «${String(lot.lotNo)}»: отгружается ${qty} шт., а на этапе «готово» только ` +
+            `${balance.byState.ready} шт. Переведите готовое количество в «готово» или уменьшите количество.`,
+        };
+      }
+    }
+    return { ok: true, checked };
+  } catch (e) {
+    return { ok: false, error: errorText(e) };
+  }
+}
+
+/**
+ * Отгрузка складским документом с договором (`stock_writeoff`): готовое количество
+ * партии переходит в «отгружено». Идемпотентно по (документ, партия); партии без
+ * договора и позиции без партии пропускаются.
+ */
+export async function applyPartLotShipmentsFromDocument(args: {
+  sourceDocumentId: string;
+  documentRef?: string | null;
+  occurredAt?: number | null;
+  contractId?: string | null;
+  lines: Array<{ nomenclatureId: string; qty: number }>;
+  note?: string | null;
+  actor: Actor;
+}): Promise<Result<{ moved: number; skipped: number }>> {
+  const contractId = cleanText(args.contractId);
+  const sourceDocumentId = cleanText(args.sourceDocumentId);
+  if (!contractId) return { ok: true, moved: 0, skipped: 0 };
+  if (!sourceDocumentId) return { ok: false, error: 'Не указан документ-источник' };
+
+  const qtyByNomenclature = new Map<string, number>();
+  for (const line of args.lines ?? []) {
+    const nomenclatureId = cleanText(line?.nomenclatureId);
+    const qty = normalizeQty(line?.qty);
+    if (!nomenclatureId || qty <= 0) continue;
+    qtyByNomenclature.set(nomenclatureId, (qtyByNomenclature.get(nomenclatureId) ?? 0) + qty);
+  }
+  if (qtyByNomenclature.size === 0) return { ok: true, moved: 0, skipped: 0 };
+
+  try {
+    const ts = nowMs();
+    const occurredAt =
+      Number.isFinite(Number(args.occurredAt)) && Number(args.occurredAt) > 0 ? Number(args.occurredAt) : ts;
+    const documentRef = cleanText(args.documentRef);
+    const outcome = await db.transaction(async (tx) => {
+      let moved = 0;
+      let skipped = 0;
+      for (const [nomenclatureId, qty] of qtyByNomenclature) {
+        const lotRows = await tx
+          .select()
+          .from(erpPartLots)
+          .where(
+            and(
+              isNull(erpPartLots.deletedAt),
+              eq(erpPartLots.contractId, contractId as any),
+              eq(erpPartLots.nomenclatureId, nomenclatureId as any),
+            ),
+          )
+          .limit(1)
+          .for('update');
+        const lot = lotRows[0];
+        if (!lot) {
+          skipped += 1;
+          continue;
+        }
+        const existing = await tx
+          .select({ id: erpPartLotMovements.id })
+          .from(erpPartLotMovements)
+          .where(
+            and(
+              isNull(erpPartLotMovements.deletedAt),
+              eq(erpPartLotMovements.sourceDocumentId, sourceDocumentId as any),
+              eq(erpPartLotMovements.lotId, String(lot.id) as any),
+            ),
+          )
+          .limit(1);
+        if (existing[0]) {
+          skipped += 1;
+          continue;
+        }
+        const movements = await tx
+          .select()
+          .from(erpPartLotMovements)
+          .where(and(eq(erpPartLotMovements.lotId, String(lot.id) as any), isNull(erpPartLotMovements.deletedAt)));
+        const balance = computePartLotBalance(
+          movements.map((m) => ({ qty: Number(m.qty), fromState: m.fromState, toState: m.toState })),
+        );
+        const plan = planPartLotMove(balance, 'ready', 'shipped', qty);
+        if (!plan.ok) throw new Error(`Партия «${String(lot.lotNo)}»: ${plan.error}`);
+        await tx.insert(erpPartLotMovements).values({
+          id: randomUUID(),
+          lotId: String(lot.id),
+          movementType: 'move',
+          sourceDocumentId,
+          qty,
+          fromState: 'ready',
+          toState: 'shipped',
+          occurredAt,
+          documentRef,
+          note: cleanText(args.note),
+          createdBy: args.actor.username || 'system',
+          createdAt: ts,
+          updatedAt: ts,
+          deletedAt: null,
+        });
+        await tx
+          .update(erpPartLots)
+          .set({ updatedAt: ts })
+          .where(eq(erpPartLots.id, String(lot.id) as any));
+        moved += 1;
+      }
+      return { moved, skipped };
+    });
+    return { ok: true, ...outcome };
+  } catch (e) {
+    return { ok: false, error: errorText(e) };
+  }
+}
+
 /** Перевод количества между этапами. */
 export async function movePartLot(args: {
   lotId: string;

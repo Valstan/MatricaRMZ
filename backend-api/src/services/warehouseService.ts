@@ -76,7 +76,11 @@ import {
   receiveDocumentPartInstances,
   type DocumentPartInstanceReceiptItem,
 } from './partInstanceService.js';
-import { applyPartLotReceiptsFromDocument } from './partLotService.js';
+import {
+  applyPartLotReceiptsFromDocument,
+  applyPartLotShipmentsFromDocument,
+  previewPartLotShipments,
+} from './partLotService.js';
 
 /**
  * Phase 2.4 helper — accept either a uuid (new format) or a legacy warehouse_id-code
@@ -4612,6 +4616,8 @@ export async function postWarehouseDocument(args: {
     const planned: PlannedMovement[] = [];
     // Приход по договору копится в партии позиции договора (этап 2 плана партий).
     const lotReceiptLines: Array<{ nomenclatureId: string; qty: number }> = [];
+    // Отгрузка по договору (stock_writeoff с договором в шапке) двигает готовое в «отгружено».
+    const lotShipmentLines: Array<{ nomenclatureId: string; qty: number }> = [];
     const partInstanceCandidates: Array<{
       nomenclatureId: string;
       serialNumbers: string[];
@@ -4796,6 +4802,10 @@ export async function postWarehouseDocument(args: {
         // позиции (так списание из ремонтного фонда и закрытие наряда наследуют договор).
         const contractId = headerContractId ?? (await resolveContractFromIncomingMovements(nomenclatureId));
         planned.push({ nomenclatureId, warehouseId, movementType: 'writeoff', direction: 'out', qty, delta: -qty, reason, counterpartyId, engineId: lineEngineId, contractId });
+        // Только явный договор в шапке — это отгрузка заказчику (сервер сам ставит причину
+        // «Списание по договору»). Наследованный договор — обычное списание, этапы партии
+        // оно не двигает.
+        if (headerContractId) lotShipmentLines.push({ nomenclatureId, qty });
       } else if (String(header.docType) === 'stock_transfer') {
         if (qty <= 0) continue;
         const fromWarehouseId = strField(payload, 'fromWarehouseId') ?? strField(headerPayload, 'fromWarehouseId');
@@ -4828,6 +4838,11 @@ export async function postWarehouseDocument(args: {
 
     if (planned.length === 0) {
       return { ok: false, error: 'В документе нет строк с движением по складу' };
+    }
+
+    if (headerContractId && lotShipmentLines.length > 0) {
+      const lotCheck = await previewPartLotShipments({ contractId: headerContractId, lines: lotShipmentLines });
+      if (!lotCheck.ok) return { ok: false, error: lotCheck.error };
     }
 
     const nomenclatureIds = Array.from(new Set(planned.map((item) => item.nomenclatureId)));
@@ -5129,6 +5144,17 @@ export async function postWarehouseDocument(args: {
         actor: args.actor,
       });
       if (!lotReceipt.ok) console.warn('[warehouseService] part lot receipt failed:', lotReceipt.error);
+    }
+    if (headerContractId && lotShipmentLines.length > 0) {
+      const lotShipment = await applyPartLotShipmentsFromDocument({
+        sourceDocumentId: args.documentId,
+        documentRef: String(header.docNo ?? ''),
+        occurredAt: ts,
+        contractId: headerContractId,
+        lines: lotShipmentLines,
+        actor: args.actor,
+      });
+      if (!lotShipment.ok) console.warn('[warehouseService] part lot shipment failed:', lotShipment.error);
     }
     return { ok: true, id: args.documentId, posted: true, ...(partInstances ? { partInstances } : {}) };
   } catch (e) {
