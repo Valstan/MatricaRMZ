@@ -369,6 +369,12 @@ export function valentinkiSettingsEntries(patch: Partial<ValentinkiSettings>): V
       value: fireworkIntervalValue(patch.fireworksIntervalMinutes),
     });
   }
+  if (patch.fireworksDurationSeconds !== undefined) {
+    const duration = Math.trunc(Number(patch.fireworksDurationSeconds));
+    if ([5, 10, 15, 30].includes(duration)) {
+      entries.push({ section: SECTION_FESTIVE, key: KEY_FWDURATION, value: String(duration) });
+    }
+  }
   if (patch.fireworksRandom !== undefined) {
     entries.push({ section: SECTION_FESTIVE, key: KEY_FWRANDOM, value: boolValue(patch.fireworksRandom) });
     // Рандом включён ⇒ размер взрыва тоже случайный; выключен ⇒ оставляем как есть.

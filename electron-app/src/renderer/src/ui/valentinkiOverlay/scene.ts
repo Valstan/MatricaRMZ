@@ -1,7 +1,8 @@
-import type {
-  ValentinkiOverlayBounds,
-  ValentinkiOverlaySceneState,
-  ValentinkiOverlayWidgetLayout,
+import {
+  valentinkiDayMonthLabel,
+  type ValentinkiOverlayBounds,
+  type ValentinkiOverlaySceneState,
+  type ValentinkiOverlayWidgetLayout,
 } from '@matricarmz/shared';
 
 import {
@@ -36,6 +37,10 @@ import {
   type ValentinkiWidgetInteractionStart,
   type ValentinkiWidgetRect,
 } from './widgetLayout.js';
+import {
+  valentinkiOverlayMenuModel,
+  type ValentinkiOverlayMenuToggleKey,
+} from './menu.js';
 
 /**
  * Сцена нативного оверлея — то, что видно оператору поверх чужих программ.
@@ -70,12 +75,24 @@ type ValentinkiOverlayBridge = {
   beginInteraction: () => void;
   endInteraction: () => void;
   setPointerInside: (inside: boolean) => void;
+  setMenuOpen: (open: boolean) => void;
+  openCalendar: () => void;
+  setSetting: (key: ValentinkiOverlayMenuToggleKey, value: boolean) => void;
 };
 
 /** Элементы виджета «Календарь РМЗ». */
 let clockEl: HTMLDivElement | null = null;
 let clockFloorsEl: HTMLDivElement | null = null;
 let clockResizeEl: HTMLDivElement | null = null;
+let clockMenuEl: HTMLDivElement | null = null;
+/** Меню виджета открыто (правый щелчок). */
+let clockMenuOpen = false;
+/** Точка, у которой открыто меню (для повторного рендера при смене настроек). */
+let clockMenuAnchor: { x: number; y: number } | null = null;
+/** Время и место прошлого клика по часам — для двойного щелчка. */
+let lastClockClickAt = 0;
+let lastClockClickX = 0;
+let lastClockClickY = 0;
 /** Локальная раскладка на время перетаскивания/изменения размера — чтобы не ждать тика. */
 let activeLayout: ValentinkiOverlayWidgetLayout | null = null;
 /** Текущее перетаскивание или изменение размера. */
@@ -85,6 +102,7 @@ let widgetInteraction: {
   startX: number;
   startY: number;
   start: ValentinkiWidgetInteractionStart;
+  moved: boolean;
 } | null = null;
 
 function overlayBridge(): ValentinkiOverlayBridge | null {
@@ -178,7 +196,8 @@ function renderClock(): void {
   const monthShort = new Intl.DateTimeFormat('ru-RU', { month: 'short' }).format(now).replace(/\.$/, '');
   const dayNumber = new Intl.DateTimeFormat('ru-RU', { day: 'numeric' }).format(now);
   const timeText = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', hour12: false }).format(now);
-  const dayMonth = `${dayNumber} ${new Intl.DateTimeFormat('ru-RU', { month: 'long' }).format(now)}`;
+  // Месяц — в родительном падеже: «25 декабря», а не «25 декабрь».
+  const dayMonth = valentinkiDayMonthLabel(now);
 
   root.style.fontFamily = `"${font}", "Segoe UI", sans-serif`;
   if (layout) {
@@ -247,6 +266,113 @@ function renderClock(): void {
   });
 }
 
+/* ───────────────────────── Меню виджета (правый щелчок) ───────────────────────── */
+
+function applyMenuToggle(key: ValentinkiOverlayMenuToggleKey, value: boolean): void {
+  if (state) {
+    if (key === 'calendarWidget') state.clock = value;
+    if (key === 'neonEdges') state.neon.enabled = value;
+    if (key === 'fireworks') state.fireworks.enabled = value;
+  }
+  overlayBridge()?.setSetting(key, value);
+  if (key === 'calendarWidget' && !value) {
+    closeClockMenu();
+  } else {
+    renderClockMenu();
+    positionClockMenu();
+  }
+  renderClock();
+  syncAnimation();
+}
+
+function renderClockMenu(): void {
+  if (!clockMenuEl || !state) return;
+  clockMenuEl.textContent = '';
+  const model = valentinkiOverlayMenuModel({
+    clock: state.clock,
+    neonEnabled: state.neon.enabled,
+    fireworksEnabled: state.fireworks.enabled,
+  });
+  for (const item of model) {
+    if (item.type === 'separator') {
+      const sep = document.createElement('div');
+      sep.className = 'clock-menu-sep';
+      sep.setAttribute('role', 'separator');
+      clockMenuEl.appendChild(sep);
+      continue;
+    }
+    if (item.type === 'action') {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'clock-menu-item clock-menu-action';
+      button.textContent = item.label;
+      button.addEventListener('click', () => {
+        closeClockMenu();
+        if (item.action === 'openCalendar') overlayBridge()?.openCalendar();
+      });
+      clockMenuEl.appendChild(button);
+      continue;
+    }
+    const row = document.createElement('label');
+    row.className = 'clock-menu-item clock-menu-toggle';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = item.checked;
+    checkbox.dataset.setting = item.key;
+    checkbox.addEventListener('change', () => applyMenuToggle(item.key, checkbox.checked));
+    const text = document.createElement('span');
+    text.textContent = item.label;
+    row.append(checkbox, text);
+    clockMenuEl.appendChild(row);
+  }
+}
+
+function positionClockMenu(): void {
+  if (!clockMenuEl || !clockMenuOpen || !clockMenuAnchor) return;
+  const rect = clockMenuEl.getBoundingClientRect();
+  const x = Math.min(Math.max(0, clockMenuAnchor.x), Math.max(0, window.innerWidth - rect.width));
+  const y = Math.min(Math.max(0, clockMenuAnchor.y), Math.max(0, window.innerHeight - rect.height));
+  clockMenuEl.style.left = `${Math.round(x)}px`;
+  clockMenuEl.style.top = `${Math.round(y)}px`;
+}
+
+function openClockMenu(x: number, y: number): void {
+  if (!state?.clock || !clockMenuEl) return;
+  clockMenuOpen = true;
+  clockMenuAnchor = { x, y };
+  clockMenuEl.hidden = false;
+  renderClockMenu();
+  positionClockMenu();
+  overlayBridge()?.setMenuOpen(true);
+}
+
+function closeClockMenu(): void {
+  if (!clockMenuOpen && (!clockMenuEl || clockMenuEl.hidden)) return;
+  clockMenuOpen = false;
+  clockMenuAnchor = null;
+  if (clockMenuEl) {
+    clockMenuEl.hidden = true;
+    clockMenuEl.textContent = '';
+  }
+  overlayBridge()?.setMenuOpen(false);
+}
+
+/** Свернуть галочки меню с состоянием, пришедшим из главного процесса. */
+function syncClockMenuChecks(): void {
+  if (!clockMenuEl || !state) return;
+  for (const input of clockMenuEl.querySelectorAll<HTMLInputElement>('input[data-setting]')) {
+    const key = input.dataset.setting as ValentinkiOverlayMenuToggleKey | undefined;
+    if (!key) continue;
+    const value =
+      key === 'calendarWidget'
+        ? state.clock
+        : key === 'neonEdges'
+          ? state.neon.enabled
+          : state.fireworks.enabled;
+    input.checked = value;
+  }
+}
+
 /* ───────────────────────── Перетаскивание и размер виджета ───────────────────────── */
 
 function beginWidgetInteraction(kind: 'move' | 'resize', event: PointerEvent): void {
@@ -263,6 +389,7 @@ function beginWidgetInteraction(kind: 'move' | 'resize', event: PointerEvent): v
     startX: event.clientX,
     startY: event.clientY,
     start: { layout: { ...layout }, rect: widgetRect(rect) },
+    moved: false,
   };
   activeLayout = { ...layout };
   overlayBridge()?.beginInteraction();
@@ -275,6 +402,9 @@ function beginWidgetInteraction(kind: 'move' | 'resize', event: PointerEvent): v
 function onWidgetPointerMove(event: PointerEvent): void {
   const interaction = widgetInteraction;
   if (!interaction || event.pointerId !== interaction.pointerId || !state) return;
+  if (Math.abs(event.clientX - interaction.startX) > 4 || Math.abs(event.clientY - interaction.startY) > 4) {
+    interaction.moved = true;
+  }
   const next =
     interaction.kind === 'move'
       ? moveValentinkiWidget(
@@ -301,6 +431,7 @@ function endWidgetInteraction(event: PointerEvent): void {
   const interaction = widgetInteraction;
   if (!interaction || event.pointerId !== interaction.pointerId) return;
   widgetInteraction = null;
+  const wasClick = interaction.kind === 'move' && !interaction.moved && event.type === 'pointerup';
   if (clockEl?.hasPointerCapture(event.pointerId)) clockEl.releasePointerCapture(event.pointerId);
   if (clockEl) {
     delete clockEl.dataset.dragging;
@@ -308,6 +439,21 @@ function endWidgetInteraction(event: PointerEvent): void {
   }
   if (activeLayout) overlayBridge()?.commitLayout(activeLayout);
   overlayBridge()?.endInteraction();
+  if (wasClick) {
+    const now = performance.now();
+    const isDouble =
+      now - lastClockClickAt < 450 &&
+      Math.abs(event.clientX - lastClockClickX) < 6 &&
+      Math.abs(event.clientY - lastClockClickY) < 6;
+    if (isDouble) {
+      lastClockClickAt = 0;
+      overlayBridge()?.openCalendar();
+    } else {
+      lastClockClickAt = now;
+      lastClockClickX = event.clientX;
+      lastClockClickY = event.clientY;
+    }
+  }
   event.preventDefault();
 }
 
@@ -427,7 +573,7 @@ let salvoCount = 0;
 /** Когда начинались салюты, мс (performance.now) — диагностика расписания. */
 const salvoStarts: number[] = [];
 /** Планы прошедших салютов — диагностика воспроизводимости. */
-const salvoPlans: { x: number; y: number; time: number }[][] = [];
+const salvoPlans: { x: number; y: number; time: number; type: number; radius: number }[][] = [];
 /** Интервал, под который салют был запланирован (для перепланирования при смене). */
 let lastIntervalMinutes: number | null = null;
 
@@ -464,7 +610,15 @@ function startSalvo(now: number, seed: number): void {
   salvoStart = now;
   salvoCount += 1;
   salvoStarts.push(now);
-  salvoPlans.push(salvoPlan.map((b) => ({ x: Math.round(b.x * 100) / 100, y: Math.round(b.y * 100) / 100, time: Math.round(b.time * 1000) / 1000 })));
+  salvoPlans.push(
+    salvoPlan.map((b) => ({
+      x: Math.round(b.x * 100) / 100,
+      y: Math.round(b.y * 100) / 100,
+      time: Math.round(b.time * 1000) / 1000,
+      type: b.type,
+      radius: Math.round(b.radius * 100) / 100,
+    })),
+  );
   // Следующий салют — через интервал ОТ НАЧАЛА текущего (как у программы).
   nextSalvoAt = now + valentinkiFireworkNextSalvoDelayMs(state?.fireworks.intervalMinutes ?? 0);
 }
@@ -721,6 +875,8 @@ function syncAnimation(): void {
 export function applyState(next: ValentinkiOverlaySceneState | null): void {
   const wasFireworks = Boolean(state?.fireworks.enabled);
   state = next;
+  if (clockMenuOpen && (!state || !state.clock)) closeClockMenu();
+  if (clockMenuOpen) syncClockMenuChecks();
   if (
     activeLayout &&
     next?.layout &&
@@ -760,6 +916,7 @@ function boot(): void {
   clockEl = document.getElementById('clock') as HTMLDivElement | null;
   clockFloorsEl = document.getElementById('clock-floors') as HTMLDivElement | null;
   clockResizeEl = document.getElementById('clock-resize') as HTMLDivElement | null;
+  clockMenuEl = document.getElementById('clock-menu') as HTMLDivElement | null;
   clockEl?.addEventListener('pointerdown', (event) => {
     if (event.target === clockResizeEl) return;
     beginWidgetInteraction('move', event);
@@ -767,6 +924,21 @@ function boot(): void {
   clockResizeEl?.addEventListener('pointerdown', (event) => {
     event.stopPropagation();
     beginWidgetInteraction('resize', event);
+  });
+  clockEl?.addEventListener('contextmenu', (event) => {
+    if (!state?.clock) return;
+    event.preventDefault();
+    event.stopPropagation();
+    openClockMenu(event.clientX, event.clientY);
+  });
+  clockMenuEl?.addEventListener('contextmenu', (event) => event.preventDefault());
+  window.addEventListener('pointerdown', (event) => {
+    if (!clockMenuOpen) return;
+    if (clockMenuEl && event.target instanceof Node && clockMenuEl.contains(event.target)) return;
+    closeClockMenu();
+  });
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && clockMenuOpen) closeClockMenu();
   });
   window.addEventListener('pointermove', onWidgetPointerMove);
   window.addEventListener('pointerup', endWidgetInteraction);
@@ -788,8 +960,9 @@ declare global {
     __valentinkiSalvoCount?: () => number;
     __valentinkiNextSalvoAt?: () => number;
     __valentinkiSalvoStarts?: () => number[];
-    __valentinkiLastPlan?: () => { x: number; y: number; time: number }[];
-    __valentinkiSalvoPlans?: () => { x: number; y: number; time: number }[][];
+    __valentinkiLastPlan?: () => { x: number; y: number; time: number; type: number; radius: number }[];
+    __valentinkiSalvoPlans?: () => { x: number; y: number; time: number; type: number; radius: number }[][];
+    __valentinkiCloseMenu?: () => void;
   }
 }
 
@@ -800,7 +973,14 @@ window.__valentinkiNextSalvoAt = () => nextSalvoAt;
 window.__valentinkiSalvoStarts = () => salvoStarts.slice();
 window.__valentinkiSalvoPlans = () => salvoPlans;
 window.__valentinkiLastPlan = () =>
-  salvoPlan.map((b) => ({ x: Math.round(b.x * 100) / 100, y: Math.round(b.y * 100) / 100, time: Math.round(b.time * 1000) / 1000 }));
+  salvoPlan.map((b) => ({
+    x: Math.round(b.x * 100) / 100,
+    y: Math.round(b.y * 100) / 100,
+    time: Math.round(b.time * 1000) / 1000,
+    type: b.type,
+    radius: Math.round(b.radius * 100) / 100,
+  }));
+window.__valentinkiCloseMenu = closeClockMenu;
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', boot, { once: true });
 } else {

@@ -18,6 +18,15 @@ export const VALENTINKI_FIREWORK_NATURAL_RADIUS = 62;
 /** Больше взрыв не делаем: окно одного взрыва — 224 px вместе со свечением. */
 export const VALENTINKI_FIREWORK_MAX_RADIUS = 96;
 
+/**
+ * Границы случайного размера взрыва.
+ *
+ * Решение владельца 26.12.2026: размер больше не выбирают — каждый взрыв получает
+ * свой размер случайно в этих пределах. «Все типы и размеры» работают в одном салюте.
+ */
+export const VALENTINKI_FIREWORK_SIZE_MIN_FACTOR = 0.62;
+export const VALENTINKI_FIREWORK_SIZE_MAX_FACTOR = 1.52;
+
 /** Сколько живёт один взрыв, с. */
 export const VALENTINKI_FIREWORK_BURST_LIFE = 1.25;
 
@@ -216,20 +225,6 @@ export function valentinkiFireworkBurstCount(options: ValentinkiFireworkOptions)
   return n > 0 ? n : 0;
 }
 
-/** Множитель размера для класса размера. */
-function sizeFactor(sizeIndex: number, rnd: () => number): number {
-  switch (sizeIndex) {
-    case 0:
-      return 0.72;
-    case 2:
-      return 1.35;
-    case 3:
-      return 0.6 + rnd() * 0.85;
-    default:
-      return 1;
-  }
-}
-
 /**
  * Построить план салюта: сколько взрывов, где и какого размера.
  *
@@ -273,8 +268,12 @@ export function valentinkiFireworkPlan(
     const col = cell % cols;
     const row = Math.floor(cell / cols);
 
-    // Размер: выбранный класс × случайная разброска внутри класса.
-    const factor = sizeFactor(options.size, rnd);
+    // Размер и тип — свои у каждого взрыва (решение владельца 26.12.2026):
+    // все четыре типа и разные размеры идут в одном салюте, а не выбираются на салют.
+    const factor =
+      VALENTINKI_FIREWORK_SIZE_MIN_FACTOR +
+      rnd() * (VALENTINKI_FIREWORK_SIZE_MAX_FACTOR - VALENTINKI_FIREWORK_SIZE_MIN_FACTOR);
+    const type = Math.floor(rnd() * 4);
     let radius = natural * factor;
     radius *= 0.88 + rnd() * 0.24;
     // Взрыв должен поместиться в свою ячейку и в окно.
@@ -306,7 +305,7 @@ export function valentinkiFireworkPlan(
       y: cy,
       radius,
       life,
-      type: options.type,
+      type,
       palette: options.palette,
       brightness: options.brightness,
       seed: seed * 31 + i * 7919,

@@ -1,3 +1,7 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_VALENTINKI_SETTINGS } from '@matricarmz/shared';
@@ -12,6 +16,7 @@ import {
   setValentinkiSettings,
   valentinkiDefaultEntries,
   valentinkiSettingsEntries,
+  writeValentinkiSettingsFile,
   widgetFloorColor,
 } from './valentinkiSettings.js';
 
@@ -127,6 +132,22 @@ describe('настройки «Валентинок»: чтение файла �
 });
 
 describe('настройки «Валентинок»: запись в файл программы', () => {
+  it('writeValentinkiSettingsFile пишет целевой ключ и не трогает остальные строки', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'valentinki-settings-'));
+    try {
+      const path = join(dir, 'settings.ini');
+      writeFileSync(path, REAL_FILE, 'utf8');
+      const result = await writeValentinkiSettingsFile(path, { neonEdges: true, fireworksDurationSeconds: 5 });
+      expect(result.ok).toBe(true);
+      const written = readFileSync(path, 'utf8');
+      expect(written).toContain('neon=1');
+      expect(written).toContain('fwduration=5');
+      expect(written).toContain('font=Segoe UI');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('тумблер пишет свой ключ в свою секцию', () => {
     const text = setValentinkiSettings(REAL_FILE, { neonEdges: true });
     expect(text).toContain('neon=1');
@@ -159,6 +180,11 @@ describe('настройки «Валентинок»: запись в файл 
   it('интервал пишется числом, «выключено» — словом off', () => {
     expect(setValentinkiSettings(REAL_FILE, { fireworksIntervalMinutes: 30 })).toContain('fwinterval=30');
     expect(setValentinkiSettings(REAL_FILE, { fireworksIntervalMinutes: 0 })).toContain('fwinterval=off');
+  });
+
+  it('длительность салюта пишется секундами; недопустимое значение не трогает файл', () => {
+    expect(setValentinkiSettings(REAL_FILE, { fireworksDurationSeconds: 5 })).toContain('fwduration=5');
+    expect(setValentinkiSettings(REAL_FILE, { fireworksDurationSeconds: 7 })).toContain('fwduration=30');
   });
 
   it('«рандомизировать всё» тянет за собой случайный размер взрыва', () => {

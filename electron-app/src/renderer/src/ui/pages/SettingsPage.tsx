@@ -47,17 +47,17 @@ type CriticalEventItem = {
  * клиента Матрицы РМЗ, чтобы он прямо в программе мог эти Валентинки настраивать».
  *
  * Список — ровно те возможности, которые реально есть у программы «Валентинки»:
- * виджет «Календарь РМЗ», неоновые нитки по краям экрана, фейерверки и «рандомизировать всё»
- * (палитра, форма вспышки, размер и яркость меняются от салюта к салюту).
+ * виджет «Календарь РМЗ», неоновые нитки по краям экрана и фейерверки. Форму и размер
+ * каждого взрыва программа выбирает сама (все типы и размеры случайны), поэтому галочки
+ * «случайные» больше нет — остались только включение и пауза между салютами.
  */
 const VALENTINKI_TOGGLES: Array<{
-  key: 'calendarWidget' | 'neonEdges' | 'fireworks' | 'fireworksRandom';
+  key: 'calendarWidget' | 'neonEdges' | 'fireworks';
   label: string;
 }> = [
   { key: 'calendarWidget', label: 'Виджет «Календарь РМЗ»' },
   { key: 'neonEdges', label: 'Неоновые нитки по краям экрана' },
   { key: 'fireworks', label: 'Фейерверки' },
-  { key: 'fireworksRandom', label: 'Фейерверки случайные — цвета, формы и скорости каждый раз разные' },
 ];
 
 export function SettingsPage(props: {
@@ -1161,32 +1161,60 @@ export function SettingsPage(props: {
                       ))
                     : null}
                   {valentinkiSettingsState ? (
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                      <span style={{ fontSize: 12 }}>Фейерверки запускаются</span>
-                      <select
-                        value={valentinkiSettingsState.fireworksIntervalMinutes}
-                        disabled={valentinkiBusy || valentinki?.legacyChoice === 'keep'}
-                        onChange={(e) =>
-                          void toggleValentinkiSetting(
-                            'fireworksIntervalMinutes',
-                            Number(e.target.value),
-                          )
-                        }
-                        style={{
-                          padding: '6px 10px',
-                          borderRadius: 10,
-                          border: '1px solid var(--input-border)',
-                          background: 'var(--input-bg)',
-                          color: 'var(--text)',
-                        }}
-                      >
-                        {VALENTINKI_FIREWORK_INTERVALS.map((minutes) => (
-                          <option key={minutes} value={minutes}>
-                            {minutes === 30 ? 'раз в полчаса' : `раз в ${minutes} минут`}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    <>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <span style={{ fontSize: 12 }}>Фейерверки запускаются</span>
+                        <select
+                          value={valentinkiSettingsState.fireworksIntervalMinutes}
+                          disabled={valentinkiBusy || valentinki?.legacyChoice === 'keep'}
+                          onChange={(e) =>
+                            void toggleValentinkiSetting(
+                              'fireworksIntervalMinutes',
+                              Number(e.target.value),
+                            )
+                          }
+                          style={{
+                            padding: '6px 10px',
+                            borderRadius: 10,
+                            border: '1px solid var(--input-border)',
+                            background: 'var(--input-bg)',
+                            color: 'var(--text)',
+                          }}
+                        >
+                          {VALENTINKI_FIREWORK_INTERVALS.map((minutes) => (
+                            <option key={minutes} value={minutes}>
+                              {minutes === 30 ? 'раз в полчаса' : `раз в ${minutes} минут`}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <span style={{ fontSize: 12 }}>Салют длится</span>
+                        <select
+                          value={valentinkiSettingsState.fireworksDurationSeconds}
+                          disabled={valentinkiBusy || valentinki?.legacyChoice === 'keep'}
+                          onChange={(e) =>
+                            void toggleValentinkiSetting(
+                              'fireworksDurationSeconds',
+                              Number(e.target.value),
+                            )
+                          }
+                          style={{
+                            padding: '6px 10px',
+                            borderRadius: 10,
+                            border: '1px solid var(--input-border)',
+                            background: 'var(--input-bg)',
+                            color: 'var(--text)',
+                          }}
+                        >
+                          {[5, 10, 15, 30].map((seconds) => (
+                            <option key={seconds} value={seconds}>
+                              {seconds} секунд
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </>
                   ) : null}
                 </div>
                 {/* Нативное оформление поднимает сам клиент; вручную — только если оператор

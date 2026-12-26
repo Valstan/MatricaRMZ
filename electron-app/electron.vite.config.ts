@@ -34,6 +34,7 @@ export default defineConfig({
           update: resolve(__dirname, 'src/preload/update.ts'),
           startup: resolve(__dirname, 'src/preload/startup.ts'),
           overlay: resolve(__dirname, 'src/preload/overlay.ts'),
+          calendar: resolve(__dirname, 'src/preload/calendar.ts'),
         },
         output: {
           // В Windows preload по умолчанию исполняется как CommonJS.
@@ -70,6 +71,7 @@ export default defineConfig({
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
           overlay: resolve(__dirname, 'src/renderer/overlay.html'),
+          calendar: resolve(__dirname, 'src/renderer/calendar.html'),
         },
         output: {
           manualChunks(id) {
@@ -209,4 +211,3 @@ export default defineConfig({
     plugins: [react()],
   },
 });
-
