@@ -221,6 +221,7 @@ export * from './domain/uiSections.js';
 export * from './domain/featureMap.js';
 export * from './ipc/types.js';
 export * from './domain/valentinkiState.js';
+export * from './domain/valentinkiCalendar.js';
 // keep exports sorted manually
 
 

@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 
 import type {
   ValentinkiOverlayBounds,
+  ValentinkiOverlayMenuToggleKey,
   ValentinkiOverlaySceneState,
   ValentinkiOverlayWidgetLayout,
   ValentinkiWidgetAppearance,
@@ -11,8 +12,11 @@ import type {
 import {
   readValentinkiSettingsFile,
   readValentinkiWidgetAppearance,
+  writeValentinkiSettingsFile,
   widgetFloorColor,
 } from './valentinkiSettings.js';
+import { closeValentinkiCalendar, openValentinkiCalendar } from './valentinkiCalendar.js';
+import { appendMainLogLine } from '../utils/logger.js';
 
 /**
  * Нативный слой прозрачного оверлея «Валентинок» — единственный новый модуль порта.
@@ -305,6 +309,7 @@ export async function startValentinkiOverlay(options: { settingsPath: string }):
 
     let screenLocked = false;
     let widgetBounds: ValentinkiOverlayBounds | null = null;
+    let menuOpen = false;
     let pointerInteracting = false;
     let ignoringMouse = true;
     let layoutWriteTimer: NodeJS.Timeout | null = null;
@@ -319,22 +324,30 @@ export async function startValentinkiOverlay(options: { settingsPath: string }):
 
     const updateMouseHit = (): void => {
       if (win.isDestroyed()) return;
-      if (!win.isVisible() || !state.clock) {
-        setIgnoreMouse(true);
-        return;
-      }
       if (pointerInteracting) {
         setIgnoreMouse(false);
+        return;
+      }
+      if (menuOpen) {
+        // Меню открыто — окно ловит мышь целиком, как обычное контекстное меню:
+        // клик мимо закрывает его в сцене. Курсор может быть вне виджета (меню
+        // стоит рядом), поэтому hit-test по виджету здесь не применяем.
+        setIgnoreMouse(false);
+        return;
+      }
+      const cursor = screen.getCursorScreenPoint();
+      const windowBounds = win.getBounds();
+      const point = { x: cursor.x - windowBounds.x, y: cursor.y - windowBounds.y };
+      if (!win.isVisible() || !state.clock) {
+        setIgnoreMouse(true);
         return;
       }
       if (!widgetBounds || widgetBounds.width <= 0 || widgetBounds.height <= 0) {
         setIgnoreMouse(true);
         return;
       }
-      const cursor = screen.getCursorScreenPoint();
-      const windowBounds = win.getBounds();
       const inside = valentinkiOverlayPointHitsWidget(
-        { x: cursor.x - windowBounds.x, y: cursor.y - windowBounds.y },
+        point,
         widgetBounds,
         VALENTINKI_WIDGET_HIT_PADDING_PX,
       );
@@ -380,14 +393,45 @@ export async function startValentinkiOverlay(options: { settingsPath: string }):
       else updateMouseHit();
     };
     const onOverlayPointerInside = (event: import('electron').IpcMainEvent, inside: unknown): void => {
-      if (!fromOverlay(event) || pointerInteracting) return;
+      if (!fromOverlay(event) || pointerInteracting || menuOpen) return;
       setIgnoreMouse(inside !== true);
+    };
+    const onOverlayMenuOpen = (event: import('electron').IpcMainEvent, open: unknown): void => {
+      if (!fromOverlay(event)) return;
+      menuOpen = open === true;
+      if (menuOpen) {
+        setIgnoreMouse(false);
+        return;
+      }
+      updateMouseHit();
+    };
+    const onOverlayOpenCalendar = (event: import('electron').IpcMainEvent): void => {
+      if (!fromOverlay(event)) return;
+      void openValentinkiCalendar().then((result) => {
+        if (!result.ok) appendMainLogLine(electronApp, `valentinki calendar: ${result.error}`);
+      });
+    };
+    const onOverlaySetSetting = async (
+      event: import('electron').IpcMainEvent,
+      payload: unknown,
+    ): Promise<void> => {
+      if (!fromOverlay(event)) return;
+      const value = payload as { key?: unknown; value?: unknown } | null;
+      const key = String(value?.key ?? '') as ValentinkiOverlayMenuToggleKey;
+      if (key !== 'calendarWidget' && key !== 'neonEdges' && key !== 'fireworks') return;
+      if (typeof value?.value !== 'boolean') return;
+      const result = await writeValentinkiSettingsFile(options.settingsPath, { [key]: value.value });
+      if (!result.ok) appendMainLogLine(electronApp, `valentinki overlay settings: ${result.error}`);
+      tick();
     };
 
     ipcMain.on('valentinki-overlay:bounds', onOverlayBounds);
     ipcMain.on('valentinki-overlay:layout', onOverlayLayout);
     ipcMain.on('valentinki-overlay:interaction', onOverlayInteraction);
     ipcMain.on('valentinki-overlay:pointer-inside', onOverlayPointerInside);
+    ipcMain.on('valentinki-overlay:menu-open', onOverlayMenuOpen);
+    ipcMain.on('valentinki-overlay:open-calendar', onOverlayOpenCalendar);
+    ipcMain.on('valentinki-overlay:set-setting', onOverlaySetSetting);
 
     const onFocus = () => {
       tick();
@@ -493,6 +537,9 @@ export async function startValentinkiOverlay(options: { settingsPath: string }):
         ipcMain.off('valentinki-overlay:layout', onOverlayLayout);
         ipcMain.off('valentinki-overlay:interaction', onOverlayInteraction);
         ipcMain.off('valentinki-overlay:pointer-inside', onOverlayPointerInside);
+        ipcMain.off('valentinki-overlay:menu-open', onOverlayMenuOpen);
+        ipcMain.off('valentinki-overlay:open-calendar', onOverlayOpenCalendar);
+        ipcMain.off('valentinki-overlay:set-setting', onOverlaySetSetting);
         clearInterval(hitTimer);
         flushLayout();
       },
@@ -510,6 +557,7 @@ export async function startValentinkiOverlay(options: { settingsPath: string }):
 
 /** Снять оверлей и все его слушатели. */
 export function stopValentinkiOverlay(): void {
+  closeValentinkiCalendar();
   const current = host;
   host = null;
   if (!current) return;

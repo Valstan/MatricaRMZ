@@ -161,6 +161,9 @@ export function registerClientOpsIpc(_ctx: IpcContext) {
     if (typeof patch?.fireworksIntervalMinutes === 'number') {
       allowed.fireworksIntervalMinutes = patch.fireworksIntervalMinutes;
     }
+    if (typeof patch?.fireworksDurationSeconds === 'number') {
+      allowed.fireworksDurationSeconds = patch.fireworksDurationSeconds;
+    }
     if (typeof patch?.fireworksRandom === 'boolean') allowed.fireworksRandom = patch.fireworksRandom;
     if (typeof patch?.fireworksRepeatSame === 'boolean') {
       allowed.fireworksRepeatSame = patch.fireworksRepeatSame;

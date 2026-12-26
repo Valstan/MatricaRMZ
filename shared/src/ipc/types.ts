@@ -352,6 +352,9 @@ export type ValentinkiOverlayWidgetLayout = {
   scale: number;
 };
 
+/** Что можно включить/выключить из меню виджета «Календарь РМЗ». */
+export type ValentinkiOverlayMenuToggleKey = 'calendarWidget' | 'neonEdges' | 'fireworks';
+
 /** Прямоугольник виджета в координатах окна оверлея (DIP). */
 export type ValentinkiOverlayBounds = {
   x: number;

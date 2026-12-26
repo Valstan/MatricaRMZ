@@ -32,6 +32,19 @@ const SCENE_SOURCE = readFileSync(
   'utf8',
 );
 const PRELOAD_SOURCE = readFileSync(fileURLToPath(new URL('../../preload/overlay.ts', import.meta.url)), 'utf8');
+const CALENDAR_HTML = readFileSync(fileURLToPath(new URL('../../renderer/calendar.html', import.meta.url)), 'utf8');
+const CALENDAR_SOURCE = readFileSync(
+  fileURLToPath(new URL('../../renderer/src/ui/valentinkiCalendar/calendar.ts', import.meta.url)),
+  'utf8',
+);
+const CALENDAR_PRELOAD = readFileSync(
+  fileURLToPath(new URL('../../preload/calendar.ts', import.meta.url)),
+  'utf8',
+);
+const CALENDAR_HOST = readFileSync(
+  fileURLToPath(new URL('./valentinkiCalendar.ts', import.meta.url)),
+  'utf8',
+);
 const VITE_CONFIG = readFileSync(
   fileURLToPath(new URL('../../../electron.vite.config.ts', import.meta.url)),
   'utf8',
@@ -182,6 +195,7 @@ describe('страница сцены', () => {
   it('у виджета есть ручка изменения размера и перетаскивание', () => {
     expect(SCENE_HTML).toContain('id="clock-resize"');
     expect(SCENE_HTML).toContain('id="clock-floors"');
+    expect(SCENE_HTML).toContain('id="clock-menu"');
     expect(SCENE_HTML).toContain('cursor: nwse-resize');
     expect(SCENE_HTML).toContain('pointer-events: none');
     expect(SCENE_SOURCE).toContain('beginWidgetInteraction');
@@ -191,14 +205,46 @@ describe('страница сцены', () => {
     expect(SCENE_SOURCE).toContain('commitLayout');
   });
 
+  it('виджет пишет месяц в родительном падеже и показывает меню модулей', () => {
+    expect(SCENE_SOURCE).toContain('valentinkiDayMonthLabel');
+    expect(SCENE_SOURCE).toContain('valentinkiOverlayMenuModel');
+    expect(SCENE_SOURCE).toContain("addEventListener('contextmenu'");
+    expect(SCENE_SOURCE).toContain('openCalendar');
+    expect(SCENE_SOURCE).toContain('setSetting');
+  });
+
   it('сцена и главный процесс связаны отдельным preload-мостом', () => {
     expect(PRELOAD_SOURCE).toContain("exposeInMainWorld('matricaValentinkiOverlay'");
     expect(PRELOAD_SOURCE).toContain('valentinki-overlay:layout');
     expect(PRELOAD_SOURCE).toContain('valentinki-overlay:bounds');
     expect(PRELOAD_SOURCE).toContain('valentinki-overlay:interaction');
     expect(PRELOAD_SOURCE).toContain('valentinki-overlay:pointer-inside');
+    expect(PRELOAD_SOURCE).toContain('valentinki-overlay:menu-open');
+    expect(PRELOAD_SOURCE).toContain('valentinki-overlay:open-calendar');
+    expect(PRELOAD_SOURCE).toContain('valentinki-overlay:set-setting');
     expect(VITE_CONFIG, 'overlay.cjs должен собираться вместе с остальными preload').toContain(
       "overlay: resolve(__dirname, 'src/preload/overlay.ts')",
     );
+  });
+
+  it('производственный календарь — отдельное окно рендера и отдельный preload', () => {
+    expect(CALENDAR_HTML).toContain('id="calendar-root"');
+    expect(CALENDAR_HTML).toContain('/src/ui/valentinkiCalendar/calendar.ts');
+    expect(CALENDAR_SOURCE).toContain('5-дневка');
+    expect(CALENDAR_SOURCE).toContain('6-дневка');
+    expect(CALENDAR_SOURCE).toContain('Печать');
+    expect(CALENDAR_SOURCE).toContain('Word');
+    expect(CALENDAR_SOURCE).toContain('Excel');
+    expect(CALENDAR_SOURCE).toContain('valentinkiMonthWeeks');
+    expect(CALENDAR_SOURCE).toContain('cal-month-block');
+    expect(CALENDAR_SOURCE).toContain('valentinkiHolidayTitle');
+    expect(CALENDAR_SOURCE).toContain('valentinkiShiftedFrom');
+    expect(CALENDAR_PRELOAD).toContain("exposeInMainWorld('matricaValentinkiCalendar'");
+    expect(CALENDAR_PRELOAD).toContain('valentinki-calendar:resize');
+    expect(CALENDAR_PRELOAD).toContain('valentinki-calendar:save-file');
+    expect(CALENDAR_HOST).toContain('openValentinkiCalendar');
+    expect(CALENDAR_HOST).toContain('valentinki-calendar:save-file');
+    expect(VITE_CONFIG).toContain("calendar: resolve(__dirname, 'src/renderer/calendar.html')");
+    expect(VITE_CONFIG).toContain("calendar: resolve(__dirname, 'src/preload/calendar.ts')");
   });
 });

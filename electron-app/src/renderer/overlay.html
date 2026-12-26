@@ -79,14 +79,62 @@
         border-right: 2px solid #fff;
         border-bottom: 2px solid #fff;
       }
+      #clock-menu {
+        position: fixed;
+        z-index: 20;
+        min-width: 260px;
+        padding: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 10px;
+        background: rgba(24, 26, 33, 0.97);
+        color: #f8fafc;
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+        font: 13px "Segoe UI", sans-serif;
+      }
+      #clock-menu[hidden] {
+        display: none;
+      }
+      .clock-menu-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        box-sizing: border-box;
+        padding: 7px 9px;
+        border: 0;
+        border-radius: 7px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+      }
+      .clock-menu-item:hover {
+        background: rgba(255, 255, 255, 0.12);
+      }
+      .clock-menu-action {
+        font-weight: 700;
+      }
+      .clock-menu-toggle input {
+        width: 15px;
+        height: 15px;
+        margin: 0;
+        accent-color: #ec4899;
+      }
+      .clock-menu-sep {
+        height: 1px;
+        margin: 5px 4px;
+        background: rgba(255, 255, 255, 0.16);
+      }
     </style>
   </head>
   <body>
     <canvas id="neon"></canvas>
-    <div id="clock" title="Перетащите часы, чтобы переместить. Потяните за угол, чтобы изменить размер.">
+    <div id="clock" title="Перетащите часы, чтобы переместить. Потяните за угол, чтобы изменить размер. Двойной щелчок — календарь. Правый щелчок — меню модулей.">
       <div id="clock-floors"></div>
       <div id="clock-resize" aria-hidden="true"></div>
     </div>
+    <div id="clock-menu" role="menu" hidden></div>
     <script type="module" src="/src/ui/valentinkiOverlay/scene.ts"></script>
   </body>
 </html>

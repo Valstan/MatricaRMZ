@@ -5,6 +5,8 @@ import {
   VALENTINKI_FIREWORK_FIRST_SALVO_DELAY_SECONDS,
   VALENTINKI_FIREWORK_MAX_RADIUS,
   VALENTINKI_FIREWORK_NATURAL_RADIUS,
+  VALENTINKI_FIREWORK_SIZE_MAX_FACTOR,
+  VALENTINKI_FIREWORK_SIZE_MIN_FACTOR,
   VALENTINKI_FIREWORK_SPARKS,
   valentinkiFireworkBurstCount,
   valentinkiFireworkNextSalvoDelayMs,
@@ -83,18 +85,31 @@ describe('план салюта', () => {
     }
   });
 
-  it('радиус в разумных границах, размер меняет его', () => {
-    const normal = valentinkiFireworkPlan(screen, { ...options, size: 1 }, 3);
-    const small = valentinkiFireworkPlan(screen, { ...options, size: 0 }, 3);
-    const large = valentinkiFireworkPlan(screen, { ...options, size: 2 }, 3);
-    const mean = (list: { radius: number }[]) => list.reduce((a, b) => a + b.radius, 0) / list.length;
-    expect(mean(small)).toBeLessThan(mean(normal));
-    expect(mean(large)).toBeGreaterThan(mean(normal));
-    for (const burst of normal) {
+  it('размер взрыва случаен у каждого взрыва и не зависит от выбранного класса', () => {
+    const plan = valentinkiFireworkPlan(screen, options, 3);
+    const smallChoice = valentinkiFireworkPlan(screen, { ...options, size: 0 }, 3);
+    const largeChoice = valentinkiFireworkPlan(screen, { ...options, size: 2 }, 3);
+    // Класс размера из файла настроек больше не выбирает размер: план одинаков.
+    expect(smallChoice.map((b) => b.radius)).toEqual(plan.map((b) => b.radius));
+    expect(largeChoice.map((b) => b.radius)).toEqual(plan.map((b) => b.radius));
+    for (const burst of plan) {
       expect(burst.radius).toBeLessThanOrEqual(VALENTINKI_FIREWORK_MAX_RADIUS);
       expect(burst.radius).toBeGreaterThanOrEqual(12);
     }
+    const distinct = new Set(plan.map((b) => Math.round(b.radius)));
+    expect(distinct.size).toBeGreaterThan(5);
     expect(VALENTINKI_FIREWORK_NATURAL_RADIUS).toBe(62);
+    expect(VALENTINKI_FIREWORK_SIZE_MIN_FACTOR).toBeLessThan(VALENTINKI_FIREWORK_SIZE_MAX_FACTOR);
+  });
+
+  it('тип взрыва случаен у каждого взрыва: в салюте работают все четыре типа', () => {
+    const types = new Set<number>();
+    for (let seed = 1; seed <= 10; seed += 1) {
+      for (const burst of valentinkiFireworkPlan(screen, options, seed)) types.add(burst.type);
+    }
+    expect([...types].sort()).toEqual([0, 1, 2, 3]);
+    const plan = valentinkiFireworkPlan(screen, options, 7);
+    expect(new Set(plan.map((b) => b.type)).size).toBeGreaterThanOrEqual(3);
   });
 
   it('«рандомизировать всё» меняет тип, палитру, размер и яркость', () => {

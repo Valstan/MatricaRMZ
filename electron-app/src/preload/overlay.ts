@@ -1,6 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-import type { ValentinkiOverlayBounds, ValentinkiOverlayWidgetLayout } from '@matricarmz/shared';
+import type {
+  ValentinkiOverlayBounds,
+  ValentinkiOverlayMenuToggleKey,
+  ValentinkiOverlayWidgetLayout,
+} from '@matricarmz/shared';
 
 const overlayApi = {
   reportBounds: (bounds: ValentinkiOverlayBounds) => {
@@ -17,6 +21,15 @@ const overlayApi = {
   },
   setPointerInside: (inside: boolean) => {
     ipcRenderer.send('valentinki-overlay:pointer-inside', inside);
+  },
+  setMenuOpen: (open: boolean) => {
+    ipcRenderer.send('valentinki-overlay:menu-open', open);
+  },
+  openCalendar: () => {
+    ipcRenderer.send('valentinki-overlay:open-calendar');
+  },
+  setSetting: (key: ValentinkiOverlayMenuToggleKey, value: boolean) => {
+    ipcRenderer.send('valentinki-overlay:set-setting', { key, value });
   },
 };
 
