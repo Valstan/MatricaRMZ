@@ -8,6 +8,8 @@
 
 - **Поля таблиц синхронизации** — `shared/src/sync/registry.ts` (и `shared/src/sync/tables.ts`). Поле добавлено/убрано — меняется отпечаток контракта `sync-contract`.
 - **Экспорты shared-домена** — функции, константы, типы/интерфейсы (с полями), перечисления, классы в файлах, указанных в `contracts` модуля. Новое поле типа, новая функция, новый параметр/возврат — меняется отпечаток.
+- **HTTP-маршруты сервера** — смонтированные в `backend-api/src/app.ts` маршруты роутеров `backend-api/src/routes/`. Элемент контракта — `http:METHOD /полный/путь`. Добавили/переименовали/убрали маршрут — меняется отпечаток `http-contract`; потребители определяются по строковым путям в коде (включая шаблонные строки с подстановками).
+- **IPC-каналы клиента** — `ipcMain.handle/on/once` в `electron-app/src/main/ipc/register/**`. Элемент — `ipc:<канал>`. Потребители определяются по строковым литералам канала (например, preload с `ipcRenderer.invoke('...')`).
 
 ## Файлы
 
@@ -30,6 +32,10 @@ node scripts/module-watchdog/watchdog.mjs --json
 node scripts/module-watchdog/watchdog.mjs ack --from sync-contract --to sync --note "схема реплики и pull обновлены"
 node scripts/module-watchdog/watchdog.mjs ack --from sync-contract --note "проверены все связанные модули"
 node scripts/module-watchdog/watchdog.mjs ack --all --note "исходная линия"
+
+# готовая строка карты для нового файла shared-домена
+node scripts/module-watchdog/watchdog.mjs suggest shared/src/domain/newModule.ts
+node scripts/module-watchdog/watchdog.mjs suggest shared/src/domain/newModule.ts --write
 ```
 
 `--from` без `--to` подтверждает все связи поставщика (после ручной проверки каждого потребителя); `--to` — одну связь.
@@ -56,6 +62,29 @@ node scripts/module-watchdog/watchdog.mjs ack --all --note "исходная л�
 2. Потребители не перечисляются руками — скрипт находит их сам по импортам и ссылкам на таблицы. Их появление покажет `link-declared-missing`.
 3. Подтвердить: `node scripts/module-watchdog/watchdog.mjs ack --from my-contract --note "что проверено"`.
 
+Для нового файла `shared/src/domain/*.ts` строку можно сгенерировать:
+
+```bash
+node scripts/module-watchdog/watchdog.mjs suggest shared/src/domain/newModule.ts
+# или сразу дописать в карту (потом всё равно ack):
+node scripts/module-watchdog/watchdog.mjs suggest shared/src/domain/newModule.ts --write
+```
+
+Готовые контракты других видов:
+
+```json
+{
+  "id": "http-contract",
+  "owns": ["backend-api/src/app.ts", "backend-api/src/routes/"],
+  "contracts": [{ "kind": "http-routes", "source": "backend-api/src/app.ts", "routesDir": "backend-api/src/routes" }]
+},
+{
+  "id": "ipc-contract",
+  "owns": ["electron-app/src/main/ipc/register/"],
+  "contracts": [{ "kind": "ipc-channels", "source": "electron-app/src/main/ipc/register" }]
+}
+```
+
 Для нового **контракта у существующего модуля** достаточно добавить элемент в `contracts` и подтвердить `ack --from <id>`.
 
 ## Что именно проверяется
@@ -66,6 +95,7 @@ node scripts/module-watchdog/watchdog.mjs ack --all --note "исходная л�
 4. Изменился контракт, а подтверждения нет — отчёт показывает добавленное/убранное по сравнению со снимком `docs/module-contracts.json`.
 5. Подтверждение без действующей связи, связь не в карте, устаревший снимок — тоже красные.
 6. Граф связей строится из кода: импорты (`@matricarmz/shared`, относительные пути), имена экспортов, ссылки на `SyncTableName.<Ключ>` и имена таблиц.
+7. HTTP-связи — по строковым путям: сегмент маршрута `:param`/`*` совпадает с любым сегментом, шаблонная подстановка `§` допускается в сегменте. IPC-связи — по строковым литералам, равным имени канала.
 
 ## Почему так, а не «просто запускать тесты зависимых пакетов»
 
@@ -85,7 +115,10 @@ node scripts/module-watchdog/watchdog.mjs ack --all --note "исходная л�
 - Отпечаток считается по списку имён/полей/типов; изменение тела функции без смены поверхности контрактом не считается (это к тестам).
 - Тесты и `.d.ts` в поиск потребителей не входят; они проверяются отдельно.
 - Карта широкая намеренно: один поставщик — все, кто реально упоминает его контракт. Если подтверждающих модулей слишком много, это повод проверить, не слишком ли широк `owns`/`contracts`.
+- HTTP-связь — совпадение сегментов пути, а не полный разбор запроса: потребитель, дергающий REST через переменную-путь или `fetch(buildPath())`, может не найтись; это лечится строкой в коде или уточнением карты. `app.use` с несколькими аргументами-мидлварями разбирается (роутер ищется среди импортированных из `routesDir`).
+- IPC-связь ищет строковый литерал канала (preload, шимы). Renderer зовёт `window.matrica.<метод>`, а не канал напрямую, поэтому по каналам он не связывается — его связь с preload ловит typecheck/сторож контракта preload; для связи renderer↔IPC нужен отдельный контракт preload API (в планах).
+- `suggest` без аргументов показывает неохваченные `shared/src/domain/*.ts`; `--write` намеренно требует явный список файлов, чтобы не добавить всё разом.
 
 ## Встраивание в CI
 
-Шаг `Check module links` в `.github/workflows/test.yml` + тест `electron-app/src/main/services/moduleLinks.guard.test.ts`. Тест дополнительно прогоняет фикстуру: новое поле/функция действительно роняют проверку и называют связанный модуль.
+Шаг `Check module links` в `.github/workflows/test.yml` + тест `electron-app/src/main/services/moduleLinks.guard.test.ts`. Тест дополнительно прогоняет фикстуры: новое поле/функция, новый HTTP-маршрут и новый IPC-канал действительно роняют проверку и называют связанный модуль; `suggest` генерирует и дописывает строку карты.

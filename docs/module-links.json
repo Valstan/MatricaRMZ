@@ -508,10 +508,38 @@
       ]
     },
     {
+      "id": "http-contract",
+      "title": "Контракт HTTP-маршрутов сервера",
+      "owns": [
+        "backend-api/src/app.ts",
+        "backend-api/src/routes/"
+      ],
+      "contracts": [
+        {
+          "kind": "http-routes",
+          "source": "backend-api/src/app.ts",
+          "routesDir": "backend-api/src/routes"
+        }
+      ]
+    },
+    {
       "id": "backend",
       "title": "Сервер (прочие модули)",
       "owns": [
         "backend-api/"
+      ]
+    },
+    {
+      "id": "ipc-contract",
+      "title": "Контракт IPC-каналов клиента",
+      "owns": [
+        "electron-app/src/main/ipc/register/"
+      ],
+      "contracts": [
+        {
+          "kind": "ipc-channels",
+          "source": "electron-app/src/main/ipc/register"
+        }
       ]
     },
     {
@@ -551,17 +579,17 @@
     },
     {
       "from": "ai-contract",
-      "to": "electron-main",
-      "evidence": [
-        "electron-app/src/main/ipc/register/aiChat.ts"
-      ]
-    },
-    {
-      "from": "ai-contract",
       "to": "electron-renderer",
       "evidence": [
         "electron-app/src/renderer/src/ui/pages/ReportPresetPage.tsx",
         "electron-app/src/renderer/src/ui/services/agentPreparedAddService.ts"
+      ]
+    },
+    {
+      "from": "ai-contract",
+      "to": "ipc-contract",
+      "evidence": [
+        "electron-app/src/main/ipc/register/aiChat.ts"
       ]
     },
     {
@@ -584,17 +612,17 @@
     },
     {
       "from": "children-org-contract",
-      "to": "electron-main",
+      "to": "electron-renderer",
       "evidence": [
-        "electron-app/src/main/ipc/register/children.ts",
-        "electron-app/src/main/ipc/register/organization.ts"
+        "electron-app/src/renderer/src/ui/components/ChildCardDialog.tsx"
       ]
     },
     {
       "from": "children-org-contract",
-      "to": "electron-renderer",
+      "to": "ipc-contract",
       "evidence": [
-        "electron-app/src/renderer/src/ui/components/ChildCardDialog.tsx"
+        "electron-app/src/main/ipc/register/children.ts",
+        "electron-app/src/main/ipc/register/organization.ts"
       ]
     },
     {
@@ -642,7 +670,6 @@
       "from": "contracts-contract",
       "to": "electron-main",
       "evidence": [
-        "electron-app/src/main/ipc/register/contractPayments.ts",
         "electron-app/src/main/services/entityService.ts",
         "electron-app/src/main/services/scrapCriterionService.ts"
       ]
@@ -702,6 +729,13 @@
       "to": "engines-contract",
       "evidence": [
         "shared/src/domain/engineKind.ts"
+      ]
+    },
+    {
+      "from": "contracts-contract",
+      "to": "ipc-contract",
+      "evidence": [
+        "electron-app/src/main/ipc/register/contractPayments.ts"
       ]
     },
     {
@@ -780,13 +814,6 @@
     },
     {
       "from": "engines-contract",
-      "to": "electron-main",
-      "evidence": [
-        "electron-app/src/main/ipc/register/engineVisits.ts"
-      ]
-    },
-    {
-      "from": "engines-contract",
       "to": "electron-renderer",
       "evidence": [
         "electron-app/src/renderer/src/ui/components/CounterpartyKindSetDialog.tsx",
@@ -812,6 +839,13 @@
         "electron-app/src/renderer/src/ui/pages/EnginesPage.tsx",
         "shared/src/domain/engineKindList.ts",
         "shared/src/domain/engineListFacets.ts"
+      ]
+    },
+    {
+      "from": "engines-contract",
+      "to": "ipc-contract",
+      "evidence": [
+        "electron-app/src/main/ipc/register/engineVisits.ts"
       ]
     },
     {
@@ -844,6 +878,167 @@
       ]
     },
     {
+      "from": "http-contract",
+      "to": "ai",
+      "evidence": [
+        "backend-api/src/minimaxWorker/server.ts",
+        "electron-app/src/main/services/aiAgentService.ts",
+        "electron-app/src/main/services/aiChatService.ts"
+      ]
+    },
+    {
+      "from": "http-contract",
+      "to": "android-app",
+      "evidence": [
+        "android-app/src/core/testing/bridgeHarness.ts",
+        "android-app/src/shims/fileService.ts"
+      ]
+    },
+    {
+      "from": "http-contract",
+      "to": "backend",
+      "evidence": [
+        "backend-api/src/index.ts"
+      ]
+    },
+    {
+      "from": "http-contract",
+      "to": "client-core",
+      "evidence": [
+        "client-core/src/ipc/filesBridge.ts"
+      ]
+    },
+    {
+      "from": "http-contract",
+      "to": "electron-main",
+      "evidence": [
+        "electron-app/src/main/services/adminAuditService.ts",
+        "electron-app/src/main/services/adminConsoleService.ts",
+        "electron-app/src/main/services/adminMasterdataRemoteService.ts",
+        "electron-app/src/main/services/adminReleaseService.ts",
+        "electron-app/src/main/services/adminUsersService.ts",
+        "electron-app/src/main/services/assemblyLineService.ts",
+        "electron-app/src/main/services/backupService.ts",
+        "electron-app/src/main/services/changesService.ts",
+        "electron-app/src/main/services/chatService.ts",
+        "electron-app/src/main/services/clientAdminService.ts",
+        "electron-app/src/main/services/criticalEventsService.ts",
+        "electron-app/src/main/services/deletedObjectsService.ts",
+        "electron-app/src/main/services/emergencyUpdate.ts",
+        "electron-app/src/main/services/employeeService.ts",
+        "electron-app/src/main/services/erpService.ts",
+        "electron-app/src/main/services/exchangeBotService.ts",
+        "electron-app/src/main/services/fileService.ts",
+        "electron-app/src/main/services/lanUpdateService.ts",
+        "electron-app/src/main/services/logService.ts",
+        "electron-app/src/main/services/notesService.ts",
+        "electron-app/src/main/services/partsService.ts",
+        "electron-app/src/main/services/reportsBuilderService.ts",
+        "electron-app/src/main/services/updateService.ts"
+      ]
+    },
+    {
+      "from": "http-contract",
+      "to": "engines",
+      "evidence": [
+        "electron-app/src/main/ipc/register/workSheets.ts",
+        "electron-app/src/main/services/engineReservationClient.ts"
+      ]
+    },
+    {
+      "from": "http-contract",
+      "to": "ipc-contract",
+      "evidence": [
+        "electron-app/src/main/ipc/register/authAndSync.ts",
+        "electron-app/src/main/ipc/register/children.ts",
+        "electron-app/src/main/ipc/register/contracts.ts",
+        "electron-app/src/main/ipc/register/engineActTemplates.ts",
+        "electron-app/src/main/ipc/register/engineReclamations.ts",
+        "electron-app/src/main/ipc/register/fileSearch.ts",
+        "electron-app/src/main/ipc/register/organization.ts",
+        "electron-app/src/main/ipc/register/ppe.ts",
+        "electron-app/src/main/ipc/register/printForms.ts",
+        "electron-app/src/main/ipc/register/productionProgram.ts",
+        "electron-app/src/main/ipc/register/servicePricing.ts",
+        "electron-app/src/main/ipc/register/settings.ts",
+        "electron-app/src/main/ipc/register/signatureDefaults.ts",
+        "electron-app/src/main/ipc/register/timesheets.ts",
+        "electron-app/src/main/ipc/register/warehouseLocations.ts",
+        "electron-app/src/main/ipc/register/workOrderSignatureCaptions.ts",
+        "electron-app/src/main/ipc/register/workOrderTemplates.ts",
+        "electron-app/src/main/ipc/register/workshops.ts"
+      ]
+    },
+    {
+      "from": "http-contract",
+      "to": "part-lots",
+      "evidence": [
+        "electron-app/src/main/services/partInstanceService.ts",
+        "electron-app/src/main/services/partLotService.ts"
+      ]
+    },
+    {
+      "from": "http-contract",
+      "to": "reports",
+      "evidence": [
+        "electron-app/src/main/services/reports/context.ts",
+        "electron-app/src/main/services/reports/options.ts",
+        "electron-app/src/main/services/reports/presets/assembly.ts",
+        "electron-app/src/main/services/reports/presets/assemblyForecast.ts",
+        "electron-app/src/main/services/reports/presets/engines.ts",
+        "electron-app/src/main/services/reports/presets/warehouse.ts"
+      ]
+    },
+    {
+      "from": "ipc-contract",
+      "to": "ai",
+      "evidence": [
+        "electron-app/src/main/services/localMiniMax/actionBridge.ts",
+        "electron-app/src/main/services/localMiniMax/agentTools/prepareAddByNumbers.ts"
+      ]
+    },
+    {
+      "from": "ipc-contract",
+      "to": "android-app",
+      "evidence": [
+        "android-app/src/core/ipcWiring.ts",
+        "android-app/src/core/tabletDomains.ts"
+      ]
+    },
+    {
+      "from": "ipc-contract",
+      "to": "client-core",
+      "evidence": [
+        "client-core/src/ipc/filesBridge.ts",
+        "client-core/src/platform/web/failureMap.ts",
+        "client-core/src/platform/web/ipcWiring.ts"
+      ]
+    },
+    {
+      "from": "ipc-contract",
+      "to": "electron-main",
+      "evidence": [
+        "electron-app/src/main/ipc/registerIpc.ts",
+        "electron-app/src/main/ipc/sectionGate.ts",
+        "electron-app/src/preload/index.ts"
+      ]
+    },
+    {
+      "from": "ipc-contract",
+      "to": "engines",
+      "evidence": [
+        "electron-app/src/main/ipc/register/workSheets.ts"
+      ]
+    },
+    {
+      "from": "ipc-contract",
+      "to": "part-lots",
+      "evidence": [
+        "electron-app/src/main/ipc/register/partInstances.ts",
+        "electron-app/src/main/ipc/register/partLots.ts"
+      ]
+    },
+    {
       "from": "list-kit-contract",
       "to": "children-org",
       "evidence": [
@@ -864,7 +1059,6 @@
       "from": "list-kit-contract",
       "to": "electron-main",
       "evidence": [
-        "electron-app/src/main/ipc/register/exports.ts",
         "electron-app/src/main/services/listExportService.ts",
         "electron-app/src/main/services/mailService.ts",
         "electron-app/src/preload/index.ts"
@@ -897,6 +1091,13 @@
         "shared/src/domain/engineKindList.ts",
         "shared/src/domain/engineListFacets.ts",
         "shared/src/domain/workSheets.ts"
+      ]
+    },
+    {
+      "from": "list-kit-contract",
+      "to": "ipc-contract",
+      "evidence": [
+        "electron-app/src/main/ipc/register/exports.ts"
       ]
     },
     {
@@ -1005,16 +1206,16 @@
     },
     {
       "from": "ppe-contract",
-      "to": "electron-main",
+      "to": "electron-renderer",
       "evidence": [
-        "electron-app/src/main/ipc/register/ppeOneCExport.ts"
+        "electron-app/src/renderer/src/ui/utils/ppeIssueCardPrint.ts"
       ]
     },
     {
       "from": "ppe-contract",
-      "to": "electron-renderer",
+      "to": "ipc-contract",
       "evidence": [
-        "electron-app/src/renderer/src/ui/utils/ppeIssueCardPrint.ts"
+        "electron-app/src/main/ipc/register/ppeOneCExport.ts"
       ]
     },
     {
@@ -1189,7 +1390,6 @@
       "from": "reports-contract",
       "to": "electron-main",
       "evidence": [
-        "electron-app/src/main/ipc/register/reports.ts",
         "electron-app/src/main/services/customReportService.ts"
       ]
     },
@@ -1215,6 +1415,13 @@
       "to": "engines",
       "evidence": [
         "shared/src/domain/engineFlowPrint.ts"
+      ]
+    },
+    {
+      "from": "reports-contract",
+      "to": "ipc-contract",
+      "evidence": [
+        "electron-app/src/main/ipc/register/reports.ts"
       ]
     },
     {
@@ -1279,7 +1486,6 @@
       "from": "search-contract",
       "to": "electron-main",
       "evidence": [
-        "electron-app/src/main/ipc/register/fileSearch.ts",
         "electron-app/src/main/services/fileContentReader.ts",
         "electron-app/src/main/services/folderIndexBuilder.ts",
         "electron-app/src/preload/index.ts"
@@ -1304,6 +1510,13 @@
         "electron-app/src/main/services/engineDataImportService.ts",
         "electron-app/src/renderer/src/ui/pages/EnginesPage.tsx",
         "shared/src/domain/engineDataImport.ts"
+      ]
+    },
+    {
+      "from": "search-contract",
+      "to": "ipc-contract",
+      "evidence": [
+        "electron-app/src/main/ipc/register/fileSearch.ts"
       ]
     },
     {
@@ -1352,11 +1565,6 @@
         "backend-api/src/database/migrationRunner.ts",
         "backend-api/src/database/schema.ts",
         "backend-api/src/index.ts",
-        "backend-api/src/routes/auth.ts",
-        "backend-api/src/routes/changes.ts",
-        "backend-api/src/routes/chat.ts",
-        "backend-api/src/routes/notes.ts",
-        "backend-api/src/routes/reports.ts",
         "backend-api/src/scripts/backfillContractSectionTokens.ts",
         "backend-api/src/scripts/backfillDirectoryPartsMetadata.ts",
         "backend-api/src/scripts/backfillEngineBrandNomenclature.ts",
@@ -1464,18 +1672,6 @@
       "from": "sync-contract",
       "to": "electron-main",
       "evidence": [
-        "electron-app/src/main/ipc/register/authAndSync.ts",
-        "electron-app/src/main/ipc/register/children.ts",
-        "electron-app/src/main/ipc/register/contracts.ts",
-        "electron-app/src/main/ipc/register/engineReclamations.ts",
-        "electron-app/src/main/ipc/register/engineVisits.ts",
-        "electron-app/src/main/ipc/register/enginesOpsAudit.ts",
-        "electron-app/src/main/ipc/register/organization.ts",
-        "electron-app/src/main/ipc/register/ppe.ts",
-        "electron-app/src/main/ipc/register/ppeOneCExport.ts",
-        "electron-app/src/main/ipc/register/productItems.ts",
-        "electron-app/src/main/ipc/register/productionProgram.ts",
-        "electron-app/src/main/ipc/register/signatureDefaults.ts",
         "electron-app/src/main/services/cardDraftIdentity.ts",
         "electron-app/src/main/services/cardDraftsService.ts",
         "electron-app/src/main/services/chatService.ts",
@@ -1566,6 +1762,35 @@
       "evidence": [
         "shared/src/domain/engineVisitRecords.ts",
         "shared/src/domain/productCard.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "http-contract",
+      "evidence": [
+        "backend-api/src/routes/auth.ts",
+        "backend-api/src/routes/changes.ts",
+        "backend-api/src/routes/chat.ts",
+        "backend-api/src/routes/notes.ts",
+        "backend-api/src/routes/reports.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "ipc-contract",
+      "evidence": [
+        "electron-app/src/main/ipc/register/authAndSync.ts",
+        "electron-app/src/main/ipc/register/children.ts",
+        "electron-app/src/main/ipc/register/contracts.ts",
+        "electron-app/src/main/ipc/register/engineReclamations.ts",
+        "electron-app/src/main/ipc/register/engineVisits.ts",
+        "electron-app/src/main/ipc/register/enginesOpsAudit.ts",
+        "electron-app/src/main/ipc/register/organization.ts",
+        "electron-app/src/main/ipc/register/ppe.ts",
+        "electron-app/src/main/ipc/register/ppeOneCExport.ts",
+        "electron-app/src/main/ipc/register/productItems.ts",
+        "electron-app/src/main/ipc/register/productionProgram.ts",
+        "electron-app/src/main/ipc/register/signatureDefaults.ts"
       ]
     },
     {
@@ -1792,7 +2017,6 @@
       "from": "warehouse-contract",
       "to": "electron-main",
       "evidence": [
-        "electron-app/src/main/ipc/register/erp.ts",
         "electron-app/src/main/services/erpService.ts",
         "electron-app/src/main/services/nomenclatureReplica.ts",
         "electron-app/src/preload/index.ts"
@@ -1833,6 +2057,13 @@
         "electron-app/src/renderer/src/ui/pages/EngineAssemblyBomDetailsPage.tsx",
         "electron-app/src/renderer/src/ui/pages/EngineBrandDetailsPage.tsx",
         "electron-app/src/renderer/src/ui/pages/EngineDetailsPage.tsx"
+      ]
+    },
+    {
+      "from": "warehouse-contract",
+      "to": "ipc-contract",
+      "evidence": [
+        "electron-app/src/main/ipc/register/erp.ts"
       ]
     },
     {
@@ -1882,557 +2113,667 @@
     "ai-contract>ai": {
       "fingerprint": "a55d6ecb33be946806ad1439c477c61b7b5b2787547c805b448ad780fcf13705",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
-    },
-    "ai-contract>electron-main": {
-      "fingerprint": "a55d6ecb33be946806ad1439c477c61b7b5b2787547c805b448ad780fcf13705",
-      "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "ai-contract>electron-renderer": {
       "fingerprint": "a55d6ecb33be946806ad1439c477c61b7b5b2787547c805b448ad780fcf13705",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "ai-contract>shared-other": {
       "fingerprint": "a55d6ecb33be946806ad1439c477c61b7b5b2787547c805b448ad780fcf13705",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "children-org-contract>children-org": {
       "fingerprint": "8b7902c5c36b49d9c35dee6389e1757f477a76d33eff066cbedf428bec97226f",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
-    },
-    "children-org-contract>electron-main": {
-      "fingerprint": "8b7902c5c36b49d9c35dee6389e1757f477a76d33eff066cbedf428bec97226f",
-      "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "children-org-contract>electron-renderer": {
       "fingerprint": "8b7902c5c36b49d9c35dee6389e1757f477a76d33eff066cbedf428bec97226f",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "children-org-contract>reports": {
       "fingerprint": "8b7902c5c36b49d9c35dee6389e1757f477a76d33eff066cbedf428bec97226f",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "children-org-contract>shared-other": {
       "fingerprint": "8b7902c5c36b49d9c35dee6389e1757f477a76d33eff066cbedf428bec97226f",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "contracts-contract>backend": {
       "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "contracts-contract>contracts": {
       "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "contracts-contract>electron-main": {
       "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "contracts-contract>electron-renderer": {
       "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "contracts-contract>engines": {
       "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "contracts-contract>engines-contract": {
       "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "contracts-contract>production-program": {
       "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "contracts-contract>production-program-contract": {
       "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "contracts-contract>reports": {
       "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "contracts-contract>shared-other": {
       "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "contracts-contract>sync": {
       "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "contracts-contract>warehouse": {
       "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "engines-contract>backend": {
       "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "engines-contract>contracts": {
       "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
-    },
-    "engines-contract>electron-main": {
-      "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
-      "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "engines-contract>electron-renderer": {
       "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "engines-contract>engines": {
       "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "engines-contract>reports": {
       "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "engines-contract>shared-other": {
       "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "engines-contract>sync": {
       "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "engines-contract>sync-contract": {
       "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "list-kit-contract>children-org": {
       "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "list-kit-contract>contracts": {
       "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "list-kit-contract>electron-main": {
       "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "list-kit-contract>electron-renderer": {
       "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "list-kit-contract>engines": {
       "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "list-kit-contract>list-kit": {
       "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "list-kit-contract>ppe": {
       "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "list-kit-contract>reports": {
       "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "list-kit-contract>shared-other": {
       "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "list-kit-contract>warehouse": {
       "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "part-lots-contract>backend": {
       "fingerprint": "ac4a69a2f4d712b78827545ac8f5e5c3909b08e87566f917e4fe7c0b8c5be82b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "part-lots-contract>engines": {
       "fingerprint": "ac4a69a2f4d712b78827545ac8f5e5c3909b08e87566f917e4fe7c0b8c5be82b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "part-lots-contract>part-lots": {
       "fingerprint": "ac4a69a2f4d712b78827545ac8f5e5c3909b08e87566f917e4fe7c0b8c5be82b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "part-lots-contract>reports": {
       "fingerprint": "ac4a69a2f4d712b78827545ac8f5e5c3909b08e87566f917e4fe7c0b8c5be82b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "part-lots-contract>shared-other": {
       "fingerprint": "ac4a69a2f4d712b78827545ac8f5e5c3909b08e87566f917e4fe7c0b8c5be82b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "part-lots-contract>warehouse": {
       "fingerprint": "ac4a69a2f4d712b78827545ac8f5e5c3909b08e87566f917e4fe7c0b8c5be82b",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "ppe-contract>backend": {
       "fingerprint": "b9ef3f3326c17906bd94be404a71b1573560346d71ef094d17749c7984f549b0",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
-    },
-    "ppe-contract>electron-main": {
-      "fingerprint": "b9ef3f3326c17906bd94be404a71b1573560346d71ef094d17749c7984f549b0",
-      "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "ppe-contract>electron-renderer": {
       "fingerprint": "b9ef3f3326c17906bd94be404a71b1573560346d71ef094d17749c7984f549b0",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "ppe-contract>ppe": {
       "fingerprint": "b9ef3f3326c17906bd94be404a71b1573560346d71ef094d17749c7984f549b0",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "ppe-contract>reports": {
       "fingerprint": "b9ef3f3326c17906bd94be404a71b1573560346d71ef094d17749c7984f549b0",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "ppe-contract>shared-other": {
       "fingerprint": "b9ef3f3326c17906bd94be404a71b1573560346d71ef094d17749c7984f549b0",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "ppe-contract>sync-contract": {
       "fingerprint": "b9ef3f3326c17906bd94be404a71b1573560346d71ef094d17749c7984f549b0",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "print-contract>backend": {
       "fingerprint": "7fe891b5dfca166c0fff019dd49badd8075ba38446dcebe64782d8183515926e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "print-contract>electron-renderer": {
       "fingerprint": "7fe891b5dfca166c0fff019dd49badd8075ba38446dcebe64782d8183515926e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "print-contract>list-kit": {
       "fingerprint": "7fe891b5dfca166c0fff019dd49badd8075ba38446dcebe64782d8183515926e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "print-contract>ppe": {
       "fingerprint": "7fe891b5dfca166c0fff019dd49badd8075ba38446dcebe64782d8183515926e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "print-contract>print": {
       "fingerprint": "7fe891b5dfca166c0fff019dd49badd8075ba38446dcebe64782d8183515926e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "print-contract>shared-other": {
       "fingerprint": "7fe891b5dfca166c0fff019dd49badd8075ba38446dcebe64782d8183515926e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "production-program-contract>electron-renderer": {
       "fingerprint": "eeb09fff05d94f7c935ab567b756345ffe6d0a6ef6f0c30a2b8542d7e8a1668e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "production-program-contract>engines": {
       "fingerprint": "eeb09fff05d94f7c935ab567b756345ffe6d0a6ef6f0c30a2b8542d7e8a1668e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "production-program-contract>print": {
       "fingerprint": "eeb09fff05d94f7c935ab567b756345ffe6d0a6ef6f0c30a2b8542d7e8a1668e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "production-program-contract>production-program": {
       "fingerprint": "eeb09fff05d94f7c935ab567b756345ffe6d0a6ef6f0c30a2b8542d7e8a1668e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "production-program-contract>shared-other": {
       "fingerprint": "eeb09fff05d94f7c935ab567b756345ffe6d0a6ef6f0c30a2b8542d7e8a1668e",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "reports-contract>ai": {
       "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "reports-contract>ai-contract": {
       "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "reports-contract>electron-main": {
       "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "reports-contract>electron-renderer": {
       "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "reports-contract>engines": {
       "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "reports-contract>part-lots": {
       "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "reports-contract>ppe": {
       "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "reports-contract>reports": {
       "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "reports-contract>shared-other": {
       "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "search-contract>contracts": {
       "fingerprint": "b6872ba0f3893dd7ff23b24137c5d6d730090f16a5e9054c73049447e6ced9cf",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "search-contract>electron-main": {
       "fingerprint": "b6872ba0f3893dd7ff23b24137c5d6d730090f16a5e9054c73049447e6ced9cf",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "search-contract>electron-renderer": {
       "fingerprint": "b6872ba0f3893dd7ff23b24137c5d6d730090f16a5e9054c73049447e6ced9cf",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "search-contract>engines": {
       "fingerprint": "b6872ba0f3893dd7ff23b24137c5d6d730090f16a5e9054c73049447e6ced9cf",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "search-contract>search": {
       "fingerprint": "b6872ba0f3893dd7ff23b24137c5d6d730090f16a5e9054c73049447e6ced9cf",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "search-contract>shared-other": {
       "fingerprint": "b6872ba0f3893dd7ff23b24137c5d6d730090f16a5e9054c73049447e6ced9cf",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>ai": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>android-app": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>backend": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>children-org-contract": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>contracts": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>contracts-contract": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>electron-main": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>electron-renderer": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>engines": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>engines-contract": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>part-lots": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>part-lots-contract": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>ppe": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>production-program": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>production-program-contract": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>reports": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>scripts": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>shared-other": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>sync": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>warehouse": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>warehouse-contract": {
       "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "valentinki-contract>shared-other": {
       "fingerprint": "9e0de270ae13ee66df3a92dcd491978cc3865ab9ff72b5c0acda08200c6cc5e5",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "valentinki-contract>valentinki": {
       "fingerprint": "9e0de270ae13ee66df3a92dcd491978cc3865ab9ff72b5c0acda08200c6cc5e5",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "warehouse-contract>backend": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "warehouse-contract>contracts": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "warehouse-contract>electron-main": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "warehouse-contract>electron-renderer": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "warehouse-contract>engines": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "warehouse-contract>ppe": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "warehouse-contract>reports": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "warehouse-contract>shared-other": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "warehouse-contract>warehouse": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
       "at": "2026-12-26",
-      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "ai-contract>ipc-contract": {
+      "fingerprint": "a55d6ecb33be946806ad1439c477c61b7b5b2787547c805b448ad780fcf13705",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "children-org-contract>ipc-contract": {
+      "fingerprint": "8b7902c5c36b49d9c35dee6389e1757f477a76d33eff066cbedf428bec97226f",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "contracts-contract>ipc-contract": {
+      "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "engines-contract>ipc-contract": {
+      "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "http-contract>ai": {
+      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "http-contract>android-app": {
+      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "http-contract>backend": {
+      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "http-contract>client-core": {
+      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "http-contract>electron-main": {
+      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "http-contract>engines": {
+      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "http-contract>ipc-contract": {
+      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "http-contract>part-lots": {
+      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "http-contract>reports": {
+      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "ipc-contract>ai": {
+      "fingerprint": "7cd385c89882c7973a39f7201f68887d8b7b9106cafce7a3a3d73998090fddc2",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "ipc-contract>android-app": {
+      "fingerprint": "7cd385c89882c7973a39f7201f68887d8b7b9106cafce7a3a3d73998090fddc2",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "ipc-contract>client-core": {
+      "fingerprint": "7cd385c89882c7973a39f7201f68887d8b7b9106cafce7a3a3d73998090fddc2",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "ipc-contract>electron-main": {
+      "fingerprint": "7cd385c89882c7973a39f7201f68887d8b7b9106cafce7a3a3d73998090fddc2",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "ipc-contract>engines": {
+      "fingerprint": "7cd385c89882c7973a39f7201f68887d8b7b9106cafce7a3a3d73998090fddc2",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "ipc-contract>part-lots": {
+      "fingerprint": "7cd385c89882c7973a39f7201f68887d8b7b9106cafce7a3a3d73998090fddc2",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "list-kit-contract>ipc-contract": {
+      "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "ppe-contract>ipc-contract": {
+      "fingerprint": "b9ef3f3326c17906bd94be404a71b1573560346d71ef094d17749c7984f549b0",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "reports-contract>ipc-contract": {
+      "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "search-contract>ipc-contract": {
+      "fingerprint": "b6872ba0f3893dd7ff23b24137c5d6d730090f16a5e9054c73049447e6ced9cf",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "sync-contract>http-contract": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "sync-contract>ipc-contract": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "warehouse-contract>ipc-contract": {
+      "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
+      "at": "2026-12-26",
+      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     }
   }
 }

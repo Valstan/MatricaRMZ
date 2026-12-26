@@ -394,6 +394,146 @@ function loadSyncContract(root, contract) {
   return { items, tables, importNames: new Set() };
 }
 
+// ── HTTP-маршруты сервера ────────────────────────────────────────────────
+
+function escapeRegExp(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function normalizeHttpPath(prefix, routePath) {
+  let full = `${prefix ?? ''}${routePath === '/' ? '' : routePath}`;
+  if (!full.startsWith('/')) full = `/${full}`;
+  full = full.replace(/\/{2,}/g, '/');
+  if (full.length > 1 && full.endsWith('/')) full = full.slice(0, -1);
+  return full;
+}
+
+/**
+ * Разбор маршрутов Express: `app.use('<префикс>', router)` в файле приложения
+ * + `router.get/post/...('<путь>', ...)` в файлах роутеров. В контракт попадают
+ * только смонтированные маршруты — «полный путь + метод».
+ */
+function loadHttpContract(root, contract) {
+  const appRel = toPosix(contract.source);
+  const routesDirRel = toPosix(contract.routesDir ?? join(dirname(appRel), 'routes'));
+  if (!existsSync(join(root, appRel))) throw new Error(`нет файла ${appRel}`);
+  const app = readFileSync(join(root, appRel), 'utf8');
+
+  const routerImports = new Map();
+  const importRe = /import\s+([^;]*?)\s+from\s+['"](\.[^'"]+)['"]/g;
+  for (const m of app.matchAll(importRe)) {
+    const clause = m[1] ?? '';
+    const resolved = resolveRelativeModule(root, appRel, m[2] ?? '');
+    if (!resolved || !resolved.startsWith(`${routesDirRel}/`)) continue;
+    const brace = clause.match(/\{([\s\S]*?)\}/);
+    if (brace) {
+      for (const part of brace[1].split(',')) {
+        const clean = part.trim().replace(/^type\s+/, '');
+        if (!clean) continue;
+        const [original, alias] = clean.split(/\s+as\s+/);
+        routerImports.set((alias || original).trim(), resolved);
+      }
+    }
+    const beforeBrace = clause.split(/[{*]/)[0].trim().replace(/^type\s+/, '');
+    if (/^[A-Za-z_$][\w$]*$/.test(beforeBrace)) routerImports.set(beforeBrace, resolved);
+  }
+
+  const mounts = [];
+  for (const m of app.matchAll(/\b([A-Za-z_$][\w$]*)\.use\s*\(/g)) {
+    const openIndex = (m.index ?? 0) + m[0].length - 1;
+    const args = balanced(app, openIndex, '(', ')');
+    const prefixMatch = args.match(/^\s*['"]([^'"]+)['"]/);
+    const prefix = prefixMatch ? prefixMatch[1] : '';
+    let router = null;
+    for (const id of routerImports.keys()) {
+      if (new RegExp(`\\b${escapeRegExp(id)}\\b`).test(args)) {
+        router = id;
+        break;
+      }
+    }
+    if (!router) continue;
+    mounts.push({ prefix, router, file: routerImports.get(router) });
+  }
+
+  const routes = [];
+  const sourcePaths = new Set([appRel]);
+  const routeFiles = [...new Set(mounts.map((mount) => mount.file))];
+  for (const file of routeFiles) {
+    sourcePaths.add(file);
+    if (!existsSync(join(root, file))) continue;
+    const text = readFileSync(join(root, file), 'utf8');
+    const fileMounts = mounts.filter((mount) => mount.file === file);
+    const mountedRouters = new Set(fileMounts.map((mount) => mount.router));
+    const registrations = [];
+    const re = /\b([A-Za-z_$][\w$]*)\.(get|post|put|patch|delete|options|head)\(\s*['"]([^'"]+)['"]/g;
+    for (const m of text.matchAll(re)) {
+      if (!mountedRouters.has(m[1])) continue;
+      registrations.push({ router: m[1], method: m[2].toUpperCase(), path: m[3] });
+    }
+    for (const mount of fileMounts) {
+      for (const reg of registrations) {
+        if (reg.router !== mount.router) continue;
+        routes.push({ method: reg.method, full: normalizeHttpPath(mount.prefix, reg.path) });
+      }
+    }
+  }
+
+  const unique = new Map();
+  for (const route of routes) unique.set(`${route.method} ${route.full}`, route);
+  const list = [...unique.values()].sort(
+    (a, b) => a.full.localeCompare(b.full) || a.method.localeCompare(b.method),
+  );
+  return {
+    items: new Set(list.map((route) => `http:${route.method} ${route.full}`)),
+    routes: list,
+    sourcePaths,
+  };
+}
+
+// ── IPC-каналы клиента ────────────────────────────────────────────────────
+
+/** Файлы контракта под каталогом (рекурсивно) или сам файл — без тестов. */
+function listContractFiles(root, rel) {
+  const abs = join(root, rel);
+  if (!existsSync(abs)) return [];
+  if (statSync(abs).isFile()) return [toPosix(rel)];
+  const out = [];
+  const walk = (dirRel) => {
+    const dirAbs = join(root, dirRel);
+    for (const entry of readdirSync(dirAbs, { withFileTypes: true })) {
+      if (entry.name.startsWith('.') || SKIP_DIRS.has(entry.name)) continue;
+      const childRel = `${dirRel}/${entry.name}`.replace(/\/+/g, '/');
+      if (entry.isDirectory()) walk(childRel);
+      else if (entry.isFile()) {
+        if (!SOURCE_EXTENSIONS.has(extname(entry.name))) continue;
+        if (SKIP_FILE_RE.test(entry.name)) continue;
+        out.push(childRel);
+      }
+    }
+  };
+  walk(toPosix(rel));
+  return out.sort();
+}
+
+function loadIpcContract(root, contract) {
+  const sourceRel = toPosix(contract.source);
+  if (!existsSync(join(root, sourceRel))) throw new Error(`нет источника ${sourceRel}`);
+  const files = listContractFiles(root, sourceRel);
+  const channels = new Set();
+  for (const file of files) {
+    const text = readFileSync(join(root, file), 'utf8');
+    for (const m of text.matchAll(/ipcMain\.(?:handle|handleOnce|on|once)\(\s*['"]([^'"]+)['"]/g)) {
+      channels.add(m[1]);
+    }
+  }
+  const sorted = [...channels].sort();
+  return {
+    items: new Set(sorted.map((channel) => `ipc:${channel}`)),
+    channels: new Set(sorted),
+    sourcePaths: new Set(files),
+  };
+}
+
 // ── Поставщики контрактов ────────────────────────────────────────────────
 
 function buildProviders(root, modules, issues) {
@@ -406,6 +546,10 @@ function buildProviders(root, modules, issues) {
     const tables = [];
     const sourcePaths = new Set();
     let sync = false;
+    let http = false;
+    let ipc = false;
+    let httpRoutes = [];
+    const ipcChannels = new Set();
 
     for (const contract of contracts) {
       try {
@@ -434,6 +578,18 @@ function buildProviders(root, modules, issues) {
           for (const item of exported.items) items.add(item);
           for (const name of exported.names) names.add(name);
           sourcePaths.add(toPosix(contract.source));
+        } else if (contract.kind === 'http-routes') {
+          const parsed = loadHttpContract(root, contract);
+          for (const item of parsed.items) items.add(item);
+          httpRoutes = parsed.routes;
+          http = true;
+          for (const path of parsed.sourcePaths) sourcePaths.add(path);
+        } else if (contract.kind === 'ipc-channels') {
+          const parsed = loadIpcContract(root, contract);
+          for (const item of parsed.items) items.add(item);
+          for (const channel of parsed.channels) ipcChannels.add(channel);
+          ipc = true;
+          for (const path of parsed.sourcePaths) sourcePaths.add(path);
         } else {
           issues.push({
             type: 'contract-kind-unknown',
@@ -459,6 +615,10 @@ function buildProviders(root, modules, issues) {
       tables,
       sourcePaths,
       sync,
+      http,
+      ipc,
+      httpRoutes,
+      ipcChannels,
     });
   }
   return providers;
@@ -548,6 +708,87 @@ function referencesProvider(root, file, text, refs, provider) {
   return false;
 }
 
+/**
+ * Строковые литералы файла: нужны для сопоставления HTTP-путей и IPC-каналов.
+ * Шаблонные строки сворачиваются в одну строку с символом `§` на месте
+ * подстановки — по нему `httpConsumer` узнаёт динамический сегмент пути.
+ */
+function extractFileLiterals(file, text) {
+  const kind = file.endsWith('.tsx')
+    ? ts.ScriptKind.TSX
+    : file.endsWith('.jsx')
+      ? ts.ScriptKind.JSX
+      : file.endsWith('.js') || file.endsWith('.mjs') || file.endsWith('.cjs')
+        ? ts.ScriptKind.JS
+        : ts.ScriptKind.TS;
+  const sourceFile = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
+  const strings = new Set();
+  const paths = new Set();
+  const visit = (node) => {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+      strings.add(node.text);
+      if (node.text.startsWith('/')) paths.add(node.text);
+    } else if (ts.isTemplateExpression(node)) {
+      let value = node.head.text;
+      for (const span of node.templateSpans) value += `§${span.literal.text}`;
+      if (value.startsWith('/')) paths.add(value);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return { strings, paths };
+}
+
+function splitHttpPath(value) {
+  return String(value)
+    .split(/[?#]/)[0]
+    .split('/')
+    .filter(Boolean);
+}
+
+/**
+ * Совпадает ли строка-кандидат потребителя с маршрутом. Сегмент маршрута
+ * `:param`/`*` — любой; статический сегмент совпадает буквально или с
+ * приклеенной подстановкой (`part-lots§` для `/warehouse/part-lots${...}`).
+ */
+function matchHttpRoute(routeFull, candidate) {
+  const routeSegments = splitHttpPath(routeFull);
+  const candidateSegments = splitHttpPath(candidate);
+  if (routeSegments.length !== candidateSegments.length) return false;
+  for (let i = 0; i < routeSegments.length; i += 1) {
+    const routeSegment = routeSegments[i];
+    const candidateSegment = candidateSegments[i];
+    if (routeSegment.startsWith(':') || routeSegment === '*') continue;
+    if (candidateSegment === routeSegment) continue;
+    if (candidateSegment === `${routeSegment}§`) continue;
+    if (
+      candidateSegment.includes('§') &&
+      (candidateSegment.replace(/§/g, '') === routeSegment ||
+        candidateSegment.startsWith(routeSegment) ||
+        candidateSegment.endsWith(routeSegment))
+    ) {
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+function httpRouteGroups(routes) {
+  const byFirst = new Map();
+  const dynamicFirst = [];
+  for (const route of routes) {
+    const first = splitHttpPath(route.full)[0] ?? '';
+    if (!first || first.startsWith(':') || first === '*') {
+      dynamicFirst.push(route);
+      continue;
+    }
+    if (!byFirst.has(first)) byFirst.set(first, []);
+    byFirst.get(first).push(route);
+  }
+  return { byFirst, dynamicFirst };
+}
+
 function discoverLinks(root, modules, providers, files) {
   const issues = [];
   const links = new Map();
@@ -555,12 +796,41 @@ function discoverLinks(root, modules, providers, files) {
   const fileInfo = files.map((file) => {
     const module = moduleForFile(file, modules);
     const text = readFileSync(join(root, file), 'utf8');
-    return { file, module, text, refs: module ? extractImports(text) : [] };
+    return { file, module, text, refs: module ? extractImports(text) : [], literals: null };
   });
+  const literalsFor = (info) => {
+    if (!info.literals) info.literals = extractFileLiterals(info.file, info.text);
+    return info.literals;
+  };
 
   for (const provider of providers.values()) {
+    const httpGroups = provider.http ? httpRouteGroups(provider.httpRoutes) : null;
     for (const info of fileInfo) {
-      if (!referencesProvider(root, info.file, info.text, info.refs, provider)) continue;
+      let isConsumer = referencesProvider(root, info.file, info.text, info.refs, provider);
+      if (!isConsumer && httpGroups) {
+        const { paths } = literalsFor(info);
+        for (const path of paths) {
+          if (isConsumer) break;
+          const first = splitHttpPath(path)[0] ?? '';
+          const candidates = [...(httpGroups.byFirst.get(first) ?? []), ...httpGroups.dynamicFirst];
+          for (const route of candidates) {
+            if (matchHttpRoute(route.full, path)) {
+              isConsumer = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!isConsumer && provider.ipc && provider.ipcChannels.size > 0) {
+        const { strings } = literalsFor(info);
+        for (const value of strings) {
+          if (provider.ipcChannels.has(value)) {
+            isConsumer = true;
+            break;
+          }
+        }
+      }
+      if (!isConsumer) continue;
       if (!info.module) {
         unassigned.add(info.file);
         continue;
@@ -898,6 +1168,70 @@ function runAck(root, options) {
   };
 }
 
+// ── Автогенерация строки в карте ─────────────────────────────────────────
+
+function slugFromFile(file) {
+  const base = file.split('/').pop().replace(/\.[^.]+$/, '');
+  return base
+    .replace(/[^A-Za-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase();
+}
+
+/**
+ * Строка карты для исходника shared-домена. Без аргументов перечисляет
+ * неохваченные файлы `shared/src/domain`; с аргументами — готовые JSON-строки.
+ * `--write` дописывает строки в `modules` (подтверждение — отдельным `ack`).
+ */
+function runSuggest(root, options) {
+  const map = loadMap(root);
+  const covered = new Set();
+  for (const module of map.modules) {
+    for (const contract of module.contracts ?? []) {
+      if (contract && typeof contract.source === 'string') covered.add(toPosix(contract.source));
+    }
+  }
+  const requested = options.files ?? [];
+  const targets =
+    requested.length > 0
+      ? requested.map((file) => toPosix(file).replace(/^\.\//, ''))
+      : listContractFiles(root, 'shared/src/domain');
+  const existingIds = new Set(map.modules.map((module) => module.id));
+  const rows = [];
+  const skipped = [];
+  for (const file of targets) {
+    if (!existsSync(join(root, file))) {
+      throw new Error(`нет файла ${file}`);
+    }
+    if (covered.has(file)) {
+      skipped.push({ file, reason: 'уже контракт в карте' });
+      continue;
+    }
+    const base = slugFromFile(file);
+    let id = `${base}-contract`;
+    let n = 1;
+    while (existingIds.has(id)) {
+      n += 1;
+      id = `${base}-contract-${n}`;
+    }
+    existingIds.add(id);
+    rows.push({
+      id,
+      title: `Контракт домена ${base}`,
+      owns: [file],
+      contracts: [{ kind: 'ts-exports', source: file }],
+    });
+  }
+  if (options.write) {
+    if (requested.length === 0) {
+      throw new Error('--write требует явного списка файлов: не добавляйте все неохваченные разом');
+    }
+    map.modules.push(...rows);
+    writeJson(root, MAP_REL, map);
+  }
+  return { ok: true, rows, skipped, written: options.write ? rows.length : 0, coveredCount: covered.size };
+}
+
 // ── Отчёт ────────────────────────────────────────────────────────────────
 
 function titleOf(modules, id) {
@@ -1010,10 +1344,12 @@ function parseArgs(argv) {
     else if (arg === '--from') options.from = argv[++i];
     else if (arg === '--to') options.to = argv[++i];
     else if (arg === '--note') options.note = argv[++i];
+    else if (arg === '--write') options.write = true;
     else if (!arg.startsWith('-')) positionals.push(arg);
   }
-  if (positionals[0] && ['check', 'ack', 'report'].includes(positionals[0])) {
+  if (positionals[0] && ['check', 'ack', 'report', 'suggest'].includes(positionals[0])) {
     options.command = positionals[0];
+    if (options.command === 'suggest') options.files = positionals.slice(1);
   }
   options.root = resolve(options.root ?? DEFAULT_ROOT);
   return options;
@@ -1027,6 +1363,8 @@ function usage() {
     '  node scripts/module-watchdog/watchdog.mjs --json          — отчёт в JSON',
     '  node scripts/module-watchdog/watchdog.mjs ack --from <модуль> [--to <модуль>] --note "что проверено"',
     '  node scripts/module-watchdog/watchdog.mjs ack --all --note "что проверено"',
+    '  node scripts/module-watchdog/watchdog.mjs suggest <файл> — готовая строка карты для shared-домена',
+    '  node scripts/module-watchdog/watchdog.mjs suggest <файл> --write — дописать строку в карту (потом ack)',
     '  node scripts/module-watchdog/watchdog.mjs --root <каталог> — проверить другую копию репозитория',
   ].join('\n');
 }
@@ -1045,6 +1383,31 @@ function main() {
         console.log(`Подтверждено связей: ${result.acked.length}.`);
         for (const key of result.acked) console.log(`  ${key}`);
         console.log(`Карта связей: ${MAP_REL}; подписи контрактов: ${BASELINE_REL}.`);
+      }
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(1);
+    }
+    return;
+  }
+
+  if (options.command === 'suggest') {
+    try {
+      const result = runSuggest(options.root, options);
+      if (options.json) {
+        console.log(JSON.stringify(result, null, 2));
+      } else if ((options.files ?? []).length === 0) {
+        console.log(`Неохваченных файлов shared/src/domain: ${result.rows.length}.`);
+        for (const row of result.rows) console.log(`  ${row.owns[0]}`);
+        console.log('Готовая строка для одного файла: suggest <файл> [--write].');
+      } else {
+        console.log(JSON.stringify(result.rows, null, 2));
+        if (result.written > 0) {
+          console.log(`Дописано строк в ${MAP_REL}: ${result.written}.`);
+          console.log('Подтвердите связи: watchdog ack --from <id> --note "что проверено".');
+        } else {
+          console.log(`Вставьте строку в ${MAP_REL} → modules, затем: ack --from <id> --note "что проверено".`);
+        }
       }
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error));
