@@ -1,0 +1,2438 @@
+{
+  "version": 1,
+  "modules": [
+    {
+      "id": "sync-contract",
+      "title": "Контракт синхронизации (таблицы и поля)",
+      "owns": [
+        "shared/src/sync/"
+      ],
+      "contracts": [
+        {
+          "kind": "sync-tables",
+          "source": "shared/src/sync/registry.ts",
+          "tablesSource": "shared/src/sync/tables.ts"
+        }
+      ]
+    },
+    {
+      "id": "part-lots-contract",
+      "title": "Контракт модуля «Партии деталей»",
+      "owns": [
+        "shared/src/domain/partLots.ts",
+        "shared/src/domain/partInstances.ts"
+      ],
+      "contracts": [
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/partLots.ts"
+        },
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/partInstances.ts"
+        }
+      ]
+    },
+    {
+      "id": "engines-contract",
+      "title": "Контракт модуля «Двигатели и карточка продукции»",
+      "owns": [
+        "shared/src/domain/productCard.ts",
+        "shared/src/domain/engineKind.ts",
+        "shared/src/domain/engineVisitRecords.ts",
+        "shared/src/domain/engineVisits.ts"
+      ],
+      "contracts": [
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/productCard.ts"
+        },
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/engineKind.ts"
+        },
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/engineVisitRecords.ts"
+        },
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/engineVisits.ts"
+        }
+      ]
+    },
+    {
+      "id": "contracts-contract",
+      "title": "Контракт модуля «Договоры и платежи»",
+      "owns": [
+        "shared/src/domain/contract.ts",
+        "shared/src/domain/payments.ts"
+      ],
+      "contracts": [
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/contract.ts"
+        },
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/payments.ts"
+        }
+      ]
+    },
+    {
+      "id": "warehouse-contract",
+      "title": "Контракт модуля «Склад и номенклатура»",
+      "owns": [
+        "shared/src/domain/warehouse.ts",
+        "shared/src/domain/part.ts"
+      ],
+      "contracts": [
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/warehouse.ts"
+        },
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/part.ts"
+        }
+      ]
+    },
+    {
+      "id": "production-program-contract",
+      "title": "Контракт модуля «Производственная программа»",
+      "owns": [
+        "shared/src/domain/productionProgram.ts",
+        "shared/src/domain/productionProgramHierarchy.ts"
+      ],
+      "contracts": [
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/productionProgram.ts"
+        },
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/productionProgramHierarchy.ts"
+        }
+      ]
+    },
+    {
+      "id": "ppe-contract",
+      "title": "Контракт модуля «Кладовщик (СИЗ)»",
+      "owns": [
+        "shared/src/domain/ppe.ts",
+        "shared/src/domain/ppeIssueCard.ts"
+      ],
+      "contracts": [
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/ppe.ts"
+        },
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/ppeIssueCard.ts"
+        }
+      ]
+    },
+    {
+      "id": "reports-contract",
+      "title": "Контракт модуля «Отчёты»",
+      "owns": [
+        "shared/src/domain/reports.ts"
+      ],
+      "contracts": [
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/reports.ts"
+        }
+      ]
+    },
+    {
+      "id": "valentinki-contract",
+      "title": "Контракт модуля «Валентинки»",
+      "owns": [
+        "shared/src/domain/valentinkiCalendar.ts"
+      ],
+      "contracts": [
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/valentinkiCalendar.ts"
+        }
+      ]
+    },
+    {
+      "id": "ai-contract",
+      "title": "Контракт модуля «Нейросеть и агентские инструменты»",
+      "owns": [
+        "shared/src/domain/aiSectionContext.ts",
+        "shared/src/domain/agentTools.ts"
+      ],
+      "contracts": [
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/aiSectionContext.ts"
+        },
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/agentTools.ts"
+        }
+      ]
+    },
+    {
+      "id": "print-contract",
+      "title": "Контракт модуля «Печать»",
+      "owns": [
+        "shared/src/domain/printForms.ts",
+        "shared/src/domain/printTemplate.ts"
+      ],
+      "contracts": [
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/printForms.ts"
+        },
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/printTemplate.ts"
+        }
+      ]
+    },
+    {
+      "id": "search-contract",
+      "title": "Контракт модуля «Поиск»",
+      "owns": [
+        "shared/src/domain/fileSearch.ts",
+        "shared/src/domain/searchFields.ts"
+      ],
+      "contracts": [
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/fileSearch.ts"
+        },
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/searchFields.ts"
+        }
+      ]
+    },
+    {
+      "id": "children-org-contract",
+      "title": "Контракт модулей «Дети и организация»",
+      "owns": [
+        "shared/src/domain/children.ts",
+        "shared/src/domain/orgGifts.ts"
+      ],
+      "contracts": [
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/children.ts"
+        },
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/orgGifts.ts"
+        }
+      ]
+    },
+    {
+      "id": "list-kit-contract",
+      "title": "Контракт общего набора списков",
+      "owns": [
+        "shared/src/domain/listFacets.ts",
+        "shared/src/domain/listBehavior.ts",
+        "shared/src/domain/listExport.ts",
+        "shared/src/domain/listColumnWidths.ts"
+      ],
+      "contracts": [
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/listFacets.ts"
+        },
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/listBehavior.ts"
+        },
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/listExport.ts"
+        },
+        {
+          "kind": "ts-exports",
+          "source": "shared/src/domain/listColumnWidths.ts"
+        }
+      ]
+    },
+    {
+      "id": "sync",
+      "title": "Синхронизация и реплика клиента",
+      "owns": [
+        "electron-app/src/main/services/sync/",
+        "electron-app/src/main/services/syncService.ts",
+        "electron-app/src/main/services/syncManager.ts",
+        "electron-app/src/main/database/",
+        "electron-app/drizzle/",
+        "android-app/src/core/syncWiring.ts",
+        "android-app/src/db/",
+        "client-core/src/db/",
+        "client-core/src/sqlite/",
+        "backend-api/src/services/sync/",
+        "backend-api/src/routes/ledger.ts",
+        "backend-api/src/ledger/",
+        "ledger/",
+        "shared/src/domain/syncSkipReasons.ts",
+        "shared/src/domain/syncTableDomains.ts",
+        "shared/src/domain/cardDraftSyncRules.ts"
+      ]
+    },
+    {
+      "id": "part-lots",
+      "title": "Модуль «Партии деталей»",
+      "owns": [
+        "backend-api/src/services/partLotService.ts",
+        "backend-api/src/services/partInstanceService.ts",
+        "electron-app/src/main/services/partLotService.ts",
+        "electron-app/src/main/services/partInstanceService.ts",
+        "electron-app/src/main/services/partInstanceReplica.ts",
+        "electron-app/src/main/services/reports/presets/partLots.ts",
+        "electron-app/src/main/ipc/register/partLots.ts",
+        "electron-app/src/main/ipc/register/partInstances.ts",
+        "electron-app/src/renderer/src/ui/pages/PartLotsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/PartInstancesPage.tsx"
+      ]
+    },
+    {
+      "id": "reports",
+      "title": "Модуль «Отчёты»",
+      "owns": [
+        "electron-app/src/main/services/reports/",
+        "electron-app/src/renderer/src/ui/pages/reports/",
+        "shared/src/domain/reportFilterSummary.ts",
+        "shared/src/domain/reportLinkMarker.ts",
+        "shared/src/domain/reportTaskPeriod.ts",
+        "shared/src/domain/reportTaskFilters.ts",
+        "shared/src/domain/reportPrintLayout.ts",
+        "shared/src/domain/customReport.ts"
+      ]
+    },
+    {
+      "id": "production-program",
+      "title": "Модуль «Производственная программа»",
+      "owns": [
+        "backend-api/src/services/productionProgram",
+        "backend-api/src/routes/productionProgram",
+        "electron-app/src/main/services/productionProgram",
+        "electron-app/src/main/services/reports/presets/productionProgram",
+        "electron-app/src/renderer/src/ui/pages/ProductionProgram",
+        "electron-app/src/renderer/src/ui/components/ProductionProgram",
+        "shared/src/domain/productionProgram"
+      ]
+    },
+    {
+      "id": "ppe",
+      "title": "Модуль «Кладовщик (СИЗ)»",
+      "owns": [
+        "backend-api/src/services/ppe",
+        "backend-api/src/routes/ppe",
+        "electron-app/src/main/services/ppe",
+        "electron-app/src/main/services/reports/presets/ppe",
+        "electron-app/src/renderer/src/ui/pages/Ppe",
+        "electron-app/src/renderer/src/ui/components/Ppe",
+        "shared/src/domain/ppe"
+      ]
+    },
+    {
+      "id": "engines",
+      "title": "Модуль «Двигатели и карточка продукции»",
+      "owns": [
+        "backend-api/src/services/engine",
+        "backend-api/src/services/workSheet",
+        "backend-api/src/services/warehouseBom",
+        "backend-api/src/services/warehouseForecast",
+        "backend-api/src/routes/engines.ts",
+        "backend-api/src/routes/workSheets",
+        "backend-api/src/routes/warehouseBom",
+        "electron-app/src/main/services/engine",
+        "electron-app/src/main/services/workSheet",
+        "electron-app/src/main/services/engineInventory",
+        "electron-app/src/main/services/repairStage",
+        "electron-app/src/main/ipc/register/workSheets.ts",
+        "electron-app/src/renderer/src/ui/pages/Engine",
+        "electron-app/src/renderer/src/ui/pages/ProductItem",
+        "electron-app/src/renderer/src/ui/pages/EnginesPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/WorkSheet",
+        "shared/src/domain/engine",
+        "shared/src/domain/product",
+        "shared/src/domain/repair",
+        "shared/src/domain/workSheet",
+        "shared/src/domain/actStages.ts",
+        "shared/src/domain/assembly",
+        "shared/src/domain/repeatArrival.ts"
+      ]
+    },
+    {
+      "id": "contracts",
+      "title": "Модуль «Договоры и платежи»",
+      "owns": [
+        "backend-api/src/services/contract",
+        "backend-api/src/routes/contracts.ts",
+        "electron-app/src/main/services/contract",
+        "electron-app/src/renderer/src/ui/pages/Contract",
+        "shared/src/domain/contract",
+        "shared/src/domain/payments.ts",
+        "shared/src/domain/engineFinance.ts"
+      ]
+    },
+    {
+      "id": "warehouse",
+      "title": "Модуль «Склад и номенклатура»",
+      "owns": [
+        "backend-api/src/services/warehouse",
+        "backend-api/src/routes/warehouse.ts",
+        "electron-app/src/main/services/warehouse",
+        "electron-app/src/renderer/src/ui/pages/Stock",
+        "electron-app/src/renderer/src/ui/pages/Nomenclature",
+        "electron-app/src/renderer/src/ui/pages/Part",
+        "electron-app/src/renderer/src/ui/pages/Warehouse",
+        "shared/src/domain/warehouse",
+        "shared/src/domain/part.ts",
+        "shared/src/domain/partsDedup.ts",
+        "shared/src/domain/erp.ts"
+      ]
+    },
+    {
+      "id": "valentinki",
+      "title": "Модуль «Валентинки»",
+      "owns": [
+        "electron-app/src/main/services/valentinki",
+        "electron-app/src/renderer/src/ui/valentinki",
+        "electron-app/src/preload/overlay.ts",
+        "electron-app/src/preload/calendar.ts",
+        "shared/src/domain/valentinki"
+      ]
+    },
+    {
+      "id": "ai",
+      "title": "Модуль «Нейросеть и агентские инструменты»",
+      "owns": [
+        "backend-api/src/services/ai/",
+        "backend-api/src/minimaxWorker/",
+        "electron-app/src/main/services/localMiniMax/",
+        "electron-app/src/main/services/ai",
+        "electron-app/src/renderer/src/ui/ai/",
+        "shared/src/domain/ai",
+        "shared/src/domain/agent"
+      ]
+    },
+    {
+      "id": "print",
+      "title": "Модуль «Печать»",
+      "owns": [
+        "electron-app/src/main/services/print",
+        "electron-app/src/renderer/src/ui/utils/print",
+        "electron-app/src/renderer/src/ui/utils/productionProgramPrint",
+        "electron-app/src/renderer/src/ui/components/Print",
+        "shared/src/domain/print"
+      ]
+    },
+    {
+      "id": "search",
+      "title": "Модуль «Поиск»",
+      "owns": [
+        "electron-app/src/main/services/fileSearch",
+        "electron-app/src/main/services/searchProgress.ts",
+        "electron-app/src/renderer/src/ui/pages/FileSearchPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/GlobalSearch",
+        "shared/src/domain/fileSearch",
+        "shared/src/domain/search",
+        "shared/src/domain/globalSearch.ts"
+      ]
+    },
+    {
+      "id": "children-org",
+      "title": "Модули «Дети и организация»",
+      "owns": [
+        "backend-api/src/services/children",
+        "backend-api/src/services/organization",
+        "backend-api/src/routes/children",
+        "backend-api/src/routes/organization",
+        "electron-app/src/main/services/children",
+        "electron-app/src/main/services/organization",
+        "electron-app/src/renderer/src/ui/pages/Children",
+        "electron-app/src/renderer/src/ui/pages/Organization",
+        "shared/src/domain/children.ts",
+        "shared/src/domain/childListFacets.ts",
+        "shared/src/domain/orgGifts.ts"
+      ]
+    },
+    {
+      "id": "list-kit",
+      "title": "Общий набор списков",
+      "owns": [
+        "electron-app/src/renderer/src/ui/components/FacetFilter.tsx",
+        "electron-app/src/renderer/src/ui/components/List",
+        "electron-app/src/renderer/src/ui/components/PanelItems.tsx",
+        "electron-app/src/renderer/src/ui/components/RowNumberCell.tsx",
+        "electron-app/src/renderer/src/ui/components/VirtualTable",
+        "electron-app/src/renderer/src/ui/utils/listContextActions.ts",
+        "electron-app/src/renderer/src/ui/hooks/useAdaptiveListTables.ts",
+        "electron-app/src/renderer/src/ui/hooks/columnLayoutStore.ts",
+        "shared/src/domain/list",
+        "shared/src/domain/facet",
+        "shared/src/domain/panelLayout.ts"
+      ]
+    },
+    {
+      "id": "client-core",
+      "title": "Переносимое ядро клиента",
+      "owns": [
+        "client-core/"
+      ]
+    },
+    {
+      "id": "android-app",
+      "title": "Планшетная оболочка",
+      "owns": [
+        "android-app/"
+      ]
+    },
+    {
+      "id": "web-admin",
+      "title": "Веб-оболочка",
+      "owns": [
+        "web-admin/"
+      ]
+    },
+    {
+      "id": "scripts",
+      "title": "Скрипты и инструменты разработки",
+      "owns": [
+        "scripts/",
+        "electron-app/scripts/"
+      ]
+    },
+    {
+      "id": "backend",
+      "title": "Сервер (прочие модули)",
+      "owns": [
+        "backend-api/"
+      ]
+    },
+    {
+      "id": "electron-main",
+      "title": "Клиент: main и preload (прочие модули)",
+      "owns": [
+        "electron-app/src/main/",
+        "electron-app/src/preload/"
+      ]
+    },
+    {
+      "id": "electron-renderer",
+      "title": "Клиент: интерфейс (прочие модули)",
+      "owns": [
+        "electron-app/src/renderer/"
+      ]
+    },
+    {
+      "id": "shared-other",
+      "title": "Общий домен (прочие модули)",
+      "owns": [
+        "shared/"
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from": "ai-contract",
+      "to": "ai",
+      "evidence": [
+        "electron-app/src/main/services/localMiniMax/agentTools/prepareAddByNumbers.ts",
+        "electron-app/src/main/services/localMiniMax/agentTools/preparedAdd.ts",
+        "electron-app/src/main/services/localMiniMax/agentTools/registry.ts",
+        "electron-app/src/main/services/localMiniMax/agentTools/types.ts",
+        "electron-app/src/renderer/src/ui/ai/AiSectionButton.tsx"
+      ]
+    },
+    {
+      "from": "ai-contract",
+      "to": "electron-main",
+      "evidence": [
+        "electron-app/src/main/ipc/register/aiChat.ts"
+      ]
+    },
+    {
+      "from": "ai-contract",
+      "to": "electron-renderer",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/pages/ReportPresetPage.tsx",
+        "electron-app/src/renderer/src/ui/services/agentPreparedAddService.ts"
+      ]
+    },
+    {
+      "from": "ai-contract",
+      "to": "shared-other",
+      "evidence": [
+        "shared/src/index.ts"
+      ]
+    },
+    {
+      "from": "children-org-contract",
+      "to": "children-org",
+      "evidence": [
+        "backend-api/src/services/childrenService.ts",
+        "backend-api/src/services/organizationService.ts",
+        "electron-app/src/renderer/src/ui/pages/ChildrenPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/OrganizationPage.tsx",
+        "shared/src/domain/childListFacets.ts"
+      ]
+    },
+    {
+      "from": "children-org-contract",
+      "to": "electron-main",
+      "evidence": [
+        "electron-app/src/main/ipc/register/children.ts",
+        "electron-app/src/main/ipc/register/organization.ts"
+      ]
+    },
+    {
+      "from": "children-org-contract",
+      "to": "electron-renderer",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/components/ChildCardDialog.tsx"
+      ]
+    },
+    {
+      "from": "children-org-contract",
+      "to": "reports",
+      "evidence": [
+        "electron-app/src/main/services/reports/presets/children.ts"
+      ]
+    },
+    {
+      "from": "children-org-contract",
+      "to": "shared-other",
+      "evidence": [
+        "shared/src/index.ts",
+        "shared/src/ipc/types.ts"
+      ]
+    },
+    {
+      "from": "contracts-contract",
+      "to": "backend",
+      "evidence": [
+        "backend-api/src/scripts/backfillContractSectionTokens.ts",
+        "backend-api/src/scripts/backfillRepairStages.ts",
+        "backend-api/src/scripts/canonicalizeContractSectionKeys.ts",
+        "backend-api/src/scripts/checkPaymentsParity.ts",
+        "backend-api/src/scripts/importContractsGoz.ts",
+        "backend-api/src/scripts/resyncContractSlots.ts",
+        "backend-api/src/scripts/seedPortfolioDemo.ts",
+        "backend-api/src/services/adminMasterdataService.ts",
+        "backend-api/src/services/partFieldMirror.ts",
+        "backend-api/src/services/partScrapCriterion.ts"
+      ]
+    },
+    {
+      "from": "contracts-contract",
+      "to": "contracts",
+      "evidence": [
+        "electron-app/src/main/services/contractPaymentsReplica.ts",
+        "electron-app/src/renderer/src/ui/pages/ContractDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/ContractsPage.tsx",
+        "shared/src/domain/contractListFacets.ts"
+      ]
+    },
+    {
+      "from": "contracts-contract",
+      "to": "electron-main",
+      "evidence": [
+        "electron-app/src/main/ipc/register/contractPayments.ts",
+        "electron-app/src/main/services/entityService.ts",
+        "electron-app/src/main/services/scrapCriterionService.ts"
+      ]
+    },
+    {
+      "from": "contracts-contract",
+      "to": "electron-renderer",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/components/ContractEngineFinance.tsx",
+        "electron-app/src/renderer/src/ui/components/ContractNumberText.tsx",
+        "electron-app/src/renderer/src/ui/components/ContractShortNumberText.tsx",
+        "electron-app/src/renderer/src/ui/components/DistributeToSelectedForm.tsx",
+        "electron-app/src/renderer/src/ui/components/EngineBulkIntakeDialog.tsx",
+        "electron-app/src/renderer/src/ui/components/EngineDataImportPanel.tsx",
+        "electron-app/src/renderer/src/ui/components/EnginePaymentsTab.tsx",
+        "electron-app/src/renderer/src/ui/components/EngineReclamationTab.tsx",
+        "electron-app/src/renderer/src/ui/components/EngineTagPrintDialog.tsx",
+        "electron-app/src/renderer/src/ui/components/EngineVisitsPanel.tsx",
+        "electron-app/src/renderer/src/ui/pages/CounterpartiesPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/CounterpartyDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/HistoryPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/WorkOrderDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/utils/contractAlerts.ts",
+        "electron-app/src/renderer/src/ui/utils/contractPaymentsStore.ts",
+        "electron-app/src/renderer/src/ui/utils/counterpartyOptions.ts",
+        "electron-app/src/renderer/src/ui/utils/engineContractSlot.ts",
+        "electron-app/src/renderer/src/ui/utils/engineFinancePrint.ts",
+        "electron-app/src/renderer/src/ui/utils/partEav.ts",
+        "electron-app/src/renderer/src/ui/utils/paymentCountdownVisual.ts"
+      ]
+    },
+    {
+      "from": "contracts-contract",
+      "to": "engines",
+      "evidence": [
+        "electron-app/src/main/services/engineBulkIntakeService.ts",
+        "electron-app/src/main/services/engineDataImportService.ts",
+        "electron-app/src/main/services/engineRmzNumbersHistory.ts",
+        "electron-app/src/main/services/engineScrapStageGateService.ts",
+        "electron-app/src/main/services/engineService.ts",
+        "electron-app/src/main/services/workSheetService.ts",
+        "electron-app/src/renderer/src/ui/pages/EngineDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/EnginesPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/WorkSheetsPage.tsx",
+        "shared/src/domain/engineDataImport.ts",
+        "shared/src/domain/engineFactoryStage.ts",
+        "shared/src/domain/engineFinance.ts",
+        "shared/src/domain/engineFlowPrint.ts",
+        "shared/src/domain/engineKindList.ts",
+        "shared/src/domain/engineListFacets.ts",
+        "shared/src/domain/engineReclamations.ts",
+        "shared/src/domain/workSheets.ts"
+      ]
+    },
+    {
+      "from": "contracts-contract",
+      "to": "engines-contract",
+      "evidence": [
+        "shared/src/domain/engineKind.ts"
+      ]
+    },
+    {
+      "from": "contracts-contract",
+      "to": "production-program",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/components/ProductionProgramAddEnginesByNumbersDialog.tsx",
+        "electron-app/src/renderer/src/ui/components/ProductionProgramAddEnginesDialog.tsx",
+        "electron-app/src/renderer/src/ui/components/ProductionProgramAtPlantDialog.tsx",
+        "electron-app/src/renderer/src/ui/pages/ProductionProgramPage.tsx",
+        "shared/src/domain/productionProgramAddByNumbers.ts"
+      ]
+    },
+    {
+      "from": "contracts-contract",
+      "to": "production-program-contract",
+      "evidence": [
+        "shared/src/domain/productionProgram.ts"
+      ]
+    },
+    {
+      "from": "contracts-contract",
+      "to": "reports",
+      "evidence": [
+        "electron-app/src/main/services/reports/context.ts",
+        "electron-app/src/main/services/reports/options.ts",
+        "electron-app/src/main/services/reports/presets/assemblyForecast.ts",
+        "electron-app/src/main/services/reports/presets/catalogs.ts",
+        "electron-app/src/main/services/reports/presets/contracts.ts",
+        "electron-app/src/main/services/reports/presets/engineFlowByCounterparty.ts",
+        "electron-app/src/main/services/reports/presets/engines.ts",
+        "electron-app/src/main/services/reports/presets/payments.ts",
+        "electron-app/src/main/services/reports/presets/workSheets.ts",
+        "electron-app/src/renderer/src/ui/pages/reports/EnginesReportPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/reports/WorkSheetsReportPage.tsx"
+      ]
+    },
+    {
+      "from": "contracts-contract",
+      "to": "shared-other",
+      "evidence": [
+        "shared/src/domain/counterpartyListFacets.ts",
+        "shared/src/index.ts",
+        "shared/src/ipc/types.ts"
+      ]
+    },
+    {
+      "from": "contracts-contract",
+      "to": "sync",
+      "evidence": [
+        "electron-app/src/main/database/seed.ts"
+      ]
+    },
+    {
+      "from": "contracts-contract",
+      "to": "warehouse",
+      "evidence": [
+        "backend-api/src/services/warehouseService.ts",
+        "electron-app/src/renderer/src/ui/pages/PartDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/StockBalancesPage.tsx"
+      ]
+    },
+    {
+      "from": "engines-contract",
+      "to": "backend",
+      "evidence": [
+        "backend-api/src/services/productCardNumbersService.ts"
+      ]
+    },
+    {
+      "from": "engines-contract",
+      "to": "contracts",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/pages/ContractDetailsPage.tsx"
+      ]
+    },
+    {
+      "from": "engines-contract",
+      "to": "electron-main",
+      "evidence": [
+        "electron-app/src/main/ipc/register/engineVisits.ts"
+      ]
+    },
+    {
+      "from": "engines-contract",
+      "to": "electron-renderer",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/components/CounterpartyKindSetDialog.tsx",
+        "electron-app/src/renderer/src/ui/components/EngineVisitsPanel.tsx",
+        "electron-app/src/renderer/src/ui/components/ProductIntakeDialog.tsx",
+        "electron-app/src/renderer/src/ui/pages/CounterpartiesPage.tsx",
+        "electron-app/src/renderer/src/ui/utils/counterpartyOptions.ts"
+      ]
+    },
+    {
+      "from": "engines-contract",
+      "to": "engines",
+      "evidence": [
+        "backend-api/src/services/engineNumbersService.ts",
+        "backend-api/src/services/engineStrictService.ts",
+        "electron-app/src/main/services/engineBulkIntakeService.ts",
+        "electron-app/src/main/services/engineCardWrite.ts",
+        "electron-app/src/main/services/engineCardsReplica.ts",
+        "electron-app/src/main/services/engineService.ts",
+        "electron-app/src/main/services/engineVisitReplica.ts",
+        "electron-app/src/renderer/src/ui/pages/EngineDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/EngineVisitsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/EnginesPage.tsx",
+        "shared/src/domain/engineKindList.ts",
+        "shared/src/domain/engineListFacets.ts"
+      ]
+    },
+    {
+      "from": "engines-contract",
+      "to": "reports",
+      "evidence": [
+        "electron-app/src/main/services/reports/presets/assembly.ts"
+      ]
+    },
+    {
+      "from": "engines-contract",
+      "to": "shared-other",
+      "evidence": [
+        "shared/src/index.ts",
+        "shared/src/ipc/types.ts"
+      ]
+    },
+    {
+      "from": "engines-contract",
+      "to": "sync",
+      "evidence": [
+        "backend-api/src/services/sync/engineCardPushGuard.ts"
+      ]
+    },
+    {
+      "from": "engines-contract",
+      "to": "sync-contract",
+      "evidence": [
+        "shared/src/sync/dto.ts"
+      ]
+    },
+    {
+      "from": "list-kit-contract",
+      "to": "children-org",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/pages/ChildrenPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/OrganizationPage.tsx",
+        "shared/src/domain/childListFacets.ts"
+      ]
+    },
+    {
+      "from": "list-kit-contract",
+      "to": "contracts",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/pages/ContractsPage.tsx",
+        "shared/src/domain/contractListFacets.ts"
+      ]
+    },
+    {
+      "from": "list-kit-contract",
+      "to": "electron-main",
+      "evidence": [
+        "electron-app/src/main/ipc/register/exports.ts",
+        "electron-app/src/main/services/listExportService.ts",
+        "electron-app/src/main/services/mailService.ts",
+        "electron-app/src/preload/index.ts"
+      ]
+    },
+    {
+      "from": "list-kit-contract",
+      "to": "electron-renderer",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/components/EngineFacetFilter.tsx",
+        "electron-app/src/renderer/src/ui/components/KindQuickFilter.tsx",
+        "electron-app/src/renderer/src/ui/components/MailComposeDialog.tsx",
+        "electron-app/src/renderer/src/ui/hooks/useListBehaviorSettings.ts",
+        "electron-app/src/renderer/src/ui/pages/CounterpartiesPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/EmployeesPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/SettingsPage.tsx",
+        "electron-app/src/renderer/src/ui/utils/listExportSpec.ts",
+        "electron-app/src/renderer/src/ui/utils/listPrintLayout.ts",
+        "electron-app/src/renderer/src/ui/utils/mailText.ts",
+        "electron-app/src/renderer/src/ui/utils/productionProgramExport.ts",
+        "electron-app/src/renderer/src/ui/utils/tabletListFit.ts"
+      ]
+    },
+    {
+      "from": "list-kit-contract",
+      "to": "engines",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/pages/EnginesPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/WorkSheetsPage.tsx",
+        "shared/src/domain/engineKindList.ts",
+        "shared/src/domain/engineListFacets.ts",
+        "shared/src/domain/workSheets.ts"
+      ]
+    },
+    {
+      "from": "list-kit-contract",
+      "to": "list-kit",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/components/FacetFilter.tsx",
+        "electron-app/src/renderer/src/ui/components/ListExportButtons.tsx",
+        "electron-app/src/renderer/src/ui/components/ListPrintDialog.tsx",
+        "electron-app/src/renderer/src/ui/hooks/useAdaptiveListTables.ts",
+        "shared/src/domain/facetSummary.ts"
+      ]
+    },
+    {
+      "from": "list-kit-contract",
+      "to": "ppe",
+      "evidence": [
+        "electron-app/src/main/services/ppeOneCExportService.ts",
+        "electron-app/src/renderer/src/ui/pages/PpeCardsPage.tsx",
+        "shared/src/domain/ppeCardsFacets.ts"
+      ]
+    },
+    {
+      "from": "list-kit-contract",
+      "to": "reports",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/pages/reports/EnginesReportPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/reports/WorkSheetsReportPage.tsx"
+      ]
+    },
+    {
+      "from": "list-kit-contract",
+      "to": "shared-other",
+      "evidence": [
+        "shared/src/domain/counterpartyListFacets.ts",
+        "shared/src/domain/employeeListFacets.ts",
+        "shared/src/domain/uiControl.ts",
+        "shared/src/index.ts"
+      ]
+    },
+    {
+      "from": "list-kit-contract",
+      "to": "warehouse",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/pages/StockBalancesPage.tsx"
+      ]
+    },
+    {
+      "from": "part-lots-contract",
+      "to": "backend",
+      "evidence": [
+        "backend-api/src/services/assemblyLineService.ts"
+      ]
+    },
+    {
+      "from": "part-lots-contract",
+      "to": "engines",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/pages/EngineVisitsPage.tsx"
+      ]
+    },
+    {
+      "from": "part-lots-contract",
+      "to": "part-lots",
+      "evidence": [
+        "backend-api/src/services/partInstanceService.ts",
+        "backend-api/src/services/partLotService.ts",
+        "electron-app/src/main/ipc/register/partInstances.ts",
+        "electron-app/src/main/services/partInstanceReplica.ts",
+        "electron-app/src/main/services/partLotService.ts",
+        "electron-app/src/main/services/reports/presets/partLots.ts",
+        "electron-app/src/renderer/src/ui/pages/PartInstancesPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/PartLotsPage.tsx"
+      ]
+    },
+    {
+      "from": "part-lots-contract",
+      "to": "reports",
+      "evidence": [
+        "electron-app/src/main/services/reports/presets/assembly.ts",
+        "electron-app/src/main/services/reports/presets/assemblyPrices.ts"
+      ]
+    },
+    {
+      "from": "part-lots-contract",
+      "to": "shared-other",
+      "evidence": [
+        "shared/src/index.ts",
+        "shared/src/ipc/types.ts"
+      ]
+    },
+    {
+      "from": "part-lots-contract",
+      "to": "warehouse",
+      "evidence": [
+        "backend-api/src/services/warehouseService.ts",
+        "electron-app/src/renderer/src/ui/pages/StockDocumentDetailsPage.tsx"
+      ]
+    },
+    {
+      "from": "ppe-contract",
+      "to": "backend",
+      "evidence": [
+        "backend-api/src/scripts/checkPpeNormKinds.ts"
+      ]
+    },
+    {
+      "from": "ppe-contract",
+      "to": "electron-main",
+      "evidence": [
+        "electron-app/src/main/ipc/register/ppeOneCExport.ts"
+      ]
+    },
+    {
+      "from": "ppe-contract",
+      "to": "electron-renderer",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/utils/ppeIssueCardPrint.ts"
+      ]
+    },
+    {
+      "from": "ppe-contract",
+      "to": "ppe",
+      "evidence": [
+        "backend-api/src/services/ppeCardsOverview.ts",
+        "backend-api/src/services/ppeOrderNormsService.ts",
+        "backend-api/src/services/ppeService.ts",
+        "electron-app/src/main/services/ppeIssueCoverageService.ts",
+        "electron-app/src/main/services/ppeJournalService.ts",
+        "electron-app/src/renderer/src/ui/pages/PpeCardDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/PpeJournalPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/PpeNormsPage.tsx",
+        "shared/src/domain/ppeAcceptance.ts",
+        "shared/src/domain/ppeEmployeeLink.ts",
+        "shared/src/domain/ppeIssueCoverage.ts"
+      ]
+    },
+    {
+      "from": "ppe-contract",
+      "to": "reports",
+      "evidence": [
+        "electron-app/src/main/services/reports/presets/ppe.ts"
+      ]
+    },
+    {
+      "from": "ppe-contract",
+      "to": "shared-other",
+      "evidence": [
+        "shared/src/index.ts",
+        "shared/src/ipc/types.ts"
+      ]
+    },
+    {
+      "from": "ppe-contract",
+      "to": "sync-contract",
+      "evidence": [
+        "shared/src/sync/dto.ts"
+      ]
+    },
+    {
+      "from": "print-contract",
+      "to": "backend",
+      "evidence": [
+        "backend-api/src/services/printFormsService.ts"
+      ]
+    },
+    {
+      "from": "print-contract",
+      "to": "electron-renderer",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/pages/PrintDocumentsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/PrintFormsPage.tsx",
+        "electron-app/src/renderer/src/ui/services/productSignatureStore.ts",
+        "electron-app/src/renderer/src/ui/utils/advanceMemo.ts",
+        "electron-app/src/renderer/src/ui/utils/bomPrint.ts",
+        "electron-app/src/renderer/src/ui/utils/engineFinancePrint.ts",
+        "electron-app/src/renderer/src/ui/utils/enginePrintModel.ts",
+        "electron-app/src/renderer/src/ui/utils/ppeIssueCardPrint.ts",
+        "electron-app/src/renderer/src/ui/utils/ppePrintTemplate.ts",
+        "electron-app/src/renderer/src/ui/utils/reportUtils.ts",
+        "electron-app/src/renderer/src/ui/utils/serviceMemo.ts",
+        "electron-app/src/renderer/src/ui/utils/timesheetPrintHtml.ts",
+        "electron-app/src/renderer/src/ui/utils/woPrintModel.ts"
+      ]
+    },
+    {
+      "from": "print-contract",
+      "to": "list-kit",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/components/ListPrintDialog.tsx"
+      ]
+    },
+    {
+      "from": "print-contract",
+      "to": "ppe",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/pages/PpeCardDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/PpeJournalPage.tsx"
+      ]
+    },
+    {
+      "from": "print-contract",
+      "to": "print",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/components/PrintDocumentFillDialog.tsx",
+        "electron-app/src/renderer/src/ui/components/PrintDocumentPreviewDialog.tsx",
+        "electron-app/src/renderer/src/ui/components/PrintFormsDialog.tsx",
+        "electron-app/src/renderer/src/ui/components/PrintTemplateEditorDialog.tsx",
+        "electron-app/src/renderer/src/ui/utils/printFormsPreview.ts",
+        "electron-app/src/renderer/src/ui/utils/printPreview.ts",
+        "electron-app/src/renderer/src/ui/utils/printTypographySettings.ts"
+      ]
+    },
+    {
+      "from": "print-contract",
+      "to": "shared-other",
+      "evidence": [
+        "shared/src/index.ts",
+        "shared/src/ipc/types.ts"
+      ]
+    },
+    {
+      "from": "production-program-contract",
+      "to": "electron-renderer",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/utils/productionProgramExport.ts",
+        "electron-app/src/renderer/src/ui/utils/productionProgramLayout.ts"
+      ]
+    },
+    {
+      "from": "production-program-contract",
+      "to": "engines",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/pages/EnginesPage.tsx"
+      ]
+    },
+    {
+      "from": "production-program-contract",
+      "to": "print",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/components/PrintSignatureBlockEditor.tsx",
+        "electron-app/src/renderer/src/ui/utils/productionProgramPrintBase.ts",
+        "electron-app/src/renderer/src/ui/utils/productionProgramPrintHtml.ts"
+      ]
+    },
+    {
+      "from": "production-program-contract",
+      "to": "production-program",
+      "evidence": [
+        "backend-api/src/services/productionProgramService.ts",
+        "electron-app/src/renderer/src/ui/components/ProductionProgramAddEnginesByNumbersDialog.tsx",
+        "electron-app/src/renderer/src/ui/components/ProductionProgramAddEnginesDialog.tsx",
+        "electron-app/src/renderer/src/ui/components/ProductionProgramAtPlantDialog.tsx",
+        "electron-app/src/renderer/src/ui/components/ProductionProgramNavigator.tsx",
+        "electron-app/src/renderer/src/ui/components/ProductionProgramPlanFactChart.tsx",
+        "electron-app/src/renderer/src/ui/components/ProductionProgramPlanFactTable.tsx",
+        "electron-app/src/renderer/src/ui/components/ProductionProgramPrintPreview.tsx",
+        "electron-app/src/renderer/src/ui/components/ProductionProgramStageDialog.tsx",
+        "electron-app/src/renderer/src/ui/pages/ProductionProgramPage.tsx",
+        "shared/src/domain/productionProgramAddByNumbers.ts",
+        "shared/src/domain/productionProgramPagination.ts",
+        "shared/src/domain/productionProgramPrintFixtures.ts"
+      ]
+    },
+    {
+      "from": "production-program-contract",
+      "to": "shared-other",
+      "evidence": [
+        "shared/src/index.ts",
+        "shared/src/ipc/types.ts"
+      ]
+    },
+    {
+      "from": "reports-contract",
+      "to": "ai",
+      "evidence": [
+        "backend-api/src/services/ai/aiUsageDigestService.ts",
+        "backend-api/src/services/ai/llmTools.ts",
+        "backend-api/src/services/ai/reportSuggestService.ts"
+      ]
+    },
+    {
+      "from": "reports-contract",
+      "to": "ai-contract",
+      "evidence": [
+        "shared/src/domain/aiSectionContext.ts"
+      ]
+    },
+    {
+      "from": "reports-contract",
+      "to": "electron-main",
+      "evidence": [
+        "electron-app/src/main/ipc/register/reports.ts",
+        "electron-app/src/main/services/customReportService.ts"
+      ]
+    },
+    {
+      "from": "reports-contract",
+      "to": "electron-renderer",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/App.tsx",
+        "electron-app/src/renderer/src/ui/components/AssemblyForecastReportView.tsx",
+        "electron-app/src/renderer/src/ui/hooks/useListFilterTemplates.ts",
+        "electron-app/src/renderer/src/ui/pages/CustomReportsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/ReportPresetPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/ReportTemplatesShowcasePage.tsx",
+        "electron-app/src/renderer/src/ui/pages/ReportsCatalogPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/UserScreenViewPage.tsx",
+        "electron-app/src/renderer/src/ui/utils/aiReportMarkers.ts",
+        "electron-app/src/renderer/src/ui/utils/reportUtils.ts",
+        "electron-app/src/renderer/src/ui/utils/workOrderPayrollReportLayoutHtml.ts"
+      ]
+    },
+    {
+      "from": "reports-contract",
+      "to": "engines",
+      "evidence": [
+        "shared/src/domain/engineFlowPrint.ts"
+      ]
+    },
+    {
+      "from": "reports-contract",
+      "to": "part-lots",
+      "evidence": [
+        "electron-app/src/main/services/reports/presets/partLots.ts"
+      ]
+    },
+    {
+      "from": "reports-contract",
+      "to": "ppe",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/pages/PpeReportsPage.tsx"
+      ]
+    },
+    {
+      "from": "reports-contract",
+      "to": "reports",
+      "evidence": [
+        "electron-app/src/main/services/reports/context.ts",
+        "electron-app/src/main/services/reports/dispatch.ts",
+        "electron-app/src/main/services/reports/format.ts",
+        "electron-app/src/main/services/reports/options.ts",
+        "electron-app/src/main/services/reports/presets/assembly.ts",
+        "electron-app/src/main/services/reports/presets/assemblyForecast.ts",
+        "electron-app/src/main/services/reports/presets/catalogs.ts",
+        "electron-app/src/main/services/reports/presets/children.ts",
+        "electron-app/src/main/services/reports/presets/contracts.ts",
+        "electron-app/src/main/services/reports/presets/engineFlowByCounterparty.ts",
+        "electron-app/src/main/services/reports/presets/engines.ts",
+        "electron-app/src/main/services/reports/presets/payments.ts",
+        "electron-app/src/main/services/reports/presets/ppe.ts",
+        "electron-app/src/main/services/reports/presets/warehouse.ts",
+        "electron-app/src/main/services/reports/presets/workOrders.ts",
+        "electron-app/src/main/services/reports/presets/workSheets.ts",
+        "electron-app/src/main/services/reports/render.ts",
+        "shared/src/domain/customReport.ts",
+        "shared/src/domain/reportFilterSummary.ts",
+        "shared/src/domain/reportLinkMarker.ts",
+        "shared/src/domain/reportPrintLayout.ts",
+        "shared/src/domain/reportTaskFilters.ts"
+      ]
+    },
+    {
+      "from": "reports-contract",
+      "to": "shared-other",
+      "evidence": [
+        "shared/src/domain/workOrdersReport.ts",
+        "shared/src/index.ts",
+        "shared/src/ipc/types.ts"
+      ]
+    },
+    {
+      "from": "search-contract",
+      "to": "contracts",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/pages/ContractsPage.tsx"
+      ]
+    },
+    {
+      "from": "search-contract",
+      "to": "electron-main",
+      "evidence": [
+        "electron-app/src/main/ipc/register/fileSearch.ts",
+        "electron-app/src/main/services/fileContentReader.ts",
+        "electron-app/src/main/services/folderIndexBuilder.ts",
+        "electron-app/src/preload/index.ts"
+      ]
+    },
+    {
+      "from": "search-contract",
+      "to": "electron-renderer",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/components/GlobalSearchOverlay.tsx",
+        "electron-app/src/renderer/src/ui/components/SearchFieldPicker.tsx",
+        "electron-app/src/renderer/src/ui/components/SearchMatchBadge.tsx",
+        "electron-app/src/renderer/src/ui/components/ToolbarSearchField.tsx",
+        "electron-app/src/renderer/src/ui/hooks/useListDeepFilter.ts",
+        "electron-app/src/renderer/src/ui/utils/search.ts"
+      ]
+    },
+    {
+      "from": "search-contract",
+      "to": "engines",
+      "evidence": [
+        "electron-app/src/main/services/engineDataImportService.ts",
+        "electron-app/src/renderer/src/ui/pages/EnginesPage.tsx",
+        "shared/src/domain/engineDataImport.ts"
+      ]
+    },
+    {
+      "from": "search-contract",
+      "to": "search",
+      "evidence": [
+        "electron-app/src/main/services/fileSearchFolderService.ts",
+        "electron-app/src/main/services/fileSearchService.ts",
+        "electron-app/src/renderer/src/ui/pages/FileSearchPage.tsx",
+        "shared/src/domain/fileSearchFolderIndex.ts",
+        "shared/src/domain/fileSearchFolders.ts"
+      ]
+    },
+    {
+      "from": "search-contract",
+      "to": "shared-other",
+      "evidence": [
+        "shared/src/index.ts",
+        "shared/src/ipc/types.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "ai",
+      "evidence": [
+        "backend-api/src/services/ai/aiChatWriteService.ts",
+        "backend-api/src/services/ai/analyticsService.ts",
+        "backend-api/src/services/ai/failingQuery.ts",
+        "backend-api/src/services/ai/llmTools.ts",
+        "backend-api/src/services/ai/logAnalysisAgentService.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "android-app",
+      "evidence": [
+        "android-app/src/bridge/shim.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "backend",
+      "evidence": [
+        "backend-api/scripts/generate-ppe-trade-positions.mjs",
+        "backend-api/scripts/migrate-non-engines-to-products.mjs",
+        "backend-api/src/database/migrationRunner.ts",
+        "backend-api/src/database/schema.ts",
+        "backend-api/src/index.ts",
+        "backend-api/src/routes/auth.ts",
+        "backend-api/src/routes/changes.ts",
+        "backend-api/src/routes/chat.ts",
+        "backend-api/src/routes/notes.ts",
+        "backend-api/src/routes/reports.ts",
+        "backend-api/src/scripts/backfillContractSectionTokens.ts",
+        "backend-api/src/scripts/backfillDirectoryPartsMetadata.ts",
+        "backend-api/src/scripts/backfillEngineBrandNomenclature.ts",
+        "backend-api/src/scripts/backfillEngineCardUpdatedAt.ts",
+        "backend-api/src/scripts/backfillEngineReclamations.ts",
+        "backend-api/src/scripts/backfillEngineRmzNumbers.ts",
+        "backend-api/src/scripts/backfillReclamationStages.ts",
+        "backend-api/src/scripts/backfillRepairStages.ts",
+        "backend-api/src/scripts/backfillStageDates.ts",
+        "backend-api/src/scripts/backfillStageWorkshops.ts",
+        "backend-api/src/scripts/backfillWarehouseLocations.ts",
+        "backend-api/src/scripts/checkContractsParity.ts",
+        "backend-api/src/scripts/checkEmployeeMergeRepoint.ts",
+        "backend-api/src/scripts/checkEngineFirstSave.ts",
+        "backend-api/src/scripts/checkEnginesParity.ts",
+        "backend-api/src/scripts/checkPpeNormKinds.ts",
+        "backend-api/src/scripts/checkReplicaStrictness.ts",
+        "backend-api/src/scripts/checkSyncContract.ts",
+        "backend-api/src/scripts/checkUsersPublisher.ts",
+        "backend-api/src/scripts/cleanupBulkEntityTypes.ts",
+        "backend-api/src/scripts/cleanupStageDuplicates.ts",
+        "backend-api/src/scripts/dedupEngineInventorySheets.ts",
+        "backend-api/src/scripts/dedupeWorkStageDuplicates.ts",
+        "backend-api/src/scripts/deletePhantomStages.ts",
+        "backend-api/src/scripts/emitSyncSnapshot.ts",
+        "backend-api/src/scripts/fixDefectStageDates.ts",
+        "backend-api/src/scripts/fixEngineActHeaderNumber20260914.ts",
+        "backend-api/src/scripts/fixZeroWorkOrderNumbers20260722.ts",
+        "backend-api/src/scripts/grantOrganizationModuleAccess.ts",
+        "backend-api/src/scripts/grantProductionProgramSection.ts",
+        "backend-api/src/scripts/importEmployeesCsv.ts",
+        "backend-api/src/scripts/importEngineLedger.ts",
+        "backend-api/src/scripts/linkPpeTradePositions.ts",
+        "backend-api/src/scripts/mergeCounterparties.ts",
+        "backend-api/src/scripts/mergeKittingToArrival.ts",
+        "backend-api/src/scripts/mirrorPpeEmployees.ts",
+        "backend-api/src/scripts/publishPpeSeedToMirror.ts",
+        "backend-api/src/scripts/reclassifyProductToPartItemType.ts",
+        "backend-api/src/scripts/recountStagePasses.ts",
+        "backend-api/src/scripts/refreshStageNames.ts",
+        "backend-api/src/scripts/repairEngineVisitCards.ts",
+        "backend-api/src/scripts/restampUnjournaledRows.ts",
+        "backend-api/src/scripts/restoreEmployeesFromDrafts.ts",
+        "backend-api/src/scripts/restoreEngineFirstSave.ts",
+        "backend-api/src/scripts/resyncContractSlots.ts",
+        "backend-api/src/scripts/reviewRepairStageOrder.ts",
+        "backend-api/src/scripts/seedDevFixtures.ts",
+        "backend-api/src/scripts/seedPortfolioDemo.ts",
+        "backend-api/src/scripts/stripEngineInventoryRows.ts",
+        "backend-api/src/services/adminMasterdataService.ts",
+        "backend-api/src/services/aiAgentReportsService.ts",
+        "backend-api/src/services/assemblyLineService.ts",
+        "backend-api/src/services/auditObjectService.ts",
+        "backend-api/src/services/chatMessageService.ts",
+        "backend-api/src/services/checklistService.ts",
+        "backend-api/src/services/clientRebuildState.ts",
+        "backend-api/src/services/criticalEventsService.ts",
+        "backend-api/src/services/deletedObjectsService.ts",
+        "backend-api/src/services/diagnosticsConsistencyService.ts",
+        "backend-api/src/services/diagnosticsSchemaService.ts",
+        "backend-api/src/services/diagnosticsSyncPipelineService.ts",
+        "backend-api/src/services/directoryPartsDedupeService.ts",
+        "backend-api/src/services/employeeAuthService.ts",
+        "backend-api/src/services/employeeDedupeService.ts",
+        "backend-api/src/services/employeeReferenceRepoint.ts",
+        "backend-api/src/services/emptyCardsService.ts",
+        "backend-api/src/services/masterdataSyncService.ts",
+        "backend-api/src/services/productCardNumbersService.ts",
+        "backend-api/src/services/productService.ts",
+        "backend-api/src/services/repairFundInstanceService.ts",
+        "backend-api/src/services/repairFundService.ts",
+        "backend-api/src/services/repairStageTemplateService.ts",
+        "backend-api/src/services/sectionAccessPlan.ts",
+        "backend-api/src/services/statisticsAuditService.ts",
+        "backend-api/src/services/userDeletionService.ts",
+        "backend-api/src/services/workOrderClosingService.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "children-org-contract",
+      "evidence": [
+        "shared/src/domain/children.ts",
+        "shared/src/domain/orgGifts.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "contracts",
+      "evidence": [
+        "backend-api/src/services/contractStrictService.ts",
+        "electron-app/src/main/services/contractPaymentsReplica.ts",
+        "electron-app/src/renderer/src/ui/pages/ContractDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/ContractsPage.tsx"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "contracts-contract",
+      "evidence": [
+        "shared/src/domain/contract.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "electron-main",
+      "evidence": [
+        "electron-app/src/main/ipc/register/authAndSync.ts",
+        "electron-app/src/main/ipc/register/children.ts",
+        "electron-app/src/main/ipc/register/contracts.ts",
+        "electron-app/src/main/ipc/register/engineReclamations.ts",
+        "electron-app/src/main/ipc/register/engineVisits.ts",
+        "electron-app/src/main/ipc/register/enginesOpsAudit.ts",
+        "electron-app/src/main/ipc/register/organization.ts",
+        "electron-app/src/main/ipc/register/ppe.ts",
+        "electron-app/src/main/ipc/register/ppeOneCExport.ts",
+        "electron-app/src/main/ipc/register/productItems.ts",
+        "electron-app/src/main/ipc/register/productionProgram.ts",
+        "electron-app/src/main/ipc/register/signatureDefaults.ts",
+        "electron-app/src/main/services/cardDraftIdentity.ts",
+        "electron-app/src/main/services/cardDraftsService.ts",
+        "electron-app/src/main/services/chatService.ts",
+        "electron-app/src/main/services/checklistService.ts",
+        "electron-app/src/main/services/employeeCardWrite.ts",
+        "electron-app/src/main/services/employeeService.ts",
+        "electron-app/src/main/services/erpService.ts",
+        "electron-app/src/main/services/migrations/clientSchemaMigrations.ts",
+        "electron-app/src/main/services/nomenclatureReplica.ts",
+        "electron-app/src/main/services/operationService.ts",
+        "electron-app/src/main/services/productItemsService.ts",
+        "electron-app/src/main/services/repairFundInstanceService.ts",
+        "electron-app/src/main/services/supplyRequestService.ts",
+        "electron-app/src/main/services/workOrderService.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "electron-renderer",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/App.tsx",
+        "electron-app/src/renderer/src/ui/components/DocumentHistoryPanel.tsx",
+        "electron-app/src/renderer/src/ui/components/EngineHistoryFeedPanel.tsx",
+        "electron-app/src/renderer/src/ui/components/EngineReclamationTab.tsx",
+        "electron-app/src/renderer/src/ui/components/GlobalSearchOverlay.tsx",
+        "electron-app/src/renderer/src/ui/components/ProductIntakeDialog.tsx",
+        "electron-app/src/renderer/src/ui/pages/AdminPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/CounterpartiesPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/EmployeeDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/HistoryPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/NotesPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/SupplyRequestDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/services/uiSearchRegistry.ts",
+        "electron-app/src/renderer/src/ui/theme.ts",
+        "electron-app/src/renderer/src/ui/utils/contractPaymentsStore.ts",
+        "electron-app/src/renderer/src/ui/utils/counterpartyOptions.ts",
+        "electron-app/src/renderer/src/ui/utils/noteDrafts.ts",
+        "electron-app/src/renderer/src/ui/utils/uiUsageLog.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "engines",
+      "evidence": [
+        "backend-api/src/services/engineDedupeService.ts",
+        "backend-api/src/services/engineInventoryLinesService.ts",
+        "backend-api/src/services/engineNumbersService.ts",
+        "backend-api/src/services/enginePhaseService.ts",
+        "backend-api/src/services/engineReservationService.ts",
+        "backend-api/src/services/engineStrictService.ts",
+        "backend-api/src/services/warehouseForecastService.ts",
+        "electron-app/src/main/ipc/register/workSheets.ts",
+        "electron-app/src/main/services/engineBulkIntakeService.ts",
+        "electron-app/src/main/services/engineDataImportLookupService.ts",
+        "electron-app/src/main/services/engineInventoryLinesReplica.ts",
+        "electron-app/src/main/services/engineNumberSuggestionService.ts",
+        "electron-app/src/main/services/engineReclamationReplica.ts",
+        "electron-app/src/main/services/engineRmzNumbersHistory.ts",
+        "electron-app/src/main/services/engineService.ts",
+        "electron-app/src/main/services/engineVisitReplica.ts",
+        "electron-app/src/main/services/workSheetService.ts",
+        "electron-app/src/renderer/src/ui/pages/EngineDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/EngineVisitsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/EnginesPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/ProductItemDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/ProductItemsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/WorkSheetsPage.tsx",
+        "shared/src/domain/engineActSnapshot.ts",
+        "shared/src/domain/engineDataImport.ts",
+        "shared/src/domain/engineFlatFields.ts",
+        "shared/src/domain/engineFlowPrint.ts",
+        "shared/src/domain/engineHistoryFeed.ts",
+        "shared/src/domain/engineInventoryLines.ts",
+        "shared/src/domain/engineReclamations.ts",
+        "shared/src/domain/engineRepairHistory.ts",
+        "shared/src/domain/engineRmzNumber.ts",
+        "shared/src/domain/engineTimeline.ts",
+        "shared/src/domain/productCardNumber.ts",
+        "shared/src/domain/productItems.ts",
+        "shared/src/domain/repairFundInstance.ts",
+        "shared/src/domain/repairHistoryWriteGate.ts",
+        "shared/src/domain/workSheets.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "engines-contract",
+      "evidence": [
+        "shared/src/domain/engineVisitRecords.ts",
+        "shared/src/domain/productCard.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "part-lots",
+      "evidence": [
+        "electron-app/src/main/ipc/register/partInstances.ts",
+        "electron-app/src/main/services/partInstanceReplica.ts",
+        "electron-app/src/renderer/src/ui/pages/PartInstancesPage.tsx"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "part-lots-contract",
+      "evidence": [
+        "shared/src/domain/partInstances.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "ppe",
+      "evidence": [
+        "backend-api/src/services/ppeCardsOverview.ts",
+        "backend-api/src/services/ppeEmployeeMirror.ts",
+        "backend-api/src/services/ppeOrderNormsService.ts",
+        "backend-api/src/services/ppeStockImportService.ts",
+        "electron-app/src/main/services/ppeIssueCoverageService.ts",
+        "electron-app/src/main/services/ppeJournalService.ts",
+        "electron-app/src/renderer/src/ui/pages/PpeCardDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/PpeCollectivePage.tsx",
+        "electron-app/src/renderer/src/ui/pages/PpeGroupsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/PpeVacationSchedulePage.tsx",
+        "shared/src/domain/ppeEmployeeLink.ts",
+        "shared/src/domain/ppeStockReport.ts",
+        "shared/src/domain/ppeVacationSchedule.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "production-program",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/pages/ProductionProgramPage.tsx"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "production-program-contract",
+      "evidence": [
+        "shared/src/domain/productionProgram.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "reports",
+      "evidence": [
+        "electron-app/src/main/services/reports/context.ts",
+        "electron-app/src/main/services/reports/humanLabelsExceptions.ts",
+        "electron-app/src/main/services/reports/options.ts",
+        "electron-app/src/main/services/reports/presets/assembly.ts",
+        "electron-app/src/main/services/reports/presets/ppe.ts",
+        "electron-app/src/main/services/reports/presets/warehouse.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "scripts",
+      "evidence": [
+        "electron-app/scripts/client-data-triage.mjs"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "shared-other",
+      "evidence": [
+        "shared/src/domain/auditObject.ts",
+        "shared/src/domain/chat.ts",
+        "shared/src/domain/employeeAttrVisibility.ts",
+        "shared/src/domain/ledgerAuthz.ts",
+        "shared/src/domain/partStatusEvent.ts",
+        "shared/src/domain/pendingExport.ts",
+        "shared/src/domain/releaseWelcome.ts",
+        "shared/src/domain/sectionAccess.ts",
+        "shared/src/domain/serviceActors.ts",
+        "shared/src/domain/stageDates.ts",
+        "shared/src/domain/stuckPending.ts",
+        "shared/src/domain/uiSections.ts",
+        "shared/src/domain/workOrderRoute.ts",
+        "shared/src/index.ts",
+        "shared/src/ipc/types.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "sync",
+      "evidence": [
+        "android-app/src/db/migrate.ts",
+        "android-app/src/db/migrations/clientSchemaCompatible.ts",
+        "android-app/src/db/selectAliasing.ts",
+        "backend-api/src/ledger/ledgerService.ts",
+        "backend-api/src/routes/ledger.ts",
+        "backend-api/src/services/sync/applyPushBatch.ts",
+        "backend-api/src/services/sync/childrenSyncPublisherService.ts",
+        "backend-api/src/services/sync/dictionarySyncPublisherService.ts",
+        "backend-api/src/services/sync/engineCardPushGuard.ts",
+        "backend-api/src/services/sync/engineDeleteReasonGuard.ts",
+        "backend-api/src/services/sync/engineReclamationSyncPublisherService.ts",
+        "backend-api/src/services/sync/engineVisitSyncPublisherService.ts",
+        "backend-api/src/services/sync/entityReferenceGuard.ts",
+        "backend-api/src/services/sync/ledgerAuthzGuard.ts",
+        "backend-api/src/services/sync/ledgerTxService.ts",
+        "backend-api/src/services/sync/partInstanceSyncPublisherService.ts",
+        "backend-api/src/services/sync/pgSyncTables.ts",
+        "backend-api/src/services/sync/ppeSyncPublisherService.ts",
+        "backend-api/src/services/sync/productionProgramSyncPublisherService.ts",
+        "backend-api/src/services/sync/pullChangesSince.ts",
+        "backend-api/src/services/sync/pullReadFilter.ts",
+        "backend-api/src/services/sync/restrictedWorkOrders.ts",
+        "backend-api/src/services/sync/signatureDefaultsSyncPublisherService.ts",
+        "backend-api/src/services/sync/syncChangeService.ts",
+        "backend-api/src/services/sync/syncPrivacy.ts",
+        "backend-api/src/services/sync/syncSchemaGuard.ts",
+        "backend-api/src/services/sync/syncUnpublishedRowsGuard.ts",
+        "backend-api/src/services/sync/syncWriteService.ts",
+        "backend-api/src/services/sync/usersSyncPublisherService.ts",
+        "backend-api/src/services/sync/warehouseLocationsSyncPublisherService.ts",
+        "backend-api/src/services/sync/workOrderNumberGuard.ts",
+        "client-core/src/db/migrate.ts",
+        "client-core/src/db/migrations/clientSchemaCompatible.ts",
+        "client-core/src/db/selectAliasing.ts",
+        "electron-app/src/main/database/migrate.ts",
+        "electron-app/src/main/database/schema.ts",
+        "electron-app/src/main/database/seed.ts",
+        "electron-app/src/main/services/sync/appliedSeq.ts",
+        "electron-app/src/main/services/sync/blockedRows.ts",
+        "electron-app/src/main/services/sync/cardDraftSyncRules.ts",
+        "electron-app/src/main/services/sync/confirmedRows.ts",
+        "electron-app/src/main/services/sync/dependencyRequeue.ts",
+        "electron-app/src/main/services/sync/diagnosticsReporter.ts",
+        "electron-app/src/main/services/sync/errorRecovery.ts",
+        "electron-app/src/main/services/sync/localPending.ts",
+        "electron-app/src/main/services/sync/pullGaps.ts",
+        "electron-app/src/main/services/sync/pullTimelineGuard.ts",
+        "electron-app/src/main/services/sync/pushBudget.ts",
+        "electron-app/src/main/services/sync/queueCoverage.ts",
+        "electron-app/src/main/services/sync/repairSql.ts",
+        "electron-app/src/main/services/sync/settledRows.ts",
+        "electron-app/src/main/services/sync/types.ts",
+        "electron-app/src/main/services/syncService.ts",
+        "ledger/src/types.ts",
+        "shared/src/domain/cardDraftSyncRules.ts",
+        "shared/src/domain/syncSkipReasons.ts",
+        "shared/src/domain/syncTableDomains.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "warehouse",
+      "evidence": [
+        "backend-api/src/services/warehouseService.ts",
+        "electron-app/src/main/services/warehouseLookupsReplica.ts",
+        "electron-app/src/renderer/src/ui/pages/StockBalancesPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/WarehouseLocationsPage.tsx"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "warehouse-contract",
+      "evidence": [
+        "shared/src/domain/warehouse.ts"
+      ]
+    },
+    {
+      "from": "valentinki-contract",
+      "to": "shared-other",
+      "evidence": [
+        "shared/src/index.ts"
+      ]
+    },
+    {
+      "from": "valentinki-contract",
+      "to": "valentinki",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/valentinkiCalendar/calendar.ts",
+        "electron-app/src/renderer/src/ui/valentinkiOverlay/scene.ts"
+      ]
+    },
+    {
+      "from": "warehouse-contract",
+      "to": "backend",
+      "evidence": [
+        "backend-api/src/scripts/backfillDirectoryBrandLinksFromEav.ts",
+        "backend-api/src/scripts/backfillDirectoryPartsMetadata.ts",
+        "backend-api/src/scripts/importBasePartsList.ts",
+        "backend-api/src/scripts/importEngineBrandPartMatrix.ts",
+        "backend-api/src/scripts/importEngineUnitsVMatrix.ts",
+        "backend-api/src/scripts/importEnginesFromCompletenessCsv.ts",
+        "backend-api/src/scripts/importUtd20V84Norms.ts",
+        "backend-api/src/scripts/importZamenaKrBomNorms.ts",
+        "backend-api/src/scripts/migrateAssemblyTemplatesToBom.ts",
+        "backend-api/src/scripts/migrateBomNormsToRepairRegistry.ts",
+        "backend-api/src/scripts/reclassifyProductToPartItemType.ts",
+        "backend-api/src/scripts/setCompletenessActFlags.ts",
+        "backend-api/src/scripts/typeBomNormPercent.ts",
+        "backend-api/src/scripts/unifyPartIdConvention.ts",
+        "backend-api/src/services/assemblyLineService.ts",
+        "backend-api/src/services/assemblyPlanningService.ts",
+        "backend-api/src/services/bomBrandPartSync.ts",
+        "backend-api/src/services/clientSettingsService.ts",
+        "backend-api/src/services/directoryPartsDedupeService.ts",
+        "backend-api/src/services/partFieldMirror.ts",
+        "backend-api/src/services/partScrapCriterion.ts",
+        "backend-api/src/services/partScrapCriterionMeta.ts",
+        "backend-api/src/services/workOrderClosingService.ts"
+      ]
+    },
+    {
+      "from": "warehouse-contract",
+      "to": "contracts",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/pages/ContractDetailsPage.tsx"
+      ]
+    },
+    {
+      "from": "warehouse-contract",
+      "to": "electron-main",
+      "evidence": [
+        "electron-app/src/main/ipc/register/erp.ts",
+        "electron-app/src/main/services/erpService.ts",
+        "electron-app/src/main/services/nomenclatureReplica.ts",
+        "electron-app/src/preload/index.ts"
+      ]
+    },
+    {
+      "from": "warehouse-contract",
+      "to": "electron-renderer",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/components/AssemblyReturnDialog.tsx",
+        "electron-app/src/renderer/src/ui/components/NomenclatureTemplateCompositionEditor.tsx",
+        "electron-app/src/renderer/src/ui/components/ProductIntakeDialog.tsx",
+        "electron-app/src/renderer/src/ui/components/ProductStockDocumentDialog.tsx",
+        "electron-app/src/renderer/src/ui/components/WarehouseDocumentStatusFilterDropdown.tsx",
+        "electron-app/src/renderer/src/ui/hooks/useWarehouseReferenceData.ts",
+        "electron-app/src/renderer/src/ui/pages/SupplyRequestDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/SupplyToolMovementsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/WorkOrderDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/nomenclatureDirectoryPresets.ts",
+        "electron-app/src/renderer/src/ui/services/workOrderRefsCache.ts",
+        "electron-app/src/renderer/src/ui/utils/componentTypeLabels.ts",
+        "electron-app/src/renderer/src/ui/utils/createWarehouseNomenclatureFromDirectory.ts",
+        "electron-app/src/renderer/src/ui/utils/liveGroupSync.ts",
+        "electron-app/src/renderer/src/ui/utils/nomenclatureParent.ts",
+        "electron-app/src/renderer/src/ui/utils/nomenclatureTemplateProperties.ts",
+        "electron-app/src/renderer/src/ui/utils/partEav.ts",
+        "electron-app/src/renderer/src/ui/utils/partSpecPayload.ts",
+        "electron-app/src/renderer/src/ui/utils/partsPagination.ts",
+        "electron-app/src/renderer/src/ui/utils/warehousePagedFetch.ts",
+        "electron-app/src/renderer/src/ui/utils/warehouseUi.ts"
+      ]
+    },
+    {
+      "from": "warehouse-contract",
+      "to": "engines",
+      "evidence": [
+        "backend-api/src/services/warehouseBomService.ts",
+        "electron-app/src/renderer/src/ui/pages/EngineAssemblyBomDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/EngineBrandDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/EngineDetailsPage.tsx"
+      ]
+    },
+    {
+      "from": "warehouse-contract",
+      "to": "ppe",
+      "evidence": [
+        "electron-app/src/renderer/src/ui/pages/PpeStockPage.tsx"
+      ]
+    },
+    {
+      "from": "warehouse-contract",
+      "to": "reports",
+      "evidence": [
+        "electron-app/src/main/services/reports/presets/engines.ts",
+        "electron-app/src/main/services/reports/presets/ppe.ts",
+        "electron-app/src/main/services/reports/presets/warehouse.ts"
+      ]
+    },
+    {
+      "from": "warehouse-contract",
+      "to": "shared-other",
+      "evidence": [
+        "shared/src/domain/liveGroupLinks.ts",
+        "shared/src/index.ts",
+        "shared/src/ipc/types.ts"
+      ]
+    },
+    {
+      "from": "warehouse-contract",
+      "to": "warehouse",
+      "evidence": [
+        "backend-api/src/routes/warehouse.ts",
+        "backend-api/src/services/warehouseService.ts",
+        "electron-app/src/main/services/warehouseLookupsReplica.ts",
+        "electron-app/src/renderer/src/ui/pages/NomenclatureDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/NomenclatureDirectoryPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/NomenclaturePage.tsx",
+        "electron-app/src/renderer/src/ui/pages/PartDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/StockBalancesPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/StockDocumentDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/StockDocumentsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/WarehouseLocationsPage.tsx"
+      ]
+    }
+  ],
+  "acks": {
+    "ai-contract>ai": {
+      "fingerprint": "a55d6ecb33be946806ad1439c477c61b7b5b2787547c805b448ad780fcf13705",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "ai-contract>electron-main": {
+      "fingerprint": "a55d6ecb33be946806ad1439c477c61b7b5b2787547c805b448ad780fcf13705",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "ai-contract>electron-renderer": {
+      "fingerprint": "a55d6ecb33be946806ad1439c477c61b7b5b2787547c805b448ad780fcf13705",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "ai-contract>shared-other": {
+      "fingerprint": "a55d6ecb33be946806ad1439c477c61b7b5b2787547c805b448ad780fcf13705",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "children-org-contract>children-org": {
+      "fingerprint": "8b7902c5c36b49d9c35dee6389e1757f477a76d33eff066cbedf428bec97226f",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "children-org-contract>electron-main": {
+      "fingerprint": "8b7902c5c36b49d9c35dee6389e1757f477a76d33eff066cbedf428bec97226f",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "children-org-contract>electron-renderer": {
+      "fingerprint": "8b7902c5c36b49d9c35dee6389e1757f477a76d33eff066cbedf428bec97226f",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "children-org-contract>reports": {
+      "fingerprint": "8b7902c5c36b49d9c35dee6389e1757f477a76d33eff066cbedf428bec97226f",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "children-org-contract>shared-other": {
+      "fingerprint": "8b7902c5c36b49d9c35dee6389e1757f477a76d33eff066cbedf428bec97226f",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "contracts-contract>backend": {
+      "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "contracts-contract>contracts": {
+      "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "contracts-contract>electron-main": {
+      "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "contracts-contract>electron-renderer": {
+      "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "contracts-contract>engines": {
+      "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "contracts-contract>engines-contract": {
+      "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "contracts-contract>production-program": {
+      "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "contracts-contract>production-program-contract": {
+      "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "contracts-contract>reports": {
+      "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "contracts-contract>shared-other": {
+      "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "contracts-contract>sync": {
+      "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "contracts-contract>warehouse": {
+      "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "engines-contract>backend": {
+      "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "engines-contract>contracts": {
+      "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "engines-contract>electron-main": {
+      "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "engines-contract>electron-renderer": {
+      "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "engines-contract>engines": {
+      "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "engines-contract>reports": {
+      "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "engines-contract>shared-other": {
+      "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "engines-contract>sync": {
+      "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "engines-contract>sync-contract": {
+      "fingerprint": "c1ba04cd3d2b5789c1a06a7e0ad37626dca626bec1f005809dc2caf15213f7eb",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "list-kit-contract>children-org": {
+      "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "list-kit-contract>contracts": {
+      "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "list-kit-contract>electron-main": {
+      "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "list-kit-contract>electron-renderer": {
+      "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "list-kit-contract>engines": {
+      "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "list-kit-contract>list-kit": {
+      "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "list-kit-contract>ppe": {
+      "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "list-kit-contract>reports": {
+      "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "list-kit-contract>shared-other": {
+      "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "list-kit-contract>warehouse": {
+      "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "part-lots-contract>backend": {
+      "fingerprint": "ac4a69a2f4d712b78827545ac8f5e5c3909b08e87566f917e4fe7c0b8c5be82b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "part-lots-contract>engines": {
+      "fingerprint": "ac4a69a2f4d712b78827545ac8f5e5c3909b08e87566f917e4fe7c0b8c5be82b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "part-lots-contract>part-lots": {
+      "fingerprint": "ac4a69a2f4d712b78827545ac8f5e5c3909b08e87566f917e4fe7c0b8c5be82b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "part-lots-contract>reports": {
+      "fingerprint": "ac4a69a2f4d712b78827545ac8f5e5c3909b08e87566f917e4fe7c0b8c5be82b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "part-lots-contract>shared-other": {
+      "fingerprint": "ac4a69a2f4d712b78827545ac8f5e5c3909b08e87566f917e4fe7c0b8c5be82b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "part-lots-contract>warehouse": {
+      "fingerprint": "ac4a69a2f4d712b78827545ac8f5e5c3909b08e87566f917e4fe7c0b8c5be82b",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "ppe-contract>backend": {
+      "fingerprint": "b9ef3f3326c17906bd94be404a71b1573560346d71ef094d17749c7984f549b0",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "ppe-contract>electron-main": {
+      "fingerprint": "b9ef3f3326c17906bd94be404a71b1573560346d71ef094d17749c7984f549b0",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "ppe-contract>electron-renderer": {
+      "fingerprint": "b9ef3f3326c17906bd94be404a71b1573560346d71ef094d17749c7984f549b0",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "ppe-contract>ppe": {
+      "fingerprint": "b9ef3f3326c17906bd94be404a71b1573560346d71ef094d17749c7984f549b0",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "ppe-contract>reports": {
+      "fingerprint": "b9ef3f3326c17906bd94be404a71b1573560346d71ef094d17749c7984f549b0",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "ppe-contract>shared-other": {
+      "fingerprint": "b9ef3f3326c17906bd94be404a71b1573560346d71ef094d17749c7984f549b0",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "ppe-contract>sync-contract": {
+      "fingerprint": "b9ef3f3326c17906bd94be404a71b1573560346d71ef094d17749c7984f549b0",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "print-contract>backend": {
+      "fingerprint": "7fe891b5dfca166c0fff019dd49badd8075ba38446dcebe64782d8183515926e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "print-contract>electron-renderer": {
+      "fingerprint": "7fe891b5dfca166c0fff019dd49badd8075ba38446dcebe64782d8183515926e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "print-contract>list-kit": {
+      "fingerprint": "7fe891b5dfca166c0fff019dd49badd8075ba38446dcebe64782d8183515926e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "print-contract>ppe": {
+      "fingerprint": "7fe891b5dfca166c0fff019dd49badd8075ba38446dcebe64782d8183515926e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "print-contract>print": {
+      "fingerprint": "7fe891b5dfca166c0fff019dd49badd8075ba38446dcebe64782d8183515926e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "print-contract>shared-other": {
+      "fingerprint": "7fe891b5dfca166c0fff019dd49badd8075ba38446dcebe64782d8183515926e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "production-program-contract>electron-renderer": {
+      "fingerprint": "eeb09fff05d94f7c935ab567b756345ffe6d0a6ef6f0c30a2b8542d7e8a1668e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "production-program-contract>engines": {
+      "fingerprint": "eeb09fff05d94f7c935ab567b756345ffe6d0a6ef6f0c30a2b8542d7e8a1668e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "production-program-contract>print": {
+      "fingerprint": "eeb09fff05d94f7c935ab567b756345ffe6d0a6ef6f0c30a2b8542d7e8a1668e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "production-program-contract>production-program": {
+      "fingerprint": "eeb09fff05d94f7c935ab567b756345ffe6d0a6ef6f0c30a2b8542d7e8a1668e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "production-program-contract>shared-other": {
+      "fingerprint": "eeb09fff05d94f7c935ab567b756345ffe6d0a6ef6f0c30a2b8542d7e8a1668e",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "reports-contract>ai": {
+      "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "reports-contract>ai-contract": {
+      "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "reports-contract>electron-main": {
+      "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "reports-contract>electron-renderer": {
+      "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "reports-contract>engines": {
+      "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "reports-contract>part-lots": {
+      "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "reports-contract>ppe": {
+      "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "reports-contract>reports": {
+      "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "reports-contract>shared-other": {
+      "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "search-contract>contracts": {
+      "fingerprint": "b6872ba0f3893dd7ff23b24137c5d6d730090f16a5e9054c73049447e6ced9cf",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "search-contract>electron-main": {
+      "fingerprint": "b6872ba0f3893dd7ff23b24137c5d6d730090f16a5e9054c73049447e6ced9cf",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "search-contract>electron-renderer": {
+      "fingerprint": "b6872ba0f3893dd7ff23b24137c5d6d730090f16a5e9054c73049447e6ced9cf",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "search-contract>engines": {
+      "fingerprint": "b6872ba0f3893dd7ff23b24137c5d6d730090f16a5e9054c73049447e6ced9cf",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "search-contract>search": {
+      "fingerprint": "b6872ba0f3893dd7ff23b24137c5d6d730090f16a5e9054c73049447e6ced9cf",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "search-contract>shared-other": {
+      "fingerprint": "b6872ba0f3893dd7ff23b24137c5d6d730090f16a5e9054c73049447e6ced9cf",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>ai": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>android-app": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>backend": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>children-org-contract": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>contracts": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>contracts-contract": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>electron-main": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>electron-renderer": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>engines": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>engines-contract": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>part-lots": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>part-lots-contract": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>ppe": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>production-program": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>production-program-contract": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>reports": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>scripts": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>shared-other": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>sync": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>warehouse": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "sync-contract>warehouse-contract": {
+      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "valentinki-contract>shared-other": {
+      "fingerprint": "9e0de270ae13ee66df3a92dcd491978cc3865ab9ff72b5c0acda08200c6cc5e5",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "valentinki-contract>valentinki": {
+      "fingerprint": "9e0de270ae13ee66df3a92dcd491978cc3865ab9ff72b5c0acda08200c6cc5e5",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "warehouse-contract>backend": {
+      "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "warehouse-contract>contracts": {
+      "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "warehouse-contract>electron-main": {
+      "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "warehouse-contract>electron-renderer": {
+      "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "warehouse-contract>engines": {
+      "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "warehouse-contract>ppe": {
+      "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "warehouse-contract>reports": {
+      "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "warehouse-contract>shared-other": {
+      "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    },
+    "warehouse-contract>warehouse": {
+      "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
+      "at": "2026-12-26",
+      "note": "Исходная линия при внедрении сторожа связей (2026-12-26): все текущие связи и контракты сняты как просмотренные"
+    }
+  }
+}
