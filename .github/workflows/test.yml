@@ -81,3 +81,10 @@ jobs:
       # свой шаг гейта, как и у скриптов релиза.
       - name: Check feature map
         run: node scripts/feature-map/check-feature-map.mjs
+
+      # Сторож связей модулей: контракт (поля sync-таблиц / экспорты shared-домена)
+      # изменился — связанные модули обязаны подтвердить просмотр. Карта —
+      # docs/module-links.json, подписи — docs/module-contracts.json. Скрипт живёт
+      # в корне (scripts/module-watchdog/), вне пакетов, поэтому свой шаг CI.
+      - name: Check module links
+        run: node scripts/module-watchdog/watchdog.mjs
