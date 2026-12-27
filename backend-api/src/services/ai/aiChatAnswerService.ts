@@ -53,6 +53,13 @@ const TICK_MS = Math.max(500, Number(process.env.AI_CHAT_DIRECT_TICK_MS ?? 2_000
 /** Строка зависла в `processing` (рестарт сервера посреди ответа) — вернуть в очередь. */
 const STALE_PROCESSING_MS = Math.max(60_000, Number(process.env.AI_CHAT_DIRECT_STALE_MS ?? 10 * 60_000));
 const ANSWER_TIMEOUT_MS = Math.max(30_000, Number(process.env.AI_CHAT_ANSWER_TIMEOUT_MS ?? 5 * 60_000));
+/**
+ * Бюджет пробы баланса. При `MATRICA_AI_PROVIDER=minimax` проба идёт через
+ * полноценный прогон агента `mcode` (на проде 8–46 с), а не быстрый пинг API:
+ * прежние 15 с объявляли живой воркер мёртвым и держали очередь закрытой до 6 ч
+ * (27.12.2026). Воркер ограничивает прогон остатком этого бюджета.
+ */
+const CREDIT_PROBE_TIMEOUT_MS = Math.max(30_000, Number(process.env.AI_CHAT_CREDIT_PROBE_TIMEOUT_MS ?? 90_000));
 const ANSWER_MAX_TOKENS = Math.max(512, Number(process.env.AI_CHAT_ANSWER_MAX_TOKENS ?? 4_000));
 // Потолок 12 — жёсткий (MAX_TOOL_STEPS в llmProvider). Дефолт поднят 10 → 12
 // после кейса владельца 2026-08-17: сводка по договору обрывалась на «выборка
@@ -164,7 +171,7 @@ async function probeCredit(): Promise<CreditProbe> {
       system: 'ping',
       user: 'ping',
       scope: 'creditProbe',
-      options: { maxTokens: 1, timeoutMs: 15_000 },
+      options: { maxTokens: 1, timeoutMs: CREDIT_PROBE_TIMEOUT_MS },
     });
     creditExhaustedAt = 0;
     creditProbeFailures = 0;

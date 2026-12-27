@@ -6,6 +6,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 import { logInfo, logWarn } from '../../utils/logger.js';
+import { MINIMAX_REQUEST_TIMEOUT_HEADER } from '../../minimaxWorker/requestTimeout.js';
 import { LLM_FAILOVER_NOTICE_MESSAGE, llmFailoverNoticeMetadata } from '../llmFailoverNotice.js';
 import { failoverReasonOf, noteLlmFailover } from './llmFailoverGuard.js';
 
@@ -308,6 +309,11 @@ export class LlmCallBudget {
     return signalUntil(this.deadlineAt);
   }
 
+  /** Сколько этому звену осталось ждать, мс; `null` — потолка нет. */
+  remainingMs(): number | null {
+    return this.deadlineAt == null ? null : Math.max(0, this.deadlineAt - Date.now());
+  }
+
   /**
    * Сигнал страхователя: остаток общего потолка, а если он истёк — гарантированный
    * минимум. Свой сигнал: общий к этому моменту уже прерван.
@@ -321,6 +327,28 @@ export class LlmCallBudget {
     }
     return signalUntil(this.failoverDeadlineAt);
   }
+}
+
+/**
+ * Опции запроса к звену: сигнал + заголовок бюджета для воркера MiniMax.
+ *
+ * Заголовок нужен, чтобы воркер ограничил прогон `mcode` остатком бюджета
+ * вызывающего, а не своим MINIMAX_TIMEOUT (300 с на проде). Страхователю
+ * заголовок не шлём — он не наш воркер.
+ */
+function providerRequestOptions(
+  provider: LlmProviderName,
+  signal: AbortSignal | undefined,
+  budget: LlmCallBudget,
+): { signal: AbortSignal | undefined; headers?: Record<string, string> } {
+  if (provider !== 'minimax') return { signal };
+  const remainingMs = budget.remainingMs();
+  return {
+    signal,
+    ...(remainingMs != null
+      ? { headers: { [MINIMAX_REQUEST_TIMEOUT_HEADER]: String(Math.max(1, Math.ceil(remainingMs))) } }
+      : {}),
+  };
 }
 
 /**
@@ -379,7 +407,7 @@ export async function callLlm(args: {
           messages: [{ role: 'user', content: args.user }],
           ...(args.options?.temperature != null ? { temperature: args.options.temperature } : {}),
         },
-        { signal },
+        providerRequestOptions(provider, signal, budget),
       ),
     budget,
   );
@@ -458,11 +486,11 @@ export async function callLlmJson<T = unknown>(args: {
     scope,
     (client, provider, signal) =>
       client.messages
-        .create(request(forcesTool, provider), { signal })
+        .create(request(forcesTool, provider), providerRequestOptions(provider, signal, budget))
         .catch(async (err: unknown) => {
           // Страховка, если принуждение отвергнет и другой провайдер.
           if (!forcesTool || !isThinkingToolChoiceError(err)) throw err;
-          return client.messages.create(request(false, provider), { signal });
+          return client.messages.create(request(false, provider), providerRequestOptions(provider, signal, budget));
         }),
     budget,
   );
@@ -634,7 +662,7 @@ export async function callLlmWithTools(args: {
           messages,
           ...(args.options?.temperature != null ? { temperature: args.options.temperature } : {}),
         },
-        { signal },
+        providerRequestOptions(provider, signal, budget),
       ),
     );
     addUsage(usage, trackUsage(scope, args.model, `step${step}`, resp.usage, resp.stop_reason));
@@ -707,13 +735,13 @@ export async function callLlmWithTools(args: {
   let finalRetried = false;
   const finalResp = await callProvider((client, provider, signal) =>
     client.messages
-      .create(finalRequest(false, provider), { signal })
+      .create(finalRequest(false, provider), providerRequestOptions(provider, signal, budget))
       // Если эндпойнт не принимает историю с tool_use без объявленных тулов — откатываемся
       // на прежнее поведение: частичный ответ лучше отказа. Откат стоит ещё одного полного
       // запроса, поэтому он помечен в логе, а не молчит.
       .catch(async () => {
         finalRetried = true;
-        return client.messages.create(finalRequest(true, provider), { signal });
+        return client.messages.create(finalRequest(true, provider), providerRequestOptions(provider, signal, budget));
       }),
   );
   addUsage(
@@ -800,7 +828,7 @@ export async function streamLlmWithTools(args: {
   ): Promise<Anthropic.Message> => {
     if (getLlmProvider() === 'minimax') {
       const message = await callProvider((client, provider, signal) =>
-        client.messages.create(params(provider), { signal }),
+        client.messages.create(params(provider), providerRequestOptions(provider, signal, budget)),
       );
       const text = message.content
         .filter((b): b is Anthropic.TextBlock => b.type === 'text')
