@@ -25,7 +25,7 @@
   с бэкапами `*.bak-20261227-*`;
 - проверено: `POST http://127.0.0.1:3010/v1/messages` → реальный ответ `ping`.
 
-Код (ветка `fix/minimax-worker-auth-state`): `agentProfile.ts` пишет `auth-state.json`, сохраняет
+Код (ветка `fix/minimax-worker-auth-state`, PR #2611): `agentProfile.ts` пишет `auth-state.json`, сохраняет
 `loginEpoch`, поднимает `generation`, ставит `0600`; `karmanPool.ts`/`config.ts`/`server.ts` —
 `KARMAN_MINIMAX_EMAILS` → query `emails`; тесты воркера 37/37, typecheck/lint зелёные.
 
@@ -112,8 +112,8 @@ lane3 — **31/31 PASS**: меню, двойной щелчок, календа�
 
 ## Контекст
 
-- PR нитки: `fix/minimax-worker-auth-state` (T4, в работе); сторож связей — #2607/#2609 (смержены).
-- Открытых PR: PR T4 (ожидает создания/merge).
+- PR нитки: #2611 (T4, в работе); сторож связей — #2607/#2609 (смержены).
+- Открытых PR: #2611 (T4, ожидает merge).
 - Стенд: `lane3` (backend 3004, renderer 5176, CDP 9225, БД `matricarmz_dev_lane3`);
   миграции 0157–0160 накатаны. Смоуки — `cdp-part-lots-page.mjs` (58 PASS),
   `cdp-assembly-reports.mjs` (15 PASS), `cdp-valentinki-calendar-menu.mjs` (31 PASS).
