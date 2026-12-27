@@ -1,0 +1,131 @@
+{
+  "verdict": "PASS",
+  "engineNumber": "TEST-001",
+  "engineId": "61b8eaaf-d300-4c12-9828-9a1094746a75",
+  "fieldCodes": [
+    "shipment_invoice"
+  ],
+  "written": [
+    {
+      "code": "shipment_invoice",
+      "value": "Н-77"
+    }
+  ],
+  "report": {
+    "startedAt": 1798356244681,
+    "finishedAt": 1798356264687,
+    "sourcesScanned": 1,
+    "rowsParsed": 1,
+    "rowsWithoutEngine": 0,
+    "enginesMatched": 1,
+    "gapsFound": 1,
+    "applied": 1,
+    "cardsCreated": 0,
+    "aiConsulted": 1,
+    "alreadyDone": 0,
+    "appliedList": [
+      {
+        "engineId": "61b8eaaf-d300-4c12-9828-9a1094746a75",
+        "engineNumber": "TEST-001",
+        "fieldCode": "shipment_invoice",
+        "fieldLabel": "Номер накладной (отгрузка)",
+        "value": "Н-77",
+        "sourceName": "t4-ai-write.xlsx",
+        "sheetName": "Отгрузка",
+        "rowNumber": 2,
+        "decidedBy": "ai"
+      }
+    ],
+    "createdList": [],
+    "questions": [],
+    "skipped": [],
+    "pauses": [],
+    "notes": []
+  },
+  "steps": [
+    {
+      "ok": true,
+      "what": "вход verify",
+      "extra": {
+        "ok": true,
+        "role": "admin"
+      }
+    },
+    {
+      "ok": true,
+      "what": "есть карточка двигателя в реплике",
+      "extra": {
+        "ok": true,
+        "id": "61b8eaaf-d300-4c12-9828-9a1094746a75",
+        "number": "TEST-001",
+        "total": 66
+      }
+    },
+    {
+      "ok": true,
+      "what": "источник добавлен в список",
+      "extra": {
+        "ok": true,
+        "error": null,
+        "present": true,
+        "paths": [
+          "D:\\valstan\\REPO\\MatricaRMZ\\.verifier-electron\\ai-import-live\\t4-ai-write.xlsx"
+        ]
+      }
+    },
+    {
+      "ok": true,
+      "what": "меню: Производство → Поиск по файлам"
+    },
+    {
+      "ok": true,
+      "what": "перенос выполнен",
+      "extra": {
+        "applied": 1,
+        "aiConsulted": 1
+      }
+    },
+    {
+      "ok": true,
+      "what": "в отчёте есть запись decidedBy=ai",
+      "extra": [
+        {
+          "engineId": "61b8eaaf-d300-4c12-9828-9a1094746a75",
+          "engineNumber": "TEST-001",
+          "fieldCode": "shipment_invoice",
+          "fieldLabel": "Номер накладной (отгрузка)",
+          "value": "Н-77",
+          "sourceName": "t4-ai-write.xlsx",
+          "sheetName": "Отгрузка",
+          "rowNumber": 2,
+          "decidedBy": "ai"
+        }
+      ]
+    },
+    {
+      "ok": true,
+      "what": "нейросеть была спрошена",
+      "extra": {
+        "aiConsulted": 1
+      }
+    },
+    {
+      "ok": true,
+      "what": "поле записано в карточку",
+      "extra": [
+        {
+          "code": "shipment_invoice",
+          "value": "Н-77"
+        }
+      ]
+    },
+    {
+      "ok": true,
+      "what": "файл-источник не изменён",
+      "extra": {
+        "size": 6534
+      }
+    }
+  ],
+  "screenshot": "D:\\valstan\\REPO\\MatricaRMZ\\docs\\evidence\\2026-12-27-engine-import-ai-write\\after-ai-write.png"
+}
