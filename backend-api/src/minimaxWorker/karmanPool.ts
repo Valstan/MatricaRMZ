@@ -147,6 +147,8 @@ export type KarmanPoolClientOptions = {
   token: string;
   project: string;
   area: string;
+  /** Необязательный фильтр выдачи по почтам (через запятую в query `emails`). */
+  emails?: string[];
   fetchImpl?: typeof fetch;
 };
 
@@ -242,6 +244,8 @@ export async function takeAccount(
   const query = new URLSearchParams();
   const exclude = (options.exclude ?? []).filter((id) => Number.isInteger(id) && id > 0);
   if (exclude.length) query.set('exclude', exclude.join(','));
+  const emails = (options.emails ?? []).map((email) => email.trim()).filter(Boolean);
+  if (emails.length) query.set('emails', emails.join(','));
   const suffix = query.toString() ? `?${query.toString()}` : '';
   const body = await request(options, 'GET', `/accounts/available${suffix}`);
   const offer = body as unknown as KarmanOffer;

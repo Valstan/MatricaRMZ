@@ -20,6 +20,8 @@ export type MinimaxWorkerConfig = {
   karmanToken: string;
   /** Ключ токена пула в комнате Кармана. */
   karmanTokenVaultKey: string;
+  /** Необязательный фильтр выдачи по почтам (`KARMAN_MINIMAX_EMAILS`, через запятую). */
+  karmanEmails: string[];
   /** Разметка потребителя для аудита Кармана (`X-MiniMax-Project` / `X-MiniMax-Area`). */
   project: string;
   area: string;
@@ -78,6 +80,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): MinimaxWorkerC
     karmanApiBase: resolveKarmanApiBase(env),
     karmanToken: envText(env, 'KARMAN_MINIMAX_TOKEN'),
     karmanTokenVaultKey: envText(env, 'KARMAN_MINIMAX_TOKEN_KEY') || 'KARMAN_MINIMAX_TOKEN',
+    karmanEmails: envText(env, 'KARMAN_MINIMAX_EMAILS')
+      .split(',')
+      .map((email) => email.trim())
+      .filter(Boolean),
     project: envText(env, 'MINIMAX_PROJECT') || 'matricarmz',
     area: envText(env, 'MINIMAX_AREA') || 'iivanych',
     cli: envText(env, 'MINIMAX_CLI') || 'mcode',

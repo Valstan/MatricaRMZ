@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -68,9 +68,47 @@ describe('materializeProfile', () => {
     expect(store.records[key].accessToken).toBe('access-1');
     expect(store.records[key].expiresAtMs).toBe(9_999_999_999_999);
 
+    const state = JSON.parse(await readFile(profile.authStatePath, 'utf8'));
+    expect(state.status).toBe('authenticated');
+    expect(state.generation).toBe(store.records[key].generation);
+    expect(state.expiresAtMs).toBe(9_999_999_999_999);
+
+    if (process.platform !== 'win32') {
+      expect((await stat(profile.authPath)).mode & 0o777).toBe(0o600);
+      expect((await stat(profile.authStatePath)).mode & 0o777).toBe(0o600);
+    }
+
     const meta = JSON.parse(await readFile(path.join(profile.root, 'profile.json'), 'utf8'));
     expect(meta.karman_account_id).toBe(42);
     expect(meta.email).toBe('pool@example.com');
+  });
+
+  it('сохраняет loginEpoch и поднимает generation при замене пары', async () => {
+    const first = await materializeProfile({
+      accountsDir: workDir,
+      area: 'iivanych',
+      accessToken: 'access-1',
+      expiresAtMs: 111,
+    });
+    const firstStore = JSON.parse(await readFile(first.authPath, 'utf8'));
+    const key = tokenStoreKey(path.join(first.dataDir, 'auth'));
+    const firstRecord = firstStore.records[key];
+
+    const second = await materializeProfile({
+      accountsDir: workDir,
+      area: 'iivanych',
+      accessToken: 'access-2',
+      expiresAtMs: 222,
+    });
+    const secondStore = JSON.parse(await readFile(second.authPath, 'utf8'));
+    const secondRecord = secondStore.records[key];
+    const state = JSON.parse(await readFile(second.authStatePath, 'utf8'));
+
+    expect(secondRecord.accessToken).toBe('access-2');
+    expect(secondRecord.loginEpoch).toBe(firstRecord.loginEpoch);
+    expect(secondRecord.generation).toBeGreaterThan(firstRecord.generation);
+    expect(state.generation).toBe(secondRecord.generation);
+    expect(state.expiresAtMs).toBe(222);
   });
 });
 
