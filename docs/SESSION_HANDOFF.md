@@ -2,148 +2,124 @@
 
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
-**Status:** ACTIVE — T4: прод-воркер MiniMax разблокирован 27.12.2026 и отвечает; идёт живой прогон ветки «ИИ советует write»; сторож связей (PR #2607/#2609) в `main`.
+**Status:** ACTIVE — T4 закрыт 27.12.2026 (живой прогон PASS); PR #2612 — исправление промпта MiniMax-воркера; PR #2611 (auth-state/пул) в `main`.
 **Updated:** 2026-12-27 (DeepSeek Harness / deepseek-flash session, PC79)
-**Branch:** `fix/minimax-worker-auth-state`
+**Branch:** `fix/minimax-worker-no-tools-prompt`
 **Last released version:** v3.171.0 на проде (23.12.2026; health/updates/APK приняты)
 
-## Текущая нитка: T4 — разблокировка MiniMax-воркера (27.12.2026)
+## Текущая нитка: T4 — живой прогон «ИИ советует write» (27.12.2026)
 
-Причина простоя: на проде `SECRETS_VAULT_URL` указывал на старый хост (не резолвится),
-воркер строил адрес пула как `<vault>/minimax` (новый хост отдаёт `/api/minimax`), а
-`materializeProfile` не писал `auth-state.json` и оставлял `auth.json` с `0644` — `mcode`
-отвечал «Sign in» / «OAuth credential file permissions are not private».
+**T4 PASS.** На стенде `lane3` модель ответила `write`, поле `shipment_invoice` записано в
+карточку `TEST-001`, в отчёте — `decidedBy: 'ai'`. Протокол, отчёт и скриншот:
+[`evidence/2026-12-27-engine-import-ai-write/`](evidence/2026-12-27-engine-import-ai-write/).
+План: `node scripts/plan.mjs show T4` → `done`.
+
+Причина прежнего `limit_exceeded` в воркере MiniMax: агент `mcode` тратил шаги на свои
+инструменты (`shell`/MCP), хотя бэкенду нужен только JSON-ответ. Исправление в
+`backend-api/src/minimaxWorker/agentPrompt.ts`: агенту прямо сказано не вызывать свои
+инструменты, а список инструментов — только кандидаты для поля `tool_use` в JSON. Тесты
+воркера 29/29, typecheck/lint backend зелёные.
+
+PR — #2612 (промпт воркера + evidence T4).
+
+Аккаунт 264 в пуле — свежий; его токен живёт до **21:03 МСК 27.12.2026**, дальше нужен
+новый intake/аккаунт (или продление). Это операционный хвост, не код.
+
+На проде `dist/minimaxWorker/agentPrompt.js` временно пропатчен (бэкап
+`agentPrompt.js.bak-20261227-1025`), воркер перезапущен. **После релиза сверить, что
+релизный `dist` содержит фикс.**
+
+## Предыдущая нитка: разблокировка MiniMax-воркера (27.12.2026)
+
+Причина простоя: на проде `SECRETS_VAULT_URL` указывал на старый хост, воркер строил адрес
+пула как `<vault>/minimax` (новый хост отдаёт `/api/minimax`), а `materializeProfile` не
+писал `auth-state.json` и оставлял `auth.json` с `0644` — `mcode` отвечал «Sign in» /
+«OAuth credential file permissions are not private».
 
 Сделано на проде:
 - `SECRETS_VAULT_URL` и `HOTLINE_RELAY_URL` переведены на актуальный адрес; бэкап env —
   `/etc/matricarmz/matricarmz.env.bak-20261227-084737`;
-- добавлены `KARMAN_MINIMAX_API_URL=<актуальный>/api/minimax` и `KARMAN_MINIMAX_EMAILS=<свежий аккаунт>`
-  (значения — в env прода, в репо не пишем);
-- свежая пара аккаунта 264 залита в пул Кармана (`POST /api/minimax/accounts/intake`), повторный
-  intake сбрасывает отметку «выдано сегодня»;
-- `backend-api/dist/minimaxWorker/{agentProfile,config,karmanPool,server}.js` обновлены на проде
-  с бэкапами `*.bak-20261227-*`;
+- добавлены `KARMAN_MINIMAX_API_URL=<актуальный>/api/minimax` и
+  `KARMAN_MINIMAX_EMAILS=<свежий аккаунт>` (значения — в env прода, в репо не пишем);
+- свежая пара аккаунта 264 залита в пул Кармана (`POST /api/minimax/accounts/intake`),
+  повторный intake сбрасывает отметку «выдано сегодня»;
+- `backend-api/dist/minimaxWorker/{agentProfile,config,karmanPool,server}.js` обновлены на
+  проде с бэкапами `*.bak-20261227-*`;
 - проверено: `POST http://127.0.0.1:3010/v1/messages` → реальный ответ `ping`.
 
-Код (ветка `fix/minimax-worker-auth-state`, PR #2611): `agentProfile.ts` пишет `auth-state.json`, сохраняет
+Код: PR #2611 (squash, `38cae7a9`) — `agentProfile.ts` пишет `auth-state.json`, сохраняет
 `loginEpoch`, поднимает `generation`, ставит `0600`; `karmanPool.ts`/`config.ts`/`server.ts` —
-`KARMAN_MINIMAX_EMAILS` → query `emails`; тесты воркера 37/37, typecheck/lint зелёные.
+`KARMAN_MINIMAX_EMAILS` → query `emails`. CI зелёный, смержен.
 
-**Важно:** правки `dist` на проде сделаны вручную и живут до ближайшего релиза; после мержа PR
-и выката сверить, что релизный `dist` содержит фикс. Бэкапы старых файлов лежат рядом
-(`*.bak-20261227-*`).
+**Важно:** правки `dist` на проде сделаны вручную и живут до ближайшего релиза; после выката
+сверить, что релизный `dist` содержит оба фикса (auth-state и промпт).
 
 ## Предыдущая нитка: сторож связей модулей (26.12.2026)
 
 Заказ владельца: модули обмениваются информацией; при изменении одного (новые поля/функции)
-связанные модули должны об этом знать и обрабатывать изменения. Нужен сторож/карта связей,
-чтобы это всегда проверялось.
-
-Сделано:
+связанные модули должны об этом знать и обрабатывать изменения. Сделано:
 - `scripts/module-watchdog/watchdog.mjs` + README — контракты полей sync-таблиц и экспортов
   shared-домена, автообнаружение потребителей, `check`/`ack`;
-- `docs/module-links.json` — 14 контрактных модулей, 111 связей; `docs/module-contracts.json` —
-  исходная подтверждённая линия;
-- гейт: `electron-app/src/main/services/moduleLinks.guard.test.ts` (3/3; фикстура ловит новое
-  поле `type:Sample.title` и новую функцию `fn:newFn` и называет связанный модуль) + шаг CI
-  «Check module links»;
-- правило в `AGENTS.md` §«Сторож связей модулей»; план —
-  `docs/plans/module-link-watchdog-2026-12.md`.
-- **Смержен:** PR #2607 (squash, `9c1d81f1`), все проверки CI зелёные.
-
-### Этап 2 (смержен, PR #2609): HTTP-маршруты, IPC-каналы, `suggest` (26.12.2026)
-
-- `http-contract`: 443 смонтированных маршрута (`backend-api/src/app.ts` + `routes/`), связи с потребителями по строковым путям (9 модулей);
-- `ipc-contract`: 666 каналов (`electron-app/src/main/ipc/register/`), связи по строковым литералам (6 модулей);
-- `suggest`: команда `suggest <файл> [--write]` генерирует и дописывает строку карты для нового `shared/src/domain/*.ts`;
-- карта — 16 контрактов / 133 связи; тест-сторож 5/5; README/AGENTS/CODEBASE_MAP/план обновлены.
+- `docs/module-links.json` — 16 контрактов / 133 связи; гейт
+  `electron-app/src/main/services/moduleLinks.guard.test.ts` (5/5) + шаг CI «Check module links»;
+- **Смержено:** PR #2607 (`9c1d81f1`) и PR #2609 (этап 2: HTTP-маршруты, IPC-каналы, `suggest`).
 
 Как пользоваться: `node scripts/module-watchdog/watchdog.mjs`; после обновления связанных
 модулей — `ack --from <поставщик> [--to <потребитель>] --note "что проверено"`.
 
 ## Предыдущая нитка: «Валентинки» — календарь, меню, фейерверки (26.12.2026)
 
-Заказ владельца: двойной щелчок по «Календарю РМЗ» открывает производственный календарь из
-«Валентинок» (месяц, праздники, выходные, 5/6-дневка — весь функционал); правый щелчок по
-часам — меню с галочками модулей (часы, неон, фейерверки); фейерверки — один модуль, где тип
-и размер каждого взрыва случайны, а настраиваются пауза и длительность; месяц в виджете —
-в родительном падеже.
-
-Сделано в `main` (уедет ближайшим релизом):
-- `shared/src/domain/valentinkiCalendar.ts` — месяцы по падежам, праздники РФ (1–8 января,
-  23 февраля, 8 марта, 1 и 9 мая, 12 июня, 4 ноября), переносы с субботы/воскресенья на
-  понедельник, 5/6-дневка, сетка месяца, подписи периодов; тесты 12;
-- виджет (`valentinkiOverlay/scene.ts`): дата «26 декабря», двойной щелчок → календарь,
-  правый → меню; модель меню — `valentinkiOverlay/menu.ts` (три модуля + «Календарь…»);
-- окно календаря: `main/services/valentinkiCalendar.ts` + `renderer/calendar.html` +
-  `ui/valentinkiCalendar/calendar.ts` + CSS + `preload/calendar.ts`; месяц/год/полугодие/
-  квартал, 5/6-дневка, праздники/переносы, подсказки, стрелки/Esc, печать, Word (RTF),
-  Excel (CSV);
-- фейерверки: `fireworks.ts` — тип и размер случайны на каждый взрыв (в салюте все четыре
-  типа); выбор типа/размера из `settings.ini` больше не влияет; в настройках убрана
-  галочка «случайные», добавлена длительность салюта (5/10/15/30 с);
-- мост оверлея: `setMenuOpen`, `openCalendar`, `setSetting`; главный процесс пишет
-  выбранный ключ существующей `writeValentinkiSettingsFile` и перечитывает настройки;
-- план — `plans/valentinki-calendar-menu-fireworks-2026-12.md`; отчёт смоука —
-  `evidence/2026-12-26-valentinki-calendar-menu/report.md`.
-
-**Смоук:** `.claude/skills/verifier-electron/scripts/cdp-valentinki-calendar-menu.mjs` на
-lane3 — **31/31 PASS**: меню, двойной щелчок, календарь (март 2026: 8 марта праздник,
-9 марта перенос; 5/6-дневка; подсказка; год/полгода/квартал), салют с разными типами и
-размерами.
-
-**Ограничение стенда:** Electron-процесс на PC79 не может писать файлы настроек
-(`EPERM` на `%LOCALAPPDATA%\Валентинки\settings.ini`; та же беда у
-`valentinki-overlay-layout.json` и у прежней страницы настроек). В смоуке переключение
-галочки проверено по состоянию меню, а сама запись — тестом `writeValentinkiSettingsFile`
-на временном файле. На рабочей машине, где файл доступен на запись, меню пишет тот же
-ключ, что и страница настроек.
+Сделано в `main` (уедет ближайшим релизом): производственный календарь по двойному щелчку,
+меню модулей по правому, фейерверки с случайными типом/размером, месяц в родительном падеже.
+Смоук `cdp-valentinki-calendar-menu.mjs` на lane3 — **31/31 PASS**; отчёт —
+`evidence/2026-12-26-valentinki-calendar-menu/report.md`.
+Ограничение стенда: Electron на PC79 не пишет `settings.ini` (`EPERM`); проверять запись на
+рабочей машине/в тесте `writeValentinkiSettingsFile`.
 
 ## Следующий шаг
 
-1. **T4:** живой прогон ветки «ИИ советует write» на стенде/копии книги; зафиксировать
-   `decidedBy: 'ai'` и запись поля в карточке.
-2. После мержа PR `fix/minimax-worker-auth-state` — выкатить релиз (или подтвердить, что
-   авто-релиз подхватит фикс).
-3. Полевая приёмка «Валентинок» владельцем на машине парка: двойной щелчок, меню,
+1. **PR #2612:** CI зелёный, смержить; после мержа выкатить релиз и сверить
+   релизный `dist` (auth-state + промпт).
+2. **Полевая приёмка «Валентинок»** владельцем на машине парка: двойной щелчок, меню,
    переключение модулей, календарь (праздники/5–6-дневка/печать).
-4. Сторож связей работает в `main`: при изменении контракта — `node scripts/module-watchdog/watchdog.mjs`,
-   затем `ack` после обновления связанных модулей; новые модули/контракты — строка в `docs/module-links.json`.
+3. **Боевые книги умного переноса** — только на стенде и копиях; T4 закрыт, остался пункт 1
+   в [`pending/engine-data-import-live-checks-2026-12-14.md`](pending/engine-data-import-live-checks-2026-12-14.md).
+4. **Сторож связей** работает в `main`: при изменении контракта —
+   `node scripts/module-watchdog/watchdog.mjs`, затем `ack`; новые модули/контракты — строка в
+   `docs/module-links.json`.
 
 ## Контекст
 
-- PR нитки: #2611 (T4, в работе); сторож связей — #2607/#2609 (смержены).
-- Открытых PR: #2611 (T4, ожидает merge).
+- PR нитки: #2612 (промпт воркера + evidence T4); #2611 смержен (`38cae7a9`).
 - Стенд: `lane3` (backend 3004, renderer 5176, CDP 9225, БД `matricarmz_dev_lane3`);
-  миграции 0157–0160 накатаны. Смоуки — `cdp-part-lots-page.mjs` (58 PASS),
+  миграции 0157–0160 накатаны. Смоуки: `cdp-part-lots-page.mjs` (58 PASS),
   `cdp-assembly-reports.mjs` (15 PASS), `cdp-valentinki-calendar-menu.mjs` (31 PASS).
 - Прод на `v3.171.0`; в `main` уже лежат миграции `0157–0160` и отчёт партий в каталоге.
 - Полевая приёмка «Партий деталей» и новых связок — за владельцем.
-- Локальные ветки после squash-мержей: удалить вручную (`git branch -D`) при необходимости;
-  в stash — старые записи, не трогать.
 
 ## Что не сработало
 
+- **Агент `mcode` звал свои инструменты** на запросе советника и упирался в `limit_exceeded`
+  (12 шагов, 106 с) — исправлено промптом воркера. Без этого советник не укладывался в
+  таймаут backend (60 с).
+- **DeepSeek 27.12.2026 отвечал `402 Insufficient Balance`** — платный запасной путь был
+  недоступен; прогон шёл через MiniMax.
+- **`engineDataImportMemoryDone` считает `asked` выполненным**: после вопроса без ответа
+  следующий прогон показывает `alreadyDone` и не спрашивает модель. Для чистого T4-прогона
+  удалять `engine-data-import/memory.json` в userData стенда; это отдельный дефект для
+  разбора (в T4 не чинили).
 - **Electron на PC79 не пишет файлы настроек** (`EPERM` на `settings.ini` и
-  `valentinki-overlay-layout.json`); Node/PowerShell пишут. Это окружение стенда, не код:
-  проверять запись на рабочей машине/в тесте `writeValentinkiSettingsFile`.
+  `valentinki-overlay-layout.json`); Node/PowerShell пишут. Это окружение стенда, не код.
 - CDP-стенд в сессии DSH: `ELECTRON_RUN_AS_NODE=1` ломает запуск Electron; без sandbox
   падает `0xC0000005` → `Remove-Item Env:ELECTRON_RUN_AS_NODE`,
-  `$env:ELECTRON_DISABLE_SANDBOX='1'`; `MATRICA_CDP_USER_DATA_DIR` — в рабочем дереве;
-  Electron — долгоживущим background-job.
-- `start-backend.ps1 -Stand` не переключает БД (backend читает `PGDATABASE`) → свой лаунчер
-  lane3; `.ps1` запускать с `-ExecutionPolicy Bypass`.
-- `stop.ps1 -Stand` гасит cmd-обёртку, но node-процесс backend может остаться — добить по
-  pid порта 3004.
+  `$env:ELECTRON_DISABLE_SANDBOX='1'`; `MATRICA_CDP_USER_DATA_DIR` — в рабочем дереве.
 - ABI `better-sqlite3`: под Electron — из `abi-electron-20261223`, после стенда вернуть
   `abi-node-20261019`.
-- Смоук-скрипт, у которого остаются открытые WebSocket-соединения, не завершается сам:
-  после отчёта нужен `process.exit(0|1)`.
 
 ## Открытые вопросы для пользователя
 
 - Полевая приёмка «Валентинок» (меню/календарь/фейерверки) на машине парка.
-- **T4:** живой прогон «ИИ советует write» с рабочей моделью.
+- Боевые книги умного переноса: можно ли гонять на копии реальной книги (пункт pending).
 - Полевая приёмка v3.171.0 и новых партий на машинах парка.
 
 ## Не забыть (low-priority)
