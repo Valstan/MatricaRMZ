@@ -38,6 +38,11 @@ import {
 } from './karmanPool.js';
 import { PoolBackoff } from './poolBackoff.js';
 import { runAgent } from './minimaxAgent.js';
+import {
+  MINIMAX_REQUEST_TIMEOUT_HEADER,
+  clampTimeoutSec,
+  parseRequestTimeoutMs,
+} from './requestTimeout.js';
 import { shapeAgentAnswer } from './toolUseShaper.js';
 import type { MinimaxWorkerConfig } from './config.js';
 
@@ -428,6 +433,8 @@ export function createWorkerApp(
     const body = (req.body ?? {}) as Record<string, unknown>;
     const messages = (body.messages ?? []) as AnthropicMessageParam[];
     const tools = (body.tools ?? []) as AnthropicToolDef[];
+    const requestTimeoutMs = parseRequestTimeoutMs(req.get(MINIMAX_REQUEST_TIMEOUT_HEADER));
+    const requestDeadlineAt = requestTimeoutMs == null ? null : Date.now() + requestTimeoutMs;
     if (!Array.isArray(messages) || messages.length === 0) {
       res.status(400).json({ error: 'Нет messages в запросе' });
       return;
@@ -467,21 +474,32 @@ export function createWorkerApp(
     const user = buildAgentUserPayload({ messages });
 
     const runAgentFor = (profile: MinimaxProfile) =>
-      gate.run(() =>
-        resolved.runAgent(
+      gate.run(() => {
+        // Бюджет считается от момента приёма запроса, а не от входа в ворота:
+        // пока запрос ждёт единственный слот, вызывающий уже мог перестать ждать.
+        const remainingMs = requestDeadlineAt == null ? null : requestDeadlineAt - Date.now();
+        if (remainingMs != null && remainingMs <= 0) {
+          return Promise.resolve({
+            ok: false as const,
+            reason: 'timeout',
+            detail: 'клиент перестал ждать — прогон не начат',
+            payload: null,
+          });
+        }
+        return resolved.runAgent(
           { system, user, task: 'Ответь сотруднику по заданию выше.' },
           {
             cli: config.cli,
             model: config.model,
             maxSteps: config.maxSteps,
             mode: config.cliMode,
-            timeoutSec: config.timeoutSec,
+            timeoutSec: clampTimeoutSec(config.timeoutSec, remainingMs),
             configDir: profile.configDir,
             dataDir: profile.dataDir,
             maxOldSpaceMb: config.maxOldSpaceMb,
           },
-        ),
-      );
+        );
+      });
 
     let lease: MinimaxLease;
     try {

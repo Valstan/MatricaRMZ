@@ -34,6 +34,9 @@ mkdir -p "$BIN"
 cat > "$BIN/curl" <<'SH'
 #!/usr/bin/env bash
 for a in "$@"; do case "$a" in *"/health"*) ;; esac; done
+for a in "$@"; do
+  if [[ "$a" == *":3010/health"* && "${MATRICA_TEST_WORKER_HEALTH_NEVER:-0}" == "1" ]]; then exit 22; fi
+done
 n=0
 [[ -f "$MATRICA_TEST_CURL_COUNT" ]] && n="$(cat "$MATRICA_TEST_CURL_COUNT")"
 n=$((n + 1)); printf '%s' "$n" > "$MATRICA_TEST_CURL_COUNT"
@@ -45,9 +48,14 @@ SH
 
 # `sleep` — мгновенный: тест проверяет ширину окна ожидания, а не ждёт её.
 printf '#!/usr/bin/env bash\nexit 0\n' > "$BIN/sleep"
-# systemd и права — принимаем и молчим.
+# systemd и права — принимаем и молчим; «юнит есть?» спрашиваем через systemctl cat.
 printf '#!/usr/bin/env bash\nexit 0\n' > "$BIN/sudo"
-printf '#!/usr/bin/env bash\nexit 0\n' > "$BIN/systemctl"
+cat > "$BIN/systemctl" <<'SH'
+#!/usr/bin/env bash
+# MATRICA_TEST_WORKER_UNIT_PRESENT=0 — юнита воркера на боксе нет (шаг пропускается).
+if [[ "${1:-}" == "cat" && "${MATRICA_TEST_WORKER_UNIT_PRESENT:-1}" == "0" ]]; then exit 1; fi
+exit 0
+SH
 
 # `gh` — авторизован; run list/view отдают фикстуру; download кладёт заранее собранный архив.
 cat > "$BIN/gh" <<'SH'
@@ -125,6 +133,23 @@ BK="$(ls -d "$REPO"/.deploy-backup/*/ | head -1)"
 [[ "$(cat "$BK/backend-api/dist/index.js")" == "OLD" ]] && ok "в копии лежит именно прежний dist" || fail "копия не содержит прежний dist"
 [[ "$(cat "$REPO/web-admin/dist/index.html")" == "NEW" ]] && ok "админка разложена вместе с бэкендом" || fail "web-admin/dist не разложен"
 [[ "$(cat "$BK/web-admin/dist/index.html")" == "OLD" ]] && ok "прежняя админка в копии" || fail "web-admin/dist не скопирован"
+grep -q "перезапуск matricarmz-minimax-worker" "$ROOT/out.txt" \
+  && ok "воркер MiniMax перезапущен вместе с бэкендом (тот же dist)" \
+  || fail "воркер MiniMax не перезапущен — релизный код воркера остался бы на диске"
+
+# --- 1b. Юнита воркера нет → шаг пропускается, выкат проходит ------------------------------
+REPO="$ROOT/repo1b"; make_repo "$REPO" '{"express":"5.0.0"}'; install_dep "$REPO" express
+RC="$(MATRICA_TEST_WORKER_UNIT_PRESENT=0 MATRICA_TEST_HEALTH_FAIL_UNTIL=0 run_deploy "$REPO")"
+[[ "$RC" == 0 ]] && ok "выкат без установленного воркера выходит с 0" || fail "выкат без воркера вернул $RC"
+grep -q "не установлен" "$ROOT/out.txt" && ok "отсутствие воркера названо в логе" || fail "лог молчит про отсутствующий воркер"
+
+# --- 1c. Воркер не поднялся → выкат с ошибкой, бэкенд не откатывается ---------------------
+REPO="$ROOT/repo1c"; make_repo "$REPO" '{"express":"5.0.0"}'; install_dep "$REPO" express
+RC="$(MATRICA_TEST_WORKER_HEALTH_NEVER=1 MATRICA_TEST_HEALTH_FAIL_UNTIL=0 run_deploy "$REPO")"
+[[ "$RC" != 0 ]] && ok "воркер не поднялся — выкат выходит с ошибкой" || fail "выкат прошёл при мёртвом воркере"
+[[ "$(cat "$REPO/backend-api/dist/index.js")" == "NEW" ]] \
+  && ok "при мёртвом воркере рабочий бэкенд не откатывается" || fail "бэкенд откачен из-за воркера"
+grep -q "не поднялся на новом dist" "$ROOT/out.txt" && ok "провал воркера назван в логе" || fail "лог молчит про провал воркера"
 
 # --- 2. Primary не поднялся → откат --------------------------------------------------------
 REPO="$ROOT/repo2"; make_repo "$REPO" '{"express":"5.0.0"}'; install_dep "$REPO" express
@@ -196,6 +221,8 @@ rm -f "$MATRICA_TEST_CURL_COUNT"
 [[ "$RC" == 0 ]] && ok "rollback без аргумента выходит с 0" || fail "rollback вернул $RC: $(tail -3 "$ROOT/out.txt")"
 [[ "$(cat "$REPO/backend-api/dist/index.js")" == "OLD" && "$(cat "$REPO/web-admin/dist/index.html")" == "OLD" ]]   && ok "rollback вернул последнюю копию (бэкенд и админку)" || fail "rollback не вернул dist"
 grep -q "перезапуск matricarmz-backend-primary" "$ROOT/out.txt" && grep -q "перезапуск matricarmz-backend-secondary" "$ROOT/out.txt"   && ok "rollback перезапустил primary и secondary" || fail "rollback не перезапустил оба юнита"
+grep -q "перезапуск matricarmz-minimax-worker" "$ROOT/out.txt" \
+  && ok "rollback перезапустил и воркер MiniMax" || fail "rollback не перезапустил воркер"
 # Явный стамп и несуществующий стамп.
 mkdir -p "$REPO/.deploy-backup/20200101-000001/backend-api/dist"; echo "OLDER" > "$REPO/.deploy-backup/20200101-000001/backend-api/dist/index.js"
 rm -f "$MATRICA_TEST_CURL_COUNT"

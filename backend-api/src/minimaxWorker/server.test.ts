@@ -158,6 +158,89 @@ describe('POST /v1/messages', () => {
   });
 });
 
+describe('бюджет запроса (заголовок x-matrica-timeout-ms)', () => {
+  it('ограничивает --timeout агента остатком бюджета вызывающего', async () => {
+    let seenTimeoutSec = 0;
+    const { app } = createWorkerApp(
+      config,
+      deps({
+        runAgent: (async (_invocation: unknown, options: { timeoutSec: number }) => {
+          seenTimeoutSec = options.timeoutSec;
+          return { ok: true, text: '{"text":"ответ"}', payload: { status: 'succeeded' } };
+        }) as unknown as WorkerDeps['runAgent'],
+      }),
+    );
+    const res = await request(app)
+      .post('/v1/messages')
+      .set('Authorization', 'Bearer worker-token')
+      .set('x-matrica-timeout-ms', '9000')
+      .send(MESSAGES);
+    expect(res.status).toBe(200);
+    expect(seenTimeoutSec).toBeGreaterThanOrEqual(1);
+    expect(seenTimeoutSec).toBeLessThanOrEqual(9);
+  });
+
+  it('без заголовка — работает по MINIMAX_TIMEOUT из конфига', async () => {
+    let seenTimeoutSec = 0;
+    const { app } = createWorkerApp(
+      config,
+      deps({
+        runAgent: (async (_invocation: unknown, options: { timeoutSec: number }) => {
+          seenTimeoutSec = options.timeoutSec;
+          return { ok: true, text: '{"text":"ответ"}', payload: { status: 'succeeded' } };
+        }) as unknown as WorkerDeps['runAgent'],
+      }),
+    );
+    const res = await request(app)
+      .post('/v1/messages')
+      .set('Authorization', 'Bearer worker-token')
+      .send(MESSAGES);
+    expect(res.status).toBe(200);
+    expect(seenTimeoutSec).toBe(config.timeoutSec);
+  });
+
+  it('бюджет истёк, пока запрос ждал слот, — агент не запускается', async () => {
+    let calls = 0;
+    let release: () => void = () => {};
+    const { app } = createWorkerApp(
+      config,
+      deps({
+        runAgent: (async () => {
+          calls += 1;
+          if (calls === 1) {
+            await new Promise<void>((resolve) => {
+              release = resolve;
+            });
+          }
+          return { ok: true, text: '{"text":"ответ"}', payload: { status: 'succeeded' } };
+        }) as unknown as WorkerDeps['runAgent'],
+      }),
+    );
+    const first = request(app)
+      .post('/v1/messages')
+      .set('Authorization', 'Bearer worker-token')
+      .send(MESSAGES)
+      .then((r) => r);
+    for (let i = 0; i < 100 && calls === 0; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(calls).toBe(1);
+    const second = request(app)
+      .post('/v1/messages')
+      .set('Authorization', 'Bearer worker-token')
+      .set('x-matrica-timeout-ms', '50')
+      .send(MESSAGES)
+      .then((r) => r);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    release();
+    expect((await first).status).toBe(200);
+    const secondRes = await second;
+    expect(secondRes.status).toBe(502);
+    expect(secondRes.body.reason).toBe('timeout');
+    expect(calls).toBe(1);
+  });
+});
+
 describe('вендор режет по IP', () => {
   it('429 вендора — свой код vendor_ip_limited и аккаунт не меняется', async () => {
     let taken = 0;

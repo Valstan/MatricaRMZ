@@ -13,6 +13,15 @@ const DEFAULT_TIME_ZONE = 'Europe/Moscow';
 const DEFAULT_TIMES = ['06:00', '18:00'];
 const DEFAULT_LOOKBACK_HOURS = 12;
 const TICK_MS = 60_000;
+/**
+ * Бюджет лог-анализа. Это фоновый прогон, а не ответ оператору: через воркер
+ * MiniMax он бывает дольше обычных 60–90 с (27.12.2026 в 18:00 агент пережил
+ * бюджет и был оборван). Воркер получает остаток бюджета заголовком.
+ */
+const LOG_ANALYSIS_TIMEOUT_MS = Math.max(
+  AI_TIMEOUT_ANALYTICS_MS,
+  Number(process.env.AI_LOG_ANALYSIS_TIMEOUT_MS ?? 180_000),
+);
 const MAX_LOG_LINES = 100;
 // Потолок выборки критических событий. Он есть ради памяти, а не ради смысла:
 // счёт за окно берётся отфильтрованным, и если выборка упёрлась в потолок,
@@ -851,7 +860,7 @@ export async function runLogAnalysisOnce(args?: { lookbackHours?: number; timeZo
         required: ['severity', 'summary'],
       },
       // 2048 упиралось в потолок в 3 вечерних прогонах из 10 (сентябрь): раздумья делят бюджет с отчётом.
-      options: { timeoutMs: AI_TIMEOUT_ANALYTICS_MS, temperature: 0, maxTokens: 4096 },
+      options: { timeoutMs: LOG_ANALYSIS_TIMEOUT_MS, temperature: 0, maxTokens: 4096 },
     });
   } catch (err) {
     await recordAgentRun({ ok: false, model: AI_MODEL_ANALYTICS, error: String(err) });

@@ -6,8 +6,10 @@
 # и `tsc` там убивает OOM-killer. Обнаружилось это при выкате исправления, то есть ровно тогда,
 # когда нужна была способность выкатывать.
 #
-# Порядок перезапуска — последовательный (primary → health → secondary): singleton-задания
-# живут на primary, и одновременный рестарт обоих оставил бы парк без API.
+# Порядок перезапуска — последовательный (primary → health → secondary → health →
+# воркер MiniMax, если юнит установлен): singleton-задания живут на primary, и
+# одновременный рестарт обоих оставил бы парк без API. Воркер идёт последним:
+# его код едет в том же dist и без рестарта процесс держит старую сборку в памяти.
 #
 #   scripts/prod-ops/deploy-backend.sh              # из последней успешной сборки main
 #   scripts/prod-ops/deploy-backend.sh <run-id>     # из конкретного прогона
@@ -54,6 +56,9 @@ BACKUP_KEEP="${MATRICA_DEPLOY_BACKUP_KEEP:-3}"
 # он печатает active до бинда. Здесь было 60 с.
 PRIMARY_WAIT="${MATRICA_DEPLOY_PRIMARY_WAIT:-120}"
 SECONDARY_WAIT="${MATRICA_DEPLOY_SECONDARY_WAIT:-60}"
+MINIMAX_WORKER_UNIT="matricarmz-minimax-worker"
+MINIMAX_WORKER_PORT="${MATRICA_DEPLOY_WORKER_PORT:-3010}"
+MINIMAX_WORKER_WAIT="${MATRICA_DEPLOY_WORKER_WAIT:-30}"
 
 snapshot_to() {
   local dest="$1" p
@@ -91,6 +96,16 @@ restart_one() {
   return 1
 }
 
+# Воркер MiniMax — отдельный юнит из того же dist. Если юнит на боксе не установлен
+# (не все окружения), шаг пропускается; установленный обязан подняться до /health.
+worker_restart_if_installed() {
+  if ! systemctl cat "$MINIMAX_WORKER_UNIT.service" >/dev/null 2>&1; then
+    log "воркер $MINIMAX_WORKER_UNIT не установлен — пропускаю"
+    return 0
+  fi
+  restart_one "$MINIMAX_WORKER_UNIT" "$MINIMAX_WORKER_PORT" "$MINIMAX_WORKER_WAIT"
+}
+
 # Справка про nginx после рестарта. Это НЕ гейт выката: гейт — два порта (M100), и они уже
 # проверены выше. Раньше здесь стоял одиночный `curl` без повтора: nginx с «мёртвым» keepalive
 # к только что перезапущенному upstream отдавал 502, строка читалась как «выкат упал», и оператор
@@ -125,6 +140,10 @@ if [[ "$COMMAND" == "rollback" ]]; then
   restore_from "$BACKUP_ROOT/$STAMP"
   restart_one matricarmz-backend-primary 3001 "$PRIMARY_WAIT" || { log "rollback: primary не поднялся на копии $STAMP — смотреть journalctl -u matricarmz-backend-primary"; exit 1; }
   restart_one matricarmz-backend-secondary 3002 "$SECONDARY_WAIT" || { log "rollback: secondary не поднялся — primary здоров, парк обслуживается одним инстансом"; exit 1; }
+  if ! worker_restart_if_installed; then
+    log "rollback: воркер $MINIMAX_WORKER_UNIT не поднялся — ИИ-звено недоступно, основной API работает"
+    exit 1
+  fi
   log "готово: откат на $STAMP, $(nginx_health)"
   exit 0
 fi
@@ -239,6 +258,14 @@ if ! restart_one matricarmz-backend-secondary 3002 "$SECONDARY_WAIT"; then
   # парк обслуживается. Поэтому громко говорим и выходим с ошибкой, но dist не трогаем.
   log "secondary не поднялся, primary здоров на новом dist — парк обслуживается одним инстансом"
   log "прежний dist для ручного отката: .deploy-backup/$STAMP"
+  exit 1
+fi
+
+# Воркер MiniMax едет в том же dist, но живёт отдельным процессом: без рестарта
+# новый код воркера лёг бы на диск, а в памяти осталась бы прежняя сборка.
+if ! worker_restart_if_installed; then
+  log "воркер $MINIMAX_WORKER_UNIT не поднялся на новом dist — ИИ-звено недоступно; бэкенд здоров"
+  log "смотреть journalctl -u $MINIMAX_WORKER_UNIT; прежний dist для ручного отката: .deploy-backup/$STAMP"
   exit 1
 fi
 

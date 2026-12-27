@@ -183,6 +183,26 @@ describe('fail-open на платного страхователя', () => {
     expect(failoverCall.model).toBe('deepseek-flash');
   });
 
+  it('заголовок бюджета уходит воркеру, страхователю — нет', async () => {
+    process.env.MATRICA_AI_PROVIDER = 'minimax';
+    create.mockRejectedValueOnce(workerDown()).mockResolvedValueOnce(textResponse('ок'));
+
+    const text = await callLlm({
+      model: 'deepseek-flash',
+      system: 'system',
+      user: 'user',
+      options: { timeoutMs: 60_000 },
+    });
+
+    expect(text).toBe('ок');
+    const workerInit = create.mock.calls[0]?.[1] as { headers?: Record<string, string> };
+    const failoverInit = create.mock.calls[1]?.[1] as { headers?: Record<string, string> };
+    const budget = Number(workerInit.headers?.['x-matrica-timeout-ms']);
+    expect(budget).toBeGreaterThan(0);
+    expect(budget).toBeLessThanOrEqual(60_000);
+    expect(failoverInit.headers?.['x-matrica-timeout-ms']).toBeUndefined();
+  });
+
   it('400 от воркера откатом не считается — это наша ошибка, а не отказ звена', async () => {
     process.env.MATRICA_AI_PROVIDER = 'minimax';
     create.mockRejectedValueOnce(Object.assign(new Error('400 bad request'), { status: 400 }));
