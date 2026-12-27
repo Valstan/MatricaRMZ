@@ -460,6 +460,7 @@ export function createWorkerApp(
       token,
       project: config.project,
       area: config.area,
+      emails: config.karmanEmails,
     };
 
     const system = buildAgentSystemPrompt({ systemBlocks: systemBlocksOf(body), tools });

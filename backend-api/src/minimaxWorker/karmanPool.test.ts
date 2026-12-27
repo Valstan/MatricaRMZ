@@ -127,6 +127,17 @@ describe('takeAccount', () => {
     await takeAccount({ ...client(fetchImpl), exclude: [3, 4, 0, -1] });
     expect(url).toContain('exclude=3%2C4');
   });
+
+  it('фильтр по почтам уходит в emails — можно запросить конкретный аккаунт', async () => {
+    let url = '';
+    const fetchImpl = (async (u: string) => {
+      url = u;
+      return jsonResponse(200, { account: { id: 9 } });
+    }) as unknown as typeof fetch;
+
+    await takeAccount({ ...client(fetchImpl), emails: ['pool@example.com', ' other@example.com '] });
+    expect(url).toContain('emails=pool%40example.com%2Cother%40example.com');
+  });
 });
 
 describe('reportActivation', () => {

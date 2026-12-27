@@ -2,12 +2,38 @@
 
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
-**Status:** ACTIVE — нитка «Сторож связей модулей»: этап 1 (PR #2607) и этап 2 (PR #2609: HTTP-маршруты, IPC-каналы, `suggest`) в `main`; полевые приёмки «Валентинок» и v3.171.0 — за владельцем.
-**Updated:** 2026-12-26 (DeepSeek Harness / deepseek-flash session, PC79)
-**Branch:** `main`
+**Status:** ACTIVE — T4: прод-воркер MiniMax разблокирован 27.12.2026 и отвечает; идёт живой прогон ветки «ИИ советует write»; сторож связей (PR #2607/#2609) в `main`.
+**Updated:** 2026-12-27 (DeepSeek Harness / deepseek-flash session, PC79)
+**Branch:** `fix/minimax-worker-auth-state`
 **Last released version:** v3.171.0 на проде (23.12.2026; health/updates/APK приняты)
 
-## Текущая нитка: сторож связей модулей (26.12.2026)
+## Текущая нитка: T4 — разблокировка MiniMax-воркера (27.12.2026)
+
+Причина простоя: на проде `SECRETS_VAULT_URL` указывал на старый хост (не резолвится),
+воркер строил адрес пула как `<vault>/minimax` (новый хост отдаёт `/api/minimax`), а
+`materializeProfile` не писал `auth-state.json` и оставлял `auth.json` с `0644` — `mcode`
+отвечал «Sign in» / «OAuth credential file permissions are not private».
+
+Сделано на проде:
+- `SECRETS_VAULT_URL` и `HOTLINE_RELAY_URL` переведены на актуальный адрес; бэкап env —
+  `/etc/matricarmz/matricarmz.env.bak-20261227-084737`;
+- добавлены `KARMAN_MINIMAX_API_URL=<актуальный>/api/minimax` и `KARMAN_MINIMAX_EMAILS=<свежий аккаунт>`
+  (значения — в env прода, в репо не пишем);
+- свежая пара аккаунта 264 залита в пул Кармана (`POST /api/minimax/accounts/intake`), повторный
+  intake сбрасывает отметку «выдано сегодня»;
+- `backend-api/dist/minimaxWorker/{agentProfile,config,karmanPool,server}.js` обновлены на проде
+  с бэкапами `*.bak-20261227-*`;
+- проверено: `POST http://127.0.0.1:3010/v1/messages` → реальный ответ `ping`.
+
+Код (ветка `fix/minimax-worker-auth-state`, PR #2611): `agentProfile.ts` пишет `auth-state.json`, сохраняет
+`loginEpoch`, поднимает `generation`, ставит `0600`; `karmanPool.ts`/`config.ts`/`server.ts` —
+`KARMAN_MINIMAX_EMAILS` → query `emails`; тесты воркера 37/37, typecheck/lint зелёные.
+
+**Важно:** правки `dist` на проде сделаны вручную и живут до ближайшего релиза; после мержа PR
+и выката сверить, что релизный `dist` содержит фикс. Бэкапы старых файлов лежат рядом
+(`*.bak-20261227-*`).
+
+## Предыдущая нитка: сторож связей модулей (26.12.2026)
 
 Заказ владельца: модули обмениваются информацией; при изменении одного (новые поля/функции)
 связанные модули должны об этом знать и обрабатывать изменения. Нужен сторож/карта связей,
@@ -75,17 +101,19 @@ lane3 — **31/31 PASS**: меню, двойной щелчок, календа�
 
 ## Следующий шаг
 
-1. Полевая приёмка «Валентинок» владельцем на машине парка: двойной щелчок, меню,
+1. **T4:** живой прогон ветки «ИИ советует write» на стенде/копии книги; зафиксировать
+   `decidedBy: 'ai'` и запись поля в карточке.
+2. После мержа PR `fix/minimax-worker-auth-state` — выкатить релиз (или подтвердить, что
+   авто-релиз подхватит фикс).
+3. Полевая приёмка «Валентинок» владельцем на машине парка: двойной щелчок, меню,
    переключение модулей, календарь (праздники/5–6-дневка/печать).
-2. **T4** (старая очередь): живой прогон «ИИ советует write» с рабочей моделью — **по-прежнему заблокирован**:
-   проверено 26.12.2026, прод-воркер отвечает `503 token_missing` (нужен токен пула Кармана).
-3. Сторож связей работает в `main`: при изменении контракта — `node scripts/module-watchdog/watchdog.mjs`,
+4. Сторож связей работает в `main`: при изменении контракта — `node scripts/module-watchdog/watchdog.mjs`,
    затем `ack` после обновления связанных модулей; новые модули/контракты — строка в `docs/module-links.json`.
 
 ## Контекст
 
-- PR нитки: этап 1 — #2607 (смержен); этап 2 — #2609 (смержен, `6c6ecc5a`).
-- Открытых PR: нет.
+- PR нитки: #2611 (T4, в работе); сторож связей — #2607/#2609 (смержены).
+- Открытых PR: #2611 (T4, ожидает merge).
 - Стенд: `lane3` (backend 3004, renderer 5176, CDP 9225, БД `matricarmz_dev_lane3`);
   миграции 0157–0160 накатаны. Смоуки — `cdp-part-lots-page.mjs` (58 PASS),
   `cdp-assembly-reports.mjs` (15 PASS), `cdp-valentinki-calendar-menu.mjs` (31 PASS).
