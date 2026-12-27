@@ -30,6 +30,7 @@ export const ANSWER_CONTRACT = [
   '- Нужен инструмент → заполни "tool_use" (name — строго из списка инструментов, input — объект с их аргументами), а "text" оставь пустым.',
   '- Инструмент не нужен → верни только {"text": "..."}.',
   '- Ничего кроме этого JSON не пиши.',
+  '- Не вызывай собственные инструменты среды (shell, файлы, MCP): список инструментов — только для поля "tool_use" в JSON.',
 ].join('\n');
 
 function renderTools(tools: AnthropicToolDef[]): string {
@@ -59,9 +60,11 @@ export function buildAgentSystemPrompt(params: {
 }): string {
   const rules = params.systemBlocks.map((b) => b.text).filter(Boolean).join('\n\n');
   return [
+    'ВАЖНО: ты — языковая модель для бэкенда, а не самостоятельный агент. НЕ вызывай свои инструменты (shell, файлы, MCP, браузер). Список ниже — только кандидаты для поля tool_use в JSON; верни JSON-текст.',
+    '',
     rules,
     '',
-    'Доступные инструменты (вызывай их через "tool_use"):',
+    'Инструменты, которые можно указать в JSON-поле tool_use (сам их не вызывай):',
     renderTools(params.tools),
     '',
     ANSWER_CONTRACT,
