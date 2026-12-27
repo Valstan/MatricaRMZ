@@ -2,7 +2,7 @@
 
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
-**Status:** ACTIVE — T4 закрыт 27.12.2026 (живой прогон PASS); в работе PR с исправлением промпта MiniMax-воркера; PR #2611 (auth-state/пул) в `main`.
+**Status:** ACTIVE — T4 закрыт 27.12.2026 (живой прогон PASS); PR #2612 — исправление промпта MiniMax-воркера; PR #2611 (auth-state/пул) в `main`.
 **Updated:** 2026-12-27 (DeepSeek Harness / deepseek-flash session, PC79)
 **Branch:** `fix/minimax-worker-no-tools-prompt`
 **Last released version:** v3.171.0 на проде (23.12.2026; health/updates/APK приняты)
@@ -19,6 +19,8 @@
 `backend-api/src/minimaxWorker/agentPrompt.ts`: агенту прямо сказано не вызывать свои
 инструменты, а список инструментов — только кандидаты для поля `tool_use` в JSON. Тесты
 воркера 29/29, typecheck/lint backend зелёные.
+
+PR — #2612 (промпт воркера + evidence T4).
 
 На проде `dist/minimaxWorker/agentPrompt.js` временно пропатчен (бэкап
 `agentPrompt.js.bak-20261227-1025`), воркер перезапущен. **После релиза сверить, что
@@ -73,7 +75,7 @@
 
 ## Следующий шаг
 
-1. **PR с промптом воркера:** пройти CI, смержить; после мержа выкатить релиз и сверить
+1. **PR #2612:** пройти CI, смержить; после мержа выкатить релиз и сверить
    релизный `dist` (auth-state + промпт).
 2. **Полевая приёмка «Валентинок»** владельцем на машине парка: двойной щелчок, меню,
    переключение модулей, календарь (праздники/5–6-дневка/печать).
@@ -85,7 +87,7 @@
 
 ## Контекст
 
-- PR нитки: новый PR с промптом воркера (после #2611); #2611 смержен (`38cae7a9`).
+- PR нитки: #2612 (промпт воркера + evidence T4); #2611 смержен (`38cae7a9`).
 - Стенд: `lane3` (backend 3004, renderer 5176, CDP 9225, БД `matricarmz_dev_lane3`);
   миграции 0157–0160 накатаны. Смоуки: `cdp-part-lots-page.mjs` (58 PASS),
   `cdp-assembly-reports.mjs` (15 PASS), `cdp-valentinki-calendar-menu.mjs` (31 PASS).
