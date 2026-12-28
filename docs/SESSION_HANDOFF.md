@@ -2,7 +2,7 @@
 
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
-**Status:** ACTIVE — трек B (D-281): C5 и E5 в `main` (PR #2616, #2617); шаг 5 платежей — в коде (PR #2619).
+**Status:** ACTIVE — трек B (D-281): заморозки C5, E5 и шаг 5 платежей в `main` (PR #2616, #2617, #2619); следующий шаг — B5/B6 отдельным проектированием.
 **Updated:** 2026-12-28 (DeepSeek Harness / deepseek-flash session, PC79)
 **Branch:** `main`
 **Last released version:** v3.172.0 на проде (27.12.2026)
@@ -11,6 +11,7 @@
 
 Письмо brain `2026-12-24-mandate-resume-track-b-freezes` (MUST, ack: line) — ответ отправлен:
 `mailbox/to-brain/2026-12-28-track-b-c5-freeze-started.md` (ack + замер + инвентаризация + C5 PR #2616).
+Отчёт о завершении всех трёх заморозок: `mailbox/to-brain/2026-12-28-track-b-freezes-done.md`.
 Замер парка 27.12: 109 строк; 7д — 14 машин (`3.171.0`×10, `3.170.0`×2, `3.172.0`×2), 30д — 31,
 90д — 67; все 30-дневные ≥ `3.101.0` (двери с `v3.64.0` есть). Инвентаризация —
 [`plans/track-b-eav-writers-inventory-2026-12.md`](plans/track-b-eav-writers-inventory-2026-12.md).
@@ -19,7 +20,7 @@
 `contract-cutover-2026-10.md` и `contract-payments-strict-2026-10.md` (IN REVIEW) и
 `engine-cards-strict-2026-10.md` (ACTIVE) — привести к факту.
 
-## Следующий шаг
+## Сделано в треке B (заморозки)
 
 1. **C5** — готово, в `main` (PR #2616): гейт `isFrozenEavAttr`
    (сервер + клиент) по паре (тип, код), push-backstop, миграция `0161` (снос триггеров и
@@ -30,7 +31,7 @@
    (снос триггеров и `rebuild_erp_engine_card`), EAV-след убран, аудит статусов — на strict-пути,
    клиентские писатели (`arrival_date`, `contract_id`/`engine_note`, рекламационное зеркало) переведены,
    `engineDedupeService` и скрипты — на strict-дверь.
-3. **Шаг 5 платежей** — в коде (PR #2619): `contract_payments`
+3. **Шаг 5 платежей** — готово, в `main` (PR #2619, squash `7a645694`): `contract_payments`
    добавлен в `FROZEN_EAV_ATTRS.contract` (гейт сервера/клиента + push-backstop), миграция
    `0163` сносит `trg_mirror_contract_payments_attr`, `mirror_contract_payments_attr()` и
    `sync_contract_payments(uuid,text)`; `canonicalizeContractSectionKeys` читает/пишет слоты
@@ -42,14 +43,24 @@
 5. ✅ Директива brain `2026-12-24-canon-write-to-foreign-repo-on-request` (MUST, ack: line) —
    `AGENTS.md:64/72` приведены к норме D-170, ack отправлен (`2026-12-28-canon-write-to-foreign-repo-ack.md`, PR #2618).
 
+## Следующий шаг
+
+- **B5** (инструмент, услуги, складские справочники) и **B6** (вывод четырёх EAV-таблиц из синка) —
+  после заморозок, отдельным проектированием (мандат D-281).
+- Хвосты заморозок: `payments_json` — замороженное зеркало эпохи cutover (C5 снял `rebuild_erp_contract`);
+  читатели зеркала (`llmTools`, счётчик «горящих» в `ContractsPage`) — на strict-таблицы платежей;
+  исторические импортёры двигателей и `seedPortfolioDemo` падают громко.
+- Выпустить ли **v3.173.0** с PR #2614 и миграциями 0161–0163 — решение владельца; на прод заморозки ещё не выкачены.
+
 ## Контекст
 
 - Релиз v3.172.0 (PR #2613, теги `v3.172.0` и `android-v3.172.0`) на проде; миграции 0157–0160 применены.
+  В `main` накоплены 0161–0163 (заморозки) — на прод не выкачены.
 - 27.12 после релиза в `main` PR #2614: бюджет воркера MiniMax (`x-matrica-timeout-ms`, проба 90 с,
   лог-анализ 180 с), `deploy-backend.sh` перезапускает воркер (и при `rollback`); на прод ещё не выкачено.
 - ИИ-контур: DeepSeek `402 Insufficient Balance`; пул MiniMax — 187 аккаунтов, 186 токенов
   просрочены; воркер ограничен `KARMAN_MINIMAX_EMAILS` на аккаунт 264.
-- Стенд `lane3` остановлен, Node-ABI `better-sqlite3` возвращён. Открытый PR: #2619 (шаг 5 платежей).
+- Стенд `lane3` остановлен, Node-ABI `better-sqlite3` возвращён. Открытых PR нет.
 
 ## Что не сработало
 
@@ -62,7 +73,7 @@
 
 - Полевая приёмка v3.172.0: партии, «Валентинки», ИИ-совет умного переноса.
 - Боевые книги умного переноса: можно ли гонять на копии реальной книги.
-- Выпустить ли v3.173.0 с PR #2614 (бюджет воркера) — в прод ещё не выкачено.
+- Выпустить ли v3.173.0 с PR #2614 и заморозками 0161–0163 — в прод ещё не выкачено.
 - Пул MiniMax: пополнить баланс DeepSeek, обновить токены и снять фильтр на 264.
 
 ## Не забыть (low-priority)
