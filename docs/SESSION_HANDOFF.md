@@ -9,7 +9,8 @@
 
 ## Текущая нитка: трек B — заморозки EAV (D-281)
 
-Письмо brain `2026-12-24-mandate-resume-track-b-freezes` (MUST, ack: line) — ответ ещё не отправлен.
+Письмо brain `2026-12-24-mandate-resume-track-b-freezes` (MUST, ack: line) — ответ отправлен:
+`mailbox/to-brain/2026-12-28-track-b-c5-freeze-started.md` (ack + замер + инвентаризация + C5 PR #2616).
 Замер парка 27.12: 109 строк; 7д — 14 машин (`3.171.0`×10, `3.170.0`×2, `3.172.0`×2), 30д — 31,
 90д — 67; все 30-дневные ≥ `3.101.0` (двери с `v3.64.0` есть). Инвентаризация —
 [`plans/track-b-eav-writers-inventory-2026-12.md`](plans/track-b-eav-writers-inventory-2026-12.md).
@@ -20,7 +21,7 @@
 
 ## Следующий шаг
 
-1. **C5** — готово в коде (ветка `fix/c5-contract-eav-freeze`): гейт `isFrozenEavAttr`
+1. **C5** — готово в коде (PR #2616): гейт `isFrozenEavAttr`
    (сервер + клиент) по паре (тип, код), push-backstop, миграция `0161` (снос триггеров и
    `rebuild_erp_contract/counterparty`), EAV-след двери убран, клиентские писатели переведены
    на двери, `mergeCounterparties` выведен.
