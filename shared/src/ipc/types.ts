@@ -1915,12 +1915,23 @@ export type MatricaApi = {
           ok: true;
           uiDefaultsVersion: number;
           globalDefaults: UiControlSettings;
+          userSettings: UiControlSettings | null;
           effective: UiControlSettings;
         }
       | { ok: false; error: string }
     >;
     uiControlSetGlobal: (args: { uiSettings: UiControlSettings; bumpVersion?: boolean }) => Promise<
       | { ok: true; uiDefaultsVersion: number; globalDefaults: UiControlSettings }
+      | { ok: false; error: string }
+    >;
+    uiControlSetUser: (args: { uiSettings: UiControlSettings }) => Promise<
+      | {
+          ok: true;
+          uiDefaultsVersion: number;
+          globalDefaults: UiControlSettings;
+          userSettings: UiControlSettings;
+          effective: UiControlSettings;
+        }
       | { ok: false; error: string }
     >;
     releaseWelcomeGet: () => Promise<ReleaseWelcomeGetResult>;

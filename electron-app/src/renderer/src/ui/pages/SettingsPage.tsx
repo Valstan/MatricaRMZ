@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { ListBehaviorSettings, UiControlSettings, UiDisplayPrefs, UiPresetId, ValentinkiSettings, ValentinkiState } from '@matricarmz/shared';
-import { DEFAULT_LIST_BEHAVIOR_SETTINGS, UI_PRESET_IDS, UI_PRESET_LABELS, VALENTINKI_FIREWORK_INTERVALS, formatClientLabel, valentinkiStateText } from '@matricarmz/shared';
+import { DEFAULT_LIST_BEHAVIOR_SETTINGS, DEFAULT_UI_CONTROL_SETTINGS, UI_PRESET_IDS, UI_PRESET_LABELS, VALENTINKI_FIREWORK_INTERVALS, formatClientLabel, mergeUiControlSettings, sanitizeUiControlSettings, valentinkiStateText } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
 import { AiSectionButton } from '../ai/AiSectionButton.js';
@@ -85,6 +85,8 @@ export function SettingsPage(props: {
   // Правила поведения списков (D-248): одна настройка на всю программу, живёт в
   // глобальных дефолтах. Меняет её суперадмин — и правило меняется ВЕЗДЕ сразу.
   const [globalUiDefaults, setGlobalUiDefaults] = useState<UiControlSettings | null>(null);
+  const [personalUiSettings, setPersonalUiSettings] = useState<UiControlSettings | null>(null);
+  const [personalUiStatus, setPersonalUiStatus] = useState('');
   const [listBehavior, setListBehavior] = useState<ListBehaviorSettings>({ ...DEFAULT_LIST_BEHAVIOR_SETTINGS });
   const [listBehaviorStatus, setListBehaviorStatus] = useState('');
   const [uiScaleStatus, setUiScaleStatus] = useState('');
@@ -633,14 +635,14 @@ export function SettingsPage(props: {
     }
   }
 
-  // Глобальные дефолты программы (где живут правила поведения списков) читает суперадмин.
+  // Настройки интерфейса: глобальные дефолты и личные настройки оператора.
+  // Личные читают все (владелец 29.12.2026), глобальные меняет только суперадмин.
   useEffect(() => {
-    const role = String(authUser?.role ?? profileUser?.role ?? '').trim().toLowerCase();
-    if (role !== 'superadmin') return;
     void window.matrica.settings.uiControlGet().then((r: any) => {
       if (!r?.ok || !r?.globalDefaults) return;
       const defaults = r.globalDefaults as UiControlSettings;
       setGlobalUiDefaults(defaults);
+      setPersonalUiSettings((r.userSettings as UiControlSettings | null) ?? null);
       setListBehavior({ ...DEFAULT_LIST_BEHAVIOR_SETTINGS, ...(defaults.listBehavior ?? {}) });
     }).catch(() => {});
   }, [authUser?.role, profileUser?.role]);
@@ -706,6 +708,64 @@ export function SettingsPage(props: {
     } catch (e) {
       setUiScaleStatus(`Ошибка сохранения: ${formatError(e)}`);
     }
+  }
+
+  /** Эффективные настройки оператора: глобальные + его личные. */
+  const personalUiBase = globalUiDefaults
+    ? personalUiSettings
+      ? mergeUiControlSettings(globalUiDefaults, personalUiSettings)
+      : sanitizeUiControlSettings(globalUiDefaults)
+    : null;
+
+  async function savePersonalUi(next: UiControlSettings, message: string) {
+    setPersonalUiStatus('Сохранение...');
+    try {
+      const res = await window.matrica.settings.uiControlSetUser({ uiSettings: next });
+      if (!res?.ok) {
+        setPersonalUiStatus(`Ошибка сохранения: ${formatError(res?.error ?? 'unknown error')}`);
+        return;
+      }
+      setPersonalUiSettings(res.userSettings ?? next);
+      setPersonalUiStatus(message);
+      props.onUiControlRefresh?.();
+    } catch (e) {
+      setPersonalUiStatus(`Ошибка сохранения: ${formatError(e)}`);
+    }
+  }
+
+  /**
+   * Меняем активный профиль (пресет) личных настроек. Верхние поля — производные
+   * от профиля: `sanitizeUiControlSettings` собирает их из `presets.profiles`, поэтому
+   * править надо именно профиль, иначе правка потеряется.
+   */
+  function applyPersonalUi(
+    mutate: (tuning: UiControlSettings['presets']['profiles'][UiPresetId]) => UiControlSettings['presets']['profiles'][UiPresetId],
+    message: string,
+  ) {
+    if (!personalUiBase) return;
+    const activeId = personalUiBase.presets.defaultPresetId;
+    const activeTuning = personalUiBase.presets.profiles[activeId];
+    const next = sanitizeUiControlSettings({
+      ...personalUiBase,
+      presets: {
+        ...personalUiBase.presets,
+        editorPresetId: activeId,
+        profiles: {
+          ...personalUiBase.presets.profiles,
+          [activeId]: mutate(activeTuning),
+        },
+      },
+    });
+    void savePersonalUi(next, message);
+  }
+
+  function applyPersonalPreset(presetId: UiPresetId) {
+    if (!personalUiBase) return;
+    const next = sanitizeUiControlSettings({
+      ...personalUiBase,
+      presets: { ...personalUiBase.presets, defaultPresetId: presetId, editorPresetId: presetId },
+    });
+    void savePersonalUi(next, `Личный масштаб интерфейса: ${UI_PRESET_LABELS[presetId]}`);
   }
 
   async function handleToggleLogging() {
@@ -979,7 +1039,152 @@ export function SettingsPage(props: {
                 </div>
               </>
             )}
-            {globalUiDefaults && (
+            {personalUiBase && (
+              <>
+                <div style={{ color: 'var(--muted)' }}>Мой масштаб интерфейса</div>
+                <div style={{ display: 'grid', gap: 6 }}>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {UI_PRESET_IDS.map((id) => (
+                      <Button
+                        key={id}
+                        variant={personalUiBase.presets.defaultPresetId === id ? 'primary' : 'ghost'}
+                        onClick={() => applyPersonalPreset(id)}
+                      >
+                        {UI_PRESET_LABELS[id]}
+                      </Button>
+                    ))}
+                  </div>
+                  <div style={{ color: 'var(--muted)', fontSize: 12 }}>
+                    Меняет размеры шрифтов, кнопок и полей только у вас — другие пользователи не
+                    затронуты.
+                  </div>
+                </div>
+                <div style={{ color: 'var(--muted)' }}>Размер кнопок и полей</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {[0.8, 0.9, 1, 1.1, 1.2].map((scale) => (
+                    <Button
+                      key={scale}
+                      variant={Math.abs(personalUiBase.global.uiScale - scale) < 0.001 ? 'primary' : 'ghost'}
+                      onClick={() =>
+                        applyPersonalUi(
+                          (t) => ({ ...t, global: { ...t.global, uiScale: scale } }),
+                          `Размер кнопок и полей: ${Math.round(scale * 100)}%`,
+                        )
+                      }
+                    >
+                      {Math.round(scale * 100)}%
+                    </Button>
+                  ))}
+                </div>
+                <div style={{ color: 'var(--muted)' }}>Шрифт списков</div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      applyPersonalUi(
+                        (t) => ({ ...t, lists: { ...t.lists, fontSize: Math.max(9, t.lists.fontSize - 1) } }),
+                        'Шрифт списков уменьшен',
+                      )
+                    }
+                  >
+                    −
+                  </Button>
+                  <span style={{ minWidth: 44, textAlign: 'center' }}>{personalUiBase.lists.fontSize}px</span>
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      applyPersonalUi(
+                        (t) => ({ ...t, lists: { ...t.lists, fontSize: Math.min(24, t.lists.fontSize + 1) } }),
+                        'Шрифт списков увеличен',
+                      )
+                    }
+                  >
+                    +
+                  </Button>
+                </div>
+                <div style={{ color: 'var(--muted)' }}>Шрифт карточек</div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      applyPersonalUi(
+                        (t) => ({ ...t, cards: { ...t.cards, fontSize: Math.max(9, t.cards.fontSize - 1) } }),
+                        'Шрифт карточек уменьшен',
+                      )
+                    }
+                  >
+                    −
+                  </Button>
+                  <span style={{ minWidth: 44, textAlign: 'center' }}>{personalUiBase.cards.fontSize}px</span>
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      applyPersonalUi(
+                        (t) => ({ ...t, cards: { ...t.cards, fontSize: Math.min(24, t.cards.fontSize + 1) } }),
+                        'Шрифт карточек увеличен',
+                      )
+                    }
+                  >
+                    +
+                  </Button>
+                </div>
+                <div style={{ color: 'var(--muted)' }}>Отступы строк списка (вверху/внизу)</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {[0, 1, 2, 3].map((value) => (
+                    <Button
+                      key={value}
+                      variant={personalUiBase.lists.rowPaddingY === value ? 'primary' : 'ghost'}
+                      onClick={() =>
+                        applyPersonalUi(
+                          (t) => ({ ...t, lists: { ...t.lists, rowPaddingY: value } }),
+                          `Отступы строк списка: ${value}px`,
+                        )
+                      }
+                    >
+                      {value} px
+                    </Button>
+                  ))}
+                </div>
+                <div style={{ color: 'var(--muted)' }}>Отступы строк списка (слева/справа)</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {[2, 4, 6, 8, 10].map((value) => (
+                    <Button
+                      key={value}
+                      variant={personalUiBase.lists.rowPaddingX === value ? 'primary' : 'ghost'}
+                      onClick={() =>
+                        applyPersonalUi(
+                          (t) => ({ ...t, lists: { ...t.lists, rowPaddingX: value } }),
+                          `Отступы строк списка по бокам: ${value}px`,
+                        )
+                      }
+                    >
+                      {value} px
+                    </Button>
+                  ))}
+                </div>
+                <div style={{ color: 'var(--muted)' }}>Отступы карточек (вверху/внизу)</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {[0, 1, 2, 3].map((value) => (
+                    <Button
+                      key={value}
+                      variant={personalUiBase.cards.rowPaddingY === value ? 'primary' : 'ghost'}
+                      onClick={() =>
+                        applyPersonalUi(
+                          (t) => ({ ...t, cards: { ...t.cards, rowPaddingY: value } }),
+                          `Отступы карточек: ${value}px`,
+                        )
+                      }
+                    >
+                      {value} px
+                    </Button>
+                  ))}
+                </div>
+                {personalUiStatus ? (
+                  <div style={{ color: 'var(--muted)', fontSize: 12 }}>{personalUiStatus}</div>
+                ) : null}
+              </>
+            )}
+            {isSuperadmin && globalUiDefaults && (
               <>
                 <div style={{ color: 'var(--muted)' }}>Масштаб интерфейса программы</div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

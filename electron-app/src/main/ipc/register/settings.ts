@@ -4,6 +4,7 @@ import {
   DEFAULT_UI_CONTROL_SETTINGS,
   UI_DEFAULTS_VERSION,
   buildReleaseWelcomeDigest,
+  mergeUiControlSettings,
   pickReleaseWelcomeVariant,
   sanitizeSupportContact,
   sanitizeUiControlSettings,
@@ -247,11 +248,27 @@ export function registerSettingsIpc(ctx: IpcContext) {
       if (globalPayload.uiDefaultsVersion > (Number.isFinite(appliedVersion) ? appliedVersion : 0)) {
         await settingsSetString(ctx.sysDb, SettingsKey.UiDefaultsVersionApplied, String(globalPayload.uiDefaultsVersion)).catch(() => {});
       }
+      // Личные настройки интерфейса оператора (владелец 29.12.2026): сервер уже
+      // умеет хранить их по пользователю (`/auth/ui-settings`), клиент их просто не
+      // спрашивал. До входа/без сети остаёмся на глобальных дефолтах.
+      const personal = await fetchJsonWithAuth(ctx, { path: '/auth/ui-settings' }).catch(() => null);
+      if (personal?.ok && personal.effective) {
+        const globalDefaults = sanitizeUiControlSettings(personal.globalDefaults ?? globalPayload.globalDefaults);
+        const userSettings = personal.userSettings ? sanitizeUiControlSettings(personal.userSettings) : null;
+        return {
+          ok: true,
+          uiDefaultsVersion: Number(personal.uiDefaultsVersion ?? globalPayload.uiDefaultsVersion ?? UI_DEFAULTS_VERSION),
+          globalDefaults,
+          userSettings,
+          effective: sanitizeUiControlSettings(personal.effective),
+        };
+      }
       const effective = globalPayload.globalDefaults;
       return {
         ok: true,
         uiDefaultsVersion: Number(globalPayload.uiDefaultsVersion ?? UI_DEFAULTS_VERSION),
         globalDefaults: globalPayload.globalDefaults,
+        userSettings: null,
         effective,
       };
     } catch (e) {
@@ -279,7 +296,31 @@ export function registerSettingsIpc(ctx: IpcContext) {
     }
   });
 
-  // ui:control:setUser removed — user-managed UI settings are disabled.
+  ipcMain.handle('ui:control:setUser', async (_e, args: { uiSettings: unknown }) => {
+    try {
+      const safeSettings = sanitizeUiControlSettings(args?.uiSettings ?? DEFAULT_UI_CONTROL_SETTINGS);
+      const res = await fetchJsonWithAuth(ctx, {
+        path: '/auth/ui-settings',
+        method: 'PATCH',
+        body: { uiSettings: safeSettings },
+      });
+      if (!res?.ok) return { ok: false, error: String(res?.error ?? 'request failed') };
+      const globalDefaults = sanitizeUiControlSettings(res.globalDefaults ?? DEFAULT_UI_CONTROL_SETTINGS);
+      const userSettings = res.userSettings ? sanitizeUiControlSettings(res.userSettings) : safeSettings;
+      const effective = res.effective
+        ? sanitizeUiControlSettings(res.effective)
+        : mergeUiControlSettings(globalDefaults, userSettings);
+      return {
+        ok: true,
+        uiDefaultsVersion: Number(res.uiDefaultsVersion ?? UI_DEFAULTS_VERSION),
+        globalDefaults,
+        userSettings,
+        effective,
+      };
+    } catch (e) {
+      return { ok: false, error: String(e) };
+    }
+  });
 
   /**
    * Контакт техподдержки для окна приветствия (D-042): в коде его больше нет,
