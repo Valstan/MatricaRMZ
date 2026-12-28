@@ -379,6 +379,20 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS directory_engine_brands_name_idx ON directory_engine_brands(name);
 
+    CREATE TABLE IF NOT EXISTS directory_services (
+      id text PRIMARY KEY NOT NULL,
+      name text NOT NULL,
+      is_active integer NOT NULL DEFAULT true,
+      metadata_json text,
+      deprecated_at integer,
+      created_at integer NOT NULL,
+      updated_at integer NOT NULL,
+      last_server_seq integer,
+      deleted_at integer,
+      sync_status text NOT NULL DEFAULT 'synced'
+    );
+    CREATE INDEX IF NOT EXISTS directory_services_name_idx ON directory_services(name);
+
     CREATE TABLE IF NOT EXISTS erp_engine_cards (
       id text PRIMARY KEY NOT NULL,
       engine_number text,

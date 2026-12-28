@@ -92,6 +92,7 @@ export const TABLE_DOMAINS: Readonly<Record<string, readonly SyncDomain[]>> = {
   erp_contract_payments: ['contracts'],
 
   directory_engine_brands: ['directories', 'engines'],
+  directory_services: ['directories', 'supply', 'warehouse'],
   users: ['users'],
   user_section_access: ['users'],
 

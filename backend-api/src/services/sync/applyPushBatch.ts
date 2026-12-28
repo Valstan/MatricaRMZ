@@ -25,6 +25,7 @@ import {
   erpProductCardNumberRowSchema,
   erpProductCardRowSchema,
   directoryEngineBrandRowSchema,
+  directoryServiceRowSchema,
   erpEngineInventoryLineRowSchema,
   operationRowSchema,
   userRowSchema,
@@ -64,6 +65,7 @@ import {
   erpProductCardNumbers,
   erpProductCards,
   directoryEngineBrands,
+  directoryServices,
   erpEngineInventoryLines,
   notes,
   noteShares,
@@ -3087,7 +3089,7 @@ export async function applyPushBatch(
     {
       const trustedServerWrite = isReplayClient || applyOpts.allowSyncConflicts === true;
 
-      for (const tableName of [SyncTableName.Users, SyncTableName.UserSectionAccess, SyncTableName.WarehouseLocations, SyncTableName.ErpCounterparties, SyncTableName.ErpContracts, SyncTableName.DirectoryEngineBrands, SyncTableName.ErpEngineNumbers, ...SERVER_MIRROR_TABLES] as const) {
+      for (const tableName of [SyncTableName.Users, SyncTableName.UserSectionAccess, SyncTableName.WarehouseLocations, SyncTableName.ErpCounterparties, SyncTableName.ErpContracts, SyncTableName.DirectoryEngineBrands, SyncTableName.DirectoryServices, SyncTableName.ErpEngineNumbers, ...SERVER_MIRROR_TABLES] as const) {
         const raw = grouped.get(tableName) ?? [];
         if (raw.length === 0 || trustedServerWrite) continue;
         addSkipMetric('conflict', tableName, raw.length, 'server_managed_table');
@@ -3476,6 +3478,54 @@ export async function applyPushBatch(
               const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
               reportLwwRefusedRows(SyncTableName.DirectoryEngineBrands, rows, writtenIds);
               await updateSeqAndCollect(directoryEngineBrands, SyncTableName.DirectoryEngineBrands, stamped);
+              applied += stamped.length;
+            }
+          }
+        }
+        {
+          // B5a: зеркало услуг (триггеры EAV service + публикатор словарей). Push клиента
+          // отбит табличным backstop'ом выше; сюда попадает только серверная запись
+          // (публикатор/реплей) — штампуем seq и собираем строки в pull.
+          const raw = grouped.get(SyncTableName.DirectoryServices) ?? [];
+          const parsedAll = parseRows(SyncTableName.DirectoryServices, raw, directoryServiceRowSchema);
+          if (parsedAll.length > 0) {
+            const rows = await filterStaleBySeqOrUpdatedAt(directoryServices, parsedAll, SyncTableName.DirectoryServices, {
+              allowSyncConflicts: true,
+            });
+            if (rows.length > 0) {
+              const written = await tx
+                .insert(directoryServices)
+                .values(
+                  rows.map((r) => ({
+                    id: r.id as any,
+                    name: r.name,
+                    isActive: r.is_active,
+                    metadataJson: r.metadata_json ?? null,
+                    deprecatedAt: r.deprecated_at ?? null,
+                    createdAt: r.created_at,
+                    updatedAt: r.updated_at,
+                    deletedAt: r.deleted_at ?? null,
+                    syncStatus: 'synced',
+                  })),
+                )
+                .onConflictDoUpdate({
+                  target: directoryServices.id,
+                  setWhere: sql`${directoryServices.updatedAt} <= excluded.updated_at`,
+                  set: {
+                    name: sql`excluded.name`,
+                    isActive: sql`excluded.is_active`,
+                    metadataJson: sql`excluded.metadata_json`,
+                    deprecatedAt: sql`excluded.deprecated_at`,
+                    updatedAt: sql`excluded.updated_at`,
+                    deletedAt: sql`excluded.deleted_at`,
+                    syncStatus: 'synced',
+                  },
+                })
+                .returning({ id: directoryServices.id });
+              const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
+              const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+              reportLwwRefusedRows(SyncTableName.DirectoryServices, rows, writtenIds);
+              await updateSeqAndCollect(directoryServices, SyncTableName.DirectoryServices, stamped);
               applied += stamped.length;
             }
           }

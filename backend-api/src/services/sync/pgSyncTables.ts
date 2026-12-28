@@ -31,6 +31,7 @@ import {
   erpOrgEvents,
   erpGiftRecords,
   directoryEngineBrands,
+  directoryServices,
   erpEngineAssemblyBom,
   erpEngineAssemblyBomBrandLinks,
   erpEngineAssemblyBomLines,
@@ -186,6 +187,10 @@ export const PG_SYNC_TABLES: Record<string, PgSyncTableEntry> = {
   [LedgerTableName.DirectoryEngineBrands]: {
     drizzle: directoryEngineBrands,
     toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryEngineBrands, r),
+  },
+  [LedgerTableName.DirectoryServices]: {
+    drizzle: directoryServices,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryServices, r),
   },
   [LedgerTableName.Users]: { drizzle: users, toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.Users, r) },
   [LedgerTableName.UserSectionAccess]: {

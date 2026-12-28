@@ -7,6 +7,7 @@ import {
   toEngineBrandInput,
   toPaymentInput,
   toPaymentSlotInput,
+  toServiceInput,
 } from '../services/sync/dictionarySyncPublisherService.js';
 
 // Словарные зеркала ведут триггеры EAV (0083/0084) мимо пути записи синхронизации —
@@ -68,10 +69,24 @@ const brandRow = {
   lastServerSeq: null,
 };
 
+const serviceRow = {
+  id: '66666666-6666-4666-8666-666666666666',
+  name: 'Ремонт вала',
+  isActive: true,
+  metadataJson: null,
+  deprecatedAt: null,
+  createdAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_001_000,
+  deletedAt: null,
+  syncStatus: 'pending',
+  lastServerSeq: null,
+};
+
 const cases = [
   { table: SyncTableName.ErpCounterparties, convert: toCounterpartyInput, row: counterpartyRow },
   { table: SyncTableName.ErpContracts, convert: toContractInput, row: contractRow },
   { table: SyncTableName.DirectoryEngineBrands, convert: toEngineBrandInput, row: brandRow },
+  { table: SyncTableName.DirectoryServices, convert: toServiceInput, row: serviceRow },
   {
     table: SyncTableName.ErpContractPaymentSlots,
     convert: toPaymentSlotInput,

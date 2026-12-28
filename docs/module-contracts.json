@@ -2,7 +2,7 @@
   "version": 1,
   "providers": {
     "sync-contract": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
       "items": [
         "sync:ai_chat_requests",
         "sync:ai_chat_requests.answer_files_json",
@@ -117,6 +117,17 @@
         "sync:directory_engine_brands.name",
         "sync:directory_engine_brands.sync_status",
         "sync:directory_engine_brands.updated_at",
+        "sync:directory_services",
+        "sync:directory_services.created_at",
+        "sync:directory_services.deleted_at",
+        "sync:directory_services.deprecated_at",
+        "sync:directory_services.id",
+        "sync:directory_services.is_active",
+        "sync:directory_services.last_server_seq",
+        "sync:directory_services.metadata_json",
+        "sync:directory_services.name",
+        "sync:directory_services.sync_status",
+        "sync:directory_services.updated_at",
         "sync:entities",
         "sync:entities.created_at",
         "sync:entities.deleted_at",

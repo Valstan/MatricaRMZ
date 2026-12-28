@@ -1576,6 +1576,7 @@
         "backend-api/src/scripts/backfillStageDates.ts",
         "backend-api/src/scripts/backfillStageWorkshops.ts",
         "backend-api/src/scripts/backfillWarehouseLocations.ts",
+        "backend-api/src/scripts/canonicalizeContractSectionKeys.ts",
         "backend-api/src/scripts/checkContractsParity.ts",
         "backend-api/src/scripts/checkEmployeeMergeRepoint.ts",
         "backend-api/src/scripts/checkEngineFirstSave.ts",
@@ -1598,7 +1599,6 @@
         "backend-api/src/scripts/importEmployeesCsv.ts",
         "backend-api/src/scripts/importEngineLedger.ts",
         "backend-api/src/scripts/linkPpeTradePositions.ts",
-        "backend-api/src/scripts/mergeCounterparties.ts",
         "backend-api/src/scripts/mergeKittingToArrival.ts",
         "backend-api/src/scripts/mirrorPpeEmployees.ts",
         "backend-api/src/scripts/publishPpeSeedToMirror.ts",
@@ -1867,6 +1867,7 @@
       "evidence": [
         "shared/src/domain/auditObject.ts",
         "shared/src/domain/chat.ts",
+        "shared/src/domain/eavFreeze.ts",
         "shared/src/domain/employeeAttrVisibility.ts",
         "shared/src/domain/ledgerAuthz.ts",
         "shared/src/domain/partStatusEvent.ts",
@@ -2486,109 +2487,109 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>ai": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>android-app": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>backend": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>children-org-contract": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>contracts": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>contracts-contract": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>electron-main": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>electron-renderer": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>engines": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>engines-contract": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>part-lots": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>part-lots-contract": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>ppe": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>production-program": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>production-program-contract": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>reports": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>scripts": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>shared-other": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>sync": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>warehouse": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>warehouse-contract": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "valentinki-contract>shared-other": {
       "fingerprint": "9e0de270ae13ee66df3a92dcd491978cc3865ab9ff72b5c0acda08200c6cc5e5",
@@ -2761,14 +2762,14 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>http-contract": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "sync-contract>ipc-contract": {
-      "fingerprint": "ce734a8fd6daf355fa0d1ee6c7d726498d99f7eb4e6c792b8815bb5eb698da90",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "at": "2026-12-28",
+      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
     },
     "warehouse-contract>ipc-contract": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",

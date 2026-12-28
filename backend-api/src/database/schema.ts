@@ -1217,12 +1217,17 @@ export const directoryServices = pgTable(
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
     deletedAt: bigint('deleted_at', { mode: 'number' }),
+    // B5a (track-b-b5-b6-design-2026-12): зеркало входит в контракт синка (pull-only) —
+    // как directory_engine_brands. Номер журнала проставит публикатор словарей.
+    syncStatus: text('sync_status').notNull().default('synced'),
+    lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
   },
   (t) => ({
     nameIdx: index('directory_services_name_idx').on(t.name),
     legacyServiceEntityUq: uniqueIndex('directory_services_legacy_service_entity_uq')
       .on(t.legacyServiceEntityId)
       .where(sql`${t.legacyServiceEntityId} is not null`),
+    seqIdx: index('directory_services_seq_idx').on(t.lastServerSeq),
   }),
 );
 
