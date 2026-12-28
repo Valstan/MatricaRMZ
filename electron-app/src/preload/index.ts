@@ -1779,6 +1779,7 @@ const matricaApi = {
       ipcRenderer.invoke('ui:prefs:set', args),
     uiControlGet: async () => ipcRenderer.invoke('ui:control:get'),
     uiControlSetGlobal: async (args: { uiSettings: unknown; bumpVersion?: boolean }) => ipcRenderer.invoke('ui:control:setGlobal', args),
+    uiControlSetUser: async (args: { uiSettings: unknown }) => ipcRenderer.invoke('ui:control:setUser', args),
     releaseWelcomeGet: async () => ipcRenderer.invoke('ui:releaseWelcome:get'),
     releaseWelcomeAcknowledge: async () => ipcRenderer.invoke('ui:releaseWelcome:acknowledge'),
   },
