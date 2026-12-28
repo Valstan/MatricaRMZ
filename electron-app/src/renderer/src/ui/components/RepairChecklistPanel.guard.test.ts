@@ -27,10 +27,35 @@ describe('RepairChecklistPanel: операторские данные переж
     expect(PANEL).toContain("? { scrap_reason: String((prev as any).scrap_reason) }");
   });
 
+  it('merge-коллбек легаси-дефектовки тоже переносит scrap_reason', () => {
+    expect(PANEL).toContain("scrap_reason: String((prev as any)?.scrap_reason ?? ''),");
+  });
+
   it('переносит и остальные операторские поля строки', () => {
     for (const field of ['stamped_number', 'replenishment_branch', 'scrap_qty', 'replace_qty']) {
       expect(PANEL).toContain(field);
     }
+  });
+});
+
+describe('RepairChecklistPanel: все колонки списка деталей имеют ширину', () => {
+  const widthsSource = PANEL.match(/const INVENTORY_COL_WIDTHS[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?? '';
+  const widths = [...widthsSource.matchAll(/(\w+): '(\d+)%'/g)].map((m) => ({
+    id: m[1],
+    pct: Number(m[2]),
+  }));
+
+  it('содержит колонки, которых не было в словаре', () => {
+    // Без ширины в table-layout:fixed колонка сжималась в ноль и обрезалась.
+    expect(widths.map((w) => w.id)).toEqual(
+      expect.arrayContaining(['scrap_reason', 'replenishment_branch']),
+    );
+  });
+
+  it('сумма ширин данных и действий не превышает таблицу', () => {
+    const actions = Number(PANEL.match(/INVENTORY_ACTIONS_COL_WIDTH = '(\d+)%'/)?.[1] ?? 0);
+    const total = widths.reduce((sum, w) => sum + w.pct, 0) + actions;
+    expect(total).toBeLessThanOrEqual(100);
   });
 });
 

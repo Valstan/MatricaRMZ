@@ -89,6 +89,7 @@ function defaultDefectTemplate(): RepairChecklistTemplate {
           { id: 'quantity', label: 'Количество', kind: 'number' },
           { id: 'repairable_qty', label: 'Ремонтно-пригодная', kind: 'number' },
           { id: 'scrap_qty', label: 'Утиль', kind: 'number' },
+          { id: 'scrap_reason', label: 'Причина утиля' },
         ],
       },
       { id: 'compiled_by', label: 'Настоящий акт составил (ФИО, должность, подпись)', kind: 'signature' },
