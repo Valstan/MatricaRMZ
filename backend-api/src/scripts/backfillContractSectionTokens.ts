@@ -3,7 +3,7 @@ import 'dotenv/config';
 import { planContractSectionToken, type ContractSectionTokenKind } from '@matricarmz/shared';
 
 import { pool } from '../database/db.js';
-import { setEntityAttribute } from '../services/adminMasterdataService.js';
+import { patchEngineCardStrict } from '../services/engineStrictService.js';
 
 // contracts:backfill-section-tokens — приведение раздела ДС к канону (владелец
 // 13.11.2026: «55 движков в старом формате ДС — чинить миграцией», а 8 движков с
@@ -113,7 +113,7 @@ async function main(): Promise<void> {
       fixed += 1;
       continue;
     }
-    const written = await setEntityAttribute(actor, item.engineId, ATTR, item.to, { allowSyncConflicts: true });
+    const written = await patchEngineCardStrict(item.engineId, { [ATTR]: item.to }, actor);
     if (!written.ok) {
       failed.push({ engineId: item.engineId, error: written.error });
       continue;

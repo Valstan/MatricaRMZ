@@ -271,7 +271,11 @@ export async function applyPushBatch(
   changes?: AppliedSyncChange[];
   idRemaps: SyncIdRemaps;
   skipped: SyncSkippedRow[];
-  engineTrails: Array<{ id: string; entries: Array<[code: string, value: unknown]> }>;
+  engineChanges: Array<{
+    id: string;
+    entries: Array<[code: string, value: unknown]>;
+    prev: Record<string, unknown> | null;
+  }>;
 }> {
   const appliedAt = nowMs();
   const actor = safeActor(actorRaw);
@@ -431,7 +435,11 @@ export async function applyPushBatch(
     // Заявки EAV-следа карточек двигателей (E3a): копятся в ветке erp_engine_cards,
     // исполняются ПОСЛЕ коммита транзакции (writeSyncChanges) — след идёт отдельным
     // коннектом через триггер зеркала и внутри транзакции встал бы в deadlock с ней.
-    const engineTrails: Array<{ id: string; entries: Array<[code: string, value: unknown]> }> = [];
+    const engineChanges: Array<{
+      id: string;
+      entries: Array<[code: string, value: unknown]>;
+      prev: Record<string, unknown> | null;
+    }> = [];
 
     // Presence heartbeat: treat every push as "user is active now".
     // We do it server-side (do not trust client-provided presence payloads).
@@ -2089,19 +2097,22 @@ export async function applyPushBatch(
             user: actor.username,
           });
         }
-        // EAV-след (старые клиенты читают EAV до E5-freeze): только изменившиеся
-        // коды. Тумстоуны не следываем — удаление едет tombstone entities и
-        // триггером зеркала. След НЕ пишем здесь: весь apply — одна транзакция,
-        // а setEntityAttribute идёт отдельным коннектом и дёргает триггер зеркала
-        // на тех же strict-строках — кросс-коннект deadlock с самой транзакцией.
-        // Заявки копятся и исполняются после коммита (writeSyncChanges ниже).
+        // Изменившиеся коды для аудита смены статусов (E5: EAV-след убран,
+        // статусный аудит исполняется после коммита в writeSyncChanges ниже).
+        // Тумстоуны пропускаем — удаление едет tombstone entities.
         for (const r of stamped) {
           if (r.deleted_at != null) continue;
           const entries = diffEngineCardPushTrail(
             currentById.get(String(r.id)) ?? null,
             r as Record<string, unknown>,
           );
-          if (entries.length > 0) engineTrails.push({ id: String(r.id), entries });
+          if (entries.length > 0) {
+            engineChanges.push({
+              id: String(r.id),
+              entries,
+              prev: currentById.get(String(r.id)) ?? null,
+            });
+          }
         }
       }
     }
@@ -3527,7 +3538,7 @@ export async function applyPushBatch(
       ...(collected ? { changes: collected } : {}),
       idRemaps,
       skipped: skippedRows,
-      engineTrails,
+      engineChanges,
     };
   });
 
@@ -3627,4 +3638,3 @@ export async function applyPushBatch(
 
   return result;
 }
-

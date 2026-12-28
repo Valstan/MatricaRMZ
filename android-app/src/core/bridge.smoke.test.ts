@@ -23,14 +23,17 @@ describe('android bridge smoke (preload → шина → register → серви
     expect(s.user?.username).toBe('verify');
   });
 
-  it('двигатель: create → setAttr → list/get, операции и аудит — весь путь до SQLite', async () => {
-    // Deferred create: возвращает только {id}, строка в БД появляется первым setAttr.
+  it('двигатель: create → card.save → list/get, операции и аудит — весь путь до SQLite', async () => {
+    // Deferred create: возвращает только {id}; карточка пишется строгим путём (E5).
     const created = await h.matrica().engines.create();
     expect(created.id).toBeTruthy();
     const engineId = created.id;
 
-    // setAttr возвращает void; успех = отсутствие исключения + строка в БД ниже.
-    await h.matrica().engines.setAttr(engineId, 'engine_number', 'SM-777');
+    const saved = await h.matrica().engines.card.save({
+      id: engineId,
+      fields: { engine_number: 'SM-777', engine_kind: 'civil' },
+    });
+    expect(saved.ok).toBe(true);
 
     const list = await h.matrica().engines.list();
     expect(list.some((r) => r.id === engineId)).toBe(true);

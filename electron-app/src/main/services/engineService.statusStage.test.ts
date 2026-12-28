@@ -3,7 +3,6 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { describe, expect, it } from 'vitest';
 
 import { setEngineAttribute } from './engineService.js';
-import { listRepairStageRows } from './repairStageService.js';
 
 // Дата отгрузки/приёмки из карточки оставляет след в едином списке этапов (09.10.2026):
 // иначе дата в карточке есть, а в истории и фильтрах двигатель числится на сборке.
@@ -42,30 +41,11 @@ function makeDb() {
   return { sqlite, db: drizzle(sqlite) as never };
 }
 
-describe('setEngineAttribute: дата отгрузки пишет этап (09.10.2026)', () => {
-  // Карточка заводится «сейчас» — дата этапа раньше дня заведения упирается
-  // в субординацию (card_created), поэтому даты тестов — сегодня.
-  const NOW = Date.now();
-
-  it('status_customer_sent_date ставит shipped', async () => {
+describe('E5: EAV-запись карточки двигателя закрыта', () => {
+  it('status_customer_sent_date через setEngineAttribute — отказ (пишется engines.card.save)', async () => {
     const { db } = makeDb();
-    await setEngineAttribute(db, 'eng-1', 'status_customer_sent_date', NOW, 'tester');
-    const rows = await listRepairStageRows(db, 'eng-1');
-    expect(rows.some((r) => r.code === 'shipped' && r.at === NOW)).toBe(true);
-  });
-
-  it('status_customer_accepted_date ставит accepted', async () => {
-    const { db } = makeDb();
-    await setEngineAttribute(db, 'eng-1', 'status_customer_accepted_date', NOW, 'tester');
-    const rows = await listRepairStageRows(db, 'eng-1');
-    expect(rows.some((r) => r.code === 'accepted' && r.at === NOW)).toBe(true);
-  });
-
-  it('повторная запись дату существующего не двигает (mark-if-absent)', async () => {
-    const { db } = makeDb();
-    await setEngineAttribute(db, 'eng-1', 'status_customer_sent_date', NOW, 'tester');
-    await setEngineAttribute(db, 'eng-1', 'status_customer_sent_date', NOW + 1000, 'tester');
-    const rows = (await listRepairStageRows(db, 'eng-1')).filter((r) => r.code === 'shipped');
-    expect(rows).toHaveLength(1);
+    await expect(
+      setEngineAttribute(db, 'eng-1', 'status_customer_sent_date', Date.now(), 'tester'),
+    ).rejects.toThrow(/закрыто в EAV/);
   });
 });

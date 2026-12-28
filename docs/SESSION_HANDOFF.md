@@ -2,8 +2,8 @@
 
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
-**Status:** ACTIVE — трек B (D-281): C5 (заморозка EAV договоров/контрагентов) в коде; следующий шаг — E5.
-**Updated:** 2026-12-27 (DeepSeek Harness / deepseek-flash session, PC79)
+**Status:** ACTIVE — трек B (D-281): E5 (заморозка EAV карточек двигателей) в коде; следующий шаг — шаг 5 платежей.
+**Updated:** 2026-12-28 (DeepSeek Harness / deepseek-flash session, PC79)
 **Branch:** `main`
 **Last released version:** v3.172.0 на проде (27.12.2026)
 
@@ -25,7 +25,11 @@
    (сервер + клиент) по паре (тип, код), push-backstop, миграция `0161` (снос триггеров и
    `rebuild_erp_contract/counterparty`), EAV-след двери убран, клиентские писатели переведены
    на двери, `mergeCounterparties` выведен.
-2. **E5**: то же + EAV-след двери/push, рекламационное зеркало, `arrival_date`, dedupe, скрипты.
+2. **E5** — готово в коде (ветка `fix/e5-engine-eav-freeze`): гейт `isFrozenEavAttr` (engine =
+   `ENGINE_CARD_EAV_CODES`) в `setEntityAttribute` сервера/клиента + push-backstop, миграция `0162`
+   (снос триггеров и `rebuild_erp_engine_card`), EAV-след убран, аудит статусов — на strict-пути,
+   клиентские писатели (`arrival_date`, `contract_id`/`engine_note`, рекламационное зеркало) переведены,
+   `engineDedupeService` и скрипты — на strict-дверь.
 3. **Шаг 5 платежей**: гейт `contract_payments`, снос триггера/`sync_contract_payments`, правка
    `rebuild_erp_contract`, `canonicalizeContractSectionKeys`.
 4. Ответ в `mailbox/to-brain` (ack + отчёт по двум проверкам и старту).

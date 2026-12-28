@@ -106,7 +106,7 @@ vi.mock('../services/sync/applyPushBatch.js', () => ({
       appliedRows: changes,
       idRemaps: { entity_types: {}, attribute_defs: {}, attribute_values: {} },
       skipped: [],
-      engineTrails: [],
+      engineChanges: [],
     };
   }),
 }));

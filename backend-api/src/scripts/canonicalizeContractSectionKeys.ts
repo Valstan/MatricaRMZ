@@ -35,6 +35,7 @@ import { canonicalContractSectionKey, planContractSectionToken, PRIMARY_CONTRACT
 
 import { pool } from '../database/db.js';
 import { setEntityAttribute } from '../services/adminMasterdataService.js';
+import { patchEngineCardStrict } from '../services/engineStrictService.js';
 
 const APPLY = process.argv.includes('--apply');
 const actorArg = process.argv.find((a) => a.startsWith('--actor='));
@@ -145,9 +146,8 @@ async function migrateEngineBindings(actor: Actor): Promise<{ engines: number }>
     engines += 1;
     log(`  ${row.entity_id}: «${raw}» → «${plan.next}»`);
     if (APPLY) {
-      await setEntityAttribute(actor, row.entity_id, 'contract_section_number', plan.next, {
-        allowSyncConflicts: true,
-      });
+      const written = await patchEngineCardStrict(row.entity_id, { contract_section_number: plan.next }, actor);
+      if (!written.ok) log(`  !! ${row.entity_id}: ${written.error}`);
     }
   }
   return { engines };

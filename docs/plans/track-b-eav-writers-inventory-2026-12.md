@@ -76,6 +76,9 @@
 
 ## 3. E5 — двигатели
 
+**Статус (28.12.2026):** E5 выполнено в коде (ветка `fix/e5-engine-eav-freeze`) — гейт по паре (тип, код),
+push-backstop, миграция `0162`, EAV-след убран, клиентские писатели переведены на strict-путь.
+
 ### 3.1 Триггеры
 
 - `0105`/`0112`: `trg_mirror_engine_card_entity`, `trg_mirror_engine_card_attr` → `rebuild_erp_engine_card`.

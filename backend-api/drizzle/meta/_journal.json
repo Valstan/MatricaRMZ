@@ -1156,6 +1156,13 @@
       "when": 1798438585987,
       "tag": "0161_contract_eav_freeze",
       "breakpoints": true
+    },
+    {
+      "idx": 165,
+      "version": "7",
+      "when": 1798448376270,
+      "tag": "0162_engine_cards_eav_freeze",
+      "breakpoints": true
     }
   ]
 }

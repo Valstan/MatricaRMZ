@@ -2662,22 +2662,14 @@ export function ContractDetailsPage(props: {
         .join('\n');
       const saved = (await cardApi?.engines?.card?.save?.({
         id: normalizedId,
-        fields: { contract_id: null, contract_section_number: null },
+        fields: { contract_id: null, contract_section_number: null, engine_note: note },
       })) as { ok?: boolean; error?: string } | null;
       if (!saved?.ok) {
         setEngineAttachStatus(`Ошибка: ${String(saved?.error ?? 'неизвестно')}`);
         return;
       }
-      // 1a. Тот же факт — в EAV: список двигателей читает EAV, и без этой записи
-      //     двигатель остался бы в списке договора до прихода серверного следа
-      //     (списка касается сразу, деньги — нет).
-      await window.matrica.engines.setAttr(normalizedId, 'contract_id', '').catch(() => null);
-      await window.matrica.engines.setAttr(normalizedId, 'contract_section_number', '').catch(() => null);
-      // 1b. След отвязки — в примечании карточки, и ТОЛЬКО через EAV: поля `engine_note`
-      //     нет в реестре синка (`ERP_ENGINE_CARD_FIELDS`), поэтому запись в strict-реплику
-      //     не уходит на сервер и затирается следующим pull'ом. EAV-поле синкается и
-      //     переживает pull (его читают и список двигателей, и карточка).
-      await window.matrica.engines.setAttr(normalizedId, 'engine_note', note).catch(() => null);
+      // 1a. E5 (D-281): EAV-запись карточки двигателя закрыта; отвязка и примечание
+      //     ушли одним строгим сохранением карточки выше (contract_id/section/note).
       // 2. Каталог перечитываем ДО правки мест: снятый двигатель должен уйти из
       //    договора, иначе сверка плана успеет вернуть его в слот.
       await loadProgress();

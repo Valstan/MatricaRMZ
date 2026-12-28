@@ -1411,6 +1411,35 @@ async function auditShipmentWithOpenAssemblyWorkOrders(args: { actor: Actor; ent
   );
 }
 
+/**
+ * Аудит смены статусов двигателя для строгих путей (дверь карточки и push
+ * `erp_engine_cards`). Раньше он висел на EAV-следе; с E5 EAV-запись двигателя
+ * закрыта, и аудит зовут явно из strict-путей.
+ */
+export async function auditEngineStatusChanges(
+  actor: Actor,
+  entityId: string,
+  changes: Array<{ code: string; from: unknown; to: unknown }>,
+  ts: number = nowMs(),
+): Promise<void> {
+  for (const ch of changes) {
+    if (!ENGINE_STATUS_CODE_SET.has(ch.code)) continue;
+    const fromRaw = JSON.stringify(ch.from ?? null);
+    const toRaw = JSON.stringify(ch.to ?? null);
+    await recordEngineStatusAudit({
+      actor,
+      entityId,
+      code: ch.code as StatusCode,
+      fromRaw,
+      toRaw,
+      ts,
+    });
+    if (ch.code === 'status_customer_sent' && !parseBooleanJson(fromRaw) && parseBooleanJson(toRaw)) {
+      await auditShipmentWithOpenAssemblyWorkOrders({ actor, entityId, ts });
+    }
+  }
+}
+
 export async function setEntityAttribute(
   actor: Actor,
   entityId: string,
@@ -1597,23 +1626,6 @@ export async function setEntityAttribute(
       syncStatus: 'synced',
     });
     await insertChangeLog(SyncTableName.Entities, entityId, payload, actor, options.allowSyncConflicts ? { allowSyncConflicts: true } : {});
-  }
-
-  if (ENGINE_STATUS_CODE_SET.has(code) && (await isEngineEntityType(String(e[0].typeId)))) {
-    await recordEngineStatusAudit({
-      actor,
-      entityId,
-      code: code as StatusCode,
-      fromRaw: existing[0]?.valueJson == null ? null : String(existing[0].valueJson),
-      toRaw: payloadJson,
-      ts,
-    });
-    if (code === 'status_customer_sent') {
-      const wasSent = parseBooleanJson(existing[0]?.valueJson == null ? null : String(existing[0].valueJson));
-      if (!wasSent && parseBooleanJson(payloadJson)) {
-        await auditShipmentWithOpenAssemblyWorkOrders({ actor, entityId, ts });
-      }
-    }
   }
 
   return { ok: true as const };

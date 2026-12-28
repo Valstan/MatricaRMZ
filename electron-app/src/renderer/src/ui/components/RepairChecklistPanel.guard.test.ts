@@ -420,7 +420,8 @@ describe('RepairChecklistPanel: дата приёма — из карточки,
     expect(
       CONDUCT.slice(0, 3600),
       'дата осмотра в акте без даты прихода в карточке снова заводит второй носитель',
-    ).toContain("window.matrica.engines.setAttr(props.engineId, 'arrival_date', inspectionAt)");
+    ).toContain('window.matrica.engines.card.save({');
+    expect(CONDUCT.slice(0, 3600)).toContain('fields: { arrival_date: inspectionAt }');
     // Право у этого вызова — engines.edit, а панель гейтится operations.edit: отказ
     // обязан быть виден словами, иначе «мастер» увидит «проведено» при пустой карточке.
     expect(CONDUCT.slice(0, 4200)).toContain('Дата прихода в карточке не заполнилась');

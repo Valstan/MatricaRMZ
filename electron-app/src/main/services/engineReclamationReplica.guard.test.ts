@@ -82,13 +82,13 @@ describe('реплика рекламаций двигателя', () => {
     expect(service).not.toContain("defs['reclamation_shipped_date']");
   });
 
-  it('зеркало EAV поддерживается при сохранении очереди, а не карточки', () => {
-    // Иначе старые клиенты парка и серверная проекция карточки (ИИ-инструменты)
-    // не видят рекламацию: очередь сохранена, а признак — нет.
+  it('E5: EAV-зеркало рекламации убрано — очередь пишет только сервер/строгая карточка', () => {
+    // С E5 (D-281) EAV-запись карточки двигателя закрыта; зеркало рекламации в EAV
+    // больше не поддерживается.
     const ipc = readFileSync(
       fileURLToPath(new URL('../ipc/register/engineReclamations.ts', import.meta.url)),
       'utf8',
     );
-    expect(ipc).toContain('syncEngineReclamationMirror');
+    expect(ipc).not.toContain('syncEngineReclamationMirror');
   });
 });
