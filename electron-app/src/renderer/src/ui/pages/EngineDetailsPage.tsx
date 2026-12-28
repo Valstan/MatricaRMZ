@@ -2151,6 +2151,28 @@ export function EngineDetailsPage(props: {
 
   async function createMasterDataItem(typeCode: string, label: string): Promise<string | null> {
     if (!props.canEditMasterData) return null;
+    if (typeCode === 'customer') {
+      const r = (await window.matrica.contracts.counterparty.create({
+        fields: { name: label.trim() },
+      })) as { ok: boolean; row?: { id: string }; error?: string } | null;
+      if (!r?.ok || !r.row?.id) {
+        setSaveStatus(`Ошибка создания: ${r?.error ?? typeCode}`);
+        return null;
+      }
+      await loadLinkLists();
+      return r.row.id;
+    }
+    if (typeCode === 'contract') {
+      const r = (await window.matrica.contracts.contract.create({
+        fields: { number: label.trim() },
+      })) as { ok: boolean; row?: { id: string }; error?: string } | null;
+      if (!r?.ok || !r.row?.id) {
+        setSaveStatus(`Ошибка создания: ${r?.error ?? typeCode}`);
+        return null;
+      }
+      await loadLinkLists();
+      return r.row.id;
+    }
     const typeId = typeIdByCode.current[typeCode];
     if (!typeId) {
       setSaveStatus(`Справочник не найден: ${typeCode}`);
@@ -2161,12 +2183,7 @@ export function EngineDetailsPage(props: {
       setSaveStatus(`Ошибка создания: ${typeCode}`);
       return null;
     }
-    const attrByType: Record<string, string> = {
-      engine_brand: 'name',
-      customer: 'name',
-      contract: 'number',
-    };
-    const attr = attrByType[typeCode] ?? 'name';
+    const attr = 'name';
     await window.matrica.admin.entities.setAttr(created.id, attr, label);
     await loadLinkLists();
     return created.id;
@@ -2659,7 +2676,11 @@ export function EngineDetailsPage(props: {
                   // Новый контракт создаётся для выбранного контрагента — привязываем его, иначе
                   // он сразу выпал бы из отфильтрованного списка (нет customerId в searchText).
                   if (id && customerId) {
-                    await window.matrica.admin.entities.setAttr(id, 'customer_id', customerId);
+                    const saved = (await window.matrica.contracts.contract.save({
+                      id,
+                      fields: { customer_id: customerId },
+                    })) as { ok: boolean; error?: string } | null;
+                    if (!saved?.ok) setSaveStatus(`Ошибка привязки договора: ${saved?.error ?? 'unknown'}`);
                     await loadLinkLists();
                   }
                   return id;
@@ -4058,4 +4079,3 @@ export function EngineDetailsPage(props: {
     </EntityCardShell>
   );
 }
-

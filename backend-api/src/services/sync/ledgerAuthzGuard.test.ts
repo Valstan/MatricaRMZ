@@ -59,6 +59,7 @@ function seedTypes() {
     [
       { id: 't-engine', code: 'engine' },
       { id: 't-contract', code: 'contract' },
+      { id: 't-customer', code: 'customer' },
       { id: 't-employee', code: 'employee' },
     ],
   ]);
@@ -79,6 +80,36 @@ beforeEach(() => {
 });
 
 describe('partitionLedgerInputsByAuthz', () => {
+  it('C5: EAV-запись ядра договора/контрагента отклоняется, вложения и чужие типы проходят', async () => {
+    seedTypes();
+    seedEntities([
+      { id: 'ct-1', entityTypeId: 't-contract' },
+      { id: 'cu-1', entityTypeId: 't-customer' },
+      { id: 'eng-1', entityTypeId: 't-engine' },
+    ]);
+    seedDefs([
+      { id: 'd-contract-number', code: 'number' },
+      { id: 'd-contract-has-files', code: 'has_files' },
+      { id: 'd-customer-name', code: 'name' },
+      { id: 'd-engine-number', code: 'engine_number' },
+    ]);
+    const inputs = [
+      { type: 'upsert' as const, table: 'attribute_values', row: { id: 'a1', entity_id: 'ct-1', attribute_def_id: 'd-contract-number' }, row_id: 'a1' },
+      { type: 'upsert' as const, table: 'attribute_values', row: { id: 'a2', entity_id: 'ct-1', attribute_def_id: 'd-contract-has-files' }, row_id: 'a2' },
+      { type: 'upsert' as const, table: 'attribute_values', row: { id: 'a3', entity_id: 'cu-1', attribute_def_id: 'd-customer-name' }, row_id: 'a3' },
+      { type: 'upsert' as const, table: 'attribute_values', row: { id: 'a4', entity_id: 'eng-1', attribute_def_id: 'd-engine-number' }, row_id: 'a4' },
+    ];
+    const { allowed, denied } = await partitionLedgerInputsByAuthz(inputs as any, {
+      id: 'adm',
+      username: 'adm',
+      role: 'admin',
+    });
+    expect(denied.map((d) => d.row_id).sort()).toEqual(['a1', 'a3']);
+    expect(denied.find((d) => d.row_id === 'a1')?.reason).toBe('forbidden:frozen_eav_attr:contract.number');
+    expect(denied.find((d) => d.row_id === 'a3')?.reason).toBe('forbidden:frozen_eav_attr:customer.name');
+    expect(allowed.map((i) => i.row_id).sort()).toEqual(['a2', 'a4']);
+  });
+
   it('engineer: own area allowed, contract denied, own employee allowed, other employee denied', async () => {
     seedTypes();
     seedEntities([

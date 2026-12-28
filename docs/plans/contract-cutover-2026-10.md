@@ -1,6 +1,6 @@
 # Договоры и контрагенты: EAV → строгие таблицы (cutover B2)
 
-**Статус:** DEPLOYED релизом v3.64.0 (PR #1138/#1140/#1142; C1–C4 выкачены). C5 (заморозка) — не начат.
+**Статус:** DEPLOYED релизом v3.64.0 (PR #1138/#1140/#1142; C1–C4 выкачены). C5 (заморозка) — в коде (28.12.2026, PR #2616).
 **Контекст:** план [matrica-v4-kickoff-2026-08.md](matrica-v4-kickoff-2026-08.md), этап B2. Разведка писателей — в ветке (два explore-прохода).
 
 ## Исходное состояние
@@ -25,7 +25,8 @@ REST-двери по образцу R2 (`section_access`): договоры и �
 - **C2 (клиент):** ✅ **готов 2026-10-03** — карточка контрагента → двери (`contracts:counterparty:*` IPC: чтение из реплики + EAV-фолбэк, запись REST-дверью, `copyToNew` и `quickCreate` через create с find-or-create по имени). Write-through в локальную реплику со статусом synced (иначе экран откатывался бы до pull; pending висел бы вечно — пуш таблицы отбивает server-managed backstop).
 - **C3 (клиент):** ✅ **готов 2026-10-03** — карточка договора → двери (`contracts:contract:*` IPC: чтение из реплики + EAV-фолбэк, запись дверью, write-through; синтезированные атрибуты — downstream не тронут). `saveSections` — один патч вместо семи setAttr (атомарно); платежи читаются из стора (устранён латентный вайп strict-платежей устаревшим EAV); `copyToNew` ×2 и `createMasterDataItem(customer)` через двери. В EAV остались только вложения/has_files/произвольные дефы.
 - **C4 (скрипты + приёмка):** ✅ **готов 2026-10-03** — `contracts:parity` (EAV↔strict, обе стороны проверены вживую); `payments:parity`: strict-extra → info (иначе покраснеет на правках новых клиентов); `importContractsGoz` пишет дверями (один патч с диффом, `has_files` остался в EAV). Одноразовые скрипты (`mergeCounterparties`, `seedPortfolioDemo`, `importEngine*`, `resyncContractSlots`, `canonicalizeContractSectionKeys`) оставлены на EAV осознанно: исторические/домена платежей, при freeze упадут громко — разбирать на C5.
-- **C5 (позже, после обновления парка):** freeze кодов contract/customer в `setEntityAttribute` + push-backstop, снос `rebuild_erp_contract/counterparty` + триггеров (прецедент R4b). Предусловия: parity зелёный + парк на сборке с дверями (по `client_settings.lastVersion`).
+- **C5 (заморозка):** ✅ **готов в коде 28.12.2026** (D-281, PR #2616): гейт `isFrozenEavAttr` в `setEntityAttribute` (сервер + клиент) по паре (тип, код), push-backstop в `ledgerAuthzGuard`, миграция `0161` сносит триггеры `trg_mirror_customer_contract_*` и `rebuild_erp_contract/counterparty`; EAV-след двери убран; клиентские писатели (копия контрагента, создание договора/контрагента из карточек) переведены на двери; `mergeCounterparties` выведен. Предусловия проверены: parity-скрипты есть, парк на сборке с дверями (замер 27.12: 7д — 14 машин, все ≥3.170.0). Открытый вопрос — push `entities` старых клиентов для contract/customer.
+  После выката `contracts:parity` — историческая диагностика, не гейт: EAV заморожен, strict живёт дверями.
 
 ## Вне скоупа
 

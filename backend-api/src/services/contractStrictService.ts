@@ -6,10 +6,8 @@ import { SyncTableName, contractInternalNumberKey } from '@matricarmz/shared';
 
 import { db } from '../database/db.js';
 import { entities, entityTypes, erpContracts, erpCounterparties } from '../database/schema.js';
-import { setEntityAttribute } from './adminMasterdataService.js';
 import { findContractInternalNumberDuplicate } from './contractNumberGuard.js';
 import { recordSyncChanges } from './sync/syncChangeService.js';
-import { describeError, logWarn } from '../utils/logger.js';
 
 /**
  * Серверные двери записи договоров/контрагентов в строгие таблицы (план
@@ -22,11 +20,9 @@ import { describeError, logWarn } from '../utils/logger.js';
  * развозит существующий публикатор словарей (≤60 с): прямая публикация
  * server-owned таблиц отбивается backstop'ом applyPushBatch (проверено вживую).
  * entities-строки публикуются сразу (они не server-owned).
- * EAV-триггеры зеркалят старые клиенты весь переходный период; двери EAV не
- * трогают, петли нет.
- *
- * Вне скоупа двери (остаётся в EAV): `has_files`, `attachments` — файловые
- * метаданные, в strict-зеркале их нет и не было.
+ * С C5 (D-281) EAV-ядро закрыто: триггеры EAV→strict сняты, ядро пишется только
+ * этими дверями. Вне скоупа двери (остаётся в EAV): `has_files`, `attachments` —
+ * файловые метаданные, в strict-зеркале их нет и не было.
  */
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
@@ -63,9 +59,9 @@ const counterpartyPatchSchema = z.object({
    * Ручной вид двигателя по умолчанию для этого заказчика — третий источник приоритета
    * вида двигателя (договор → карточка двигателя → контрагент). null — вида нет.
    *
-   * Живёт в строгой колонке `erp_counterparties.engine_kind`, а НЕ в EAV: EAV заморожен
-   * (AGENTS.md §EAV system), и в EAV-след (writeEavTrail) эта колонка НЕ попадает —
-   * новый EAV-атрибут под видом заводить нельзя.
+   * Живёт в строгой колонке `erp_counterparties.engine_kind`, а НЕ в EAV: EAV
+   * заморожен (AGENTS.md §EAV system), и в EAV эта колонка НЕ попадает — новый
+   * EAV-атрибут под видом заводить нельзя.
    */
   engine_kind: z.enum(['military', 'civil']).nullable().optional(),
 });
@@ -122,35 +118,6 @@ function toContractRow(r: typeof erpContracts.$inferSelect): Record<string, unkn
     updated_at: Number(r.updatedAt),
     deleted_at: r.deletedAt ?? null,
   };
-}
-
-/**
- * EAV-след двери (переходный период): старые клиенты читают EAV, и правка
- * нового клиента обязана быть видна им сразу, а не после их обновления.
- * Пишем те же значения теми же кодами, что карточка писала всегда; сериализация
- * — тот же JSON.stringify того же объекта, поэтому триггер зеркала видит
- * равенство и не устраивает шторм перезаписей. Отказ следа — только warn:
- * канон уже записан выше, EAV догонит следующим pull/push.
- */
-async function writeEavTrail(
-  actor: PublishActor,
-  entityId: string,
-  entries: Array<[code: string, value: unknown]>,
-): Promise<void> {
-  for (const [code, value] of entries) {
-    try {
-      const r = await setEntityAttribute(
-        { id: actor.id, username: actor.username },
-        entityId,
-        code,
-        value,
-        { allowSyncConflicts: true },
-      );
-      if (!r.ok) logWarn('contract door EAV trail rejected', { entityId, code, error: r.error });
-    } catch (e) {
-      logWarn('contract door EAV trail failed', { entityId, code, ...describeError(e) });
-    }
-  }
 }
 
 function parseJsonObject(raw: string | null | undefined): Record<string, unknown> | null {
@@ -246,8 +213,7 @@ async function createContractRow(id: string, patch: ContractPatch, actor: Publis
       .limit(1);
     if (cust.length === 0) return { ok: false, error: 'заказчик не найден в справочнике' };
   }
-  // Канонические JSON: один объект — одна сериализация и в strict, и в EAV-след,
-  // иначе триггер зеркала увидит «изменение» и перепишет strict штормом.
+  // Канонический JSON-текст: один объект — одна сериализация в strict.
   const sectionsRaw = emptyJsonToNull(patch.sections_json);
   const sections = sectionsRaw != null ? parseJsonObject(sectionsRaw) : null;
   if (sectionsRaw != null && !sections) return { ok: false, error: 'неверный sections_json' };
@@ -310,24 +276,6 @@ async function createContractRow(id: string, patch: ContractPatch, actor: Publis
     .returning();
   const row = inserted[0];
   if (!row) return { ok: false, error: 'не удалось создать договор' };
-  // След — только по присланным полям: отсутствующее поле в EAV означает «нет
-  // значения», а не null-строку (иначе каждая карточка обрастала бы дюжиной
-  // пустых атрибутов).
-  const trail: Array<[string, unknown]> = [];
-  if (patch.number !== undefined) trail.push(['number', patch.number ?? null]);
-  if (patch.internal_number !== undefined) trail.push(['internal_number', patch.internal_number ?? null]);
-  if (patch.goz_name !== undefined) trail.push(['goz_name', patch.goz_name ?? null]);
-  if (patch.goz_igk !== undefined) trail.push(['goz_igk', patch.goz_igk ?? null]);
-  if (patch.goz_separate_account_number !== undefined) trail.push(['goz_separate_account_number', patch.goz_separate_account_number ?? null]);
-  if (patch.goz_separate_account_bank !== undefined) trail.push(['goz_separate_account_bank', patch.goz_separate_account_bank ?? null]);
-  if (patch.goz_separate_account !== undefined) trail.push(['goz_separate_account', patch.goz_separate_account ?? null]);
-  if (patch.signed_at !== undefined) trail.push(['date', patch.signed_at ?? null]);
-  if (patch.due_at !== undefined) trail.push(['due_date', patch.due_at ?? null]);
-  if (patch.customer_id !== undefined) trail.push(['customer_id', patch.customer_id ?? null]);
-  if (patch.comment !== undefined) trail.push(['comment', patch.comment ?? null]);
-  if (sections) trail.push(['contract_sections', sections]);
-  if (execParts) trail.push(['contract_execution_parts', execParts]);
-  await writeEavTrail(actor, id, trail);
   return { ok: true, row: toContractRow(row) };
 }
 
@@ -335,7 +283,7 @@ async function createContractRow(id: string, patch: ContractPatch, actor: Publis
 export async function patchContractStrict(
   id: string,
   raw: unknown,
-  actor: PublishActor,
+  _actor: PublishActor,
 ): Promise<Result<{ row: Record<string, unknown>; changed: boolean }>> {
   const contractId = String(id ?? '').trim();
   if (!uuid.safeParse(contractId).success) return { ok: false, error: 'неверный id договора' };
@@ -408,31 +356,7 @@ export async function patchContractStrict(
     .returning();
   const row = updated[0];
   if (!row) return { ok: false, error: 'не удалось сохранить договор' };
-  await writeEavTrail(actor, contractId, trailOf(patch, sections, execParts));
   return { ok: true, row: toContractRow(row), changed: true };
-}
-
-/** EAV-след полевого патча: те же коды, что карточка писала всегда. */
-function trailOf(
-  patch: ContractPatch,
-  sections: Record<string, unknown> | null | undefined,
-  execParts: Record<string, unknown> | unknown[] | null | undefined,
-): Array<[string, unknown]> {
-  const trail: Array<[string, unknown]> = [];
-  if (patch.number !== undefined) trail.push(['number', patch.number ?? null]);
-  if (patch.internal_number !== undefined) trail.push(['internal_number', patch.internal_number ?? null]);
-  if (patch.goz_name !== undefined) trail.push(['goz_name', patch.goz_name ?? null]);
-  if (patch.goz_igk !== undefined) trail.push(['goz_igk', patch.goz_igk ?? null]);
-  if (patch.goz_separate_account_number !== undefined) trail.push(['goz_separate_account_number', patch.goz_separate_account_number ?? null]);
-  if (patch.goz_separate_account_bank !== undefined) trail.push(['goz_separate_account_bank', patch.goz_separate_account_bank ?? null]);
-  if (patch.goz_separate_account !== undefined) trail.push(['goz_separate_account', patch.goz_separate_account ?? null]);
-  if (patch.signed_at !== undefined) trail.push(['date', patch.signed_at ?? null]);
-  if (patch.due_at !== undefined) trail.push(['due_date', patch.due_at ?? null]);
-  if (patch.customer_id !== undefined) trail.push(['customer_id', patch.customer_id ?? null]);
-  if (patch.comment !== undefined) trail.push(['comment', patch.comment ?? null]);
-  if (sections !== undefined) trail.push(['contract_sections', sections]);
-  if (execParts !== undefined) trail.push(['contract_execution_parts', execParts]);
-  return trail;
 }
 
 export async function getContractStrict(id: string): Promise<Result<{ row: Record<string, unknown> }>> {
@@ -495,22 +419,13 @@ export async function createCounterpartyStrict(raw: unknown, actor: PublishActor
     .returning();
   const row = inserted[0];
   if (!row) return { ok: false, error: 'не удалось создать контрагента' };
-  await writeEavTrail(actor, id, [
-    ['name', parsed.data.name],
-    ...(parsed.data.short_name !== undefined ? [['short_name', parsed.data.short_name ?? null] as [string, unknown]] : []),
-    ...(parsed.data.inn !== undefined ? [['inn', parsed.data.inn ?? null] as [string, unknown]] : []),
-    ...(parsed.data.kpp !== undefined ? [['kpp', parsed.data.kpp ?? null] as [string, unknown]] : []),
-    ...(parsed.data.address !== undefined ? [['address', parsed.data.address ?? null] as [string, unknown]] : []),
-    ...(parsed.data.email !== undefined ? [['email', parsed.data.email ?? null] as [string, unknown]] : []),
-    ...(parsed.data.phone !== undefined ? [['phone', parsed.data.phone ?? null] as [string, unknown]] : []),
-  ]);
   return { ok: true, row: toCounterpartyRow(row) };
 }
 
 export async function patchCounterpartyStrict(
   id: string,
   raw: unknown,
-  actor: PublishActor,
+  _actor: PublishActor,
 ): Promise<Result<{ row: Record<string, unknown>; changed: boolean }>> {
   const counterpartyId = String(id ?? '').trim();
   if (!uuid.safeParse(counterpartyId).success) return { ok: false, error: 'неверный id контрагента' };
@@ -547,15 +462,6 @@ export async function patchCounterpartyStrict(
     .returning();
   const row = updated[0];
   if (!row) return { ok: false, error: 'не удалось сохранить контрагента' };
-  const trail: Array<[string, unknown]> = [];
-  if (patch.name !== undefined) trail.push(['name', patch.name]);
-  if (patch.short_name !== undefined) trail.push(['short_name', patch.short_name ?? null]);
-  if (patch.inn !== undefined) trail.push(['inn', patch.inn ?? null]);
-  if (patch.kpp !== undefined) trail.push(['kpp', patch.kpp ?? null]);
-  if (patch.address !== undefined) trail.push(['address', patch.address ?? null]);
-  if (patch.email !== undefined) trail.push(['email', patch.email ?? null]);
-  if (patch.phone !== undefined) trail.push(['phone', patch.phone ?? null]);
-  await writeEavTrail(actor, counterpartyId, trail);
   return { ok: true, row: toCounterpartyRow(row), changed: true };
 }
 

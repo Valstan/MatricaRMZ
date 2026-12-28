@@ -22,6 +22,8 @@ import {
   entityRowSchema,
   entityTypeRowSchema,
   isAssemblyWorkOrderBlocking,
+  isFrozenEavAttr,
+  isFrozenEavAttrCode,
   isScrapResolvedFor,
   isServerOnlyAttrCode,
   isServerOwnedAttrDef,
@@ -1287,6 +1289,15 @@ async function isContractEntityType(entityTypeId: string): Promise<boolean> {
   return String(rows[0]?.code ?? '').toLowerCase() === CONTRACT_ENTITY_TYPE_CODE;
 }
 
+async function entityTypeCodeById(entityTypeId: string): Promise<string> {
+  const rows = await db
+    .select({ code: entityTypes.code })
+    .from(entityTypes)
+    .where(eq(entityTypes.id, entityTypeId as any))
+    .limit(1);
+  return String(rows[0]?.code ?? '').toLowerCase();
+}
+
 async function recordEngineStatusAudit(args: {
   actor: Actor;
   entityId: string;
@@ -1421,6 +1432,15 @@ export async function setEntityAttribute(
   }
   const e = await db.select().from(entities).where(eq(entities.id, entityId as any)).limit(1);
   if (!e[0]) return { ok: false as const, error: 'Сущность не найдена' };
+
+  // C5 (D-281): ядро договора/контрагента пишется только строгой дверью; EAV-коды
+  // закрыты для всех путей, включая серверные скрипты (они переводятся на двери).
+  if (isFrozenEavAttrCode(code) && isFrozenEavAttr(await entityTypeCodeById(String(e[0].typeId)), code)) {
+    return {
+      ok: false as const,
+      error: `Поле «${code}» договора/контрагента закрыто в EAV — сохраняйте карточку через её строгую дверь`,
+    };
+  }
 
   const { defs, byCode } = await getDefsByType(String(e[0].typeId));
   const defId = byCode[code];
@@ -1754,4 +1774,3 @@ export async function detachIncomingLinksAndSoftDeleteEntity(actor: Actor, entit
     return { ok: false as const, error: String(e) };
   }
 }
-
