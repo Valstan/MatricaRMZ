@@ -140,6 +140,11 @@ function normalizeDefectRows(rows: Record<string, string | boolean | number>[]) 
       out.repairable_qty = repairable;
       changed = true;
     }
+    const scrapReason = scrapClamped > 0 ? String(out.scrap_reason ?? '') : '';
+    if (String(out.scrap_reason ?? '') !== scrapReason) {
+      out.scrap_reason = scrapReason;
+      changed = true;
+    }
     if (out.part_number == null) {
       out.part_number = '';
       changed = true;
@@ -1710,6 +1715,7 @@ export function RepairChecklistPanel(props: {
         const merged = mergeBrandManagedRows(liveRows, freshBrandRows, defectRowSignature, (base, prev) => ({
           ...base,
           scrap_qty: toQtyValue((prev as any)?.scrap_qty ?? 0),
+          scrap_reason: String((prev as any)?.scrap_reason ?? ''),
         }));
         const normalizedRows = normalizeDefectRows(merged as any).rows as ChecklistTableRow[];
         const nextJson = safeJsonStringify(normalizedRows);
@@ -3882,19 +3888,21 @@ export function RepairChecklistPanel(props: {
 // рвался посреди слова (UI-аудит проход-2 #4); чекбоксы узкие. Сумма (с «Действия»)
 // ≈100%; незнакомая колонка → auto (на случай изменения набора колонок шаблона).
 const INVENTORY_COL_WIDTHS: Record<string, string> = {
-  part_name: '14%',
-  assembly_unit_number: '10%',
-  part_number: '9%',
-  stamped_number: '8%',
-  in_completeness_act: '6%',
-  in_defect_act: '6%',
-  has_own_number: '6%',
-  quantity: '5%',
-  present: '7%',
-  actual_qty: '7%',
-  repairable_qty: '8%',
-  scrap_qty: '6%',
-  replace_qty: '7%',
+  part_name: '10%',
+  assembly_unit_number: '7%',
+  part_number: '6%',
+  stamped_number: '6%',
+  in_completeness_act: '4%',
+  in_defect_act: '4%',
+  has_own_number: '4%',
+  quantity: '4%',
+  present: '5%',
+  actual_qty: '5%',
+  repairable_qty: '6%',
+  scrap_qty: '5%',
+  scrap_reason: '9%',
+  replace_qty: '5%',
+  replenishment_branch: '7%',
 };
 const INVENTORY_ACTIONS_COL_WIDTH = '7%';
 
