@@ -144,4 +144,15 @@ describe('производственная программа — порядок
     expect(PAGE, 'пропала выгрузка в Excel').toContain('data-pp-action="excel"');
     expect(PAGE, 'пропал выбор программы из списка').toContain('selectProgram(p.id)');
   });
+
+  it('управляющие кнопки — закреплённой панелью над модулем, с «+ Новый план» и переключателями видов', () => {
+    expect(PAGE, 'нет верхней закреплённой панели').toContain('data-pp-top-toolbar="true"');
+    expect(PAGE, 'панель не липнет при прокрутке').toContain("position: 'sticky'");
+    expect(PAGE.indexOf('data-pp-top-toolbar'), 'панель должна идти до двухколоночной раскладки').toBeLessThan(
+      PAGE.indexOf('gridTemplateColumns:'),
+    );
+    expect(PAGE, 'нет кнопки «+ Новый план» наверху').toContain('+ Новый план');
+    expect(PAGE, 'нет переключателя вида списков наверху').toContain('data-pp-action="toggle-catalog"');
+    expect(PAGE, 'нет переключателя «развернуть/свернуть» наверху').toContain('data-pp-action="toggle-list"');
+  });
 });
