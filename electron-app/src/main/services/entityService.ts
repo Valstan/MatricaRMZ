@@ -409,7 +409,7 @@ export async function setEntityAttribute(
       typeId = e[0].typeId;
     }
 
-    // C5 (D-281): ядро договора/контрагента пишется только строгой дверью карточки;
+    // C5/E5/шаг 5 (D-281): ядро карточек и платежи пишутся только строгими путями;
     // локальный EAV-путь закрыт, чтобы правка не ушла в pending и не ждала отказа сервера.
     if (isFrozenEavAttrCode(code)) {
       const typeRow = await db
@@ -420,7 +420,7 @@ export async function setEntityAttribute(
       if (isFrozenEavAttr(String(typeRow[0]?.code ?? ''), code)) {
         return {
           ok: false as const,
-          error: `Поле «${code}» договора/контрагента закрыто в EAV — сохраняйте карточку через её строгую дверь`,
+          error: `Поле «${code}» закрыто в EAV — сохраняйте карточку через её строгую дверь`,
         };
       }
     }

@@ -1462,12 +1462,13 @@ export async function setEntityAttribute(
   const e = await db.select().from(entities).where(eq(entities.id, entityId as any)).limit(1);
   if (!e[0]) return { ok: false as const, error: 'Сущность не найдена' };
 
-  // C5 (D-281): ядро договора/контрагента пишется только строгой дверью; EAV-коды
-  // закрыты для всех путей, включая серверные скрипты (они переводятся на двери).
+  // C5/E5/шаг 5 (D-281): ядро договора/контрагента/двигателя и платежи пишутся
+  // только строгими путями; EAV-коды закрыты для всех путей, включая серверные
+  // скрипты (они переводятся на двери).
   if (isFrozenEavAttrCode(code) && isFrozenEavAttr(await entityTypeCodeById(String(e[0].typeId)), code)) {
     return {
       ok: false as const,
-      error: `Поле «${code}» договора/контрагента закрыто в EAV — сохраняйте карточку через её строгую дверь`,
+      error: `Поле «${code}» закрыто в EAV — сохраняйте карточку через её строгую дверь`,
     };
   }
 

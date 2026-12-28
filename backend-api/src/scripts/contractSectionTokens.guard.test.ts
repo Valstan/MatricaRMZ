@@ -37,11 +37,15 @@ describe('разбор раздела договора — одно правил
     expect(CANONICALIZE).toContain('planContractSectionToken');
   });
 
-  it('оба скрипта пишут в раздел через серверную дверь атрибута', () => {
-    // Правка EAV напрямую в SQL обновила бы только сервер: парк читает EAV локально,
-    // а серверные строки доезжают до клиентов только через журнал синхронизации.
-    expect(BACKFILL).toContain('setEntityAttribute');
-    expect(CANONICALIZE).toContain('setEntityAttribute');
+  it('оба скрипта пишут в раздел через strict-путь, а не EAV', () => {
+    // С E5 (D-281) ядро карточки двигателя пишется строгой дверью; EAV-запись закрыта.
+    // Слоты платежей с шага 5 живут в строгой таблице и пишутся через writeSyncChanges.
+    expect(BACKFILL).toContain('patchEngineCardStrict');
+    expect(BACKFILL).not.toContain('setEntityAttribute');
+    expect(CANONICALIZE).toContain('patchEngineCardStrict');
+    expect(CANONICALIZE).not.toContain('setEntityAttribute');
+    expect(CANONICALIZE).toContain('writeSyncChanges');
+    expect(CANONICALIZE).toContain('ErpContractPaymentSlots');
     expect(BACKFILL).not.toMatch(/update\s+attribute_values/i);
   });
 

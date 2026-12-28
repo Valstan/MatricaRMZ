@@ -24,12 +24,10 @@ import { patchEngineCardStrict } from '../services/engineStrictService.js';
 // `contracts:canonicalize-section-keys`, поэтому два скрипта не могут разойтись и порезать
 // данные по-разному.
 //
-// ПОЧЕМУ СКРИПТ, А НЕ SQL-МИГРАЦИЯ. Источник правды — EAV, а список двигателей читает его
-// локально; серверные EAV-строки доезжают до клиентов только через журнал синхронизации
-// (`recordSyncChanges` → `ledger_tx_index`). Правка EAV напрямую в SQL обновила бы только
-// сервер, а парк увидел бы старое значение. Поэтому пишем через серверную дверь атрибута
-// (`setEntityAttribute`) — она пишет и EAV, и журнал; клиенты забирают значение обычным
-// pull'ом. Зеркало `erp_engine_cards` пересобирается триггером само.
+// ПОЧЕМУ СКРИПТ, А НЕ SQL-МИГРАЦИЯ. С E5 (D-281) источник правды — строгая карточка
+// `erp_engine_cards`; EAV-запись ядра закрыта. Пишем через `patchEngineCardStrict`:
+// она обновляет строгую строку и пишет журнал синхронизации, откуда клиенты забирают
+// значение обычным pull'ом. Прямой UPDATE обновил бы только сервер.
 //
 // ИДЕНТИЧНОСТЬ. Скрипт идемпотентен: канон повторный прогон не трогает, а «ДС N» и
 // «primary» — уже целевые значения.
@@ -42,7 +40,7 @@ import { patchEngineCardStrict } from '../services/engineStrictService.js';
 
 const ATTR = 'contract_section_number';
 
-type Row = { engine_id: string; value_json: string | null };
+type Row = { engine_id: string; value: string | null };
 
 function parseArgs(argv: string[]): { apply: boolean } {
   let apply = false;
@@ -54,17 +52,6 @@ function parseArgs(argv: string[]): { apply: boolean } {
   return { apply };
 }
 
-function textOf(valueJson: string | null): string {
-  if (valueJson == null) return '';
-  try {
-    const parsed = JSON.parse(valueJson) as unknown;
-    if (parsed == null) return '';
-    return typeof parsed === 'string' ? parsed.trim() : String(parsed).trim();
-  } catch {
-    return String(valueJson).trim();
-  }
-}
-
 type Fix = { engineId: string; from: string; to: string; kind: ContractSectionTokenKind };
 
 async function main(): Promise<void> {
@@ -72,16 +59,11 @@ async function main(): Promise<void> {
   console.log(`contracts:backfill-section-tokens — ${args.apply ? 'РЕЖИМ ЗАПИСИ' : 'dry-run, ничего не меняется'}`);
 
   const res = await pool.query<Row>(
-    `SELECT av.entity_id::text AS engine_id, av.value_json
-       FROM attribute_values av
-       JOIN attribute_defs ad ON ad.id = av.attribute_def_id
-       JOIN entities e ON e.id = av.entity_id
-       JOIN entity_types t ON t.id = e.type_id
-      WHERE t.code = 'engine'
-        AND ad.code = $1
-        AND av.deleted_at IS NULL
-        AND e.deleted_at IS NULL`,
-    [ATTR],
+    `SELECT id::text AS engine_id, contract_section_number AS value
+       FROM erp_engine_cards
+      WHERE deleted_at IS NULL
+        AND contract_section_number IS NOT NULL
+        AND contract_section_number <> ''`,
   );
 
   const counts: Record<ContractSectionTokenKind, number> = {
@@ -93,7 +75,7 @@ async function main(): Promise<void> {
   };
   const fixes: Fix[] = [];
   for (const row of res.rows) {
-    const plan = planContractSectionToken(textOf(row.value_json));
+    const plan = planContractSectionToken(String(row.value ?? '').trim());
     counts[plan.kind] += 1;
     if (plan.next != null && plan.next !== plan.current) {
       fixes.push({ engineId: row.engine_id, from: plan.current, to: plan.next, kind: plan.kind });

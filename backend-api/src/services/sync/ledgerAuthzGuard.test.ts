@@ -90,6 +90,7 @@ describe('partitionLedgerInputsByAuthz', () => {
     seedDefs([
       { id: 'd-contract-number', code: 'number' },
       { id: 'd-contract-has-files', code: 'has_files' },
+      { id: 'd-contract-payments', code: 'contract_payments' },
       { id: 'd-customer-name', code: 'name' },
       { id: 'd-engine-number', code: 'attachments' },
     ]);
@@ -98,15 +99,19 @@ describe('partitionLedgerInputsByAuthz', () => {
       { type: 'upsert' as const, table: 'attribute_values', row: { id: 'a2', entity_id: 'ct-1', attribute_def_id: 'd-contract-has-files' }, row_id: 'a2' },
       { type: 'upsert' as const, table: 'attribute_values', row: { id: 'a3', entity_id: 'cu-1', attribute_def_id: 'd-customer-name' }, row_id: 'a3' },
       { type: 'upsert' as const, table: 'attribute_values', row: { id: 'a4', entity_id: 'eng-1', attribute_def_id: 'd-engine-number' }, row_id: 'a4' },
+      { type: 'upsert' as const, table: 'attribute_values', row: { id: 'a5', entity_id: 'ct-1', attribute_def_id: 'd-contract-payments' }, row_id: 'a5' },
     ];
     const { allowed, denied } = await partitionLedgerInputsByAuthz(inputs as any, {
       id: 'adm',
       username: 'adm',
       role: 'admin',
     });
-    expect(denied.map((d) => d.row_id).sort()).toEqual(['a1', 'a3']);
+    expect(denied.map((d) => d.row_id).sort()).toEqual(['a1', 'a3', 'a5']);
     expect(denied.find((d) => d.row_id === 'a1')?.reason).toBe('forbidden:frozen_eav_attr:contract.number');
     expect(denied.find((d) => d.row_id === 'a3')?.reason).toBe('forbidden:frozen_eav_attr:customer.name');
+    expect(denied.find((d) => d.row_id === 'a5')?.reason).toBe(
+      'forbidden:frozen_eav_attr:contract.contract_payments',
+    );
     expect(allowed.map((i) => i.row_id).sort()).toEqual(['a2', 'a4']);
   });
 

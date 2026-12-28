@@ -11,13 +11,19 @@ describe('C5: заморозка EAV-кодов договора/контраг�
     expect(isFrozenEavAttr('customer', 'inn')).toBe(true);
   });
 
-  it('вложения, платежи и чужие типы не закрыты', () => {
+  it('вложения и чужие типы не закрыты', () => {
     expect(isFrozenEavAttr('contract', 'has_files')).toBe(false);
     expect(isFrozenEavAttr('contract', 'attachments')).toBe(false);
-    expect(isFrozenEavAttr('contract', 'contract_payments')).toBe(false);
     expect(isFrozenEavAttr('engine', 'number')).toBe(false);
     expect(isFrozenEavAttr('employee', 'name')).toBe(false);
     expect(isFrozenEavAttr(null, 'name')).toBe(false);
+  });
+
+  it('шаг 5: EAV-платежи договора закрыты', () => {
+    expect(isFrozenEavAttr('contract', 'contract_payments')).toBe(true);
+    expect(frozenEavAttrReason('contract', 'contract_payments')).toBe(
+      'forbidden:frozen_eav_attr:contract.contract_payments',
+    );
   });
 
   it('E5: ядро карточки двигателя закрыто, вложения — нет', () => {
