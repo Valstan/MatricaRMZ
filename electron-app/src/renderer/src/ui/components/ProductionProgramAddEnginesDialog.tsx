@@ -4,7 +4,10 @@ import {
   buildProductionProgramPeriod,
   formatProductionProgramPeriod,
   parseContractSections,
+  PRODUCTION_PROGRAM_NO_CONTRACT_NUMBER_NOTE,
+  PRODUCTION_PROGRAM_PENDING_GROUP_LABEL,
   productionProgramContractLabel,
+  productionProgramEngineProblem,
   productionProgramEngineHint,
   productionProgramRowFromEngine,
   looksLikeIdentifier,
@@ -164,26 +167,19 @@ export function ProductionProgramAddEnginesDialog(props: {
         const rawNumber = String(engine.contractName ?? '').trim();
         const contractNumber =
           rawNumber && !looksLikeIdentifier(rawNumber) ? rawNumber : (info?.number ?? '');
-        const groupLabel = productionProgramContractLabel({
+        const existingLabel = productionProgramContractLabel({
           organization: engine.customerName ?? null,
           contractNumber,
         });
+        const problem = productionProgramEngineProblem(engine);
+        const pending = !existingLabel || existingLabel === 'Договор без номера';
+        const groupLabel = pending ? PRODUCTION_PROGRAM_PENDING_GROUP_LABEL : existingLabel;
         const contractKind = info?.kind ?? null;
-        if (!groupLabel) {
-          return {
-            engine,
-            label: engineLabel(engine),
-            allowed: false,
-            reason: 'Нет договора — строка плана без него не имеет группы',
-            groupLabel: '',
-            contractKind,
-          };
-        }
         return {
           engine,
           label: engineLabel(engine),
           allowed: hint.tone !== 'block',
-          reason: hint.text,
+          reason: hint.tone === 'block' ? hint.text : pending ? problem.text : hint.text,
           groupLabel,
           contractKind,
         };
@@ -334,14 +330,19 @@ export function ProductionProgramAddEnginesDialog(props: {
           factors: l.factors,
           note: l.note,
         })),
-        ...added.map((r) =>
-          productionProgramRowFromEngine({
+        ...added.map((r) => {
+          const row = productionProgramRowFromEngine({
             id: crypto.randomUUID(),
             engine: r.engine,
             groupLabel: r.groupLabel,
             contractKind: r.contractKind,
-          }),
-        ),
+          });
+          if (r.groupLabel !== PRODUCTION_PROGRAM_PENDING_GROUP_LABEL) return row;
+          const note = String(r.engine.contractId ?? '').trim()
+            ? PRODUCTION_PROGRAM_NO_CONTRACT_NUMBER_NOTE
+            : productionProgramEngineProblem(r.engine).text;
+          return { ...row, note };
+        }),
       ].map((r, i) => ({ ...r, orderNo: i + 1 }));
 
       const saved = await window.matrica.productionProgram.saveRows({ id: programId, rows: nextRows });
