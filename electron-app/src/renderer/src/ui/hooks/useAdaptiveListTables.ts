@@ -360,6 +360,15 @@ function recalcAdaptiveTableColumns(observeBox?: (box: Element) => void) {
         const widthPx = Math.round(widthCh * chPx * 10) / 10;
         writeTableVar(table, `--ui-list-col-${col}-max-px`, widthPx > 0 ? `${widthPx}px` : '');
       }
+      // Последняя колонка больше не «жадная»: её ширину тоже задаёт содержимое, а
+      // остаток экрана распределяется по колонкам, а не уходит в пустоту справа.
+      const lastHeaderIndex = table.querySelectorAll('thead tr:last-child > th').length;
+      const lastWidthCh = lastHeaderIndex > 0 ? (plannedMaxCh.get(lastHeaderIndex) ?? 0) : 0;
+      writeTableVar(
+        table,
+        '--ui-list-last-col-max-px',
+        lastWidthCh > 0 ? `${Math.round(lastWidthCh * chPx * 10) / 10}px` : '',
+      );
       applyTruncationTitles(table, measured, plannedMaxCh);
       // Ширина бокса после записи плана могла измениться — тогда считаем заново.
       if (Math.abs(availableWidthPx(table) - availablePx) <= 1) break;

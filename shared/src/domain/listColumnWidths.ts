@@ -58,14 +58,14 @@ export const LIST_COLUMN_MIN_CH: Record<ListColumnWidthKind, number> = {
  * Наименованиям разрешено больше (им важно читаться), служебным — меньше.
  */
 export const LIST_COLUMN_MAX_CH: Record<ListColumnWidthKind, number> = {
-  name: 44,
-  text: 30,
+  name: 100,
+  text: 80,
   num: 16,
   date: 14,
   flag: 8,
   thumbs: 12,
   rownum: 5,
-  other: 18,
+  other: 32,
 };
 
 /**

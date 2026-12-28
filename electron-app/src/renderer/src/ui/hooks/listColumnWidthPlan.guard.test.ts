@@ -126,6 +126,17 @@ describe('ширина колонок по содержимому', () => {
     );
   });
 
+  it('список заполняет ширину, а последняя колонка не забирает весь остаток (29.12.2026)', () => {
+    expect(CSS, 'обёртка списка снова по содержимому').not.toMatch(
+      /\.list-table-wrap\s*\{[^}]*width:\s*fit-content/,
+    );
+    expect(CSS, 'обёртка списка не на всю ширину').toMatch(/\.list-table-wrap\s*\{[^}]*width:\s*100%/);
+    expect(HOOK, 'кап последней колонки не пишется').toContain('--ui-list-last-col-max-px');
+    expect(CSS, 'жадная последняя колонка не перебита для плана').toContain(
+      'table.list-table[data-list-width-plan] thead tr:last-child > th:last-child:not([data-manual-w])',
+    );
+  });
+
   it('план накрывает все двадцать колонок — списки бывают шире десяти', () => {
     for (const col of [1, 10, 20]) {
       expect(CSS, `кап ширины для колонки ${col} не задан`).toContain(
