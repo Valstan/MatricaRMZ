@@ -926,9 +926,11 @@ table thead {
 }
 
 .list-table-wrap {
-  width: fit-content;
+  /* Владелец 29.12.2026: списки заполняют доступную ширину и прижаты влево. Раньше
+     `fit-content` + `margin-inline:auto` оставляли пустую полосу справа. */
+  width: 100%;
   max-width: 100%;
-  margin-inline: auto;
+  margin-inline: 0;
   /* `visible`, NOT `auto`: overflow-x:auto makes overflow-y compute to `auto`
      too, turning this wrapper into a scroll container that captures the sticky
      `<th>` context — so in compact (multi) mode the header unpinned and scrolled
@@ -1387,6 +1389,14 @@ table.list-table th[data-list-col-header] {
 table.list-table thead tr:last-child > th:last-child:not([data-manual-w]) {
   width: 100% !important;
   max-width: none !important;
+}
+
+/* Для таблиц с посчитанным планом ширин (владелец 29.12.2026) последняя колонка
+   не забирает весь остаток: её ширина ограничена её содержимым, а свободное место
+   делят колонки — иначе текст сжимался, а справа оставалась пустота внутри последней. */
+table.list-table[data-list-width-plan] thead tr:last-child > th:last-child:not([data-manual-w]) {
+  width: auto !important;
+  max-width: var(--ui-list-last-col-max-px, none) !important;
 }
 
 /* Место вставки при перетаскивании шапки: линия слева или справа от цели. */

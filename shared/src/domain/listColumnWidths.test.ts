@@ -49,6 +49,11 @@ describe('границы колонки по виду данных', () => {
     expect(wide).toBeGreaterThanOrEqual(LIST_COLUMN_MIN_CH.name);
   });
 
+  it('длинное наименование и описание получают места больше прежних 44/30ch (29.12.2026)', () => {
+    expect(naturalColumnWidth(cand(1, 'name', 80))).toBeGreaterThan(44);
+    expect(naturalColumnWidth(cand(2, 'text', 60))).toBeGreaterThan(30);
+  });
+
   it('длинный номер контракта упирается в потолок цифровой колонки', () => {
     const numeric = naturalColumnWidth(cand(1, 'name', 60, true));
     expect(numeric).toBe(LIST_COLUMN_NUMERIC_MAX_CH);
