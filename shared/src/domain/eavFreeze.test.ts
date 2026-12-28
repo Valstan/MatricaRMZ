@@ -20,6 +20,17 @@ describe('C5: заморозка EAV-кодов договора/контраг�
     expect(isFrozenEavAttr(null, 'name')).toBe(false);
   });
 
+  it('E5: ядро карточки двигателя закрыто, вложения — нет', () => {
+    expect(isFrozenEavAttr('engine', 'engine_number')).toBe(true);
+    expect(isFrozenEavAttr('engine', 'status_customer_sent')).toBe(true);
+    expect(isFrozenEavAttr('engine', 'contract_section_number')).toBe(true);
+    expect(isFrozenEavAttr('engine', 'merged_into')).toBe(true);
+    expect(isFrozenEavAttr('engine', 'attachments')).toBe(false);
+    expect(isFrozenEavAttr('engine', 'passport_attachments')).toBe(false);
+    expect(isFrozenEavAttr('engine', 'reclamation_attachments')).toBe(false);
+    expect(isFrozenEavAttr('engine', 'name')).toBe(false);
+  });
+
   it('причина отказа называет пару (тип, код)', () => {
     expect(frozenEavAttrReason('contract', 'number')).toBe('forbidden:frozen_eav_attr:contract.number');
   });

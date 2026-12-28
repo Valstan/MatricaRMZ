@@ -42,6 +42,7 @@ import {
   inventoryRowPartId,
   isScrapCriterionEngineUtil,
   isServiceStageCode,
+  isFrozenEavAttr,
   type ScrapCriterionPartRef,
   isValidEngineInternalNumberYear,
   normalizeLookupCompact,
@@ -2234,6 +2235,11 @@ export async function setEngineAttribute(
   value: unknown,
   actor?: string,
 ) {
+  // E5 (D-281): ядро карточки двигателя пишется только путём `engines.card.save`
+  // (строгая строка + push); локальный EAV-путь закрыт для всех кодов карточки.
+  if (isFrozenEavAttr('engine', code)) {
+    throw new Error(`Поле «${code}» двигателя закрыто в EAV — сохраняйте карточку через engines.card.save`);
+  }
   const ts = nowMs();
   const defs = await getEngineAttrDefs(db);
   const defId = defs[code];

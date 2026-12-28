@@ -1908,7 +1908,7 @@ export function RepairChecklistPanel(props: {
    *
    * Дата — не «сегодня», а дата прихода карточки (таблица 05.10.2026: дата прихода =
    * дата приёмки = дата акта комплектности). Кнопка не заводит второй носитель той же
-   * даты: при пустой карточке она дописывает её туда же одним вызовом `engines.setAttr`
+   * даты: при пустой карточке она дописывает её туда же вызовом `engines.card.save`
    * (тот же путь, что у поля карточки), иначе расходились бы акт и этап.
    *
    * Серверной транзакции нет намеренно: в отличие от дефектовки, здесь не двигаются ни остатки,
@@ -1951,8 +1951,8 @@ export function RepairChecklistPanel(props: {
     try {
       const written = await save(next);
       if (!written) return;
-      // Карточка без даты прихода — дописываем её тем же путём, что и поле карточки
-      // (`engine:setAttr` сам отметит этап «Приемка» mark-if-absent). Второй носитель
+      // Карточка без даты прихода — дописываем её путём карточки (`engines.card.save`
+      // сам отметит этап «Приемка» mark-if-absent). Второй носитель
       // той же даты не заводим: акт, карточка и этап обязаны показывать одно число.
       // Право здесь `engines.edit`, а панель гейтится `operations.edit`: у «мастера»
       // первого нет (замер ролей 05.10) — тогда говорим об этом прямо, а не роняем
@@ -1960,8 +1960,11 @@ export function RepairChecklistPanel(props: {
       let cardFilled = cardArrival != null;
       if (!cardFilled) {
         try {
-          await window.matrica.engines.setAttr(props.engineId, 'arrival_date', inspectionAt);
-          cardFilled = true;
+          const savedCard = (await window.matrica.engines.card.save({
+            id: props.engineId,
+            fields: { arrival_date: inspectionAt },
+          })) as { ok?: boolean } | null;
+          cardFilled = savedCard?.ok === true;
         } catch {
           /* акт уже записан; расхождение карточки — не причина терять проведение */
         }
@@ -4598,4 +4601,3 @@ function TableEditor(props: {
  * Ранее прикреплённые фото строк не теряются: они лежат в мета-ключе `__photos` и
  * уезжают в заявку в снабжение (см. collectDefectPhotosFromInventory).
  */
-

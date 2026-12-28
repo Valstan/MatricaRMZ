@@ -46,7 +46,7 @@ vi.mock('./sync/syncChangeService.js', () => ({
 const { attributeDefs, attributeValues, entities, entityTypes, operations, rowOwners } = await import(
   '../database/schema.js'
 );
-const { listOpenAssemblyWorkOrdersForEngine, setEntityAttribute } = await import('./adminMasterdataService.js');
+const { listOpenAssemblyWorkOrdersForEngine, auditEngineStatusChanges } = await import('./adminMasterdataService.js');
 
 const ACTOR = { id: 'u1', username: 'test-admin', role: 'admin' };
 const ENGINE = 'eeeeeeee-0000-0000-0000-000000000001';
@@ -118,8 +118,7 @@ describe('аудит отгрузки при открытом сборочном
   it('галка вверх при открытом наряде пишет warning-запись с номером наряда', async () => {
     seedEngineFlagPath([]);
     state.selectByTable.set(operations, [[woRow('wo-open', assemblyMeta(ENGINE, 7))]]);
-    const r = await setEntityAttribute(ACTOR, ENGINE, 'status_customer_sent', true);
-    expect(r.ok).toBe(true);
+    await auditEngineStatusChanges(ACTOR, ENGINE, [{ code: 'status_customer_sent', from: false, to: true }]);
     const audits = shipmentAudits();
     expect(audits).toHaveLength(1);
     expect(audits[0]).toContain('wo-open');
@@ -130,16 +129,14 @@ describe('аудит отгрузки при открытом сборочном
   it('снятие галки аудита отгрузки не даёт', async () => {
     seedEngineFlagPath([{ id: 'aaaaaaaa-1111-4111-8111-000000000001', valueJson: 'true', createdAt: 1, deletedAt: null }]);
     state.selectByTable.set(operations, [[woRow('wo-open', assemblyMeta(ENGINE, 7))]]);
-    const r = await setEntityAttribute(ACTOR, ENGINE, 'status_customer_sent', false);
-    expect(r.ok).toBe(true);
+    await auditEngineStatusChanges(ACTOR, ENGINE, [{ code: 'status_customer_sent', from: true, to: false }]);
     expect(shipmentAudits()).toHaveLength(0);
   });
 
   it('галка вверх без открытых нарядов — тихо, без записи', async () => {
     seedEngineFlagPath([]);
     state.selectByTable.set(operations, [[]]);
-    const r = await setEntityAttribute(ACTOR, ENGINE, 'status_customer_sent', true);
-    expect(r.ok).toBe(true);
+    await auditEngineStatusChanges(ACTOR, ENGINE, [{ code: 'status_customer_sent', from: false, to: true }]);
     expect(shipmentAudits()).toHaveLength(0);
   });
 });

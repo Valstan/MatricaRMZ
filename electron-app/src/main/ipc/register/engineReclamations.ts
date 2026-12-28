@@ -6,7 +6,6 @@ import { isViewMode, viewModeWriteError } from '../ipcContext.js';
 import { erpEngineReclamations } from '../../database/schema.js';
 import { httpAuthed } from '../../services/httpClient.js';
 import { httpFailureText } from '../../services/httpFailureText.js';
-import { syncEngineReclamationMirror } from '../../services/engineReclamationMirror.js';
 import { syncEngineReclamationStages } from '../../services/engineReclamationStages.js';
 import { loadRepairStageTemplates } from '../../services/repairStageService.js';
 
@@ -176,30 +175,8 @@ export function registerEngineReclamationsIpc(ctx: IpcContext) {
       });
       if (!res.ok) return toResult(res);
       const saved = (res.json as { rows?: EngineReclamationDto[] } | undefined)?.rows ?? [];
-      // Зеркало текущей рекламации в EAV — для клиентов прежней версии (они читают
-      // признак и даты из EAV) и для серверной проекции карточки с ИИ-инструментами.
-      // Раньше зеркало копилось только при сохранении карточки, поэтому «Сохранить
-      // очередь» двигал очередь и ни одного отчёта: признака рекламации не было ни
-      // в списке, ни в отчётах, ни в ведомостях.
-      const mirrorErrors = await syncEngineReclamationMirror(
-        ctx.dataDb(),
-        engineId,
-        saved.map((row) => ({
-          queueNo: Number(row.queueNo ?? 0),
-          acceptedAt: row.acceptedAt ?? null,
-          shippedAt: row.shippedAt ?? null,
-          customerReason: row.customerReason ?? null,
-          actualDefect: row.actualDefect ?? null,
-          defectNature: row.defectNature ?? null,
-          actNumber: row.actNumber ?? null,
-          actDate: row.actDate ?? null,
-          comment: row.comment ?? null,
-        })),
-        await ctx.currentActor().catch(() => undefined),
-      );
-      if (mirrorErrors.length > 0) {
-        ctx.logToFile(`[engine-reclamations] зеркало EAV записано не полностью: ${mirrorErrors.join('; ')}`);
-      }
+      // E5 (D-281): EAV-зеркало рекламации убрано — рекламационные поля живут
+      // в строгой карточке двигателя (`erp_engine_cards`) и очереди заездов.
       // Приёмка по рекламации — этап истории ремонта (владелец 11.11.2026: приход по
       // рекламации приравнивается к приёмке двигателя на заводе). Материализуем её
       // здесь же, пока очередь свежа: очередь — источник правды, этап — её след.

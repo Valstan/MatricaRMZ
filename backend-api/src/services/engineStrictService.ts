@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import {
+  ENGINE_CARD_EAV_CODES,
   PRODUCT_CARD_TYPES,
   PRODUCT_WORK_KINDS,
   engineInternalNumberDuplicateMessage,
@@ -11,13 +12,12 @@ import {
 
 import { db } from '../database/db.js';
 import { entities, erpEngineCards, erpNomenclature } from '../database/schema.js';
-import { setEntityAttribute } from './adminMasterdataService.js';
+import { auditEngineStatusChanges } from './adminMasterdataService.js';
 import {
   engineHasDuplicateBypassFlag,
   findEngineDuplicateByNumber,
   findEngineInternalNumberDuplicate,
 } from './engineNumberGuard.js';
-import { describeError, logWarn } from '../utils/logger.js';
 
 /**
  * Серверные двери записи карточки двигателя в строгую таблицу (план
@@ -242,65 +242,7 @@ function toEngineCardRow(r: typeof erpEngineCards.$inferSelect): Record<string, 
  * EAV, и флаг обязан лечь раньше номера (та же дисциплина «флаги первыми»,
  * что у карточки). Тот же порядок использует след push-apply (E3a).
  */
-export const ENGINE_CARD_TRAIL_ORDER: readonly string[] = [
-  'repeat_arrival_flag',
-  'number_collision_flag',
-  'engine_number',
-  'engine_internal_number',
-  'engine_internal_number_year',
-  'engine_brand_id',
-  'engine_brand',
-  'arrival_date',
-  'customer_id',
-  'contract_id',
-  'contract_section_number',
-  'workshop_id',
-  'status_rework_sent',
-  'status_rework_sent_date',
-  'status_scrap_confirmed',
-  'status_scrap_confirmed_date',
-  'status_repair_started',
-  'status_repair_started_date',
-  'status_repaired',
-  'status_repaired_date',
-  'status_customer_sent',
-  'status_customer_sent_date',
-  'status_customer_accepted',
-  'status_customer_accepted_date',
-  'status_storage_received',
-  'status_storage_received_date',
-  'status_rejected',
-  'status_rejected_date',
-  'scrap_reason',
-  'reclamation_accepted_date',
-  'reclamation_customer_reason',
-  'reclamation_actual_defect',
-  'reclamation_defect_nature',
-  'reclamation_act_number',
-  'reclamation_verdict_date',
-  'reclamation_shipped_date',
-  'reclamation_comment',
-  'reclamation_verdict',
-  'reclamation_repair_status',
-  'reclamation_flag',
-  'previous_arrival_id',
-  'merged_into',
-  'arrival_invoice',
-  'shipment_invoice',
-  'engine_note',
-  'docs_state',
-  'docs_aspvr_contractor_date',
-  'docs_vp_sent_date',
-  'docs_vp_returned_date',
-  'docs_aspvr_customer_scan_date',
-  'docs_aspvr_customer_original_date',
-  'docs_track_or_act',
-  'docs_aspvr_signed_customer_date',
-  'docs_aspvr_customer_received',
-  'docs_return_scan_date',
-  'docs_return_original_date',
-  'docs_note',
-];
+export const ENGINE_CARD_TRAIL_ORDER: readonly string[] = ENGINE_CARD_EAV_CODES;
 
 const ENGINE_CARD_TEXT_CODES: ReadonlySet<string> = new Set([
   'engine_number',
@@ -332,27 +274,6 @@ export function normalizeEngineCardTrailValue(code: string, value: unknown): unk
   if (value === undefined) return undefined;
   if (ENGINE_CARD_TEXT_CODES.has(code) && value === '') return null;
   return value;
-}
-
-export async function writeEngineCardEavTrail(
-  actor: DoorActor,
-  entityId: string,
-  entries: Array<[code: string, value: unknown]>,
-): Promise<void> {
-  for (const [code, value] of entries) {
-    try {
-      const r = await setEntityAttribute(
-        { id: actor.id, username: actor.username },
-        entityId,
-        code,
-        value,
-        { allowSyncConflicts: true },
-      );
-      if (!r.ok) logWarn('engine door EAV trail rejected', { entityId, code, error: r.error });
-    } catch (e) {
-      logWarn('engine door EAV trail failed', { entityId, code, ...describeError(e) });
-    }
-  }
 }
 
 /**
@@ -484,6 +405,7 @@ export async function patchEngineCardStrict(
   }
 
   const ts = nowMs();
+  const beforeRow = toEngineCardRow(cur);
   const set = {
     ...(patch.engine_number !== undefined ? { engineNumber: textOrNullDb(patch.engine_number) ?? null } : {}),
     ...(patch.engine_internal_number !== undefined ? { engineInternalNumber: textOrNullDb(patch.engine_internal_number) ?? null } : {}),
@@ -564,11 +486,16 @@ export async function patchEngineCardStrict(
     .returning();
   const row = updated[0];
   if (!row) return { ok: false, error: 'не удалось сохранить карточку' };
-  await writeEngineCardEavTrail(actor, engineId, trailOf(patch));
-  // Ответ — перечитанная строка, а не returning update: след идёт через те же
-  // гейты и триггер зеркала пересобирает строку из EAV следом. Если след
-  // согласился не со всем (гейт EAV-пути отбил часть), зеркало уже привело
-  // strict к EAV — ответ обязан показать реальность, а не намерение.
+  // E5: EAV-след двери убран, но аудит смены статусов (и warning о смене
+  // «Отправлен заказчику» при открытом сборочном наряде) остаётся на strict-пути.
+  await auditEngineStatusChanges(
+    actor,
+    engineId,
+    trailOf(patch).map(([code, to]) => ({ code, from: beforeRow[code] ?? null, to })),
+    ts,
+  );
+  // Ответ — перечитанная строка: отдаёт то, что реально лежит в strict после
+  // гейтов и апдейта, а не намерение.
   const reread = await db.select().from(erpEngineCards).where(eq(erpEngineCards.id, engineId as any)).limit(1);
   return { ok: true, row: toEngineCardRow(reread[0] ?? row), changed: true };
 }

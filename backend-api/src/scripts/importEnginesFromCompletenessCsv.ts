@@ -954,10 +954,8 @@ async function main() {
     if (supplierId && !engineAttributeEquals(supplierId, existingEngineAttrs.get('customer_id'))) {
       changed.push(['customer_id', supplierId]);
     }
-    // E4 (план engine-cards-strict-2026-10): поля строгой карточки — одной дверью
-    // patchEngineCardStrict (strict + EAV-след одним проходом вместо N setAttr).
-    // Фолбэк — когда strict-строки нет (прод без миграции 0105): тогда старый
-    // поатрибутный путь. Убрать фолбэк на E5-freeze.
+    // E4/E5 (план engine-cards-strict-2026-10): поля строгой карточки — одной дверью
+    // patchEngineCardStrict. Фолбэк на EAV убран: с E5 он запрещён гейтом.
     const STRICT_DOOR_CODES = new Set([
       'engine_number',
       'engine_brand',
@@ -967,25 +965,22 @@ async function main() {
     ]);
     const strictEntries = changed.filter(([code]) => STRICT_DOOR_CODES.has(code));
     const restEntries = changed.filter(([code]) => !STRICT_DOOR_CODES.has(code));
-    let doorUsed = false;
     if (strictEntries.length > 0) {
       const existing = await getEngineCardStrict(engineId);
-      if (existing.ok) {
-        const patchResult = await patchEngineCardStrict(engineId, Object.fromEntries(strictEntries), {
-          id: actor.id,
-          username: actor.username,
-        });
-        if (!patchResult.ok) throw new Error(`Не удалось сохранить карточку двигателя ${number}: ${patchResult.error}`);
-        for (const [code, value] of strictEntries) {
-          existingEngineAttrs.set(code, value);
-          engineAttributeWrites += 1;
-        }
-        doorUsed = true;
-      } else {
-        logStage('engine-door-fallback-legacy', { engineNumber: number, engineId, reason: existing.error });
+      if (!existing.ok) {
+        throw new Error(`Строгая карточка двигателя ${number} не найдена — EAV-запись закрыта (E5): ${existing.error}`);
+      }
+      const patchResult = await patchEngineCardStrict(engineId, Object.fromEntries(strictEntries), {
+        id: actor.id,
+        username: actor.username,
+      });
+      if (!patchResult.ok) throw new Error(`Не удалось сохранить карточку двигателя ${number}: ${patchResult.error}`);
+      for (const [code, value] of strictEntries) {
+        existingEngineAttrs.set(code, value);
+        engineAttributeWrites += 1;
       }
     }
-    for (const [code, value] of doorUsed ? restEntries : changed) {
+    for (const [code, value] of restEntries) {
       let res: { ok: boolean; error?: string } | null = null;
       let recoveredFromConflict = false;
       try {
@@ -1343,4 +1338,3 @@ void main().catch((error) => {
   console.error('[importEnginesFromCompletenessCsv] ошибка', error);
   process.exit(1);
 });
-

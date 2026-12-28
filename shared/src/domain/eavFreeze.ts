@@ -1,15 +1,77 @@
 /**
- * Заморозка EAV-записи договоров и контрагентов (C5 трека B, D-281).
+ * Заморозка EAV-записи договоров, контрагентов и карточек двигателей
+ * (C5 и E5 трека B, D-281).
  *
- * Ядро этих карточек пишется только строгими дверями (`contractStrictService`) в
- * `erp_contracts` / `erp_counterparties`. EAV-коды ниже закрыты для записи на всех
- * слоях — сервер, клиент, push старых клиентов; вложения/`has_files` и платежи
- * (`contract_payments`) сюда НЕ входят: у вложений EAV остаётся, у платежей своя
- * заморозка (шаг 5 плана).
+ * Ядро этих карточек пишется только строгими дверями (`contractStrictService`,
+ * `engineStrictService`) в `erp_contracts` / `erp_counterparties` / `erp_engine_cards`.
+ * EAV-коды ниже закрыты для записи на всех слоях — сервер, клиент, push старых
+ * клиентов. Вложения (`has_files`, `attachments`, `passport_attachments`,
+ * `reclamation_attachments`) и платежи (`contract_payments`) сюда НЕ входят:
+ * у вложений EAV остаётся, у платежей своя заморозка (шаг 5 плана).
  *
  * Гейт — по паре (тип сущности, код): `customer_id` и `number` есть у разных
  * типов, и закрывать их «по коду» значило бы закрыть чужие карточки.
  */
+export const ENGINE_CARD_EAV_CODES: readonly string[] = [
+  'repeat_arrival_flag',
+  'number_collision_flag',
+  'engine_number',
+  'engine_internal_number',
+  'engine_internal_number_year',
+  'engine_brand_id',
+  'engine_brand',
+  'arrival_date',
+  'customer_id',
+  'contract_id',
+  'contract_section_number',
+  'workshop_id',
+  'status_rework_sent',
+  'status_rework_sent_date',
+  'status_scrap_confirmed',
+  'status_scrap_confirmed_date',
+  'status_repair_started',
+  'status_repair_started_date',
+  'status_repaired',
+  'status_repaired_date',
+  'status_customer_sent',
+  'status_customer_sent_date',
+  'status_customer_accepted',
+  'status_customer_accepted_date',
+  'status_storage_received',
+  'status_storage_received_date',
+  'status_rejected',
+  'status_rejected_date',
+  'scrap_reason',
+  'reclamation_accepted_date',
+  'reclamation_customer_reason',
+  'reclamation_actual_defect',
+  'reclamation_defect_nature',
+  'reclamation_act_number',
+  'reclamation_verdict_date',
+  'reclamation_shipped_date',
+  'reclamation_comment',
+  'reclamation_verdict',
+  'reclamation_repair_status',
+  'reclamation_flag',
+  'previous_arrival_id',
+  'merged_into',
+  'arrival_invoice',
+  'shipment_invoice',
+  'engine_note',
+  'docs_state',
+  'docs_aspvr_contractor_date',
+  'docs_vp_sent_date',
+  'docs_vp_returned_date',
+  'docs_aspvr_customer_scan_date',
+  'docs_aspvr_customer_original_date',
+  'docs_track_or_act',
+  'docs_aspvr_signed_customer_date',
+  'docs_aspvr_customer_received',
+  'docs_return_scan_date',
+  'docs_return_original_date',
+  'docs_note',
+];
+
 export const FROZEN_EAV_ATTRS: Readonly<Record<string, readonly string[]>> = {
   contract: [
     'number',
@@ -27,6 +89,7 @@ export const FROZEN_EAV_ATTRS: Readonly<Record<string, readonly string[]>> = {
     'contract_execution_parts',
   ],
   customer: ['name', 'short_name', 'inn', 'kpp', 'address', 'email', 'phone'],
+  engine: ENGINE_CARD_EAV_CODES,
 };
 
 const FROZEN_SETS = new Map(
@@ -39,7 +102,7 @@ export function isFrozenEavAttrCode(attrCode: string | null | undefined): boolea
   return !!attrCode && FROZEN_ATTR_CODES.has(attrCode.toLowerCase());
 }
 
-/** Код атрибута этого типа закрыт для EAV-записи (C5). */
+/** Код атрибута этого типа закрыт для EAV-записи (C5/E5). */
 export function isFrozenEavAttr(entityTypeCode: string | null | undefined, attrCode: string | null | undefined): boolean {
   if (!entityTypeCode || !attrCode) return false;
   return FROZEN_SETS.get(entityTypeCode.toLowerCase())?.has(attrCode.toLowerCase()) ?? false;

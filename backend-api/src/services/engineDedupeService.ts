@@ -18,15 +18,16 @@
 // current repair contract). Losers get a merged_into EAV attr (tombstone) and
 // are soft-deleted. A separate step repoints stray operations that offline
 // clients pushed against merged-away engines after the merge.
-import { SyncTableName, normalizeLookupCompact } from '@matricarmz/shared';
+import { SyncTableName, normalizeLookupCompact, isFrozenEavAttr } from '@matricarmz/shared';
 import { randomUUID } from 'node:crypto';
 
 import { and, asc, eq, inArray, isNull, isNotNull } from 'drizzle-orm';
 
 import { db } from '../database/db.js';
-import { attributeDefs, attributeValues, entities, entityTypes, erpRegStockMovements, operations } from '../database/schema.js';
+import { attributeDefs, attributeValues, entities, entityTypes, erpEngineCards, erpRegStockMovements, operations } from '../database/schema.js';
 import { logInfo } from '../utils/logger.js';
 import { setEntityAttribute, softDeleteEntity } from './adminMasterdataService.js';
+import { patchEngineCardStrict } from './engineStrictService.js';
 import { loadDedupeExemptEngineIds } from './engineNumberGuard.js';
 import {
   ENGINE_DEDUPE_CORE_FIELDS,
@@ -64,6 +65,42 @@ function parseAttr(valueJson: string | null | undefined): string {
   } catch {
     return String(valueJson).trim();
   }
+}
+
+type AttrTypeMap = Map<string, string>;
+
+function strictValueFor(code: string, value: string, dataTypes: AttrTypeMap): unknown {
+  const dt = dataTypes.get(code) ?? 'text';
+  if (value === '') return null;
+  if (dt === 'boolean') return value === 'true';
+  if (dt === 'number' || dt === 'date') {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : value;
+  }
+  if (dt === 'json') {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return value;
+    }
+  }
+  return value;
+}
+
+/** E5: замороженные поля карточки двигателя пишутся строгой дверью; вложения — EAV. */
+async function writeEngineAttr(
+  actor: Actor,
+  entityId: string,
+  code: string,
+  value: string,
+  dataTypes: AttrTypeMap,
+): Promise<{ ok: boolean; error?: string }> {
+  if (isFrozenEavAttr('engine', code)) {
+    const r = await patchEngineCardStrict(entityId, { [code]: strictValueFor(code, value, dataTypes) }, actor);
+    return r.ok ? { ok: true } : { ok: false, error: r.error };
+  }
+  const r = await setEntityAttribute(actor, entityId, code, value, { allowSyncConflicts: true });
+  return r.ok ? { ok: true } : { ok: false, error: r.error };
 }
 
 function operationPayload(row: typeof operations.$inferSelect) {
@@ -124,60 +161,27 @@ export async function resolveEmployeeIdByLogin(login: string): Promise<string | 
   return row ? String(row.entityId) : null;
 }
 
-async function ensureMergedIntoDef(engineTypeId: string): Promise<string> {
-  const existing = (
-    await db
-      .select({ id: attributeDefs.id })
-      .from(attributeDefs)
-      .where(
-        and(
-          eq(attributeDefs.entityTypeId, engineTypeId as never),
-          eq(attributeDefs.code, MERGED_INTO_CODE),
-          isNull(attributeDefs.deletedAt),
-        ),
-      )
-      .limit(1)
-  )[0];
-  if (existing) return String(existing.id);
-  const ts = nowMs();
-  const id = randomUUID();
-  await db.insert(attributeDefs).values({
-    id,
-    entityTypeId: engineTypeId as never,
-    code: MERGED_INTO_CODE,
-    name: 'Влит в (id двигателя)',
-    dataType: 'text',
-    sortOrder: 9000,
-    createdAt: ts,
-    updatedAt: ts,
-    deletedAt: null,
-    syncStatus: 'synced',
-  });
-  return id;
-}
-
 /**
  * Repoint alive operations that reference merged-away (soft-deleted with
  * merged_into) engines — offline clients keep pushing acts against the old id
  * after the server has merged it.
  */
-async function repointStrayOperations(actor: Actor, engineTypeId: string, mergedIntoDefId: string): Promise<number> {
+async function repointStrayOperations(actor: Actor, engineTypeId: string): Promise<number> {
   const tombstones = await db
-    .select({ entityId: attributeValues.entityId, valueJson: attributeValues.valueJson })
-    .from(attributeValues)
-    .innerJoin(entities, eq(entities.id, attributeValues.entityId))
+    .select({ entityId: erpEngineCards.id, mergedInto: erpEngineCards.mergedInto })
+    .from(erpEngineCards)
+    .innerJoin(entities, eq(entities.id, erpEngineCards.id))
     .where(
       and(
-        eq(attributeValues.attributeDefId, mergedIntoDefId as never),
         eq(entities.typeId, engineTypeId as never),
-        isNull(attributeValues.deletedAt),
         isNotNull(entities.deletedAt),
+        isNotNull(erpEngineCards.mergedInto),
       ),
     );
   if (tombstones.length === 0) return 0;
   const targetByLoser = new Map<string, string>();
   for (const t of tombstones) {
-    const target = parseAttr(t.valueJson);
+    const target = t.mergedInto ? String(t.mergedInto) : '';
     if (target) targetByLoser.set(String(t.entityId), target);
   }
   const resolveTarget = (id: string): string => {
@@ -252,7 +256,7 @@ export async function runEngineDedupePass(opts: {
   const typeId = String(engineType.id);
 
   const defs = await db
-    .select({ id: attributeDefs.id, code: attributeDefs.code })
+    .select({ id: attributeDefs.id, code: attributeDefs.code, dataType: attributeDefs.dataType })
     .from(attributeDefs)
     .where(and(eq(attributeDefs.entityTypeId, typeId as never), isNull(attributeDefs.deletedAt)))
     .orderBy(asc(attributeDefs.sortOrder), asc(attributeDefs.code));
@@ -289,6 +293,7 @@ export async function runEngineDedupePass(opts: {
     attrsByEngine.get(eid)!.set(String(v.attributeDefId), parseAttr(v.valueJson));
   }
   const codeByDefId = new Map(defs.map((d) => [String(d.id), String(d.code)]));
+  const dataTypeByCode = new Map(defs.map((d) => [String(d.code), String(d.dataType)]));
 
   // Осознанные дубли (повторный заезд / коллизия номера, Ф2) — вне склейки:
   // авто-мерж уничтожил бы разделение заездов.
@@ -305,8 +310,6 @@ export async function runEngineDedupePass(opts: {
   const dupGroups = [...groups.entries()].filter(([, ids]) => ids.length > 1);
   out.groups = dupGroups.length;
   say(`engines alive: ${engines.length}; duplicate groups: ${dupGroups.length}`);
-
-  const mergedIntoDefId = opts.apply && dupGroups.length > 0 ? await ensureMergedIntoDef(typeId) : null;
 
   for (const [key, ids] of dupGroups) {
     const opsCounts = new Map<string, number>();
@@ -398,7 +401,7 @@ export async function runEngineDedupePass(opts: {
         .returning({ id: erpRegStockMovements.id });
       if (movedRows.length > 0) say(`  stock movements repointed: ${movedRows.length}`);
 
-      const tomb = await setEntityAttribute(actor, loser, MERGED_INTO_CODE, survivor, { allowSyncConflicts: true });
+      const tomb = await patchEngineCardStrict(loser, { [MERGED_INTO_CODE]: survivor }, actor);
       if (!tomb.ok) say(`  !! tombstone failed for ${loser}: ${tomb.error}`);
 
       // skipReferenceCheck: merge осознанный, loser несёт tombstone merged_into —
@@ -411,7 +414,7 @@ export async function runEngineDedupePass(opts: {
       out.losersDeleted += 1;
 
       for (const f of fills) {
-        const res = await setEntityAttribute(actor, survivor, f.code, f.value, { allowSyncConflicts: true });
+        const res = await writeEngineAttr(actor, survivor, f.code, f.value, dataTypeByCode);
         if (!res.ok) say(`  !! attr fill failed (${f.code}): ${res.error}`);
         else survivorValByCode.set(f.code, f.value);
       }
@@ -419,8 +422,7 @@ export async function runEngineDedupePass(opts: {
   }
 
   if (opts.apply) {
-    const defId = mergedIntoDefId ?? (await ensureMergedIntoDef(typeId));
-    out.strayOpsRepointed = await repointStrayOperations(actor, typeId, defId);
+    out.strayOpsRepointed = await repointStrayOperations(actor, typeId);
     if (out.strayOpsRepointed > 0) say(`stray operations repointed: ${out.strayOpsRepointed}`);
   }
 
@@ -726,10 +728,11 @@ export async function mergeEngineGroup(args: {
     }
 
     const defs = await db
-      .select({ id: attributeDefs.id, code: attributeDefs.code })
+      .select({ id: attributeDefs.id, code: attributeDefs.code, dataType: attributeDefs.dataType })
       .from(attributeDefs)
       .where(and(eq(attributeDefs.entityTypeId, typeId as never), isNull(attributeDefs.deletedAt)));
     const codeByDefId = new Map(defs.map((d) => [String(d.id), String(d.code)]));
+    const dataTypeByCode = new Map(defs.map((d) => [String(d.code), String(d.dataType)]));
 
     const loadAttrs = async (eid: string): Promise<Map<string, string>> => {
       const vals = await db
@@ -741,11 +744,6 @@ export async function mergeEngineGroup(args: {
       return m;
     };
     const survivorAttrs = await loadAttrs(survivorId);
-
-    // Ensure the merged_into tombstone def exists BEFORE writing tombstones — without it
-    // setEntityAttribute rejects the write and repointStrayOperations could never reclaim
-    // future offline pushes against the soft-deleted loser (it finds losers BY tombstone).
-    const mergedIntoDefId = await ensureMergedIntoDef(typeId);
 
     const report: EngineMergeReport = { survivorId, merged: [] };
     for (const loser of validLosers) {
@@ -775,7 +773,7 @@ export async function mergeEngineGroup(args: {
       for (const [code, loserVal] of loserAttrs) {
         if (!loserVal || code === 'engine_number' || code === MERGED_INTO_CODE) continue;
         if ((survivorAttrs.get(code) ?? '') !== '') continue; // never overwrite a non-empty survivor attr
-        const res = await setEntityAttribute(args.actor, survivorId, code, loserVal, { allowSyncConflicts: true });
+        const res = await writeEngineAttr(args.actor, survivorId, code, loserVal, dataTypeByCode);
         if (res.ok) {
           survivorAttrs.set(code, loserVal);
           attrsFilled += 1;
@@ -790,7 +788,7 @@ export async function mergeEngineGroup(args: {
         .returning({ id: erpRegStockMovements.id });
       if (movedRows.length > 0) logInfo('engine merge repointed stock movements', { loser, count: movedRows.length });
 
-      const tomb = await setEntityAttribute(args.actor, loser, MERGED_INTO_CODE, survivorId, { allowSyncConflicts: true });
+      const tomb = await patchEngineCardStrict(loser, { [MERGED_INTO_CODE]: survivorId }, args.actor);
       if (!tomb.ok) {
         // No tombstone → stray reclaim is impossible; do NOT soft-delete this loser. Skip
         // it (ops are already repointed; a retry will finish it once the tombstone writes).
@@ -831,8 +829,8 @@ export async function mergeEngineGroup(args: {
     }
 
     // Reclaim operations offline clients pushed against a just-merged loser (mirrors the
-    // auto-pass; uses the tombstone def ensured above).
-    await repointStrayOperations(args.actor, typeId, mergedIntoDefId);
+    // auto-pass; tombstone читается из строгой карточки).
+    await repointStrayOperations(args.actor, typeId);
 
     ingestServerCriticalEvent({
       eventCode: 'engine_duplicates_merged',

@@ -81,11 +81,10 @@ describe('запись карточки двигателя на планшете
     const created = await h.matrica().engines.create();
     const engineId = created.id;
     expect(engineId).toBeTruthy();
-    await h.matrica().engines.setAttr(engineId, 'engine_number', 'SM-777');
 
     const saved = await h.matrica().engines.card.save({
       id: engineId,
-      fields: { engine_number: 'SM-777' },
+      fields: { engine_number: 'SM-777', engine_kind: 'civil' },
     });
     expect(saved.ok, `запись карточки отвергнута: ${saved.ok ? '' : saved.error}`).toBe(true);
 
@@ -106,10 +105,9 @@ describe('запись карточки двигателя на планшете
   it('pending-строка карточки уходит на сервер и подтверждается', async () => {
     const created = await h.matrica().engines.create();
     const engineId = created.id;
-    await h.matrica().engines.setAttr(engineId, 'engine_number', 'SM-888');
     const saved = await h.matrica().engines.card.save({
       id: engineId,
-      fields: { engine_number: 'SM-888' },
+      fields: { engine_number: 'SM-888', engine_kind: 'civil' },
     });
     expect(saved.ok).toBe(true);
 

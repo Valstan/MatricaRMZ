@@ -21,7 +21,7 @@ import { attributeValues, erpEngineInventoryLines, ledgerTxIndex } from '../../d
 import { signAndAppendDetailed } from '../../ledger/ledgerService.js';
 import { logWarn } from '../../utils/logger.js';
 import type { InventoryOperationRow } from '../engineInventoryLinesService.js';
-import { writeEngineCardEavTrail } from '../engineStrictService.js';
+import { auditEngineStatusChanges } from '../adminMasterdataService.js';
 import { resolveWarehouseLocationIdsByCodes } from '../warehouseLocationsService.js';
 import { applyPushBatch, type AppliedSyncChange, type SyncIdRemaps, type SyncSkippedRow } from './applyPushBatch.js';
 import { reservePushRows, type PushBudgetPlan } from './pushBudgetService.js';
@@ -725,13 +725,15 @@ export async function writeSyncChanges(
     pushOpts,
   );
 
-  // EAV-след карточек двигателей (E3a): исполняется ПОСЛЕ коммита apply-транзакции.
-  // След идёт отдельным коннектом через setEntityAttribute и дёргает триггер
-  // зеркала на тех же strict-строках — внутри транзакции это кросс-коннект
-  // deadlock с ней самой (поймано вживую на стенде). Отказ следа — warn: канон
-  // (strict) уже записан, EAV догонит следующим проходом.
-  for (const trail of dbResult.engineTrails ?? []) {
-    await writeEngineCardEavTrail(pushActor, trail.id, trail.entries);
+  // Аудит смены статусов двигателя (E5): EAV-след убран, но аудит остаётся на
+  // strict-пути — исполняется ПОСЛЕ коммита apply-транзакции (внутри транзакции
+  // отдельный коннект к тем же строкам дал бы deadlock).
+  for (const change of dbResult.engineChanges ?? []) {
+    await auditEngineStatusChanges(
+      pushActor,
+      change.id,
+      change.entries.map(([code, to]) => ({ code, from: change.prev?.[code] ?? null, to })),
+    );
   }
 
   // (Прежний шаг 3 — проекция в ledger_tx_index — не нужен: журнал в PG пишет сам
