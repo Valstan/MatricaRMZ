@@ -2,7 +2,7 @@
 
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
-**Status:** ACTIVE — трек B (D-281): E5 (заморозка EAV карточек двигателей) в коде; следующий шаг — шаг 5 платежей.
+**Status:** ACTIVE — трек B (D-281): C5 и E5 в `main` (PR #2616, #2617); следующий шаг — шаг 5 платежей (не начат).
 **Updated:** 2026-12-28 (DeepSeek Harness / deepseek-flash session, PC79)
 **Branch:** `main`
 **Last released version:** v3.172.0 на проде (27.12.2026)
@@ -21,18 +21,22 @@
 
 ## Следующий шаг
 
-1. **C5** — готово в коде (PR #2616): гейт `isFrozenEavAttr`
+1. **C5** — готово, в `main` (PR #2616): гейт `isFrozenEavAttr`
    (сервер + клиент) по паре (тип, код), push-backstop, миграция `0161` (снос триггеров и
    `rebuild_erp_contract/counterparty`), EAV-след двери убран, клиентские писатели переведены
    на двери, `mergeCounterparties` выведен.
-2. **E5** — готово в коде (PR #2617, ветка `fix/e5-engine-eav-freeze`): гейт `isFrozenEavAttr` (engine =
+2. **E5** — готово, в `main` (PR #2617, squash `9a2c2ddd`): гейт `isFrozenEavAttr` (engine =
    `ENGINE_CARD_EAV_CODES`) в `setEntityAttribute` сервера/клиента + push-backstop, миграция `0162`
    (снос триггеров и `rebuild_erp_engine_card`), EAV-след убран, аудит статусов — на strict-пути,
    клиентские писатели (`arrival_date`, `contract_id`/`engine_note`, рекламационное зеркало) переведены,
    `engineDedupeService` и скрипты — на strict-дверь.
 3. **Шаг 5 платежей**: гейт `contract_payments`, снос триггера/`sync_contract_payments`, правка
    `rebuild_erp_contract`, `canonicalizeContractSectionKeys`.
-4. Ответ в `mailbox/to-brain` (ack + отчёт по двум проверкам и старту).
+4. ✅ Ответ в `mailbox/to-brain` отправлен 28.12: `2026-12-28-track-b-c5-freeze-started.md`
+   (ack + замер + инвентаризация + C5).
+5. **Директива brain `2026-12-24-canon-write-to-foreign-repo-on-request`** (MUST, ack: line) —
+   не отвечена: привести `AGENTS.md:64/72` к норме D-170 (чужой клон read-only, синхронизация
+   запрещена; запись только по явной заявке и только удалённо, ветка + PR) и отправить ack.
 
 ## Контекст
 
