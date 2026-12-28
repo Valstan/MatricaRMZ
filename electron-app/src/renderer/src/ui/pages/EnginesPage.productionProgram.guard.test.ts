@@ -70,9 +70,10 @@ describe('добавление двигателей в производстве�
       'productionProgramEngineHint(engine)',
     );
     expect(DIALOG, 'причина отказа показывается рядом с двигателем').toContain('{r.reason}');
-    expect(DIALOG, 'двигатель без договора в план не берётся').toContain(
-      'Нет договора — строка плана без него не имеет группы',
+    expect(DIALOG, 'двигатель без договора встаёт в блок «Требует данных»').toContain(
+      'PRODUCTION_PROGRAM_PENDING_GROUP_LABEL',
     );
+    expect(DIALOG, 'причина проблемы берётся из домена').toContain('productionProgramEngineProblem(engine)');
   });
 
   it('двигатель, уже лежащий в плане, повторно не добавляется', () => {

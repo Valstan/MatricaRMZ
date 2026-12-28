@@ -5,6 +5,8 @@ import {
   PRODUCTION_PROGRAM_ITEM_KIND_LABELS,
   PRODUCTION_PROGRAM_ITEM_KINDS,
   PRODUCTION_PROGRAM_ITEM_LIST_TITLE,
+  PRODUCTION_PROGRAM_NO_CONTRACT_NUMBER_NOTE,
+  PRODUCTION_PROGRAM_PENDING_GROUP_LABEL,
   PRODUCTION_PROGRAM_PERIOD_LABELS,
   PRODUCTION_PROGRAM_STATES,
   PRODUCTION_PROGRAM_STATE_LABELS,
@@ -20,6 +22,7 @@ import {
   productionProgramAtPlantEngines,
   productionProgramCounterpartyLabel,
   productionProgramContractCode,
+  productionProgramEngineProblem,
   productionProgramEngineHint,
   productionProgramEngineIndex,
   productionProgramEngineStage,
@@ -2707,22 +2710,23 @@ export function ProductionProgramPage(props: Props) {
       setError(hint.text);
       return;
     }
+    const problem = productionProgramEngineProblem(engine);
     const contractId = String(engine.contractId ?? '');
     const kind = contractId ? await contractKindOf(contractId) : null;
     // Шапка группы — человеческое наименование договора (контрагент и номер).
-    // Наименования нет — строку не берём: без группы строки план не складывается.
-    const groupLabel = contractLabelById.get(contractId) ?? '';
-    if (!groupLabel || groupLabel === 'Договор без номера') {
-      setError(
-        'У двигателя нет наименования договора — строка плана без него не имеет группы. Заведите договор (наименование и номер) и повторите.',
-      );
-      return;
-    }
+    // Наименования нет — строка встаёт в блок «Требует данных» (владелец 29.12.2026):
+    // любая существующая карточка двигателя может быть в плане, хотя бы номером.
+    const existingLabel = contractLabelById.get(contractId) ?? '';
+    const pending = !existingLabel || existingLabel === 'Договор без номера';
+    const groupLabel = pending ? PRODUCTION_PROGRAM_PENDING_GROUP_LABEL : existingLabel;
     const newRow: DraftRow = {
       ...productionProgramRowFromEngine({ id: crypto.randomUUID(), engine, groupLabel, contractKind: kind }),
       orderNo: rowsRef.current.length + 1,
       // Отметки у новой строки нет: её ставит оператор, руками.
       operatorNote: null,
+      ...(pending
+        ? { note: contractId ? PRODUCTION_PROGRAM_NO_CONTRACT_NUMBER_NOTE : problem.text }
+        : {}),
     };
     applyRows((prev) => [...prev, newRow], selectedId);
     setPicker(null);
