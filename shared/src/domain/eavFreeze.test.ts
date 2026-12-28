@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+
+import { frozenEavAttrReason, isFrozenEavAttr } from './eavFreeze.js';
+
+describe('C5: заморозка EAV-кодов договора/контрагента', () => {
+  it('ядро договора и контрагента закрыто', () => {
+    expect(isFrozenEavAttr('contract', 'number')).toBe(true);
+    expect(isFrozenEavAttr('contract', 'customer_id')).toBe(true);
+    expect(isFrozenEavAttr('contract', 'contract_sections')).toBe(true);
+    expect(isFrozenEavAttr('customer', 'name')).toBe(true);
+    expect(isFrozenEavAttr('customer', 'inn')).toBe(true);
+  });
+
+  it('вложения, платежи и чужие типы не закрыты', () => {
+    expect(isFrozenEavAttr('contract', 'has_files')).toBe(false);
+    expect(isFrozenEavAttr('contract', 'attachments')).toBe(false);
+    expect(isFrozenEavAttr('contract', 'contract_payments')).toBe(false);
+    expect(isFrozenEavAttr('engine', 'number')).toBe(false);
+    expect(isFrozenEavAttr('employee', 'name')).toBe(false);
+    expect(isFrozenEavAttr(null, 'name')).toBe(false);
+  });
+
+  it('причина отказа называет пару (тип, код)', () => {
+    expect(frozenEavAttrReason('contract', 'number')).toBe('forbidden:frozen_eav_attr:contract.number');
+  });
+});

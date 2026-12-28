@@ -15,6 +15,8 @@ import {
   collectSupplyRequestEntityReferences,
   collectWorkOrderEntityReferences,
   duplicateBlockReason,
+  isFrozenEavAttr,
+  isFrozenEavAttrCode,
 } from '@matricarmz/shared';
 import type { DuplicateBlockReason } from '@matricarmz/shared';
 
@@ -405,6 +407,22 @@ export async function setEntityAttribute(
       typeId = fallbackTypeId;
     } else {
       typeId = e[0].typeId;
+    }
+
+    // C5 (D-281): ядро договора/контрагента пишется только строгой дверью карточки;
+    // локальный EAV-путь закрыт, чтобы правка не ушла в pending и не ждала отказа сервера.
+    if (isFrozenEavAttrCode(code)) {
+      const typeRow = await db
+        .select({ code: entityTypes.code })
+        .from(entityTypes)
+        .where(eq(entityTypes.id, typeId))
+        .limit(1);
+      if (isFrozenEavAttr(String(typeRow[0]?.code ?? ''), code)) {
+        return {
+          ok: false as const,
+          error: `Поле «${code}» договора/контрагента закрыто в EAV — сохраняйте карточку через её строгую дверь`,
+        };
+      }
     }
 
     const { defs, byCode } = await getDefsByType(db, typeId);
@@ -1137,5 +1155,3 @@ export async function resolveIncomingReferencesAndSoftDelete(
     return { ok: false, error: String(e) };
   }
 }
-
-

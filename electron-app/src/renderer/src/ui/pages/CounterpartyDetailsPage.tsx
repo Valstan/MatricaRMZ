@@ -642,16 +642,18 @@ export function CounterpartyDetailsPage(props: {
             handlers: {
               copy_to_new: () => {
                 void (async () => {
-                  if (!typeId) return;
-                  const created = await window.matrica.admin.entities.create(typeId);
-                  if (created?.ok && 'id' in created) {
-                    await window.matrica.admin.entities.setAttr(created.id, 'name', name.trim() + ' (копия)');
-                    await window.matrica.admin.entities.setAttr(created.id, 'inn', inn.trim() || null);
-                    await window.matrica.admin.entities.setAttr(created.id, 'kpp', kpp.trim() || null);
-                    await window.matrica.admin.entities.setAttr(created.id, 'address', address.trim() || null);
-                    await window.matrica.admin.entities.setAttr(created.id, 'phone', phone.trim() || null);
-                    await window.matrica.admin.entities.setAttr(created.id, 'email', email.trim() || null);
-                  }
+                  // C5: ядро контрагента пишется строгой дверью, не EAV-путём.
+                  const r = (await window.matrica.contracts.counterparty.create({
+                    fields: {
+                      name: name.trim() + ' (копия)',
+                      inn: inn.trim() || null,
+                      kpp: kpp.trim() || null,
+                      address: address.trim() || null,
+                      phone: phone.trim() || null,
+                      email: email.trim() || null,
+                    },
+                  })) as { ok: boolean; error?: string } | null;
+                  if (!r?.ok) setStatus(`Ошибка: ${r?.error ?? 'не удалось создать копию'}`);
                 })();
               },
               save: () => { void saveAllAndClose().catch(() => undefined); },

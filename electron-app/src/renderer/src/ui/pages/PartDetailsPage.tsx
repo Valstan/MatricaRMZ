@@ -332,12 +332,32 @@ export function PartDetailsPage(props: {
       setStatus(`Ошибка: не найден тип справочника "${typeCode}"`);
       return null;
     }
+    // C5: договор и контрагент создаются строгой дверью; прочие справочники — как раньше.
+    if (typeCode === 'contract') {
+      const r = (await window.matrica.contracts.contract.create({
+        fields: { number: clean },
+      })) as { ok: boolean; row?: { id: string }; error?: string } | null;
+      if (!r?.ok || !r.row?.id) {
+        setStatus(`Ошибка: ${r?.error ?? 'не удалось создать договор'}`);
+        return null;
+      }
+      await loadContracts();
+      return r.row.id;
+    }
+    if (typeCode === 'customer') {
+      const r = (await window.matrica.contracts.counterparty.create({
+        fields: { name: clean },
+      })) as { ok: boolean; row?: { id: string }; error?: string } | null;
+      if (!r?.ok || !r.row?.id) {
+        setStatus(`Ошибка: ${r?.error ?? 'не удалось создать контрагента'}`);
+        return null;
+      }
+      await loadCustomers();
+      return r.row.id;
+    }
     const created = await window.matrica.admin.entities.create(String(typeId));
     if (!created?.ok || !created?.id) return null;
-    if (typeCode === 'contract') await window.matrica.admin.entities.setAttr(created.id, 'number', clean);
-    else await window.matrica.admin.entities.setAttr(created.id, 'name', clean);
-    if (typeCode === 'customer') await loadCustomers();
-    if (typeCode === 'contract') await loadContracts();
+    await window.matrica.admin.entities.setAttr(created.id, 'name', clean);
     return created.id;
   }
 
@@ -1019,4 +1039,3 @@ export function PartDetailsPage(props: {
 
   return <div style={{ width: '100%' }}>{cardBody}</div>;
 }
-

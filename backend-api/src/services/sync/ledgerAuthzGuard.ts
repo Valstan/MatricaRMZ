@@ -28,6 +28,8 @@ import {
   isEngineEditBlockedByReservation,
   isEngineReservationGatedOperationType,
   isOperatorRole,
+  isFrozenEavAttr,
+  frozenEavAttrReason,
   isServerOnlyAttrCode,
   isServerManagedSyncTable,
   isServerOwnedAttrDef,
@@ -336,6 +338,16 @@ export async function partitionLedgerInputsByAuthz(
     if (inp.table === SyncTableName.AttributeValues) {
       const attrCode = codeByDefId.get(str(inp.row?.['attribute_def_id'])) ?? null;
       rowAttrCode = attrCode;
+      // C5 (D-281): ядро договора/контрагента в EAV не пишется — ни новым клиентом,
+      // ни старым через push. Отказ строки не роняет батч и называет пару (тип, код).
+      if (isFrozenEavAttr(entityTypeCode, attrCode)) {
+        denied.push({
+          table: inp.table,
+          row_id: inp.row_id,
+          reason: frozenEavAttrReason(entityTypeCode, attrCode),
+        });
+        continue;
+      }
       if (isServerOnlyAttrCode(attrCode)) {
         denied.push({
           table: inp.table,
