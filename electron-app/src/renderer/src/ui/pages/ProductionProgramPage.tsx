@@ -536,6 +536,8 @@ export function ProductionProgramPage(props: Props) {
   const [chartOpen, setChartOpen] = useState(false);
   /** Область графика: год или полгода. */
   const [chartScope, setChartScope] = useState<'year' | 'half'>('year');
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const topToolbarRef = useRef<HTMLDivElement | null>(null);
 
   /**
    * Клиентские метки правок: программа → когда её тронул оператор и какое
@@ -1607,6 +1609,22 @@ export function ProductionProgramPage(props: Props) {
     flushPendingSaves();
     setListMode(true);
   };
+
+  useEffect(() => {
+    const bar = topToolbarRef.current;
+    const page = pageRef.current;
+    if (!bar || !page) return;
+    const apply = () => {
+      page.style.setProperty('--card-action-bar-h', `${Math.round(bar.getBoundingClientRect().height)}px`);
+    };
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(bar);
+    return () => {
+      ro.disconnect();
+      page.style.removeProperty('--card-action-bar-h');
+    };
+  }, []);
 
   // Строки выбранного плана — локальная копия для правки; сохранение уходит на сервер.
   useEffect(() => {
@@ -3537,18 +3555,156 @@ export function ProductionProgramPage(props: Props) {
 
   return (
     <div
+      ref={pageRef}
       className="production-program-page"
       style={{
         display: 'grid',
         gap: 12,
-        // Раскладка — из правил (промт КАРМАНА #179): открытая программа занимает
-        // максимум экрана, а рельс плашек уходит в узкую полосу.
-        gridTemplateColumns: `${layout.listColumn} ${layout.programColumn}`,
         width: '100%',
         minWidth: 0,
         alignItems: 'start',
       }}
     >
+      <div
+        ref={topToolbarRef}
+        data-pp-top-toolbar="true"
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 30,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 6,
+          flexWrap: 'wrap',
+          background: 'var(--surface)',
+          border: '1px solid var(--border)',
+          borderRadius: 8,
+          padding: '6px 8px',
+          minWidth: 0,
+        }}
+      >
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {props.canEdit ? (
+            <Button onClick={() => void createProgram()} disabled={busy} data-pp-action="new-program">
+              + Новый план
+            </Button>
+          ) : null}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              if (programOpen) setListMode(true);
+              setCatalogMode(!catalogMode);
+            }}
+            data-pp-action="toggle-catalog"
+            title={catalogMode ? 'Показать плоский список программ' : 'Показать каталог по периодам'}
+          >
+            {catalogMode ? 'Плоский список' : 'Каталог'}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={toggleListView}
+            data-pp-action="toggle-list"
+            title={listCards ? 'Свернуть список программ' : 'Развернуть список программ'}
+          >
+            {listCards ? 'Свернуть список' : 'Развернуть список'}
+          </Button>
+          <AiSectionButton
+            section="production_program"
+            context={{ programTitle: selected?.title ?? '' }}
+          />
+        </div>
+        <PageToolbar layoutId="toolbar:production-program">
+          <Button key="save" onClick={() => void saveProgram()} disabled={busy || !props.canEdit || !programOpen} data-pp-action="save">
+            Сохранить
+          </Button>
+          <Button
+            key="recheck"
+            variant="ghost"
+            onClick={() => void recheckPending({ manual: true })}
+            disabled={!props.canEdit || rows.length === 0 || !programOpen}
+            title="Перепроверить строки, ждущие данных: они уедут в свои договоры"
+            data-pp-action="recheck"
+          >
+            Перепроверить
+          </Button>
+          <Button key="print" variant="ghost" onClick={openPrintPreview} disabled={!programOpen} data-pp-action="print">
+            Печать
+          </Button>
+          <Button
+            key="scan"
+            variant="ghost"
+            onClick={openProgramScan}
+            disabled={!props.canViewFiles || !props.canUploadFiles || !props.canEdit || !programOpen}
+            title="Отсканировать документ и вернуть его в эту производственную программу"
+            data-pp-action="scan"
+          >
+            Сканировать
+          </Button>
+          <Button
+            key="word"
+            variant="ghost"
+            onClick={() => void exportProgram('docx')}
+            disabled={!exportBundle || exportBusy !== null || !programOpen}
+            title="Выгрузить план в Word"
+            data-pp-action="word"
+          >
+            {exportBusy === 'docx' ? 'Готовим…' : 'В Word'}
+          </Button>
+          <Button
+            key="excel"
+            variant="ghost"
+            onClick={() => void exportProgram('xlsx')}
+            disabled={!exportBundle || exportBusy !== null || !programOpen}
+            title="Выгрузить план в Excel"
+            data-pp-action="excel"
+          >
+            {exportBusy === 'xlsx' ? 'Готовим…' : 'В Excel'}
+          </Button>
+          {programOpen && exportBundle ? (
+            <MailSendButton
+              key="mail"
+              subject={`${selected.title} — производственная программа`}
+              summary={[
+                selected.title,
+                formatProductionProgramPeriod({ start: selected.periodStart, end: selected.periodEnd }),
+                `${exportBundle.rows.length} двиг.`,
+                selected.shop,
+              ]}
+              body={() => listToText(exportBundle.fields, exportBundle.rows)}
+              attachment={() => ({ kind: 'list', format: 'docx', spec: exportBundle.spec })}
+              label="Почта"
+              dataAttr="pp"
+            />
+          ) : null}
+          <Button
+            key="copy"
+            variant="ghost"
+            onClick={() => void copyProgramToClipboard()}
+            disabled={rows.length === 0 || !programOpen}
+            title="Скопировать план в буфер обмена — вставится таблицей"
+            data-pp-action="copy"
+          >
+            Скопировать
+          </Button>
+          {props.canEdit ? (
+            <Button key="delete" variant="ghost" onClick={() => void removeProgram()} disabled={busy || !programOpen} data-pp-action="delete">
+              Удалить
+            </Button>
+          ) : null}
+        </PageToolbar>
+      </div>
+      <div
+        style={{
+          display: 'grid',
+          gap: 12,
+          gridTemplateColumns: `${layout.listColumn} ${layout.programColumn}`,
+          width: '100%',
+          minWidth: 0,
+          alignItems: 'start',
+        }}
+      >
       {/* ЛЕВАЯ ЧАСТЬ — каталог программ (год → месяц → половина → цех → программа)
           либо рельс плашек. Каталог — основной вид: программы лежат по полмесяца
           и по цехам, и искать «программу цеха 2 за ноябрь» перебором больше не
@@ -3557,45 +3713,7 @@ export function ProductionProgramPage(props: Props) {
         <SectionCard
           title="Производственные программы"
         >
-          {/* Ряд действий — ОТДЕЛЬНОЙ строкой над каталогом, а не в шапке карточки:
-              колонка узкая, в шапке двум кнопкам места не хватает, и «ИИваныч»
-              уезжал на вторую строку. Требование владельца (10.12.2026): «ИИваныч»
-              рядом с «Новый план», на одном уровне в ряду. Ряд переносится на
-              узком экране (кнопки не режутся). */}
-          <div
-            style={{
-              display: 'flex',
-              gap: 8,
-              alignItems: 'center',
-              justifyContent: 'flex-end',
-              flexWrap: 'wrap',
-              marginBottom: 8,
-            }}
-          >
-            {props.canEdit ? (
-              <Button onClick={() => void createProgram()} disabled={busy}>
-                Новый план
-              </Button>
-            ) : null}
-            <AiSectionButton
-              section="production_program"
-              context={{ programTitle: selected?.title ?? '' }}
-            />
-          </div>
           <div style={{ display: 'grid', gap: 8 }}>
-            {/* Переключатель вида списка — рядом с плашками, а не в шапке карточки:
-                в шапке он отбирал бы место у названия раздела. */}
-            <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setCatalogMode(false)}
-                data-pp-action="toggle-catalog"
-                title="Показать плоский список программ"
-              >
-                Плоский список
-              </Button>
-            </div>
             {programs.length === 0 ? (
               <div className="ui-muted" style={{ fontSize: 12 }}>
                 Планов пока нет
@@ -3618,52 +3736,7 @@ export function ProductionProgramPage(props: Props) {
         <SectionCard
           title="Производственные программы"
         >
-          {/* Тот же ряд действий, что и в каталоге: «Новый план» и «ИИваныч»
-              на одном уровне, отдельной строкой (в шапке карточки места на две
-              кнопки не хватает — колонка узкая). */}
-          <div
-            style={{
-              display: 'flex',
-              gap: 8,
-              alignItems: 'center',
-              justifyContent: 'flex-end',
-              flexWrap: 'wrap',
-              marginBottom: 8,
-            }}
-          >
-            {props.canEdit ? (
-              <Button onClick={() => void createProgram()} disabled={busy}>
-                Новый план
-              </Button>
-            ) : null}
-            <AiSectionButton
-              section="production_program"
-              context={{ programTitle: selected?.title ?? '' }}
-            />
-          </div>
           <div style={{ display: 'grid', gap: 8 }}>
-            {/* Переключатель списка — рядом с плашками, а не в шапке карточки:
-                в шапке он отбирал бы место у названия раздела. */}
-            <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setCatalogMode(true)}
-                data-pp-action="toggle-catalog"
-                title="Показать каталог по периодам"
-              >
-                Каталог
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={toggleListView}
-                data-pp-action="toggle-list"
-                title={listCards ? 'Свернуть список программ' : 'Развернуть список программ'}
-              >
-                {listCards ? 'Свернуть список' : 'Развернуть список'}
-              </Button>
-            </div>
             {programs.length === 0 ? (
               <div className="ui-muted" style={{ fontSize: 12 }}>
                 Планов пока нет
@@ -3700,28 +3773,6 @@ export function ProductionProgramPage(props: Props) {
               style={{ fontSize: 11, padding: '2px 4px', minWidth: 0, whiteSpace: 'nowrap' }}
             >
               К списку
-            </Button>
-          ) : null}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={toggleListView}
-            data-pp-action="toggle-list"
-            title={listCards ? 'Свернуть список программ' : 'Развернуть список программ'}
-            style={{ fontSize: 11, padding: '2px 4px', minWidth: 0, whiteSpace: 'nowrap' }}
-          >
-            {listCards ? 'Свернуть' : 'Развернуть'}
-          </Button>
-          {props.canEdit ? (
-            <Button
-              size="sm"
-              onClick={() => void createProgram()}
-              disabled={busy}
-              title="Новый план"
-              data-pp-action="new-program"
-              style={{ fontSize: 12, padding: '2px 6px', minWidth: 0 }}
-            >
-              +
             </Button>
           ) : null}
           {programs.length === 0 ? (
@@ -3803,110 +3854,6 @@ export function ProductionProgramPage(props: Props) {
                 </div>
               </div>
 
-              {/* Ряд управляющих кнопок модуля (промты КАРМАНА #50/#51): сохранить, печать,
-                  Word, Excel, почта, буфер. Тот же ряд, что в списках: что не поместилось —
-                  уезжает в меню «⋯». Права не расширяем: печать и выгрузка доступны всем,
-                  кто видит модуль, — как и раньше. */}
-              <div style={{ marginBottom: 10 }}>
-                <PageToolbar layoutId="toolbar:production-program">
-                <Button key="save" onClick={() => void saveProgram()} disabled={busy || !props.canEdit} data-pp-action="save">
-                  Сохранить
-                </Button>
-                {/* Перепроверка блока «Требует данных»: строки без договора ищут
-                    свою карточку и уезжают в свой договор, когда он появился
-                    (промт КАРМАНА #64, ответы владельца #66). */}
-                <Button
-                  key="recheck"
-                  variant="ghost"
-                  onClick={() => void recheckPending({ manual: true })}
-                  disabled={!props.canEdit || rows.length === 0}
-                  title="Перепроверить строки, ждущие данных: они уедут в свои договоры"
-                  data-pp-action="recheck"
-                >
-                  Перепроверить
-                </Button>
-                <Button key="print" variant="ghost" onClick={openPrintPreview} data-pp-action="print">
-                  Печать
-                </Button>
-                {/* Сканирование (заказ владельца 09.12.2026): распечатанную программу
-                    с подписями оператор отсканирует и вернёт в эту же программу —
-                    для истории и подтверждения выполнения.
-
-                    Съёмку делает общий модуль сканирования из «Фотодокументов»
-                    (`AttachmentsPanel` → `ScanSettingsDialog` → `scannerService` в
-                    main): своего сканера в программе не заводим. Поэтому кнопка
-                    открывает вкладку «Фото и документы» и просит панель открыть
-                    окно скана — скан уходит в перечень файлов ЭТОЙ программы
-                    (`scope: production_program`, дельта в `attachments`).
-
-                    Подписи программы сканирование не трогает: правка файлов уходит
-                    ДЕЛЬТОЙ (`attachments` без полей шапки), поэтому слоты подписей
-                    у утверждённой программы остаются тем же снимком, что и до
-                    скана, а статус не меняется (вложение — доказательство, а не
-                    статус; решение совета 04.12.2026). */}
-                <Button
-                  key="scan"
-                  variant="ghost"
-                  onClick={openProgramScan}
-                  disabled={!props.canViewFiles || !props.canUploadFiles || !props.canEdit}
-                  title="Отсканировать документ и вернуть его в эту производственную программу"
-                  data-pp-action="scan"
-                >
-                  Сканировать
-                </Button>
-                <Button
-                  key="word"
-                  variant="ghost"
-                  onClick={() => void exportProgram('docx')}
-                  disabled={!exportBundle || exportBusy !== null}
-                  title="Выгрузить план в Word"
-                  data-pp-action="word"
-                >
-                  {exportBusy === 'docx' ? 'Готовим…' : 'В Word'}
-                </Button>
-                <Button
-                  key="excel"
-                  variant="ghost"
-                  onClick={() => void exportProgram('xlsx')}
-                  disabled={!exportBundle || exportBusy !== null}
-                  title="Выгрузить план в Excel"
-                  data-pp-action="excel"
-                >
-                  {exportBusy === 'xlsx' ? 'Готовим…' : 'В Excel'}
-                </Button>
-                {exportBundle ? (
-                  <MailSendButton
-                    key="mail"
-                    subject={`${selected.title} — производственная программа`}
-                    summary={[
-                      selected.title,
-                      formatProductionProgramPeriod({ start: selected.periodStart, end: selected.periodEnd }),
-                      `${exportBundle.rows.length} двиг.`,
-                      selected.shop,
-                    ]}
-                    body={() => listToText(exportBundle.fields, exportBundle.rows)}
-                    attachment={() => ({ kind: 'list', format: 'docx', spec: exportBundle.spec })}
-                    label="Почта"
-                    dataAttr="pp"
-                  />
-                ) : null}
-                <Button
-                  key="copy"
-                  variant="ghost"
-                  onClick={() => void copyProgramToClipboard()}
-                  disabled={rows.length === 0}
-                  title="Скопировать план в буфер обмена — вставится таблицей"
-                  data-pp-action="copy"
-                >
-                  Скопировать
-                </Button>
-                {props.canEdit ? (
-                  <Button key="delete" variant="ghost" onClick={() => void removeProgram()} disabled={busy} data-pp-action="delete">
-                    Удалить
-                  </Button>
-                ) : null}
-                </PageToolbar>
-              </div>
               {/* Шапка программы. Раньше поля стояли в одной сетке `auto-fit` без `min-width: 0`
                   у контролов: у грид-элемента `min-width: auto` = собственная min-content ширина,
                   а у инпута в планшетных токенах (16px) она шире трека ⇒ поле вылезало из своего
@@ -4794,6 +4741,7 @@ export function ProductionProgramPage(props: Props) {
             </div>
           </div>
         ) : null}
+      </div>
       </div>
 
       {/* График «план и выполнение» по половинам месяца — по кнопке в развёрнутом
