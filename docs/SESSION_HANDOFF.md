@@ -2,12 +2,12 @@
 
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
-**Status:** ACTIVE — трек B (D-281): заморозки C5, E5 и шаг 5 платежей в `main` (PR #2616, #2617, #2619); следующий шаг — B5/B6 отдельным проектированием.
+**Status:** ACTIVE — трек B (D-281): заморозки C5, E5 и шаг 5 платежей в `main` (PR #2616, #2617, #2619); B5/B6 — проект DRAFT (PR #2621), B5a-1 (зеркало услуг) в `main` (PR #2622); следующий шаг — B5a-2.
 **Updated:** 2026-12-28 (DeepSeek Harness / deepseek-flash session, PC79)
 **Branch:** `main`
 **Last released version:** v3.172.0 на проде (27.12.2026)
 
-## Текущая нитка: трек B — заморозки EAV (D-281)
+## Текущая нитка: трек B (D-281) — заморозки сделаны, идёт B5/B6
 
 Письмо brain `2026-12-24-mandate-resume-track-b-freezes` (MUST, ack: line) — ответ отправлен:
 `mailbox/to-brain/2026-12-28-track-b-c5-freeze-started.md` (ack + замер + инвентаризация + C5 PR #2616).
@@ -17,8 +17,8 @@
 [`plans/track-b-eav-writers-inventory-2026-12.md`](plans/track-b-eav-writers-inventory-2026-12.md).
 
 Октябрьские планы C1–C4 / E1–E4 / платежи 1–4 фактически выкачены в `v3.64.0`; шапки
-`contract-cutover-2026-10.md` и `contract-payments-strict-2026-10.md` (IN REVIEW) и
-`engine-cards-strict-2026-10.md` (ACTIVE) — привести к факту.
+`contract-cutover-2026-10.md`, `contract-payments-strict-2026-10.md` и
+`engine-cards-strict-2026-10.md` приведены к факту (C5/E5/шаг 5 — в `main`).
 
 ## Сделано в треке B (заморозки)
 
@@ -51,20 +51,26 @@
   B5a-1 (услуги): зеркало `service` → `directory_services` + pull-only синк (миграция 0164) —
   в `main` (PR #2622, squash `4efc7d8b`); следующий шаг B5a-2 — переключить читателей на
   строгую реплику и заморозить EAV `service` после флипа записи (дверь/push услуг).
+  B5a-2 начинать с разведки читателей услуг (`AdminPage`/`SimpleMasterdataDetailsPage` ещё
+  читают EAV-сущности; серверный `warehouseService` уже резолвит `directoryServices`);
+  заморозка EAV `service` требует флипа записи (дверь или push `directory_services`).
 - Хвосты заморозок: `payments_json` — замороженное зеркало эпохи cutover (C5 снял `rebuild_erp_contract`);
   читатели зеркала (`llmTools`, счётчик «горящих» в `ContractsPage`) — на strict-таблицы платежей;
   исторические импортёры двигателей и `seedPortfolioDemo` падают громко.
-- Выпустить ли **v3.173.0** с PR #2614 и миграциями 0161–0163 — решение владельца; на прод заморозки ещё не выкачены.
+- Выпустить ли **v3.173.0** с PR #2614 и миграциями 0161–0164 — решение владельца; на прод заморозки и B5a-1 ещё не выкачены.
 
 ## Контекст
 
 - Релиз v3.172.0 (PR #2613, теги `v3.172.0` и `android-v3.172.0`) на проде; миграции 0157–0160 применены.
-  В `main` накоплены 0161–0163 (заморозки) — на прод не выкачены.
+  В `main` накоплены 0161–0164 (заморозки + зеркало услуг) — на прод не выкачены.
 - 27.12 после релиза в `main` PR #2614: бюджет воркера MiniMax (`x-matrica-timeout-ms`, проба 90 с,
   лог-анализ 180 с), `deploy-backend.sh` перезапускает воркер (и при `rollback`); на прод ещё не выкачено.
 - ИИ-контур: DeepSeek `402 Insufficient Balance`; пул MiniMax — 187 аккаунтов, 186 токенов
   просрочены; воркер ограничен `KARMAN_MINIMAX_EMAILS` на аккаунт 264.
 - Стенд `lane3` остановлен, Node-ABI `better-sqlite3` возвращён. Открытых PR нет.
+- Локальные ветки прошлых сессий не тронуты (не мои, в `main` их содержимого нет как merge):
+  `chore/session-handoff-2026-12-25`, `feat/assembly-reports-cost`,
+  `feat/engine-bulk-intake-multi-brand`, `feat/part-instances-lot-link`, `feat/part-lots-scrap-writeoff`.
 
 ## Что не сработало
 
@@ -77,7 +83,7 @@
 
 - Полевая приёмка v3.172.0: партии, «Валентинки», ИИ-совет умного переноса.
 - Боевые книги умного переноса: можно ли гонять на копии реальной книги.
-- Выпустить ли v3.173.0 с PR #2614 и заморозками 0161–0163 — в прод ещё не выкачено.
+- Выпустить ли v3.173.0 с PR #2614, заморозками и B5a-1 (миграции 0161–0164) — в прод ещё не выкачено.
 - Пул MiniMax: пополнить баланс DeepSeek, обновить токены и снять фильтр на 264.
 
 ## Не забыть (low-priority)
