@@ -133,7 +133,7 @@ function toolbarOf(page: string): string {
 }
 
 describe('панель кнопок: общее поле поиска и короткие подписи', () => {
-  it('поле одно на все списки и при фокусе всплывает НАД рядом (10.12.2026)', () => {
+  it('поле одно на все списки и при фокусе остаётся на месте слота (29.12.2026)', () => {
     expect(SEARCH_FIELD).toContain('export function ToolbarSearchField');
     expect(SEARCH_FIELD).toContain('data-toolbar-search');
     expect(SEARCH_FIELD).toContain('data-toolbar-search-expanded');
@@ -142,17 +142,19 @@ describe('панель кнопок: общее поле поиска и кор�
     // (см. комментарий в PageToolbar).
     expect(SEARCH_FIELD).toContain("position: 'fixed'");
     expect(SEARCH_FIELD).toContain("position: 'relative'");
-    // Карточка — над рядом, а не поверх кнопок: снизу запас, сверху прижим к краю окна.
-    expect(SEARCH_FIELD).toContain('const FLOAT_GAP = 6;');
+    // Карточка — на месте слота: без «всплытия над рядом» и без прыжка к шапке.
     expect(SEARCH_FIELD).toContain('const EDGE = 8;');
+    expect(SEARCH_FIELD).not.toContain('const FLOAT_GAP = 6;');
+    expect(SEARCH_FIELD).not.toContain('const above = s.top - height - FLOAT_GAP;');
+    expect(SEARCH_FIELD).toContain('top = clamp(s.top, EDGE, Math.max(EDGE, window.innerHeight - height - EDGE));');
   });
 
   it('всплывшее поле не перекрывает кнопки ряда — слот в ряду держит ширину', () => {
     // Ряд кнопок не прыгает: слот поля в ряду сохраняет ширину, а сама карточка
-    // (с «Везде» и полем ввода) уходит из потока и встаёт над рядом.
+    // (с «Везде» и полем ввода) уходит из потока и встаёт на месте слота.
     expect(SEARCH_FIELD).toContain('data-toolbar-search-slot');
     expect(SEARCH_FIELD).toContain('width: collapsedWidth ?? undefined');
-    expect(SEARCH_FIELD).toContain('const above = s.top - height - FLOAT_GAP;');
+    expect(SEARCH_FIELD).toContain('left = clamp(s.left, EDGE, Math.max(EDGE, window.innerWidth - EDGE));');
     // Поле растёт по набранному тексту, но не шире потолка.
     expect(SEARCH_FIELD).toContain('const MAX_WIDTH = 480;');
     expect(SEARCH_FIELD).toContain('setTextWidth(');
