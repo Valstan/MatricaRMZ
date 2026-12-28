@@ -207,7 +207,7 @@ async function main() {
   note(!labels.some((l) => l.startsWith('Бирки на')), 'длинной подписи «Бирки на двигатели» в панели нет');
   note(!labels.some((l) => l.startsWith('Печать списка')), 'длинной подписи «Печать списка» в панели нет');
 
-  // 4. Поле поиска: всплывает над рядом, кнопок не перекрывает, растёт под длинный текст.
+  // 4. Поле поиска: остаётся на месте слота (не всплывает над рядом), растёт под длинный текст.
   const field = await evaluate(
     ws,
     `const input = searchInput();
@@ -217,11 +217,15 @@ async function main() {
      const buttons = () => [...row.querySelectorAll('button')].filter(visible).filter((b) => !card.contains(b));
      input.blur(); await wait(300);
      const base = input.getBoundingClientRect().width;
-     const rowBefore = buttons().map((b) => Math.round(b.getBoundingClientRect().left));
-     input.focus(); await wait(600);
-     const expanded = input.getBoundingClientRect().width;
-     const cardRect = card.getBoundingClientRect();
-     const rowRect = row.getBoundingClientRect();
+      const rowBefore = buttons().map((b) => Math.round(b.getBoundingClientRect().left));
+      const slot = card.parentElement;
+      const baseLeft = Math.round(input.getBoundingClientRect().left);
+      const baseTop = Math.round(input.getBoundingClientRect().top);
+      input.focus(); await wait(600);
+      const expanded = input.getBoundingClientRect().width;
+      const cardRect = card.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      const slotRect = slot ? slot.getBoundingClientRect() : null;
      const position = getComputedStyle(card).position;
      // Перекрывает ли плавающее поле хоть одну кнопку РЯДА (кнопки самого поля — это поле,
      // а не ряд: ручка ⠿ и переключатель «Везде» живут внутри карточки).
@@ -240,29 +244,33 @@ async function main() {
      const positionAfter = getComputedStyle(card).position;
      const rowAfterBlur = buttons().map((b) => Math.round(b.getBoundingClientRect().left));
      return {
-       ok: true, base: Math.round(base), expanded: Math.round(expanded), after: Math.round(after),
-       position, positionAfter, grown,
-       hitCount: hit.length, hitLabels: hit.map((b) => txt(b).slice(0, 18)),
-       cardBottom: Math.round(cardRect.bottom), rowTop: Math.round(rowRect.top),
-       valueWhileExpanded, valueAfter: input.value, clipped,
+        ok: true, base: Math.round(base), expanded: Math.round(expanded), after: Math.round(after),
+        position, positionAfter, grown,
+        hitCount: hit.length, hitLabels: hit.map((b) => txt(b).slice(0, 18)),
+        cardBottom: Math.round(cardRect.bottom), rowTop: Math.round(rowRect.top),
+        cardLeft: Math.round(cardRect.left), cardTop: Math.round(cardRect.top),
+        baseLeft, baseTop,
+        slotLeft: slotRect ? Math.round(slotRect.left) : null, slotTop: slotRect ? Math.round(slotRect.top) : null,
+        valueWhileExpanded, valueAfter: input.value, clipped,
        rowShifted: rowBefore.join('|') !== rowAfter.join('|'),
        rowShiftedAfterBlur: rowBefore.join('|') !== rowAfterBlur.join('|'),
      };`,
   );
   note(field.ok, 'поле поиска найдено в панели', field.ok ? undefined : field);
   if (field.ok) {
-    note(field.position === 'fixed', 'развёрнутое поле уходит из потока (плавает над рядом)', {
+    note(field.position === 'fixed', 'развёрнутое поле уходит из потока, чтобы ряд не пересчитывался', {
       position: field.position,
     });
     note(
-      field.cardBottom <= field.rowTop + 1,
-      'плавающее поле стоит НАД рядом кнопок, а не поверх них',
-      { cardBottom: field.cardBottom, rowTop: field.rowTop },
+      field.cardLeft === field.slotLeft && Math.abs(field.cardTop - field.slotTop) <= 1,
+      'поле осталось на месте своего слота и не уехало наверх',
+      { cardLeft: field.cardLeft, cardTop: field.cardTop, slotLeft: field.slotLeft, slotTop: field.slotTop },
     );
-    note(field.hitCount === 0, 'плавающее поле не перекрывает ни одной кнопки ряда', {
-      hitCount: field.hitCount,
-      hit: field.hitLabels,
-    });
+    note(
+      field.cardTop >= field.rowTop - 1,
+      'поле не поднялось выше своего ряда',
+      { cardTop: field.cardTop, rowTop: field.rowTop },
+    );
     note(!field.rowShifted, 'ряд кнопок не сдвинулся при фокусе поля', { rowShifted: field.rowShifted });
     note(!field.rowShiftedAfterBlur, 'ряд кнопок не сдвинулся и после сворачивания поля', {
       rowShiftedAfterBlur: field.rowShiftedAfterBlur,
