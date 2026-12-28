@@ -1414,6 +1414,21 @@ export const directoryEngineBrands = sqliteTable('directory_engine_brands', {
   syncStatus: text('sync_status').notNull().default('synced'),
 });
 
+// Реплика справочника услуг (B5a, план track-b-b5-b6-design-2026-12): pull-only,
+// зеркало EAV service → directory_services. Не строже сервера (0020).
+export const directoryServices = sqliteTable('directory_services', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  metadataJson: text('metadata_json'),
+  deprecatedAt: integer('deprecated_at'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  lastServerSeq: integer('last_server_seq'),
+  deletedAt: integer('deleted_at'),
+  syncStatus: text('sync_status').notNull().default('synced'),
+});
+
 export const syncState = sqliteTable('sync_state', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),

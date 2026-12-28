@@ -25,6 +25,7 @@ import { ne } from 'drizzle-orm';
 import { db } from '../../database/db.js';
 import {
   directoryEngineBrands,
+  directoryServices,
   erpContractPaymentSlots,
   erpContractPayments,
   erpContracts,
@@ -105,6 +106,19 @@ export function toContractInput(r: Record<string, unknown>): SyncWriteInput {
 
 export function toEngineBrandInput(r: Record<string, unknown>): SyncWriteInput {
   return toInput(SyncTableName.DirectoryEngineBrands, r, (row) => ({
+    id: String(row['id']),
+    name: String(row['name']),
+    is_active: Boolean(row['isActive']),
+    metadata_json: row['metadataJson'] == null ? null : String(row['metadataJson']),
+    deprecated_at: row['deprecatedAt'] == null ? null : Number(row['deprecatedAt']),
+    created_at: Number(row['createdAt']),
+    updated_at: Number(row['updatedAt']),
+    deleted_at: row['deletedAt'] == null ? null : Number(row['deletedAt']),
+  }));
+}
+
+export function toServiceInput(r: Record<string, unknown>): SyncWriteInput {
+  return toInput(SyncTableName.DirectoryServices, r, (row) => ({
     id: String(row['id']),
     name: String(row['name']),
     is_active: Boolean(row['isActive']),
@@ -248,6 +262,7 @@ export async function publishPendingDictionaries(): Promise<number> {
     { table: erpCounterparties, toInput: toCounterpartyInput },
     { table: erpContracts, toInput: toContractInput },
     { table: directoryEngineBrands, toInput: toEngineBrandInput },
+    { table: directoryServices, toInput: toServiceInput },
     // Слоты/платежи договоров (contract-payments-strict-2026-10): слоты после договоров
     // (FK contract_id), платежи после слотов — тот же приём, что договоры после заказчиков.
     { table: erpContractPaymentSlots, toInput: toPaymentSlotInput },

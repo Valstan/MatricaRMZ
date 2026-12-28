@@ -262,6 +262,14 @@ export const directoryEngineBrandRowSchema = z.object({
   deprecated_at: z.number().int().nullable().optional(),
 });
 
+export const directoryServiceRowSchema = z.object({
+  ...baseRowFields,
+  name: z.string(),
+  is_active: z.boolean(),
+  metadata_json: z.string().nullable().optional(),
+  deprecated_at: z.number().int().nullable().optional(),
+});
+
 export const erpContractPaymentSlotRowSchema = z.object({
   ...baseRowFields,
   contract_id: z.string().uuid(),
@@ -816,6 +824,7 @@ export const syncRowSchemaByTable = {
   [SyncTableName.ErpCounterparties]: erpCounterpartyRowSchema,
   [SyncTableName.ErpContracts]: erpContractRowSchema,
   [SyncTableName.DirectoryEngineBrands]: directoryEngineBrandRowSchema,
+  [SyncTableName.DirectoryServices]: directoryServiceRowSchema,
   [SyncTableName.Users]: userRowSchema,
   [SyncTableName.UserSectionAccess]: userSectionAccessRowSchema,
   [SyncTableName.ErpContractPaymentSlots]: erpContractPaymentSlotRowSchema,

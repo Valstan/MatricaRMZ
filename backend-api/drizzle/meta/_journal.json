@@ -1170,6 +1170,13 @@
       "when": 1798459584193,
       "tag": "0163_contract_payments_eav_freeze",
       "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
+      "when": 1798482446150,
+      "tag": "0164_directory_services_mirror",
+      "breakpoints": true
     }
   ]
 }

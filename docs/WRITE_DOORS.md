@@ -46,6 +46,7 @@
 | `erp_counterparties` | server | backstop server-managed | ничего |
 | `erp_contracts` | server | backstop server-managed | ничего |
 | `directory_engine_brands` | server | backstop server-managed | ничего |
+| `directory_services` | server | backstop server-managed | ничего (B5a: зеркало EAV `service`, pull-only) |
 | `users` | server | backstop server-managed | ничего |
 | `user_section_access` | server | backstop server-managed | ничего |
 | `erp_contract_payment_slots` | permission | `contracts.edit` | по праву (бухгалтерия и планшет в цеху, офлайн) |

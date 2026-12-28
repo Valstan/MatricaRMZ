@@ -44,6 +44,9 @@ export const SyncTableName = {
   ErpCounterparties: 'erp_counterparties',
   ErpContracts: 'erp_contracts',
   DirectoryEngineBrands: 'directory_engine_brands',
+  // Зеркало справочника услуг (B5a, план track-b-b5-b6-design-2026-12): триггеры EAV
+  // service → directory_services, публикатор словарей. Pull-only: EAV пока источник правды.
+  DirectoryServices: 'directory_services',
   Users: 'users',
   UserSectionAccess: 'user_section_access',
   // Платежи контрактов (план contract-payments-strict-2026-10): строгие нормализованные
@@ -133,4 +136,3 @@ export const SyncTableName = {
 } as const;
 
 export type SyncTableName = (typeof SyncTableName)[keyof typeof SyncTableName];
-

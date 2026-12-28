@@ -57,6 +57,7 @@ import {
   ppePrintTemplateRowSchema,
   signatureDefaultRowSchema,
   directoryEngineBrandRowSchema,
+  directoryServiceRowSchema,
   erpProductionProgramRowSchema,
   erpProductionProgramLineRowSchema,
   erpEngineReclamationRowSchema,
@@ -441,6 +442,13 @@ const ERP_CONTRACT_FIELDS = withBase(
 );
 
 const DIRECTORY_ENGINE_BRAND_FIELDS = withBase(
+  { db: 'name', dto: 'name' },
+  { db: 'isActive', dto: 'is_active' },
+  { db: 'metadataJson', dto: 'metadata_json' },
+  { db: 'deprecatedAt', dto: 'deprecated_at' },
+);
+
+const DIRECTORY_SERVICE_FIELDS = withBase(
   { db: 'name', dto: 'name' },
   { db: 'isActive', dto: 'is_active' },
   { db: 'metadataJson', dto: 'metadata_json' },
@@ -1121,6 +1129,14 @@ const ENTRIES: readonly SyncTableEntry[] = [
     ledgerName: SyncTableName.DirectoryEngineBrands,
     schema: directoryEngineBrandRowSchema,
     fields: DIRECTORY_ENGINE_BRAND_FIELDS,
+    conflictTarget: ['id'],
+    dependsOn: [],
+  },
+  {
+    syncName: SyncTableName.DirectoryServices,
+    ledgerName: SyncTableName.DirectoryServices,
+    schema: directoryServiceRowSchema,
+    fields: DIRECTORY_SERVICE_FIELDS,
     conflictTarget: ['id'],
     dependsOn: [],
   },

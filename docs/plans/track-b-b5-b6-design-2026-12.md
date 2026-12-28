@@ -36,6 +36,11 @@
   (pull-only, по образцу `directory_engine_brands`, миграция `0102`), бэкфилл из EAV,
   заморозить EAV-код `name` типа `service` (C5-механизм). Читателей перевести на
   строгую таблицу/реплику.
+- **B5a-1 сделано (28.12.2026, PR #2622):** зеркало EAV `service` → `directory_services`
+  (миграция `0164`: синк-колонки, бэкфилл, триггеры `mirror_directory_service_entity` /
+  `mirror_directory_service_name_attr`), таблица в контракте синка (pull-only, реплика
+  клиента + публикатор словарей). EAV пока источник правды; заморозка EAV `service`
+  (B5a-2) — после флипа записи (дверь услуг / push), это отдельный шаг.
 
 ### 1.2 Складские справочники (`nomenclature_group`, `unit`, `stock_write_off_reason`)
 

@@ -45,6 +45,7 @@ import {
   erpProductCards,
   erpProductCardNumbers,
   directoryEngineBrands,
+  directoryServices,
   erpEngineInstances,
   erpEngineInventoryLines,
   erpEngineAssemblyBom,
@@ -148,6 +149,10 @@ const PG_SYNC_TABLES: Record<
   [SyncTableName.DirectoryEngineBrands]: {
     drizzle: directoryEngineBrands,
     toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryEngineBrands, r),
+  },
+  [SyncTableName.DirectoryServices]: {
+    drizzle: directoryServices,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryServices, r),
   },
   [SyncTableName.Users]: { drizzle: users, toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.Users, r) },
   [SyncTableName.UserSectionAccess]: {

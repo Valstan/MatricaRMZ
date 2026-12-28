@@ -151,6 +151,7 @@ export const GUARDED_SYNC_TABLES: readonly GuardedSyncTable[] = [
   { table: 'erp_counterparties', kind: 'mirror', why: 'зеркало контрагентов (сборщик словарей) — без номера теряются названия, ИНН, КПП, адреса' },
   { table: 'erp_contracts', kind: 'mirror', why: 'зеркало договоров (сборщик словарей) — без номера договор парку не приедет' },
   { table: 'directory_engine_brands', kind: 'mirror', why: 'зеркало марок двигателей (сборщик словарей)' },
+  { table: 'directory_services', kind: 'mirror', why: 'зеркало услуг (сборщик словарей, B5a)' },
   { table: 'erp_engine_numbers', kind: 'mirror', why: 'реестр номеров РМЗ: сервер выдаёт номер, публикатор зеркала ведёт строку в журнал' },
   { table: 'erp_employee_cards', kind: 'mirror', why: 'карточки сотрудников (ЗУП): публикатор зеркала доводит строку до журнала' },
   { table: 'ppe_norm_sets', kind: 'mirror', why: 'наборы норм СИЗ: публикатор зеркала доводит строку до журнала' },

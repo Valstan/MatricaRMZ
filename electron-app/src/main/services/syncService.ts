@@ -61,6 +61,7 @@ import {
   erpProductCardNumbers,
   erpEmployeeCards,
   directoryEngineBrands,
+  directoryServices,
   ppeNormSets,
   ppeNormLines,
   ppeOccupationRef,
@@ -2434,6 +2435,7 @@ async function applyPulledChanges(
     [SyncTableName.ErpCounterparties]: [],
     [SyncTableName.ErpContracts]: [],
     [SyncTableName.DirectoryEngineBrands]: [],
+    [SyncTableName.DirectoryServices]: [],
     [SyncTableName.ErpContractPaymentSlots]: [],
     [SyncTableName.ErpContractPaymentPayments]: [],
     [SyncTableName.ErpEngineCards]: [],
@@ -2843,6 +2845,23 @@ async function applyPulledChanges(
         {
           const payload = payloadRaw;
           groups.directory_engine_brands.push({
+            id: payload.id,
+            name: payload.name,
+            isActive: payload.is_active === true || payload.is_active === 1,
+            metadataJson: payload.metadata_json ?? null,
+            deprecatedAt: payload.deprecated_at ?? null,
+            createdAt: payload.created_at,
+            updatedAt: payload.updated_at,
+            lastServerSeq: payload.last_server_seq ?? null,
+            deletedAt: payload.deleted_at ?? null,
+            syncStatus: 'synced',
+          });
+        }
+        break;
+      case SyncTableName.DirectoryServices:
+        {
+          const payload = payloadRaw;
+          groups[SyncTableName.DirectoryServices].push({
             id: payload.id,
             name: payload.name,
             isActive: payload.is_active === true || payload.is_active === 1,
@@ -5068,6 +5087,20 @@ async function applyPulledChanges(
   if (groups.directory_engine_brands.length > 0) {
     emitApply(SyncTableName.DirectoryEngineBrands, groups.directory_engine_brands.length);
     await upsertPulledRowsInChunks(db, directoryEngineBrands, groups.directory_engine_brands, directoryEngineBrands.id, {
+      name: sql`excluded.name`,
+      isActive: sql`excluded.is_active`,
+      metadataJson: sql`excluded.metadata_json`,
+      deprecatedAt: sql`excluded.deprecated_at`,
+      updatedAt: sql`excluded.updated_at`,
+      lastServerSeq: sql`excluded.last_server_seq`,
+      deletedAt: sql`excluded.deleted_at`,
+      syncStatus: 'synced',
+    });
+  }
+
+  if (groups[SyncTableName.DirectoryServices].length > 0) {
+    emitApply(SyncTableName.DirectoryServices, groups[SyncTableName.DirectoryServices].length);
+    await upsertPulledRowsInChunks(db, directoryServices, groups[SyncTableName.DirectoryServices], directoryServices.id, {
       name: sql`excluded.name`,
       isActive: sql`excluded.is_active`,
       metadataJson: sql`excluded.metadata_json`,

@@ -89,6 +89,7 @@ export const DRIZZLE_TABLE_MAP: Record<SyncTableName, any> = {
   [SyncTableName.ErpCounterparties]: undefined,
   [SyncTableName.ErpContracts]: undefined,
   [SyncTableName.DirectoryEngineBrands]: undefined,
+  [SyncTableName.DirectoryServices]: undefined,
   [SyncTableName.Users]: undefined,
   [SyncTableName.UserSectionAccess]: undefined,
   [SyncTableName.ErpNomenclature]: undefined,
