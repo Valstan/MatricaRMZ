@@ -25,7 +25,7 @@
    (сервер + клиент) по паре (тип, код), push-backstop, миграция `0161` (снос триггеров и
    `rebuild_erp_contract/counterparty`), EAV-след двери убран, клиентские писатели переведены
    на двери, `mergeCounterparties` выведен.
-2. **E5** — готово в коде (ветка `fix/e5-engine-eav-freeze`): гейт `isFrozenEavAttr` (engine =
+2. **E5** — готово в коде (PR #2617, ветка `fix/e5-engine-eav-freeze`): гейт `isFrozenEavAttr` (engine =
    `ENGINE_CARD_EAV_CODES`) в `setEntityAttribute` сервера/клиента + push-backstop, миграция `0162`
    (снос триггеров и `rebuild_erp_engine_card`), EAV-след убран, аудит статусов — на strict-пути,
    клиентские писатели (`arrival_date`, `contract_id`/`engine_note`, рекламационное зеркало) переведены,

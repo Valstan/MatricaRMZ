@@ -57,9 +57,8 @@ async function ensureEngineType(): Promise<string> {
   return id;
 }
 
-// Трасса карточки пишется в EAV по кодам, а зеркало пересобирает строку из EAV:
-// без определения атрибута колонка после пересборки стала бы пустой. В CI база
-// пустая, поэтому фикстура заводит все четыре сама.
+// С E5 (D-281) EAV-трасса карточки не пишется; определения атрибутов оставлены
+// для совместимости фикстуры (старые клиенты и проверка отсутствия следа).
 async function ensureEngineDefs(entityTypeId: string): Promise<void> {
   const defs: Array<[string, string]> = [
     ['engine_number', 'Номер двигателя'],
@@ -162,7 +161,7 @@ async function main(): Promise<void> {
       'last_server_seq = NULL: строка невидима для инкрементального pull',
     );
 
-    console.log('\n== 3. EAV-след записан (старые клиенты читают его до E5-freeze) ==');
+    console.log('\n== 3. EAV-след НЕ записан (E5: ядро карточки только в strict) ==');
     const attr = await scalar<string>(
       `SELECT v.value_json AS v
          FROM attribute_values v
@@ -171,7 +170,7 @@ async function main(): Promise<void> {
         LIMIT 1`,
       [engineId],
     );
-    eq('engine_number лёг в EAV', attr == null ? null : String(attr).replace(/^"|"$/g, ''), values.engineNumber);
+    eq('engine_number в EAV отсутствует', attr, null);
 
     console.log('\n== 4. Следующий сейв (новее) применяется — обычный LWW жив ==');
     const laterSave = await writeSyncChanges(
