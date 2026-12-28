@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { ListBehaviorSettings, UiControlSettings, UiDisplayPrefs, UiPresetId, ValentinkiSettings, ValentinkiState } from '@matricarmz/shared';
-import { DEFAULT_LIST_BEHAVIOR_SETTINGS, DEFAULT_UI_CONTROL_SETTINGS, UI_PRESET_IDS, UI_PRESET_LABELS, VALENTINKI_FIREWORK_INTERVALS, formatClientLabel, mergeUiControlSettings, sanitizeUiControlSettings, valentinkiStateText } from '@matricarmz/shared';
+import { DEFAULT_LIST_BEHAVIOR_SETTINGS, UI_PRESET_IDS, UI_PRESET_LABELS, VALENTINKI_FIREWORK_INTERVALS, formatClientLabel, mergeUiControlSettings, sanitizeUiControlSettings, valentinkiStateText } from '@matricarmz/shared';
 
 import { Button } from '../components/Button.js';
 import { AiSectionButton } from '../ai/AiSectionButton.js';
