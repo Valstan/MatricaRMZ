@@ -49,7 +49,7 @@
   проект заведён: [`plans/track-b-b5-b6-design-2026-12.md`](plans/track-b-b5-b6-design-2026-12.md)
   (DRAFT, разведка + порядок B5a–B5d/B6 + 5 открытых вопросов владельцу/brain).
   B5a-1 (услуги): зеркало `service` → `directory_services` + pull-only синк (миграция 0164) —
-  в коде; заморозка EAV `service` — после флипа записи.
+  в коде (PR #2622); заморозка EAV `service` — после флипа записи.
 - Хвосты заморозок: `payments_json` — замороженное зеркало эпохи cutover (C5 снял `rebuild_erp_contract`);
   читатели зеркала (`llmTools`, счётчик «горящих» в `ContractsPage`) — на strict-таблицы платежей;
   исторические импортёры двигателей и `seedPortfolioDemo` падают громко.
