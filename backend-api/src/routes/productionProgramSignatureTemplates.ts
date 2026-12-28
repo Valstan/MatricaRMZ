@@ -3,8 +3,8 @@
  *
  * Границы прав:
  *  - читать шаблоны — тот, кто видит производственную программу;
- *  - вести — поимённое право `production_program.signature_templates.edit`:
- *    шаблон по умолчанию подставляется в НОВЫЕ программы всего завода.
+ *  - вести — тем, кто ведёт саму производственную программу (`production_program.edit`):
+ *    владелец 29.12.2026 сделал шаблоны доступными всем операторам, правящим план.
  *
  * Таблица вне sync-контракта: клиентский push в неё невозможен, эта дверь —
  * единственный путь записи.
@@ -40,7 +40,7 @@ productionProgramSignatureTemplatesRouter.get(
 
 productionProgramSignatureTemplatesRouter.post(
   '/',
-  requirePermission(PermissionCode.ProductionProgramSignatureTemplatesEdit),
+  requirePermission(PermissionCode.ProductionProgramEdit),
   async (req: Request, res: Response) => {
     const parsed = templateBody.safeParse(req.body ?? {});
     if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
@@ -62,7 +62,7 @@ productionProgramSignatureTemplatesRouter.post(
 
 productionProgramSignatureTemplatesRouter.delete(
   '/:id',
-  requirePermission(PermissionCode.ProductionProgramSignatureTemplatesEdit),
+  requirePermission(PermissionCode.ProductionProgramEdit),
   async (req: Request, res: Response) => {
     const result = await deleteProductionProgramSignatureTemplate(String(req.params.id ?? ''));
     if (!result.ok) return res.status(400).json(result);

@@ -6198,7 +6198,7 @@ export function App() {
             engines={engines}
             canEdit={caps.canEditProductionProgram}
             canEditStages={caps.canEditWorkSheets}
-            canEditSignatureTemplates={caps.canEditProductionProgramSignatureTemplates}
+            canEditSignatureTemplates={caps.canEditProductionProgram}
             canViewFiles={caps.canViewFiles}
             canUploadFiles={caps.canUploadFiles}
             canDeleteFiles={caps.canDeleteFiles}

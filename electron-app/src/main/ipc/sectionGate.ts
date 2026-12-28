@@ -180,8 +180,8 @@ const WRITE_CHANNELS = new Set([
   'productionProgram:remove',
   'productionProgram:setRowOperatorNote',
   // Шаблон подписей ПП по умолчанию (промт КАРМАНА #120): общий для завода
-  // набор подписей. Правит его не тот, кто ведёт план, а владелец шаблона —
-  // границу держит и серверное право `production_program.signature_templates.edit`.
+  // набор подписей. Владелец 29.12.2026 сделал его доступным всем, кто ведёт план;
+  // границу держит серверное право `production_program.edit` (и editor раздела).
   'productionProgram:saveSignatureTemplate',
   'productionProgram:deleteSignatureTemplate',
   // work_orders
