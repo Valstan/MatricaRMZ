@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
-  CONTRACT_PAYMENTS_ATTR_CODE,
   DEFAULT_CONTRACT_REPAIR_DAYS,
   PAYMENT_KIND_LABELS,
   canonicalContractSectionKey,
@@ -9,7 +8,6 @@ import {
   effectiveRepairDays,
   findSlotForEngine,
   formatKopMoney,
-  parseContractPayments,
   parseContractSections,
   parseMoneyToKop,
   PRIMARY_CONTRACT_SECTION_KEY,
@@ -22,12 +20,12 @@ import {
 import { Button } from './Button.js';
 import { Input } from './Input.js';
 import { SectionCard } from './SectionCard.js';
-import { ensureAttributeDefs, type AttributeDefRow } from '../utils/fieldOrder.js';
-import { mutateContractPayments } from '../utils/contractPaymentsStore.js';
+import { mutateContractPayments, readContractPayments } from '../utils/contractPaymentsStore.js';
 
 // Вкладка «Платежи» карточки двигателя (план engine-payments-2026-07, этап 1).
-// Источник истины — контрактный EAV-атрибут contract_payments: здесь читаем/пишем
+// Источник истины — строгие таблицы платежей (contractPaymentsStore): здесь читаем/пишем
 // слот этого двигателя через контракт (read-modify-write с пере-чтением перед записью).
+// Срок ремонта по-прежнему берём из секций договора (EAV `contract_sections`).
 
 const PAYMENT_KIND_OPTIONS: { value: PaymentKind; label: string }[] = (
   ['advance', 'extra_advance', 'final'] as PaymentKind[]
@@ -151,9 +149,8 @@ export function EnginePaymentsTab(props: {
         const contract = (await window.matrica.admin.entities.get(props.contractId)) as {
           attributes?: Record<string, unknown>;
         } | null;
-        const cp = parseContractPayments(contract?.attributes?.[CONTRACT_PAYMENTS_ATTR_CODE]);
-        // Срок ремонта лежит в тех же секциях контракта, что и платежи, — читаем из того
-        // же ответа, отдельного запроса не нужно.
+        const cp = await readContractPayments(props.contractId);
+        // Срок ремонта лежит в секциях контракта — читаем из того же ответа.
         setRepairDays(effectiveRepairDays(parseContractSections(contract?.attributes)));
         const slot = findSlotForEngine(cp, props.engineId);
         loadedPaymentIdsRef.current = new Set(slot?.payments.map((p) => p.id) ?? []);
@@ -228,18 +225,6 @@ export function EnginePaymentsTab(props: {
     markDirty();
   }
 
-  async function ensureContractPaymentsDef(): Promise<void> {
-    const types = (await window.matrica.admin.entityTypes.list()) as Array<{ id: string; code: string }>;
-    const contractType = (types ?? []).find((t) => t.code === 'contract');
-    if (!contractType) return;
-    const defs = (await window.matrica.admin.attributeDefs.listByEntityType(contractType.id)) as AttributeDefRow[];
-    await ensureAttributeDefs(
-      contractType.id,
-      [{ code: CONTRACT_PAYMENTS_ATTR_CODE, name: 'Платежи по двигателям', dataType: 'json', sortOrder: 7 }],
-      defs ?? [],
-    );
-  }
-
   /**
    * Пишет платежи. Возвращает результат: `true` — записано (или писать было нечего),
    * `false` — не удалось. Карточка двигателя ждёт этот результат перед закрытием.
@@ -254,7 +239,6 @@ export function EnginePaymentsTab(props: {
     setSaving(true);
     setSaveStatus('Сохранение…');
     try {
-      await ensureContractPaymentsDef();
       const payments = rows.map(draftToRow).filter((r): r is PaymentRow => r != null);
       const priceKop = parseMoneyToKop(priceText);
       // Секция не выбрана → слот принадлежит основному договору. Раньше сюда

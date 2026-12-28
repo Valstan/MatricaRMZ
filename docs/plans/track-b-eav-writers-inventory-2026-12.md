@@ -117,6 +117,12 @@ push-backstop, миграция `0162`, EAV-след убран, клиентс�
 
 ## 4. Шаг 5 — платежи (`contract_payments`)
 
+**Статус (28.12.2026):** шаг 5 в коде (PR #2619) — `contract_payments`
+закрыт гейтом на всех слоях, миграция `0163` сносит триггер/функции зеркала; `canonicalizeContractSectionKeys`
+переписан на strict-слоты и строгие карточки; `backfillContractSectionTokens` читает strict;
+`EnginePaymentsTab` читает `contractPaymentsStore`. `payments_json` остаётся замороженным
+зеркалом эпохи cutover (C5 снял `rebuild_erp_contract`); `seedPortfolioDemo` (dev/demo) сломается громко.
+
 ### 4.1 Триггеры
 
 - `0104`: `trg_mirror_contract_payments_attr` → `sync_contract_payments` (EAV → strict).

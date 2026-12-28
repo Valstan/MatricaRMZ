@@ -2,7 +2,7 @@
 
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
-**Status:** ACTIVE — трек B (D-281): C5 и E5 в `main` (PR #2616, #2617); следующий шаг — шаг 5 платежей (не начат).
+**Status:** ACTIVE — трек B (D-281): C5 и E5 в `main` (PR #2616, #2617); шаг 5 платежей — в коде (PR #2619).
 **Updated:** 2026-12-28 (DeepSeek Harness / deepseek-flash session, PC79)
 **Branch:** `main`
 **Last released version:** v3.172.0 на проде (27.12.2026)
@@ -30,13 +30,17 @@
    (снос триггеров и `rebuild_erp_engine_card`), EAV-след убран, аудит статусов — на strict-пути,
    клиентские писатели (`arrival_date`, `contract_id`/`engine_note`, рекламационное зеркало) переведены,
    `engineDedupeService` и скрипты — на strict-дверь.
-3. **Шаг 5 платежей**: гейт `contract_payments`, снос триггера/`sync_contract_payments`, правка
-   `rebuild_erp_contract`, `canonicalizeContractSectionKeys`.
+3. **Шаг 5 платежей** — в коде (PR #2619): `contract_payments`
+   добавлен в `FROZEN_EAV_ATTRS.contract` (гейт сервера/клиента + push-backstop), миграция
+   `0163` сносит `trg_mirror_contract_payments_attr`, `mirror_contract_payments_attr()` и
+   `sync_contract_payments(uuid,text)`; `canonicalizeContractSectionKeys` читает/пишет слоты
+   strict-таблиц (`writeSyncChanges`) и привязки двигателей из `erp_engine_cards`;
+   `backfillContractSectionTokens` читает строгие карточки; `EnginePaymentsTab` читает платежи
+   из `contractPaymentsStore`, а не из EAV.
 4. ✅ Ответ в `mailbox/to-brain` отправлен 28.12: `2026-12-28-track-b-c5-freeze-started.md`
    (ack + замер + инвентаризация + C5).
-5. **Директива brain `2026-12-24-canon-write-to-foreign-repo-on-request`** (MUST, ack: line) —
-   не отвечена: привести `AGENTS.md:64/72` к норме D-170 (чужой клон read-only, синхронизация
-   запрещена; запись только по явной заявке и только удалённо, ветка + PR) и отправить ack.
+5. ✅ Директива brain `2026-12-24-canon-write-to-foreign-repo-on-request` (MUST, ack: line) —
+   `AGENTS.md:64/72` приведены к норме D-170, ack отправлен (`2026-12-28-canon-write-to-foreign-repo-ack.md`, PR #2618).
 
 ## Контекст
 
@@ -45,7 +49,7 @@
   лог-анализ 180 с), `deploy-backend.sh` перезапускает воркер (и при `rollback`); на прод ещё не выкачено.
 - ИИ-контур: DeepSeek `402 Insufficient Balance`; пул MiniMax — 187 аккаунтов, 186 токенов
   просрочены; воркер ограничен `KARMAN_MINIMAX_EMAILS` на аккаунт 264.
-- Стенд `lane3` остановлен, Node-ABI `better-sqlite3` возвращён. Открытых PR нет.
+- Стенд `lane3` остановлен, Node-ABI `better-sqlite3` возвращён. Открытый PR: #2619 (шаг 5 платежей).
 
 ## Что не сработало
 

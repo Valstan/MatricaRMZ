@@ -19,8 +19,10 @@
  * больше не важен — но перенос всё равно идёт первым: он и есть источник истины о том,
  * что считать «ДС», а что «основным договором».
  *
- * Записи идут штатным путём (`setEntityAttribute` → recordSyncChanges), поэтому доезжают
- * клиентам инкрементальным sync — прямой UPDATE этого не делает (GOTCHAS M6/M8).
+ * Записи идут штатным путём: слоты — `writeSyncChanges` (журнал + seq), привязки
+ * двигателей — `patchEngineCardStrict`; поэтому доезжают клиентам инкрементальным
+ * sync — прямой UPDATE этого не делает (GOTCHAS M6/M8). С шага 5 (D-281) EAV-атрибут
+ * `contract_payments` закрыт: слоты читаются и пишутся только в строгих таблицах.
  *
  * Dry-run по умолчанию. Флаги:
  *   --apply              — выполнить запись
@@ -31,11 +33,16 @@
  */
 import 'dotenv/config';
 
-import { canonicalContractSectionKey, planContractSectionToken, PRIMARY_CONTRACT_SECTION_KEY } from '@matricarmz/shared';
+import {
+  canonicalContractSectionKey,
+  planContractSectionToken,
+  PRIMARY_CONTRACT_SECTION_KEY,
+  SyncTableName,
+} from '@matricarmz/shared';
 
 import { pool } from '../database/db.js';
-import { setEntityAttribute } from '../services/adminMasterdataService.js';
 import { patchEngineCardStrict } from '../services/engineStrictService.js';
+import { writeSyncChanges } from '../services/sync/syncWriteService.js';
 
 const APPLY = process.argv.includes('--apply');
 const actorArg = process.argv.find((a) => a.startsWith('--actor='));
@@ -45,14 +52,6 @@ type Actor = { id: string; username: string; role: 'admin' | 'superadmin' };
 
 function log(...args: unknown[]) {
   console.log(...args);
-}
-
-async function getAttrDefIds(code: string): Promise<string[]> {
-  const r = await pool.query(
-    'select id from attribute_defs where code=$1 and deleted_at is null',
-    [code],
-  );
-  return r.rows.map((row: { id: string }) => String(row.id));
 }
 
 async function resolveActor(): Promise<Actor> {
@@ -75,69 +74,71 @@ async function resolveActor(): Promise<Actor> {
   return { id: String(pick.id), username: String(pick.username), role: 'superadmin' };
 }
 
-/** Слоты контрактов: ключи, не равные канону, переписываем внутри того же JSON. */
+type SlotRow = {
+  id: string;
+  contract_id: string;
+  section_key: string;
+  engine_brand_id: string | null;
+  engine_id: string | null;
+  contract_price_kop: string | number | null;
+  created_at: string | number;
+  updated_at: string | number;
+};
+
+/** Слоты контрактов: ключи, не равные канону, переписываем в строгой строке слота. */
 async function migrateContractPayments(actor: Actor): Promise<{ contracts: number; slots: number }> {
-  const defIds = await getAttrDefIds('contract_payments');
-  if (defIds.length === 0) return { contracts: 0, slots: 0 };
-  const r = await pool.query(
-    `select entity_id::text as entity_id, value_json
-       from attribute_values
-      where attribute_def_id = any($1::uuid[]) and deleted_at is null and value_json is not null`,
-    [defIds],
+  const r = await pool.query<SlotRow>(
+    `select id::text as id, contract_id::text as contract_id, section_key,
+            engine_brand_id::text as engine_brand_id, engine_id::text as engine_id,
+            contract_price_kop, created_at, updated_at
+       from erp_contract_payment_slots
+      where deleted_at is null`,
   );
-  let contracts = 0;
   let slots = 0;
-  for (const row of r.rows as Array<{ entity_id: string; value_json: string }>) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(row.value_json);
-    } catch {
-      log(`  ! ${row.entity_id}: contract_payments не парсится — пропуск`);
-      continue;
-    }
-    const cp = parsed as { version?: number; slots?: Array<Record<string, unknown>> };
-    if (!cp || !Array.isArray(cp.slots)) continue;
-    let touched = 0;
-    const nextSlots = cp.slots.map((slot) => {
-      const raw = String(slot.sectionKey ?? '');
-      const canonical = canonicalContractSectionKey(raw);
-      if (!canonical || canonical === raw) return slot;
-      touched += 1;
-      return { ...slot, sectionKey: canonical };
-    });
-    if (touched === 0) continue;
-    contracts += 1;
-    slots += touched;
-    log(`  ${row.entity_id}: слотов к переписи ${touched} из ${cp.slots.length}`);
+  const touchedContracts = new Set<string>();
+  for (const row of r.rows) {
+    const raw = String(row.section_key ?? '');
+    const canonical = canonicalContractSectionKey(raw);
+    if (!canonical || canonical === raw) continue;
+    touchedContracts.add(row.contract_id);
+    slots += 1;
+    log(`  ${row.contract_id}: слот ${row.id} «${raw}» → «${canonical}»`);
     if (APPLY) {
-      await setEntityAttribute(actor, row.entity_id, 'contract_payments', { ...cp, slots: nextSlots }, {
-        allowSyncConflicts: true,
-      });
+      await writeSyncChanges([
+        {
+          type: 'upsert',
+          table: SyncTableName.ErpContractPaymentSlots,
+          row_id: row.id,
+          row: {
+            id: row.id,
+            contract_id: row.contract_id,
+            section_key: canonical,
+            engine_brand_id: row.engine_brand_id,
+            engine_id: row.engine_id,
+            contract_price_kop: row.contract_price_kop == null ? null : Number(row.contract_price_kop),
+            created_at: Number(row.created_at),
+            updated_at: Date.now(),
+            deleted_at: null,
+            sync_status: 'synced',
+          },
+        },
+      ], actor);
     }
   }
-  return { contracts, slots };
+  return { contracts: touchedContracts.size, slots };
 }
 
-/** Привязки двигателей: значение атрибута заменяем на канон. */
+/** Привязки двигателей: значение строгой карточки заменяем на канон. */
 async function migrateEngineBindings(actor: Actor): Promise<{ engines: number }> {
-  const defIds = await getAttrDefIds('contract_section_number');
-  if (defIds.length === 0) return { engines: 0 };
-  const r = await pool.query(
-    `select entity_id::text as entity_id, value_json
-       from attribute_values
-      where attribute_def_id = any($1::uuid[]) and deleted_at is null
-        and value_json is not null and value_json <> 'null'`,
-    [defIds],
+  const r = await pool.query<{ entity_id: string; value: string | null }>(
+    `select id::text as entity_id, contract_section_number as value
+       from erp_engine_cards
+      where deleted_at is null and contract_section_number is not null
+        and contract_section_number <> ''`,
   );
   let engines = 0;
-  for (const row of r.rows as Array<{ entity_id: string; value_json: string }>) {
-    let raw: string;
-    try {
-      const parsed: unknown = JSON.parse(row.value_json);
-      raw = typeof parsed === 'string' ? parsed : String(parsed ?? '');
-    } catch {
-      raw = String(row.value_json ?? '');
-    }
+  for (const row of r.rows) {
+    const raw = String(row.value ?? '');
     // Разбор — общий с переносом раздела (`planContractSectionToken`): голое число «3» —
     // это номер ДС, а не основной договор. Простой `canonicalContractSectionKey` свернул бы
     // его в «primary» и сдвинул бы двигатель с его ДС.
@@ -158,7 +159,7 @@ async function main() {
   log(`Режим: ${APPLY ? 'APPLY (запись)' : 'DRY-RUN (только отчёт)'}; актор: ${actor.username}`);
   log(`Канон основной секции: «${PRIMARY_CONTRACT_SECTION_KEY}»; ключи ДС не трогаем.`);
 
-  log('\nСлоты контрактов (contract_payments):');
+  log('\nСлоты контрактов (erp_contract_payment_slots):');
   const payments = await migrateContractPayments(actor);
   log(`  итого: контрактов ${payments.contracts}, слотов ${payments.slots}`);
 
