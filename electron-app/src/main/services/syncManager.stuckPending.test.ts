@@ -61,6 +61,7 @@ describe('SyncManager: застрявшая очередь видна серве
   it('при застрявшей очереди снимок диагностики уходит на сервер', async () => {
     state.stuck = { count: 5, oldestPendingAt: 1, byTable: [] };
     const mgr = make();
+    (mgr as any).syncAttempted = true;
     await probeStuck(mgr);
     expect(state.snapshots).toBe(1);
   });
@@ -70,10 +71,20 @@ describe('SyncManager: застрявшая очередь видна серве
     // после него — сервер не видел очередь всё это время.
     state.stuck = { count: 5, oldestPendingAt: 1, byTable: [] };
     const mgr = make();
+    (mgr as any).syncAttempted = true;
     (mgr as any).inFlight = true;
     await (mgr as any).localWatchTick();
     await flush();
     expect(state.snapshots).toBe(1);
+  });
+
+  it('на старте до первого прогона синка снимок не уходит — старые pending ещё не застряли', async () => {
+    // PC34, 29.12.2026: машину включили после суток простоя, проба успела отправить
+    // снимок до первого синка, и владелец получил тревогу; строка ушла через 3 минуты.
+    state.stuck = { count: 1, oldestPendingAt: 1, byTable: [] };
+    const mgr = make();
+    await probeStuck(mgr);
+    expect(state.snapshots).toBe(0);
   });
 
   it('при пустой очереди снимок не шлём — лишний трафик ни к чему', async () => {
