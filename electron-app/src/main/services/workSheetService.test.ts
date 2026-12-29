@@ -42,6 +42,18 @@ const DDL = `
     actual_defect text, defect_nature text, act_number text, act_date integer, comment text,
     created_at integer NOT NULL, updated_at integer NOT NULL, last_server_seq integer,
     deleted_at integer, sync_status text NOT NULL DEFAULT 'synced');
+  -- Реплики строгих словарей: карты имён договоров и контрагентов читают их всегда
+  -- (engineService), поэтому фикстура повторяет DDL клиента (migrate.ts).
+  CREATE TABLE erp_counterparties (id text PRIMARY KEY NOT NULL, name text NOT NULL,
+    short_name text, inn text, kpp text, address text, email text, phone text, engine_kind text,
+    created_at integer NOT NULL, updated_at integer NOT NULL, last_server_seq integer,
+    deleted_at integer, sync_status text NOT NULL DEFAULT 'synced');
+  CREATE TABLE erp_contracts (id text PRIMARY KEY NOT NULL, number text, internal_number text,
+    goz_name text, goz_igk text, goz_separate_account_number text, goz_separate_account_bank text,
+    goz_separate_account text, signed_at integer, due_at integer, customer_id text, comment text,
+    sections_json text, execution_parts_json text, payments_json text,
+    created_at integer NOT NULL, updated_at integer NOT NULL, last_server_seq integer,
+    deleted_at integer, sync_status text NOT NULL DEFAULT 'synced');
 `;
 
 function makeDb() {

@@ -1988,9 +1988,32 @@ export function ContractDetailsPage(props: {
   async function resolveRelatedContractIds(currentSections: ContractSections | null): Promise<Set<string>> {
     const relatedContractIds = new Set<string>([String(props.contractId)]);
     const relatedNumbers = collectProgressContractNumbers(currentSections);
-    const contractTypeId = entityTypes.find((t) => String(t.code) === 'contract')?.id ?? '';
-    if (relatedNumbers.size === 0 || !contractTypeId) return relatedContractIds;
+    if (relatedNumbers.size === 0) return relatedContractIds;
 
+    // Родственные договоры ищем по ОСНОВНОМУ номеру в строгой реплике — том же источнике,
+    // что читает поле выбора договора. Раньше здесь был только EAV-справочник, и у строгого
+    // договора без EAV-строки подпись пустая: состав двигателей договора зависел от того,
+    // доехала ли EAV-копия, и на двух машинах карточка показывала разное (29.12.2026).
+    const strictResult = (await window.matrica.contracts.contract.list().catch(() => null)) as
+      | { ok?: boolean; rows?: unknown }
+      | null;
+    const strictRows =
+      strictResult && strictResult.ok && Array.isArray(strictResult.rows)
+        ? (strictResult.rows as Array<{ id?: string; number?: string | null }>)
+        : [];
+    if (strictRows.length > 0) {
+      for (const row of strictRows) {
+        const id = row?.id ? String(row.id) : '';
+        if (!id) continue;
+        const numberKey = normalizeContractNumber(row?.number ?? '');
+        if (numberKey && relatedNumbers.has(numberKey)) relatedContractIds.add(id);
+      }
+      return relatedContractIds;
+    }
+
+    // Запасной путь — легаси-EAV (клиент без реплики строгой таблицы).
+    const contractTypeId = entityTypes.find((t) => String(t.code) === 'contract')?.id ?? '';
+    if (!contractTypeId) return relatedContractIds;
     const contractRows = await window.matrica.admin.entities.listByEntityType(contractTypeId).catch(() => []);
     if (!Array.isArray(contractRows)) return relatedContractIds;
 
@@ -2739,14 +2762,18 @@ export function ContractDetailsPage(props: {
     // База сверки — свежепрочитанное strict-состояние, а не EAV-атрибут: EAV-копия
     // платежей отстаёт от strict-правок (зеркала strict→EAV нет).
     void readContractPayments(props.contractId).then((current) => {
-      const next = syncSlotsWithPlan(current, planned, attached, () => crypto.randomUUID());
+      // Автоматическая сверка НЕ отвязывает двигателей, которых карточка не видит: «не
+      // вижу» не значит «уехал», а две машины с разными снимками реплики иначе
+      // переписывают одну строку слота попеременно (шторм 29.12.2026, клиент sapegin).
+      // Отвязка — явное действие человека.
+      const next = syncSlotsWithPlan(current, planned, attached, () => crypto.randomUUID(), { detachMissing: false });
       setContractPayments(next);
       // Сверка идемпотентна, поэтому её можно (и нужно) прогонять по свежепрочитанному
       // состоянию: mutateContractPayments сам увидит «ничего не изменилось» и не запишет.
       if (props.canEdit && JSON.stringify(next) !== JSON.stringify(current)) {
         void mutateContractPayments(
           props.contractId,
-          (fresh) => syncSlotsWithPlan(fresh, planned, attached, () => crypto.randomUUID()),
+          (fresh) => syncSlotsWithPlan(fresh, planned, attached, () => crypto.randomUUID(), { detachMissing: false }),
           contractTypeId || undefined,
         ).then((r) => {
           if (!r.ok) setStatus(`Ошибка сохранения платежей: ${r.error}`);

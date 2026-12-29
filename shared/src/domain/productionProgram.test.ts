@@ -637,6 +637,23 @@ describe('подпись «Организация»: заказчик и три 
     ).toBe('ООО «Заказчик»');
   });
 
+  it('идентификатор вместо наименования заказчика — подписи нет (29.12.2026, sapegin)', () => {
+    // Карта имён на клиенте отдала id контрагента: у нового контрагента EAV-названия нет.
+    expect(
+      productionProgramOrganizationLabel({
+        customerName: '9e142af3-caf9-427f-9893-58961e48d4b1',
+        contractNumber: '239/27/ГОЗ-24',
+      }),
+    ).toBe('');
+    // Идентификатор внутри названия вычищается, наименование остаётся.
+    expect(
+      productionProgramOrganizationLabel({
+        customerName: 'ООО «Заказчик» (9e142af3-caf9-427f-9893-58961e48d4b1)',
+        contractNumber: '239/27/ГОЗ-24',
+      }),
+    ).toBe('ООО «Заказчик» · *239');
+  });
+
   it('пустые части не дают пустой подписи с разделителем', () => {
     expect(productionProgramOrganizationLabel({ customerName: '', contractNumber: '' })).toBe('');
     expect(productionProgramOrganizationLabel({})).toBe('');
@@ -914,6 +931,21 @@ describe('подпись контрагента', () => {
     expect(productionProgramOrganizationLabel({ customerName: 'Заказчик', contractNumber: '239/2026' })).toBe(
       'Заказчик · *239',
     );
+  });
+
+  it('идентификатор вместо наименования контрагента в шапку не идёт', () => {
+    expect(
+      productionProgramCounterpartyLabel({
+        counterpartyName: '9e142af3-caf9-427f-9893-58961e48d4b1',
+        contractNumber: '239/2026',
+      }),
+    ).toBe('договор 239/2026');
+    expect(
+      productionProgramCounterpartyLabel({
+        counterpartyName: '9e142af3-caf9-427f-9893-58961e48d4b1',
+        contractNumber: '',
+      }),
+    ).toBe('');
   });
 });
 

@@ -381,6 +381,33 @@ describe('syncSlotsWithPlan', () => {
     expect(detached.slots.find((s) => s.payments.length > 0)).toBeTruthy();
   });
 
+  it('detachMissing: false — двигатель, которого не видно в договоре, остаётся в слоте', () => {
+    seq = 0;
+    let cp = syncSlotsWithPlan(emptyContractPayments(), plan, [], nextId);
+    cp = syncSlotsWithPlan(cp, plan, [{ engineId: 'eng-1', sectionKey: 'primary', engineBrandId: 'brand-1' }], nextId);
+    expect(findSlotForEngine(cp, 'eng-1')).toBeTruthy();
+    // Машина не видит двигатель в договоре (устаревший снимок реплики) — слот не трогаем:
+    // иначе две машины переписывают одну строку попеременно (шторм 29.12.2026).
+    const kept = syncSlotsWithPlan(cp, plan, [], nextId, { detachMissing: false });
+    expect(findSlotForEngine(kept, 'eng-1')).toBeTruthy();
+    expect(kept).toEqual(cp);
+  });
+
+  it('detachMissing: false — переезд двигателя в другую секцию по-прежнему отвязывает старый слот', () => {
+    seq = 0;
+    let cp = syncSlotsWithPlan(emptyContractPayments(), plan, [], nextId);
+    cp = syncSlotsWithPlan(cp, plan, [{ engineId: 'eng-1', sectionKey: 'primary', engineBrandId: 'brand-1' }], nextId);
+    const moved = syncSlotsWithPlan(
+      cp,
+      plan,
+      [{ engineId: 'eng-1', sectionKey: 'ДС 1', engineBrandId: 'brand-1' }],
+      nextId,
+      { detachMissing: false },
+    );
+    expect(findSlotForEngine(moved, 'eng-1')?.sectionKey).toBe('ДС 1');
+    expect(moved.slots.filter((s) => s.sectionKey === 'primary' && s.engineId === 'eng-1')).toHaveLength(0);
+  });
+
   it('creates an extra slot when engines exceed the plan', () => {
     seq = 0;
     const cp = syncSlotsWithPlan(

@@ -341,7 +341,25 @@ export function ContractsPage(props: {
       }
       setContractTypeId(String(type.id));
       const listRaw = await window.matrica.admin.entities.listByEntityType(String(type.id));
-      if (!Array.isArray(listRaw) || listRaw.length === 0) {
+      const eavRows = Array.isArray(listRaw) ? (listRaw as any[]) : [];
+      // Строгие договоры читаются ДО проверки «список пуст»: договор, заведённый через
+      // строгую дверь, EAV-строки не имеет вовсе, и список его не показывал — при том,
+      // что поле выбора договора (карточка двигателя) читает строгую реплику и показывает
+      // (29.12.2026, клиент sapegin: «договор то есть, то нет»).
+      const strictResult = await window.matrica.contracts.contract.list().catch(() => null);
+      const strictRows =
+        strictResult && strictResult.ok && Array.isArray(strictResult.rows) ? strictResult.rows : [];
+      const eavIds = new Set(eavRows.map((row) => String(row?.id ?? '')).filter(Boolean));
+      const strictOnlyRows = strictRows
+        .filter((row) => !eavIds.has(String(row?.id ?? '')))
+        .map((row) => ({
+          id: String(row.id),
+          displayName: '',
+          searchText: '',
+          updatedAt: Number(row.updated_at ?? 0),
+        }));
+      const rowsAll = [...eavRows, ...strictOnlyRows];
+      if (rowsAll.length === 0) {
         setRows([]);
         setStatus('');
         return;
@@ -374,10 +392,8 @@ export function ContractsPage(props: {
       );
       // Реквизиты договора — из строгой таблицы `erp_contracts`, как в карточке. Раньше
       // список читал легаси-EAV, и правка в карточке до списка не доезжала. EAV остаётся
-      // запасным путём и источником вложений (превью файлов).
-      const strictResult = await window.matrica.contracts.contract.list().catch(() => null);
-      const strictRows =
-        strictResult && strictResult.ok && Array.isArray(strictResult.rows) ? strictResult.rows : [];
+      // запасным путём и источником вложений (превью файлов). Строки строгой таблицы
+      // загружены выше — до проверки «список пуст».
       const strictById = new Map(strictRows.map((r) => [String(r.id), r] as const));
 
       // Марки нужны ступени «Марка в контракте»: в разделах лежат только их идентификаторы.
@@ -418,18 +434,27 @@ export function ContractsPage(props: {
       const todayIso = isoDayKey(Date.now());
 
       const contractIdsByNumber = new Map<string, Set<string>>();
-      for (const row of listRaw as any[]) {
-        const id = String(row?.id ?? '');
-        if (!id) continue;
-        const numberKey = normalizeContractNumber(row?.displayName ?? '');
-        if (!numberKey) continue;
+      const addContractNumberKey = (id: string, value: unknown) => {
+        const numberKey = normalizeContractNumber(value ?? '');
+        if (!id || !numberKey) return;
         const bucket = contractIdsByNumber.get(numberKey) ?? new Set<string>();
         bucket.add(id);
         contractIdsByNumber.set(numberKey, bucket);
+      };
+      for (const row of rowsAll) {
+        addContractNumberKey(String(row?.id ?? ''), row?.displayName ?? '');
+      }
+      // Номер строгого договора в EAV-подписи может отсутствовать (строгой строки в EAV
+      // нет вовсе) — индексируем его из строгой таблицы, иначе «родственные» договоры по
+      // номеру не нашлись бы.
+      for (const row of strictRows) {
+        const id = String(row?.id ?? '');
+        addContractNumberKey(id, row?.number ?? '');
+        addContractNumberKey(id, row?.internal_number ?? '');
       }
 
       const details = await Promise.all(
-        (listRaw as any[]).map(async (row: any) => {
+        rowsAll.map(async (row: any) => {
           try {
             // Реквизиты договора — из строгой таблицы (как в карточке); EAV — запасной
             // путь и источник вложений. Атрибуты всех договоров — ОДНИМ вызовом: раньше

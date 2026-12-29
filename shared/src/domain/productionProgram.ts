@@ -81,11 +81,27 @@ export function productionProgramGroupLabel(value: string | null | undefined): s
  * наименования стоял код («код вместо наименования»). Код — не наименование:
  * пустую подпись восполняет шапка группы, где контрагент назван.
  */
+/**
+ * Наименование контрагента для подписи: идентификатор наименованием не бывает.
+ *
+ * Карта имён на клиенте строится из EAV-справочника, а у контрагента, заведённого
+ * через строгую таблицу, EAV-названия нет — и карта отдаёт его id (29.12.2026,
+ * клиент sapegin: в колонке «Организация» печатной формы и в шапке группы вместо
+ * названия стоял UUID). Подпись обязана пережить это сама: идентификатор —
+ * не наименование, подписи нет.
+ */
+function humanCounterpartyName(value: string | null | undefined): string {
+  const raw = String(value ?? '').trim();
+  if (!raw || looksLikeIdentifier(raw)) return '';
+  const text = humanCellText(raw);
+  return text === HUMAN_LABEL_DASH ? '' : text;
+}
+
 export function productionProgramOrganizationLabel(input: {
   customerName?: string | null | undefined;
   contractNumber?: string | null | undefined;
 }): string {
-  const customer = String(input.customerName ?? '').trim();
+  const customer = humanCounterpartyName(input.customerName);
   if (!customer) return '';
   const raw = String(input.contractNumber ?? '').trim();
   const number = raw && !looksLikeIdentifier(raw) ? raw : '';
@@ -110,7 +126,7 @@ export function productionProgramCounterpartyLabel(input: {
   counterpartyName?: string | null | undefined;
   contractNumber?: string | null | undefined;
 }): string {
-  const name = String(input.counterpartyName ?? '').trim();
+  const name = humanCounterpartyName(input.counterpartyName);
   const raw = String(input.contractNumber ?? '').trim();
   const number = raw && !looksLikeIdentifier(raw) ? raw : '';
   if (name) return number ? `${name} · ${number}` : name;

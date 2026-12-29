@@ -22,10 +22,16 @@ const eavOnly: ContractOptionRow = {
 };
 
 describe('подсказки договоров (строгая таблица + EAV)', () => {
-  it('строгий договор виден по внутреннему номеру, а не по UUID', () => {
+  it('строгий договор виден по основному номеру, а не по внутреннему и не по UUID', () => {
     const options = contractSearchOptions([strictContract]);
     expect(options).toHaveLength(1);
-    expect(options[0]?.label).toBe('32/ГОЗ-26');
+    expect(options[0]?.label).toBe('2224187909981442245221302/Д/1/1-1133р/2026-2027');
+  });
+
+  it('внутренний номер остаётся в поиске и подписывает договор без основного номера', () => {
+    const options = contractSearchOptions([strictContract]);
+    expect(options[0]?.searchText).toContain('32/ГОЗ-26');
+    expect(contractOptionLabel({ id: 'no-number', internal_number: '32/ГОЗ-26' })).toBe('32/ГОЗ-26');
   });
 
   it('поиск находит договор по заказчику — фильтр поля двигателя работает', () => {
