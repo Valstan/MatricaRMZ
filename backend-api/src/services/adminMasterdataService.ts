@@ -35,7 +35,7 @@ import {
   type WorkOrderPayload,
 } from '@matricarmz/shared';
 import { db } from '../database/db.js';
-import { attributeDefs, attributeValues, directoryParts, entities, entityTypes, erpContractPaymentSlots, erpEngineAssemblyBomBrandLinks, operations, rowOwners } from '../database/schema.js';
+import { attributeDefs, attributeValues, directoryParts, entities, entityTypes, erpContractPaymentSlots, erpContracts, erpCounterparties, erpEngineAssemblyBomBrandLinks, erpEngineCards, operations, rowOwners } from '../database/schema.js';
 import { findContractInternalNumberDuplicate } from './contractNumberGuard.js';
 import { hasUsersRow, revokeAccount } from './employeeAuthService.js';
 import {
@@ -659,6 +659,40 @@ async function countExtendedIncomingReferences(entityId: string): Promise<Map<st
       .where(and(eq(erpContractPaymentSlots.engineId, entityId as any), isNull(erpContractPaymentSlots.deletedAt)))
       .limit(10_000);
     if (slotRows.length > 0) bump('Контракты (платежи)', slotRows.length);
+  }
+
+  // 2.6. Строгие договоры: заказчик в колонке customer_id и в sections_json.
+  // Ядро договора живёт в erp_contracts (EAV заморожен), поэтому прежний проход
+  // по EAV-атрибуту contract_sections контрагента не видел — и удаление
+  // контрагента, на которого ссылается договор, проходило молча (29.12.2026,
+  // ММЗ: договор 32/ГОЗ-26 остался без контрагента).
+  {
+    const contractRows = await db
+      .select({ id: erpContracts.id })
+      .from(erpContracts)
+      .where(
+        and(
+          isNull(erpContracts.deletedAt),
+          or(eq(erpContracts.customerId, entityId as any), like(erpContracts.sectionsJson, `%${jsonId}%`)),
+        ),
+      )
+      .limit(10_000);
+    if (contractRows.length > 0) bump('Контракты', contractRows.length);
+  }
+
+  // 2.7. Строгие карточки двигателей: contract_id / customer_id.
+  {
+    const engineRows = await db
+      .select({ id: erpEngineCards.id })
+      .from(erpEngineCards)
+      .where(
+        and(
+          isNull(erpEngineCards.deletedAt),
+          or(eq(erpEngineCards.contractId, entityId as any), eq(erpEngineCards.customerId, entityId as any)),
+        ),
+      )
+      .limit(10_000);
+    if (engineRows.length > 0) bump('Двигатели', engineRows.length);
   }
 
   // 3. Наряды + заявки (operations.meta_json).
@@ -1640,6 +1674,12 @@ export async function softDeleteEntity(
   const ts = nowMs();
   const e = await db.select().from(entities).where(eq(entities.id, entityId as any)).limit(1);
   if (!e[0]) return { ok: false as const, error: 'Сущность не найдена' };
+  const typeRow = await db
+    .select({ code: entityTypes.code })
+    .from(entityTypes)
+    .where(eq(entityTypes.id, e[0].typeId as any))
+    .limit(1);
+  const typeCode = String(typeRow[0]?.code ?? '');
 
   const incoming = options.skipReferenceCheck ? [] : await findIncomingLinkRows(entityId);
   // Ф4: гейт видит не только одиночные EAV-линки, но и JSON/junction-хранилища —
@@ -1664,6 +1704,20 @@ export async function softDeleteEntity(
   }
 
   await db.update(entities).set({ deletedAt: ts, updatedAt: ts, syncStatus: 'synced' }).where(eq(entities.id, entityId as any));
+  // Ядро контрагента/договора живёт в строгой таблице, а общий softDelete бьёт
+  // только entities. Без каскада список (читает strict) продолжал показывать
+  // «удалённого» контрагента, а договор терял имя заказчика (29.12.2026, ММЗ).
+  if (typeCode === 'customer') {
+    await db
+      .update(erpCounterparties)
+      .set({ deletedAt: ts, updatedAt: ts, syncStatus: 'pending' })
+      .where(and(eq(erpCounterparties.id, entityId as any), isNull(erpCounterparties.deletedAt)));
+  } else if (typeCode === 'contract') {
+    await db
+      .update(erpContracts)
+      .set({ deletedAt: ts, updatedAt: ts, syncStatus: 'pending' })
+      .where(and(eq(erpContracts.id, entityId as any), isNull(erpContracts.deletedAt)));
+  }
   const payload = entityPayload({
     id: String(e[0].id),
     typeId: String(e[0].typeId),
