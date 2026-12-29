@@ -225,8 +225,24 @@ async function createContractRow(id: string, patch: ContractPatch, actor: Publis
   const contractTypeId = await typeIdOf('contract');
   if (!contractTypeId) return { ok: false, error: 'тип contract не найден' };
   const ts = nowMs();
-  await db.insert(entities).values({ id: id as any, typeId: contractTypeId as any, createdAt: ts, updatedAt: ts, deletedAt: null, syncStatus: 'pending' } as any);
-  await publish(actor, SyncTableName.Entities, id, { id, type_id: contractTypeId, created_at: ts, updated_at: ts, deleted_at: null }, ts);
+  // Upsert: клиентский deferred-create уже мог довезти entities-строку этим id
+  // (карточка открывается на uuid до сохранения, строка уезжает синком) —
+  // тогда голый INSERT падал 23505 и договор было не создать.
+  const [entityRow] = await db
+    .insert(entities)
+    .values({ id: id as any, typeId: contractTypeId as any, createdAt: ts, updatedAt: ts, deletedAt: null, syncStatus: 'pending' } as any)
+    .onConflictDoUpdate({
+      target: entities.id,
+      set: { typeId: contractTypeId as any, updatedAt: ts, deletedAt: null, syncStatus: 'pending' },
+    })
+    .returning();
+  await publish(
+    actor,
+    SyncTableName.Entities,
+    id,
+    { id, type_id: contractTypeId, created_at: Number(entityRow?.createdAt ?? ts), updated_at: ts, deleted_at: null },
+    ts,
+  );
   // Upsert, а не insert: entities-триггер зеркала уже мог положить shell-строку
   // («Без названия») в той же миллисекунде — дверь перезаписывает её каноном.
   const inserted = await db
@@ -380,8 +396,22 @@ export async function createCounterpartyStrict(raw: unknown, actor: PublishActor
   const customerTypeId = await typeIdOf('customer');
   if (!customerTypeId) return { ok: false, error: 'тип customer не найден' };
   const ts = nowMs();
-  await db.insert(entities).values({ id: id as any, typeId: customerTypeId as any, createdAt: ts, updatedAt: ts, deletedAt: null, syncStatus: 'pending' } as any);
-  await publish(actor, SyncTableName.Entities, id, { id, type_id: customerTypeId, created_at: ts, updated_at: ts, deleted_at: null }, ts);
+  // Upsert — тот же случай deferred-create, что и у договора (см. createContractRow).
+  const [entityRow] = await db
+    .insert(entities)
+    .values({ id: id as any, typeId: customerTypeId as any, createdAt: ts, updatedAt: ts, deletedAt: null, syncStatus: 'pending' } as any)
+    .onConflictDoUpdate({
+      target: entities.id,
+      set: { typeId: customerTypeId as any, updatedAt: ts, deletedAt: null, syncStatus: 'pending' },
+    })
+    .returning();
+  await publish(
+    actor,
+    SyncTableName.Entities,
+    id,
+    { id, type_id: customerTypeId, created_at: Number(entityRow?.createdAt ?? ts), updated_at: ts, deleted_at: null },
+    ts,
+  );
   // Upsert: entities-триггер уже мог положить shell-строку — см. createContractRow.
   const inserted = await db
     .insert(erpCounterparties)
