@@ -51,6 +51,7 @@ import {
   patchContractStrict,
   patchCounterpartyStrict,
 } from '../services/contractStrictService.js';
+import { db } from '../database/db.js';
 
 const ACTOR = { id: 'u-1', username: 'buh', role: 'admin' };
 const CID = '11111111-1111-4111-8111-111111111111';
@@ -109,6 +110,26 @@ describe('двери записи договоров/контрагентов (C
     selectQueue.push([{ id: 'type-customer' }]); // typeIdOf
     const r2 = await createCounterpartyStrict({ id: CID, name: 'Завод' }, ACTOR);
     expect(r2.ok).toBe(true);
+  });
+
+  it('create с уже существующей entities-строкой — upsert, а не 23505', async () => {
+    // Клиентский deferred-create довёз entities-строку этим id синком (карточка
+    // открыта на uuid до сохранения) — дверь обязана перезаписать её, а не падать.
+    selectQueue.push([{ id: 'type-contract' }]); // typeIdOf
+    const r = await createContractStrict({ id: CID, number: '7' }, ACTOR);
+    expect(r.ok).toBe(true);
+    const insert = db.insert as unknown as ReturnType<typeof vi.fn>;
+    const entitiesChain = insert.mock.results[0]?.value;
+    expect(entitiesChain.values.mock.calls[0][0]).toMatchObject({ id: CID, typeId: 'type-contract' });
+    expect(entitiesChain.values.mock.results[0].value.onConflictDoUpdate).toHaveBeenCalled();
+
+    selectQueue.push([{ id: 'type-customer' }]); // typeIdOf
+    const r2 = await createCounterpartyStrict({ id: CID, name: 'Завод' }, ACTOR);
+    expect(r2.ok).toBe(true);
+    // 0 — entities договора, 1 — строка договора, 2 — entities контрагента.
+    const counterpartyChain = insert.mock.results[2]?.value;
+    expect(counterpartyChain.values.mock.calls[0][0]).toMatchObject({ id: CID, typeId: 'type-customer' });
+    expect(counterpartyChain.values.mock.results[0].value.onConflictDoUpdate).toHaveBeenCalled();
   });
 
   it('patch с id по-прежнему отвергается — id живёт в URL, не в теле', async () => {

@@ -83,6 +83,13 @@ export class SyncManager implements SyncControl {
   private timer: NodeJS.Timeout | null = null;
   private nextAt: number | null = null;
   private inFlight = false;
+  /**
+   * Был ли прогон синка с момента запуска программы. До первого прогона старые
+   * `pending`-строки (машина была выключена) — ещё не застрявшая очередь: их
+   * сейчас отправит первый же синк. Снимок диагностики до него поднимал ложную
+   * тревогу на старте (PC34, 29.12.2026: строка ушла через 3 минуты после алерта).
+   */
+  private syncAttempted = false;
   /** Текущий прогон (с его же уборкой в finally); null — синка сейчас нет. */
   private chain: Promise<SyncRunResult> | null = null;
   /** Уже поставленный в очередь следующий прогон: глубже одного не копим. */
@@ -388,7 +395,7 @@ export class SyncManager implements SyncControl {
     // падает: android-парк не прислал ни одного снимка `scope='client'`, и
     // автолечение очередь не видело (инцидент 25.11.2026). Троттлинг отправки —
     // внутри (раз в 10 минут), звать можно на каждой пробе.
-    if (probe.count > 0) {
+    if (probe.count > 0 && this.syncAttempted) {
       void sendDiagnosticsSnapshotNow(this.db, this.apiBaseUrl, this.clientId).catch(() => {});
     }
   }
@@ -457,6 +464,7 @@ export class SyncManager implements SyncControl {
 
   private async runNow(opts?: Parameters<typeof runSync>[3]): Promise<SyncRunResult> {
     this.inFlight = true;
+    this.syncAttempted = true;
 
     this.state = 'syncing';
     this.lastError = null;
