@@ -63,12 +63,17 @@ export type ProductionProgramLineDto = {
   /** Позиция номенклатуры (деталь) в строке плана — промт КАРМАНА #876, п.13. */
   nomenclatureId: string | null;
   nomenclatureName: string;
+  productId: string | null;
+  productName: string;
+  productNumber: string;
   state: string | null;
   shippingPlanAt: number | null;
   factors: string;
   note: string;
   /** Ручная отметка оператора ('attention') — свой фон строки; null — отметки нет. */
   operatorNote: string | null;
+  /** Из какого периода строка перенесена (подпись периода); пусто — не переносилась. */
+  carriedFrom: string;
   createdAt: number;
   updatedAt: number;
   deletedAt: number | null;
@@ -140,11 +145,15 @@ export function registerProductionProgramIpc(ctx: IpcContext) {
             // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
             nomenclatureId: r.nomenclatureId == null ? null : String(r.nomenclatureId),
             nomenclatureName: String(r.nomenclatureName ?? ''),
+            productId: r.productId == null ? null : String(r.productId),
+            productName: String(r.productName ?? ''),
+            productNumber: String(r.productNumber ?? ''),
             state: r.state == null ? null : String(r.state),
             shippingPlanAt: r.shippingPlanAt == null ? null : Number(r.shippingPlanAt),
             factors: String(r.factors),
             note: String(r.note),
             operatorNote: r.operatorNote == null ? null : String(r.operatorNote),
+            carriedFrom: String(r.carriedFrom ?? ''),
             createdAt: Number(r.createdAt),
             updatedAt: Number(r.updatedAt),
             deletedAt: r.deletedAt == null ? null : Number(r.deletedAt),
@@ -280,6 +289,30 @@ export function registerProductionProgramIpc(ctx: IpcContext) {
         await httpAuthed(ctx.sysDb, base(), `/production-program/${encodeURIComponent(String(id ?? ''))}`, {
           method: 'DELETE',
         }),
+      );
+    },
+  );
+
+  ipcMain.handle(
+    'productionProgram:moveRowsToNextPeriod',
+    async (
+      _e,
+      args: { programId: string; rowIds: string[] },
+    ): Promise<Result<{ targetProgramId: string; moved: number; targetCreated: boolean }>> => {
+      if (isViewMode(ctx)) return viewModeWriteError();
+      const programId = String(args?.programId ?? '');
+      const rowIds = Array.isArray(args?.rowIds) ? args.rowIds.map((id) => String(id ?? '')) : [];
+      return toResult(
+        await httpAuthed(
+          ctx.sysDb,
+          base(),
+          `/production-program/${encodeURIComponent(programId)}/rows/move-next`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ rowIds }),
+          },
+        ),
       );
     },
   );

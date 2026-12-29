@@ -16,6 +16,7 @@ import {
   productionProgramEngineStage,
   productionProgramGroupLabel,
   productionProgramItemKind,
+  productionProgramNextHalfPeriod,
   productionProgramNumbering,
   productionProgramNormalizedTitle,
   productionProgramOrganizationLabel,
@@ -41,6 +42,34 @@ import {
 } from './productionProgram.js';
 import { DEFAULT_PRINT_TYPOGRAPHY, resolvePrintTypography, resolvePrintTypographySizes } from './printTypography.js';
 import { HUMAN_LABEL_DASH, looksLikeIdentifier } from './humanLabels.js';
+
+describe('следующая половина месяца для переноса строк', () => {
+  it('первая половина января → вторая половина января', () => {
+    const next = productionProgramNextHalfPeriod(new Date(2027, 0, 1, 12).getTime());
+    expect(new Date(next.start).getDate()).toBe(16);
+    expect(new Date(next.start).getMonth()).toBe(0);
+    expect(new Date(next.end).getDate()).toBe(31);
+  });
+
+  it('вторая половина января → первая половина февраля', () => {
+    const next = productionProgramNextHalfPeriod(new Date(2027, 0, 16, 12).getTime());
+    expect(new Date(next.start).getDate()).toBe(1);
+    expect(new Date(next.start).getMonth()).toBe(1);
+    expect(new Date(next.end).getDate()).toBe(15);
+  });
+
+  it('вторая половина декабря → первая половина следующего года', () => {
+    const next = productionProgramNextHalfPeriod(new Date(2026, 11, 20, 12).getTime());
+    expect(new Date(next.start).getFullYear()).toBe(2027);
+    expect(new Date(next.start).getMonth()).toBe(0);
+    expect(new Date(next.start).getDate()).toBe(1);
+  });
+
+  it('февраль не високосный: вторая половина кончается 28-го', () => {
+    const next = productionProgramNextHalfPeriod(new Date(2027, 1, 1, 12).getTime());
+    expect(new Date(next.end).getDate()).toBe(28);
+  });
+});
 
 function engine(overrides: Partial<EngineListItem> = {}): EngineListItem {
   return {
@@ -762,8 +791,8 @@ describe('строка плана из карточки двигателя (#44/
     expect(row.engineNumber).toBe('240-1');
     expect(row.contractId).toBe('contract-1');
     expect(row.groupLabel).toBe('Заказчик · 125/2');
-    // Военный договор — восстановление или ремонтопригодность.
-    expect(row.state).toBe('restoration');
+    // Новая строка плана по умолчанию — капитальный ремонт (решение владельца 29.12.2026).
+    expect(row.state).toBe('capital_repair');
     expect(row.shippingPlanAt).toBeNull();
     expect(row.factors).toBe('');
     expect(row.note).toBe('');

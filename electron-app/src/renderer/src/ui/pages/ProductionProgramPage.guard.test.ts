@@ -41,10 +41,8 @@ describe('производственная программа — экран п�
   });
 
   it('экран разделён на две части: слева плашки программ, справа настройка открытой', () => {
-    expect(PAGE).toContain('Производственные программы');
-    // Список позиций программы называется «готовая продукция» (промт КАРМАНА #876,
-    // п.15): в плане бывают и двигатели, и детали.
-    expect(PAGE).toContain('PRODUCTION_PROGRAM_ITEM_LIST_TITLE');
+    // Слева — лента программ (три вертикальные линии), справа — редактор.
+    expect(PAGE).toContain('ProductionProgramRibbon');
     // Слева — плашки с датой и статусом, справа — редактор.
     expect(PAGE).toContain('formatProductionProgramPeriod');
     expect(PAGE).toContain('PROGRAM_STATUS_TONES');
@@ -53,7 +51,7 @@ describe('производственная программа — экран п�
   it('порядок полей шапки: название → цех → период → статус', () => {
     // Заказ владельца дословно: «сперва название, потом выбор цеха, потом период,
     // потом статус программы». Порядок закреплён текстом — иначе он снова разъедется.
-    const order = ['Название программы', 'Цех', 'Период', 'Период с', 'Период по', 'Статус программы'];
+    const order = ['Цех', 'Период', 'Период с', 'Период по', 'Статус программы'];
     const positions = order.map((label) => PAGE.indexOf(`'${label}'`));
     expect(positions.every((p) => p >= 0)).toBe(true);
     const sorted = [...positions].sort((a, b) => a - b);
@@ -351,11 +349,11 @@ describe('порядок в производственной программе'
 
   it('две нумерации — общая и внутри договора, по позиции показа', () => {
     expect(PAGE).toContain('productionProgramNumberingPlan(rows)');
-    expect(PAGE).toContain('title="Сквозной номер по программе"');
-    expect(PAGE).toContain('title="Номер двигателя внутри своего договора"');
-    expect(PAGE).toContain('<RowNumberHeaderCell');
-    expect(PAGE).toContain('<RowNumberCell n={item.global} />');
-    expect(PAGE).toContain('<RowNumberCell n={item.inContract} />');
+    expect(PAGE).toContain("'Сквозной номер по программе'");
+    expect(PAGE).toContain("'Номер двигателя внутри своего договора'");
+    expect(PAGE).toContain('PP_COLUMN_DEFS');
+    expect(PAGE).toContain('<RowNumberCell key={column.id} n={item.global} />');
+    expect(PAGE).toContain('<RowNumberCell key={column.id} n={item.inContract} />');
   });
 
   it('номер берётся по позиции показа, а не по карте по идентификатору', () => {
@@ -524,7 +522,7 @@ describe('отметка оператора в производственной 
  */
 describe('колонка «Этап» в производственной программе', () => {
   it('колонка «Этап» есть, а убранных колонок нет', () => {
-    expect(PAGE).toContain('<th title="На каком этапе сейчас двигатель — из истории ремонта">Этап</th>');
+    expect(PAGE).toContain("{ id: 'stage', label: 'Этап' }");
     expect(PAGE).not.toContain('<th>Отгрузка</th>');
     expect(PAGE).not.toContain('<th>Факторы</th>');
     expect(PAGE).not.toContain('<th>Выполнение</th>');
@@ -664,7 +662,7 @@ describe('производственная программа — добавле
 
   it('состав плана меняется только по праву ведения плана', () => {
     expect(PAGE).toContain('Убрать из программы');
-    expect(PAGE).toContain('props.canEdit ? 10 : 9');
+    expect(PAGE).toContain('ppVisibleColumns.length + 2 + (props.canEdit ? 1 : 0)');
   });
 });
 
@@ -745,7 +743,6 @@ describe('производственная программа — промт К�
 
   it('разбивку по страницам считает программа, а не браузер', () => {
     expect(PAGE).toContain('productionProgramPagination');
-    expect(PAGE).toContain('data-pp-page-breakdown');
     expect(PAGE).toContain('data-pp-program-pages');
     // Лист — отдельная страница документа с явным разрывом.
     expect(PRINT_HTML).toContain('page-break-after:always');
@@ -754,19 +751,18 @@ describe('производственная программа — промт К�
   it('название программы собирается само из цеха (без месяца периода)', () => {
     expect(PAGE).toContain('productionProgramTitle');
     expect(PAGE).toContain('touchesAutoTitle');
-    // Поле названия — только показать: вручную его не правят, иначе название
-    // разошлось бы с шапкой листа.
-    expect(PAGE).toContain('Собирается из цеха программы');
+    // Название — крупной строкой сверху; отдельного поля ввода больше нет.
+    expect(PAGE).toContain('data-pp-program-title="true"');
     // Название пересобирается по цеху: смена дат его больше не касается.
     expect(PAGE).not.toContain('productionProgramPeriodMonth');
   });
 
   it('список позиций называется «готовая продукция», с фильтром «двигатели / детали»', () => {
-    expect(PAGE).toContain('PRODUCTION_PROGRAM_ITEM_LIST_TITLE');
+    expect(PAGE).toContain('PP_COLUMN_DEFS');
     expect(PAGE).toContain('data-pp-item-kind-filter');
     expect(PAGE).toContain('itemKindFilter');
-    // Заголовок карточки списка — новое имя (старое «Строки плана» ушло).
-    expect(PAGE).toContain('title={PRODUCTION_PROGRAM_ITEM_LIST_TITLE}');
+    // Заголовок «Готовая продукция» в шапке списка убран (решение владельца 29.12.2026).
+    expect(PAGE).not.toContain('title={PRODUCTION_PROGRAM_ITEM_LIST_TITLE}');
   });
 
   it('в план добавляется номенклатура — и одним полем, и списком', () => {
@@ -796,10 +792,10 @@ describe('производственная программа — промт К�
  */
 describe('производственная программа — промт КАРМАНА #1059', () => {
   it('в сжатой полоске виден цех программы — из карточки цеха', () => {
-    // Полоса узкая (88 px): цех встаёт в подпись полоски, а не отдельной колонкой.
-    expect(PAGE).toContain('productionProgramStripLabel(');
-    // Цех передаётся в подпись из карточки программы, не набирается руками.
-    expect(PAGE).toMatch(/productionProgramStripLabel\(\{[^}]*\}, p\.shop\)/);
+    // Лента: цех — отдельная вертикальная колонка, подпись берётся из карточки.
+    expect(PAGE).toContain('ProductionProgramRibbon');
+    const RIBBON = src('../components/ProductionProgramRibbon.tsx');
+    expect(RIBBON).toContain('row.shop');
   });
 
   it('название программы не содержит месяца и дат', () => {
@@ -828,8 +824,8 @@ describe('производственная программа — промт К�
     // экрана, а лист на печати было не видно.
     expect(PAGE).toContain('data-pp-live-preview');
     expect(PAGE).toContain('productionProgramPrintHtml');
-    // Число листов видно сразу при наборе — «стало листов: 2».
-    expect(PAGE).toContain('data-pp-live-preview-pages');
+    // Число листов видно на карточке программы.
+    expect(PAGE).toContain('data-pp-program-pages');
     // Лист — в своей вкладке, а не рядом с полем поиска.
     expect(PAGE).toContain('data-pp-tab="print"');
     expect(PAGE).toContain('LIVE_SHEET_TAB_SCALE');
@@ -903,4 +899,3 @@ describe('карточка производственной программы �
     expect(PAGE).toContain("setProgramTab('program')");
   });
 });
-

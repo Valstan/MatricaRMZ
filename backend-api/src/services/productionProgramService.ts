@@ -4,10 +4,13 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 
 import {
   looksLikeIdentifier,
+  formatProductionProgramPeriod,
   mergeProductionProgramAttachments,
   parseProductionProgramOperatorMark,
   parseProductionProgramState,
   parseProductionProgramAttachments,
+  productionProgramNextHalfPeriod,
+  productionProgramTitle,
   serializePrintSignatureSlots,
   serializeProductionProgramAttachments,
   type FileRef,
@@ -70,12 +73,18 @@ export type ProductionProgramLineRow = {
   /** Позиция номенклатуры (деталь) — null у строки-двигателя (промт КАРМАНА #876, п.13). */
   nomenclatureId: string | null;
   nomenclatureName: string;
+  /** Карточка изделия — третий вид позиции готовой продукции. */
+  productId: string | null;
+  productName: string;
+  productNumber: string;
   state: string | null;
   shippingPlanAt: number | null;
   factors: string;
   note: string;
   /** Ручная отметка оператора ('attention') — свой фон строки; null — отметки нет. */
   operatorNote: string | null;
+  /** Из какого периода строка перенесена (подпись периода); пусто — не переносилась. */
+  carriedFrom: string;
   createdAt: number;
   updatedAt: number;
   deletedAt: number | null;
@@ -131,11 +140,15 @@ function mapLine(r: typeof erpProductionProgramRows.$inferSelect): ProductionPro
     // Позиция номенклатуры (деталь) — null у строки-двигателя.
     nomenclatureId: r.nomenclatureId == null ? null : String(r.nomenclatureId),
     nomenclatureName: String(r.nomenclatureName ?? ''),
+    productId: r.productId == null ? null : String(r.productId),
+    productName: String(r.productName ?? ''),
+    productNumber: String(r.productNumber ?? ''),
     state: r.state == null ? null : String(r.state),
     shippingPlanAt: r.shippingPlanAt == null ? null : Number(r.shippingPlanAt),
     factors: String(r.factors),
     note: String(r.note),
     operatorNote: r.operatorNote == null ? null : String(r.operatorNote),
+    carriedFrom: String(r.carriedFrom ?? ''),
     createdAt: Number(r.createdAt),
     updatedAt: Number(r.updatedAt),
     deletedAt: r.deletedAt == null ? null : Number(r.deletedAt),
@@ -321,6 +334,10 @@ export type ProductionProgramLineDraft = {
   /** Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13. */
   nomenclatureId?: string | null | undefined;
   nomenclatureName?: string | undefined;
+  /** Карточка изделия — третий вид позиции готовой продукции. */
+  productId?: string | null | undefined;
+  productName?: string | undefined;
+  productNumber?: string | undefined;
   state?: string | null | undefined;
   shippingPlanAt?: number | null | undefined;
   factors?: string | undefined;
@@ -365,6 +382,9 @@ export type ProductionProgramLineInput = {
   /** Позиция номенклатуры (деталь) — null у строки-двигателя. */
   nomenclatureId: string | null;
   nomenclatureName: string;
+  productId: string | null;
+  productName: string;
+  productNumber: string;
   state: string | null;
   shippingPlanAt: number | null;
   factors: string;
@@ -607,6 +627,14 @@ export function validateLine(input: ProductionProgramLineDraft, index: number): 
   if (nomenclatureId !== null && !nomenclatureName) {
     return { ok: false, error: `строка ${index + 1}: у детали должно быть наименование` };
   }
+  const productId = input.productId == null || String(input.productId).trim() === '' ? null : String(input.productId).trim();
+  if (productId !== null && !isUuid(productId)) {
+    return { ok: false, error: `строка ${index + 1}: изделие должно быть uuid` };
+  }
+  const productName = String(input.productName ?? '').trim();
+  if (productId !== null && !productName) {
+    return { ok: false, error: `строка ${index + 1}: у изделия должно быть наименование` };
+  }
   const contractKind = input.contractKind == null || String(input.contractKind).trim() === '' ? null : String(input.contractKind).trim();
   if (contractKind !== null && contractKind !== 'military' && contractKind !== 'civil') {
     return { ok: false, error: `строка ${index + 1}: вид договора — military или civil` };
@@ -631,6 +659,9 @@ export function validateLine(input: ProductionProgramLineDraft, index: number): 
     engineNumber: String(input.engineNumber ?? ''),
     nomenclatureId,
     nomenclatureName,
+    productId,
+    productName,
+    productNumber: String(input.productNumber ?? '').trim(),
     state: stateRaw,
     shippingPlanAt,
     factors: String(input.factors ?? ''),
@@ -778,6 +809,9 @@ export async function replaceProductionProgramRows(
         // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
         nomenclatureId: row.nomenclatureId,
         nomenclatureName: row.nomenclatureName,
+        productId: row.productId,
+        productName: row.productName,
+        productNumber: row.productNumber,
         state: row.state,
         shippingPlanAt: row.shippingPlanAt,
         factors: row.factors,
@@ -817,6 +851,147 @@ export async function replaceProductionProgramRows(
   });
 
   return { ok: true, count: checked.length };
+}
+
+/**
+ * Перенести строки плана на следующую половину месяца.
+ *
+ * Первая половина → вторая того же месяца; вторая → первая следующего
+ * (границы — домен `productionProgramNextHalfPeriod`). Программа следующей
+ * половины того же цеха находится по периоду и цеху; если её нет — создаётся.
+ * Перенесённая строка получает новую идентичность в целевой программе и
+ * пометку `carriedFrom` с подписью исходного периода; исходная строка мягко
+ * снимается. Всё — одной транзакцией.
+ */
+export async function moveProductionProgramRowsToNextPeriod(
+  programId: string,
+  rowIds: string[],
+): Promise<Result<{ targetProgramId: string; moved: number; targetCreated: boolean }>> {
+  const pid = String(programId ?? '').trim();
+  if (!isUuid(pid)) return { ok: false, error: 'id программы должен быть uuid' };
+  const ids = [...new Set((rowIds ?? []).map((id) => String(id ?? '').trim()).filter((id) => isUuid(id)))];
+  if (ids.length === 0) return { ok: false, error: 'не выбрано ни одной строки' };
+
+  const [source] = await db
+    .select()
+    .from(erpProductionPrograms)
+    .where(and(eq(erpProductionPrograms.id, pid as any), isNull(erpProductionPrograms.deletedAt)))
+    .limit(1);
+  if (!source) return { ok: false, error: 'программа не найдена' };
+
+  const rows = await db
+    .select()
+    .from(erpProductionProgramRows)
+    .where(
+      and(
+        eq(erpProductionProgramRows.programId, pid as any),
+        inArray(erpProductionProgramRows.id, ids as any),
+        isNull(erpProductionProgramRows.deletedAt),
+      ),
+    );
+  if (rows.length === 0) return { ok: false, error: 'выбранные строки не найдены в программе' };
+
+  const next = productionProgramNextHalfPeriod(Number(source.periodStart));
+  const sourceLabel = formatProductionProgramPeriod({
+    start: Number(source.periodStart),
+    end: Number(source.periodEnd),
+  });
+  const sourceWorkshopId = source.workshopId == null ? null : String(source.workshopId);
+  const candidates = await db
+    .select()
+    .from(erpProductionPrograms)
+    .where(
+      and(
+        isNull(erpProductionPrograms.deletedAt),
+        eq(erpProductionPrograms.periodStart, next.start),
+        eq(erpProductionPrograms.periodEnd, next.end),
+      ),
+    );
+  const target = candidates.find((candidate) => {
+    if (sourceWorkshopId) return candidate.workshopId != null && String(candidate.workshopId) === sourceWorkshopId;
+    return String(candidate.shop) === String(source.shop);
+  });
+
+  const now = Date.now();
+  const targetId = target ? String(target.id) : randomUUID();
+  const targetCreated = !target;
+  const movedIds = rows.map((row) => String(row.id));
+
+  await db.transaction(async (tx) => {
+    if (!target) {
+      await tx.insert(erpProductionPrograms).values({
+        id: targetId as any,
+        periodStart: next.start,
+        periodEnd: next.end,
+        shop: String(source.shop),
+        workshopId: source.workshopId,
+        title: productionProgramTitle({ shop: String(source.shop) }),
+        status: 'draft',
+        signatureSlots: null,
+        signatureTemplateId: source.signatureTemplateId ?? null,
+        attachments: null,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+        syncStatus: 'pending',
+        lastServerSeq: null,
+      });
+    }
+
+    const existingTargetRows = await tx
+      .select({ orderNo: erpProductionProgramRows.orderNo })
+      .from(erpProductionProgramRows)
+      .where(
+        and(eq(erpProductionProgramRows.programId, targetId as any), isNull(erpProductionProgramRows.deletedAt)),
+      );
+    let orderNo = existingTargetRows.reduce((max, row) => Math.max(max, Number(row.orderNo) || 0), 0);
+
+    for (const row of rows) {
+      orderNo += 1;
+      await tx.insert(erpProductionProgramRows).values({
+        id: randomUUID() as any,
+        programId: targetId as any,
+        orderNo,
+        contractId: row.contractId,
+        groupLabel: row.groupLabel,
+        contractKind: row.contractKind,
+        engineId: row.engineId,
+        engineMark: row.engineMark,
+        engineNumber: row.engineNumber,
+        nomenclatureId: row.nomenclatureId,
+        nomenclatureName: row.nomenclatureName,
+        productId: row.productId,
+        productName: row.productName,
+        productNumber: row.productNumber,
+        state: row.state,
+        shippingPlanAt: row.shippingPlanAt,
+        factors: row.factors,
+        note: row.note,
+        operatorNote: row.operatorNote,
+        carriedFrom: sourceLabel,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+        syncStatus: 'pending',
+        lastServerSeq: null,
+      });
+    }
+
+    await tx
+      .update(erpProductionProgramRows)
+      .set({ deletedAt: now, updatedAt: now, syncStatus: 'pending' })
+      .where(inArray(erpProductionProgramRows.id, movedIds as any));
+    await tx
+      .update(erpProductionPrograms)
+      .set({ updatedAt: now, syncStatus: 'pending' })
+      .where(eq(erpProductionPrograms.id, pid as any));
+    await tx
+      .update(erpProductionPrograms)
+      .set({ updatedAt: now, syncStatus: 'pending' })
+      .where(eq(erpProductionPrograms.id, targetId as any));
+  });
+
+  return { ok: true, targetProgramId: targetId, moved: rows.length, targetCreated };
 }
 /**
  * Ручная отметка оператора на строке плана (промты КАРМАНА #48/#49, шаг 5

@@ -743,6 +743,7 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
       factors text NOT NULL,
       note text NOT NULL,
       operator_note text,
+      carried_from text NOT NULL DEFAULT '',
       created_at integer NOT NULL,
       updated_at integer NOT NULL,
       last_server_seq integer,
@@ -1449,6 +1450,13 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
     if (!columns.has('product_number')) {
       sqlite.exec(`ALTER TABLE erp_production_program_rows ADD COLUMN product_number text NOT NULL DEFAULT '';`);
     }
+  }
+
+  // erp_production_program_rows.carried_from — пометка переноса строки на
+  // следующую половину месяца (миграция сервера 0165): подпись периода, из
+  // которого строку перенесли; пусто — строка не переносилась.
+  if (hasTable('erp_production_program_rows') && !columnNames('erp_production_program_rows').has('carried_from')) {
+    sqlite.exec(`ALTER TABLE erp_production_program_rows ADD COLUMN carried_from text NOT NULL DEFAULT '';`);
   }
 
   // erp_production_programs.workshop_id — связь программы с цехом по id справочника

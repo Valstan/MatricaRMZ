@@ -2,7 +2,7 @@
   "version": 1,
   "providers": {
     "sync-contract": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
       "items": [
         "sync:ai_chat_requests",
         "sync:ai_chat_requests.answer_files_json",
@@ -561,6 +561,7 @@
         "sync:erp_product_cards.updated_at",
         "sync:erp_product_cards.workshop_id",
         "sync:erp_production_program_rows",
+        "sync:erp_production_program_rows.carried_from",
         "sync:erp_production_program_rows.contract_id",
         "sync:erp_production_program_rows.contract_kind",
         "sync:erp_production_program_rows.created_at",
@@ -2627,7 +2628,7 @@
       ]
     },
     "production-program-contract": {
-      "fingerprint": "eeb09fff05d94f7c935ab567b756345ffe6d0a6ef6f0c30a2b8542d7e8a1668e",
+      "fingerprint": "0a8e2c0282ded7c6e1d1ac10b163533a17c022b89279b10760ff4b246dcd1bc0",
       "items": [
         "const:PRODUCTION_PROGRAM_APPROVER",
         "const:PRODUCTION_PROGRAM_APPROVER.fullName",
@@ -2819,6 +2820,9 @@
         "fn:productionProgramMoveRowWithinGroup.param:side",
         "fn:productionProgramMoveRowWithinGroup.param:targetRowId",
         "fn:productionProgramMoveRowWithinGroup.returns:T[]",
+        "fn:productionProgramNextHalfPeriod",
+        "fn:productionProgramNextHalfPeriod.param:startMs",
+        "fn:productionProgramNextHalfPeriod.returns:{start:number;end:number}",
         "fn:productionProgramNormalizedTitle",
         "fn:productionProgramNormalizedTitle.param:input",
         "fn:productionProgramNormalizedTitle.returns:string",
@@ -3038,6 +3042,7 @@
         "type:ProductionProgramHighlight",
         "type:ProductionProgramItemKind",
         "type:ProductionProgramLineDraftDto",
+        "type:ProductionProgramLineDraftDto.carriedFrom",
         "type:ProductionProgramLineDraftDto.contractId",
         "type:ProductionProgramLineDraftDto.contractKind",
         "type:ProductionProgramLineDraftDto.engineId",
@@ -3056,6 +3061,7 @@
         "type:ProductionProgramLineDraftDto.shippingPlanAt",
         "type:ProductionProgramLineDraftDto.state",
         "type:ProductionProgramLineDto",
+        "type:ProductionProgramLineDto.carriedFrom",
         "type:ProductionProgramLineDto.contractId",
         "type:ProductionProgramLineDto.contractKind",
         "type:ProductionProgramLineDto.createdAt",
@@ -3071,6 +3077,9 @@
         "type:ProductionProgramLineDto.note",
         "type:ProductionProgramLineDto.operatorNote",
         "type:ProductionProgramLineDto.orderNo",
+        "type:ProductionProgramLineDto.productId",
+        "type:ProductionProgramLineDto.productName",
+        "type:ProductionProgramLineDto.productNumber",
         "type:ProductionProgramLineDto.programId",
         "type:ProductionProgramLineDto.shippingPlanAt",
         "type:ProductionProgramLineDto.state",
@@ -4534,7 +4543,7 @@
       ]
     },
     "http-contract": {
-      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
+      "fingerprint": "3db5627a8cdf2507f73509a9caf43226c9dd07d3c7427b68fc5a5630061b61dc",
       "items": [
         "http:DELETE /admin/clients/:clientId",
         "http:DELETE /ai/conversations/:id",
@@ -4885,6 +4894,7 @@
         "http:POST /print-forms/documents/:id/send",
         "http:POST /production-program",
         "http:POST /production-program-signature-templates",
+        "http:POST /production-program/:id/rows/move-next",
         "http:POST /products",
         "http:POST /products/:productId/stage",
         "http:POST /repair-stage-templates",
@@ -4982,7 +4992,7 @@
       ]
     },
     "ipc-contract": {
-      "fingerprint": "1bcd9331f9fb4fa901e5d9d374b3daab7fcab761401e2768db685a3b51496627",
+      "fingerprint": "9d270fde9bcab6771aea48886d31a02234e749bc13e9b2c00c7bc4ce70c15fa8",
       "items": [
         "ipc:access:sections:self",
         "ipc:access:sections:self:source",
@@ -5365,6 +5375,7 @@
         "ipc:productionProgram:get",
         "ipc:productionProgram:list",
         "ipc:productionProgram:listSignatureTemplates",
+        "ipc:productionProgram:moveRowsToNextPeriod",
         "ipc:productionProgram:remove",
         "ipc:productionProgram:saveRows",
         "ipc:productionProgram:saveSignatureTemplate",

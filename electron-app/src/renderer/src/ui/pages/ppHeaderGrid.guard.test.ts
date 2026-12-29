@@ -21,10 +21,10 @@ function src(rel: string): string {
 
 const PAGE = src('./ProductionProgramPage.tsx');
 
-/** Блок шапки: от поля «Название программы» до начала ряда выбора договора/двигателя. */
+/** Блок шапки: от поля «Цех» до начала ряда выбора договора/двигателя. */
 function headerBlock(): string {
-  const start = PAGE.indexOf("'Название программы'");
-  const end = PAGE.indexOf('marginTop: 12', start);
+  const start = PAGE.indexOf("'Цех'");
+  const end = PAGE.indexOf('marginTop: 6', start);
   expect(start).toBeGreaterThan(-1);
   expect(end).toBeGreaterThan(start);
   return PAGE.slice(start, end);
@@ -36,24 +36,23 @@ describe('ПП: сетка шапки без наложений (промт #80)
   });
 
   it('ряд шапки — flex с переносом (поля переносятся, а не наезжают)', () => {
-    expect(PAGE).toMatch(/display: 'flex',\s*flexWrap: 'wrap',\s*gap: 10,\s*alignItems: 'flex-start',/);
+    expect(PAGE).toMatch(/display: 'flex',\s*flexWrap: 'wrap',\s*gap: 6,\s*alignItems: 'flex-start',/);
   });
 
-  it('ширины полей заданы явно, «Название программы» — шире остальных', () => {
+  it('ширины полей заданы явно', () => {
     const block = headerBlock();
-    expect(block).toContain("{ flex: '2 1 260px' }");
     expect(block).toContain("{ flex: '1 1 170px' }");
     expect(block).toContain("{ flex: '1 1 150px' }");
     expect(block).toContain("{ flex: '1 1 180px' }");
   });
 
-  it('у всех шести контролов шапки — min-width: 0 и box-sizing: border-box', () => {
+  it('у всех пяти контролов шапки — min-width: 0 и box-sizing: border-box', () => {
     const block = headerBlock();
-    // По одному на каждое поле шапки: «Название», «Цех», «Период», «Период с»,
-    // «Период по», «Статус» — и по одной явной ширине на каждое же поле.
-    expect(block.split('minWidth: 0').length - 1).toBe(6);
-    expect(block.split("boxSizing: 'border-box'").length - 1).toBe(6);
-    expect(block.split('{ flex: ').length - 1).toBe(6);
+    // По одному на каждое поле шапки: «Цех», «Период», «Период с», «Период по»,
+    // «Статус» — и по одной явной ширине на каждое же поле.
+    expect(block.split('minWidth: 0').length - 1).toBe(5);
+    expect(block.split("boxSizing: 'border-box'").length - 1).toBe(5);
+    expect(block.split('{ flex: ').length - 1).toBe(5);
   });
 
   it('подпись поля — одна строка (иначе поля разъезжаются по высоте подписи)', () => {

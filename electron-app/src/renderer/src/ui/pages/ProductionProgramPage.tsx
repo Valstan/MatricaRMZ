@@ -80,8 +80,9 @@ import { AttachmentsModule } from '../components/AttachmentsModule.js';
 // Общая полоса вкладок карточки.
 import { CardTabs } from '../components/CardTabs.js';
 import { ListContextMenu, type ListContextMenuItem } from '../components/ListContextMenu.js';
+import { ListColumnHeaderCell, type ColumnDescriptor } from '../components/ListColumnHeader.js';
 import { ListLassoLayer } from '../components/ListLassoLayer.js';
-import { RowNumberCell, RowNumberHeaderCell } from '../components/RowNumberCell.js';
+import { RowNumberCell } from '../components/RowNumberCell.js';
 import { ListRowHandle } from '../components/ListRowHandle.js';
 import { MailSendButton } from '../components/MailSendButton.js';
 import { MailComposeDialog } from '../components/MailComposeDialog.js';
@@ -106,6 +107,7 @@ import { useListDrag } from '../hooks/useListDrag.js';
 import { useListKeyboardMove } from '../hooks/useListKeyboardMove.js';
 import { useLiveDataRefresh } from '../hooks/useLiveDataRefresh.js';
 import { useListSelection } from '../hooks/useListSelection.js';
+import { useColumnLayout } from '../hooks/useColumnLayout.js';
 import { LIST_DROP_INDICATOR_COLOR, listDragRowStyle, type ListDropTarget } from '../utils/listDragVisual.js';
 import { parseIsoDateToMs, toInputDateValue } from '../utils/dateUtils.js';
 import { getPrintTypography } from '../utils/printTypographySettings.js';
@@ -131,16 +133,14 @@ import { productionProgramPrintBase } from '../utils/productionProgramPrintBase.
 import {
   productionProgramLayout,
   productionProgramPeriodLine,
-  productionProgramStripLabel,
   sortProductionProgramsByFreshness,
   sortProductionProgramsByPeriod,
   type ProductionProgramLocalEdit,
 } from '../utils/productionProgramLayout.js';
 // Каталог программ по периодам (год → месяц → половина → цех → программа) —
 // задание владельца 04.12.2026. Правила узлов — в домене, здесь отрисовка.
-import { ProductionProgramNavigator } from '../components/ProductionProgramNavigator.js';
+import { ProductionProgramRibbon } from '../components/ProductionProgramRibbon.js';
 // Развёрнутый список «по периодам» и график план/факт по половинам месяца.
-import { ProductionProgramPlanFactTable } from '../components/ProductionProgramPlanFactTable.js';
 import { ProductionProgramPlanFactChart } from '../components/ProductionProgramPlanFactChart.js';
 
 /**
@@ -230,7 +230,11 @@ type Props = {
  * в набор записи (замена набора строк её не трогает — своя дверь), но живёт в
  * строке на экране: её показываем и по ней ждём зеркало.
  */
-type DraftRow = ProductionProgramLineDraftDto & { id: string; operatorNote: string | null };
+type DraftRow = ProductionProgramLineDraftDto & {
+  id: string;
+  operatorNote: string | null;
+  carriedFrom: string;
+};
 
 /**
  * Размер листа A4 альбомной в пикселях (96 dpi) — для живого превью листа.
@@ -407,6 +411,7 @@ function rowContentSignature(row: {
   factors?: string | null;
   note?: string | null;
   operatorNote?: string | null;
+  carriedFrom?: string | null;
 }): string {
   return [
     String(row.id ?? ''),
@@ -417,6 +422,7 @@ function rowContentSignature(row: {
     String(row.factors ?? ''),
     String(row.note ?? ''),
     String(row.operatorNote ?? ''),
+    String(row.carriedFrom ?? ''),
   ].join('\u0001');
 }
 
@@ -443,6 +449,24 @@ const PROGRAM_STATUS_LABELS: Record<string, string> = {
   draft: 'Черновик',
   approved: 'Утверждён',
 };
+
+/**
+ * Колонки списка позиций программы (решение владельца 29.12.2026): шапка
+ * редактируется как в остальных списках — перетаскивание и ПКМ-меню.
+ * Марка и номер двигателя — отдельные колонки; нумерация — тоже две.
+ */
+const PP_COLUMN_DEFS: readonly ColumnDescriptor[] = [
+  { id: 'rowNumber', label: '№ п/п' },
+  { id: 'contractNumber', label: '№ в договоре' },
+  { id: 'contract', label: 'Организация, договор' },
+  { id: 'engineMark', label: 'Марка' },
+  { id: 'engineNumber', label: 'Номер' },
+  { id: 'itemName', label: 'Наименование' },
+  { id: 'carried', label: 'Перенесено' },
+  { id: 'stage', label: 'Этап' },
+  { id: 'state', label: 'Состояние' },
+  { id: 'note', label: 'Примечание' },
+];
 
 /**
  * Цвета статуса (владелец 10.11.2026: «подбери сам»).
@@ -500,38 +524,12 @@ export function ProductionProgramPage(props: Props) {
   const [lines, setLines] = useState<ProductionProgramLineDto[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /**
-   * Мы в списке программ (программа не открыта на весь экран).
+   * Режим левой панели: лента (по умолчанию) или плоский список карточек.
    *
-   * Отдельный флаг, а не «пустой выбранный id»: возврат к списку не должен
-   * выбрасывать правку (строки и пометка «не сохранено» живут в своих картах).
-   *
-   * Модум открывается **в списке** (каталогом по периодам): с него начинают
-   * искать «программу цеха 2 за ноябрь», а открытая программа по-прежнему
-   * занимает максимум экрана (задание владельца 04.12.2026).
+   * Каталог-аккордеон убран (решение владельца 29.12.2026): оператору нужны
+   * лента и список, переключение — одной кнопкой вверху панели.
    */
-  const [listMode, setListMode] = useState(true);
-  /**
-   * Список программ развёрнут карточками (в режиме списка) или сжат в полоски.
-   *
-   * Это выбор оператора: он переживает открытие программы (промт #179, п.6).
-   */
-  const [listExpanded, setListExpanded] = useState(true);
-  /**
-   * Каталог по периодам вместо плоского списка (задание владельца 04.12.2026).
-   *
-   * Каталог — основной вид: программы лежат по полмесяца и по цехам, и искать
-   * «программу цеха 2 за ноябрь» перебором больше не нужно. Плоский список остаётся
-   * вторым видом — тем же переключателем.
-   */
-  const [catalogMode, setCatalogMode] = useState(true);
-  /**
-   * Развёрнутый список плавает ПОВЕРХ открытой программы.
-   *
-   * Отдельное состояние от `listExpanded` намеренно: программа открыта — значит
-   * оператор хочет видеть программу, и список не должен накрывать её сам.
-   * Панель открывает тот же переключатель, но только по явному действию.
-   */
-  const [listPanelOpen, setListPanelOpen] = useState(false);
+  const [listMode, setListMode] = useState(false);
   /** График «план и выполнение» по половинам месяца — по кнопке в развёрнутом списке. */
   const [chartOpen, setChartOpen] = useState(false);
   /** Область графика: год или полгода. */
@@ -859,6 +857,9 @@ export function ProductionProgramPage(props: Props) {
           // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
           nomenclatureId: l.nomenclatureId ?? null,
           nomenclatureName: l.nomenclatureName ?? '',
+          productId: l.productId ?? null,
+          productName: l.productName ?? '',
+          productNumber: l.productNumber ?? '',
           state: l.state,
           shippingPlanAt: l.shippingPlanAt,
           factors: l.factors,
@@ -880,6 +881,9 @@ export function ProductionProgramPage(props: Props) {
           // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
           nomenclatureId: r.nomenclatureId ?? null,
           nomenclatureName: r.nomenclatureName ?? '',
+          productId: r.productId ?? null,
+          productName: r.productName ?? '',
+          productNumber: r.productNumber ?? '',
           state: r.state ?? null,
           shippingPlanAt: r.shippingPlanAt ?? null,
           factors: r.factors ?? '',
@@ -1473,13 +1477,6 @@ export function ProductionProgramPage(props: Props) {
    */
   const programsByCalendar = useMemo(() => sortProductionProgramsByPeriod(programs), [programs]);
 
-  /** Программы по id — карточка программы рисуется по id (из каталога). */
-  const programById = useMemo(() => {
-    const map = new Map<string, ProductionProgramDto>();
-    for (const p of programs) map.set(p.id, p);
-    return map;
-  }, [programs]);
-
   /**
    * Индекс двигателей — строим ОДИН раз на весь экран.
    *
@@ -1563,51 +1560,20 @@ export function ProductionProgramPage(props: Props) {
   }, [selectedId]);
 
   /**
-   * Открыта ли программа (на весь экран) или мы в списке программ.
-   *
-   * Режим задаёт вид списка по умолчанию: программа открыта — рельс сжат в
-   * вертикальные полоски, список открыт — карточки. Явный выбор оператора
-   * («развернуть/свернуть») переживает открытие программы.
+   * Открыта ли программа: в режиме ленты выбранная программа показана справа,
+   * в режиме списка — только карточки программ.
    */
   const programOpen = !!selected && !listMode;
-  /**
-   * Показывать ли список развёрнутым (карточками).
-   *
-   * В режиме программы это панель поверх программы, в режиме списка — карточки
-   * в рельсе. Рельс при открытой программе сжат всегда (промт #179, п.5).
-   */
-  const listCards = programOpen ? listPanelOpen : listExpanded;
-  /** Раскладка экрана: программа открыта — занимает максимум ширины. */
-  const layout = useMemo(
-    () => productionProgramLayout({ programOpen, listCards, catalog: catalogMode }),
-    [programOpen, listCards, catalogMode],
-  );
+  /** Раскладка экрана: лента узкая, список карточек шире. */
+  const layout = useMemo(() => productionProgramLayout({ listMode }), [listMode]);
 
   /**
-   * Переключатель «развернуть/свернуть список».
-   *
-   * Переключает то, что оператор видит: карточки (название, период, цех,
-   * статус, сводка) или сжатые полоски с периодом. В режиме программы
-   * развёрнутый список плавает поверх неё — ширину программа не отдаёт.
+   * Одна кнопка вверху левой панели: «Список» в режиме ленты и «Лента» в
+   * режиме списка. Перед уходом в список отложенная правка уходит на сервер.
    */
-  const toggleListView = () => {
-    if (programOpen) {
-      setListPanelOpen(!listPanelOpen);
-      return;
-    }
-    setListExpanded(!listExpanded);
-  };
-
-  /**
-   * Вернуться к списку производственных программ.
-   *
-   * Правку это не съедает: программа остаётся выбранной, её строки и пометка
-   * «не сохранено» живут на месте, а отложенное сохранение уходит на сервер
-   * СЕЙЧАС (не по таймеру) — иначе возврат мог бы оставить правку в очереди.
-   */
-  const backToProgramList = () => {
-    flushPendingSaves();
-    setListMode(true);
+  const toggleRailMode = () => {
+    if (!listMode) flushPendingSaves();
+    setListMode(!listMode);
   };
 
   useEffect(() => {
@@ -1678,11 +1644,15 @@ export function ProductionProgramPage(props: Props) {
       // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
       nomenclatureId: l.nomenclatureId ?? null,
       nomenclatureName: l.nomenclatureName ?? '',
+      productId: l.productId ?? null,
+      productName: l.productName ?? '',
+      productNumber: l.productNumber ?? '',
       state: l.state,
       shippingPlanAt: l.shippingPlanAt,
       factors: l.factors,
       note: l.note,
       operatorNote: l.operatorNote ?? null,
+      carriedFrom: l.carriedFrom ?? '',
     }));
     rowsRef.current = next;
     localRowsRef.current.set(selectedId, next);
@@ -2053,6 +2023,23 @@ export function ProductionProgramPage(props: Props) {
     // Пустые группы (после фильтра) на экран не выходят.
     return [...byKey.values()].filter((group) => group.items.length > 0);
   }, [rows, numberingPlan, engineById, contractLabelById, contractNumberOf, itemKindFilter]);
+
+  /** Редактируемые колонки списка позиций: порядок, видимость, ширины. */
+  const ppColumnDefs = useMemo<ColumnDescriptor[]>(
+    () => PP_COLUMN_DEFS.map((column) => ({ ...column })),
+    [],
+  );
+  const ppColumnIds = useMemo(() => ppColumnDefs.map((column) => column.id), [ppColumnDefs]);
+  const ppColumnLayout = useColumnLayout('list:production-program:columns', ppColumnIds, []);
+  const ppVisibleColumns = useMemo(
+    () =>
+      ppColumnLayout.order
+        .map((id) => ppColumnDefs.find((column) => column.id === id))
+        .filter((column): column is ColumnDescriptor => Boolean(column))
+        .filter((column) => ppColumnLayout.isVisible(column.id)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- useColumnLayout returns a fresh object every render; the data isVisible reads (order/hidden) is already in deps
+    [ppColumnLayout.order, ppColumnLayout.hidden, ppColumnDefs],
+  );
 
   /**
    * Перетаскивание строк плана — **общий слой кита** (промт КАРМАНА #67, шов с ПП).
@@ -2476,16 +2463,13 @@ export function ProductionProgramPage(props: Props) {
   };
 
   /** Смена программы: вид периода — по её датам. */
-  const selectProgram = (id: string) => {
+  const selectProgram = useCallback((id: string) => {
     setSelectedId(id);
     // Открыли другую программу — открываем её на вкладке «Программа»: файлы и
     // лист прошлой программы к новой отношения не имеют.
     setProgramTab('program');
     // Программа открывается на весь экран (промт КАРМАНА #179, п.2).
     setListMode(false);
-    // Развёрнутый список (панель поверх программы) закрывается: оператор выбрал
-    // программу — он хочет видеть её, а не список.
-    setListPanelOpen(false);
     // Программу открыли снова — строки пересобираются, даже если id тот же.
     setOpenToken((n) => n + 1);
     setPeriodKindOverride(null);
@@ -2496,7 +2480,7 @@ export function ProductionProgramPage(props: Props) {
     // потом приедет содержимое выбранной программы (своё или из реплики).
     setRows([]);
     rowsRef.current = [];
-  };
+  }, []);
 
   const inferredPeriodKind = useMemo<ProductionProgramPeriodKind>(
     () => (selected ? productionProgramPeriodKind({ start: selected.periodStart, end: selected.periodEnd }) : 'two_weeks'),
@@ -2740,6 +2724,7 @@ export function ProductionProgramPage(props: Props) {
       orderNo: rowsRef.current.length + 1,
       // Отметки у новой строки нет: её ставит оператор, руками.
       operatorNote: null,
+      carriedFrom: '',
       ...(pending
         ? { note: contractId ? PRODUCTION_PROGRAM_NO_CONTRACT_NUMBER_NOTE : problem.text }
         : {}),
@@ -2788,6 +2773,7 @@ export function ProductionProgramPage(props: Props) {
         }),
         orderNo: rowsRef.current.length + 1,
         operatorNote: null,
+        carriedFrom: '',
       };
       applyRows((prev) => [...prev, newRow], selectedId);
       setPicker(null);
@@ -2912,16 +2898,21 @@ export function ProductionProgramPage(props: Props) {
         // Позиция номенклатуры (деталь) — промт КАРМАНА #876, п.13.
         nomenclatureId: l.nomenclatureId ?? null,
         nomenclatureName: l.nomenclatureName ?? '',
+        productId: l.productId ?? null,
+        productName: l.productName ?? '',
+        productNumber: l.productNumber ?? '',
         state: l.state ?? null,
         shippingPlanAt: l.shippingPlanAt ?? null,
         factors: l.factors ?? '',
         note: l.note ?? '',
         operatorNote: l.operatorNote ?? null,
+        carriedFrom: l.carriedFrom ?? '',
       }));
       const added: DraftRow[] = result.rows.map((r) => ({
         ...r,
         id: String(r.id),
         operatorNote: null,
+        carriedFrom: '',
       }));
       applyRows(
         (prev) => [...productionProgramMergeRows({ server: serverDrafts, local: prev }), ...added],
@@ -2955,6 +2946,55 @@ export function ProductionProgramPage(props: Props) {
       setStatus(`Убрано строк из программы: ${ids.length}.`);
     },
     [applyRows, selectedId],
+  );
+
+  /**
+   * Перенести выбранные строки на следующую половину месяца (решение владельца
+   * 29.12.2026): сервер находит или создаёт план следующей половины того же цеха,
+   * переносит строки одной транзакцией и ставит пометку «из периода …».
+   */
+  const moveRowsToNextPeriod = useCallback(
+    async (items: ScreenRow[]) => {
+      const programId = selectedId;
+      if (!programId || items.length === 0) return;
+      const rowIds = items.map((item) => String(item.row.id));
+      setBusy(true);
+      setError('');
+      try {
+        // Несохранённые правки — на сервер до переноса, иначе сервер перенесёт
+        // старую версию строк.
+        await persist(programId, { rows: rowsRef.current, header: null });
+        const res = await window.matrica.productionProgram.moveRowsToNextPeriod({ programId, rowIds });
+        if (!res.ok) {
+          setError(res.error);
+          setStatus('');
+          return;
+        }
+        // Сразу убираем перенесённые строки с экрана: зеркало догонит их позже.
+        applyRows((prev) => prev.filter((x) => !rowIds.includes(String(x.id))), programId);
+        setStatus(
+          `${res.targetCreated ? 'Создан план следующей половины. ' : ''}Перенесено строк: ${res.moved}. ` +
+            'Метка «из периода …» стоит в новом плане.',
+        );
+        // Дожидаемся зеркала: план следующей половины должен приехать до открытия.
+        for (let attempt = 0; attempt < 15; attempt += 1) {
+          await window.matrica.sync.run();
+          const list = await window.matrica.productionProgram.list();
+          if (list.ok && list.rows.some((p) => p.id === res.targetProgramId)) {
+            await reload();
+            selectProgram(res.targetProgramId);
+            return;
+          }
+          await new Promise((resolve) => window.setTimeout(resolve, 1000));
+        }
+        await reload();
+      } catch (e) {
+        setError(`Не удалось перенести строки: ${String(e)}`);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [applyRows, persist, reload, selectProgram, selectedId],
   );
 
   /**
@@ -3111,6 +3151,14 @@ export function ProductionProgramPage(props: Props) {
         danger: true,
         run: (rows) => removeRows(rows.map((r) => String(r.row.id))),
       },
+      {
+        id: 'pp-move-next-period',
+        label: 'Перенести в следующий период',
+        bulkLabel: 'Перенести в следующий период',
+        available: canEdit,
+        scope: 'both',
+        run: (rows) => void moveRowsToNextPeriod(rows),
+      },
     ];
     return buildListContextMenuItems({
       rows: menuRows,
@@ -3125,6 +3173,7 @@ export function ProductionProgramPage(props: Props) {
     canEdit,
     copySelectedRows,
     mailSelectedRows,
+    moveRowsToNextPeriod,
     menu,
     menuRows,
     onOpenEngine,
@@ -3288,19 +3337,6 @@ export function ProductionProgramPage(props: Props) {
     }
     return map;
   }, [programs, lines, props.engines, printOptions]);
-
-  /**
-   * Разбивка ОТКРЫТОЙ программы: какой блок на какой странице и где подписи.
-   */
-  const openPagination = useMemo(() => {
-    if (!programPrintInput) return null;
-    return productionProgramPagination(buildProductionProgramPrintModel(programPrintInput), {
-      tableFontSize: printOptions.tableFontSize,
-      headerFontSize: printOptions.headerFontSize,
-      signatureFontSize: printOptions.signatureFontSize,
-      marginMm: printOptions.marginMm,
-    });
-  }, [programPrintInput, printOptions]);
 
   /**
    * ЖИВОЙ ЛИСТ — вкладка «Как на печати» (заказ владельца 04.12.2026).
@@ -3472,87 +3508,6 @@ export function ProductionProgramPage(props: Props) {
     );
   };
 
-  /**
-   * Плашка программы — вертикальной полоской: период и цех (промт #179, п.5;
-   * промт КАРМАНА #1059, п.1).
-   *
-   * Название на полоске не помещается и вертикально не читается — по периоду и
-   * цеху и так видно, какая это программа. Статус остаётся цветом рамки и точкой,
-   * подробности — в подсказке.
-   */
-  const renderProgramStrip = (p: ProductionProgramDto) => {
-    const tone = PROGRAM_STATUS_TONES[p.status] ?? PROGRAM_STATUS_TONES.draft!;
-    const active = p.id === selectedId;
-    const count = lines.filter((l) => l.programId === p.id).length;
-    const summary = summaryByProgram.get(p.id);
-    const fact = hierarchy.facts.byProgram.get(p.id);
-    const unsaved = unsavedProgramIds.includes(p.id);
-    // Цех — из карточки цеха программы (снимок имени), не набирается руками.
-    const stripLabel = productionProgramStripLabel({ start: p.periodStart, end: p.periodEnd }, p.shop);
-    const periodText = formatProductionProgramPeriod({ start: p.periodStart, end: p.periodEnd });
-    return (
-      <button
-        key={p.id}
-        type="button"
-        onClick={() => selectProgram(p.id)}
-        data-pp-tile="strip"
-        title={[
-          p.title,
-          periodText,
-          PROGRAM_STATUS_LABELS[p.status] ?? p.status,
-          p.shop,
-          `${count} поз.`,
-          summary && summary.total > 0 ? `Собрано ${summary.done} из ${summary.total}` : '',
-          fact ? `Заложено ${fact.planned} · выполнено в периоде ${fact.done}` : '',
-          fact && fact.plannedParts > 0 ? `деталей ${fact.plannedParts}` : '',
-          unsaved ? 'правка не сохранена' : '',
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 6,
-          padding: '8px 4px',
-          minHeight: 96,
-          // Ширина — по тексту (владелец 05.12.2026): подпись полоски вертикальная, она
-          // занимает одну узкую колонку, а полоска была во всю ширину рельса (88 px) ⇒
-          // пустое место слева и справа. Теперь полоска жмётся к своей надписи, а рельс
-          // центрирует её (`justifyItems: 'center'` у рельса).
-          width: 'fit-content',
-          maxWidth: '100%',
-          borderRadius: 8,
-          border: `1px solid ${active ? tone.border : 'var(--border)'}`,
-          background: active ? tone.bg : 'transparent',
-          cursor: 'pointer',
-          minWidth: 0,
-        }}
-      >
-        <span
-          aria-hidden="true"
-          style={{ width: 8, height: 8, borderRadius: 999, background: tone.border, flex: '0 0 auto' }}
-        />
-        <span
-          data-pp-strip-label="true"
-          style={{
-            writingMode: 'vertical-rl',
-            transform: 'rotate(180deg)',
-            whiteSpace: 'pre-line',
-            fontSize: 12,
-            lineHeight: 1.15,
-            color: active ? tone.text : 'inherit',
-          }}
-        >
-          {stripLabel}
-        </span>
-        {unsaved ? (
-          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, background: 'var(--danger)' }} />
-        ) : null}
-      </button>
-    );
-  };
-
   return (
     <div
       ref={pageRef}
@@ -3583,39 +3538,12 @@ export function ProductionProgramPage(props: Props) {
           minWidth: 0,
         }}
       >
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <PageToolbar layoutId="toolbar:production-program">
           {props.canEdit ? (
-            <Button onClick={() => void createProgram()} disabled={busy} data-pp-action="new-program">
+            <Button key="new" onClick={() => void createProgram()} disabled={busy} data-pp-action="new-program">
               + Новый план
             </Button>
           ) : null}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              if (programOpen) setListMode(true);
-              setCatalogMode(!catalogMode);
-            }}
-            data-pp-action="toggle-catalog"
-            title={catalogMode ? 'Показать плоский список программ' : 'Показать каталог по периодам'}
-          >
-            {catalogMode ? 'Плоский список' : 'Каталог'}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={toggleListView}
-            data-pp-action="toggle-list"
-            title={listCards ? 'Свернуть список программ' : 'Развернуть список программ'}
-          >
-            {listCards ? 'Свернуть список' : 'Развернуть список'}
-          </Button>
-          <AiSectionButton
-            section="production_program"
-            context={{ programTitle: selected?.title ?? '' }}
-          />
-        </div>
-        <PageToolbar layoutId="toolbar:production-program">
           <Button key="save" onClick={() => void saveProgram()} disabled={busy || !props.canEdit || !programOpen} data-pp-action="save">
             Сохранить
           </Button>
@@ -3631,6 +3559,15 @@ export function ProductionProgramPage(props: Props) {
           </Button>
           <Button key="print" variant="ghost" onClick={openPrintPreview} disabled={!programOpen} data-pp-action="print">
             Печать
+          </Button>
+          <Button
+            key="chart"
+            variant="ghost"
+            onClick={() => setChartOpen(true)}
+            data-pp-action="build-chart"
+            title="График исполнения: сколько заложено и сколько выполнено по половинам месяца"
+          >
+            График исполнения
           </Button>
           <Button
             key="scan"
@@ -3693,6 +3630,11 @@ export function ProductionProgramPage(props: Props) {
               Удалить
             </Button>
           ) : null}
+          <AiSectionButton
+            key="ai"
+            section="production_program"
+            context={{ programTitle: selected?.title ?? '' }}
+          />
         </PageToolbar>
       </div>
       <div
@@ -3705,82 +3647,77 @@ export function ProductionProgramPage(props: Props) {
           alignItems: 'start',
         }}
       >
-      {/* ЛЕВАЯ ЧАСТЬ — каталог программ (год → месяц → половина → цех → программа)
-          либо рельс плашек. Каталог — основной вид: программы лежат по полмесяца
-          и по цехам, и искать «программу цеха 2 за ноябрь» перебором больше не
-          нужно (задание владельца 04.12.2026). */}
-      {layout.railView === 'catalog' ? (
-        <SectionCard
-          title="Производственные программы"
-        >
-          <div style={{ display: 'grid', gap: 8 }}>
-            {programs.length === 0 ? (
-              <div className="ui-muted" style={{ fontSize: 12 }}>
-                Планов пока нет
-              </div>
-            ) : null}
-            <ProductionProgramNavigator
-              hierarchy={hierarchy}
-              selectedId={selectedId}
-              canEdit={props.canEdit}
-              onSelectProgram={selectProgram}
-              onCreateInPeriod={(args) => void createProgram(args)}
-              renderProgramCard={(programId) => {
-                const p = programById.get(programId);
-                return p ? renderProgramCard(p) : null;
-              }}
-            />
-          </div>
-        </SectionCard>
-      ) : layout.railView === 'cards' ? (
-        <SectionCard
-          title="Производственные программы"
-        >
-          <div style={{ display: 'grid', gap: 8 }}>
-            {programs.length === 0 ? (
-              <div className="ui-muted" style={{ fontSize: 12 }}>
-                Планов пока нет
-              </div>
-            ) : null}
-            {programs.map((p) => renderProgramCard(p))}
-          </div>
-        </SectionCard>
-      ) : (
-        /* Сжатый рельс: вертикальные полоски с периодом (программа открыта —
-           полоски всегда, в списке — по переключателю). Полосок может быть
-           много — рельс прокручивается, а не растягивает экран. */
+      {/* ЛЕВАЯ ЧАСТЬ — лента (год+месяц → половина → цех) или плоский список
+          карточек. Переключение — одной кнопкой вверху панели (решение
+          владельца 29.12.2026). Каталог-аккордеон убран. */}
+      {layout.railView === 'list' ? (
         <div
           style={{
             display: 'grid',
             gap: 6,
-            justifyItems: 'center',
             alignContent: 'start',
             minWidth: 0,
             maxHeight: 'calc(100vh - 140px)',
             overflowY: 'auto',
-            // По ширине рельс не прокручивается: лишний пиксель — обрезать, а не
-            // показывать горизонтальную полосу прокрутки в узкой полосе.
             overflowX: 'hidden',
           }}
         >
-          {programOpen ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={backToProgramList}
-              data-pp-action="back-to-list"
-              title="Вернуться к списку производственных программ"
-              style={{ fontSize: 11, padding: '2px 4px', minWidth: 0, whiteSpace: 'nowrap' }}
-            >
-              К списку
-            </Button>
-          ) : null}
-          {programs.length === 0 ? (
-            <div className="ui-muted" style={{ fontSize: 11, textAlign: 'center' }}>
-              Планов нет
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={toggleRailMode}
+            data-pp-action="toggle-rail"
+            title="Показать ленту производственных программ"
+            style={{ fontSize: 11, padding: '2px 6px', minWidth: 0, whiteSpace: 'nowrap', justifySelf: 'start' }}
+          >
+            Лента
+          </Button>
+          {programsByCalendar.length === 0 ? (
+            <div className="ui-muted" style={{ fontSize: 12 }}>
+              Планов пока нет
             </div>
           ) : null}
-          {programsByCalendar.map((p) => renderProgramStrip(p))}
+          {programsByCalendar.map((p) => renderProgramCard(p))}
+        </div>
+      ) : (
+        <div
+          style={{
+            display: 'grid',
+            gap: 6,
+            alignContent: 'start',
+            justifyItems: 'start',
+            minWidth: 0,
+            maxHeight: 'calc(100vh - 140px)',
+            overflowY: 'auto',
+            overflowX: 'hidden',
+          }}
+        >
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={toggleRailMode}
+            data-pp-action="toggle-rail"
+            title="Показать список производственных программ"
+            style={{ fontSize: 11, padding: '2px 6px', minWidth: 0, whiteSpace: 'nowrap' }}
+          >
+            Список
+          </Button>
+          <ProductionProgramRibbon
+            programs={programsByCalendar}
+            selectedId={selectedId}
+            onSelectProgram={selectProgram}
+            toneOf={(p) => PROGRAM_STATUS_TONES[p.status] ?? PROGRAM_STATUS_TONES.draft!}
+            statusLabelOf={(p) => PROGRAM_STATUS_LABELS[p.status] ?? p.status}
+            hintOf={(p) => {
+              const fact = hierarchy.facts.byProgram.get(p.id);
+              return [
+                formatProductionProgramPeriod({ start: p.periodStart, end: p.periodEnd }),
+                fact ? `заложено ${fact.planned}` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ');
+            }}
+          />
         </div>
       )}
 
@@ -3822,12 +3759,12 @@ export function ProductionProgramPage(props: Props) {
               hidden={programTab !== 'program'}
               style={{ display: programTab === 'program' ? 'grid' : 'none', gap: 12 }}
             >
-            <SectionCard title="Программа">
+            <SectionCard style={{ gap: 6, padding: '8px 10px' }}>
               {/* Шапка программы — крупной строкой (промт КАРМАНА #179, п.3):
                   полное название, как оно заведено, и период действия (вид
                   периода и обе даты). Раньше название жило в поле шапки, а период
                   был мелкой подписью в углу — на большой программе это не видно. */}
-              <div data-pp-program-head="true" style={{ marginBottom: 10, minWidth: 0 }}>
+              <div data-pp-program-head="true" style={{ marginBottom: 2, minWidth: 0 }}>
                 <div
                   data-pp-program-title="true"
                   title={selected.title}
@@ -3863,23 +3800,10 @@ export function ProductionProgramPage(props: Props) {
                 style={{
                   display: 'flex',
                   flexWrap: 'wrap',
-                  gap: 10,
+                  gap: 6,
                   alignItems: 'flex-start',
                 }}
               >
-                {fieldLabel(
-                  // Название — собранное само (цех), поэтому поле показывает
-                  // значение, а не правится руками: иначе название разошлось бы
-                  // с шапкой листа (промт КАРМАНА #876, п.11; #1059, п.2).
-                  'Название программы',
-                  <input
-                    value={selected.title}
-                    disabled
-                    title="Собирается из цеха программы"
-                    style={{ padding: '4px 6px', width: '100%', minWidth: 0, boxSizing: 'border-box' }}
-                  />,
-                  { flex: '2 1 260px' },
-                )}
                 {fieldLabel(
                   'Цех',
                   // Цех — ВЫБОР из справочника `directory_workshops`, а не свободный
@@ -3960,26 +3884,6 @@ export function ProductionProgramPage(props: Props) {
                 )}
               </div>
 
-              {/* СЧЁТЧИК ЛИСТОВ — в «Программе» (заказ владельца 04.12.2026).
-                  Сам лист переехал во вкладку «Как на печати», но число листов
-                  оператору нужно ВО ВРЕМЯ набора: «стало листов: 2». */}
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: 10,
-                  alignItems: 'center',
-                  marginTop: 10,
-                }}
-              >
-                <span style={{ fontSize: 12, color: 'var(--subtle)' }}>
-                  <strong data-pp-live-preview-pages>листов: {liveSheet ? liveSheet.pageCount : 0}</strong>
-                </span>
-                <span style={{ fontSize: 12, color: 'var(--subtle)' }}>
-                  Как ляжет на печать — вкладка «Как на печати».
-                </span>
-              </div>
-
               {props.canEdit ? (
                 <div
                   style={{
@@ -3987,7 +3891,7 @@ export function ProductionProgramPage(props: Props) {
                     flexWrap: 'wrap',
                     gap: 12,
                     alignItems: 'flex-start',
-                    marginTop: 12,
+                    marginTop: 6,
                   }}
                 >
                   {/* Набор позиций — набор идёт в свою строку, а лист — во вкладке
@@ -4127,10 +4031,12 @@ export function ProductionProgramPage(props: Props) {
             </SectionCard>
 
             <SectionCard
-              // Список позиций программы называется «готовая продукция»
-              // (промт КАРМАНА #876, п.15): в плане бывают и двигатели, и детали,
-              // и называть его «двигателями» больше нельзя.
-              title={PRODUCTION_PROGRAM_ITEM_LIST_TITLE}
+              // Секция без заголовка: «Готовая продукция» в шапке не нужна
+              // (решение владельца 29.12.2026), список и так идёт сразу за полями.
+              // overflow: visible — чтобы .card-panel (overflow: hidden) не
+              // перехватывал sticky-контекст и шапка колонок не накрывала первую
+              // строку длинного списка.
+              style={{ gap: 4, padding: '4px 8px', overflow: 'visible' }}
               actions={
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 12, color: 'var(--subtle)' }}>Показать:</span>
@@ -4150,24 +4056,6 @@ export function ProductionProgramPage(props: Props) {
                 </div>
               }
             >
-              {/* Разбивка по листам — какой блок на какой странице и где подписи
-                  (промт КАРМАНА #876, п.9). Тот же расчёт строит печатный лист,
-                  поэтому подсказка совпадает с отпечатком. */}
-              {openPagination && openPagination.pages.length > 0 ? (
-                <div
-                  data-pp-page-breakdown
-                  style={{ fontSize: 12, color: 'var(--subtle)', marginBottom: 8, lineHeight: 1.5 }}
-                >
-                  <strong>Листов: {openPagination.pageCount}.</strong>{' '}
-                  {openPagination.pages
-                    .map((page) => {
-                      const labels = page.groups.map((g) => g.label);
-                      const withSignatures = page.signatures ? [...labels, 'подписи'] : labels;
-                      return `Лист ${page.index}: ${withSignatures.length ? withSignatures.join('; ') : '—'}`;
-                    })
-                    .join(' · ')}
-                </div>
-              ) : null}
               {/* Без своей горизонтальной прокрутки: вложенный скролл-контейнер
                   перехватывает sticky-шапку, и она уезжает вместе с таблицей. Широкая
                   таблица доезжает прокруткой бокса карточки. */}
@@ -4191,28 +4079,29 @@ export function ProductionProgramPage(props: Props) {
                         />
                       </th>
                       <th />
-                      <RowNumberHeaderCell
-                        title="Сквозной номер по программе"
-                        ariaLabel="Сквозной номер по программе"
-                      >
-                        № п/п
-                      </RowNumberHeaderCell>
-                      <RowNumberHeaderCell
-                        title="Номер двигателя внутри своего договора"
-                        ariaLabel="Номер двигателя внутри своего договора"
-                      >
-                        № в договоре
-                      </RowNumberHeaderCell>
-                      <th>Организация, договор</th>
-                      {/* Список позиций — «готовая продукция» (промт КАРМАНА #876, п.15):
-                          в плане бывают и двигатели, и детали. */}
-                      <th>{PRODUCTION_PROGRAM_ITEM_LIST_TITLE}</th>
-                      {/* Этап заменил «Выполнение», «Отгрузку» и «Отметку» (владелец
-                          20.11.2026): движение двигателя видно по одному столбцу, а
-                          отгрузка — это теперь этап единого списка. */}
-                      <th title="На каком этапе сейчас двигатель — из истории ремонта">Этап</th>
-                      <th>Состояние</th>
-                      <th>Примечание</th>
+                      {ppVisibleColumns.map((column) => (
+                        <ListColumnHeaderCell
+                          key={column.id}
+                          columnId={column.id}
+                          label={column.label}
+                          layout={ppColumnLayout}
+                          columns={ppColumnDefs}
+                          style={{ padding: '4px 6px', whiteSpace: 'nowrap' }}
+                          title={
+                            column.id === 'rowNumber'
+                              ? 'Сквозной номер по программе'
+                              : column.id === 'contractNumber'
+                                ? 'Номер двигателя внутри своего договора'
+                                : column.id === 'stage'
+                                  ? 'На каком этапе сейчас двигатель — из истории ремонта'
+                                  : column.id === 'carried'
+                                    ? 'Из какого периода строка перенесена'
+                                    : column.label
+                          }
+                        >
+                          {column.label}
+                        </ListColumnHeaderCell>
+                      ))}
                       {props.canEdit ? <th /> : null}
                     </tr>
                   </thead>
@@ -4226,7 +4115,7 @@ export function ProductionProgramPage(props: Props) {
                   >
                     {groups.length === 0 ? (
                       <tr>
-                        <td colSpan={props.canEdit ? 10 : 9} className="ui-muted">
+                        <td colSpan={ppVisibleColumns.length + 2 + (props.canEdit ? 1 : 0)} className="ui-muted">
                           Строк в плане нет
                         </td>
                       </tr>
@@ -4242,7 +4131,7 @@ export function ProductionProgramPage(props: Props) {
                             style={{ background: '#f3f4f6', ...groupHeaderStyle(groupKey), ...programMove.moveRowStyle(groupKey) }}
                           >
                             <td
-                              colSpan={props.canEdit ? 10 : 9}
+                              colSpan={ppVisibleColumns.length + 2 + (props.canEdit ? 1 : 0)}
                               style={{ fontWeight: 700, padding: '4px 6px', whiteSpace: 'normal' }}
                             >
                               {/* Ручка группы — общая ручка кита: перетаскивание мышью и
@@ -4277,8 +4166,22 @@ export function ProductionProgramPage(props: Props) {
                             // снимок строки — запасной вариант), у детали — наименование
                             // номенклатуры (промт КАРМАНА #876, п.13).
                             const isNomenclature = productionProgramItemKind(r) === 'nomenclature';
+                            const isProduct = productionProgramItemKind(r) === 'product';
+                            const markLabel = isNomenclature || isProduct ? '' : engine?.engineBrand || r.engineMark || '';
+                            const numberLabel = isProduct
+                              ? String(r.productNumber ?? '')
+                              : isNomenclature
+                                ? ''
+                                : engine?.engineNumber || r.engineNumber || '';
+                            const itemName = isNomenclature
+                              ? String(r.nomenclatureName ?? '')
+                              : isProduct
+                                ? String(r.productName ?? '')
+                                : '';
                             const engineCellLabel = isNomenclature
                               ? String(r.nomenclatureName ?? '')
+                              : isProduct
+                                ? [r.productName, r.productNumber].filter(Boolean).join(' ')
                               : [
                                   engine?.engineBrand || r.engineMark,
                                   engine?.engineNumber || r.engineNumber,
@@ -4351,120 +4254,178 @@ export function ProductionProgramPage(props: Props) {
                                     label={engineCellLabel || `строка ${r.id}`}
                                   />
                                 </td>
-                                {/* Номер — по позиции показа (доменный план нумерации),
-                                    а не по карте по идентификатору: карта слепа к строке
-                                    без идентификатора и к двум строкам с одинаковым. */}
-                                <RowNumberCell n={item.global} />
-                                <RowNumberCell n={item.inContract} />
-                              <td title={item.organization}>{item.organization || '—'}</td>
-                              <td>
-                                {/* Номер двигателя — ссылка в карточку (промт КАРМАНА #64):
-                                    до этого оператор искал карточку в списке двигателей
-                                    вручную. Клик — по номеру, а не по строке: иначе он
-                                    спорил бы с выделением строк. */}
-                                {engine && props.onOpenEngine ? (
-                                  <button
-                                    type="button"
-                                    data-pp-open-engine={String(engine.id)}
-                                    title="Открыть карточку двигателя"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      props.onOpenEngine?.(String(engine.id));
-                                    }}
-                                    style={{
-                                      background: 'none',
-                                      border: 'none',
-                                      padding: 0,
-                                      margin: 0,
-                                      color: 'inherit',
-                                      font: 'inherit',
-                                      textDecoration: 'underline',
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    {engineCellLabel}
-                                  </button>
-                                ) : (
-                                  engineCellLabel
-                                )}
-                              </td>
-                              <td>
-                                {/* Этап: меню выбора в ячейке + дата этапа. Выбор этапа
-                                    открывает модалку — этап пишется в историю ремонта
-                                    целиком, а не «меняет статус в плане». */}
-                                <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
-                                  <select
-                                    value={stage?.code ?? ''}
-                                    disabled={!props.canEdit || !props.canEditStages || stageBusyRowId === r.id}
-                                    data-pp-stage-select={r.id}
-                                    onChange={(e) => {
-                                      const code = e.target.value;
-                                      if (!code || code === stage?.code) return;
-                                      openStageDialog(
-                                        r.id,
-                                        String(engine?.id ?? r.engineId ?? ''),
-                                        [engine?.engineBrand || r.engineMark, engine?.engineNumber || r.engineNumber]
-                                          .filter(Boolean)
-                                          .join(' '),
-                                        code,
-                                      );
-                                    }}
-                                    title={
-                                      props.canEditStages
-                                        ? 'Выберите этап — откроется окно с датой, цехом и примечанием'
-                                        : 'Нет права править этапы ремонта'
-                                    }
-                                    style={{ padding: '2px 4px', maxWidth: 220 }}
-                                  >
-                                    <option value="">— этап не задан —</option>
-                                    {stageMenuOptions.map((o) => (
-                                      <option key={o.code} value={o.code}>
-                                        {o.name}
-                                        {o.code === stage?.code ? ' (сейчас)' : ''}
-                                      </option>
-                                    ))}
-                                  </select>
-                                  {stage?.at ? (
-                                    <span className="ui-muted" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
-                                      {stage.dateLabel}
-                                    </span>
-                                  ) : null}
-                                </div>
-                              </td>
-                              <td>
-                                <select
-                                  value={r.state ?? ''}
-                                  disabled={!props.canEdit}
-                                  onChange={(e) =>
-                                    applyRows(
-                                      (prev) =>
-                                        prev.map((x) => (x.id === r.id ? { ...x, state: e.target.value || null } : x)),
-                                      selectedId,
-                                    )
+                                {/* Колонки идут в порядке раскладки: перетаскивание
+                                    шапки и ПКМ-меню меняют порядок и видимость. */}
+                                {ppVisibleColumns.map((column) => {
+                                  if (column.id === 'rowNumber') {
+                                    return <RowNumberCell key={column.id} n={item.global} />;
                                   }
-                                  style={{ padding: '2px 4px' }}
-                                >
-                                  <option value="">—</option>
-                                  {PRODUCTION_PROGRAM_STATES.map((s) => (
-                                    <option key={s} value={s}>
-                                      {PRODUCTION_PROGRAM_STATE_LABELS[s]}
-                                    </option>
-                                  ))}
-                                </select>
-                              </td>
-                              <td>
-                                <input
-                                  value={r.note ?? ''}
-                                  disabled={!props.canEdit}
-                                  onChange={(e) =>
-                                    applyRows(
-                                      (prev) => prev.map((x) => (x.id === r.id ? { ...x, note: e.target.value } : x)),
-                                      selectedId,
-                                    )
+                                  if (column.id === 'contractNumber') {
+                                    return <RowNumberCell key={column.id} n={item.inContract} />;
                                   }
-                                  style={{ padding: '2px 4px', width: 160 }}
-                                />
-                              </td>
+                                  if (column.id === 'contract') {
+                                    return (
+                                      <td key={column.id} title={item.organization}>
+                                        {item.organization || '—'}
+                                      </td>
+                                    );
+                                  }
+                                  if (column.id === 'engineMark') {
+                                    return <td key={column.id}>{markLabel || '—'}</td>;
+                                  }
+                                  if (column.id === 'engineNumber') {
+                                    return (
+                                      <td key={column.id}>
+                                        {engine && props.onOpenEngine && !isNomenclature && !isProduct ? (
+                                          <button
+                                            type="button"
+                                            data-pp-open-engine={String(engine.id)}
+                                            title="Открыть карточку двигателя"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              props.onOpenEngine?.(String(engine.id));
+                                            }}
+                                            style={{
+                                              background: 'none',
+                                              border: 'none',
+                                              padding: 0,
+                                              margin: 0,
+                                              color: 'inherit',
+                                              font: 'inherit',
+                                              textDecoration: 'underline',
+                                              cursor: 'pointer',
+                                            }}
+                                          >
+                                            {numberLabel || '—'}
+                                          </button>
+                                        ) : (
+                                          numberLabel || '—'
+                                        )}
+                                      </td>
+                                    );
+                                  }
+                                  if (column.id === 'itemName') {
+                                    return <td key={column.id}>{itemName || '—'}</td>;
+                                  }
+                                  if (column.id === 'carried') {
+                                    return (
+                                      <td key={column.id}>
+                                        {r.carriedFrom ? (
+                                          <span
+                                            data-pp-carried-from={r.carriedFrom}
+                                            title={`Перенесено из периода ${r.carriedFrom}`}
+                                            style={{
+                                              display: 'inline-block',
+                                              fontSize: 11,
+                                              padding: '1px 6px',
+                                              borderRadius: 999,
+                                              border: '1px solid #f59e0b',
+                                              background: '#fef3c7',
+                                              color: '#92400e',
+                                              whiteSpace: 'nowrap',
+                                            }}
+                                          >
+                                            из {r.carriedFrom}
+                                          </span>
+                                        ) : (
+                                          '—'
+                                        )}
+                                      </td>
+                                    );
+                                  }
+                                  if (column.id === 'stage') {
+                                    return (
+                                      <td key={column.id}>
+                                        <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
+                                          <select
+                                            value={stage?.code ?? ''}
+                                            disabled={!props.canEdit || !props.canEditStages || stageBusyRowId === r.id}
+                                            data-pp-stage-select={r.id}
+                                            onChange={(e) => {
+                                              const code = e.target.value;
+                                              if (!code || code === stage?.code) return;
+                                              openStageDialog(
+                                                r.id,
+                                                String(engine?.id ?? r.engineId ?? ''),
+                                                [engine?.engineBrand || r.engineMark, engine?.engineNumber || r.engineNumber]
+                                                  .filter(Boolean)
+                                                  .join(' '),
+                                                code,
+                                              );
+                                            }}
+                                            title={
+                                              props.canEditStages
+                                                ? 'Выберите этап — откроется окно с датой, цехом и примечанием'
+                                                : 'Нет права править этапы ремонта'
+                                            }
+                                            style={{ padding: '2px 4px', maxWidth: 220 }}
+                                          >
+                                            <option value="">— этап не задан —</option>
+                                            {stageMenuOptions.map((o) => (
+                                              <option key={o.code} value={o.code}>
+                                                {o.name}
+                                                {o.code === stage?.code ? ' (сейчас)' : ''}
+                                              </option>
+                                            ))}
+                                          </select>
+                                          {stage?.at ? (
+                                            <span className="ui-muted" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
+                                              {stage.dateLabel}
+                                            </span>
+                                          ) : null}
+                                        </div>
+                                      </td>
+                                    );
+                                  }
+                                  if (column.id === 'state') {
+                                    return (
+                                      <td key={column.id}>
+                                        <select
+                                          value={r.state ?? ''}
+                                          disabled={!props.canEdit}
+                                          onChange={(e) =>
+                                            applyRows(
+                                              (prev) =>
+                                                prev.map((x) =>
+                                                  x.id === r.id ? { ...x, state: e.target.value || null } : x,
+                                                ),
+                                              selectedId,
+                                            )
+                                          }
+                                          style={{ padding: '2px 4px' }}
+                                        >
+                                          <option value="">—</option>
+                                          {PRODUCTION_PROGRAM_STATES.map((s) => (
+                                            <option key={s} value={s}>
+                                              {PRODUCTION_PROGRAM_STATE_LABELS[s]}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </td>
+                                    );
+                                  }
+                                  if (column.id === 'note') {
+                                    return (
+                                      <td key={column.id}>
+                                        <input
+                                          value={r.note ?? ''}
+                                          disabled={!props.canEdit}
+                                          onChange={(e) =>
+                                            applyRows(
+                                              (prev) =>
+                                                prev.map((x) =>
+                                                  x.id === r.id ? { ...x, note: e.target.value } : x,
+                                                ),
+                                              selectedId,
+                                            )
+                                          }
+                                          style={{ padding: '2px 4px', width: 160 }}
+                                        />
+                                      </td>
+                                    );
+                                  }
+                                  return null;
+                                })}
                               {props.canEdit ? (
                                 <td>
                                   <button
@@ -4698,49 +4659,6 @@ export function ProductionProgramPage(props: Props) {
           </>
         )}
 
-        {/* Развёрнутый список программ — ПОВЕРХ программы (промт КАРМАНА #179,
-            п.6). Панель плавает, а не отбирает ширину: программа остаётся на всю
-            ширину, и оператор видит список, когда сам его запросил. */}
-        {layout.listPanelOpen ? (
-          <div
-            data-pp-list-panel="true"
-            style={{
-              position: 'absolute',
-              inset: 0,
-              zIndex: 6,
-              overflow: 'auto',
-              background: 'var(--card-panel-bg, var(--surface, #fff))',
-              border: '1px solid var(--border)',
-              borderRadius: 8,
-              padding: 10,
-              boxShadow: '0 12px 32px rgba(15, 23, 42, 0.22)',
-            }}
-          >
-            <div style={{ display: 'grid', gap: 8 }}>
-              {/* Шапка развёрнутого списка: график план/факт строится отсюда
-                  (задание владельца 04.12.2026 — кнопка «в этом же списке вверху»). */}
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <strong style={{ fontSize: 13 }}>Производственные программы по периодам</strong>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setChartOpen(true)}
-                  data-pp-action="build-chart"
-                  title="График: сколько заложено и сколько выполнено в периоде, по половинам месяца"
-                >
-                  Построить график
-                </Button>
-                <span className="ui-muted" style={{ fontSize: 11 }}>
-                  Календарные узлы — от новых к старым; программы внутри узла — по периоду, от старых к новым.
-                </span>
-              </div>
-              <ProductionProgramPlanFactTable
-                hierarchy={hierarchy}
-                onSelectProgram={(id) => selectProgram(id)}
-              />
-            </div>
-          </div>
-        ) : null}
       </div>
       </div>
 

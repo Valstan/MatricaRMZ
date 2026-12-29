@@ -2866,6 +2866,8 @@ export const erpProductionProgramRows = pgTable(
      * чужую отметку.
      */
     operatorNote: text('operator_note'),
+    /** Пометка переноса строки на следующую половину месяца (подпись периода). */
+    carriedFrom: text('carried_from').notNull().default(''),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
     deletedAt: bigint('deleted_at', { mode: 'number' }),
