@@ -40,6 +40,8 @@ const SECTION_APP = 'app';
 const SECTION_FESTIVE = 'festive';
 /** Секция файла настроек, где живёт внешний вид виджета «Календарь РМЗ». */
 const SECTION_WIDGET = 'widget';
+/** Вид виджета: 2 — три этажа (столбик), 1 — одна строка. */
+const KEY_WIDGET_VARIANT = 'variant';
 
 /** «Календарь РМЗ» (ключ программы `widget` в секции `[app]`). */
 const KEY_WIDGET = 'widget';
@@ -342,6 +344,21 @@ export function valentinkiDefaultEntries(text: string, opts: { neonMode: string 
     }
   }
   return entries;
+}
+
+/**
+ * Дефолт вида виджета: три этажа (разноцветный), а не одна строка.
+ *
+ * Решение владельца 29.12.2026: у всех, у кого виджет ещё однострочный или вид
+ * не задан, перевести на трёхэтажный вид. Миграция одноразовая (метка
+ * `widgetVariantApplied` в маркере), поэтому сознательный выбор оператора
+ * обратно в одну строку после неё не перебивается.
+ */
+export function valentinkiWidgetVariantEntries(text: string): ValentinkiEntry[] {
+  const values = parseValentinkiValues(text);
+  const current = values.get(`${SECTION_WIDGET}:${KEY_WIDGET_VARIANT}`)?.trim();
+  if (current === '2') return [];
+  return [{ section: SECTION_WIDGET, key: KEY_WIDGET_VARIANT, value: '2' }];
 }
 
 /**

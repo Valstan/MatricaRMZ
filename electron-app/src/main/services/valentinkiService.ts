@@ -26,6 +26,7 @@ import {
   readValentinkiSettingsFile,
   setValentinkiEntries,
   valentinkiDefaultEntries,
+  valentinkiWidgetVariantEntries,
   writeValentinkiSettingsFile,
 } from './valentinkiSettings.js';
 
@@ -70,6 +71,8 @@ export type ValentinkiNativeMarker = {
   defaultsApplied: boolean;
   /** Когда дефолт наложен (ISO). */
   defaultsAppliedAt: string;
+  /** Разовый перевод виджета на три этажа выполнен. */
+  widgetVariantApplied?: boolean;
 };
 
 /** Пути, которые нужны сервису: где клиент, где его данные, где профиль пользователя. */
@@ -138,6 +141,7 @@ export function readValentinkiNativeMarker(userDataDir: string): ValentinkiNativ
       decidedAt: typeof raw.decidedAt === 'string' ? raw.decidedAt : '',
       defaultsApplied: raw.defaultsApplied === true,
       defaultsAppliedAt: typeof raw.defaultsAppliedAt === 'string' ? raw.defaultsAppliedAt : '',
+      widgetVariantApplied: raw.widgetVariantApplied === true,
     };
   } catch {
     return null;
@@ -206,6 +210,33 @@ async function applyValentinkiDefaultsOnce(
     ...marker,
     defaultsApplied: true,
     defaultsAppliedAt: new Date().toISOString(),
+  });
+}
+
+/**
+ * Одноразово перевести виджет «Календарь РМЗ» на три этажа (решение владельца
+ * 29.12.2026): у кого вид однострочный (или не задан) — записать `variant=2`.
+ * Остальные ключи файла программы не трогаем.
+ */
+async function applyValentinkiWidgetVariantOnce(userDataDir: string): Promise<void> {
+  const marker = readValentinkiNativeMarker(userDataDir);
+  if (marker?.widgetVariantApplied) return;
+  try {
+    const path = valentinkiSettingsPath();
+    const current = existsSync(path) ? readFileSync(path).toString('latin1') : '';
+    const entries = valentinkiWidgetVariantEntries(current);
+    if (entries.length > 0) {
+      const updated = setValentinkiEntries(current, entries);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, Buffer.from(updated, 'latin1'));
+    }
+  } catch {
+    // Файл недоступен — попробуем в следующий запуск (метку не ставим).
+    return;
+  }
+  await writeValentinkiNativeMarker(userDataDir, {
+    ...(marker ?? { choice: '', decidedAt: '', defaultsApplied: false, defaultsAppliedAt: '' }),
+    widgetVariantApplied: true,
   });
 }
 
@@ -317,6 +348,7 @@ export async function prepareValentinkiNative(opts: {
     paths.userDataDir,
     marker ?? { choice: '', decidedAt: '', defaultsApplied: false, defaultsAppliedAt: '' },
   );
+  await applyValentinkiWidgetVariantOnce(paths.userDataDir);
   report({ phase: 'done', message: 'Оформление запущено.' });
   return getValentinkiState(paths, e);
 }
@@ -349,6 +381,7 @@ export async function launchValentinkiNative(opts: {
   }
   const started = await e.startOverlay();
   if (!started.ok) return { ok: false, error: started.error };
+  await applyValentinkiWidgetVariantOnce(opts.paths.userDataDir);
   return { ok: true, state: await getValentinkiState(opts.paths, e) };
 }
 
@@ -419,6 +452,7 @@ export async function chooseValentinkiLegacy(opts: {
       decidedAt: new Date().toISOString(),
     });
     await applyValentinkiDefaultsOnce(paths.userDataDir, withChoice);
+    await applyValentinkiWidgetVariantOnce(paths.userDataDir);
     report({ phase: 'starting', message: 'Запускаю нативное оформление…' });
     const started = await e.startOverlay();
     if (!started.ok) {

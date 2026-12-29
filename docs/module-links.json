@@ -1355,6 +1355,7 @@
         "electron-app/src/renderer/src/ui/components/ProductionProgramPlanFactChart.tsx",
         "electron-app/src/renderer/src/ui/components/ProductionProgramPlanFactTable.tsx",
         "electron-app/src/renderer/src/ui/components/ProductionProgramPrintPreview.tsx",
+        "electron-app/src/renderer/src/ui/components/ProductionProgramRibbon.tsx",
         "electron-app/src/renderer/src/ui/components/ProductionProgramStageDialog.tsx",
         "electron-app/src/renderer/src/ui/pages/ProductionProgramPage.tsx",
         "shared/src/domain/productionProgramAddByNumbers.ts",
@@ -1706,6 +1707,7 @@
         "electron-app/src/renderer/src/ui/pages/SupplyRequestDetailsPage.tsx",
         "electron-app/src/renderer/src/ui/services/uiSearchRegistry.ts",
         "electron-app/src/renderer/src/ui/theme.ts",
+        "electron-app/src/renderer/src/ui/utils/contractOptions.ts",
         "electron-app/src/renderer/src/ui/utils/contractPaymentsStore.ts",
         "electron-app/src/renderer/src/ui/utils/counterpartyOptions.ts",
         "electron-app/src/renderer/src/ui/utils/noteDrafts.ts",
@@ -2387,29 +2389,29 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "production-program-contract>electron-renderer": {
-      "fingerprint": "eeb09fff05d94f7c935ab567b756345ffe6d0a6ef6f0c30a2b8542d7e8a1668e",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "0a8e2c0282ded7c6e1d1ac10b163533a17c022b89279b10760ff4b246dcd1bc0",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "production-program-contract>engines": {
-      "fingerprint": "eeb09fff05d94f7c935ab567b756345ffe6d0a6ef6f0c30a2b8542d7e8a1668e",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "0a8e2c0282ded7c6e1d1ac10b163533a17c022b89279b10760ff4b246dcd1bc0",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "production-program-contract>print": {
-      "fingerprint": "eeb09fff05d94f7c935ab567b756345ffe6d0a6ef6f0c30a2b8542d7e8a1668e",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "0a8e2c0282ded7c6e1d1ac10b163533a17c022b89279b10760ff4b246dcd1bc0",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "production-program-contract>production-program": {
-      "fingerprint": "eeb09fff05d94f7c935ab567b756345ffe6d0a6ef6f0c30a2b8542d7e8a1668e",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "0a8e2c0282ded7c6e1d1ac10b163533a17c022b89279b10760ff4b246dcd1bc0",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "production-program-contract>shared-other": {
-      "fingerprint": "eeb09fff05d94f7c935ab567b756345ffe6d0a6ef6f0c30a2b8542d7e8a1668e",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "0a8e2c0282ded7c6e1d1ac10b163533a17c022b89279b10760ff4b246dcd1bc0",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "reports-contract>ai": {
       "fingerprint": "c22667f3079181aaee1a93e0834bf917e384f7ac2236c21d59ef641039c6cb15",
@@ -2487,109 +2489,109 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>ai": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>android-app": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>backend": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>children-org-contract": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>contracts": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>contracts-contract": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>electron-main": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>electron-renderer": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>engines": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>engines-contract": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>part-lots": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>part-lots-contract": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>ppe": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>production-program": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>production-program-contract": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>reports": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>scripts": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>shared-other": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>sync": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>warehouse": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>warehouse-contract": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "valentinki-contract>shared-other": {
       "fingerprint": "9e0de270ae13ee66df3a92dcd491978cc3865ab9ff72b5c0acda08200c6cc5e5",
@@ -2667,79 +2669,79 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "http-contract>ai": {
-      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "3db5627a8cdf2507f73509a9caf43226c9dd07d3c7427b68fc5a5630061b61dc",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "http-contract>android-app": {
-      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "3db5627a8cdf2507f73509a9caf43226c9dd07d3c7427b68fc5a5630061b61dc",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "http-contract>backend": {
-      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "3db5627a8cdf2507f73509a9caf43226c9dd07d3c7427b68fc5a5630061b61dc",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "http-contract>client-core": {
-      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "3db5627a8cdf2507f73509a9caf43226c9dd07d3c7427b68fc5a5630061b61dc",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "http-contract>electron-main": {
-      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "3db5627a8cdf2507f73509a9caf43226c9dd07d3c7427b68fc5a5630061b61dc",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "http-contract>engines": {
-      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "3db5627a8cdf2507f73509a9caf43226c9dd07d3c7427b68fc5a5630061b61dc",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "http-contract>ipc-contract": {
-      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "3db5627a8cdf2507f73509a9caf43226c9dd07d3c7427b68fc5a5630061b61dc",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "http-contract>part-lots": {
-      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "3db5627a8cdf2507f73509a9caf43226c9dd07d3c7427b68fc5a5630061b61dc",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "http-contract>reports": {
-      "fingerprint": "a0afad99bc7cd565ff69da2523baa9796ba02a9ca3d927af0c2bbfa6c838190d",
-      "at": "2026-12-26",
-      "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+      "fingerprint": "3db5627a8cdf2507f73509a9caf43226c9dd07d3c7427b68fc5a5630061b61dc",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "ipc-contract>ai": {
-      "fingerprint": "1bcd9331f9fb4fa901e5d9d374b3daab7fcab761401e2768db685a3b51496627",
-      "at": "2026-12-28",
-      "note": "Новый IPC-канал ui:control:setUser (личные настройки интерфейса) — потребители идут через общий preload/типы, правок не требуется"
+      "fingerprint": "9d270fde9bcab6771aea48886d31a02234e749bc13e9b2c00c7bc4ce70c15fa8",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "ipc-contract>android-app": {
-      "fingerprint": "1bcd9331f9fb4fa901e5d9d374b3daab7fcab761401e2768db685a3b51496627",
-      "at": "2026-12-28",
-      "note": "Новый IPC-канал ui:control:setUser (личные настройки интерфейса) — потребители идут через общий preload/типы, правок не требуется"
+      "fingerprint": "9d270fde9bcab6771aea48886d31a02234e749bc13e9b2c00c7bc4ce70c15fa8",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "ipc-contract>client-core": {
-      "fingerprint": "1bcd9331f9fb4fa901e5d9d374b3daab7fcab761401e2768db685a3b51496627",
-      "at": "2026-12-28",
-      "note": "Новый IPC-канал ui:control:setUser (личные настройки интерфейса) — потребители идут через общий preload/типы, правок не требуется"
+      "fingerprint": "9d270fde9bcab6771aea48886d31a02234e749bc13e9b2c00c7bc4ce70c15fa8",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "ipc-contract>electron-main": {
-      "fingerprint": "1bcd9331f9fb4fa901e5d9d374b3daab7fcab761401e2768db685a3b51496627",
-      "at": "2026-12-28",
-      "note": "Новый IPC-канал ui:control:setUser (личные настройки интерфейса) — потребители идут через общий preload/типы, правок не требуется"
+      "fingerprint": "9d270fde9bcab6771aea48886d31a02234e749bc13e9b2c00c7bc4ce70c15fa8",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "ipc-contract>engines": {
-      "fingerprint": "1bcd9331f9fb4fa901e5d9d374b3daab7fcab761401e2768db685a3b51496627",
-      "at": "2026-12-28",
-      "note": "Новый IPC-канал ui:control:setUser (личные настройки интерфейса) — потребители идут через общий preload/типы, правок не требуется"
+      "fingerprint": "9d270fde9bcab6771aea48886d31a02234e749bc13e9b2c00c7bc4ce70c15fa8",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "ipc-contract>part-lots": {
-      "fingerprint": "1bcd9331f9fb4fa901e5d9d374b3daab7fcab761401e2768db685a3b51496627",
-      "at": "2026-12-28",
-      "note": "Новый IPC-канал ui:control:setUser (личные настройки интерфейса) — потребители идут через общий preload/типы, правок не требуется"
+      "fingerprint": "9d270fde9bcab6771aea48886d31a02234e749bc13e9b2c00c7bc4ce70c15fa8",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "list-kit-contract>ipc-contract": {
       "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
@@ -2762,14 +2764,14 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>http-contract": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "sync-contract>ipc-contract": {
-      "fingerprint": "be308a2f2b124c236e1f4bde9b741ed8b6e25f378ac651c9d92726f816a43c00",
-      "at": "2026-12-28",
-      "note": "B5a: добавлена sync-таблица directory_services (реплика услуг, pull-only); связанные модули проверены"
+      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "at": "2026-12-29",
+      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "warehouse-contract>ipc-contract": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",

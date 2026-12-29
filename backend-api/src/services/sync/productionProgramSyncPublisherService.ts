@@ -88,6 +88,10 @@ export function toProductionProgramLineInput(r: DbRow): SyncWriteInput {
       // строки-двигателя.
       nomenclature_id: r['nomenclatureId'] == null ? null : String(r['nomenclatureId']),
       nomenclature_name: String(r['nomenclatureName'] ?? ''),
+      // Карточка изделия — третий вид позиции готовой продукции.
+      product_id: r['productId'] == null ? null : String(r['productId']),
+      product_name: String(r['productName'] ?? ''),
+      product_number: String(r['productNumber'] ?? ''),
       state: r['state'] == null ? null : String(r['state']),
       shipping_plan_at: r['shippingPlanAt'] == null ? null : Number(r['shippingPlanAt']),
       factors: String(r['factors']),
@@ -96,6 +100,8 @@ export function toProductionProgramLineInput(r: DbRow): SyncWriteInput {
       // отметка осталась бы на одном компьютере (а она как раз для обмена
       // данными между операторами).
       operator_note: r['operatorNote'] == null ? null : String(r['operatorNote']),
+      // Пометка переноса строки на следующую половину месяца.
+      carried_from: String(r['carriedFrom'] ?? ''),
       created_at: Number(r['createdAt']),
       updated_at: Number(r['updatedAt']),
       deleted_at: r['deletedAt'] == null ? null : Number(r['deletedAt']),

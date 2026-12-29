@@ -4170,6 +4170,14 @@ export type MatricaApi = {
     >;
     remove: (id: string) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
     /**
+     * Перенести выбранные строки на следующую половину месяца: программа
+     * следующей половины того же цеха находится или создаётся на сервере.
+     */
+    moveRowsToNextPeriod: (args: { programId: string; rowIds: string[] }) => Promise<
+      | { ok: true; targetProgramId: string; moved: number; targetCreated: boolean }
+      | { ok: false; error: string }
+    >;
+    /**
      * Шаблон подписей ПП (промт КАРМАНА #120): общий для завода набор подписей,
      * который подставляют в новые программы.
      *

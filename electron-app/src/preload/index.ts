@@ -1109,6 +1109,12 @@ const matricaApi = {
     }) => ipcRenderer.invoke('productionProgram:saveRows', args),
     remove: async (id: string) => ipcRenderer.invoke('productionProgram:remove', id),
     /**
+     * Перенести выбранные строки на следующую половину месяца: программа
+     * следующей половины того же цеха находится или создаётся на сервере.
+     */
+    moveRowsToNextPeriod: async (args: { programId: string; rowIds: string[] }) =>
+      ipcRenderer.invoke('productionProgram:moveRowsToNextPeriod', args),
+    /**
      * Ручная отметка оператора на строке плана ('attention' — особое внимание).
      * Своя дверь: полная замена набора строк (saveRows) отметку не трогает.
      */

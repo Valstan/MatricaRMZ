@@ -3486,6 +3486,8 @@ async function applyPulledChanges(
             // Ручная отметка оператора ('attention') — без неё отметка осталась бы
             // на одном компьютере (а она как раз для обмена между операторами).
             operatorNote: payload.operator_note ?? null,
+            // Пометка переноса строки на следующую половину месяца.
+            carriedFrom: payload.carried_from ?? '',
             createdAt: payload.created_at,
             updatedAt: payload.updated_at,
             lastServerSeq: payload.last_server_seq ?? null,
@@ -5077,6 +5079,7 @@ async function applyPulledChanges(
       factors: sql`excluded.factors`,
       note: sql`excluded.note`,
       operatorNote: sql`excluded.operator_note`,
+      carriedFrom: sql`excluded.carried_from`,
       updatedAt: sql`excluded.updated_at`,
       lastServerSeq: sql`excluded.last_server_seq`,
       deletedAt: sql`excluded.deleted_at`,

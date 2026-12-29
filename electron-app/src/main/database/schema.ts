@@ -954,6 +954,8 @@ export const erpProductionProgramRows = sqliteTable('erp_production_program_rows
   note: text('note').notNull(),
   /** Ручная отметка оператора ('attention') — свой фон строки; null — отметки нет. */
   operatorNote: text('operator_note'),
+  /** Пометка переноса строки на следующую половину месяца (подпись периода). */
+  carriedFrom: text('carried_from').notNull().default(''),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
   lastServerSeq: integer('last_server_seq'),

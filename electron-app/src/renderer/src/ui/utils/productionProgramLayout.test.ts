@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   PRODUCTION_PROGRAM_LIST_CARD_COLUMN,
-  PRODUCTION_PROGRAM_LIST_CATALOG_COLUMN,
-  PRODUCTION_PROGRAM_LIST_STRIP_COLUMN,
+  PRODUCTION_PROGRAM_LIST_RIBBON_COLUMN,
   PRODUCTION_PROGRAM_PROGRAM_COLUMN,
   productionProgramFreshnessAt,
   productionProgramLayout,
@@ -72,19 +71,17 @@ describe('плашки производственных программ — п�
   });
 });
 
-describe('плашки по календарю (решение владельца 04.12.2026)', () => {
-  it('программы идут от старших к более новым — по периоду, а не по правке', () => {
-    // Раньше рельс открытой программы шёл по свежести правки; владелец попросил
-    // «по календарному расположению, сверху вниз, от старших к более новым».
+describe('плашки по календарю (решение владельца 29.12.2026)', () => {
+  it('программы идут новыми сверху, старыми снизу — по периоду, а не по правке', () => {
     const rows = [
       program('новый-свежий', 300, 3000, 3100),
       program('старый-несвежий', 100, 1000, 1100),
       program('средний', 200, 2000, 2100),
     ];
     expect(sortProductionProgramsByPeriod(rows).map((p) => p.id)).toEqual([
-      'старый-несвежий',
-      'средний',
       'новый-свежий',
+      'средний',
+      'старый-несвежий',
     ]);
   });
 
@@ -104,52 +101,19 @@ describe('плашки по календарю (решение владельц�
   });
 });
 
-describe('раскладка экрана: открытая программа занимает максимум', () => {
-  it('программа открыта — рельс узкий, программа забирает остаток', () => {
-    const layout = productionProgramLayout({ programOpen: true, listCards: false, catalog: false });
-    expect(layout.listColumn).toBe(PRODUCTION_PROGRAM_LIST_STRIP_COLUMN);
+describe('раскладка экрана: лента или список', () => {
+  it('лента — узкая колонка, программа забирает остаток', () => {
+    const layout = productionProgramLayout({ listMode: false });
+    expect(layout.listColumn).toBe(PRODUCTION_PROGRAM_LIST_RIBBON_COLUMN);
     expect(layout.programColumn).toBe(PRODUCTION_PROGRAM_PROGRAM_COLUMN);
-    expect(layout.railView).toBe('strip');
-    expect(layout.listPanelOpen).toBe(false);
+    expect(layout.railView).toBe('ribbon');
   });
 
-  it('развёрнутый список не отбирает ширину у программы', () => {
-    // Список плавает ПОВЕРХ программы: колонка программы та же, рельс узкий.
-    const layout = productionProgramLayout({ programOpen: true, listCards: true, catalog: false });
-    expect(layout.listColumn).toBe(PRODUCTION_PROGRAM_LIST_STRIP_COLUMN);
-    expect(layout.programColumn).toBe(PRODUCTION_PROGRAM_PROGRAM_COLUMN);
-    expect(layout.listPanelOpen).toBe(true);
-  });
-
-  it('в режиме списка левая колонка — карточки (как было)', () => {
-    const layout = productionProgramLayout({ programOpen: false, listCards: true, catalog: false });
+  it('режим списка — карточки', () => {
+    const layout = productionProgramLayout({ listMode: true });
     expect(layout.listColumn).toBe(PRODUCTION_PROGRAM_LIST_CARD_COLUMN);
-    expect(layout.railView).toBe('cards');
-    expect(layout.listPanelOpen).toBe(false);
-  });
-
-  it('каталог по периодам — широкая колонка: четыре уровня в рельсе не читаются', () => {
-    const layout = productionProgramLayout({ programOpen: false, listCards: true, catalog: true });
-    expect(layout.railView).toBe('catalog');
-    expect(layout.listColumn).toBe(PRODUCTION_PROGRAM_LIST_CATALOG_COLUMN);
-    expect(layout.listColumn).not.toBe(PRODUCTION_PROGRAM_LIST_STRIP_COLUMN);
+    expect(layout.railView).toBe('list');
     expect(layout.programColumn).toBe(PRODUCTION_PROGRAM_PROGRAM_COLUMN);
-  });
-
-  it('сжатый список — узкий рельс с полосками', () => {
-    const layout = productionProgramLayout({ programOpen: false, listCards: false, catalog: false });
-    expect(layout.listColumn).toBe(PRODUCTION_PROGRAM_LIST_STRIP_COLUMN);
-    expect(layout.railView).toBe('strip');
-  });
-
-  it('программа никогда не отдаёт половину экрана', () => {
-    // Старая раскладка была «minmax(260px, 340px) + 1fr» — программа занимала
-    // половину. Теперь в режиме программы рельс узкий, а программа — 1fr.
-    for (const listCards of [false, true]) {
-      const layout = productionProgramLayout({ programOpen: true, listCards, catalog: false });
-      expect(layout.listColumn).not.toBe(PRODUCTION_PROGRAM_LIST_CARD_COLUMN);
-      expect(layout.programColumn).toBe('minmax(0, 1fr)');
-    }
   });
 });
 

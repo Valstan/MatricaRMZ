@@ -2206,6 +2206,7 @@
     },
     "summary": "Штатная шапка колонки списка — одна на все списки программы: порядок, скрытие, состав колонок, ширина.",
     "links": [
+      "tab.production_program",
       "tab.contracts",
       "tab.engines",
       "tab.work_sheets",

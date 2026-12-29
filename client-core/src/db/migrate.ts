@@ -717,6 +717,7 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
       factors text NOT NULL,
       note text NOT NULL,
       operator_note text,
+      carried_from text NOT NULL DEFAULT '',
       created_at integer NOT NULL,
       updated_at integer NOT NULL,
       last_server_seq integer,
@@ -1170,6 +1171,15 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
     }
     if (!columns.has('nomenclature_name')) {
       await sqlite.exec(`ALTER TABLE erp_production_program_rows ADD COLUMN nomenclature_name text NOT NULL DEFAULT '';`);
+    }
+  }
+
+  // erp_production_program_rows.carried_from — пометка переноса строки на
+  // следующую половину месяца (миграция сервера 0165): подпись периода, из
+  // которого строку перенесли; пусто — строка не переносилась.
+  if (await hasTable(sqlite, 'erp_production_program_rows')) {
+    if (!(await columnNames('erp_production_program_rows')).has('carried_from')) {
+      await sqlite.exec(`ALTER TABLE erp_production_program_rows ADD COLUMN carried_from text NOT NULL DEFAULT '';`);
     }
   }
 

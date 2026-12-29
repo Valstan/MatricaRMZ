@@ -16,6 +16,7 @@ import {
   setValentinkiSettings,
   valentinkiDefaultEntries,
   valentinkiSettingsEntries,
+  valentinkiWidgetVariantEntries,
   writeValentinkiSettingsFile,
   widgetFloorColor,
 } from './valentinkiSettings.js';
@@ -329,5 +330,22 @@ describe('внешний вид виджета «Календарь РМЗ»', (
     expect(normalizeWidgetColor('red')).toBeNull();
     expect(normalizeWidgetColor('')).toBeNull();
     expect(normalizeWidgetColor(undefined)).toBeNull();
+  });
+});
+
+describe('дефолт вида виджета — три этажа (решение владельца 29.12.2026)', () => {
+  it('однострочный вид переводится на три этажа', () => {
+    const entries = valentinkiWidgetVariantEntries('[widget]\nvariant=1\nfg=#111111\n');
+    expect(entries).toEqual([{ section: 'widget', key: 'variant', value: '2' }]);
+  });
+
+  it('отсутствующий вид тоже становится трёхэтажным', () => {
+    expect(valentinkiWidgetVariantEntries('[widget]\nfg=#111111\n')).toEqual([
+      { section: 'widget', key: 'variant', value: '2' },
+    ]);
+  });
+
+  it('уже трёхэтажный вид не трогаем', () => {
+    expect(valentinkiWidgetVariantEntries('[widget]\nvariant=2\n')).toEqual([]);
   });
 });

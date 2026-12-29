@@ -729,7 +729,6 @@ export function productionProgramRowFromEngine(input: {
   // Вид договора — по разделам договора; если их нет, берём вид двигателя
   // (он считается по тому же правилу: договор → карточка → контрагент).
   const kind = input.contractKind ?? engine.kind ?? null;
-  const suggested = suggestedProductionProgramStates(kind);
   return {
     id: input.id,
     orderNo: 0,
@@ -739,7 +738,7 @@ export function productionProgramRowFromEngine(input: {
     engineId: String(engine.id),
     engineMark: String(engine.engineBrand ?? ''),
     engineNumber: String(engine.engineNumber ?? ''),
-    state: suggested[0] ?? null,
+    state: ProductionProgramState.CapitalRepair,
     shippingPlanAt: null,
     factors: '',
     note: '',
@@ -782,7 +781,6 @@ export function productionProgramRowFromNomenclature(input: {
   contractKind?: ContractKind | null;
 }): ProductionProgramLineDraftDto & { id: string } {
   const kind = input.contractKind ?? null;
-  const suggested = suggestedProductionProgramStates(kind);
   return {
     id: input.id,
     orderNo: 0,
@@ -794,7 +792,7 @@ export function productionProgramRowFromNomenclature(input: {
     engineNumber: '',
     nomenclatureId: String(input.nomenclatureId),
     nomenclatureName: String(input.nomenclatureName ?? '').trim(),
-    state: suggested[0] ?? null,
+    state: ProductionProgramState.CapitalRepair,
     shippingPlanAt: null,
     factors: '',
     note: '',
@@ -826,7 +824,6 @@ export function productionProgramRowFromProduct(input: {
   contractKind?: ContractKind | null;
 }): ProductionProgramLineDraftDto & { id: string } {
   const kind = input.contractKind ?? null;
-  const suggested = suggestedProductionProgramStates(kind);
   const contractId = String(input.contractId ?? '').trim();
   return {
     id: input.id,
@@ -842,7 +839,7 @@ export function productionProgramRowFromProduct(input: {
     productId: String(input.productId),
     productName: String(input.productName ?? '').trim(),
     productNumber: String(input.productNumber ?? '').trim(),
-    state: suggested[0] ?? null,
+    state: ProductionProgramState.CapitalRepair,
     shippingPlanAt: null,
     factors: '',
     note: '',
@@ -1369,6 +1366,21 @@ export function productionProgramHalfPeriod(
   const start = new Date(year, month - 1, startDay, 0, 0, 0, 0).getTime();
   const end = new Date(year, month - 1, endDay, 0, 0, 0, 0).getTime();
   return { start, end };
+}
+
+/**
+ * Следующая половина месяца: 1-я → 2-я того же месяца, 2-я → 1-я следующего.
+ *
+ * Границы — как у `productionProgramHalfPeriod` (начало суток): перенос строки
+ * плана должен попадать в период, который считает то же правило половины.
+ */
+export function productionProgramNextHalfPeriod(startMs: number): { start: number; end: number } {
+  const d = new Date(startMs);
+  const year = d.getFullYear();
+  const month = d.getMonth() + 1;
+  if (productionProgramHalfOf(startMs) === 1) return productionProgramHalfPeriod(year, month, 2);
+  const next = new Date(year, month, 1);
+  return productionProgramHalfPeriod(next.getFullYear(), next.getMonth() + 1, 1);
 }
 
 /**
@@ -2068,6 +2080,10 @@ export type ProductionProgramLineDto = {
    */
   nomenclatureId: string | null;
   nomenclatureName: string;
+  /** Карточка изделия — третий вид позиции готовой продукции. */
+  productId: string | null;
+  productName: string;
+  productNumber: string;
   state: string | null;
   shippingPlanAt: number | null;
   factors: string;
@@ -2077,6 +2093,8 @@ export type ProductionProgramLineDto = {
    * вместе со строкой; на порядок не влияет.
    */
   operatorNote: string | null;
+  /** Из какого периода строка перенесена (подпись периода); пусто — не переносилась. */
+  carriedFrom: string;
   createdAt: number;
   updatedAt: number;
   deletedAt: number | null;
@@ -2099,6 +2117,8 @@ export type ProductionProgramLineDraftDto = {
   productId?: string | null;
   productName?: string;
   productNumber?: string;
+  /** Из какого периода строка перенесена — ставит только сервер при переносе. */
+  carriedFrom?: string | null;
   state?: string | null;
   shippingPlanAt?: number | null;
   factors?: string;

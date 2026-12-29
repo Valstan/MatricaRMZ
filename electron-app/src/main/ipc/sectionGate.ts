@@ -178,6 +178,7 @@ const WRITE_CHANNELS = new Set([
   'productionProgram:update',
   'productionProgram:saveRows',
   'productionProgram:remove',
+  'productionProgram:moveRowsToNextPeriod',
   'productionProgram:setRowOperatorNote',
   // Шаблон подписей ПП по умолчанию (промт КАРМАНА #120): общий для завода
   // набор подписей. Владелец 29.12.2026 сделал его доступным всем, кто ведёт план;

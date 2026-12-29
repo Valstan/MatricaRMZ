@@ -8,6 +8,7 @@ import {
   deleteProductionProgram,
   getProductionProgram,
   listProductionPrograms,
+  moveProductionProgramRowsToNextPeriod,
   replaceProductionProgramRows,
   setProductionProgramRowOperatorNote,
   updateProductionProgram,
@@ -91,6 +92,9 @@ const lineBody = z.object({
   // Позиция номенклатуры (деталь) в строке плана — промт КАРМАНА #876, п.13.
   nomenclatureId: z.string().trim().nullable().optional(),
   nomenclatureName: z.string().max(300).optional(),
+  productId: z.string().trim().nullable().optional(),
+  productName: z.string().max(300).optional(),
+  productNumber: z.string().max(120).optional(),
   state: z.enum(['restoration', 'repairable', 'capital_repair']).nullable().optional(),
   shippingPlanAt: z.number().nullable().optional(),
   factors: z.string().max(2000).optional(),
@@ -143,6 +147,37 @@ productionProgramRouter.put('/:id/rows', requirePermission(PermissionCode.Produc
     return res.status(500).json({ ok: false, error: 'не удалось сохранить строки плана — попробуйте ещё раз' });
   }
 });
+
+/**
+ * Перенос выбранных строк на следующую половину месяца.
+ *
+ * Программа следующей половины того же цеха находится или создаётся на сервере;
+ * строки переносятся одной транзакцией с пометкой `carriedFrom`.
+ */
+productionProgramRouter.post(
+  '/:id/rows/move-next',
+  requirePermission(PermissionCode.ProductionProgramEdit),
+  async (req: Request, res: Response) => {
+    const parsed = z.object({ rowIds: z.array(z.string().trim().min(1)).max(500) }).safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({ ok: false, error: 'неверный список строк', issues: parsed.error.issues });
+    }
+    try {
+      const result = await moveProductionProgramRowsToNextPeriod(
+        String(req.params.id ?? ''),
+        parsed.data.rowIds,
+      );
+      if (!result.ok) return res.status(400).json(result);
+      return res.json(result);
+    } catch (e) {
+      logError('production program rows move-next failed', {
+        programId: String(req.params.id ?? ''),
+        error: String(e),
+      });
+      return res.status(500).json({ ok: false, error: 'не удалось перенести строки плана — попробуйте ещё раз' });
+    }
+  },
+);
 
 /**
  * Ручная отметка оператора на строке плана («особое внимание»).

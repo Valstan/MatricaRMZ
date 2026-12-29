@@ -52,11 +52,15 @@ describe('публикация зеркала производственной �
     // про двигателя, как у всех строк, заведённых до миграции 0143.
     nomenclatureId: null as string | null,
     nomenclatureName: '',
+    productId: null as string | null,
+    productName: '',
+    productNumber: '',
     state: 'restoration',
     shippingPlanAt: null,
     factors: '',
     note: '',
     operatorNote: null,
+    carriedFrom: '',
   };
 
   it('erp_production_programs: строка публикации проходит схему контракта', () => {
