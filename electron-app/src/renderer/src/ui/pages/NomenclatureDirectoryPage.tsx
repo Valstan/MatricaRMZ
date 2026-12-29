@@ -532,6 +532,8 @@ export function NomenclatureDirectoryPage(props: {
         const unitMap: Record<string, string> = {};
         const descMap: Record<string, string> = {};
         const attachMap: Record<string, number> = {};
+        const strictList = await window.matrica.admin.services.list().catch(() => []);
+        const strictById = new Map(strictList.map((row) => [String(row.id), row] as const));
         const toLoad: Array<{ id: string; directoryRefId: string | null; hasPrice: boolean }> = [];
         for (const row of rows) {
           const parsedPrice = parsePriceFromSpec(row.specJson);
@@ -558,13 +560,18 @@ export function NomenclatureDirectoryPage(props: {
                 attachmentsCount: 0,
               };
             }
+            const strict = strictById.get(String(row.directoryRefId)) ?? null;
             const details = await window.matrica.admin.entities.get(row.directoryRefId).catch(() => null);
             const attrs = (details as { attributes?: Record<string, unknown> } | null)?.attributes ?? {};
-            const value = Number(attrs.price);
-            const price = Number.isFinite(value) ? Math.max(0, value) : null;
-            const brands = parseIdArray(attrs.engine_brand_ids);
-            const unit = String(attrs.unit ?? '').trim();
-            const description = String(attrs.description ?? '').trim();
+            const value = strict ? Number(strict.price) : Number(attrs.price);
+            const price = strict
+              ? (strict.price != null && Number.isFinite(value) ? Math.max(0, value) : null)
+              : (Number.isFinite(value) ? Math.max(0, value) : null);
+            const brands = strict ? strict.engineBrandIds : parseIdArray(attrs.engine_brand_ids);
+            const unit = strict ? String(strict.unit ?? '').trim() : String(attrs.unit ?? '').trim();
+            const description = strict
+              ? String(strict.description ?? '').trim()
+              : String(attrs.description ?? '').trim();
             const rawAttachments = attrs.attachments;
             const attachmentsCount = Array.isArray(rawAttachments) ? rawAttachments.length : 0;
             return { id: row.id, price, brands, unit, description, attachmentsCount };

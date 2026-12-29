@@ -561,6 +561,10 @@ const matricaApi = {
       deleteInfo: async (attributeDefId: string) => ipcRenderer.invoke('admin:attributeDefs:deleteInfo', attributeDefId),
       delete: async (args: { attributeDefId: string; deleteValues: boolean }) => ipcRenderer.invoke('admin:attributeDefs:delete', args),
     },
+    services: {
+      list: async () => ipcRenderer.invoke('admin:services:list'),
+      get: async (id: string) => ipcRenderer.invoke('admin:services:get', id),
+    },
     entities: {
       listByEntityType: async (entityTypeId: string) => ipcRenderer.invoke('admin:entities:listByEntityType', entityTypeId),
       // Список типа сразу с атрибутами: один вызов вместо «список + get на каждую строку».

@@ -71,7 +71,7 @@ export const L2_SOURCES: L2Source[] = [
   // Entity type code is 'customer' (see CounterpartiesPage) — 'counterparty' is only the UI kind.
   { kind: 'counterparty', load: () => loadDirectory('customer'), getCode: pickCode },
   { kind: 'contract', load: () => loadDirectory('contract'), getCode: pickCode },
-  { kind: 'service', load: () => loadDirectory('service'), getCode: pickCode },
+  { kind: 'service', load: () => safeList(() => api().admin.services.list()), getCode: pickCode },
   { kind: 'product', load: () => loadDirectory('product'), getCode: pickCode },
 ];
 

@@ -62,6 +62,7 @@ import {
 import {
   attributeDefs,
   attributeValues,
+  directoryServices,
   entities,
   entityTypes,
   erpDocumentHeaders,
@@ -839,11 +840,30 @@ function stubDb(shape: FixtureShape): any {
   const eav = eavRows(shape);
   const erp = erpRows(shape);
   const ppe = ppeRows(shape);
+  const services: Row[] = [
+    {
+      id: ID.service,
+      name: 'Шлифовка коленвала',
+      isActive: true,
+      metadataJson: null,
+      deprecatedAt: null,
+      createdAt: T0,
+      updatedAt: T0,
+      lastServerSeq: null,
+      deletedAt: null,
+      syncStatus: 'synced',
+      description: null,
+      unit: 'шт',
+      price: 5000,
+      engineBrandIdsJson: '[]',
+    },
+  ];
   const byTable = new Map<unknown, Row[]>([
     [entityTypes, eav.types],
     [entities, eav.entityRows],
     [attributeDefs, eav.defRows],
     [attributeValues, eav.valueRows],
+    [directoryServices, services],
     [operations, operationRows(shape)],
     [erpNomenclature, erp.nomenclature],
     [erpDocumentHeaders, erp.headers],

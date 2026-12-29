@@ -2714,34 +2714,34 @@
       "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
     },
     "ipc-contract>ai": {
-      "fingerprint": "9d270fde9bcab6771aea48886d31a02234e749bc13e9b2c00c7bc4ce70c15fa8",
+      "fingerprint": "0ffc83f3afd075ecd7ce9f03fc2fbc518ae70af40b76312e2d77f9bbd1f60197",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 2a: новые методы admin.services.* модулем не используются — правок не требуется"
     },
     "ipc-contract>android-app": {
-      "fingerprint": "9d270fde9bcab6771aea48886d31a02234e749bc13e9b2c00c7bc4ce70c15fa8",
+      "fingerprint": "0ffc83f3afd075ecd7ce9f03fc2fbc518ae70af40b76312e2d77f9bbd1f60197",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 2a: новые методы admin.services.* в планшетной оболочке не используются, реплику directory_services она не читает — правок не требуется"
     },
     "ipc-contract>client-core": {
-      "fingerprint": "9d270fde9bcab6771aea48886d31a02234e749bc13e9b2c00c7bc4ce70c15fa8",
+      "fingerprint": "0ffc83f3afd075ecd7ce9f03fc2fbc518ae70af40b76312e2d77f9bbd1f60197",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 2a: новые методы admin.services.* в переносимом ядре не используются, реплику directory_services оно не читает — правок не требуется"
     },
     "ipc-contract>electron-main": {
-      "fingerprint": "9d270fde9bcab6771aea48886d31a02234e749bc13e9b2c00c7bc4ce70c15fa8",
+      "fingerprint": "0ffc83f3afd075ecd7ce9f03fc2fbc518ae70af40b76312e2d77f9bbd1f60197",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 2a: добавлены admin.services.list/get (read-дверь реплики directory_services) и тип DirectoryServiceReplica; реализация в этом PR"
     },
     "ipc-contract>engines": {
-      "fingerprint": "9d270fde9bcab6771aea48886d31a02234e749bc13e9b2c00c7bc4ce70c15fa8",
+      "fingerprint": "0ffc83f3afd075ecd7ce9f03fc2fbc518ae70af40b76312e2d77f9bbd1f60197",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 2a: новые методы admin.services.* модулем не используются — правок не требуется"
     },
     "ipc-contract>part-lots": {
-      "fingerprint": "9d270fde9bcab6771aea48886d31a02234e749bc13e9b2c00c7bc4ce70c15fa8",
+      "fingerprint": "0ffc83f3afd075ecd7ce9f03fc2fbc518ae70af40b76312e2d77f9bbd1f60197",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 2a: новые методы admin.services.* модулем не используются — правок не требуется"
     },
     "list-kit-contract>ipc-contract": {
       "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",

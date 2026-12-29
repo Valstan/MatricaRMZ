@@ -481,7 +481,6 @@ export function SupplyRequestDetailsPage(props: {
     }
 
     const productTid = typeIdByCodeMap.get('product');
-    const serviceTid = typeIdByCodeMap.get('service');
     if (productTid) {
       const rows = await window.matrica.admin.entities.listByEntityType(productTid);
       rows.forEach((r: any) => {
@@ -503,27 +502,25 @@ export function SupplyRequestDetailsPage(props: {
         });
       });
     }
-    if (serviceTid) {
-      const rows = await window.matrica.admin.entities.listByEntityType(serviceTid);
-      rows.forEach((r: any) => {
-        const name = String(r.displayName ?? '').trim();
-        if (!name) return;
-        const id = String(r.id);
-        if (items.some((x) => x.id === id)) return;
-        items.push({
-          ...buildSearchOption({
-            id,
-            label: `${name} (услуга, справочник)`,
-            hintText: 'Устаревшая сущность service',
-            searchText: joinOptionSearch([name, r.id, r.searchText, 'услуга', 'service']),
-          }),
-          name,
-          unit: '',
-          refKind: 'legacy_service_entity',
-          directoryKind: null,
-        });
+    const serviceRows = await window.matrica.admin.services.list().catch(() => []);
+    serviceRows.forEach((r) => {
+      const name = String(r.name ?? '').trim();
+      if (!name) return;
+      const id = String(r.id);
+      if (items.some((x) => x.id === id)) return;
+      items.push({
+        ...buildSearchOption({
+          id,
+          label: `${name} (услуга, справочник)`,
+          hintText: 'Устаревшая сущность service',
+          searchText: joinOptionSearch([name, id, 'услуга', 'service']),
+        }),
+        name,
+        unit: '',
+        refKind: 'legacy_service_entity',
+        directoryKind: null,
       });
-    }
+    });
 
     const knownIds = new Set(items.map((x) => x.id));
     for (const it of payloadRef.current?.items ?? []) {
@@ -622,7 +619,10 @@ export function SupplyRequestDetailsPage(props: {
           unit = String(row.unitName ?? '').trim();
           dkForLabel = String(row.directoryKind ?? dkForLabel).trim().toLowerCase();
         }
-      } else if (opt.refKind === 'legacy_product_entity' || opt.refKind === 'legacy_service_entity') {
+      } else if (opt.refKind === 'legacy_service_entity') {
+        const replica = await window.matrica.admin.services.get(optionId).catch(() => null);
+        unit = String(replica?.unit ?? '').trim();
+      } else if (opt.refKind === 'legacy_product_entity') {
         const details = await window.matrica.admin.entities.get(optionId);
         unit = String((details as { attributes?: { unit?: string } })?.attributes?.unit ?? '').trim();
       }

@@ -98,22 +98,31 @@ async function loadEmployees(): Promise<EmployeeInfo[]> {
 }
 
 async function loadServices(): Promise<ServiceInfo[]> {
-  const types = await window.matrica.admin.entityTypes.list().catch(() => [] as any[]);
-  const serviceType = (types as any[]).find((x) => String(x.code) === 'service');
-  if (!serviceType?.id) return [];
-  const rows = await window.matrica.admin.entities
-    .listByEntityTypeWithAttrs(String(serviceType.id))
-    .catch(() => [] as Array<{ id: string; attributes: Record<string, unknown> }>);
-  return rows
-    .map((row): ServiceInfo => {
-      const attrs = row.attributes ?? {};
+  const [services, partIdsByService] = await Promise.all([
+    window.matrica.admin.services.list().catch(() => []),
+    (async () => {
+      const types = await window.matrica.admin.entityTypes.list().catch(() => [] as any[]);
+      const serviceType = (types as any[]).find((x) => String(x.code) === 'service');
+      if (!serviceType?.id) return new Map<string, string[]>();
+      // part_ids in EAV still: no column in the strict replica.
+      const rows = await window.matrica.admin.entities
+        .listByEntityTypeWithAttrs(String(serviceType.id))
+        .catch(() => [] as Array<{ id: string; attributes: Record<string, unknown> }>);
+      return new Map(
+        rows.map((row) => [String(row.id), normalizeStringArray((row.attributes ?? {}).part_ids)] as const),
+      );
+    })(),
+  ]);
+  return services
+    .map((service): ServiceInfo => {
+      const id = String(service.id);
       return {
-        id: String(row.id),
-        name: String(attrs.name ?? '').trim() || String(row.id),
-        unit: String(attrs.unit || 'шт'),
-        priceRub: Math.max(0, safeNum(attrs.price, 0)),
-        partIds: normalizeStringArray(attrs.part_ids),
-        engineBrandIds: normalizeStringArray(attrs.engine_brand_ids),
+        id,
+        name: String(service.name ?? '').trim() || id,
+        unit: String(service.unit || 'шт'),
+        priceRub: Math.max(0, safeNum(service.price, 0)),
+        partIds: partIdsByService.get(id) ?? [],
+        engineBrandIds: normalizeStringArray(service.engineBrandIds),
       };
     })
     .filter((x) => x.name.trim().length > 0 && x.name !== x.id);

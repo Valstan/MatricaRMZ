@@ -31,6 +31,7 @@ import {
   NOT_SPECIFIED_LABEL,
 } from '../options.js';
 import { collectContractTotals, collectContractEngineQty } from './contracts.js';
+import { listDirectoryServices } from '../../directoryServicesReplica.js';
 
 export async function buildEmployeesRosterReport(
   db: BetterSQLite3Database,
@@ -320,7 +321,7 @@ export async function buildServicesPricelistReport(
   filters: ReportPresetFilters | undefined,
 ): Promise<ReportPresetPreviewResult> {
   const onlyLinkedParts = asBool(filters?.onlyLinkedParts);
-  const snapshot = await loadSnapshot(db);
+  const [snapshot, services] = await Promise.all([loadSnapshot(db), listDirectoryServices(db)]);
   const partNames = new Map(
     getIdsByType(snapshot, 'part').map((partId) => {
       const attrs = snapshot.attrsByEntity.get(partId) ?? {};
@@ -330,8 +331,9 @@ export async function buildServicesPricelistReport(
   );
   const rows: Array<Record<string, ReportCellValue>> = [];
 
-  for (const serviceId of getIdsByType(snapshot, 'service')) {
-    const attrs = snapshot.attrsByEntity.get(serviceId) ?? {};
+  for (const service of services) {
+    // part_ids still lives in EAV — the strict directory_services has no column for it.
+    const attrs = snapshot.attrsByEntity.get(service.id) ?? {};
     const partIds = asArray(attrs.part_ids);
     if (onlyLinkedParts && partIds.length === 0) continue;
     // Деталь, которой нет в справочнике, прежде печаталась идентификатором прямо в ряду с
@@ -342,9 +344,9 @@ export async function buildServicesPricelistReport(
       .filter(Boolean)
       .join(', ');
     rows.push({
-      serviceName: pickHumanText(attrs.name) || UNKNOWN_ENTITY_LABEL,
-      unit: normalizeText(attrs.unit, ''),
-      priceRub: Math.max(0, toNumber(attrs.price)),
+      serviceName: pickHumanText(service.name) || UNKNOWN_ENTITY_LABEL,
+      unit: normalizeText(service.unit, ''),
+      priceRub: Math.max(0, toNumber(service.price)),
       linkedParts,
     });
   }
