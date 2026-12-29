@@ -23,6 +23,7 @@ import { useListBehaviorSettings } from '../hooks/useListBehaviorSettings.js';
 import { ListLassoLayer } from '../components/ListLassoLayer.js';
 import { sortArrow, toggleSort, useListUiState, usePersistedScrollTop, useSortedItems } from '../hooks/useListBehavior.js';
 import { useLiveDataRefresh } from '../hooks/useLiveDataRefresh.js';
+import { counterpartyLabel, loadCounterpartySources } from '../utils/counterpartyOptions.js';
 import {
   CONTRACT_FACETS,
   CONTRACT_PAYMENTS_ATTR_CODE,
@@ -347,12 +348,21 @@ export function ContractsPage(props: {
       }
 
       const customerType = (types as any[]).find((t) => String(t.code) === 'customer') ?? null;
-      const customerRows =
-        customerType?.id != null ? await window.matrica.admin.entities.listByEntityType(String(customerType.id)).catch(() => []) : [];
+      // Имя заказчика — из того же мержа «строгая таблица + EAV», что и список
+      // контрагентов: ядро контрагента живёт в erp_counterparties, и у строгой
+      // записи в EAV названия нет. Раньше здесь читался только EAV — договор
+      // показывал «(без названия)» / «—», хотя контрагент в списке есть.
+      const counterpartySources =
+        customerType?.id != null
+          ? await loadCounterpartySources(String(customerType.id)).catch(() => null)
+          : null;
       const customerById = new Map<string, string>();
-      for (const row of customerRows) {
+      for (const row of counterpartySources?.merged ?? []) {
         if (!row?.id) continue;
-        customerById.set(String(row.id), String(row.displayName ?? '(без названия)'));
+        customerById.set(
+          String(row.id),
+          counterpartyLabel(row, counterpartySources!.strictById) || '(без названия)',
+        );
       }
 
       // Атрибуты всех договоров одним вызовом — вместо запроса на каждую строку списка.

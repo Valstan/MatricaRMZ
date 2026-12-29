@@ -38,9 +38,16 @@ vi.mock('./sync/syncChangeService.js', () => ({
   recordSyncChanges: vi.fn(async () => undefined),
 }));
 
-const { attributeDefs, attributeValues, directoryParts, entities, entityTypes, erpEngineAssemblyBomBrandLinks, operations } = await import(
-  '../database/schema.js'
-);
+const {
+  attributeDefs,
+  attributeValues,
+  directoryParts,
+  entities,
+  entityTypes,
+  erpContracts,
+  erpEngineAssemblyBomBrandLinks,
+  operations,
+} = await import('../database/schema.js');
 const { setEntityAttribute, softDeleteEntity, getEntityDetails } = await import('./adminMasterdataService.js');
 
 const ACTOR = { id: 'u1', username: 'test-admin', role: 'admin' };
@@ -114,6 +121,21 @@ describe('softDeleteEntity — Ф4 расширенный гейт входящ�
     const r = await softDeleteEntity(ACTOR, TARGET);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toContain('Услуги');
+  });
+
+  it('отклоняет удаление контрагента, на которого ссылается строгий договор', async () => {
+    // 29.12.2026, ММЗ: ядро договора живёт в erp_contracts (EAV заморожен), прежний
+    // гейт смотрел только EAV contract_sections и пропускал удаление заказчика.
+    seedTargetEntity();
+    state.selectByTable.set(attributeValues, [[], [], []]);
+    state.selectByTable.set(attributeDefs, [[]]);
+    state.selectByTable.set(erpContracts, [[{ id: 'contract-1' }]]);
+    state.selectByTable.set(operations, [[]]);
+    state.selectByTable.set(erpEngineAssemblyBomBrandLinks, [[]]);
+
+    const r = await softDeleteEntity(ACTOR, TARGET);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain('Контракты');
   });
 
   it('отклоняет удаление марки при живой BOM-junction строке', async () => {

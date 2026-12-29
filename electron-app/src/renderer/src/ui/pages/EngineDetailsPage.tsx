@@ -38,6 +38,8 @@ import { buildCardActions } from '../utils/objectActions.js';
 import { CardTabs } from '../components/CardTabs.js';
 import type { CardCloseActions } from '../cardCloseTypes.js';
 import { mapEntityRowsToSearchOptions } from '../utils/selectOptions.js';
+import { loadCounterpartySearchOptions } from '../utils/counterpartyOptions.js';
+import { loadContractSearchOptions } from '../utils/contractOptions.js';
 import { quickCreateEntity } from '../utils/quickCreateEntity.js';
 import { AssemblyReturnDialog } from '../components/AssemblyReturnDialog.js';
 import { EnginePaymentsTab, type EnginePaymentsTabHandle } from '../components/EnginePaymentsTab.js';
@@ -2014,6 +2016,16 @@ export function EngineDetailsPage(props: {
       // «Договоры») исключением; без catch reject ронял весь Promise.all и пустел даже цех.
       // Теперь недоступный справочник просто остаётся пустым, остальные грузятся.
       try {
+        if (code === 'customer') {
+          const opts = await loadCounterpartySearchOptions(String(tid));
+          setLinkLists((p) => ({ ...p, [key]: opts }));
+          return;
+        }
+        if (code === 'contract') {
+          const opts = await loadContractSearchOptions(String(tid));
+          setLinkLists((p) => ({ ...p, [key]: opts }));
+          return;
+        }
         const rows = await window.matrica.admin.entities.listByEntityType(tid);
         const opts = mapEntityRowsToSearchOptions(rows);
         setLinkLists((p) => ({ ...p, [key]: opts }));

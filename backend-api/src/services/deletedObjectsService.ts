@@ -303,6 +303,29 @@ export async function listRecentlyDeleted(args?: { days?: number }): Promise<{ o
   return { ok: true, rows };
 }
 
+/**
+ * Вернуть entities-строку вслед за строгой: удаление строгой записи через
+ * softDeleteEntity каскадит метку в entities, поэтому восстановление обязано снять
+ * её с обеих сторон — иначе список, читающий entities, объект не увидит.
+ */
+async function restoreEntityRow(actor: Actor, id: string, ts: number): Promise<void> {
+  const rows = await db.select().from(entities).where(eq(entities.id, id as any)).limit(1);
+  const row = rows[0];
+  if (!row || row.deletedAt == null) return;
+  await db.update(entities).set({ deletedAt: null, updatedAt: ts, syncStatus: 'synced' }).where(eq(entities.id, id as any));
+  await writeSyncChanges(
+    [
+      {
+        type: 'upsert',
+        table: SyncTableName.Entities,
+        row_id: String(row.id),
+        row: entityPayload({ ...row, deletedAt: null, updatedAt: ts }),
+      },
+    ],
+    { id: actor.id, username: actor.username, role: actor.role ?? 'admin' },
+  );
+}
+
 /** Строгие таблицы: восстановление снимает метку и публикует строку в журнал изменений. */
 async function restoreStrictRow(
   kind: string,
@@ -316,6 +339,7 @@ async function restoreStrictRow(
     if (!row) return { ok: false, error: 'Запись не найдена' };
     await db.update(erpEngineCards).set({ deletedAt: null, updatedAt: ts, syncStatus: 'synced' }).where(eq(erpEngineCards.id, id as any));
     await writeSyncChanges([toEngineCardInput({ ...row, deletedAt: null, updatedAt: ts })], { id: actor.id, username: actor.username, role: actor.role ?? 'admin' });
+    await restoreEntityRow(actor, id, ts);
     return { ok: true, name: String(row.engineNumber ?? '').trim() };
   }
   if (kind === 'contract') {
@@ -324,6 +348,7 @@ async function restoreStrictRow(
     if (!row) return { ok: false, error: 'Запись не найдена' };
     await db.update(erpContracts).set({ deletedAt: null, updatedAt: ts, syncStatus: 'synced' }).where(eq(erpContracts.id, id as any));
     await writeSyncChanges([toContractInput({ ...row, deletedAt: null, updatedAt: ts })], { id: actor.id, username: actor.username, role: actor.role ?? 'admin' });
+    await restoreEntityRow(actor, id, ts);
     return { ok: true, name: String(row.number ?? row.internalNumber ?? row.gozName ?? '').trim() };
   }
   if (kind === 'counterparty') {
@@ -332,6 +357,7 @@ async function restoreStrictRow(
     if (!row) return { ok: false, error: 'Запись не найдена' };
     await db.update(erpCounterparties).set({ deletedAt: null, updatedAt: ts, syncStatus: 'synced' }).where(eq(erpCounterparties.id, id as any));
     await writeSyncChanges([toCounterpartyInput({ ...row, deletedAt: null, updatedAt: ts })], { id: actor.id, username: actor.username, role: actor.role ?? 'admin' });
+    await restoreEntityRow(actor, id, ts);
     return { ok: true, name: String(row.name ?? '').trim() };
   }
   if (kind === 'file') {
