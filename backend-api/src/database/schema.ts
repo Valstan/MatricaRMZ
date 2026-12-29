@@ -9,6 +9,7 @@ import {
   uniqueIndex,
   uuid,
   bigint,
+  doublePrecision,
   index,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
@@ -1221,6 +1222,11 @@ export const directoryServices = pgTable(
     // как directory_engine_brands. Номер журнала проставит публикатор словарей.
     syncStatus: text('sync_status').notNull().default('synced'),
     lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
+    // B5a-2 часть 1: поля карточки услуги. Источник правды пока EAV — триггеры 0166.
+    description: text('description'),
+    unit: text('unit'),
+    price: doublePrecision('price'),
+    engineBrandIdsJson: text('engine_brand_ids_json'),
   },
   (t) => ({
     nameIdx: index('directory_services_name_idx').on(t.name),

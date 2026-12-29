@@ -2489,109 +2489,109 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>ai": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>android-app": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в directory_services добавлены 4 nullable-поля карточки (description, unit, price, engine_brand_ids_json); контракт, публикатор, applyPushBatch и реплика клиента обновлены в этом PR"
     },
     "sync-contract>backend": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в directory_services добавлены 4 nullable-поля карточки (description, unit, price, engine_brand_ids_json); контракт, публикатор, applyPushBatch и реплика клиента обновлены в этом PR"
     },
     "sync-contract>children-org-contract": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>contracts": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>contracts-contract": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>electron-main": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в directory_services добавлены 4 nullable-поля карточки (description, unit, price, engine_brand_ids_json); контракт, публикатор, applyPushBatch и реплика клиента обновлены в этом PR"
     },
     "sync-contract>electron-renderer": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>engines": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>engines-contract": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>part-lots": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>part-lots-contract": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>ppe": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>production-program": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>production-program-contract": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>reports": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>scripts": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>shared-other": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>sync": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в directory_services добавлены 4 nullable-поля карточки (description, unit, price, engine_brand_ids_json); контракт, публикатор, applyPushBatch и реплика клиента обновлены в этом PR"
     },
     "sync-contract>warehouse": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>warehouse-contract": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "valentinki-contract>shared-other": {
       "fingerprint": "9e0de270ae13ee66df3a92dcd491978cc3865ab9ff72b5c0acda08200c6cc5e5",
@@ -2764,14 +2764,14 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>http-contract": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "sync-contract>ipc-contract": {
-      "fingerprint": "dcb79c9cb4c8d7e861c036e61560130e147954d03bcc26ea0afeaf2cdacc08f1",
+      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
       "at": "2026-12-29",
-      "note": "Проверено: аддитивное изменение контракта ПП (перенос строк на следующую половину, carried_from, новый IPC/HTTP-метод); потребители читают опционально, правок не требуют"
+      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
     },
     "warehouse-contract>ipc-contract": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",

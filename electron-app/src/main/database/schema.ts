@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 // Временные поля храним как Unix-time в миллисекундах (int),
 // чтобы одинаково жить в SQLite и PostgreSQL.
@@ -1429,6 +1429,11 @@ export const directoryServices = sqliteTable('directory_services', {
   lastServerSeq: integer('last_server_seq'),
   deletedAt: integer('deleted_at'),
   syncStatus: text('sync_status').notNull().default('synced'),
+  // B5a-2 часть 1: поля карточки услуги (зеркало EAV, 0166 на сервере).
+  description: text('description'),
+  unit: text('unit'),
+  price: real('price'),
+  engineBrandIdsJson: text('engine_brand_ids_json'),
 });
 
 export const syncState = sqliteTable('sync_state', {
