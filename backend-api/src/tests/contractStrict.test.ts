@@ -88,6 +88,18 @@ describe('двери записи договоров/контрагентов (C
     if (!r.ok) expect(r.error).toContain('занят');
   });
 
+  it('дубль основного номера блокируется (29.12.2026: дубль договора Мытищинского)', async () => {
+    // Гейт основного номера идёт после внутреннего: строки договоров, затем тип.
+    selectQueue.push([{ id: 'other-id', number: '2224187909981442245221302/Д/1/1-1133р/2026-2027' }]);
+    selectQueue.push([{ id: 'type-contract' }]);
+    const r = await createContractStrict(
+      { number: ' 2224187909981442245221302/Д/1/1-1133р/2026-2027 ' },
+      ACTOR,
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain('уже есть');
+  });
+
   it('пересохранение неизменного номера не блокируется (тройка 20/ГОЗ-25)', async () => {
     // Строка уже несёт тот же ключ — гейт дублей пропускает без запроса к журналу.
     selectQueue.push([{ id: CID, internalNumber: '20/ГОЗ-25', deletedAt: null }]);
@@ -104,6 +116,7 @@ describe('двери записи договоров/контрагентов (C
 
   it('create с id клиента проходит гейт (deferred-create, баг 09.10.2026)', async () => {
     // Карточка открывается на сгенерированном uuid до первой записи — клиент всегда шлёт id.
+    selectQueue.push([]); // гейт дублей основного номера
     selectQueue.push([{ id: 'type-contract' }]); // typeIdOf
     const r = await createContractStrict({ id: CID, number: '7' }, ACTOR);
     expect(r.ok).toBe(true);
@@ -115,6 +128,7 @@ describe('двери записи договоров/контрагентов (C
   it('create с уже существующей entities-строкой — upsert, а не 23505', async () => {
     // Клиентский deferred-create довёз entities-строку этим id синком (карточка
     // открыта на uuid до сохранения) — дверь обязана перезаписать её, а не падать.
+    selectQueue.push([]); // гейт дублей основного номера
     selectQueue.push([{ id: 'type-contract' }]); // typeIdOf
     const r = await createContractStrict({ id: CID, number: '7' }, ACTOR);
     expect(r.ok).toBe(true);
@@ -148,6 +162,7 @@ describe('двери записи договоров/контрагентов (C
 
   it('execution_parts_json — массив: пустой и с строками принимаются (баг 10.10.2026)', async () => {
     // create нового договора без исполнения: клиент шлёт "[]".
+    selectQueue.push([]); // гейт дублей основного номера
     selectQueue.push([{ id: 'type-contract' }]); // typeIdOf
     const r = await createContractStrict({ id: CID, number: '7', execution_parts_json: '[]' }, ACTOR);
     expect(r.ok).toBe(true);
@@ -174,6 +189,7 @@ describe('двери записи договоров/контрагентов (C
   it('execution_parts_json — пустые строки и "null" как отсутствующее (баг 10.10.2026)', async () => {
     // Клиенты парка за пусто шлют "null"/""/пробелы: это не ошибка, а отсутствие значения.
     for (const raw of ['null', '', '   ', ' null ']) {
+      selectQueue.push([]); // гейт дублей основного номера
       selectQueue.push([{ id: 'type-contract' }]); // typeIdOf
       const r = await createContractStrict({ id: CID, number: '7', execution_parts_json: raw }, ACTOR);
       expect(r.ok).toBe(true);
@@ -184,6 +200,7 @@ describe('двери записи договоров/контрагентов (C
       expect(r.ok).toBe(true);
     }
     // sections_json — та же норма.
+    selectQueue.push([]); // гейт дублей основного номера
     selectQueue.push([{ id: 'type-contract' }]); // typeIdOf
     const rs = await createContractStrict({ id: CID, number: '7', sections_json: 'null' }, ACTOR);
     expect(rs.ok).toBe(true);

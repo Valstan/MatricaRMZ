@@ -1351,7 +1351,7 @@
       ]
     },
     "contracts-contract": {
-      "fingerprint": "333af96439743c9a9b6237a1749fc9b44345ba60e27484595924cc0f9e97287b",
+      "fingerprint": "a6210386b0ee419135e32788f248565d7a78ee859887289e1bb59d10f527beea",
       "items": [
         "const:CONTRACT_ACTIVITY_WINDOW_MS",
         "const:CONTRACT_EXECUTION_PARTS_ATTR_CODE",
@@ -1628,6 +1628,7 @@
         "fn:syncSlotsWithPlan.param:attached",
         "fn:syncSlotsWithPlan.param:cp",
         "fn:syncSlotsWithPlan.param:newId",
+        "fn:syncSlotsWithPlan.param:opts",
         "fn:syncSlotsWithPlan.param:planned",
         "fn:syncSlotsWithPlan.returns:ContractPayments",
         "fn:updatePayment",

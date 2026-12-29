@@ -6,7 +6,7 @@ import { SyncTableName, contractInternalNumberKey } from '@matricarmz/shared';
 
 import { db } from '../database/db.js';
 import { entities, entityTypes, erpContracts, erpCounterparties } from '../database/schema.js';
-import { findContractInternalNumberDuplicate } from './contractNumberGuard.js';
+import { findContractInternalNumberDuplicate, findContractNumberDuplicate } from './contractNumberGuard.js';
 import { recordSyncChanges } from './sync/syncChangeService.js';
 
 /**
@@ -205,6 +205,10 @@ export async function createContractStrict(raw: unknown, actor: PublishActor): P
 async function createContractRow(id: string, patch: ContractPatch, actor: PublishActor): Promise<Result<{ row: Record<string, unknown> }>> {
   const dup = await findContractInternalNumberDuplicate(patch.internal_number ?? null, id);
   if (dup) return { ok: false, error: `внутренний номер занят договором ${dup.contractNumber || dup.id}` };
+  // Основной номер тоже уникален: дубль договора с тем же номером — это два разных
+  // договора в карточке двигателя и в списке, и двигатель уезжает на дубль (29.12.2026).
+  const numberDup = await findContractNumberDuplicate(patch.number ?? null, id);
+  if (numberDup) return { ok: false, error: `договор с таким номером уже есть: ${numberDup.number}` };
   if (patch.customer_id) {
     const cust = await db
       .select({ id: erpCounterparties.id })

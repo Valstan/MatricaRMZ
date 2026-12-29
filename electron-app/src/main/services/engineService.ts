@@ -58,7 +58,7 @@ import {
   type EngineStageEntry,
 } from '@matricarmz/shared';
 
-import { attributeDefs, attributeValues, entities, entityTypes, erpCounterparties, erpEngineCards, erpEngineNumbers, erpProductCardNumbers, operations } from '../database/schema.js';
+import { attributeDefs, attributeValues, entities, entityTypes, erpContracts, erpCounterparties, erpEngineCards, erpEngineNumbers, erpProductCardNumbers, operations } from '../database/schema.js';
 import { collectChunked } from '../utils/sqlChunks.js';
 import { mergeStrictCardAttrs, readEngineCardStrict, strictRowToSnake, type EavCardAttr } from './engineCardsReplica.js';
 import { listReclamationDefectNaturesFromQueue, loadEngineReclamationFactsMap } from './engineReclamationReplica.js';
@@ -118,11 +118,56 @@ async function getEntityTypeIdByCode(db: BetterSQLite3Database, code: string): P
   return rows[0]?.id ?? null;
 }
 
+/**
+ * Имена справочников: EAV плюс строгая реплика для договоров и контрагентов.
+ *
+ * Ядро договоров и контрагентов живёт в строгих таблицах (`erp_contracts`,
+ * `erp_counterparties`), EAV заморожен — поэтому у карточки, заведённой через строгую
+ * дверь, EAV-названия нет вовсе. Раньше карта отдавала вместо имени id, и в
+ * производственной программе вместо контрагента печатался UUID (29.12.2026, клиент
+ * sapegin). Теперь строгая реплика главнее EAV, а идентификатор именем не отдаётся:
+ * имени нет — подписи нет.
+ *
+ * Запись в карте остаётся и без имени (пустая строка): по `has()` снаружи решается,
+ * существует ли справочник вообще, и это нельзя ломать сменой семантики.
+ */
 export async function getDisplayNameMap(db: BetterSQLite3Database, typeCode: string): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  // Договоры и контрагенты — именем не отдаём id (это и есть дефект: в ПП вместо
+  // контрагента печатался UUID). Остальным справочникам поведение не меняем — там
+  // вызывающий проверяет «найдено или нет», и пустая подпись вместо id заблокировала бы
+  // импорт (например, марку без EAV-имени).
+  const idAsNameFallback = typeCode !== EntityTypeCode.Customer && typeCode !== EntityTypeCode.Contract;
   const typeId = await getEntityTypeIdByCode(db, typeCode);
-  if (!typeId) return new Map();
-  const items = await listEntitiesByType(db, typeId);
-  return new Map(items.map((item) => [String(item.id), String(item.displayName ?? item.id)]));
+  if (typeId) {
+    const items = await listEntitiesByType(db, typeId);
+    for (const item of items) {
+      const name = String(item.displayName ?? '').trim();
+      out.set(String(item.id), name || (idAsNameFallback ? String(item.id) : ''));
+    }
+  }
+  if (typeCode === EntityTypeCode.Customer) {
+    const rows = await db
+      .select({ id: erpCounterparties.id, name: erpCounterparties.name })
+      .from(erpCounterparties)
+      .where(isNull(erpCounterparties.deletedAt));
+    for (const row of rows) {
+      const name = String(row.name ?? '').trim();
+      if (name) out.set(String(row.id), name);
+    }
+  } else if (typeCode === EntityTypeCode.Contract) {
+    const rows = await db
+      .select({ id: erpContracts.id, number: erpContracts.number, internalNumber: erpContracts.internalNumber })
+      .from(erpContracts)
+      .where(isNull(erpContracts.deletedAt));
+    for (const row of rows) {
+      // Основной номер — первым: внутренним номером договор называть нельзя (та же
+      // ошибка, что была в подписи поля выбора договора).
+      const name = String(row.number ?? '').trim() || String(row.internalNumber ?? '').trim();
+      if (name) out.set(String(row.id), name);
+    }
+  }
+  return out;
 }
 
 async function getContractSignedAtMap(db: BetterSQLite3Database): Promise<Map<string, number>> {
@@ -209,6 +254,26 @@ async function getContractSignedAtMap(db: BetterSQLite3Database): Promise<Map<st
  * другой договор не меняет ни колонку «Контрагент», ни отбор по нему.
  */
 export async function getContractCustomerMap(db: BetterSQLite3Database): Promise<Map<string, string>> {
+  const out = await getContractCustomerMapFromEav(db);
+  // Строгая реплика главнее EAV: у договора, заведённого через строгую дверь, в EAV нет
+  // ни секций, ни заказчика — и заказчик двигателя не считался вовсе (29.12.2026).
+  const strictRows = await db
+    .select({ id: erpContracts.id, customerId: erpContracts.customerId, sectionsJson: erpContracts.sectionsJson })
+    .from(erpContracts)
+    .where(isNull(erpContracts.deletedAt));
+  for (const row of strictRows) {
+    let customerId = '';
+    if (row.sectionsJson) {
+      const sections = parseContractSections({ contract_sections: safeJsonParse(String(row.sectionsJson)) });
+      customerId = String(sections.primary.customerId ?? '').trim();
+    }
+    if (!customerId) customerId = String(row.customerId ?? '').trim();
+    if (customerId) out.set(String(row.id), customerId);
+  }
+  return out;
+}
+
+async function getContractCustomerMapFromEav(db: BetterSQLite3Database): Promise<Map<string, string>> {
   const typeId = await getEntityTypeIdByCode(db, EntityTypeCode.Contract);
   if (!typeId) return new Map();
 
@@ -1165,14 +1230,26 @@ export async function getEngineReclamationFlags(
  * возвращается полное — пустой ячейки быть не должно.
  */
 async function getCustomerNameMap(db: BetterSQLite3Database): Promise<Map<string, { short: string; full: string }>> {
-  const typeId = await getEntityTypeIdByCode(db, EntityTypeCode.Customer);
-  if (!typeId) return new Map();
-  const rows = await listEntitiesByTypeWithAttrs(db, typeId);
   const out = new Map<string, { short: string; full: string }>();
-  for (const row of rows) {
-    const attrs = row.attributes ?? {};
-    const full = String(attrs.name ?? '').trim();
-    const short = String(attrs.short_name ?? '').trim() || full;
+  const typeId = await getEntityTypeIdByCode(db, EntityTypeCode.Customer);
+  if (typeId) {
+    const rows = await listEntitiesByTypeWithAttrs(db, typeId);
+    for (const row of rows) {
+      const attrs = row.attributes ?? {};
+      const full = String(attrs.name ?? '').trim();
+      const short = String(attrs.short_name ?? '').trim() || full;
+      if (short || full) out.set(String(row.id), { short, full: full || short });
+    }
+  }
+  // Строгая реплика главнее EAV: у контрагента, заведённого через строгую дверь,
+  // EAV-названия нет, и карточка двигателя показывала бы пустого заказчика.
+  const strictRows = await db
+    .select({ id: erpCounterparties.id, name: erpCounterparties.name, shortName: erpCounterparties.shortName })
+    .from(erpCounterparties)
+    .where(isNull(erpCounterparties.deletedAt));
+  for (const row of strictRows) {
+    const full = String(row.name ?? '').trim();
+    const short = String(row.shortName ?? '').trim() || full;
     if (short || full) out.set(String(row.id), { short, full: full || short });
   }
   return out;

@@ -330,12 +330,22 @@ export type PlannedSectionBrand = {
  *   получают цену первой строки, следующие qty₂ — второй, …), если цена слота не задана;
  * — привязывает двигатели к свободным слотам секции (сначала слоты с платежами — деньги
  *   «встречают» приехавший двигатель), отвязывает уехавшие (платежи остаются на слоте).
+ *
+ * `detachMissing: false` — НЕ отвязывать двигатели, которых нет в `attached`.
+ *
+ * Зачем: «двигателя нет в списке договора» — это не доказательство, что он уехал. Две
+ * машины с разными снимками реплики (или две открытые карточки) видят состав договора
+ * по-разному и автоматическая сверка начинает ПЕРЕПИСЫВАТЬ одну и ту же строку слота
+ * попеременно — 29.12.2026 это дало 486 записей одного слота за 50 минут и мигание
+ * «то слот есть, то слота нет» у оператора. Отвязка остаётся явным действием человека
+ * (кнопка «отвязать» в карточке договора и перецепка двигателя в его карточке).
  */
 export function syncSlotsWithPlan(
   cp: ContractPayments,
   planned: PlannedSectionBrand[],
   attached: AttachedEngineRef[],
   newId: () => string,
+  opts?: { detachMissing?: boolean },
 ): ContractPayments {
   const slots = cp.slots.map((s) => ({ ...s, payments: [...s.payments] }));
 
@@ -403,7 +413,17 @@ export function syncSlotsWithPlan(
   const attachedBySection = new Map<string, string>();
   for (const a of attached) attachedBySection.set(a.engineId, a.sectionKey);
   for (const s of slots) {
-    if (s.engineId && attachedBySection.get(s.engineId) !== s.sectionKey) {
+    if (!s.engineId) continue;
+    const sectionKey = attachedBySection.get(s.engineId);
+    // Двигатель ВИДЕН в договоре, но в другой секции — он переезжает: отвязываем всегда.
+    if (sectionKey !== undefined && sectionKey !== s.sectionKey) {
+      delete (s as { engineId?: string }).engineId;
+      continue;
+    }
+    // Двигателя в списке договора нет. При `detachMissing: false` — НЕ трогаем: «не вижу»
+    // не значит «уехал», а две машины с разными снимками реплики иначе переписывают одну
+    // строку попеременно (шторм 29.12.2026).
+    if (sectionKey === undefined && opts?.detachMissing !== false) {
       delete (s as { engineId?: string }).engineId;
     }
   }

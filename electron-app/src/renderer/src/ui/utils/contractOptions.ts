@@ -22,11 +22,20 @@ export type ContractOptionRow = {
   searchText?: string | null;
 };
 
+/**
+ * Подпись договора — ОСНОВНОЙ номер (`number`), и только если его нет — внутренний.
+ *
+ * Раньше первым шёл `internal_number`, и договор в карточке двигателя назывался
+ * «32/ГОЗ-26» вместо казённого номера, хотя список и карточка договора показывают
+ * основной номер. Оператор искал договор по основному номеру, не находил глазами и
+ * заводил второй договор с тем же номером (29.12.2026, клиент sapegin).
+ * Внутренний номер остаётся в поиске — по нему договор по-прежнему можно найти.
+ */
 export function contractOptionLabel(row: ContractOptionRow): string {
-  const internal = String(row.internal_number ?? '').trim();
-  if (internal) return internal;
   const number = String(row.number ?? '').trim();
   if (number) return number;
+  const internal = String(row.internal_number ?? '').trim();
+  if (internal) return internal;
   const eav = String(row.displayName ?? '').trim();
   if (eav) return eav;
   return String(row.id ?? '');

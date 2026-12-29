@@ -44,3 +44,46 @@ export async function findContractInternalNumberDuplicate(
   }
   return null;
 }
+
+/**
+ * Ключ основного номера договора для сравнения: пробелы схлопываются, регистр не важен.
+ * Та же нормализация, что у клиента (`normalizeContractNumber` в карточке договора), —
+ * иначе «2224…/2026-2027» и «2224…/2026-2027 » считались бы разными номерами.
+ */
+function contractNumberKey(value: unknown): string {
+  return String(value ?? '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+/**
+ * Живой договор с тем же ОСНОВНЫМ номером — или null.
+ *
+ * Уникальность основного номера на сервере не держалась вовсе, и 29.12.2026 оператор
+ * завёл второй договор с тем же номером: в поле выбора договора карточки двигателя
+ * договор назывался внутренним номером, оператор не нашёл его по основному и создал
+ * заново. Дальше двигатель цеплялся к дублю, а настоящий договор «терял» двигателя.
+ * Удалённые записи (`deleted_at`) не мешают.
+ */
+export async function findContractNumberDuplicate(
+  number: unknown,
+  excludeEntityId?: string,
+): Promise<{ id: string; number: string } | null> {
+  const key = contractNumberKey(number);
+  if (!key) return null;
+
+  const rows = await db
+    .select({ id: erpContracts.id, number: erpContracts.number })
+    .from(erpContracts)
+    .where(isNull(erpContracts.deletedAt));
+
+  for (const row of rows) {
+    const id = String(row.id);
+    if (excludeEntityId && id === excludeEntityId) continue;
+    const value = String(row.number ?? '').trim();
+    if (!value || contractNumberKey(value) !== key) continue;
+    return { id, number: value };
+  }
+  return null;
+}
