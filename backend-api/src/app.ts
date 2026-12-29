@@ -47,6 +47,7 @@ import { timesheetsRouter } from './routes/timesheets.js';
 import { servicePricingRouter } from './routes/servicePricing.js';
 import { workSheetTypesRouter } from './routes/workSheetTypes.js';
 import { contractsRouter, counterpartiesRouter } from './routes/contracts.js';
+import { servicesRouter } from './routes/services.js';
 import { ppeRouter } from './routes/ppe.js';
 import { signatureDefaultsRouter } from './routes/signatureDefaults.js';
 import { productionProgramRouter } from './routes/productionProgram.js';
@@ -204,6 +205,8 @@ export function createApp() {
   app.use('/repair-stage-templates', repairStageTemplatesRouter);
   app.use('/contracts', contractsRouter);
   app.use('/counterparties', counterpartiesRouter);
+  // Услуги: серверная дверь записи карточки в строгую directory_services (трек B, B5a-2 2b-1).
+  app.use('/services', servicesRouter);
   app.use('/ppe', ppeRouter);
   app.use('/signature-defaults', signatureDefaultsRouter);
   app.use('/production-program', requireAuth, productionProgramRouter);
