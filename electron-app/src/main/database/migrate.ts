@@ -385,6 +385,10 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
       is_active integer NOT NULL DEFAULT true,
       metadata_json text,
       deprecated_at integer,
+      description text,
+      unit text,
+      price real,
+      engine_brand_ids_json text,
       created_at integer NOT NULL,
       updated_at integer NOT NULL,
       last_server_seq integer,
@@ -989,6 +993,25 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS ppe_print_templates_form_idx ON ppe_print_templates(form_key);
   `);
+
+  // directory_services — поля карточки услуги (B5a-2 часть 1, серверная миграция 0166).
+  // Долгоживущие БД уже имеют таблицу без этих колонок: SQLite не знает ADD COLUMN IF NOT
+  // EXISTS, поэтому ALTER под проверкой наличия.
+  if (hasTable('directory_services')) {
+    const cols = columnNames('directory_services');
+    if (!cols.has('description')) {
+      sqlite.exec(`ALTER TABLE directory_services ADD COLUMN description text;`);
+    }
+    if (!cols.has('unit')) {
+      sqlite.exec(`ALTER TABLE directory_services ADD COLUMN unit text;`);
+    }
+    if (!cols.has('price')) {
+      sqlite.exec(`ALTER TABLE directory_services ADD COLUMN price real;`);
+    }
+    if (!cols.has('engine_brand_ids_json')) {
+      sqlite.exec(`ALTER TABLE directory_services ADD COLUMN engine_brand_ids_json text;`);
+    }
+  }
 
   // Приказ о СИЗ (Минтруд 767н): доведение долгоживущих БД.
   //  1) ppe_norm_lines.wear_months стал nullable на сервере (норма «до износа» и

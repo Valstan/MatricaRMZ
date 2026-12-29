@@ -79,6 +79,13 @@
   `mirror_directory_service_name_attr`), таблица в контракте синка (pull-only, реплика
   клиента + публикатор словарей). EAV пока источник правды; заморозка EAV `service`
   (B5a-2) — после флипа записи (дверь услуг / push), это отдельный шаг.
+- **B5a-2 часть 1 (29.12.2026):** строгая `directory_services` получает поля карточки
+  (`description`, `unit`, `price`, `engine_brand_ids_json`) — миграция `0166`: колонки, помощники
+  `eav_attr_num` / `eav_attr_raw`, бэкфилл из EAV, замена зеркала имени на
+  `mirror_directory_service_attr` (коды `name`, `description`, `unit`, `price`, `engine_brand_ids`);
+  контракт синка, публикатор словарей, `applyPushBatch`, реплика в трёх оболочках.
+  Поведение не меняется: EAV `service` остаётся источником правды, читатели не тронуты.
+  Часть 2 (дверь, флип писателей и читателей, снос триггеров, заморозка EAV `service`) — следующий шаг.
 
 ### 1.2 Складские справочники (`nomenclature_group`, `unit`, `stock_write_off_reason`)
 

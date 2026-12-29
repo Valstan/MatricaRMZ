@@ -4,15 +4,18 @@
 
 **Status:** ACTIVE — нитка «финиш трека B (B5a-2 → B5d → B6)», чтобы разблокировать Ф2 «Матрицы 4».
 **Updated:** 2026-12-29 (MiniMax Code, PC79)
-**Branch:** `docs/track-b-finish-2026-12-29` (доки совета и плана; `main` = v3.176.0)
+**Branch:** `feat/track-b-b5a2-service-card-fields` (B5a-2 часть 1; `main` = v3.176.0)
 **Last released version:** v3.176.0 (29.12.2026)
 
-## Что сделано в этой сессии (документы, кода нет)
+## Что сделано в этой сессии
 
 - Совет 29.12.2026: [`council/2026-12-29-track-b-finish/`](council/2026-12-29-track-b-finish/) — бриф, глобальная линза,
-  ответы 6 советников + скептика, отчёты двух разведчиков, вердикт.
-- План [`plans/track-b-b5-b6-design-2026-12.md`](plans/track-b-b5-b6-design-2026-12.md): статус DRAFT → ACTIVE,
-  вписаны четыре решения владельца и порядок шагов.
+  ответы 6 советников + скептика, отчёты двух разведчиков, вердикт. План
+  [`plans/track-b-b5-b6-design-2026-12.md`](plans/track-b-b5-b6-design-2026-12.md): DRAFT → ACTIVE, вписаны решения владельца.
+- **B5a-2 часть 1 (код, поведение не меняется):** строгая `directory_services` получает поля карточки
+  (`description`, `unit`, `price`, `engine_brand_ids_json`) — миграция `0166` (бэкфилл из EAV + замена зеркала
+  имени на зеркало атрибутов), контракт синка, публикатор, `applyPushBatch`, реплика в трёх оболочках.
+  EAV `service` остаётся источником правды.
 
 ## Решения владельца (29.12.2026)
 
@@ -23,11 +26,11 @@
 
 ## Следующий шаг
 
-**B5a-2 — услуги:** флип двери записи на `directory_services` (не «заморозка `name`»): колонки под атрибуты карточки
-(`description`, `unit`, `price`, `engine_brand_ids`; вложения `attachments` остаются в EAV, как у двигателя),
-приказы о ценах и ночной обход пишут строгую дверь
-(сегодня — `setEntityAttribute`, `servicePricingService.ts:195-213`, `:334-375`), карточка клиента читает реплику,
-триггеры зеркала сносятся по имени, EAV-коды `service` уходят в `shared/src/domain/eavFreeze.ts`.
+**B5a-2 часть 2 — флип двери записи на `directory_services`:** дверь услуг требует `masterdata.edit`
+(клиент уже требует `canEditMasterData`, серверный legacy-путь EAV — только `requireAdmin`), писатели
+переводятся на строгую таблицу (карточка клиента **и** приказы о ценах — `servicePricingService.ts:195-213`, `:334-375`),
+читатели — на реплику, триггеры зеркала сносятся по имени, EAV-коды `service` уходят в
+`shared/src/domain/eavFreeze.ts`, push клиента закрывается backstop'ом. Вложения `attachments` остаются в EAV.
 
 ## Что не проверено (названо в вердикте)
 
@@ -41,8 +44,8 @@
   Флип записи обязан перевести оба пути.
 - **`ui_screen` не замаплен в `ledgerAuthz`** ⇒ fail-open по владению; закрыть отдельным маленьким PR до B5d.
 - **Клиентский drizzle-журнал заканчивается на `0032`**; реплики новых таблиц создаёт `ensureClientSchemaParity`
-  (`electron-app/src/main/database/migrate.ts:382-394`), значит пополнять журнал не нужно — правим parity-DDL
-  в трёх оболочках (electron, android, client-core). Записать в `docs/gotchas/` при первом шаге кода.
+  (`electron-app/src/main/database/migrate.ts:382-398`), значит пополнять журнал не нужно — правим parity-DDL
+  в трёх оболочках (electron, android, client-core). Записано в [`gotchas/M282.md`](gotchas/M282.md).
 - `tool_property` нельзя растворить бесследно: имена свойств резолвит PDF-экспорт карточки
   (`electron-app/src/main/services/toolsService.ts:1223-1227`) — нужна малая строгая таблица справочника
   (ждёт подтверждения владельца).

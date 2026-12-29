@@ -268,6 +268,10 @@ export const directoryServiceRowSchema = z.object({
   is_active: z.boolean(),
   metadata_json: z.string().nullable().optional(),
   deprecated_at: z.number().int().nullable().optional(),
+  description: z.string().nullable().optional(),
+  unit: z.string().nullable().optional(),
+  price: z.number().nullable().optional(),
+  engine_brand_ids_json: z.string().nullable().optional(),
 });
 
 export const erpContractPaymentSlotRowSchema = z.object({

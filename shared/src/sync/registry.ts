@@ -453,6 +453,10 @@ const DIRECTORY_SERVICE_FIELDS = withBase(
   { db: 'isActive', dto: 'is_active' },
   { db: 'metadataJson', dto: 'metadata_json' },
   { db: 'deprecatedAt', dto: 'deprecated_at' },
+  { db: 'description', dto: 'description' },
+  { db: 'unit', dto: 'unit' },
+  { db: 'price', dto: 'price' },
+  { db: 'engineBrandIdsJson', dto: 'engine_brand_ids_json' },
 );
 
 const ERP_CONTRACT_PAYMENT_SLOT_FIELDS = withBase(

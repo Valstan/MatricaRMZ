@@ -276,6 +276,10 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
       is_active integer NOT NULL DEFAULT true,
       metadata_json text,
       deprecated_at integer,
+      description text,
+      unit text,
+      price real,
+      engine_brand_ids_json text,
       created_at integer NOT NULL,
       updated_at integer NOT NULL,
       last_server_seq integer,
@@ -869,6 +873,25 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
     CREATE INDEX IF NOT EXISTS erp_gift_records_child_idx ON erp_gift_records(recipient_child_id);
     CREATE INDEX IF NOT EXISTS erp_gift_records_employee_idx ON erp_gift_records(recipient_employee_id);
   `);
+
+  // directory_services — поля карточки услуги (B5a-2 часть 1, серверная миграция 0166).
+  // Зеркало блока из electron-app/migrate.ts: долгоживущие БД получают колонки ALTER'ом
+  // под проверкой наличия (SQLite не знает ADD COLUMN IF NOT EXISTS).
+  if (await hasTable(sqlite, 'directory_services')) {
+    const serviceCols = await columnNames('directory_services');
+    if (!serviceCols.has('description')) {
+      await sqlite.exec(`ALTER TABLE directory_services ADD COLUMN description text;`);
+    }
+    if (!serviceCols.has('unit')) {
+      await sqlite.exec(`ALTER TABLE directory_services ADD COLUMN unit text;`);
+    }
+    if (!serviceCols.has('price')) {
+      await sqlite.exec(`ALTER TABLE directory_services ADD COLUMN price real;`);
+    }
+    if (!serviceCols.has('engine_brand_ids_json')) {
+      await sqlite.exec(`ALTER TABLE directory_services ADD COLUMN engine_brand_ids_json text;`);
+    }
+  }
 
   // Кладовщик, фаза 2 (0110/0035): условная доводка долгоживущих БД
   // (зеркало electron-app/src/main/database/migrate.ts).
