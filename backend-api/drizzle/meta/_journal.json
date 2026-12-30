@@ -1198,6 +1198,13 @@
       "when": 1798612130929,
       "tag": "0167_service_price_history_service_card",
       "breakpoints": true
+    },
+    {
+      "idx": 171,
+      "version": "7",
+      "when": 1798644631876,
+      "tag": "0168_service_eav_freeze",
+      "breakpoints": true
     }
   ]
 }
