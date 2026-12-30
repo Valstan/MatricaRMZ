@@ -4548,7 +4548,7 @@
       ]
     },
     "http-contract": {
-      "fingerprint": "3db5627a8cdf2507f73509a9caf43226c9dd07d3c7427b68fc5a5630061b61dc",
+      "fingerprint": "3b163427a523d302566064b43ba0d36a2718fb83b6d03e24e72457de3e31f447",
       "items": [
         "http:DELETE /admin/clients/:clientId",
         "http:DELETE /ai/conversations/:id",
@@ -4706,6 +4706,7 @@
         "http:GET /service-pricing/current/:nomenclatureId",
         "http:GET /service-pricing/history",
         "http:GET /service-pricing/orders",
+        "http:GET /services/:id",
         "http:GET /signature-defaults",
         "http:GET /sync/pull",
         "http:GET /timesheets",
@@ -4912,6 +4913,8 @@
         "http:POST /reports/builder/preview",
         "http:POST /service-pricing/history",
         "http:POST /service-pricing/orders",
+        "http:POST /services",
+        "http:POST /services/:id/patch",
         "http:POST /signature-defaults",
         "http:POST /sync/push",
         "http:POST /timesheets",
