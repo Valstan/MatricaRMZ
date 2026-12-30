@@ -136,6 +136,9 @@ export const SERVER_MIRROR_TABLES = [
   SyncTableName.DirectoryNomenclatureGroups,
   SyncTableName.DirectoryUnits,
   SyncTableName.DirectoryStockWriteOffReasons,
+  // B5c-1: инструмент и справочник свойств — строгие зеркала EAV + публикатор словарей.
+  SyncTableName.ErpToolInstances,
+  SyncTableName.DirectoryToolProperties,
   // Реестр заездов двигателя: строки ведут триггеры и публикатор зеркала; без этой
   // записи pending не снимался бы, а pull не отдавал бы заезды.
   SyncTableName.ErpEngineVisits,

@@ -64,7 +64,9 @@ import {
   directoryNomenclatureGroups,
   directoryServices,
   directoryStockWriteOffReasons,
+  directoryToolProperties,
   directoryUnits,
+  erpToolInstances,
   ppeNormSets,
   ppeNormLines,
   ppeOccupationRef,
@@ -2442,6 +2444,8 @@ async function applyPulledChanges(
     [SyncTableName.DirectoryNomenclatureGroups]: [],
     [SyncTableName.DirectoryUnits]: [],
     [SyncTableName.DirectoryStockWriteOffReasons]: [],
+    [SyncTableName.DirectoryToolProperties]: [],
+    [SyncTableName.ErpToolInstances]: [],
     [SyncTableName.ErpContractPaymentSlots]: [],
     [SyncTableName.ErpContractPaymentPayments]: [],
     [SyncTableName.ErpEngineCards]: [],
@@ -2932,6 +2936,47 @@ async function applyPulledChanges(
             isActive: payload.is_active === true || payload.is_active === 1,
             metadataJson: payload.metadata_json ?? null,
             deprecatedAt: payload.deprecated_at ?? null,
+            createdAt: payload.created_at,
+            updatedAt: payload.updated_at,
+            lastServerSeq: payload.last_server_seq ?? null,
+            deletedAt: payload.deleted_at ?? null,
+            syncStatus: 'synced',
+          });
+        }
+        break;
+      case SyncTableName.DirectoryToolProperties:
+        {
+          const payload = payloadRaw;
+          groups[SyncTableName.DirectoryToolProperties].push({
+            id: payload.id,
+            name: payload.name,
+            params: payload.params ?? null,
+            isActive: payload.is_active === true || payload.is_active === 1,
+            metadataJson: payload.metadata_json ?? null,
+            deprecatedAt: payload.deprecated_at ?? null,
+            createdAt: payload.created_at,
+            updatedAt: payload.updated_at,
+            lastServerSeq: payload.last_server_seq ?? null,
+            deletedAt: payload.deleted_at ?? null,
+            syncStatus: 'synced',
+          });
+        }
+        break;
+      case SyncTableName.ErpToolInstances:
+        {
+          const payload = payloadRaw;
+          groups[SyncTableName.ErpToolInstances].push({
+            id: payload.id,
+            name: payload.name ?? null,
+            toolNumber: payload.tool_number ?? null,
+            serialNumber: payload.serial_number ?? null,
+            description: payload.description ?? null,
+            nomenclatureId: payload.nomenclature_id ?? null,
+            departmentId: payload.department_id ?? null,
+            receivedAt: payload.received_at ?? null,
+            retiredAt: payload.retired_at ?? null,
+            retireReason: payload.retire_reason ?? null,
+            propertiesJson: payload.properties_json ?? null,
             createdAt: payload.created_at,
             updatedAt: payload.updated_at,
             lastServerSeq: payload.last_server_seq ?? null,
@@ -5223,6 +5268,41 @@ async function applyPulledChanges(
       isActive: sql`excluded.is_active`,
       metadataJson: sql`excluded.metadata_json`,
       deprecatedAt: sql`excluded.deprecated_at`,
+      updatedAt: sql`excluded.updated_at`,
+      lastServerSeq: sql`excluded.last_server_seq`,
+      deletedAt: sql`excluded.deleted_at`,
+      syncStatus: 'synced',
+    });
+  }
+
+  if (groups[SyncTableName.DirectoryToolProperties].length > 0) {
+    emitApply(SyncTableName.DirectoryToolProperties, groups[SyncTableName.DirectoryToolProperties].length);
+    await upsertPulledRowsInChunks(db, directoryToolProperties, groups[SyncTableName.DirectoryToolProperties], directoryToolProperties.id, {
+      name: sql`excluded.name`,
+      params: sql`excluded.params`,
+      isActive: sql`excluded.is_active`,
+      metadataJson: sql`excluded.metadata_json`,
+      deprecatedAt: sql`excluded.deprecated_at`,
+      updatedAt: sql`excluded.updated_at`,
+      lastServerSeq: sql`excluded.last_server_seq`,
+      deletedAt: sql`excluded.deleted_at`,
+      syncStatus: 'synced',
+    });
+  }
+
+  if (groups[SyncTableName.ErpToolInstances].length > 0) {
+    emitApply(SyncTableName.ErpToolInstances, groups[SyncTableName.ErpToolInstances].length);
+    await upsertPulledRowsInChunks(db, erpToolInstances, groups[SyncTableName.ErpToolInstances], erpToolInstances.id, {
+      name: sql`excluded.name`,
+      toolNumber: sql`excluded.tool_number`,
+      serialNumber: sql`excluded.serial_number`,
+      description: sql`excluded.description`,
+      nomenclatureId: sql`excluded.nomenclature_id`,
+      departmentId: sql`excluded.department_id`,
+      receivedAt: sql`excluded.received_at`,
+      retiredAt: sql`excluded.retired_at`,
+      retireReason: sql`excluded.retire_reason`,
+      propertiesJson: sql`excluded.properties_json`,
       updatedAt: sql`excluded.updated_at`,
       lastServerSeq: sql`excluded.last_server_seq`,
       deletedAt: sql`excluded.deleted_at`,

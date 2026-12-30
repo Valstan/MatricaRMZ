@@ -10,6 +10,8 @@ import {
   toPaymentSlotInput,
   toServiceInput,
   toStockWriteOffReasonInput,
+  toToolInstanceInput,
+  toToolPropertyInput,
   toUnitInput,
 } from '../services/sync/dictionarySyncPublisherService.js';
 
@@ -132,6 +134,39 @@ const writeoffReasonRow = {
   lastServerSeq: null,
 };
 
+const toolPropertyRow = {
+  id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  name: 'Радиус',
+  params: '0.4',
+  isActive: true,
+  metadataJson: null,
+  deprecatedAt: null,
+  createdAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_001_000,
+  deletedAt: null,
+  syncStatus: 'pending',
+  lastServerSeq: null,
+};
+
+const toolInstanceRow = {
+  id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  name: 'Шуруповерт',
+  toolNumber: '1',
+  serialNumber: '1234567890',
+  description: 'зеленый шуруповерт Бош',
+  nomenclatureId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  departmentId: null,
+  receivedAt: 1_770_584_400_000,
+  retiredAt: null,
+  retireReason: null,
+  propertiesJson: '[{"propertyId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","value":"1,4"}]',
+  createdAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_001_000,
+  deletedAt: null,
+  syncStatus: 'pending',
+  lastServerSeq: null,
+};
+
 const cases = [
   { table: SyncTableName.ErpCounterparties, convert: toCounterpartyInput, row: counterpartyRow },
   { table: SyncTableName.ErpContracts, convert: toContractInput, row: contractRow },
@@ -140,6 +175,8 @@ const cases = [
   { table: SyncTableName.DirectoryNomenclatureGroups, convert: toNomenclatureGroupInput, row: groupRow },
   { table: SyncTableName.DirectoryUnits, convert: toUnitInput, row: unitRow },
   { table: SyncTableName.DirectoryStockWriteOffReasons, convert: toStockWriteOffReasonInput, row: writeoffReasonRow },
+  { table: SyncTableName.DirectoryToolProperties, convert: toToolPropertyInput, row: toolPropertyRow },
+  { table: SyncTableName.ErpToolInstances, convert: toToolInstanceInput, row: toolInstanceRow },
   {
     table: SyncTableName.ErpContractPaymentSlots,
     convert: toPaymentSlotInput,

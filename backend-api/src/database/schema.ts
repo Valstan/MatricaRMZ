@@ -1062,6 +1062,35 @@ export const erpEngineCards = pgTable(
   }),
 );
 
+// B5c-1 (план track-b-b5-b6-design-2026-12): строгое зеркало EAV `tool`.
+// id = entities.id, источник правды пока EAV (триггеры 0171); фото/вложения остаются в EAV.
+export const erpToolInstances = pgTable(
+  'erp_tool_instances',
+  {
+    id: uuid('id').primaryKey(),
+    name: text('name'),
+    toolNumber: text('tool_number'),
+    serialNumber: text('serial_number'),
+    description: text('description'),
+    nomenclatureId: uuid('nomenclature_id').references(() => erpNomenclature.id),
+    departmentId: uuid('department_id'),
+    receivedAt: bigint('received_at', { mode: 'number' }),
+    retiredAt: bigint('retired_at', { mode: 'number' }),
+    retireReason: text('retire_reason'),
+    propertiesJson: text('properties_json'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+    syncStatus: text('sync_status').notNull().default('synced'),
+    lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
+  },
+  (t) => ({
+    toolNumberIdx: index('erp_tool_instances_tool_number_idx').on(t.toolNumber),
+    nomenclatureIdx: index('erp_tool_instances_nomenclature_idx').on(t.nomenclatureId),
+    seqIdx: index('erp_tool_instances_seq_idx').on(t.lastServerSeq),
+  }),
+);
+
 // Сквозной программный номер карточки двигателя (план engine-rmz-numbers-2026-10).
 // Строка = один выданный номер = одна карточка; не удаляется никогда (это и история,
 // и гарантия, что номер не выдадут второй раз). `deleted_at` здесь — штатное поле
@@ -1299,6 +1328,28 @@ export const directoryStockWriteOffReasons = pgTable(
     nameIdx: index('directory_stock_write_off_reasons_name_idx').on(t.name),
     codeIdx: index('directory_stock_write_off_reasons_code_idx').on(t.code),
     seqIdx: index('directory_stock_write_off_reasons_seq_idx').on(t.lastServerSeq),
+  }),
+);
+
+// B5c-1: строгое зеркало справочника свойств инструмента (EAV `tool_property`).
+export const directoryToolProperties = pgTable(
+  'directory_tool_properties',
+  {
+    id: uuid('id').primaryKey(),
+    name: text('name').notNull(),
+    params: text('params'),
+    isActive: boolean('is_active').notNull().default(true),
+    metadataJson: text('metadata_json'),
+    deprecatedAt: bigint('deprecated_at', { mode: 'number' }),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+    syncStatus: text('sync_status').notNull().default('synced'),
+    lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
+  },
+  (t) => ({
+    nameIdx: index('directory_tool_properties_name_idx').on(t.name),
+    seqIdx: index('directory_tool_properties_seq_idx').on(t.lastServerSeq),
   }),
 );
 

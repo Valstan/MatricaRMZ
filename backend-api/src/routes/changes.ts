@@ -290,6 +290,8 @@ changesRouter.get('/', async (req, res) => {
       [SyncTableName.DirectoryNomenclatureGroups]: 'Группы номенклатуры',
       [SyncTableName.DirectoryUnits]: 'Единицы измерения',
       [SyncTableName.DirectoryStockWriteOffReasons]: 'Причины списания',
+      [SyncTableName.ErpToolInstances]: 'Инструменты',
+      [SyncTableName.DirectoryToolProperties]: 'Свойства инструментов',
       [SyncTableName.ErpRegStockBalance]: 'Остатки склада',
       [SyncTableName.ErpRegStockMovements]: 'Движения склада',
       [SyncTableName.ErpEngineInventoryLines]: 'Список деталей двигателя',

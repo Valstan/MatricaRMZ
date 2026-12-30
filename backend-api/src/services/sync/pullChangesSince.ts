@@ -48,7 +48,9 @@ import {
   directoryNomenclatureGroups,
   directoryServices,
   directoryStockWriteOffReasons,
+  directoryToolProperties,
   directoryUnits,
+  erpToolInstances,
   erpEngineInstances,
   erpEngineInventoryLines,
   erpEngineAssemblyBom,
@@ -168,6 +170,14 @@ const PG_SYNC_TABLES: Record<
   [SyncTableName.DirectoryStockWriteOffReasons]: {
     drizzle: directoryStockWriteOffReasons,
     toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryStockWriteOffReasons, r),
+  },
+  [SyncTableName.DirectoryToolProperties]: {
+    drizzle: directoryToolProperties,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryToolProperties, r),
+  },
+  [SyncTableName.ErpToolInstances]: {
+    drizzle: erpToolInstances,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.ErpToolInstances, r),
   },
   [SyncTableName.Users]: { drizzle: users, toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.Users, r) },
   [SyncTableName.UserSectionAccess]: {
