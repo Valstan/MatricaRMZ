@@ -223,8 +223,12 @@
   `mirror_erp_tool_instance_*`/`mirror_directory_tool_property_*`), pull-only контракт
   синка, публикатор словарей, реплики electron/android/client-core. `photos`/`attachments`
   остаются EAV. Замер прода 30.12: tool 3 (2 живых), tool_property 4, tool_catalog 3,
-  tool_movement 1. **B5c-2:** читатели/писатели, дверь `directory_tool_properties`,
-  заморозка EAV `tool`/`tool_property`.
+  tool_movement 1. **B5c-2 (30.12.2026, PR #2652):** читатели/писатели
+  `toolsService.ts` переведены на строгие реплики, клиенты пишут `erp_tool_instances` и
+  `directory_tool_properties` push-ом (`masterdata.edit`), `tool_catalog` остаётся EAV
+  и резолвится в `erp_nomenclature.directory_ref_id`; миграция `0172` сносит триггеры
+  зеркала; EAV-коды `tool`/`tool_property` заморожены (`photos`/`attachments` остаются
+  EAV). B5c закрыт.
 
 ### 1.4 Решение по `category`, `ui_screen`, `position_ref`, `department`
 
@@ -274,8 +278,9 @@
    (`backend-api/src/routes/adminMasterdata.ts:202-224`). Дверь услуг должна требовать `masterdata.edit`;
    новое поимённое право — только если замер покажет, что справочник услуг правит более узкий круг, чем
    мастер-данные.
-3. **`tool_property`:** подтвердить, что справочник свойств остаётся отдельной малой строгой таблицей
-   рядом с `properties_json` экземпляра (обоснование — PDF-экспорт карточки резолвит имена свойств).
+3. **`tool_property`:** ✅ подтверждено владельцем 30.12.2026 — справочник свойств остаётся
+   отдельной малой строгой таблицей `directory_tool_properties` рядом с `properties_json`
+   экземпляра (обоснование — PDF-экспорт карточки резолвит имена свойств).
 4. **Дыра `ui_screen` в `ledgerAuthz`:** тип не замаплен ⇒ fail-open по владению. Закрыть отдельным
    маленьким PR **до** шага B5d по этому типу.
 5. **Объём живых данных** по типам B5b/B5c/B5d и дубли групп номенклатуры — read-only замер на проде

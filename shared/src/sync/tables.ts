@@ -52,8 +52,8 @@ export const SyncTableName = {
   DirectoryNomenclatureGroups: 'directory_nomenclature_groups',
   DirectoryUnits: 'directory_units',
   DirectoryStockWriteOffReasons: 'directory_stock_write_off_reasons',
-  // B5c: строгие зеркала инструмента и справочника свойств (pull-only до флипа;
-  // на сервере их ведут триггеры EAV + публикатор словарей).
+  // B5c: строгие таблицы инструмента и справочника свойств. С B5c-2 клиенты пишут
+  // их push-ом (офлайн, masterdata.edit), EAV-коды tool/tool_property заморожены.
   ErpToolInstances: 'erp_tool_instances',
   DirectoryToolProperties: 'directory_tool_properties',
   Users: 'users',

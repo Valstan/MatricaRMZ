@@ -21,6 +21,8 @@ import {
   erpContractPaymentSlotRowSchema,
   erpContractPaymentRowSchema,
   erpEngineCardRowSchema,
+  erpToolInstanceRowSchema,
+  directoryToolPropertyRowSchema,
   erpEngineNumberRowSchema,
   erpProductCardNumberRowSchema,
   erpProductCardRowSchema,
@@ -61,6 +63,9 @@ import {
   erpContractPaymentSlots,
   erpContractPayments,
   erpEngineCards,
+  erpToolInstances,
+  directoryToolProperties,
+  erpNomenclature,
   erpEngineNumbers,
   erpProductCardNumbers,
   erpProductCards,
@@ -136,9 +141,6 @@ export const SERVER_MIRROR_TABLES = [
   SyncTableName.DirectoryNomenclatureGroups,
   SyncTableName.DirectoryUnits,
   SyncTableName.DirectoryStockWriteOffReasons,
-  // B5c-1: инструмент и справочник свойств — строгие зеркала EAV + публикатор словарей.
-  SyncTableName.ErpToolInstances,
-  SyncTableName.DirectoryToolProperties,
   // Реестр заездов двигателя: строки ведут триггеры и публикатор зеркала; без этой
   // записи pending не снимался бы, а pull не отдавал бы заезды.
   SyncTableName.ErpEngineVisits,
@@ -2194,6 +2196,147 @@ export async function applyPushBatch(
           const dropped = rows.filter((r) => !writtenIds.has(String(r.id))).map((r) => String(r.id));
           addSkipMetric('conflict', SyncTableName.ErpProductCards, dropped.length);
           logSkip('product card rows stale skipped (LWW guard)', {
+            rows: dropped.length,
+            sample: dropped.slice(0, 5).join(','),
+            client_id: req.client_id,
+            user: actor.username,
+          });
+        }
+      }
+    }
+
+    // B5c-2: инструмент — строгая erp_tool_instances, клиент пишет push-ом (офлайн).
+    {
+      const raw = grouped.get(SyncTableName.ErpToolInstances) ?? [];
+      const parsed = parseRows(SyncTableName.ErpToolInstances, raw, erpToolInstanceRowSchema);
+      const rows = await filterStaleBySeqOrUpdatedAt(erpToolInstances, parsed, SyncTableName.ErpToolInstances);
+      const t = (v: unknown): string | null => (v == null || v === '' ? null : String(v));
+      if (rows.length > 0) {
+        const nomIds = Array.from(new Set(rows.map((r) => r.nomenclature_id).filter(Boolean).map(String)));
+        const validNomenclatureIds = new Set(
+          nomIds.length === 0
+            ? []
+            : (
+                await tx
+                  .select({ id: erpNomenclature.id })
+                  .from(erpNomenclature)
+                  .where(inArray(erpNomenclature.id, nomIds as any))
+                  .limit(50_000)
+              ).map((r: any) => String(r.id)),
+        );
+        const written = await tx
+          .insert(erpToolInstances)
+          .values(
+            rows.map((r) => ({
+              id: r.id as any,
+              name: t(r.name),
+              toolNumber: t(r.tool_number),
+              serialNumber: t(r.serial_number),
+              description: t(r.description),
+              nomenclatureId:
+                r.nomenclature_id && validNomenclatureIds.has(String(r.nomenclature_id))
+                  ? (r.nomenclature_id as any)
+                  : null,
+              departmentId: (r.department_id ?? null) as any,
+              receivedAt: (r.received_at as number | null) ?? null,
+              retiredAt: (r.retired_at as number | null) ?? null,
+              retireReason: t(r.retire_reason),
+              propertiesJson: t(r.properties_json),
+              createdAt: r.created_at,
+              updatedAt: r.updated_at,
+              deletedAt: r.deleted_at ?? null,
+              syncStatus: 'synced',
+            })),
+          )
+          .onConflictDoUpdate({
+            target: erpToolInstances.id,
+            setWhere: sql`${erpToolInstances.lastServerSeq} IS NULL OR ${erpToolInstances.updatedAt} <= excluded.updated_at`,
+            set: {
+              name: sql`excluded.name`,
+              toolNumber: sql`excluded.tool_number`,
+              serialNumber: sql`excluded.serial_number`,
+              description: sql`excluded.description`,
+              nomenclatureId: sql`excluded.nomenclature_id`,
+              departmentId: sql`excluded.department_id`,
+              receivedAt: sql`excluded.received_at`,
+              retiredAt: sql`excluded.retired_at`,
+              retireReason: sql`excluded.retire_reason`,
+              propertiesJson: sql`excluded.properties_json`,
+              updatedAt: sql`excluded.updated_at`,
+              deletedAt: sql`excluded.deleted_at`,
+              syncStatus: 'synced',
+            },
+          })
+          .returning({ id: erpToolInstances.id });
+        const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
+        const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+        reportLwwRefusedRows(SyncTableName.ErpToolInstances, rows, writtenIds);
+        await updateSeqAndCollect(erpToolInstances, SyncTableName.ErpToolInstances, stamped);
+        applied += stamped.length;
+        if (stamped.length < rows.length) {
+          const dropped = rows.filter((r) => !writtenIds.has(String(r.id))).map((r) => String(r.id));
+          addSkipMetric('conflict', SyncTableName.ErpToolInstances, dropped.length);
+          logSkip('tool instance rows stale skipped (LWW guard)', {
+            rows: dropped.length,
+            sample: dropped.slice(0, 5).join(','),
+            client_id: req.client_id,
+            user: actor.username,
+          });
+        }
+      }
+    }
+
+    // B5c-2: справочник свойств инструмента — строгая directory_tool_properties, push клиента.
+    {
+      const raw = grouped.get(SyncTableName.DirectoryToolProperties) ?? [];
+      const parsed = parseRows(SyncTableName.DirectoryToolProperties, raw, directoryToolPropertyRowSchema);
+      const rows = await filterStaleBySeqOrUpdatedAt(
+        directoryToolProperties,
+        parsed,
+        SyncTableName.DirectoryToolProperties,
+      );
+      const t = (v: unknown): string | null => (v == null || v === '' ? null : String(v));
+      if (rows.length > 0) {
+        const written = await tx
+          .insert(directoryToolProperties)
+          .values(
+            rows.map((r) => ({
+              id: r.id as any,
+              name: t(r.name) ?? 'Без названия',
+              params: t(r.params),
+              isActive: r.is_active ?? true,
+              metadataJson: t(r.metadata_json),
+              deprecatedAt: (r.deprecated_at as number | null) ?? null,
+              createdAt: r.created_at,
+              updatedAt: r.updated_at,
+              deletedAt: r.deleted_at ?? null,
+              syncStatus: 'synced',
+            })),
+          )
+          .onConflictDoUpdate({
+            target: directoryToolProperties.id,
+            setWhere: sql`${directoryToolProperties.lastServerSeq} IS NULL OR ${directoryToolProperties.updatedAt} <= excluded.updated_at`,
+            set: {
+              name: sql`excluded.name`,
+              params: sql`excluded.params`,
+              isActive: sql`excluded.is_active`,
+              metadataJson: sql`excluded.metadata_json`,
+              deprecatedAt: sql`excluded.deprecated_at`,
+              updatedAt: sql`excluded.updated_at`,
+              deletedAt: sql`excluded.deleted_at`,
+              syncStatus: 'synced',
+            },
+          })
+          .returning({ id: directoryToolProperties.id });
+        const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
+        const stamped = rows.filter((r) => writtenIds.has(String(r.id)));
+        reportLwwRefusedRows(SyncTableName.DirectoryToolProperties, rows, writtenIds);
+        await updateSeqAndCollect(directoryToolProperties, SyncTableName.DirectoryToolProperties, stamped);
+        applied += stamped.length;
+        if (stamped.length < rows.length) {
+          const dropped = rows.filter((r) => !writtenIds.has(String(r.id))).map((r) => String(r.id));
+          addSkipMetric('conflict', SyncTableName.DirectoryToolProperties, dropped.length);
+          logSkip('tool property rows stale skipped (LWW guard)', {
             rows: dropped.length,
             sample: dropped.slice(0, 5).join(','),
             client_id: req.client_id,
