@@ -217,7 +217,7 @@
   entities.id) с полями карточки и ссылкой на `erp_nomenclature`; движения остаются
   в `operations` (проверить, что нет EAV-дублей); `tool_property` — либо строгая
   таблица, либо вывод в `properties_json` (решить по объёму); заморозить EAV `tool`.
-- **B5c-1 (30.12.2026, PR этого шага):** строгие зеркала `erp_tool_instances` (id =
+- **B5c-1 (30.12.2026, PR #2651):** строгие зеркала `erp_tool_instances` (id =
   `entities.id`, поля карточки, `nomenclature_id` → `erp_nomenclature`) и
   `directory_tool_properties`; миграция `0171` (бэкфилл EAV + триггеры
   `mirror_erp_tool_instance_*`/`mirror_directory_tool_property_*`), pull-only контракт
