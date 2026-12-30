@@ -1,4 +1,5 @@
 
+import { isNull } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 
 import {
@@ -21,7 +22,7 @@ import {
 
 
 
-import { toNumber, normalizeText, asArray, asBool, asNumberOrNull, readPeriod, msToDate, entityLabel } from '../format.js';
+import { toNumber, normalizeText, asArray, asBool, asNumberOrNull, readPeriod, msToDate } from '../format.js';
 import { getPreset, getWorkshops, loadSnapshot, getIdsByType, type ReportBuildContext } from '../context.js';
 import {
   buildOptions,
@@ -32,6 +33,7 @@ import {
 } from '../options.js';
 import { collectContractTotals, collectContractEngineQty } from './contracts.js';
 import { listDirectoryServices } from '../../directoryServicesReplica.js';
+import { erpToolInstances } from '../../../database/schema.js';
 
 export async function buildEmployeesRosterReport(
   db: BetterSQLite3Database,
@@ -249,10 +251,14 @@ export async function buildToolsInventoryReport(
   const snapshot = await loadSnapshot(db);
   const departmentOptions = new Map(buildOptions(snapshot, 'department').map((o) => [o.value, o.label] as const));
   const rows: Array<Record<string, ReportCellValue>> = [];
+  const tools = await db
+    .select()
+    .from(erpToolInstances)
+    .where(isNull(erpToolInstances.deletedAt))
+    .limit(20_000);
 
-  for (const toolId of getIdsByType(snapshot, 'tool')) {
-    const attrs = snapshot.attrsByEntity.get(toolId) ?? {};
-    const receivedAt = asNumberOrNull(attrs.received_at);
+  for (const tool of tools) {
+    const receivedAt = tool.receivedAt ?? null;
     if (receivedAt != null) {
       if (period.startMs != null && receivedAt < period.startMs) continue;
       if (receivedAt > period.endMs) continue;
@@ -260,22 +266,22 @@ export async function buildToolsInventoryReport(
       continue;
     }
 
-    const departmentId = normalizeText(attrs.department_id, '');
+    const departmentId = tool.departmentId ? String(tool.departmentId) : '';
     if (departmentFilter.length > 0 && (!departmentId || !departmentFilter.includes(departmentId))) continue;
 
-    const retiredAt = asNumberOrNull(attrs.retired_at);
+    const retiredAt = tool.retiredAt ?? null;
     const inventoryStatus = retiredAt != null && retiredAt > 0 ? 'retired' : 'in_inventory';
     if (statusFilter !== 'all' && statusFilter !== inventoryStatus) continue;
 
     rows.push({
-      toolNumber: normalizeText(attrs.tool_number, ''),
-      name: pickHumanText(attrs.name, entityLabel(attrs, '')) || UNKNOWN_ENTITY_LABEL,
-      serialNumber: normalizeText(attrs.serial_number, ''),
+      toolNumber: normalizeText(tool.toolNumber, ''),
+      name: normalizeText(tool.name, '') || UNKNOWN_ENTITY_LABEL,
+      serialNumber: normalizeText(tool.serialNumber, ''),
       // Ключ группировки подытогов (:271) — см. оговорку выше.
-      departmentName: departmentOptions.get(departmentId) ?? normalizeText(attrs.department, departmentId || NOT_SPECIFIED_LABEL),
+      departmentName: departmentOptions.get(departmentId) ?? normalizeText(departmentId, NOT_SPECIFIED_LABEL),
       receivedAt,
       retiredAt,
-      retireReason: normalizeText(attrs.retire_reason, ''),
+      retireReason: normalizeText(tool.retireReason, ''),
     });
   }
 

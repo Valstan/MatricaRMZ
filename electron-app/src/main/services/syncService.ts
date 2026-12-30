@@ -20,6 +20,8 @@ import {
   erpContractPaymentSlotRowSchema,
   erpContractPaymentRowSchema,
   erpEngineCardRowSchema,
+  erpToolInstanceRowSchema,
+  directoryToolPropertyRowSchema,
   type SyncPullResponse,
   type SyncPushRequest,
 } from '@matricarmz/shared';
@@ -1372,6 +1374,8 @@ async function collectPending(db: BetterSQLite3Database) {
   await recoverErroredRows(erpContractPaymentSlots, erpContractPaymentSlotRowSchema, SyncTableName.ErpContractPaymentSlots);
   await recoverErroredRows(erpContractPayments, erpContractPaymentRowSchema, SyncTableName.ErpContractPaymentPayments);
   await recoverErroredRows(erpEngineCards, erpEngineCardRowSchema, SyncTableName.ErpEngineCards);
+  await recoverErroredRows(erpToolInstances, erpToolInstanceRowSchema, SyncTableName.ErpToolInstances);
+  await recoverErroredRows(directoryToolProperties, directoryToolPropertyRowSchema, SyncTableName.DirectoryToolProperties);
 
   /**
    * Приоритет таблиц (план #114, шаг 27): `operations` (в т.ч. история ремонта) не
@@ -1901,6 +1905,46 @@ async function collectPending(db: BetterSQLite3Database) {
       logSync(`push drop invalid erp_engine_cards count=${invalidIds.length} ids=${invalidIds.slice(0, 5).join(',')}`);
     }
     await add(SyncTableName.ErpEngineCards, valid);
+  }
+  {
+    // B5c-2: инструмент — строгая erp_tool_instances, клиент пишет push-ом (офлайн).
+    const pendingTools = await db
+      .select()
+      .from(erpToolInstances)
+      .where(eq(erpToolInstances.syncStatus, pending))
+      .limit(limitForLoud(SyncTableName.ErpToolInstances));
+    const valid: typeof pendingTools = [];
+    const invalidIds: string[] = [];
+    for (const row of pendingTools) {
+      const parsed = erpToolInstanceRowSchema.safeParse(toSyncRow(SyncTableName.ErpToolInstances, row));
+      if (parsed.success) valid.push(row);
+      else invalidIds.push(String(row.id));
+    }
+    if (invalidIds.length > 0) {
+      await markPendingError(db, SyncTableName.ErpToolInstances, invalidIds);
+      logSync(`push drop invalid erp_tool_instances count=${invalidIds.length} ids=${invalidIds.slice(0, 5).join(',')}`);
+    }
+    await add(SyncTableName.ErpToolInstances, valid);
+  }
+  {
+    // B5c-2: справочник свойств инструмента — строгая directory_tool_properties, push клиента.
+    const pendingProperties = await db
+      .select()
+      .from(directoryToolProperties)
+      .where(eq(directoryToolProperties.syncStatus, pending))
+      .limit(limitForLoud(SyncTableName.DirectoryToolProperties));
+    const valid: typeof pendingProperties = [];
+    const invalidIds: string[] = [];
+    for (const row of pendingProperties) {
+      const parsed = directoryToolPropertyRowSchema.safeParse(toSyncRow(SyncTableName.DirectoryToolProperties, row));
+      if (parsed.success) valid.push(row);
+      else invalidIds.push(String(row.id));
+    }
+    if (invalidIds.length > 0) {
+      await markPendingError(db, SyncTableName.DirectoryToolProperties, invalidIds);
+      logSync(`push drop invalid directory_tool_properties count=${invalidIds.length} ids=${invalidIds.slice(0, 5).join(',')}`);
+    }
+    await add(SyncTableName.DirectoryToolProperties, valid);
   }
 
   return packs;

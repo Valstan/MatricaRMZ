@@ -90,6 +90,7 @@ import {
   ppeNormSets,
   erpEmployeeChildren,
   erpGiftRecords,
+  erpToolInstances,
 } from '../../database/schema.js';
 
 import { buildReportByPreset } from './dispatch.js';
@@ -858,12 +859,32 @@ function stubDb(shape: FixtureShape): any {
       engineBrandIdsJson: '[]',
     },
   ];
+  const toolInstances: Row[] = [
+    {
+      id: ID.tool,
+      name: 'Ключ динамометрический',
+      toolNumber: 'ИНВ-12',
+      serialNumber: null,
+      description: null,
+      nomenclatureId: null,
+      departmentId: null,
+      receivedAt: T0,
+      retiredAt: null,
+      retireReason: null,
+      propertiesJson: null,
+      createdAt: T0,
+      updatedAt: T0,
+      deletedAt: null,
+      syncStatus: 'synced',
+    },
+  ];
   const byTable = new Map<unknown, Row[]>([
     [entityTypes, eav.types],
     [entities, eav.entityRows],
     [attributeDefs, eav.defRows],
     [attributeValues, eav.valueRows],
     [directoryServices, services],
+    [erpToolInstances, toolInstances],
     [operations, operationRows(shape)],
     [erpNomenclature, erp.nomenclature],
     [erpDocumentHeaders, erp.headers],

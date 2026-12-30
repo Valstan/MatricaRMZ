@@ -5,7 +5,16 @@ import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import type { ToolCatalogItem, ToolDetails, ToolListItem, ToolMovementItem, ToolPropertyListItem } from '@matricarmz/shared';
 import { createEntity, getEntityDetails, setEntityAttribute, softDeleteEntity } from './entityService.js';
 import { BrowserWindow } from 'electron';
-import { attributeDefs, attributeValues, entities, entityTypes, operations } from '../database/schema.js';
+import {
+  attributeDefs,
+  attributeValues,
+  directoryToolProperties,
+  entities,
+  entityTypes,
+  erpNomenclature,
+  erpToolInstances,
+  operations,
+} from '../database/schema.js';
 import { formatMoscowDate } from '../utils/dateUtils.js';
 
 const TOOL_TYPE_CODE = 'tool';
@@ -188,40 +197,232 @@ async function getToolCatalogTypeId(db: BetterSQLite3Database) {
   return getEntityTypeIdByCode(db, TOOL_CATALOG_TYPE_CODE);
 }
 
-async function listVisibleToolIdsByScope(db: BetterSQLite3Database, scope?: { userId: string; role: string }) {
-  const toolTypeId = await getToolTypeId(db);
-  if (!toolTypeId) return [];
-  if (scope?.role && canViewAllDepartments(scope.role)) {
-    const rows = await db
-      .select({ id: entities.id })
-      .from(entities)
-      .where(and(eq(entities.typeId, toolTypeId), isNull(entities.deletedAt)))
-      .limit(50_000);
-    return rows.map((r) => String(r.id));
+type ToolInstancePatch = Partial<{
+  name: string | null;
+  toolNumber: string | null;
+  serialNumber: string | null;
+  description: string | null;
+  nomenclatureId: string | null;
+  departmentId: string | null;
+  receivedAt: number | null;
+  retiredAt: number | null;
+  retireReason: string | null;
+  propertiesJson: string | null;
+}>;
+
+type ToolPropertyPatch = Partial<{ name: string; params: string | null }>;
+
+function textOrNull(value: unknown): string | null {
+  if (value == null) return null;
+  const text = String(value);
+  return text === '' ? null : text;
+}
+
+function msOrNull(value: unknown): number | null {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parsePropertiesValue(raw: string | null | undefined): unknown {
+  if (!raw) return [];
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return [];
   }
-  const userDept = scope?.userId ? await getUserDepartmentId(db, scope.userId).catch(() => null) : null;
-  if (!userDept) return [];
-  const deptDefId = await getAttributeDefIdByCode(db, toolTypeId, 'department_id');
-  if (!deptDefId) return [];
-  const rawIds = await db
-    .select({ entityId: attributeValues.entityId })
-    .from(attributeValues)
+}
+
+async function getToolInstanceRow(db: BetterSQLite3Database, id: string) {
+  const rows = await db
+    .select()
+    .from(erpToolInstances)
+    .where(and(eq(erpToolInstances.id, String(id)), isNull(erpToolInstances.deletedAt)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+async function getToolCatalogEntityId(db: BetterSQLite3Database, nomenclatureId: string | null): Promise<string | null> {
+  if (!nomenclatureId) return null;
+  const rows = await db
+    .select({ directoryRefId: erpNomenclature.directoryRefId })
+    .from(erpNomenclature)
+    .where(and(eq(erpNomenclature.id, String(nomenclatureId)), isNull(erpNomenclature.deletedAt)))
+    .limit(1);
+  return rows[0]?.directoryRefId ? String(rows[0].directoryRefId) : null;
+}
+
+async function getToolNomenclatureId(db: BetterSQLite3Database, catalogEntityId: string | null): Promise<string | null> {
+  if (!catalogEntityId) return null;
+  const rows = await db
+    .select({ id: erpNomenclature.id })
+    .from(erpNomenclature)
     .where(
       and(
-        eq(attributeValues.attributeDefId, deptDefId),
-        eq(attributeValues.valueJson, JSON.stringify(userDept)),
-        isNull(attributeValues.deletedAt),
+        eq(erpNomenclature.directoryKind, 'tool'),
+        eq(erpNomenclature.directoryRefId, String(catalogEntityId)),
+        isNull(erpNomenclature.deletedAt),
       ),
     )
-    .limit(50_000);
-  const candidateIds = rawIds.map((r) => String(r.entityId));
-  if (candidateIds.length === 0) return [];
-  const rows = await db
-    .select({ id: entities.id })
-    .from(entities)
-    .where(and(eq(entities.typeId, toolTypeId), inArray(entities.id, candidateIds), isNull(entities.deletedAt)))
-    .limit(50_000);
-  return rows.map((r) => String(r.id));
+    .limit(1);
+  return rows[0]?.id ? String(rows[0].id) : null;
+}
+
+async function loadToolEavFiles(
+  db: BetterSQLite3Database,
+  toolTypeId: string | null,
+  toolId: string,
+): Promise<{ photos?: unknown; attachments?: unknown }> {
+  const out: { photos?: unknown; attachments?: unknown } = {};
+  if (!toolTypeId) return out;
+  for (const code of ['photos', 'attachments'] as const) {
+    const defId = await getAttributeDefIdByCode(db, toolTypeId, code);
+    if (!defId) continue;
+    const rows = await db
+      .select({ valueJson: attributeValues.valueJson })
+      .from(attributeValues)
+      .where(and(eq(attributeValues.entityId, toolId), eq(attributeValues.attributeDefId, defId), isNull(attributeValues.deletedAt)))
+      .limit(1);
+    if (rows[0]?.valueJson) out[code] = safeJsonParse(String(rows[0].valueJson));
+  }
+  return out;
+}
+
+async function buildToolAttributes(db: BetterSQLite3Database, row: typeof erpToolInstances.$inferSelect) {
+  const toolTypeId = await getToolTypeId(db);
+  const catalogId = await getToolCatalogEntityId(db, row.nomenclatureId ?? null);
+  const files = await loadToolEavFiles(db, toolTypeId, String(row.id));
+  return {
+    name: row.name ?? '',
+    tool_number: row.toolNumber ?? '',
+    serial_number: row.serialNumber ?? '',
+    description: row.description ?? '',
+    tool_catalog_id: catalogId ?? '',
+    department_id: row.departmentId ?? '',
+    received_at: row.receivedAt ?? null,
+    retired_at: row.retiredAt ?? null,
+    retire_reason: row.retireReason ?? '',
+    properties: parsePropertiesValue(row.propertiesJson),
+    ...(files.photos !== undefined ? { photos: files.photos } : {}),
+    ...(files.attachments !== undefined ? { attachments: files.attachments } : {}),
+  };
+}
+
+async function legacyToolInstanceFields(db: BetterSQLite3Database, toolId: string): Promise<ToolInstancePatch> {
+  try {
+    const det = await getEntityDetails(db, toolId);
+    const attrs = (det.attributes ?? {}) as Record<string, unknown>;
+    const catalogId = textOrNull(attrs.tool_catalog_id);
+    const nomenclatureId = catalogId ? await getToolNomenclatureId(db, catalogId) : null;
+    return {
+      name: textOrNull(attrs.name),
+      toolNumber: textOrNull(attrs.tool_number),
+      serialNumber: textOrNull(attrs.serial_number),
+      description: textOrNull(attrs.description),
+      nomenclatureId,
+      departmentId: textOrNull(attrs.department_id),
+      receivedAt: msOrNull(attrs.received_at),
+      retiredAt: msOrNull(attrs.retired_at),
+      retireReason: textOrNull(attrs.retire_reason),
+      propertiesJson: attrs.properties != null ? JSON.stringify(attrs.properties) : null,
+    };
+  } catch {
+    return {};
+  }
+}
+
+async function legacyToolPropertyFields(db: BetterSQLite3Database, id: string): Promise<ToolPropertyPatch> {
+  try {
+    const det = await getEntityDetails(db, id);
+    const attrs = (det.attributes ?? {}) as Record<string, unknown>;
+    return {
+      name: String(attrs.name ?? ''),
+      params: textOrNull(attrs.params),
+    };
+  } catch {
+    return {};
+  }
+}
+
+async function upsertToolInstanceFields(
+  db: BetterSQLite3Database,
+  toolId: string,
+  fields: ToolInstancePatch,
+): Promise<void> {
+  const ts = nowMs();
+  const existing = await db
+    .select({ id: erpToolInstances.id })
+    .from(erpToolInstances)
+    .where(eq(erpToolInstances.id, toolId))
+    .limit(1);
+  if (existing[0]) {
+    await db
+      .update(erpToolInstances)
+      .set({ ...fields, updatedAt: ts, syncStatus: 'pending' })
+      .where(eq(erpToolInstances.id, toolId));
+    return;
+  }
+  const ent = await db.select().from(entities).where(eq(entities.id, toolId)).limit(1);
+  if (!ent[0]) throw new Error('Инструмент не найден');
+  const legacy = await legacyToolInstanceFields(db, toolId);
+  await db.insert(erpToolInstances).values({
+    id: toolId,
+    name: null,
+    toolNumber: null,
+    serialNumber: null,
+    description: null,
+    nomenclatureId: null,
+    departmentId: null,
+    receivedAt: null,
+    retiredAt: null,
+    retireReason: null,
+    propertiesJson: null,
+    ...legacy,
+    ...fields,
+    createdAt: Number(ent[0].createdAt ?? ts),
+    updatedAt: ts,
+    deletedAt: ent[0].deletedAt ?? null,
+    syncStatus: 'pending',
+    lastServerSeq: null,
+  });
+}
+
+async function upsertToolPropertyFields(
+  db: BetterSQLite3Database,
+  id: string,
+  fields: ToolPropertyPatch,
+): Promise<void> {
+  const ts = nowMs();
+  const existing = await db
+    .select({ id: directoryToolProperties.id })
+    .from(directoryToolProperties)
+    .where(eq(directoryToolProperties.id, id))
+    .limit(1);
+  if (existing[0]) {
+    await db
+      .update(directoryToolProperties)
+      .set({ ...fields, updatedAt: ts, syncStatus: 'pending' })
+      .where(eq(directoryToolProperties.id, id));
+    return;
+  }
+  const ent = await db.select().from(entities).where(eq(entities.id, id)).limit(1);
+  if (!ent[0]) throw new Error('Свойство инструмента не найдено');
+  const legacy = await legacyToolPropertyFields(db, id);
+  await db.insert(directoryToolProperties).values({
+    id,
+    name: 'Без названия',
+    params: null,
+    isActive: true,
+    metadataJson: null,
+    deprecatedAt: null,
+    ...legacy,
+    ...fields,
+    createdAt: Number(ent[0].createdAt ?? ts),
+    updatedAt: ts,
+    deletedAt: ent[0].deletedAt ?? null,
+    syncStatus: 'pending',
+    lastServerSeq: null,
+  });
 }
 
 async function ensureToolAccess(
@@ -231,12 +432,10 @@ async function ensureToolAccess(
   mode: 'view' | 'edit' = 'view',
 ): Promise<{ ok: true; departmentId: string | null } | { ok: false; error: string }> {
   if (!scope?.userId) return { ok: false, error: 'missing user session' };
-  const toolTypeId = await getToolTypeId(db);
-  if (!toolTypeId) return { ok: false, error: 'tool type not found' };
   const rows = await db
-    .select({ id: entities.id, typeId: entities.typeId })
-    .from(entities)
-    .where(and(eq(entities.id, toolId), eq(entities.typeId, toolTypeId), isNull(entities.deletedAt)))
+    .select({ id: erpToolInstances.id, departmentId: erpToolInstances.departmentId })
+    .from(erpToolInstances)
+    .where(and(eq(erpToolInstances.id, toolId), isNull(erpToolInstances.deletedAt)))
     .limit(1);
   if (!rows[0]) return { ok: false, error: 'tool not found' };
 
@@ -244,16 +443,7 @@ async function ensureToolAccess(
   const editAll = canEditAllDepartments(scope.role);
   if ((mode === 'view' && viewAll) || (mode === 'edit' && editAll)) return { ok: true, departmentId: null };
 
-  const toolDepartmentDefId = await getAttributeDefIdByCode(db, toolTypeId, 'department_id');
-  if (!toolDepartmentDefId) return { ok: false, error: 'tool.department_id missing' };
-  const toolDeptRow = await db
-    .select({ valueJson: attributeValues.valueJson })
-    .from(attributeValues)
-    .where(and(eq(attributeValues.entityId, toolId), eq(attributeValues.attributeDefId, toolDepartmentDefId), isNull(attributeValues.deletedAt)))
-    .limit(1);
-  const toolDeptRaw = toolDeptRow[0]?.valueJson ? String(toolDeptRow[0].valueJson) : '';
-  const parsedDept = safeJsonParse(toolDeptRaw);
-  const toolDept = typeof parsedDept === 'string' ? parsedDept : toolDeptRaw;
+  const toolDept = rows[0].departmentId ? String(rows[0].departmentId) : '';
   const userDept = await getUserDepartmentId(db, scope.userId).catch(() => null);
   if (!userDept || !toolDept || String(toolDept) !== userDept) {
     return { ok: false, error: `permission denied: tools.${mode}` };
@@ -307,6 +497,17 @@ async function ensureMovementSubjectAccess(
 
 async function movementSubjectLabel(db: BetterSQLite3Database, entityId: string): Promise<string | null> {
   try {
+    const ent = await db.select({ typeId: entities.typeId }).from(entities).where(eq(entities.id, entityId)).limit(1);
+    const toolTypeId = ent[0] ? await getToolTypeId(db) : null;
+    if (ent[0] && toolTypeId && String(ent[0].typeId) === toolTypeId) {
+      const toolRow = await db
+        .select({ name: erpToolInstances.name })
+        .from(erpToolInstances)
+        .where(and(eq(erpToolInstances.id, entityId), isNull(erpToolInstances.deletedAt)))
+        .limit(1);
+      const toolName = String(toolRow[0]?.name ?? '').trim();
+      return toolName || null;
+    }
     const det = await getEntityDetails(db, entityId);
     const a = det.attributes ?? {};
     const name = String((a as any).name ?? (a as any).title ?? '').trim();
@@ -322,46 +523,26 @@ export async function listTools(
   scope?: { userId: string; role: string },
 ): Promise<{ ok: true; tools: ToolListItem[] } | { ok: false; error: string }> {
   try {
-    const toolTypeId = await getToolTypeId(db);
-    if (!toolTypeId) return { ok: true as const, tools: [] };
-
     const rows = await db
       .select()
-      .from(entities)
-      .where(and(eq(entities.typeId, toolTypeId), isNull(entities.deletedAt)))
-      .orderBy(desc(entities.updatedAt))
+      .from(erpToolInstances)
+      .where(isNull(erpToolInstances.deletedAt))
+      .orderBy(desc(erpToolInstances.updatedAt))
       .limit(5000);
 
-    const defIds = {
-      toolNumber: await getAttributeDefIdByCode(db, toolTypeId, 'tool_number'),
-      name: await getAttributeDefIdByCode(db, toolTypeId, 'name'),
-      serial: await getAttributeDefIdByCode(db, toolTypeId, 'serial_number'),
-      department: await getAttributeDefIdByCode(db, toolTypeId, 'department_id'),
-      description: await getAttributeDefIdByCode(db, toolTypeId, 'description'),
-      receivedAt: await getAttributeDefIdByCode(db, toolTypeId, 'received_at'),
-      retiredAt: await getAttributeDefIdByCode(db, toolTypeId, 'retired_at'),
-      retireReason: await getAttributeDefIdByCode(db, toolTypeId, 'retire_reason'),
-      properties: await getAttributeDefIdByCode(db, toolTypeId, 'properties'),
-      attachments: await getAttributeDefIdByCode(db, toolTypeId, 'attachments'),
-    };
-    const defIdList = Object.values(defIds).filter(Boolean) as string[];
-
+    const toolTypeId = await getToolTypeId(db);
+    const attachmentsDefId = toolTypeId ? await getAttributeDefIdByCode(db, toolTypeId, 'attachments') : null;
     const ids = rows.map((r) => String(r.id));
-    const values =
-      ids.length && defIdList.length
-        ? await db
-            .select({ entityId: attributeValues.entityId, attributeDefId: attributeValues.attributeDefId, valueJson: attributeValues.valueJson })
-            .from(attributeValues)
-            .where(and(inArray(attributeValues.entityId, ids), inArray(attributeValues.attributeDefId, defIdList), isNull(attributeValues.deletedAt)))
-            .limit(200_000)
-        : [];
-
-    const byEntity: Record<string, Record<string, unknown>> = {};
-    for (const v of values as any[]) {
-      const entityId = String(v.entityId);
-      const defId = String(v.attributeDefId);
-      if (!byEntity[entityId]) byEntity[entityId] = {};
-      byEntity[entityId][defId] = safeJsonParse(v.valueJson ? String(v.valueJson) : null);
+    const attachmentByEntity: Record<string, unknown> = {};
+    if (attachmentsDefId && ids.length) {
+      const vals = await db
+        .select({ entityId: attributeValues.entityId, valueJson: attributeValues.valueJson })
+        .from(attributeValues)
+        .where(and(inArray(attributeValues.entityId, ids), eq(attributeValues.attributeDefId, attachmentsDefId), isNull(attributeValues.deletedAt)))
+        .limit(200_000);
+      for (const v of vals as any[]) {
+        attachmentByEntity[String(v.entityId)] = safeJsonParse(v.valueJson ? String(v.valueJson) : null);
+      }
     }
 
     const viewAll = scope?.role ? canViewAllDepartments(scope.role) : false;
@@ -369,47 +550,36 @@ export async function listTools(
 
     const out: ToolListItem[] = [];
     const searchHayById = new Map<string, string>();
-    for (const row of rows as any[]) {
-      const entityId = String(row.id);
-      const rec = byEntity[entityId] ?? {};
-      const toolNumber = defIds.toolNumber ? rec[defIds.toolNumber] : null;
-      const name = defIds.name ? rec[defIds.name] : null;
-      const serial = defIds.serial ? rec[defIds.serial] : null;
-      const departmentId = defIds.department ? rec[defIds.department] : null;
-      const description = defIds.description ? rec[defIds.description] : null;
-      const receivedAt = defIds.receivedAt ? rec[defIds.receivedAt] : null;
-      const retiredAt = defIds.retiredAt ? rec[defIds.retiredAt] : null;
-      const retireReason = defIds.retireReason ? rec[defIds.retireReason] : null;
-      const properties = defIds.properties ? rec[defIds.properties] : null;
-      const attachmentPreviews = defIds.attachments ? toAttachmentPreviews(rec[defIds.attachments]) : [];
-
+    for (const row of rows) {
+      const id = String(row.id);
       if (!viewAll) {
-        if (!userDept || !departmentId || String(departmentId) !== userDept) continue;
+        if (!userDept || !row.departmentId || String(row.departmentId) !== userDept) continue;
       }
-
+      const attachmentPreviews = attachmentsDefId ? toAttachmentPreviews(attachmentByEntity[id]) : [];
+      const properties = parsePropertiesValue(row.propertiesJson);
       out.push({
-        id: entityId,
-        ...(toolNumber ? { toolNumber: String(toolNumber) } : {}),
-        ...(name ? { name: String(name) } : {}),
-        ...(serial ? { serialNumber: String(serial) } : {}),
-        departmentId: departmentId ? String(departmentId) : null,
-        receivedAt: typeof receivedAt === 'number' ? receivedAt : receivedAt ? Number(receivedAt) : null,
-        retiredAt: typeof retiredAt === 'number' ? retiredAt : retiredAt ? Number(retiredAt) : null,
+        id,
+        ...(row.toolNumber ? { toolNumber: String(row.toolNumber) } : {}),
+        ...(row.name ? { name: String(row.name) } : {}),
+        ...(row.serialNumber ? { serialNumber: String(row.serialNumber) } : {}),
+        departmentId: row.departmentId ? String(row.departmentId) : null,
+        receivedAt: row.receivedAt ?? null,
+        retiredAt: row.retiredAt ?? null,
         updatedAt: Number(row.updatedAt ?? 0),
         createdAt: Number(row.createdAt ?? 0),
         ...(attachmentPreviews.length > 0 ? { attachmentPreviews } : {}),
       });
       searchHayById.set(
-        entityId,
+        id,
         normalizeSearch(
           [
-            toolNumber ?? '',
-            name ?? '',
-            serial ?? '',
-            description ?? '',
-            retireReason ?? '',
+            row.toolNumber ?? '',
+            row.name ?? '',
+            row.serialNumber ?? '',
+            row.description ?? '',
+            row.retireReason ?? '',
             JSON.stringify(properties ?? []),
-            departmentId ?? '',
+            row.departmentId ?? '',
           ].join(' '),
         ),
       );
@@ -446,7 +616,6 @@ export async function listTools(
     return { ok: false as const, error: String(e) };
   }
 }
-
 export async function buildToolsReport(
   db: BetterSQLite3Database,
   args: {
@@ -477,65 +646,30 @@ export async function buildToolsReport(
   | { ok: false; error: string }
 > {
   try {
-    const toolTypeId = await getToolTypeId(db);
-    if (!toolTypeId) {
-      return { ok: true, rows: [], totals: { total: 0, store: 0, inUse: 0, unknown: 0 } };
-    }
     const rows = await db
       .select()
-      .from(entities)
-      .where(and(eq(entities.typeId, toolTypeId), isNull(entities.deletedAt)))
-      .orderBy(desc(entities.updatedAt))
+      .from(erpToolInstances)
+      .where(isNull(erpToolInstances.deletedAt))
+      .orderBy(desc(erpToolInstances.updatedAt))
       .limit(20_000);
-
-    const defIds = {
-      toolNumber: await getAttributeDefIdByCode(db, toolTypeId, 'tool_number'),
-      name: await getAttributeDefIdByCode(db, toolTypeId, 'name'),
-      serial: await getAttributeDefIdByCode(db, toolTypeId, 'serial_number'),
-      department: await getAttributeDefIdByCode(db, toolTypeId, 'department_id'),
-      properties: await getAttributeDefIdByCode(db, toolTypeId, 'properties'),
-    };
-    const defIdList = Object.values(defIds).filter(Boolean) as string[];
-    const ids = rows.map((r) => String(r.id));
-    const values =
-      ids.length && defIdList.length
-        ? await db
-            .select({ entityId: attributeValues.entityId, attributeDefId: attributeValues.attributeDefId, valueJson: attributeValues.valueJson })
-            .from(attributeValues)
-            .where(and(inArray(attributeValues.entityId, ids), inArray(attributeValues.attributeDefId, defIdList), isNull(attributeValues.deletedAt)))
-            .limit(200_000)
-        : [];
-
-    const byEntity: Record<string, Record<string, unknown>> = {};
-    for (const v of values as any[]) {
-      const entityId = String(v.entityId);
-      const defId = String(v.attributeDefId);
-      if (!byEntity[entityId]) byEntity[entityId] = {};
-      byEntity[entityId][defId] = safeJsonParse(v.valueJson ? String(v.valueJson) : null);
-    }
 
     const viewAll = args.scope?.role ? canViewAllDepartments(args.scope.role) : false;
     const userDept = !viewAll && args.scope?.userId ? await getUserDepartmentId(db, args.scope.userId).catch(() => null) : null;
 
     const filteredIds: string[] = [];
-    for (const row of rows as any[]) {
-      const entityId = String(row.id);
-      const rec = byEntity[entityId] ?? {};
-      const name = defIds.name ? rec[defIds.name] : null;
-      const departmentId = defIds.department ? rec[defIds.department] : null;
-
+    const rowById = new Map<string, typeof rows[number]>();
+    for (const row of rows) {
+      const id = String(row.id);
       if (!viewAll) {
-        if (!userDept || !departmentId || String(departmentId) !== userDept) continue;
+        if (!userDept || !row.departmentId || String(row.departmentId) !== userDept) continue;
       }
-
       if (args.nameQuery) {
         const q = String(args.nameQuery).toLowerCase().trim();
-        const hay = `${name ?? ''}`.toLowerCase();
+        const hay = String(row.name ?? '').toLowerCase();
         if (!hay.includes(q)) continue;
       }
-
       if (args.propertyId) {
-        const propsRaw = defIds.properties ? rec[defIds.properties] : null;
+        const propsRaw = parsePropertiesValue(row.propertiesJson);
         const propsArr = Array.isArray(propsRaw) ? propsRaw : [];
         const match = propsArr.find((p: any) => String(p?.propertyId ?? '') === String(args.propertyId));
         if (!match) continue;
@@ -544,8 +678,8 @@ export async function buildToolsReport(
           if (!val.includes(String(args.propertyValue).toLowerCase())) continue;
         }
       }
-
-      filteredIds.push(entityId);
+      filteredIds.push(id);
+      rowById.set(id, row);
     }
 
     if (filteredIds.length === 0) {
@@ -580,11 +714,9 @@ export async function buildToolsReport(
     }
 
     const departmentIds: string[] = [];
-    if (defIds.department) {
-      for (const id of filteredIds) {
-        const val = (byEntity[id] ?? {})[defIds.department];
-        if (val) departmentIds.push(String(val));
-      }
+    for (const id of filteredIds) {
+      const deptId = rowById.get(id)?.departmentId;
+      if (deptId) departmentIds.push(String(deptId));
     }
     const departmentNames = await getDepartmentNamesById(db, departmentIds);
 
@@ -601,27 +733,24 @@ export async function buildToolsReport(
     }> = [];
 
     for (const toolId of filteredIds) {
-      const rec = byEntity[toolId] ?? {};
-      const toolNumber = defIds.toolNumber ? rec[defIds.toolNumber] : null;
-      const name = defIds.name ? rec[defIds.name] : null;
-      const serialNumber = defIds.serial ? rec[defIds.serial] : null;
-      const departmentId = defIds.department ? rec[defIds.department] : null;
+      const row = rowById.get(toolId);
+      if (!row) continue;
+      const departmentId = row.departmentId ? String(row.departmentId) : null;
       const last = lastByTool.get(toolId) ?? null;
       const location: 'store' | 'in_use' | 'unknown' = last ? (last.mode === 'returned' ? 'store' : 'in_use') : 'unknown';
 
       if (args.location && args.location !== location) continue;
-
       if (startMs || endMs) {
         if (!last) continue;
       }
 
       out.push({
         toolId,
-        ...(toolNumber ? { toolNumber: String(toolNumber) } : {}),
-        ...(name ? { name: String(name) } : {}),
-        ...(serialNumber ? { serialNumber: String(serialNumber) } : {}),
-        departmentId: departmentId ? String(departmentId) : null,
-        departmentName: departmentId ? departmentNames[String(departmentId)] ?? null : null,
+        ...(row.toolNumber ? { toolNumber: String(row.toolNumber) } : {}),
+        ...(row.name ? { name: String(row.name) } : {}),
+        ...(row.serialNumber ? { serialNumber: String(row.serialNumber) } : {}),
+        departmentId,
+        departmentName: departmentId ? departmentNames[departmentId] ?? null : null,
         lastMovementAt: last ? last.at : null,
         lastMovementMode: last ? last.mode : null,
         location,
@@ -644,7 +773,6 @@ export async function buildToolsReport(
     return { ok: false, error: String(e) };
   }
 }
-
 export async function getTool(
   db: BetterSQLite3Database,
   toolId: string,
@@ -652,10 +780,23 @@ export async function getTool(
 ): Promise<{ ok: true; tool: ToolDetails } | { ok: false; error: string }> {
   const access = await ensureToolAccess(db, toolId, scope, 'view');
   if (!access.ok) return access;
-  const details = await getEntityDetails(db, toolId);
-  return { ok: true as const, tool: details };
+  const row = await getToolInstanceRow(db, toolId);
+  if (!row) return { ok: false as const, error: 'tool not found' };
+  const toolTypeId = await getToolTypeId(db);
+  const attributes = await buildToolAttributes(db, row);
+  return {
+    ok: true as const,
+    tool: {
+      id: String(row.id),
+      typeId: toolTypeId ?? '',
+      createdAt: Number(row.createdAt ?? 0),
+      updatedAt: Number(row.updatedAt ?? 0),
+      deletedAt: row.deletedAt ?? null,
+      syncStatus: String(row.syncStatus ?? 'synced'),
+      attributes,
+    },
+  };
 }
-
 export async function createTool(
   db: BetterSQLite3Database,
   actor: string,
@@ -665,22 +806,37 @@ export async function createTool(
     const toolTypeId = await getToolTypeId(db);
     if (!toolTypeId) return { ok: false as const, error: 'tool type not found' };
     const userDept = scope?.userId ? await getUserDepartmentId(db, scope.userId).catch(() => null) : null;
-    if (!canEditAllDepartments(scope?.role ?? '') && !userDept) {
+    const editAll = canEditAllDepartments(scope?.role ?? '');
+    if (!editAll && !userDept) {
       return { ok: false as const, error: 'Не задано подразделение в профиле пользователя' };
     }
     const created = await createEntity(db, toolTypeId);
     if (!created.ok) return created as any;
-    if (!canEditAllDepartments(scope?.role ?? '') && userDept) {
-      await setEntityAttribute(db, created.id, 'department_id', userDept);
-    }
-    await setEntityAttribute(db, created.id, 'description', '');
-    const tool = await getEntityDetails(db, created.id);
-    return { ok: true as const, tool };
+    const ts = nowMs();
+    await db.insert(erpToolInstances).values({
+      id: created.id,
+      name: null,
+      toolNumber: null,
+      serialNumber: null,
+      description: '',
+      nomenclatureId: null,
+      departmentId: editAll ? null : userDept ?? null,
+      receivedAt: null,
+      retiredAt: null,
+      retireReason: null,
+      propertiesJson: null,
+      createdAt: ts,
+      updatedAt: ts,
+      deletedAt: null,
+      syncStatus: 'pending',
+      lastServerSeq: null,
+    });
+    const tool = await getTool(db, created.id, scope);
+    return tool as any;
   } catch (e) {
     return { ok: false as const, error: String(e) };
   }
 }
-
 export async function setToolAttribute(
   db: BetterSQLite3Database,
   args: { toolId: string; code: string; value: unknown; scope?: { userId: string; role: string } },
@@ -688,73 +844,81 @@ export async function setToolAttribute(
   const access = await ensureToolAccess(db, args.toolId, args.scope, 'edit');
   if (!access.ok) return access;
 
-  if (!canEditAllDepartments(args.scope?.role ?? '') && args.code === 'department_id') {
+  const code = String(args.code ?? '');
+  if (code === 'photos' || code === 'attachments') {
+    return setEntityAttribute(db, args.toolId, code, args.value) as any;
+  }
+
+  if (code === 'department_id' && !canEditAllDepartments(args.scope?.role ?? '')) {
     const userDept = args.scope?.userId ? await getUserDepartmentId(db, args.scope.userId).catch(() => null) : null;
     if (!userDept || String(args.value ?? '') !== userDept) {
       return { ok: false as const, error: 'permission denied: tools.edit' };
     }
   }
 
-  return setEntityAttribute(db, args.toolId, args.code, args.value) as any;
-}
+  let patch: ToolInstancePatch;
+  if (code === 'name') patch = { name: textOrNull(args.value) };
+  else if (code === 'tool_number') patch = { toolNumber: textOrNull(args.value) };
+  else if (code === 'serial_number') patch = { serialNumber: textOrNull(args.value) };
+  else if (code === 'description') patch = { description: textOrNull(args.value) };
+  else if (code === 'retire_reason') patch = { retireReason: textOrNull(args.value) };
+  else if (code === 'department_id') patch = { departmentId: textOrNull(args.value) };
+  else if (code === 'received_at') patch = { receivedAt: msOrNull(args.value) };
+  else if (code === 'retired_at') patch = { retiredAt: msOrNull(args.value) };
+  else if (code === 'properties') patch = { propertiesJson: args.value == null ? null : JSON.stringify(args.value) };
+  else if (code === 'tool_catalog_id') {
+    const catalogId = textOrNull(args.value);
+    if (!catalogId) {
+      patch = { nomenclatureId: null };
+    } else {
+      const nomenclatureId = await getToolNomenclatureId(db, catalogId);
+      if (!nomenclatureId) return { ok: false as const, error: 'Позиция номенклатуры для выбранного инструмента не найдена' };
+      patch = { nomenclatureId };
+    }
+  } else {
+    return { ok: false as const, error: 'Неизвестный атрибут: ' + code };
+  }
 
+  try {
+    await upsertToolInstanceFields(db, args.toolId, patch);
+    return { ok: true as const };
+  } catch (e) {
+    return { ok: false as const, error: String(e) };
+  }
+}
 export async function deleteTool(
   db: BetterSQLite3Database,
   args: { toolId: string; scope?: { userId: string; role: string } },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const access = await ensureToolAccess(db, args.toolId, args.scope, 'edit');
   if (!access.ok) return access;
+  const ts = nowMs();
+  await db
+    .update(erpToolInstances)
+    .set({ deletedAt: ts, updatedAt: ts, syncStatus: 'pending' })
+    .where(eq(erpToolInstances.id, args.toolId));
   return softDeleteEntity(db, args.toolId) as any;
 }
-
 export async function listToolProperties(db: BetterSQLite3Database): Promise<{ ok: true; items: ToolPropertyListItem[] } | { ok: false; error: string }> {
   try {
-    const typeId = await getToolPropertyTypeId(db);
-    if (!typeId) return { ok: true as const, items: [] };
     const rows = await db
       .select()
-      .from(entities)
-      .where(and(eq(entities.typeId, typeId), isNull(entities.deletedAt)))
-      .orderBy(desc(entities.updatedAt))
+      .from(directoryToolProperties)
+      .where(isNull(directoryToolProperties.deletedAt))
+      .orderBy(desc(directoryToolProperties.updatedAt))
       .limit(5000);
-    const nameDefId = await getAttributeDefIdByCode(db, typeId, 'name');
-    const paramsDefId = await getAttributeDefIdByCode(db, typeId, 'params');
-    const defIds = [nameDefId, paramsDefId].filter(Boolean) as string[];
-    const ids = rows.map((r) => String(r.id));
-    const vals =
-      ids.length && defIds.length
-        ? await db
-            .select({ entityId: attributeValues.entityId, attributeDefId: attributeValues.attributeDefId, valueJson: attributeValues.valueJson })
-            .from(attributeValues)
-            .where(and(inArray(attributeValues.entityId, ids), inArray(attributeValues.attributeDefId, defIds), isNull(attributeValues.deletedAt)))
-            .limit(200_000)
-        : [];
-    const byEntity: Record<string, Record<string, unknown>> = {};
-    for (const v of vals as any[]) {
-      const entityId = String(v.entityId);
-      const defId = String(v.attributeDefId);
-      if (!byEntity[entityId]) byEntity[entityId] = {};
-      byEntity[entityId][defId] = safeJsonParse(v.valueJson ? String(v.valueJson) : null);
-    }
-
-    const out: ToolPropertyListItem[] = rows.map((r: any) => {
-      const rec = byEntity[String(r.id)] ?? {};
-      const name = nameDefId ? rec[nameDefId] : null;
-      const params = paramsDefId ? rec[paramsDefId] : null;
-      return {
-        id: String(r.id),
-        ...(name ? { name: String(name) } : {}),
-        ...(params ? { params: String(params) } : {}),
-        updatedAt: Number(r.updatedAt ?? 0),
-        createdAt: Number(r.createdAt ?? 0),
-      };
-    });
+    const out: ToolPropertyListItem[] = rows.map((r) => ({
+      id: String(r.id),
+      ...(r.name ? { name: String(r.name) } : {}),
+      ...(r.params ? { params: String(r.params) } : {}),
+      updatedAt: Number(r.updatedAt ?? 0),
+      createdAt: Number(r.createdAt ?? 0),
+    }));
     return { ok: true as const, items: out };
   } catch (e) {
     return { ok: false as const, error: String(e) };
   }
 }
-
 export async function listToolCatalog(db: BetterSQLite3Database): Promise<{ ok: true; items: ToolCatalogItem[] } | { ok: false; error: string }> {
   try {
     const typeId = await getToolCatalogTypeId(db);
@@ -817,39 +981,87 @@ export async function getToolProperty(
   id: string,
 ): Promise<{ ok: true; property: ToolDetails } | { ok: false; error: string }> {
   try {
-    const details = await getEntityDetails(db, id);
-    return { ok: true as const, property: details };
+    const rows = await db
+      .select()
+      .from(directoryToolProperties)
+      .where(and(eq(directoryToolProperties.id, String(id)), isNull(directoryToolProperties.deletedAt)))
+      .limit(1);
+    const row = rows[0];
+    if (!row) return { ok: false as const, error: 'Свойство инструмента не найдено' };
+    const typeId = (await getToolPropertyTypeId(db)) ?? '';
+    return {
+      ok: true as const,
+      property: {
+        id: String(row.id),
+        typeId,
+        createdAt: Number(row.createdAt ?? 0),
+        updatedAt: Number(row.updatedAt ?? 0),
+        deletedAt: row.deletedAt ?? null,
+        syncStatus: String(row.syncStatus ?? 'synced'),
+        attributes: { name: row.name ?? '', params: row.params ?? '' },
+      },
+    };
   } catch (e) {
     return { ok: false as const, error: String(e) };
   }
 }
-
 export async function createToolProperty(db: BetterSQLite3Database): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   try {
     const typeId = await getToolPropertyTypeId(db);
     if (!typeId) return { ok: false as const, error: 'tool_property type not found' };
     const created = await createEntity(db, typeId);
     if (!created.ok) return created as any;
+    const ts = nowMs();
+    await db.insert(directoryToolProperties).values({
+      id: created.id,
+      name: 'Без названия',
+      params: null,
+      isActive: true,
+      metadataJson: null,
+      deprecatedAt: null,
+      createdAt: ts,
+      updatedAt: ts,
+      deletedAt: null,
+      syncStatus: 'pending',
+      lastServerSeq: null,
+    });
     return { ok: true as const, id: created.id };
   } catch (e) {
     return { ok: false as const, error: String(e) };
   }
 }
-
 export async function setToolPropertyAttribute(
   db: BetterSQLite3Database,
   args: { id: string; code: string; value: unknown },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  return setEntityAttribute(db, args.id, args.code, args.value) as any;
+  try {
+    const code = String(args.code ?? '');
+    let patch: ToolPropertyPatch;
+    if (code === 'name') patch = { name: String(args.value ?? '') };
+    else if (code === 'params') patch = { params: textOrNull(args.value) };
+    else return { ok: false as const, error: 'Неизвестный атрибут: ' + code };
+    await upsertToolPropertyFields(db, args.id, patch);
+    return { ok: true as const };
+  } catch (e) {
+    return { ok: false as const, error: String(e) };
+  }
 }
-
 export async function deleteToolProperty(
   db: BetterSQLite3Database,
   id: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  return softDeleteEntity(db, id) as any;
+  try {
+    const ts = nowMs();
+    await db
+      .update(directoryToolProperties)
+      .set({ deletedAt: ts, updatedAt: ts, syncStatus: 'pending' })
+      .where(eq(directoryToolProperties.id, id));
+    await softDeleteEntity(db, id);
+    return { ok: true as const };
+  } catch (e) {
+    return { ok: false as const, error: String(e) };
+  }
 }
-
 export async function listToolMovements(
   db: BetterSQLite3Database,
   toolId: string,
@@ -928,26 +1140,23 @@ export async function listToolPropertyValueHints(
   args: { propertyId: string; scope?: { userId: string; role: string } },
 ): Promise<{ ok: true; values: string[] } | { ok: false; error: string }> {
   try {
-    const toolTypeId = await getToolTypeId(db);
-    if (!toolTypeId) return { ok: true as const, values: [] };
-    const propsDefId = await getAttributeDefIdByCode(db, toolTypeId, 'properties');
-    if (!propsDefId) return { ok: true as const, values: [] };
-    const visibleIds = await listVisibleToolIdsByScope(db, args.scope);
-    if (visibleIds.length === 0) return { ok: true as const, values: [] };
     const rows = await db
-      .select({ valueJson: attributeValues.valueJson })
-      .from(attributeValues)
-      .where(
-        and(
-          inArray(attributeValues.entityId, visibleIds),
-          eq(attributeValues.attributeDefId, propsDefId),
-          isNull(attributeValues.deletedAt),
-        ),
-      )
+      .select({
+        id: erpToolInstances.id,
+        departmentId: erpToolInstances.departmentId,
+        propertiesJson: erpToolInstances.propertiesJson,
+      })
+      .from(erpToolInstances)
+      .where(isNull(erpToolInstances.deletedAt))
       .limit(200_000);
+    const viewAll = args.scope?.role ? canViewAllDepartments(args.scope.role) : false;
+    const userDept = !viewAll && args.scope?.userId ? await getUserDepartmentId(db, args.scope.userId).catch(() => null) : null;
     const values = new Map<string, number>();
-    for (const r of rows as any[]) {
-      const parsed = safeJsonParse(r.valueJson ? String(r.valueJson) : null);
+    for (const row of rows) {
+      if (!viewAll) {
+        if (!userDept || !row.departmentId || String(row.departmentId) !== userDept) continue;
+      }
+      const parsed = parsePropertiesValue(row.propertiesJson);
       if (!Array.isArray(parsed)) continue;
       for (const item of parsed) {
         if (!item || typeof item !== 'object') continue;
@@ -965,7 +1174,6 @@ export async function listToolPropertyValueHints(
     return { ok: false as const, error: String(e) };
   }
 }
-
 export async function getToolsScope(
   db: BetterSQLite3Database,
   scope?: { userId: string; role: string },
@@ -1209,10 +1417,9 @@ export async function exportToolCardPdf(
   db: BetterSQLite3Database,
   args: { toolId: string; scope?: { userId: string; role: string } },
 ): Promise<{ ok: true; contentBase64: string; fileName: string; mime: string } | { ok: false; error: string }> {
-  const access = await ensureToolAccess(db, args.toolId, args.scope, 'view');
-  if (!access.ok) return access;
-  const tool = await getEntityDetails(db, args.toolId);
-  const attrs = tool.attributes ?? {};
+  const toolResult = await getTool(db, args.toolId, args.scope);
+  if (!toolResult.ok) return toolResult;
+  const attrs = toolResult.tool.attributes ?? {};
   const deptId = attrs.department_id ? String(attrs.department_id) : '';
   const deptNameMap = await getDepartmentNamesById(db, deptId ? [deptId] : []);
   const deptName = deptId ? deptNameMap[deptId] ?? deptId : '';

@@ -521,6 +521,21 @@ export function MasterdataPage(props: {
       await refreshLookupOptions(visibleDefs);
       return saved.row.id;
     }
+    // B5c-2: инструмент и свойства инструмента — строгие таблицы (EAV-коды заморожены).
+    if (code === 'tool') {
+      const saved = await window.matrica.tools.create();
+      if (!saved.ok) return null;
+      await window.matrica.tools.setAttr({ toolId: saved.tool.id, code: 'name', value: name });
+      await refreshLookupOptions(visibleDefs);
+      return saved.tool.id;
+    }
+    if (code === 'tool_property') {
+      const saved = await window.matrica.tools.properties.create();
+      if (!saved.ok) return null;
+      await window.matrica.tools.properties.setAttr({ id: saved.id, code: 'name', value: name });
+      await refreshLookupOptions(visibleDefs);
+      return saved.id;
+    }
     const created = await window.matrica.admin.entities.create(typeId);
     if (!created.ok || !created.id) return null;
     await window.matrica.admin.entities.setAttr(created.id, 'name', name);

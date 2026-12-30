@@ -100,6 +100,21 @@ export const FROZEN_EAV_ATTRS: Readonly<Record<string, readonly string[]>> = {
   unit: ['name', 'short_code'],
   stock_write_off_reason: ['name', 'code', 'reason_class'],
   warehouse_ref: ['name', 'code', 'address'],
+  // B5c-2: инструмент — строгая `erp_tool_instances`; фото и вложения остаются EAV.
+  tool: [
+    'name',
+    'tool_number',
+    'serial_number',
+    'description',
+    'tool_catalog_id',
+    'department_id',
+    'received_at',
+    'retired_at',
+    'retire_reason',
+    'properties',
+  ],
+  // B5c-2: справочник свойств инструмента — строгая `directory_tool_properties`.
+  tool_property: ['name', 'params'],
   engine: ENGINE_CARD_EAV_CODES,
 };
 

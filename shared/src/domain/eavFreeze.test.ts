@@ -54,6 +54,31 @@ describe('C5: заморозка EAV-кодов договора/контраг�
     for (const code of ['name', 'code', 'address']) expect(isFrozenEavAttr('warehouse_ref', code)).toBe(true);
   });
 
+  it('B5c-2: ядро инструмента закрыто, фото/вложения остаются EAV', () => {
+    for (const code of [
+      'name',
+      'tool_number',
+      'serial_number',
+      'description',
+      'tool_catalog_id',
+      'department_id',
+      'received_at',
+      'retired_at',
+      'retire_reason',
+      'properties',
+    ]) {
+      expect(isFrozenEavAttr('tool', code)).toBe(true);
+    }
+    expect(isFrozenEavAttr('tool', 'photos')).toBe(false);
+    expect(isFrozenEavAttr('tool', 'attachments')).toBe(false);
+  });
+
+  it('B5c-2: справочник свойств инструмента закрыт', () => {
+    expect(isFrozenEavAttr('tool_property', 'name')).toBe(true);
+    expect(isFrozenEavAttr('tool_property', 'params')).toBe(true);
+    expect(frozenEavAttrReason('tool', 'name')).toBe('forbidden:frozen_eav_attr:tool.name');
+  });
+
   it('причина отказа называет пару (тип, код)', () => {
     expect(frozenEavAttrReason('contract', 'number')).toBe('forbidden:frozen_eav_attr:contract.number');
   });
