@@ -143,6 +143,8 @@ export const SERVER_MIRROR_TABLES = [
   SyncTableName.DirectoryStockWriteOffReasons,
   // B5d: категории — строгая таблица, publisher + дверь /categories.
   SyncTableName.DirectoryCategories,
+  // B5d: должности — строгая таблица, publisher + дверь /positions.
+  SyncTableName.DirectoryPositions,
   // Реестр заездов двигателя: строки ведут триггеры и публикатор зеркала; без этой
   // записи pending не снимался бы, а pull не отдавал бы заезды.
   SyncTableName.ErpEngineVisits,

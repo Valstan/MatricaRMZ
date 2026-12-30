@@ -49,6 +49,7 @@ import { workSheetTypesRouter } from './routes/workSheetTypes.js';
 import { contractsRouter, counterpartiesRouter } from './routes/contracts.js';
 import { servicesRouter } from './routes/services.js';
 import { categoriesRouter } from './routes/categories.js';
+import { positionsRouter } from './routes/positions.js';
 import { ppeRouter } from './routes/ppe.js';
 import { signatureDefaultsRouter } from './routes/signatureDefaults.js';
 import { productionProgramRouter } from './routes/productionProgram.js';
@@ -209,6 +210,7 @@ export function createApp() {
   // Услуги: серверная дверь записи карточки в строгую directory_services (трек B, B5a-2 2b-1).
   app.use('/services', servicesRouter);
   app.use('/categories', categoriesRouter);
+  app.use('/positions', positionsRouter);
   app.use('/ppe', ppeRouter);
   app.use('/signature-defaults', signatureDefaultsRouter);
   app.use('/production-program', requireAuth, productionProgramRouter);

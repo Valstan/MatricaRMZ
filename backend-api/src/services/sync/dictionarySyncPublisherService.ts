@@ -26,6 +26,7 @@ import { db } from '../../database/db.js';
 import {
   directoryCategories,
   directoryEngineBrands,
+  directoryPositions,
   directoryNomenclatureGroups,
   directoryServices,
   directoryStockWriteOffReasons,
@@ -145,6 +146,17 @@ export function toDirectoryCategoryInput(r: Record<string, unknown>): SyncWriteI
     id: String(row['id']),
     name: String(row['name'] ?? ''),
     parent_id: row['parentId'] == null ? null : String(row['parentId']),
+    created_at: Number(row['createdAt']),
+    updated_at: Number(row['updatedAt']),
+    deleted_at: row['deletedAt'] == null ? null : Number(row['deletedAt']),
+  }));
+}
+
+export function toDirectoryPositionInput(r: Record<string, unknown>): SyncWriteInput {
+  return toInput(SyncTableName.DirectoryPositions, r, (row) => ({
+    id: String(row['id']),
+    name: String(row['name'] ?? ''),
+    category: row['category'] == null ? null : String(row['category']),
     created_at: Number(row['createdAt']),
     updated_at: Number(row['updatedAt']),
     deleted_at: row['deletedAt'] == null ? null : Number(row['deletedAt']),
@@ -361,6 +373,7 @@ export async function publishPendingDictionaries(): Promise<number> {
     { table: directoryEngineBrands, toInput: toEngineBrandInput },
     { table: directoryServices, toInput: toServiceInput },
     { table: directoryCategories, toInput: toDirectoryCategoryInput },
+    { table: directoryPositions, toInput: toDirectoryPositionInput },
     { table: directoryNomenclatureGroups, toInput: toNomenclatureGroupInput },
     { table: directoryUnits, toInput: toUnitInput },
     { table: directoryStockWriteOffReasons, toInput: toStockWriteOffReasonInput },

@@ -10,6 +10,7 @@ import {
   toPaymentSlotInput,
   toServiceInput,
   toDirectoryCategoryInput,
+  toDirectoryPositionInput,
   toStockWriteOffReasonInput,
   toToolInstanceInput,
   toToolPropertyInput,
@@ -146,6 +147,17 @@ const directoryCategoryRow = {
   lastServerSeq: null,
 };
 
+const directoryPositionRow = {
+  id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+  name: 'Токарь',
+  category: 'Рабочий',
+  createdAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_001_000,
+  deletedAt: null,
+  syncStatus: 'pending',
+  lastServerSeq: null,
+};
+
 const toolPropertyRow = {
   id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   name: 'Радиус',
@@ -188,6 +200,7 @@ const cases = [
   { table: SyncTableName.DirectoryUnits, convert: toUnitInput, row: unitRow },
   { table: SyncTableName.DirectoryStockWriteOffReasons, convert: toStockWriteOffReasonInput, row: writeoffReasonRow },
   { table: SyncTableName.DirectoryCategories, convert: toDirectoryCategoryInput, row: directoryCategoryRow },
+  { table: SyncTableName.DirectoryPositions, convert: toDirectoryPositionInput, row: directoryPositionRow },
   { table: SyncTableName.DirectoryToolProperties, convert: toToolPropertyInput, row: toolPropertyRow },
   { table: SyncTableName.ErpToolInstances, convert: toToolInstanceInput, row: toolInstanceRow },
   {

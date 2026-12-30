@@ -2,7 +2,7 @@
   "version": 1,
   "providers": {
     "sync-contract": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "items": [
         "sync:ai_chat_requests",
         "sync:ai_chat_requests.answer_files_json",
@@ -138,6 +138,15 @@
         "sync:directory_nomenclature_groups.name",
         "sync:directory_nomenclature_groups.sync_status",
         "sync:directory_nomenclature_groups.updated_at",
+        "sync:directory_positions",
+        "sync:directory_positions.category",
+        "sync:directory_positions.created_at",
+        "sync:directory_positions.deleted_at",
+        "sync:directory_positions.id",
+        "sync:directory_positions.last_server_seq",
+        "sync:directory_positions.name",
+        "sync:directory_positions.sync_status",
+        "sync:directory_positions.updated_at",
         "sync:directory_services",
         "sync:directory_services.created_at",
         "sync:directory_services.deleted_at",
@@ -4623,7 +4632,7 @@
       ]
     },
     "http-contract": {
-      "fingerprint": "b49fa733473aa7b0430feed32df2d3e73945a769337c5b22074ae23eaecae947",
+      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
       "items": [
         "http:DELETE /admin/clients/:clientId",
         "http:DELETE /ai/conversations/:id",
@@ -4749,6 +4758,7 @@
         "http:GET /parts/:id/files",
         "http:GET /parts/templates",
         "http:GET /parts/templates/:id",
+        "http:GET /positions/:id",
         "http:GET /ppe/absences",
         "http:GET /ppe/card-norm-rows",
         "http:GET /ppe/cards/:id",
@@ -4956,6 +4966,9 @@
         "http:POST /parts/attribute-defs",
         "http:POST /parts/templates",
         "http:POST /parts/templates/:id/create-part",
+        "http:POST /positions",
+        "http:POST /positions/:id/delete",
+        "http:POST /positions/:id/patch",
         "http:POST /ppe/absences",
         "http:POST /ppe/cards/:id/close",
         "http:POST /ppe/cards/:id/issue",

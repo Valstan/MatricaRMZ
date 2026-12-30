@@ -86,6 +86,13 @@ describe('C5: заморозка EAV-кодов договора/контраг�
     expect(frozenEavAttrReason('category', 'name')).toBe('forbidden:frozen_eav_attr:category.name');
   });
 
+  it('B5d: должности закрыты в EAV (имя и категория)', () => {
+    expect(isFrozenEavAttr('position_ref', 'name')).toBe(true);
+    expect(isFrozenEavAttr('position_ref', 'category')).toBe(true);
+    expect(isFrozenEavAttr('employee', 'role')).toBe(false);
+    expect(frozenEavAttrReason('position_ref', 'name')).toBe('forbidden:frozen_eav_attr:position_ref.name');
+  });
+
   it('причина отказа называет пару (тип, код)', () => {
     expect(frozenEavAttrReason('contract', 'number')).toBe('forbidden:frozen_eav_attr:contract.number');
   });

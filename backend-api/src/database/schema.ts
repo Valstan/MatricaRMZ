@@ -1373,6 +1373,25 @@ export const directoryCategories = pgTable(
   }),
 );
 
+// B5d: строгий справочник должностей (EAV position_ref, id = entities.id).
+export const directoryPositions = pgTable(
+  'directory_positions',
+  {
+    id: uuid('id').primaryKey(),
+    name: text('name').notNull(),
+    category: text('category'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+    syncStatus: text('sync_status').notNull().default('synced'),
+    lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
+  },
+  (t) => ({
+    nameIdx: index('directory_positions_name_idx').on(t.name),
+    seqIdx: index('directory_positions_seq_idx').on(t.lastServerSeq),
+  }),
+);
+
 export const directoryWorkshops = pgTable(
   'directory_workshops',
   {

@@ -62,6 +62,7 @@ import {
   directoryUnitRowSchema,
   directoryStockWriteOffReasonRowSchema,
   directoryCategoryRowSchema,
+  directoryPositionRowSchema,
   erpToolInstanceRowSchema,
   directoryToolPropertyRowSchema,
   erpProductionProgramRowSchema,
@@ -493,6 +494,11 @@ const DIRECTORY_STOCK_WRITE_OFF_REASON_FIELDS = withBase(
 const DIRECTORY_CATEGORY_FIELDS = withBase(
   { db: 'name', dto: 'name' },
   { db: 'parentId', dto: 'parent_id' },
+);
+
+const DIRECTORY_POSITION_FIELDS = withBase(
+  { db: 'name', dto: 'name' },
+  { db: 'category', dto: 'category' },
 );
 
 const ERP_TOOL_INSTANCE_FIELDS = withBase(
@@ -1241,6 +1247,14 @@ const ENTRIES: readonly SyncTableEntry[] = [
     ledgerName: SyncTableName.DirectoryCategories,
     schema: directoryCategoryRowSchema,
     fields: DIRECTORY_CATEGORY_FIELDS,
+    conflictTarget: ['id'],
+    dependsOn: [],
+  },
+  {
+    syncName: SyncTableName.DirectoryPositions,
+    ledgerName: SyncTableName.DirectoryPositions,
+    schema: directoryPositionRowSchema,
+    fields: DIRECTORY_POSITION_FIELDS,
     conflictTarget: ['id'],
     dependsOn: [],
   },

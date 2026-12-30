@@ -156,6 +156,7 @@ export const GUARDED_SYNC_TABLES: readonly GuardedSyncTable[] = [
   { table: 'directory_units', kind: 'mirror', why: 'зеркало единиц измерения (сборщик словарей, B5b)' },
   { table: 'directory_stock_write_off_reasons', kind: 'mirror', why: 'зеркало причин списания (сборщик словарей, B5b)' },
   { table: 'directory_categories', kind: 'mirror', why: 'категории (сборщик словарей + дверь /categories, B5d)' },
+  { table: 'directory_positions', kind: 'mirror', why: 'должности (сборщик словарей + дверь /positions, B5d)' },
   { table: 'erp_tool_instances', kind: 'mirror', why: 'зеркало инструмента (сборщик словарей, B5c)' },
   { table: 'directory_tool_properties', kind: 'mirror', why: 'зеркало свойств инструмента (сборщик словарей, B5c)' },
   { table: 'erp_engine_numbers', kind: 'mirror', why: 'реестр номеров РМЗ: сервер выдаёт номер, публикатор зеркала ведёт строку в журнал' },

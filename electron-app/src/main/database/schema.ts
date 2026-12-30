@@ -1482,6 +1482,18 @@ export const directoryCategories = sqliteTable('directory_categories', {
   syncStatus: text('sync_status').notNull().default('synced'),
 });
 
+// B5d: строгая реплика должностей (серверная 0174; EAV position_ref остаётся архивом).
+export const directoryPositions = sqliteTable('directory_positions', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  category: text('category'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  lastServerSeq: integer('last_server_seq'),
+  deletedAt: integer('deleted_at'),
+  syncStatus: text('sync_status').notNull().default('synced'),
+});
+
 // B5b: строгие реплики складских справочников (зеркало EAV, серверные миграции 0169+).
 export const directoryNomenclatureGroups = sqliteTable('directory_nomenclature_groups', {
   id: text('id').primaryKey(),
