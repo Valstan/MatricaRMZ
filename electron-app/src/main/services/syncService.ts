@@ -67,6 +67,7 @@ import {
   directoryServices,
   directoryStockWriteOffReasons,
   directoryCategories,
+  directoryPositions,
   directoryToolProperties,
   directoryUnits,
   erpToolInstances,
@@ -2490,6 +2491,7 @@ async function applyPulledChanges(
     [SyncTableName.DirectoryUnits]: [],
     [SyncTableName.DirectoryStockWriteOffReasons]: [],
     [SyncTableName.DirectoryCategories]: [],
+    [SyncTableName.DirectoryPositions]: [],
     [SyncTableName.DirectoryToolProperties]: [],
     [SyncTableName.ErpToolInstances]: [],
     [SyncTableName.ErpContractPaymentSlots]: [],
@@ -3015,6 +3017,21 @@ async function applyPulledChanges(
             id: payload.id,
             name: String(payload.name ?? ''),
             parentId: payload.parent_id ?? null,
+            createdAt: payload.created_at,
+            updatedAt: payload.updated_at,
+            lastServerSeq: payload.last_server_seq ?? null,
+            deletedAt: payload.deleted_at ?? null,
+            syncStatus: 'synced',
+          });
+        }
+        break;
+      case SyncTableName.DirectoryPositions:
+        {
+          const payload = payloadRaw;
+          groups[SyncTableName.DirectoryPositions].push({
+            id: payload.id,
+            name: String(payload.name ?? ''),
+            category: payload.category ?? null,
             createdAt: payload.created_at,
             updatedAt: payload.updated_at,
             lastServerSeq: payload.last_server_seq ?? null,
@@ -5356,6 +5373,18 @@ async function applyPulledChanges(
     await upsertPulledRowsInChunks(db, directoryCategories, groups[SyncTableName.DirectoryCategories], directoryCategories.id, {
       name: sql`excluded.name`,
       parentId: sql`excluded.parent_id`,
+      updatedAt: sql`excluded.updated_at`,
+      lastServerSeq: sql`excluded.last_server_seq`,
+      deletedAt: sql`excluded.deleted_at`,
+      syncStatus: 'synced',
+    });
+  }
+
+  if (groups[SyncTableName.DirectoryPositions].length > 0) {
+    emitApply(SyncTableName.DirectoryPositions, groups[SyncTableName.DirectoryPositions].length);
+    await upsertPulledRowsInChunks(db, directoryPositions, groups[SyncTableName.DirectoryPositions], directoryPositions.id, {
+      name: sql`excluded.name`,
+      category: sql`excluded.category`,
       updatedAt: sql`excluded.updated_at`,
       lastServerSeq: sql`excluded.last_server_seq`,
       deletedAt: sql`excluded.deleted_at`,

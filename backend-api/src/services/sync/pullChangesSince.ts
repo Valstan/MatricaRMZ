@@ -46,6 +46,7 @@ import {
   erpProductCardNumbers,
   directoryEngineBrands,
   directoryCategories,
+  directoryPositions,
   directoryNomenclatureGroups,
   directoryServices,
   directoryStockWriteOffReasons,
@@ -175,6 +176,10 @@ const PG_SYNC_TABLES: Record<
   [SyncTableName.DirectoryCategories]: {
     drizzle: directoryCategories,
     toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryCategories, r),
+  },
+  [SyncTableName.DirectoryPositions]: {
+    drizzle: directoryPositions,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryPositions, r),
   },
   [SyncTableName.DirectoryToolProperties]: {
     drizzle: directoryToolProperties,

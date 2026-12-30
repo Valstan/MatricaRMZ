@@ -11,9 +11,8 @@
  *   - собрать DISTINCT непустые `role` сотрудников;
  *   - отбросить чисто-числовой мусор (`888`, `333` …) и пустые;
  *   - кейс-нечувствительный дедуп внутри набора и против существующего справочника;
- *   - недостающие — создать как `position_ref` + атрибут `name` (штатный mutation-путь
- *     createEntity + setEntityAttribute → recordSyncChanges, реальный superadmin-актор +
- *     allowSyncConflicts → доезжают клиентам через sync, см. GOTCHAS M6/M15).
+ *   - недостающие — создать в строгой `directory_positions` (B5d; дверь-сервис пишет
+ *     строку pending + entities-строку, публикатор словарей развозит её клиентам).
  *   - дубли ВНУТРИ справочника только репортятся (удаление — вручную, не авто).
  *
  * Dry-run по умолчанию (НИКАКИХ записей). Флаги:
@@ -26,7 +25,7 @@
 import 'dotenv/config';
 
 import { pool } from '../database/db.js';
-import { createEntity, setEntityAttribute } from '../services/adminMasterdataService.js';
+import { createDirectoryPosition } from '../services/directoryPositionStrictService.js';
 
 const APPLY = process.argv.includes('--apply');
 const actorArg = process.argv.find((a) => a.startsWith('--actor='));
@@ -108,15 +107,8 @@ async function loadEmployeeRoles(employeeTypeId: string): Promise<Array<{ value:
 }
 
 /** Существующие должности справочника: name → entityId (для дедупа и отчёта о дублях). */
-async function loadDirectoryPositions(positionTypeId: string): Promise<Array<{ id: string; name: string }>> {
-  const nameDef = await getAttrDefId(positionTypeId, 'name');
-  const r = await pool.query(
-    `select e.id::text as id, trim(both '"' from av.value_json) as name
-       from entities e
-       join attribute_values av on av.entity_id=e.id and av.attribute_def_id=$1 and av.deleted_at is null
-      where e.type_id=$2 and e.deleted_at is null`,
-    [nameDef, positionTypeId],
-  );
+async function loadDirectoryPositions(): Promise<Array<{ id: string; name: string }>> {
+  const r = await pool.query(`select id::text as id, name from directory_positions where deleted_at is null`);
   return r.rows.map((row: any) => ({ id: String(row.id), name: String(row.name ?? '').trim() })).filter((x: { name: string }) => x.name.length > 0);
 }
 
@@ -125,12 +117,12 @@ async function main() {
   log(APPLY ? '!!! РЕЖИМ ЗАПИСИ (--apply) !!!' : '--- DRY-RUN (без записей; --apply для выполнения) ---');
 
   const employeeTypeId = await getEntityTypeId('employee');
-  const positionTypeId = await getEntityTypeId('position_ref');
+  await getEntityTypeId('position_ref');
   const actor = await resolveActor(employeeTypeId);
   log(`actor: ${actor.username} (${actor.id})`);
 
   const roles = await loadEmployeeRoles(employeeTypeId);
-  const directory = await loadDirectoryPositions(positionTypeId);
+  const directory = await loadDirectoryPositions();
   log(`должностей у сотрудников (DISTINCT непустых): ${roles.length}`);
   log(`в справочнике сейчас: ${directory.length}\n`);
 
@@ -179,18 +171,13 @@ async function main() {
   log(`\n=== ЗАПИСЬ ===`);
   let created = 0;
   for (const p of toCreate) {
-    const ce = await createEntity(actor, positionTypeId);
-    if (!ce.ok) {
-      log(`   ✗ create «${p.name}»: ${(ce as any).error}`);
-      continue;
-    }
-    const res = await setEntityAttribute(actor, ce.id, 'name', p.name, { allowSyncConflicts: true });
+    const res = await createDirectoryPosition({ name: p.name }, actor);
     if (!res.ok) {
-      log(`   ✗ setAttr name «${p.name}» (${ce.id}): ${(res as any).error}`);
+      log(`   ✗ create «${p.name}»: ${res.error}`);
       continue;
     }
     created++;
-    log(`   + «${p.name}» (${ce.id})`);
+    log(`   + «${p.name}» (${res.row.id})`);
   }
 
   log(`\n=== ИТОГО (applied) ===`);

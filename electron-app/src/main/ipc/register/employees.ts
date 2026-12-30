@@ -4,11 +4,17 @@ import { ipcMain } from 'electron';
 
 import type { IpcContext } from '../ipcContext.js';
 import { isViewMode, requireAnyPermOrResult, requirePermOrResult, viewModeWriteError } from '../ipcContext.js';
-import { createEntity, getEntityDetails, getEntityTypeIdByCode, listEntitiesByType, listEntitiesByTypeWithAttrs, setEntityAttribute, softDeleteEntity } from '../../services/entityService.js';
+import { getEntityDetails, getEntityTypeIdByCode, listEntitiesByType, softDeleteEntity } from '../../services/entityService.js';
 import { analyzeEmployeeDuplicatesRemote, checkEmployeeCardKeyRemote, deleteEmployeeRemote, findEmployeeDuplicatesRemote, getSectionMembershipByLogin, getSectionMembershipByLoginWithSource, getSectionMembershipByUserId, listEmployeeAttributeDefs, listEmployeesSummary, mergeEmployeeDuplicatesRemote, mergeEmployeesToServer, recordEmployeeDuplicateOverrideRemote, removeDuplicateEmployeeRemote } from '../../services/employeeService.js';
 import { saveEmployeeCardGated } from '../../services/employeeCardWrite.js';
 import { adminResyncEmployees, viewUserPermissions } from '../../services/adminUsersService.js';
 import { EMPLOYEE_SIZE_ATTR_CODES, type SectionMembershipSource } from '@matricarmz/shared';
+import {
+  createPositionViaDoor,
+  listPositionsReplica,
+  listPositionsWithAttrsReplica,
+  positionTypeId,
+} from '../../services/directoryPositionsReplica.js';
 
 /**
  * Ключ сравнения должностей: регистр, ё→е и лишние пробелы не должны плодить дубли
@@ -246,9 +252,9 @@ export function registerEmployeesIpc(ctx: IpcContext) {  // Self-read собст
   ipcMain.handle('employees:positions:list', async () => {
     const gate = await requirePermOrResult(ctx, 'employees.view');
     if (!gate.ok) return [];
-    const typeId = await getEntityTypeIdByCode(ctx.dataDb(), 'position_ref');
+    const typeId = await positionTypeId(ctx.dataDb());
     if (!typeId) return [];
-    return listEntitiesByType(ctx.dataDb(), typeId);
+    return listPositionsReplica(ctx.dataDb(), typeId);
   });
 
   ipcMain.handle('employees:positions:create', async (_e, label: string) => {
@@ -259,19 +265,18 @@ export function registerEmployeesIpc(ctx: IpcContext) {  // Self-read собст
     if (!gate.ok) return gate;
     const name = String(label ?? '').trim();
     if (!name) return { ok: false as const, error: 'пустое название должности' };
-    const typeId = await getEntityTypeIdByCode(ctx.dataDb(), 'position_ref');
+    const typeId = await positionTypeId(ctx.dataDb());
     if (!typeId) return { ok: false as const, error: 'справочник должностей не найден' };
     // Двое кадровиков вводят одну должность — возвращаем существующую, а не
     // вторую строку в справочнике.
     const key = normalizePositionKey(name);
-    const existing = await listEntitiesByTypeWithAttrs(ctx.dataDb(), typeId);
+    const existing = await listPositionsWithAttrsReplica(ctx.dataDb());
     const hit = existing.find((row) => normalizePositionKey(String(row.attributes['name'] ?? '')) === key);
     if (hit) return { ok: true as const, id: hit.id, reused: true };
-    const created = await createEntity(ctx.dataDb(), typeId);
+    const created = await createPositionViaDoor(ctx, ctx.dataDb(), { name }, typeId);
     if (!created.ok) return created;
-    const saved = await setEntityAttribute(ctx.dataDb(), created.id, 'name', name);
-    if (!saved.ok) return saved;
-    return { ok: true as const, id: created.id, reused: false };
+    if (created.existing) return { ok: true as const, id: created.row.id, reused: true };
+    return { ok: true as const, id: created.row.id, reused: false };
   });
 
   ipcMain.handle('employees:defs', async () => {

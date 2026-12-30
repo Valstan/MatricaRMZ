@@ -108,6 +108,8 @@ export const SYNC_TABLE_OWNERSHIP: Readonly<Record<SyncTableName, SyncTableOwner
   [SyncTableName.DirectoryStockWriteOffReasons]: { owner: 'server', why: 'триггеры mirror_directory_stock_write_off_reason_* + публикатор словарей' },
   // B5d: категории — строгая таблица, пишут только серверная дверь + публикатор словарей.
   [SyncTableName.DirectoryCategories]: { owner: 'server', why: 'дверь /categories + публикатор словарей' },
+  // B5d: должности — строгая таблица, пишут только серверная дверь + публикатор словарей.
+  [SyncTableName.DirectoryPositions]: { owner: 'server', why: 'дверь /positions + публикатор словарей' },
   // B5c-2: инструмент и справочник свойств — строгие таблицы, клиенты пишут push-ом
   // (офлайн, как было у EAV); требование — masterdata.edit в TABLE_REQUIREMENT.
   [SyncTableName.ErpToolInstances]: { owner: 'permission' },
@@ -335,6 +337,7 @@ const TABLE_REQUIREMENT: Record<string, LedgerWriteRequirement> = {
   [SyncTableName.DirectoryUnits]: { kind: 'superadmin' },
   [SyncTableName.DirectoryStockWriteOffReasons]: { kind: 'superadmin' },
   [SyncTableName.DirectoryCategories]: { kind: 'superadmin' },
+  [SyncTableName.DirectoryPositions]: { kind: 'superadmin' },
   [SyncTableName.ErpToolInstances]: { kind: 'permission', code: PermissionCode.MasterDataEdit },
   [SyncTableName.DirectoryToolProperties]: { kind: 'permission', code: PermissionCode.MasterDataEdit },
   [SyncTableName.Users]: { kind: 'superadmin' },

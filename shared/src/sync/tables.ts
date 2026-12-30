@@ -59,6 +59,9 @@ export const SyncTableName = {
   // B5d: категории — строгая directory_categories (pull-only, дверь + публикатор словарей);
   // EAV-коды category заморожены.
   DirectoryCategories: 'directory_categories',
+  // B5d: должности — строгая directory_positions (pull-only, дверь + публикатор);
+  // EAV-коды position_ref заморожены.
+  DirectoryPositions: 'directory_positions',
   Users: 'users',
   UserSectionAccess: 'user_section_access',
   // Платежи контрактов (план contract-payments-strict-2026-10): строгие нормализованные

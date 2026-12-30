@@ -60,6 +60,16 @@ import {
   listCategoriesWithAttrsReplica,
   patchCategoryViaDoor,
 } from '../../services/directoryCategoriesReplica.js';
+import {
+  createPositionViaDoor,
+  deletePositionViaDoor,
+  getPositionDetailsReplica,
+  isPositionEntity,
+  isPositionTypeId,
+  listPositionsReplica,
+  listPositionsWithAttrsReplica,
+  patchPositionViaDoor,
+} from '../../services/directoryPositionsReplica.js';
 import { adminResyncAllMasterdata, adminResyncEntityType } from '../../services/adminMasterdataRemoteService.js';
 import { getDirectoryService, listDirectoryServices } from '../../services/directoryServicesReplica.js';
 import {
@@ -194,12 +204,14 @@ export function registerAdminIpc(ctx: IpcContext) {
     const gate = await requirePermOrResult(ctx, 'masterdata.view');
     if (!gate.ok) return [];
     if (await isCategoryTypeId(ctx.dataDb(), entityTypeId)) return listCategoriesReplica(ctx.dataDb(), String(entityTypeId));
+    if (await isPositionTypeId(ctx.dataDb(), entityTypeId)) return listPositionsReplica(ctx.dataDb(), String(entityTypeId));
     return listEntitiesByType(ctx.dataDb(), entityTypeId);
   });
   ipcMain.handle('admin:entities:listByEntityTypeWithAttrs', async (_e, entityTypeId: string) => {
     const gate = await requirePermOrResult(ctx, 'masterdata.view');
     if (!gate.ok) return [];
     if (await isCategoryTypeId(ctx.dataDb(), entityTypeId)) return listCategoriesWithAttrsReplica(ctx.dataDb());
+    if (await isPositionTypeId(ctx.dataDb(), entityTypeId)) return listPositionsWithAttrsReplica(ctx.dataDb());
     return listEntitiesByTypeWithAttrs(ctx.dataDb(), entityTypeId);
   });
   ipcMain.handle('admin:entities:create', async (_e, entityTypeId: string) => {
@@ -210,6 +222,10 @@ export function registerAdminIpc(ctx: IpcContext) {
       const r = await createCategoryViaDoor(ctx, ctx.dataDb(), {}, String(entityTypeId));
       return r.ok ? { ok: true as const, id: r.row.id } : { ok: false as const, error: r.error };
     }
+    if (await isPositionTypeId(ctx.dataDb(), entityTypeId)) {
+      const r = await createPositionViaDoor(ctx, ctx.dataDb(), {}, String(entityTypeId));
+      return r.ok ? { ok: true as const, id: r.row.id } : { ok: false as const, error: r.error };
+    }
     return createEntity(ctx.dataDb(), entityTypeId);
   });
   ipcMain.handle('admin:entities:get', async (_e, id: string, fallbackTypeId?: string) => {
@@ -217,6 +233,8 @@ export function registerAdminIpc(ctx: IpcContext) {
     if (!gate.ok) throw new Error('permission denied: masterdata.view');
     const category = await getCategoryDetailsReplica(ctx.dataDb(), id, fallbackTypeId);
     if (category) return category;
+    const position = await getPositionDetailsReplica(ctx.dataDb(), id, fallbackTypeId);
+    if (position) return position;
     return getEntityDetails(ctx.dataDb(), id, fallbackTypeId);
   });
   ipcMain.handle('admin:entities:setAttr', async (_e, entityId: string, code: string, value: unknown, fallbackTypeId?: string) => {
@@ -241,6 +259,17 @@ export function registerAdminIpc(ctx: IpcContext) {
             : null;
       if (!patch) return { ok: false as const, error: `Атрибут «${code}» категории не редактируется` };
       const r = await patchCategoryViaDoor(ctx, ctx.dataDb(), entityId, patch);
+      return r.ok ? { ok: true as const } : { ok: false as const, error: r.error };
+    }
+    if (await isPositionEntity(ctx.dataDb(), entityId)) {
+      const patch =
+        code === 'name'
+          ? { name: String(value ?? '') }
+          : code === 'category'
+            ? { category: value == null || value === '' ? null : String(value) }
+            : null;
+      if (!patch) return { ok: false as const, error: `Атрибут «${code}» должности не редактируется` };
+      const r = await patchPositionViaDoor(ctx, ctx.dataDb(), entityId, patch);
       return r.ok ? { ok: true as const } : { ok: false as const, error: r.error };
     }
     // Карточка сотрудника — та же дверь записи, что и у кадровой карточки. Иначе гейт
@@ -293,6 +322,15 @@ export function registerAdminIpc(ctx: IpcContext) {
       const r = await deleteCategoryViaDoor(ctx, ctx.dataDb(), entityId);
       return r.ok ? { ok: true as const, touched: links.touched } : { ok: false as const, error: r.error };
     }
+    if (await isPositionEntity(ctx.dataDb(), entityId)) {
+      const links = await resolveIncomingReferencesAndSoftDelete(ctx.dataDb(), entityId, {
+        ...opts,
+        skipTargetSoftDelete: true,
+      });
+      if (!links.ok) return links;
+      const r = await deletePositionViaDoor(ctx, ctx.dataDb(), entityId);
+      return r.ok ? { ok: true as const, touched: links.touched } : { ok: false as const, error: r.error };
+    }
     return resolveIncomingReferencesAndSoftDelete(ctx.dataDb(), entityId, opts);
   });
   ipcMain.handle('admin:entities:detachLinksAndDelete', async (_e, entityId: string) => {
@@ -307,6 +345,14 @@ export function registerAdminIpc(ctx: IpcContext) {
       const r = await deleteCategoryViaDoor(ctx, ctx.dataDb(), entityId);
       return r.ok ? { ok: true as const, detached: links.detached } : { ok: false as const, error: r.error };
     }
+    if (await isPositionEntity(ctx.dataDb(), entityId)) {
+      const links = await detachIncomingLinksAndSoftDeleteEntity(ctx.dataDb(), entityId, {
+        skipTargetSoftDelete: true,
+      });
+      if (!links.ok) return links;
+      const r = await deletePositionViaDoor(ctx, ctx.dataDb(), entityId);
+      return r.ok ? { ok: true as const, detached: links.detached } : { ok: false as const, error: r.error };
+    }
     return detachIncomingLinksAndSoftDeleteEntity(ctx.dataDb(), entityId);
   });
   ipcMain.handle('admin:entities:softDelete', async (_e, entityId: string) => {
@@ -316,6 +362,10 @@ export function registerAdminIpc(ctx: IpcContext) {
     if (!gate.ok) return gate as any;
     if (await isCategoryEntity(ctx.dataDb(), entityId)) {
       const r = await deleteCategoryViaDoor(ctx, ctx.dataDb(), entityId);
+      return r.ok ? { ok: true as const } : { ok: false as const, error: r.error };
+    }
+    if (await isPositionEntity(ctx.dataDb(), entityId)) {
+      const r = await deletePositionViaDoor(ctx, ctx.dataDb(), entityId);
       return r.ok ? { ok: true as const } : { ok: false as const, error: r.error };
     }
     return softDeleteEntity(ctx.dataDb(), entityId);

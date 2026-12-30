@@ -925,6 +925,7 @@
         "electron-app/src/main/services/criticalEventsService.ts",
         "electron-app/src/main/services/deletedObjectsService.ts",
         "electron-app/src/main/services/directoryCategoriesReplica.ts",
+        "electron-app/src/main/services/directoryPositionsReplica.ts",
         "electron-app/src/main/services/emergencyUpdate.ts",
         "electron-app/src/main/services/employeeService.ts",
         "electron-app/src/main/services/erpService.ts",
@@ -1571,6 +1572,7 @@
         "backend-api/src/index.ts",
         "backend-api/src/scripts/backfillContractSectionTokens.ts",
         "backend-api/src/scripts/backfillDirectoryPartsMetadata.ts",
+        "backend-api/src/scripts/backfillEmployeePositions.ts",
         "backend-api/src/scripts/backfillEngineBrandNomenclature.ts",
         "backend-api/src/scripts/backfillEngineCardUpdatedAt.ts",
         "backend-api/src/scripts/backfillEngineReclamations.ts",
@@ -1632,6 +1634,7 @@
         "backend-api/src/services/diagnosticsSyncPipelineService.ts",
         "backend-api/src/services/directoryCategoryStrictService.ts",
         "backend-api/src/services/directoryPartsDedupeService.ts",
+        "backend-api/src/services/directoryPositionStrictService.ts",
         "backend-api/src/services/employeeAuthService.ts",
         "backend-api/src/services/employeeDedupeService.ts",
         "backend-api/src/services/employeeReferenceRepoint.ts",
@@ -2499,109 +2502,109 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>ai": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>android-app": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>backend": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>children-org-contract": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>contracts": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>contracts-contract": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>electron-main": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>electron-renderer": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>engines": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>engines-contract": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>part-lots": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>part-lots-contract": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>ppe": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>production-program": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>production-program-contract": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>reports": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>scripts": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>shared-other": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>sync": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>warehouse": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>warehouse-contract": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "valentinki-contract>shared-other": {
       "fingerprint": "9e0de270ae13ee66df3a92dcd491978cc3865ab9ff72b5c0acda08200c6cc5e5",
@@ -2679,49 +2682,49 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "http-contract>ai": {
-      "fingerprint": "b49fa733473aa7b0430feed32df2d3e73945a769337c5b22074ae23eaecae947",
+      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
       "at": "2026-12-30",
-      "note": "B5d: добавлены /categories — потребители проверены, маршрут использует только клиентский directoryCategoriesReplica; остальные модули не затронуты"
+      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
     },
     "http-contract>android-app": {
-      "fingerprint": "b49fa733473aa7b0430feed32df2d3e73945a769337c5b22074ae23eaecae947",
+      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
       "at": "2026-12-30",
-      "note": "B5d: добавлены /categories — потребители проверены, маршрут использует только клиентский directoryCategoriesReplica; остальные модули не затронуты"
+      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
     },
     "http-contract>backend": {
-      "fingerprint": "b49fa733473aa7b0430feed32df2d3e73945a769337c5b22074ae23eaecae947",
+      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
       "at": "2026-12-30",
-      "note": "B5d: добавлены /categories — потребители проверены, маршрут использует только клиентский directoryCategoriesReplica; остальные модули не затронуты"
+      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
     },
     "http-contract>client-core": {
-      "fingerprint": "b49fa733473aa7b0430feed32df2d3e73945a769337c5b22074ae23eaecae947",
+      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
       "at": "2026-12-30",
-      "note": "B5d: добавлены /categories — потребители проверены, маршрут использует только клиентский directoryCategoriesReplica; остальные модули не затронуты"
+      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
     },
     "http-contract>electron-main": {
-      "fingerprint": "b49fa733473aa7b0430feed32df2d3e73945a769337c5b22074ae23eaecae947",
+      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
       "at": "2026-12-30",
-      "note": "B5d: добавлены /categories — потребители проверены, маршрут использует только клиентский directoryCategoriesReplica; остальные модули не затронуты"
+      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
     },
     "http-contract>engines": {
-      "fingerprint": "b49fa733473aa7b0430feed32df2d3e73945a769337c5b22074ae23eaecae947",
+      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
       "at": "2026-12-30",
-      "note": "B5d: добавлены /categories — потребители проверены, маршрут использует только клиентский directoryCategoriesReplica; остальные модули не затронуты"
+      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
     },
     "http-contract>ipc-contract": {
-      "fingerprint": "b49fa733473aa7b0430feed32df2d3e73945a769337c5b22074ae23eaecae947",
+      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
       "at": "2026-12-30",
-      "note": "B5d: добавлены /categories — потребители проверены, маршрут использует только клиентский directoryCategoriesReplica; остальные модули не затронуты"
+      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
     },
     "http-contract>part-lots": {
-      "fingerprint": "b49fa733473aa7b0430feed32df2d3e73945a769337c5b22074ae23eaecae947",
+      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
       "at": "2026-12-30",
-      "note": "B5d: добавлены /categories — потребители проверены, маршрут использует только клиентский directoryCategoriesReplica; остальные модули не затронуты"
+      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
     },
     "http-contract>reports": {
-      "fingerprint": "b49fa733473aa7b0430feed32df2d3e73945a769337c5b22074ae23eaecae947",
+      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
       "at": "2026-12-30",
-      "note": "B5d: добавлены /categories — потребители проверены, маршрут использует только клиентский directoryCategoriesReplica; остальные модули не затронуты"
+      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
     },
     "ipc-contract>ai": {
       "fingerprint": "3cf0bfa523b213abc43bbc95858de0baf5fe94ef99468fd872527e773d4eeeb9",
@@ -2774,14 +2777,14 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>http-contract": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "sync-contract>ipc-contract": {
-      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
+      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
       "at": "2026-12-30",
-      "note": "B5d: добавлена pull-only directory_categories — реплика/apply/errorRecovery/print проверены; остальные потребители EAV-типов не затронуты"
+      "note": "B5d: добавлена pull-only directory_positions — реплика/apply/errorRecovery проверены; остальные потребители не затронуты"
     },
     "warehouse-contract>ipc-contract": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",

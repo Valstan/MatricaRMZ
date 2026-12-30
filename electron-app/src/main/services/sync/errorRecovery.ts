@@ -96,6 +96,7 @@ export const DRIZZLE_TABLE_MAP: Record<SyncTableName, any> = {
   [SyncTableName.DirectoryUnits]: undefined,
   [SyncTableName.DirectoryStockWriteOffReasons]: undefined,
   [SyncTableName.DirectoryCategories]: undefined,
+  [SyncTableName.DirectoryPositions]: undefined,
   // B5c-2: инструмент и справочник свойств пишут клиенты push-ом — ошибки чинятся.
   [SyncTableName.DirectoryToolProperties]: directoryToolProperties,
   [SyncTableName.ErpToolInstances]: erpToolInstances,
