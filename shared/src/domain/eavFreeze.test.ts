@@ -79,6 +79,13 @@ describe('C5: заморозка EAV-кодов договора/контраг�
     expect(frozenEavAttrReason('tool', 'name')).toBe('forbidden:frozen_eav_attr:tool.name');
   });
 
+  it('B5d: категории закрыты в EAV (имя и дерево parent_id)', () => {
+    expect(isFrozenEavAttr('category', 'name')).toBe(true);
+    expect(isFrozenEavAttr('category', 'parent_id')).toBe(true);
+    expect(isFrozenEavAttr('category', 'attachments')).toBe(false);
+    expect(frozenEavAttrReason('category', 'name')).toBe('forbidden:frozen_eav_attr:category.name');
+  });
+
   it('причина отказа называет пару (тип, код)', () => {
     expect(frozenEavAttrReason('contract', 'number')).toBe('forbidden:frozen_eav_attr:contract.number');
   });

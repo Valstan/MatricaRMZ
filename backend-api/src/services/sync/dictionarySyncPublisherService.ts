@@ -24,6 +24,7 @@ import { ne } from 'drizzle-orm';
 
 import { db } from '../../database/db.js';
 import {
+  directoryCategories,
   directoryEngineBrands,
   directoryNomenclatureGroups,
   directoryServices,
@@ -133,6 +134,17 @@ export function toServiceInput(r: Record<string, unknown>): SyncWriteInput {
     unit: row['unit'] == null ? null : String(row['unit']),
     price: row['price'] == null ? null : Number(row['price']),
     engine_brand_ids_json: row['engineBrandIdsJson'] == null ? null : String(row['engineBrandIdsJson']),
+    created_at: Number(row['createdAt']),
+    updated_at: Number(row['updatedAt']),
+    deleted_at: row['deletedAt'] == null ? null : Number(row['deletedAt']),
+  }));
+}
+
+export function toDirectoryCategoryInput(r: Record<string, unknown>): SyncWriteInput {
+  return toInput(SyncTableName.DirectoryCategories, r, (row) => ({
+    id: String(row['id']),
+    name: String(row['name'] ?? ''),
+    parent_id: row['parentId'] == null ? null : String(row['parentId']),
     created_at: Number(row['createdAt']),
     updated_at: Number(row['updatedAt']),
     deleted_at: row['deletedAt'] == null ? null : Number(row['deletedAt']),
@@ -348,6 +360,7 @@ export async function publishPendingDictionaries(): Promise<number> {
     { table: erpContracts, toInput: toContractInput },
     { table: directoryEngineBrands, toInput: toEngineBrandInput },
     { table: directoryServices, toInput: toServiceInput },
+    { table: directoryCategories, toInput: toDirectoryCategoryInput },
     { table: directoryNomenclatureGroups, toInput: toNomenclatureGroupInput },
     { table: directoryUnits, toInput: toUnitInput },
     { table: directoryStockWriteOffReasons, toInput: toStockWriteOffReasonInput },

@@ -996,7 +996,11 @@ export async function findDuplicateEntities(
   return candidates.sort((a, b) => b.score - a.score).slice(0, 10);
 }
 
-export async function detachIncomingLinksAndSoftDeleteEntity(db: BetterSQLite3Database, entityId: string): Promise<{ ok: true; detached: number } | { ok: false; error: string }> {
+export async function detachIncomingLinksAndSoftDeleteEntity(
+  db: BetterSQLite3Database,
+  entityId: string,
+  opts: { skipTargetSoftDelete?: boolean } = {},
+): Promise<{ ok: true; detached: number } | { ok: false; error: string }> {
   try {
     const ts = nowMs();
     const rows = await findIncomingLinkRows(db, entityId);
@@ -1009,8 +1013,10 @@ export async function detachIncomingLinksAndSoftDeleteEntity(db: BetterSQLite3Da
       await db.update(entities).set({ updatedAt: ts, syncStatus: 'pending' }).where(eq(entities.id, r.fromEntityId));
     }
 
-    const del = await softDeleteEntity(db, entityId);
-    if (!del.ok) return { ok: false, error: del.error ?? 'delete failed' };
+    if (!opts.skipTargetSoftDelete) {
+      const del = await softDeleteEntity(db, entityId);
+      if (!del.ok) return { ok: false, error: del.error ?? 'delete failed' };
+    }
     return { ok: true, detached: rows.length };
   } catch (e) {
     return { ok: false, error: String(e) };
@@ -1057,7 +1063,7 @@ function rewriteMetaReferences(node: unknown, target: string, replacement: strin
 export async function resolveIncomingReferencesAndSoftDelete(
   db: BetterSQLite3Database,
   entityId: string,
-  opts: { mode: ReferenceResolutionMode; replacementId?: string },
+  opts: { mode: ReferenceResolutionMode; replacementId?: string; skipTargetSoftDelete?: boolean },
 ): Promise<{ ok: true; touched: number } | { ok: false; error: string }> {
   try {
     const ts = nowMs();
@@ -1148,8 +1154,10 @@ export async function resolveIncomingReferencesAndSoftDelete(
       }
     }
 
-    const del = await softDeleteEntity(db, entityId);
-    if (!del.ok) return { ok: false, error: del.error ?? 'delete failed' };
+    if (!opts.skipTargetSoftDelete) {
+      const del = await softDeleteEntity(db, entityId);
+      if (!del.ok) return { ok: false, error: del.error ?? 'delete failed' };
+    }
     return { ok: true, touched };
   } catch (e) {
     return { ok: false, error: String(e) };

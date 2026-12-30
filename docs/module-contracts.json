@@ -2,7 +2,7 @@
   "version": 1,
   "providers": {
     "sync-contract": {
-      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
+      "fingerprint": "d4f4caa9ec91d903c33518ba01b8d0fdd80ed2e4f1d46136ac101a2c664a94c8",
       "items": [
         "sync:ai_chat_requests",
         "sync:ai_chat_requests.answer_files_json",
@@ -106,6 +106,15 @@
         "sync:chat_rooms.sync_status",
         "sync:chat_rooms.title",
         "sync:chat_rooms.updated_at",
+        "sync:directory_categories",
+        "sync:directory_categories.created_at",
+        "sync:directory_categories.deleted_at",
+        "sync:directory_categories.id",
+        "sync:directory_categories.last_server_seq",
+        "sync:directory_categories.name",
+        "sync:directory_categories.parent_id",
+        "sync:directory_categories.sync_status",
+        "sync:directory_categories.updated_at",
         "sync:directory_engine_brands",
         "sync:directory_engine_brands.created_at",
         "sync:directory_engine_brands.deleted_at",
@@ -4614,7 +4623,7 @@
       ]
     },
     "http-contract": {
-      "fingerprint": "6c1f46a66b9b26f61da4b266915c3cb7daa3a21baedc8bbe9d68f8f130c2f779",
+      "fingerprint": "b49fa733473aa7b0430feed32df2d3e73945a769337c5b22074ae23eaecae947",
       "items": [
         "http:DELETE /admin/clients/:clientId",
         "http:DELETE /ai/conversations/:id",
@@ -4686,6 +4695,7 @@
         "http:GET /backups/nightly",
         "http:GET /backups/nightly/:date/download",
         "http:GET /backups/nightly/:date/url",
+        "http:GET /categories/:id",
         "http:GET /changes",
         "http:GET /chat/admin/pair",
         "http:GET /chat/export",
@@ -4897,6 +4907,9 @@
         "http:POST /auth/register",
         "http:POST /auth/release-token",
         "http:POST /backups/nightly/run",
+        "http:POST /categories",
+        "http:POST /categories/:id/delete",
+        "http:POST /categories/:id/patch",
         "http:POST /changes/:id/apply",
         "http:POST /changes/:id/reject",
         "http:POST /chat/mark-read",

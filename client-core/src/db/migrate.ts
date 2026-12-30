@@ -370,6 +370,19 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
     );
     CREATE INDEX IF NOT EXISTS directory_tool_properties_name_idx ON directory_tool_properties(name);
 
+    CREATE TABLE IF NOT EXISTS directory_categories (
+      id text PRIMARY KEY NOT NULL,
+      name text NOT NULL,
+      parent_id text,
+      created_at integer NOT NULL,
+      updated_at integer NOT NULL,
+      last_server_seq integer,
+      deleted_at integer,
+      sync_status text NOT NULL DEFAULT 'synced'
+    );
+    CREATE INDEX IF NOT EXISTS directory_categories_name_idx ON directory_categories(name);
+    CREATE INDEX IF NOT EXISTS directory_categories_parent_idx ON directory_categories(parent_id);
+
     CREATE TABLE IF NOT EXISTS erp_engine_cards (
       id text PRIMARY KEY NOT NULL,
       engine_number text,
