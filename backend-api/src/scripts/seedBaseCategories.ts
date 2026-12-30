@@ -3,8 +3,9 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { AttributeDataType, EntityTypeCode } from '@matricarmz/shared';
 
 import { db } from '../database/db.js';
-import { attributeDefs, attributeValues, entities, entityTypes } from '../database/schema.js';
-import { createEntity, setEntityAttribute, upsertAttributeDef, upsertEntityType } from '../services/adminMasterdataService.js';
+import { attributeDefs, directoryCategories, entityTypes } from '../database/schema.js';
+import { createDirectoryCategory } from '../services/directoryCategoryStrictService.js';
+import { upsertAttributeDef, upsertEntityType } from '../services/adminMasterdataService.js';
 
 const ACTOR = { id: '', username: 'system' };
 
@@ -39,38 +40,29 @@ async function ensureAttrDef(entityTypeId: string, code: string, name: string, d
   return r.id;
 }
 
-async function findCategoryByName(categoryTypeId: string, nameDefId: string, name: string) {
+async function findCategoryByName(name: string) {
   const rows = await db
-    .select({ entityId: attributeValues.entityId })
-    .from(attributeValues)
-    .innerJoin(entities, eq(attributeValues.entityId, entities.id))
-    .where(
-      and(
-        eq(attributeValues.attributeDefId, nameDefId as any),
-        eq(attributeValues.valueJson, JSON.stringify(name)),
-        isNull(attributeValues.deletedAt),
-        isNull(entities.deletedAt),
-        eq(entities.typeId, categoryTypeId as any),
-      ),
-    )
+    .select({ id: directoryCategories.id })
+    .from(directoryCategories)
+    .where(and(eq(directoryCategories.name, name), isNull(directoryCategories.deletedAt)))
     .limit(1);
-  return rows[0]?.entityId ? String(rows[0].entityId) : null;
+  return rows[0] ? String(rows[0].id) : null;
 }
 
-async function ensureCategory(categoryTypeId: string, nameDefId: string, name: string, parentId?: string | null) {
-  const existing = await findCategoryByName(categoryTypeId, nameDefId, name);
+async function ensureCategory(name: string, parentId?: string | null) {
+  const existing = await findCategoryByName(name);
   if (existing) return existing;
-  const created = await createEntity(ACTOR, categoryTypeId);
-  if (!created.ok || !created.id) throw new Error(`Не удалось создать категорию: ${name}`);
-  await setEntityAttribute(ACTOR, created.id, 'name', name);
-  if (parentId) await setEntityAttribute(ACTOR, created.id, 'parent_id', parentId);
-  return created.id;
+  const created = await createDirectoryCategory({ name, ...(parentId ? { parentId } : {}) }, ACTOR);
+  if (!created.ok) throw new Error(`Не удалось создать категорию: ${name}`);
+  return created.row.id;
 }
 
 async function main() {
+  // B5d: категории живут в строгой directory_categories; EAV-тип и его дефы остаются
+  // метаданными карточки (AdminPage), значения туда больше не пишутся.
   const categoryTypeId = await ensureEntityType(EntityTypeCode.Category, 'Категории');
-  const nameDefId = await ensureAttrDef(categoryTypeId, 'name', 'Название', AttributeDataType.Text, 10);
-  const _parentDefId = await ensureAttrDef(
+  await ensureAttrDef(categoryTypeId, 'name', 'Название', AttributeDataType.Text, 10);
+  await ensureAttrDef(
     categoryTypeId,
     'parent_id',
     'Родительская категория',
@@ -82,7 +74,7 @@ async function main() {
   const base = ['Детали', 'Двигатели', 'Канцтовары'];
   const created: string[] = [];
   for (const name of base) {
-    const id = await ensureCategory(categoryTypeId, nameDefId, name, null);
+    const id = await ensureCategory(name, null);
     created.push(id);
   }
 

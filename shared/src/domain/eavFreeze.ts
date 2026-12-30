@@ -115,6 +115,8 @@ export const FROZEN_EAV_ATTRS: Readonly<Record<string, readonly string[]>> = {
   ],
   // B5c-2: справочник свойств инструмента — строгая `directory_tool_properties`.
   tool_property: ['name', 'params'],
+  // B5d: категории — строгая directory_categories; дерево parent_id и имя в EAV закрыты.
+  category: ['name', 'parent_id'],
   engine: ENGINE_CARD_EAV_CODES,
 };
 

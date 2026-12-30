@@ -1470,6 +1470,18 @@ export const directoryToolProperties = sqliteTable('directory_tool_properties', 
   syncStatus: text('sync_status').notNull().default('synced'),
 });
 
+// B5d: строгая реплика категорий (серверная 0173; EAV category остаётся архивом).
+export const directoryCategories = sqliteTable('directory_categories', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  parentId: text('parent_id'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  lastServerSeq: integer('last_server_seq'),
+  deletedAt: integer('deleted_at'),
+  syncStatus: text('sync_status').notNull().default('synced'),
+});
+
 // B5b: строгие реплики складских справочников (зеркало EAV, серверные миграции 0169+).
 export const directoryNomenclatureGroups = sqliteTable('directory_nomenclature_groups', {
   id: text('id').primaryKey(),

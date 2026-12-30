@@ -237,6 +237,13 @@
 - Пока они в EAV, B6 (вывод четырёх EAV-таблиц из синка) невозможен: типы перестанут
   доезжать до клиентов. Это предусловие B6, а не хвост B5.
 
+- **B5d — `category` (сделано 31.12.2026, PR #2655):** строгая `directory_categories` (id =
+  `entities.id`, `name`, `parent_id`), миграция `0173` с бэкфиллом EAV (без триггеров);
+  pull-only синк, дверь `POST /categories` + `/categories/:id/patch` + `/categories/:id/delete`
+  (`masterdata.edit`), публикатор словарей; клиентский AdminPage читает реплику и пишет дверью;
+  EAV-коды `category.name`/`parent_id` заморожены. Read-only замер прода 31.12.2026: живых
+  категорий 1 (всего 3), атрибут `name` у живой, ссылок `employee.category_id` — 407.
+
 ## 2. B6 — вывод четырёх EAV-таблиц из синка
 
 - Объём: снять `entity_types`, `entities`, `attribute_defs`, `attribute_values` из

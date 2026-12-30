@@ -31,6 +31,7 @@ import {
   erpOrgEvents,
   erpGiftRecords,
   directoryEngineBrands,
+  directoryCategories,
   directoryNomenclatureGroups,
   directoryServices,
   directoryStockWriteOffReasons,
@@ -208,6 +209,10 @@ export const PG_SYNC_TABLES: Record<string, PgSyncTableEntry> = {
   [LedgerTableName.DirectoryStockWriteOffReasons]: {
     drizzle: directoryStockWriteOffReasons,
     toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryStockWriteOffReasons, r),
+  },
+  [LedgerTableName.DirectoryCategories]: {
+    drizzle: directoryCategories,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryCategories, r),
   },
   [LedgerTableName.DirectoryToolProperties]: {
     drizzle: directoryToolProperties,

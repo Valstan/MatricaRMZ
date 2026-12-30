@@ -292,6 +292,7 @@ changesRouter.get('/', async (req, res) => {
       [SyncTableName.DirectoryStockWriteOffReasons]: 'Причины списания',
       [SyncTableName.ErpToolInstances]: 'Инструменты',
       [SyncTableName.DirectoryToolProperties]: 'Свойства инструментов',
+      [SyncTableName.DirectoryCategories]: 'Категории',
       [SyncTableName.ErpRegStockBalance]: 'Остатки склада',
       [SyncTableName.ErpRegStockMovements]: 'Движения склада',
       [SyncTableName.ErpEngineInventoryLines]: 'Список деталей двигателя',

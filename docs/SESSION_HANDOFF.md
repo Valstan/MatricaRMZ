@@ -13,6 +13,7 @@
 справочники)** — #2649–#2650, **B5c-1 (зеркала инструмента и свойств)** — #2651: всё в `main`.
 **B5c-2 — флип инструмента и свойств** — PR #2652.
 **Дыра `ui_screen` в `ledgerAuthz`** — закрыта PR #2654 (построчный editor по `section_id` для всех ролей, кроме суперадмина).
+**B5d — `category`** — PR #2655: строгая `directory_categories`, дверь `/categories`, клиентская реплика, EAV `category` заморожен.
 
 ## Что сделано в этой сессии
 
@@ -34,9 +35,9 @@
 
 ## Следующий шаг
 
-**B5d — четыре типа** (см. план §1.4): дыра `ui_screen` в `ledgerAuthz` закрыта PR #2654
-(построчный editor по `section_id` для всех ролей, кроме суперадмина). Следующий шаг —
-`category` (отдельный PR), затем `position_ref` → `ui_screen` → `department` (самый большой:
+**B5d — четыре типа** (см. план §1.4): дыра `ui_screen` в `ledgerAuthz` закрыта PR #2654,
+`category` — PR #2655 (строгая `directory_categories`, дверь `/categories`, реплика, EAV заморожен).
+Следующий шаг — `position_ref` (отдельный PR), затем `ui_screen` → `department` (самый большой:
 отчёты, AI SQL, СИЗ, строгий FK `timesheets.department_id`). `position_ref` тоже не замаплен
 (его дверь опирается на `employees.create`/`employees.position.edit`) — закрыть так же, как `ui_screen`.
 После B5d — B6 (вывод EAV из синка, 426 + cold rebuild отставшим).

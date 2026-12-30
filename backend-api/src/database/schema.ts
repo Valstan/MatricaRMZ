@@ -1353,6 +1353,26 @@ export const directoryToolProperties = pgTable(
   }),
 );
 
+// B5d: строгий справочник категорий (EAV category, id = entities.id).
+export const directoryCategories = pgTable(
+  'directory_categories',
+  {
+    id: uuid('id').primaryKey(),
+    name: text('name').notNull(),
+    parentId: uuid('parent_id'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+    syncStatus: text('sync_status').notNull().default('synced'),
+    lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
+  },
+  (t) => ({
+    nameIdx: index('directory_categories_name_idx').on(t.name),
+    parentIdx: index('directory_categories_parent_idx').on(t.parentId),
+    seqIdx: index('directory_categories_seq_idx').on(t.lastServerSeq),
+  }),
+);
+
 export const directoryWorkshops = pgTable(
   'directory_workshops',
   {

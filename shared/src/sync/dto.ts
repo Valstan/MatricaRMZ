@@ -302,6 +302,12 @@ export const directoryStockWriteOffReasonRowSchema = z.object({
   deprecated_at: z.number().int().nullable().optional(),
 });
 
+export const directoryCategoryRowSchema = z.object({
+  ...baseRowFields,
+  name: z.string(),
+  parent_id: z.string().uuid().nullable().optional(),
+});
+
 export const erpToolInstanceRowSchema = z.object({
   ...baseRowFields,
   name: z.string().nullable().optional(),
@@ -886,6 +892,7 @@ export const syncRowSchemaByTable = {
   [SyncTableName.DirectoryNomenclatureGroups]: directoryNomenclatureGroupRowSchema,
   [SyncTableName.DirectoryUnits]: directoryUnitRowSchema,
   [SyncTableName.DirectoryStockWriteOffReasons]: directoryStockWriteOffReasonRowSchema,
+  [SyncTableName.DirectoryCategories]: directoryCategoryRowSchema,
   [SyncTableName.ErpToolInstances]: erpToolInstanceRowSchema,
   [SyncTableName.DirectoryToolProperties]: directoryToolPropertyRowSchema,
   [SyncTableName.Users]: userRowSchema,

@@ -50,6 +50,16 @@ import {
   adminSetSectionAccessOne,
   adminUpdateUser,
 } from '../../services/adminUsersService.js';
+import {
+  createCategoryViaDoor,
+  deleteCategoryViaDoor,
+  getCategoryDetailsReplica,
+  isCategoryEntity,
+  isCategoryTypeId,
+  listCategoriesReplica,
+  listCategoriesWithAttrsReplica,
+  patchCategoryViaDoor,
+} from '../../services/directoryCategoriesReplica.js';
 import { adminResyncAllMasterdata, adminResyncEntityType } from '../../services/adminMasterdataRemoteService.js';
 import { getDirectoryService, listDirectoryServices } from '../../services/directoryServicesReplica.js';
 import {
@@ -183,22 +193,30 @@ export function registerAdminIpc(ctx: IpcContext) {
   ipcMain.handle('admin:entities:listByEntityType', async (_e, entityTypeId: string) => {
     const gate = await requirePermOrResult(ctx, 'masterdata.view');
     if (!gate.ok) return [];
+    if (await isCategoryTypeId(ctx.dataDb(), entityTypeId)) return listCategoriesReplica(ctx.dataDb(), String(entityTypeId));
     return listEntitiesByType(ctx.dataDb(), entityTypeId);
   });
   ipcMain.handle('admin:entities:listByEntityTypeWithAttrs', async (_e, entityTypeId: string) => {
     const gate = await requirePermOrResult(ctx, 'masterdata.view');
     if (!gate.ok) return [];
+    if (await isCategoryTypeId(ctx.dataDb(), entityTypeId)) return listCategoriesWithAttrsReplica(ctx.dataDb());
     return listEntitiesByTypeWithAttrs(ctx.dataDb(), entityTypeId);
   });
   ipcMain.handle('admin:entities:create', async (_e, entityTypeId: string) => {
     if (isViewMode(ctx)) return viewModeWriteError() as any;
     const gate = await requirePermOrResult(ctx, 'masterdata.edit');
     if (!gate.ok) return gate as any;
+    if (await isCategoryTypeId(ctx.dataDb(), entityTypeId)) {
+      const r = await createCategoryViaDoor(ctx, ctx.dataDb(), {}, String(entityTypeId));
+      return r.ok ? { ok: true as const, id: r.row.id } : { ok: false as const, error: r.error };
+    }
     return createEntity(ctx.dataDb(), entityTypeId);
   });
   ipcMain.handle('admin:entities:get', async (_e, id: string, fallbackTypeId?: string) => {
     const gate = await requirePermOrResult(ctx, 'masterdata.view');
     if (!gate.ok) throw new Error('permission denied: masterdata.view');
+    const category = await getCategoryDetailsReplica(ctx.dataDb(), id, fallbackTypeId);
+    if (category) return category;
     return getEntityDetails(ctx.dataDb(), id, fallbackTypeId);
   });
   ipcMain.handle('admin:entities:setAttr', async (_e, entityId: string, code: string, value: unknown, fallbackTypeId?: string) => {
@@ -214,6 +232,17 @@ export function registerAdminIpc(ctx: IpcContext) {
     }
     const gate = await requirePermOrResult(ctx, effectiveTypeCode === 'service' ? 'services.edit' : 'masterdata.edit');
     if (!gate.ok) return gate;
+    if (await isCategoryEntity(ctx.dataDb(), entityId)) {
+      const patch =
+        code === 'name'
+          ? { name: String(value ?? '') }
+          : code === 'parent_id'
+            ? { parentId: value == null || value === '' ? null : String(value) }
+            : null;
+      if (!patch) return { ok: false as const, error: `Атрибут «${code}» категории не редактируется` };
+      const r = await patchCategoryViaDoor(ctx, ctx.dataDb(), entityId, patch);
+      return r.ok ? { ok: true as const } : { ok: false as const, error: r.error };
+    }
     // Карточка сотрудника — та же дверь записи, что и у кадровой карточки. Иначе гейт
     // дублей обходится через админ-справочник: право masterdata.edit есть и у ролей,
     // которые не ведут кадровую карточку, а справочник «Сотрудники» открыт на запись
@@ -255,12 +284,29 @@ export function registerAdminIpc(ctx: IpcContext) {
     if (isViewMode(ctx)) return viewModeWriteError() as any;
     const gate = await requirePermOrResult(ctx, 'masterdata.edit');
     if (!gate.ok) return gate as any;
+    if (await isCategoryEntity(ctx.dataDb(), entityId)) {
+      const links = await resolveIncomingReferencesAndSoftDelete(ctx.dataDb(), entityId, {
+        ...opts,
+        skipTargetSoftDelete: true,
+      });
+      if (!links.ok) return links;
+      const r = await deleteCategoryViaDoor(ctx, ctx.dataDb(), entityId);
+      return r.ok ? { ok: true as const, touched: links.touched } : { ok: false as const, error: r.error };
+    }
     return resolveIncomingReferencesAndSoftDelete(ctx.dataDb(), entityId, opts);
   });
   ipcMain.handle('admin:entities:detachLinksAndDelete', async (_e, entityId: string) => {
     if (isViewMode(ctx)) return viewModeWriteError() as any;
     const gate = await requirePermOrResult(ctx, 'masterdata.edit');
     if (!gate.ok) return gate as any;
+    if (await isCategoryEntity(ctx.dataDb(), entityId)) {
+      const links = await detachIncomingLinksAndSoftDeleteEntity(ctx.dataDb(), entityId, {
+        skipTargetSoftDelete: true,
+      });
+      if (!links.ok) return links;
+      const r = await deleteCategoryViaDoor(ctx, ctx.dataDb(), entityId);
+      return r.ok ? { ok: true as const, detached: links.detached } : { ok: false as const, error: r.error };
+    }
     return detachIncomingLinksAndSoftDeleteEntity(ctx.dataDb(), entityId);
   });
   ipcMain.handle('admin:entities:softDelete', async (_e, entityId: string) => {
@@ -268,6 +314,10 @@ export function registerAdminIpc(ctx: IpcContext) {
     const typeCode = await getEntityTypeCodeByEntityId(ctx.dataDb(), entityId);
     const gate = await requirePermOrResult(ctx, typeCode === 'service' ? 'services.edit' : 'masterdata.edit');
     if (!gate.ok) return gate as any;
+    if (await isCategoryEntity(ctx.dataDb(), entityId)) {
+      const r = await deleteCategoryViaDoor(ctx, ctx.dataDb(), entityId);
+      return r.ok ? { ok: true as const } : { ok: false as const, error: r.error };
+    }
     return softDeleteEntity(ctx.dataDb(), entityId);
   });
 
@@ -517,5 +567,3 @@ export function registerAdminIpc(ctx: IpcContext) {
     return adminDeletedPurge(ctx.sysDb, ctx.mgr.getApiBaseUrl(), args);
   });
 }
-
-

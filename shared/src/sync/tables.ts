@@ -56,6 +56,9 @@ export const SyncTableName = {
   // их push-ом (офлайн, masterdata.edit), EAV-коды tool/tool_property заморожены.
   ErpToolInstances: 'erp_tool_instances',
   DirectoryToolProperties: 'directory_tool_properties',
+  // B5d: категории — строгая directory_categories (pull-only, дверь + публикатор словарей);
+  // EAV-коды category заморожены.
+  DirectoryCategories: 'directory_categories',
   Users: 'users',
   UserSectionAccess: 'user_section_access',
   // Платежи контрактов (план contract-payments-strict-2026-10): строгие нормализованные
