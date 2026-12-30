@@ -341,25 +341,13 @@ export function WorkOrderTemplateEditorDialog(props: WorkOrderTemplateEditorDial
     setServicesLoading(true);
     (async () => {
       try {
-        const types = await window.matrica.admin.entityTypes.list().catch(() => [] as any[]);
-        const serviceType = (types as any[]).find((x) => String(x.code) === 'service');
-        if (!serviceType?.id) {
-          if (!cancelled) setServices([]);
-          return;
-        }
-        const list = await window.matrica.admin.entities
-          .listByEntityType(String(serviceType.id))
-          .catch(() => [] as any[]);
+        const list = await window.matrica.admin.services.list().catch(() => []);
         if (cancelled) return;
-        const details = await Promise.all(
-          (list as any[]).slice(0, 2000).map(async (row) => {
-            const d = await window.matrica.admin.entities.get(String(row.id)).catch(() => null);
-            const attrs = (d as any)?.attributes ?? {};
-            const id = String(row.id);
-            const name = String(attrs.name || row.displayName || row.id);
-            return { id, label: name, searchText: name };
-          }),
-        );
+        const details = list.slice(0, 2000).map((row) => {
+          const id = String(row.id);
+          const name = String(row.name || row.id);
+          return { id, label: name, searchText: name };
+        });
         if (cancelled) return;
         setServices(details.filter((o) => o.id && o.label.trim().length > 0));
       } finally {

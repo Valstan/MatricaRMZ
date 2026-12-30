@@ -57,7 +57,6 @@ export function ServicesByBrandPage(props: {
     try {
       const types = await window.matrica.admin.entityTypes.list().catch(() => [] as Array<{ id: string; code: string }>);
       const engineBrandType = (types as Array<{ id: string; code: string }>).find((t) => String(t.code) === 'engine_brand') ?? null;
-      const serviceType = (types as Array<{ id: string; code: string }>).find((t) => String(t.code) === 'service') ?? null;
 
       if (engineBrandType?.id) {
         const rows = await window.matrica.admin.entities.listByEntityType(String(engineBrandType.id));
@@ -66,23 +65,19 @@ export function ServicesByBrandPage(props: {
         if (!selectedBrandId && opts[0]) setSelectedBrandId(opts[0].id);
       }
 
-      if (serviceType?.id) {
-        const rows = await window.matrica.admin.entities.listByEntityType(String(serviceType.id));
-        const details = await Promise.all(
-          (rows as Array<{ id: string }>).slice(0, 5000).map(async (row) => {
-            const d = await window.matrica.admin.entities.get(String(row.id)).catch(() => null);
-            const attrs = (d as { attributes?: Record<string, unknown> } | null)?.attributes ?? {};
-            const priceRaw = Number(attrs.price);
-            return {
-              id: String(row.id),
-              name: String(attrs.name ?? row.id),
-              unit: String(attrs.unit ?? ''),
-              price: Number.isFinite(priceRaw) ? priceRaw : null,
-              engineBrandIds: parseIdArray(attrs.engine_brand_ids),
-              dirty: false,
-            } as ServiceRow;
-          }),
-        );
+      const serviceList = await window.matrica.admin.services.list().catch(() => null);
+      if (serviceList) {
+        const details = serviceList.map((row): ServiceRow => {
+          const price = row.price != null ? Number(row.price) : NaN;
+          return {
+            id: String(row.id),
+            name: String(row.name ?? row.id),
+            unit: String(row.unit ?? ''),
+            price: Number.isFinite(price) ? price : null,
+            engineBrandIds: parseIdArray(row.engineBrandIds),
+            dirty: false,
+          };
+        });
         details.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
         setServices(details);
       }

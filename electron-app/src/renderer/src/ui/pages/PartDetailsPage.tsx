@@ -497,8 +497,12 @@ export function PartDetailsPage(props: {
 
       const serviceType = entityTypes.find((row) => row.code === 'service');
       if (serviceType?.id) {
-        // Один вызов со всеми атрибутами вместо `get` на каждую услугу (368 штук на проде).
-        const services = await window.matrica.admin.entities.listByEntityTypeWithAttrs(serviceType.id).catch(() => []);
+        // part_ids still lives in EAV; names come from the strict directory_services replica.
+        const [services, replica] = await Promise.all([
+          window.matrica.admin.entities.listByEntityTypeWithAttrs(serviceType.id).catch(() => []),
+          window.matrica.admin.services.list().catch(() => []),
+        ]);
+        const nameById = new Map(replica.map((row) => [String(row.id), row.name] as const));
         for (const row of services) {
           const id = String(row.id ?? '').trim();
           if (!id) continue;
@@ -509,7 +513,7 @@ export function PartDetailsPage(props: {
             key: `service:${id}`,
             kind: 'service',
             entityId: id,
-            label: String(row.attributes?.name ?? id),
+            label: String(nameById.get(id) ?? row.attributes?.name ?? id),
             description: 'Деталь включена в услугу',
             targetTypeCode: 'service',
           });

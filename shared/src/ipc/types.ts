@@ -732,6 +732,17 @@ export type EntityDetails = {
   attributes: Record<string, unknown>;
 };
 
+/** Строгая реплика справочника услуг (`directory_services`): пять полей карточки. */
+export type DirectoryServiceReplica = {
+  id: string;
+  name: string;
+  description: string | null;
+  unit: string | null;
+  price: number | null;
+  engineBrandIds: string[];
+  updatedAt: number;
+};
+
 export type ToolListItem = {
   id: string;
   toolNumber?: string;
@@ -2651,6 +2662,11 @@ export type MatricaApi = {
       }) => Promise<{ ok: boolean; id?: string; error?: string }>;
       deleteInfo: (attributeDefId: string) => Promise<AttributeDefDeleteInfoResult>;
       delete: (args: { attributeDefId: string; deleteValues: boolean }) => Promise<AttributeDefDeleteResult>;
+    };
+    /** Строгая реплика справочника услуг: `name/description/unit/price/engine_brand_ids`. */
+    services: {
+      list: () => Promise<DirectoryServiceReplica[]>;
+      get: (id: string) => Promise<DirectoryServiceReplica | null>;
     };
     entities: {
       listByEntityType: (entityTypeId: string) => Promise<EntityListItem[]>;

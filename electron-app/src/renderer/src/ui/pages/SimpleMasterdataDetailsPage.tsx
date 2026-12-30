@@ -225,19 +225,25 @@ export function SimpleMasterdataDetailsPage(props: {
       }
       resolvedEntityIdRef.current = resolved;
       const attrs = details?.attributes ?? {};
-      setName(String(attrs.name ?? ''));
-      setDescription(String(attrs.description ?? ''));
+      if (props.typeCode === 'service') {
+        const replica = await window.matrica.admin.services.get(resolved).catch(() => null);
+        setName(String(replica ? replica.name : attrs.name ?? ''));
+        setDescription(String(replica ? replica.description ?? '' : attrs.description ?? ''));
+        setUnit(String(replica ? replica.unit ?? '' : attrs.unit ?? ''));
+        setPrice(replica ? (replica.price != null ? String(replica.price) : '') : attrs.price != null ? String(attrs.price) : '');
+        setEngineBrandIds(replica ? replica.engineBrandIds : parseIdArray(attrs.engine_brand_ids));
+      } else {
+        setName(String(attrs.name ?? ''));
+        setDescription(String(attrs.description ?? ''));
+        setUnit(String(attrs.unit ?? ''));
+        setPrice(attrs.price != null ? String(attrs.price) : '');
+      }
       setAttachments(attrs.attachments ?? []);
       setShop(String(attrs.shop ?? ''));
       setArticle(String(attrs.article ?? ''));
-      setUnit(String(attrs.unit ?? ''));
-      setPrice(attrs.price != null ? String(attrs.price) : '');
       const nextPhotos = Array.isArray(attrs.photos) ? attrs.photos.filter(isFileRef) : [];
       setPhotos(nextPhotos);
       setMainPhotoId(nextPhotos[0]?.id ?? null);
-      if (props.typeCode === 'service') {
-        setEngineBrandIds(parseIdArray(attrs.engine_brand_ids));
-      }
       dirtyRef.current = false;
       // Phase 3d: несохранённый снимок (крах / «оставить черновик») побеждает committed-копию.
       // Один раз на маунт карточки (draftRestoredRef) — явный «Сброс» перезагружает committed.

@@ -51,6 +51,7 @@ import {
   adminUpdateUser,
 } from '../../services/adminUsersService.js';
 import { adminResyncAllMasterdata, adminResyncEntityType } from '../../services/adminMasterdataRemoteService.js';
+import { getDirectoryService, listDirectoryServices } from '../../services/directoryServicesReplica.js';
 import {
   adminClientsList,
   adminClientsRemove,
@@ -167,6 +168,17 @@ export function registerAdminIpc(ctx: IpcContext) {
       return deleteAttributeDef(ctx.dataDb(), args.attributeDefId, { deleteValues: !!args.deleteValues });
     },
   );
+
+  ipcMain.handle('admin:services:list', async () => {
+    const gate = await requirePermOrResult(ctx, 'masterdata.view');
+    if (!gate.ok) return [];
+    return listDirectoryServices(ctx.dataDb());
+  });
+  ipcMain.handle('admin:services:get', async (_e, id: string) => {
+    const gate = await requirePermOrResult(ctx, 'masterdata.view');
+    if (!gate.ok) return null;
+    return getDirectoryService(ctx.dataDb(), id);
+  });
 
   ipcMain.handle('admin:entities:listByEntityType', async (_e, entityTypeId: string) => {
     const gate = await requirePermOrResult(ctx, 'masterdata.view');
