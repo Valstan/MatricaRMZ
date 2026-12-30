@@ -53,6 +53,7 @@
 | `erp_tool_instances` | permission | `masterdata.edit` | по праву (офлайн-push, как было у EAV); EAV `tool` заморожен, триггеры 0171 сняты (B5c-2) |
 | `directory_tool_properties` | permission | `masterdata.edit` | по праву (офлайн-push); EAV `tool_property` заморожен, триггеры 0171 сняты (B5c-2) |
 | `directory_categories` | server | backstop server-managed + дверь `POST /categories` / `/categories/:id/patch` / `/categories/:id/delete` (`masterdata.edit`) | ничего push'ем; запись только дверью; EAV `category` заморожен (B5d) |
+| `directory_positions` | server | backstop server-managed + дверь `POST /positions` (создание: `masterdata.edit` ИЛИ `employees.create`/`employees.position.edit`), `/positions/:id/patch` и `/positions/:id/delete` (`masterdata.edit`) | ничего push'ем; запись только дверью; EAV `position_ref` заморожен (B5d) |
 | `users` | server | backstop server-managed | ничего |
 | `user_section_access` | server | backstop server-managed | ничего |
 | `erp_contract_payment_slots` | permission | `contracts.edit` | по праву (бухгалтерия и планшет в цеху, офлайн) |

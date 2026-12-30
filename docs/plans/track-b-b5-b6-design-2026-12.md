@@ -244,6 +244,14 @@
   EAV-коды `category.name`/`parent_id` заморожены. Read-only замер прода 31.12.2026: живых
   категорий 1 (всего 3), атрибут `name` у живой, ссылок `employee.category_id` — 407.
 
+- **B5d — `position_ref` (сделано 31.12.2026, PR #2656):** строгая `directory_positions` (id =
+  `entities.id`, `name`, `category`), миграция `0174` с бэкфиллом EAV; pull-only синк;
+  дверь `POST /positions` (создание — `masterdata.edit` ИЛИ `employees.create` /
+  `employees.position.edit`, правка/удаление — `masterdata.edit`), дедуп по имени;
+  `employees:positions:list/create` и AdminPage для `position_ref` читают реплику и пишут
+  дверью; EAV `position_ref.name/category` заморожены. Read-only замер прода 31.12.2026:
+  живых должностей 109 (всего 111), имён 102, `category` у 9, `role` у 426 сотрудников.
+
 ## 2. B6 — вывод четырёх EAV-таблиц из синка
 
 - Объём: снять `entity_types`, `entities`, `attribute_defs`, `attribute_values` из
