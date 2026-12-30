@@ -268,10 +268,21 @@ async function main() {
   console.log('\n[4] Строка приказа: услуга + цена → карточка услуги');
   const orderId = await cdp.evalAsync(`(async () => { const r = await window.matrica.servicePricing.orders.list(); return (r.rows||[]).find(o => o.orderNumber === ${JSON.stringify(ORDER_NO)})?.id || null; })()`);
   check('id приказа получен', Boolean(orderId));
-  const set = await cdp.evalAsync(`window.matrica.servicePricing.history.set({ nomenclatureId: ${JSON.stringify(serviceId)}, orderId: ${JSON.stringify(orderId)}, price: 250 })`);
+  const set = await cdp.evalAsync(`window.matrica.servicePricing.history.set({ serviceId: ${JSON.stringify(serviceId)}, orderId: ${JSON.stringify(orderId)}, price: 250 })`);
   check('строка добавлена и цена применена в карточку', set && set.ok === true && set.applied === true && set.appliedPrice === 250, JSON.stringify(set));
-  await cdp.evalAsync('window.matrica.sync.run()');
-  const cardPrice = await cdp.evalAsync(`(async () => { const e = await window.matrica.admin.entities.get(${JSON.stringify(serviceId)}); return e && e.attributes ? e.attributes.price : null; })()`);
+  // Цену в карточку пишет сервер в строгую `directory_services`; клиент видит её после
+  // публикатора словарей (тик 60 с) и pull — ждём и перечитываем реплику.
+  const cardPrice = await cdp.evalAsync(`(async () => {
+    let last = null;
+    for (let i = 0; i < 60; i += 1) {
+      await window.matrica.sync.run();
+      const r = await window.matrica.admin.services.get(${JSON.stringify(serviceId)});
+      last = r ? r.price : null;
+      if (Number(last) === 250) return 250;
+      await new Promise((res) => setTimeout(res, 2000));
+    }
+    return last;
+  })()`);
   check('в карточке услуги цена 250', Number(cardPrice) === 250, String(cardPrice));
   // Экран перечитывает строки при выборе приказа — щёлкаем по нему в списке.
   await cdp.evalAsync(`window.__mv.click(window.__mv.byText('tr', ${JSON.stringify('№ ' + ORDER_NO)}))`);
@@ -289,11 +300,11 @@ async function main() {
   const future = await cdp.evalAsync(`(async () => {
     const o = await window.matrica.servicePricing.orders.upsert({ orderNumber: ${JSON.stringify(ORDER_NO + '-Б')}, orderDate: Date.now(), title: 'Смоук: будущие цены', effectiveFrom: Date.now() + 30 * 86400000 });
     if (!o.ok) return o;
-    const s = await window.matrica.servicePricing.history.set({ nomenclatureId: ${JSON.stringify(serviceId)}, orderId: o.id, price: 999 });
+    const s = await window.matrica.servicePricing.history.set({ serviceId: ${JSON.stringify(serviceId)}, orderId: o.id, price: 999 });
     await window.matrica.sync.run();
-    const e = await window.matrica.admin.entities.get(${JSON.stringify(serviceId)});
+    const r = await window.matrica.admin.services.get(${JSON.stringify(serviceId)});
     const del = await window.matrica.servicePricing.orders.delete(o.id);
-    return { set: s, price: e && e.attributes ? e.attributes.price : null, del };
+    return { set: s, price: r ? r.price : null, del };
   })()`);
   check('строка будущего приказа сохранена, карточка осталась на 250', future && future.set?.ok === true && Number(future.price) === 250 && future.del?.ok === true, JSON.stringify(future));
 

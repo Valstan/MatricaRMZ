@@ -1639,6 +1639,7 @@
         "backend-api/src/services/repairFundService.ts",
         "backend-api/src/services/repairStageTemplateService.ts",
         "backend-api/src/services/sectionAccessPlan.ts",
+        "backend-api/src/services/servicePricingService.ts",
         "backend-api/src/services/serviceStrictService.ts",
         "backend-api/src/services/statisticsAuditService.ts",
         "backend-api/src/services/userDeletionService.ts",
@@ -2671,49 +2672,49 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "http-contract>ai": {
-      "fingerprint": "3b163427a523d302566064b43ba0d36a2718fb83b6d03e24e72457de3e31f447",
-      "at": "2026-12-29",
-      "note": "новые маршруты POST /services, GET /services/:id, POST /services/:id/patch не используются модулем; других обращений к /services в репо нет (греп)"
+      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "at": "2026-12-30",
+      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
     },
     "http-contract>android-app": {
-      "fingerprint": "3b163427a523d302566064b43ba0d36a2718fb83b6d03e24e72457de3e31f447",
-      "at": "2026-12-29",
-      "note": "новые маршруты POST /services, GET /services/:id, POST /services/:id/patch не используются модулем; других обращений к /services в репо нет (греп)"
+      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "at": "2026-12-30",
+      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
     },
     "http-contract>backend": {
-      "fingerprint": "3b163427a523d302566064b43ba0d36a2718fb83b6d03e24e72457de3e31f447",
-      "at": "2026-12-29",
-      "note": "новые маршруты POST /services, GET /services/:id, POST /services/:id/patch не используются модулем; других обращений к /services в репо нет (греп)"
+      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "at": "2026-12-30",
+      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
     },
     "http-contract>client-core": {
-      "fingerprint": "3b163427a523d302566064b43ba0d36a2718fb83b6d03e24e72457de3e31f447",
-      "at": "2026-12-29",
-      "note": "новые маршруты POST /services, GET /services/:id, POST /services/:id/patch не используются модулем; других обращений к /services в репо нет (греп)"
+      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "at": "2026-12-30",
+      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
     },
     "http-contract>electron-main": {
-      "fingerprint": "3b163427a523d302566064b43ba0d36a2718fb83b6d03e24e72457de3e31f447",
-      "at": "2026-12-29",
-      "note": "новые маршруты POST /services, GET /services/:id, POST /services/:id/patch не используются модулем; других обращений к /services в репо нет (греп)"
+      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "at": "2026-12-30",
+      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
     },
     "http-contract>engines": {
-      "fingerprint": "3b163427a523d302566064b43ba0d36a2718fb83b6d03e24e72457de3e31f447",
-      "at": "2026-12-29",
-      "note": "новые маршруты POST /services, GET /services/:id, POST /services/:id/patch не используются модулем; других обращений к /services в репо нет (греп)"
+      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "at": "2026-12-30",
+      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
     },
     "http-contract>ipc-contract": {
-      "fingerprint": "3b163427a523d302566064b43ba0d36a2718fb83b6d03e24e72457de3e31f447",
-      "at": "2026-12-29",
-      "note": "новые маршруты POST /services, GET /services/:id, POST /services/:id/patch не используются модулем; других обращений к /services в репо нет (греп)"
+      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "at": "2026-12-30",
+      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
     },
     "http-contract>part-lots": {
-      "fingerprint": "3b163427a523d302566064b43ba0d36a2718fb83b6d03e24e72457de3e31f447",
-      "at": "2026-12-29",
-      "note": "новые маршруты POST /services, GET /services/:id, POST /services/:id/patch не используются модулем; других обращений к /services в репо нет (греп)"
+      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "at": "2026-12-30",
+      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
     },
     "http-contract>reports": {
-      "fingerprint": "3b163427a523d302566064b43ba0d36a2718fb83b6d03e24e72457de3e31f447",
-      "at": "2026-12-29",
-      "note": "новые маршруты POST /services, GET /services/:id, POST /services/:id/patch не используются модулем; других обращений к /services в репо нет (греп)"
+      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "at": "2026-12-30",
+      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
     },
     "ipc-contract>ai": {
       "fingerprint": "0ffc83f3afd075ecd7ce9f03fc2fbc518ae70af40b76312e2d77f9bbd1f60197",

@@ -15,7 +15,11 @@ import { SectionCard } from '../components/SectionCard.js';
 import { fromInputDateValue, toInputDateValue } from '../utils/dateUtils.js';
 
 type OrderRow = ServicePriceOrderDto & { linesCount: number };
-type LineRow = ServicePriceHistoryDto & { nomenclatureName: string | null; nomenclatureCode: string | null };
+type LineRow = ServicePriceHistoryDto & {
+  serviceName: string | null;
+  nomenclatureName: string | null;
+  nomenclatureCode: string | null;
+};
 
 type OrderDraft = {
   orderNumber: string;
@@ -38,6 +42,11 @@ function fmtDate(ms: number): string {
 
 function money(v: number): string {
   return `${Math.round((Number(v) || 0) * 100) / 100} ₽`;
+}
+
+/** Строка приказа: имя услуги из карточки, у старых строк — из номенклатуры. */
+function lineLabel(line: LineRow): string {
+  return line.serviceName ?? line.nomenclatureName ?? line.serviceId ?? line.nomenclatureId ?? '';
 }
 
 function todayInput(): string {
@@ -126,19 +135,16 @@ export function ServicePriceOrdersPage(props: { canEdit: boolean; onOpenService?
   useEffect(() => {
     void (async () => {
       const [svc, emp] = await Promise.all([
-        window.matrica.warehouse.nomenclatureList({ directoryKind: 'service', limit: 1000, offset: 0 }).catch(() => null),
+        window.matrica.admin.services.list().catch(() => []),
         window.matrica.employees.list().catch(() => []),
       ]);
-      if (svc?.ok) {
-        setServices(
-          (svc.rows ?? []).map((r: any) => ({
-            id: String(r.id),
-            label: String(r.name ?? ''),
-            ...(r.code ? { hintText: String(r.code) } : {}),
-            searchText: `${r.name ?? ''} ${r.code ?? ''}`,
-          })),
-        );
-      }
+      setServices(
+        (Array.isArray(svc) ? svc : []).map((r) => ({
+          id: String(r.id),
+          label: String(r.name ?? ''),
+          searchText: String(r.name ?? ''),
+        })),
+      );
       const empRows = Array.isArray(emp) ? (emp as Array<{ id: string; fullName?: string; position?: string }>) : [];
       setEmployees(
         empRows.map((e) => ({
@@ -236,7 +242,7 @@ export function ServicePriceOrdersPage(props: { canEdit: boolean; onOpenService?
     setBusy(true);
     try {
       const res = await window.matrica.servicePricing.history.set({
-        nomenclatureId: lineService,
+        serviceId: lineService,
         orderId: selectedId,
         price: Math.round(price),
         notes: lineNotes.trim() || null,
@@ -263,7 +269,7 @@ export function ServicePriceOrdersPage(props: { canEdit: boolean; onOpenService?
   async function removeLine(line: LineRow) {
     const ok = await confirm({
       title: 'Убрать услугу из приказа?',
-      detail: `${line.nomenclatureName ?? line.nomenclatureId}: ${money(line.price)}. В карточке услуги останется цена предыдущего действующего приказа, если он есть.`,
+      detail: `${lineLabel(line)}: ${money(line.price)}. В карточке услуги останется цена предыдущего действующего приказа, если он есть.`,
       confirmLabel: 'Убрать',
     });
     if (!ok) return;
@@ -458,11 +464,11 @@ export function ServicePriceOrdersPage(props: { canEdit: boolean; onOpenService?
                       <RowNumberCell n={i + 1} style={ROWNUM_STYLE} />
                       <td>
                         {props.onOpenService ? (
-                          <a href="#" onClick={(e) => { e.preventDefault(); props.onOpenService?.(l.nomenclatureId); }}>
-                            {l.nomenclatureName ?? l.nomenclatureId}
+                          <a href="#" onClick={(e) => { e.preventDefault(); props.onOpenService?.(l.serviceId ?? l.nomenclatureId ?? ''); }}>
+                            {lineLabel(l)}
                           </a>
                         ) : (
-                          l.nomenclatureName ?? l.nomenclatureId
+                          lineLabel(l)
                         )}
                         {l.nomenclatureCode ? <span style={{ color: 'var(--muted)', marginLeft: 6, fontSize: 12 }}>{l.nomenclatureCode}</span> : null}
                       </td>

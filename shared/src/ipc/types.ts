@@ -3568,16 +3568,25 @@ export type MatricaApi = {
       delete: (id: string) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
     };
     history: {
-      list: (args?: { orderId?: string; nomenclatureId?: string }) => Promise<
-        | { ok: true; rows: Array<ServicePriceHistoryDto & { nomenclatureName: string | null; nomenclatureCode: string | null }> }
+      list: (args?: { orderId?: string; serviceId?: string; nomenclatureId?: string }) => Promise<
+        | {
+            ok: true;
+            rows: Array<
+              ServicePriceHistoryDto & {
+                serviceName: string | null;
+                nomenclatureName: string | null;
+                nomenclatureCode: string | null;
+              }
+            >;
+          }
         | { ok: false; error: string }
       >;
-      set: (args: { nomenclatureId: string; orderId: string; price: number; effectiveFrom?: number; notes?: string | null }) => Promise<
+      set: (args: { serviceId: string; orderId: string; price: number; effectiveFrom?: number; notes?: string | null }) => Promise<
         { ok: true; id: string; applied: boolean; appliedPrice: number | null; applyReason?: string } | { ok: false; error: string }
       >;
       delete: (id: string) => Promise<{ ok: true; id: string; applied: boolean; appliedPrice: number | null } | { ok: false; error: string }>;
     };
-    current: (nomenclatureId: string) => Promise<{ ok: true; row: ServicePriceHistoryDto | null } | { ok: false; error: string }>;
+    current: (serviceId: string) => Promise<{ ok: true; row: ServicePriceHistoryDto | null } | { ok: false; error: string }>;
   };
   /** Кладовщик (СИЗ): нормы, карточки, группы, отпуска, коллективные — только на сервере (REST `/ppe/*`). */
   ppe: {

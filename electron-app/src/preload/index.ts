@@ -914,12 +914,12 @@ const matricaApi = {
       delete: async (id: string) => ipcRenderer.invoke('servicePricing:orders:delete', id),
     },
     history: {
-      list: async (args?: { orderId?: string; nomenclatureId?: string }) => ipcRenderer.invoke('servicePricing:history:list', args),
-      set: async (args: { nomenclatureId: string; orderId: string; price: number; effectiveFrom?: number; notes?: string | null }) =>
+      list: async (args?: { orderId?: string; serviceId?: string; nomenclatureId?: string }) => ipcRenderer.invoke('servicePricing:history:list', args),
+      set: async (args: { serviceId: string; orderId: string; price: number; effectiveFrom?: number; notes?: string | null }) =>
         ipcRenderer.invoke('servicePricing:history:set', args),
       delete: async (id: string) => ipcRenderer.invoke('servicePricing:history:delete', id),
     },
-    current: async (nomenclatureId: string) => ipcRenderer.invoke('servicePricing:current', nomenclatureId),
+    current: async (serviceId: string) => ipcRenderer.invoke('servicePricing:current', serviceId),
   },
   ppe: {
     norms: {

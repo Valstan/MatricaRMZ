@@ -1191,6 +1191,13 @@
       "when": 1798570000000,
       "tag": "0166_directory_services_card_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 170,
+      "version": "7",
+      "when": 1798612130929,
+      "tag": "0167_service_price_history_service_card",
+      "breakpoints": true
     }
   ]
 }

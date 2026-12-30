@@ -2076,9 +2076,10 @@ export const servicePriceHistory = pgTable(
   'service_price_history',
   {
     id: uuid('id').primaryKey(),
-    nomenclatureId: uuid('nomenclature_id')
-      .notNull()
-      .references(() => erpNomenclature.id),
+    // Ключ строки приказа — id карточки услуги. `nomenclature_id` остаётся у строк,
+    // созданных до перехода (B5a-2 2b-2): номенклатура услуг с карточками не связана.
+    nomenclatureId: uuid('nomenclature_id').references(() => erpNomenclature.id),
+    serviceId: uuid('service_id').references(() => directoryServices.id),
     orderId: uuid('order_id')
       .notNull()
       .references(() => servicePriceOrders.id),
@@ -2094,10 +2095,14 @@ export const servicePriceHistory = pgTable(
   },
   (t) => ({
     nomenclatureEffectiveIdx: index('service_price_history_nomenclature_effective_idx').on(t.nomenclatureId, t.effectiveFrom),
+    serviceEffectiveIdx: index('service_price_history_service_effective_idx').on(t.serviceId, t.effectiveFrom),
     orderIdx: index('service_price_history_order_idx').on(t.orderId),
     uniqueNomOrder: uniqueIndex('service_price_history_nomenclature_order_uq')
       .on(t.nomenclatureId, t.orderId)
       .where(sql`${t.deletedAt} is null`),
+    uniqueServiceOrder: uniqueIndex('service_price_history_service_order_uq')
+      .on(t.serviceId, t.orderId)
+      .where(sql`${t.deletedAt} is null and ${t.serviceId} is not null`),
   }),
 );
 
