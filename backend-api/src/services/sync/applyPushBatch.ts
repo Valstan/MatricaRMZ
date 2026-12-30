@@ -132,6 +132,10 @@ export const SERVER_MIRROR_TABLES = [
   // издатель переотправлял те же строки каждый тик (журнал пухнет), а
   // инкрементальный pull их не отдавал.
   SyncTableName.ErpEngineReclamations,
+  // B5b: складские справочники — строгие зеркала EAV + публикатор словарей.
+  SyncTableName.DirectoryNomenclatureGroups,
+  SyncTableName.DirectoryUnits,
+  SyncTableName.DirectoryStockWriteOffReasons,
   // Реестр заездов двигателя: строки ведут триггеры и публикатор зеркала; без этой
   // записи pending не снимался бы, а pull не отдавал бы заезды.
   SyncTableName.ErpEngineVisits,

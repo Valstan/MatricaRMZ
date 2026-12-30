@@ -47,6 +47,11 @@ export const SyncTableName = {
   // Зеркало справочника услуг (B5a, план track-b-b5-b6-design-2026-12): триггеры EAV
   // service → directory_services, публикатор словарей. Pull-only: EAV пока источник правды.
   DirectoryServices: 'directory_services',
+  // B5b: складские справочники — строгие зеркала EAV nomenclature_group / unit /
+  // stock_write_off_reason (pull-only, публикатор словарей; до флипа EAV — источник правды).
+  DirectoryNomenclatureGroups: 'directory_nomenclature_groups',
+  DirectoryUnits: 'directory_units',
+  DirectoryStockWriteOffReasons: 'directory_stock_write_off_reasons',
   Users: 'users',
   UserSectionAccess: 'user_section_access',
   // Платежи контрактов (план contract-payments-strict-2026-10): строгие нормализованные

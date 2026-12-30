@@ -45,7 +45,10 @@ import {
   erpProductCards,
   erpProductCardNumbers,
   directoryEngineBrands,
+  directoryNomenclatureGroups,
   directoryServices,
+  directoryStockWriteOffReasons,
+  directoryUnits,
   erpEngineInstances,
   erpEngineInventoryLines,
   erpEngineAssemblyBom,
@@ -153,6 +156,18 @@ const PG_SYNC_TABLES: Record<
   [SyncTableName.DirectoryServices]: {
     drizzle: directoryServices,
     toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryServices, r),
+  },
+  [SyncTableName.DirectoryNomenclatureGroups]: {
+    drizzle: directoryNomenclatureGroups,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryNomenclatureGroups, r),
+  },
+  [SyncTableName.DirectoryUnits]: {
+    drizzle: directoryUnits,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryUnits, r),
+  },
+  [SyncTableName.DirectoryStockWriteOffReasons]: {
+    drizzle: directoryStockWriteOffReasons,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryStockWriteOffReasons, r),
   },
   [SyncTableName.Users]: { drizzle: users, toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.Users, r) },
   [SyncTableName.UserSectionAccess]: {

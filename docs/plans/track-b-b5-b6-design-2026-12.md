@@ -175,6 +175,20 @@
   синк-колонки + в контракт синка (pull-only), перевесить FK `erp_nomenclature` на них
   (B1-прецедент `0083`), заморозить EAV-коды этих типов; `warehouse_ref` — вывести
   из клиентских путей (Phase 2.4), призрачные строки погасить.
+- **B5b-1 — зеркало и читатели (сделано 30.12.2026):** три строгие таблицы
+  (`directory_nomenclature_groups`, `directory_units`, `directory_stock_write_off_reasons`,
+  id = `entities.id`, поля `name/kind`, `name/short_code`, `name/code/reason_class`),
+  синк-контракт pull-only, бэкфилл из EAV, триггеры зеркала (миграция `0169`), публикатор
+  словарей, реплики в трёх оболочках. Сервер (`warehouseService.listWarehouseReferenceData`)
+  и клиент (`erpService.localWarehouseLookups`/`localNomenclatureRefs`) читают строгие таблицы;
+  EAV пока остаётся источником правды и держит зеркало синхронным.
+- **B5b-2 — флип (следующий шаг):** перевести серверных писателей (`ensureNomenclatureGroupByName`,
+  `ensureContractWriteoffReasonSeeded`/`resolveContractWriteoffReasonId`, скрипты) и клиентских
+  (quick-create `NomenclatureDetailsPage`, `masterdataClassicPreset`) на строгие таблицы;
+  перевесить FK `erp_nomenclature.group_id`/`unit_id` с `entities.id` (B1-прецедент `0083`);
+  заморозить EAV-коды `name/kind`, `name/short_code`, `name/code/reason_class`; снести триггеры
+  зеркала поимённо; вывести `warehouse_ref` из клиентских путей и погасить призраков.
+  Перед миграцией — read-only сверка дублей групп на проде.
 
 ### 1.3 Инструмент (`tool`, `tool_catalog`, `tool_property`)
 

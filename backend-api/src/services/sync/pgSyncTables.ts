@@ -31,7 +31,10 @@ import {
   erpOrgEvents,
   erpGiftRecords,
   directoryEngineBrands,
+  directoryNomenclatureGroups,
   directoryServices,
+  directoryStockWriteOffReasons,
+  directoryUnits,
   erpEngineAssemblyBom,
   erpEngineAssemblyBomBrandLinks,
   erpEngineAssemblyBomLines,
@@ -191,6 +194,18 @@ export const PG_SYNC_TABLES: Record<string, PgSyncTableEntry> = {
   [LedgerTableName.DirectoryServices]: {
     drizzle: directoryServices,
     toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryServices, r),
+  },
+  [LedgerTableName.DirectoryNomenclatureGroups]: {
+    drizzle: directoryNomenclatureGroups,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryNomenclatureGroups, r),
+  },
+  [LedgerTableName.DirectoryUnits]: {
+    drizzle: directoryUnits,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryUnits, r),
+  },
+  [LedgerTableName.DirectoryStockWriteOffReasons]: {
+    drizzle: directoryStockWriteOffReasons,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryStockWriteOffReasons, r),
   },
   [LedgerTableName.Users]: { drizzle: users, toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.Users, r) },
   [LedgerTableName.UserSectionAccess]: {

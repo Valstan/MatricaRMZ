@@ -58,6 +58,9 @@ import {
   signatureDefaultRowSchema,
   directoryEngineBrandRowSchema,
   directoryServiceRowSchema,
+  directoryNomenclatureGroupRowSchema,
+  directoryUnitRowSchema,
+  directoryStockWriteOffReasonRowSchema,
   erpProductionProgramRowSchema,
   erpProductionProgramLineRowSchema,
   erpEngineReclamationRowSchema,
@@ -457,6 +460,31 @@ const DIRECTORY_SERVICE_FIELDS = withBase(
   { db: 'unit', dto: 'unit' },
   { db: 'price', dto: 'price' },
   { db: 'engineBrandIdsJson', dto: 'engine_brand_ids_json' },
+);
+
+const DIRECTORY_NOMENCLATURE_GROUP_FIELDS = withBase(
+  { db: 'name', dto: 'name' },
+  { db: 'kind', dto: 'kind' },
+  { db: 'isActive', dto: 'is_active' },
+  { db: 'metadataJson', dto: 'metadata_json' },
+  { db: 'deprecatedAt', dto: 'deprecated_at' },
+);
+
+const DIRECTORY_UNIT_FIELDS = withBase(
+  { db: 'name', dto: 'name' },
+  { db: 'shortCode', dto: 'short_code' },
+  { db: 'isActive', dto: 'is_active' },
+  { db: 'metadataJson', dto: 'metadata_json' },
+  { db: 'deprecatedAt', dto: 'deprecated_at' },
+);
+
+const DIRECTORY_STOCK_WRITE_OFF_REASON_FIELDS = withBase(
+  { db: 'name', dto: 'name' },
+  { db: 'code', dto: 'code' },
+  { db: 'reasonClass', dto: 'reason_class' },
+  { db: 'isActive', dto: 'is_active' },
+  { db: 'metadataJson', dto: 'metadata_json' },
+  { db: 'deprecatedAt', dto: 'deprecated_at' },
 );
 
 const ERP_CONTRACT_PAYMENT_SLOT_FIELDS = withBase(
@@ -1144,6 +1172,30 @@ const ENTRIES: readonly SyncTableEntry[] = [
     ledgerName: SyncTableName.DirectoryServices,
     schema: directoryServiceRowSchema,
     fields: DIRECTORY_SERVICE_FIELDS,
+    conflictTarget: ['id'],
+    dependsOn: [],
+  },
+  {
+    syncName: SyncTableName.DirectoryNomenclatureGroups,
+    ledgerName: SyncTableName.DirectoryNomenclatureGroups,
+    schema: directoryNomenclatureGroupRowSchema,
+    fields: DIRECTORY_NOMENCLATURE_GROUP_FIELDS,
+    conflictTarget: ['id'],
+    dependsOn: [],
+  },
+  {
+    syncName: SyncTableName.DirectoryUnits,
+    ledgerName: SyncTableName.DirectoryUnits,
+    schema: directoryUnitRowSchema,
+    fields: DIRECTORY_UNIT_FIELDS,
+    conflictTarget: ['id'],
+    dependsOn: [],
+  },
+  {
+    syncName: SyncTableName.DirectoryStockWriteOffReasons,
+    ledgerName: SyncTableName.DirectoryStockWriteOffReasons,
+    schema: directoryStockWriteOffReasonRowSchema,
+    fields: DIRECTORY_STOCK_WRITE_OFF_REASON_FIELDS,
     conflictTarget: ['id'],
     dependsOn: [],
   },

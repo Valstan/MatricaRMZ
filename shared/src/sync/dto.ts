@@ -274,6 +274,34 @@ export const directoryServiceRowSchema = z.object({
   engine_brand_ids_json: z.string().nullable().optional(),
 });
 
+export const directoryNomenclatureGroupRowSchema = z.object({
+  ...baseRowFields,
+  name: z.string(),
+  kind: z.string().nullable().optional(),
+  is_active: z.boolean(),
+  metadata_json: z.string().nullable().optional(),
+  deprecated_at: z.number().int().nullable().optional(),
+});
+
+export const directoryUnitRowSchema = z.object({
+  ...baseRowFields,
+  name: z.string(),
+  short_code: z.string().nullable().optional(),
+  is_active: z.boolean(),
+  metadata_json: z.string().nullable().optional(),
+  deprecated_at: z.number().int().nullable().optional(),
+});
+
+export const directoryStockWriteOffReasonRowSchema = z.object({
+  ...baseRowFields,
+  name: z.string(),
+  code: z.string().nullable().optional(),
+  reason_class: z.string().nullable().optional(),
+  is_active: z.boolean(),
+  metadata_json: z.string().nullable().optional(),
+  deprecated_at: z.number().int().nullable().optional(),
+});
+
 export const erpContractPaymentSlotRowSchema = z.object({
   ...baseRowFields,
   contract_id: z.string().uuid(),
@@ -832,6 +860,9 @@ export const syncRowSchemaByTable = {
   [SyncTableName.ErpContracts]: erpContractRowSchema,
   [SyncTableName.DirectoryEngineBrands]: directoryEngineBrandRowSchema,
   [SyncTableName.DirectoryServices]: directoryServiceRowSchema,
+  [SyncTableName.DirectoryNomenclatureGroups]: directoryNomenclatureGroupRowSchema,
+  [SyncTableName.DirectoryUnits]: directoryUnitRowSchema,
+  [SyncTableName.DirectoryStockWriteOffReasons]: directoryStockWriteOffReasonRowSchema,
   [SyncTableName.Users]: userRowSchema,
   [SyncTableName.UserSectionAccess]: userSectionAccessRowSchema,
   [SyncTableName.ErpContractPaymentSlots]: erpContractPaymentSlotRowSchema,

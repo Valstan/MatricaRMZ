@@ -5,9 +5,12 @@ import {
   toContractInput,
   toCounterpartyInput,
   toEngineBrandInput,
+  toNomenclatureGroupInput,
   toPaymentInput,
   toPaymentSlotInput,
   toServiceInput,
+  toStockWriteOffReasonInput,
+  toUnitInput,
 } from '../services/sync/dictionarySyncPublisherService.js';
 
 // Словарные зеркала ведут триггеры EAV (0083/0084) мимо пути записи синхронизации —
@@ -86,11 +89,57 @@ const serviceRow = {
   lastServerSeq: null,
 };
 
+const groupRow = {
+  id: '77777777-7777-4777-8777-777777777777',
+  name: 'Запасные части',
+  kind: 'Запчасти',
+  isActive: true,
+  metadataJson: null,
+  deprecatedAt: null,
+  createdAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_001_000,
+  deletedAt: null,
+  syncStatus: 'pending',
+  lastServerSeq: null,
+};
+
+const unitRow = {
+  id: '88888888-8888-4888-8888-888888888888',
+  name: 'штука',
+  shortCode: 'шт',
+  isActive: true,
+  metadataJson: null,
+  deprecatedAt: null,
+  createdAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_001_000,
+  deletedAt: null,
+  syncStatus: 'pending',
+  lastServerSeq: null,
+};
+
+const writeoffReasonRow = {
+  id: '99999999-9999-4999-8999-999999999999',
+  name: 'Списание по договору',
+  code: 'CONTRACT_WRITEOFF',
+  reasonClass: 'contract',
+  isActive: true,
+  metadataJson: null,
+  deprecatedAt: null,
+  createdAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_001_000,
+  deletedAt: null,
+  syncStatus: 'pending',
+  lastServerSeq: null,
+};
+
 const cases = [
   { table: SyncTableName.ErpCounterparties, convert: toCounterpartyInput, row: counterpartyRow },
   { table: SyncTableName.ErpContracts, convert: toContractInput, row: contractRow },
   { table: SyncTableName.DirectoryEngineBrands, convert: toEngineBrandInput, row: brandRow },
   { table: SyncTableName.DirectoryServices, convert: toServiceInput, row: serviceRow },
+  { table: SyncTableName.DirectoryNomenclatureGroups, convert: toNomenclatureGroupInput, row: groupRow },
+  { table: SyncTableName.DirectoryUnits, convert: toUnitInput, row: unitRow },
+  { table: SyncTableName.DirectoryStockWriteOffReasons, convert: toStockWriteOffReasonInput, row: writeoffReasonRow },
   {
     table: SyncTableName.ErpContractPaymentSlots,
     convert: toPaymentSlotInput,

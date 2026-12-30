@@ -61,7 +61,10 @@ import {
   erpProductCardNumbers,
   erpEmployeeCards,
   directoryEngineBrands,
+  directoryNomenclatureGroups,
   directoryServices,
+  directoryStockWriteOffReasons,
+  directoryUnits,
   ppeNormSets,
   ppeNormLines,
   ppeOccupationRef,
@@ -2436,6 +2439,9 @@ async function applyPulledChanges(
     [SyncTableName.ErpContracts]: [],
     [SyncTableName.DirectoryEngineBrands]: [],
     [SyncTableName.DirectoryServices]: [],
+    [SyncTableName.DirectoryNomenclatureGroups]: [],
+    [SyncTableName.DirectoryUnits]: [],
+    [SyncTableName.DirectoryStockWriteOffReasons]: [],
     [SyncTableName.ErpContractPaymentSlots]: [],
     [SyncTableName.ErpContractPaymentPayments]: [],
     [SyncTableName.ErpEngineCards]: [],
@@ -2871,6 +2877,61 @@ async function applyPulledChanges(
             unit: payload.unit ?? null,
             price: payload.price ?? null,
             engineBrandIdsJson: payload.engine_brand_ids_json ?? null,
+            createdAt: payload.created_at,
+            updatedAt: payload.updated_at,
+            lastServerSeq: payload.last_server_seq ?? null,
+            deletedAt: payload.deleted_at ?? null,
+            syncStatus: 'synced',
+          });
+        }
+        break;
+      case SyncTableName.DirectoryNomenclatureGroups:
+        {
+          const payload = payloadRaw;
+          groups[SyncTableName.DirectoryNomenclatureGroups].push({
+            id: payload.id,
+            name: payload.name,
+            kind: payload.kind ?? null,
+            isActive: payload.is_active === true || payload.is_active === 1,
+            metadataJson: payload.metadata_json ?? null,
+            deprecatedAt: payload.deprecated_at ?? null,
+            createdAt: payload.created_at,
+            updatedAt: payload.updated_at,
+            lastServerSeq: payload.last_server_seq ?? null,
+            deletedAt: payload.deleted_at ?? null,
+            syncStatus: 'synced',
+          });
+        }
+        break;
+      case SyncTableName.DirectoryUnits:
+        {
+          const payload = payloadRaw;
+          groups[SyncTableName.DirectoryUnits].push({
+            id: payload.id,
+            name: payload.name,
+            shortCode: payload.short_code ?? null,
+            isActive: payload.is_active === true || payload.is_active === 1,
+            metadataJson: payload.metadata_json ?? null,
+            deprecatedAt: payload.deprecated_at ?? null,
+            createdAt: payload.created_at,
+            updatedAt: payload.updated_at,
+            lastServerSeq: payload.last_server_seq ?? null,
+            deletedAt: payload.deleted_at ?? null,
+            syncStatus: 'synced',
+          });
+        }
+        break;
+      case SyncTableName.DirectoryStockWriteOffReasons:
+        {
+          const payload = payloadRaw;
+          groups[SyncTableName.DirectoryStockWriteOffReasons].push({
+            id: payload.id,
+            name: payload.name,
+            code: payload.code ?? null,
+            reasonClass: payload.reason_class ?? null,
+            isActive: payload.is_active === true || payload.is_active === 1,
+            metadataJson: payload.metadata_json ?? null,
+            deprecatedAt: payload.deprecated_at ?? null,
             createdAt: payload.created_at,
             updatedAt: payload.updated_at,
             lastServerSeq: payload.last_server_seq ?? null,
@@ -5116,6 +5177,52 @@ async function applyPulledChanges(
       unit: sql`excluded.unit`,
       price: sql`excluded.price`,
       engineBrandIdsJson: sql`excluded.engine_brand_ids_json`,
+      updatedAt: sql`excluded.updated_at`,
+      lastServerSeq: sql`excluded.last_server_seq`,
+      deletedAt: sql`excluded.deleted_at`,
+      syncStatus: 'synced',
+    });
+  }
+
+  if (groups[SyncTableName.DirectoryNomenclatureGroups].length > 0) {
+    emitApply(SyncTableName.DirectoryNomenclatureGroups, groups[SyncTableName.DirectoryNomenclatureGroups].length);
+    await upsertPulledRowsInChunks(db, directoryNomenclatureGroups, groups[SyncTableName.DirectoryNomenclatureGroups], directoryNomenclatureGroups.id, {
+      name: sql`excluded.name`,
+      kind: sql`excluded.kind`,
+      isActive: sql`excluded.is_active`,
+      metadataJson: sql`excluded.metadata_json`,
+      deprecatedAt: sql`excluded.deprecated_at`,
+      updatedAt: sql`excluded.updated_at`,
+      lastServerSeq: sql`excluded.last_server_seq`,
+      deletedAt: sql`excluded.deleted_at`,
+      syncStatus: 'synced',
+    });
+  }
+
+  if (groups[SyncTableName.DirectoryUnits].length > 0) {
+    emitApply(SyncTableName.DirectoryUnits, groups[SyncTableName.DirectoryUnits].length);
+    await upsertPulledRowsInChunks(db, directoryUnits, groups[SyncTableName.DirectoryUnits], directoryUnits.id, {
+      name: sql`excluded.name`,
+      shortCode: sql`excluded.short_code`,
+      isActive: sql`excluded.is_active`,
+      metadataJson: sql`excluded.metadata_json`,
+      deprecatedAt: sql`excluded.deprecated_at`,
+      updatedAt: sql`excluded.updated_at`,
+      lastServerSeq: sql`excluded.last_server_seq`,
+      deletedAt: sql`excluded.deleted_at`,
+      syncStatus: 'synced',
+    });
+  }
+
+  if (groups[SyncTableName.DirectoryStockWriteOffReasons].length > 0) {
+    emitApply(SyncTableName.DirectoryStockWriteOffReasons, groups[SyncTableName.DirectoryStockWriteOffReasons].length);
+    await upsertPulledRowsInChunks(db, directoryStockWriteOffReasons, groups[SyncTableName.DirectoryStockWriteOffReasons], directoryStockWriteOffReasons.id, {
+      name: sql`excluded.name`,
+      code: sql`excluded.code`,
+      reasonClass: sql`excluded.reason_class`,
+      isActive: sql`excluded.is_active`,
+      metadataJson: sql`excluded.metadata_json`,
+      deprecatedAt: sql`excluded.deprecated_at`,
       updatedAt: sql`excluded.updated_at`,
       lastServerSeq: sql`excluded.last_server_seq`,
       deletedAt: sql`excluded.deleted_at`,

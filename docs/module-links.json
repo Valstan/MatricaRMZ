@@ -2496,109 +2496,109 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>ai": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>android-app": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в directory_services добавлены 4 nullable-поля карточки (description, unit, price, engine_brand_ids_json); контракт, публикатор, applyPushBatch и реплика клиента обновлены в этом PR"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>backend": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в directory_services добавлены 4 nullable-поля карточки (description, unit, price, engine_brand_ids_json); контракт, публикатор, applyPushBatch и реплика клиента обновлены в этом PR"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>children-org-contract": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>contracts": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>contracts-contract": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>electron-main": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в directory_services добавлены 4 nullable-поля карточки (description, unit, price, engine_brand_ids_json); контракт, публикатор, applyPushBatch и реплика клиента обновлены в этом PR"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>electron-renderer": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>engines": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>engines-contract": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>part-lots": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>part-lots-contract": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>ppe": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>production-program": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>production-program-contract": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>reports": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>scripts": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>shared-other": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>sync": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в directory_services добавлены 4 nullable-поля карточки (description, unit, price, engine_brand_ids_json); контракт, публикатор, applyPushBatch и реплика клиента обновлены в этом PR"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>warehouse": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>warehouse-contract": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала; склад и номенклатура проверены"
     },
     "valentinki-contract>shared-other": {
       "fingerprint": "9e0de270ae13ee66df3a92dcd491978cc3865ab9ff72b5c0acda08200c6cc5e5",
@@ -2771,14 +2771,14 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>http-contract": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "sync-contract>ipc-contract": {
-      "fingerprint": "a44d8159963420e9717285773fc044d3af9c4e4e0c9fa729ae6bf2da7739783c",
-      "at": "2026-12-29",
-      "note": "B5a-2 ч.1: в контракте directory_services добавлены 4 nullable-поля карточки; модуль строки directory_services не читает, правок не требуется"
+      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "at": "2026-12-30",
+      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
     },
     "warehouse-contract>ipc-contract": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
