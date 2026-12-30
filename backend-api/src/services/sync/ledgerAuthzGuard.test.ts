@@ -50,7 +50,7 @@ vi.mock('../engineReservationGuard.js', () => ({
   readEngineReservations: vi.fn(async () => new Map()),
 }));
 
-const { attributeDefs, entities, entityTypes, users } = await import('../../database/schema.js');
+const { attributeDefs, attributeValues, entities, entityTypes, users } = await import('../../database/schema.js');
 const { partitionLedgerInputsByAuthz } = await import('./ledgerAuthzGuard.js');
 const { getEffectivePermissionsForUser } = await import('../../auth/permissions.js');
 
@@ -61,6 +61,7 @@ function seedTypes() {
       { id: 't-contract', code: 'contract' },
       { id: 't-customer', code: 'customer' },
       { id: 't-employee', code: 'employee' },
+      { id: 't-ui-screen', code: 'ui_screen' },
     ],
   ]);
 }
@@ -527,6 +528,227 @@ describe('section viewer write-gate (Ф3)', () => {
     const { allowed, denied } = await partitionLedgerInputsByAuthz(inputs as any, ENGINEER);
     expect(allowed).toHaveLength(1);
     expect(denied).toHaveLength(0);
+  });
+});
+
+// B5d prerequisite: ui_screen не имеет статичной записи в LEDGER_SECTION_BY_ENTITY_TYPE —
+// раздел лежит в самом экране (атрибут section_id). Гард обязан проверить editor
+// построчно и для всех ролей, кроме суперадмина, а не полагаться на веришь-клиенту.
+describe('ui_screen: editor раздела по section_id (B5d)', () => {
+  beforeEach(() => {
+    __clearRestrictedPolicyCache();
+  });
+
+  function seedScreen(screenId: string, section: string | null) {
+    seedEntities([{ id: screenId, entityTypeId: 't-ui-screen' }]);
+    seedDefs([
+      { id: 'd-ui-name', code: 'name' },
+      { id: 'd-ui-section', code: 'section_id' },
+      { id: 'd-ui-spec', code: 'spec_json' },
+    ]);
+    pushQueue(attributeValues, section == null ? [] : [{ entityId: screenId, valueJson: JSON.stringify(section) }]);
+  }
+
+  it('editor раздела может писать имя существующего экрана', async () => {
+    seedTypes();
+    seedScreen('scr-1', 'production');
+    seedMembership([{ login: 'eng', membership: { production: 'editor' } }]);
+
+    const inputs = [
+      {
+        type: 'upsert' as const,
+        table: 'attribute_values',
+        row: { id: 'a1', entity_id: 'scr-1', attribute_def_id: 'd-ui-name', value_json: '"Список"' },
+        row_id: 'a1',
+      },
+    ];
+    const { allowed, denied } = await partitionLedgerInputsByAuthz(inputs as any, ENGINEER);
+    expect(allowed.map((i) => i.row_id)).toEqual(['a1']);
+    expect(denied).toHaveLength(0);
+  });
+
+  it('viewer раздела экрана получает отказ и на имя, и на строку сущности', async () => {
+    seedTypes();
+    seedScreen('scr-1', 'production');
+    seedMembership([{ login: 'eng', membership: { production: 'viewer' } }]);
+
+    const inputs = [
+      { type: 'upsert' as const, table: 'entities', row: { id: 'scr-1', type_id: 't-ui-screen' }, row_id: 'scr-1' },
+      {
+        type: 'upsert' as const,
+        table: 'attribute_values',
+        row: { id: 'a1', entity_id: 'scr-1', attribute_def_id: 'd-ui-name', value_json: '"Список"' },
+        row_id: 'a1',
+      },
+    ];
+    const { allowed, denied } = await partitionLedgerInputsByAuthz(inputs as any, ENGINEER);
+    expect(allowed).toHaveLength(0);
+    expect(denied.map((d) => d.reason)).toEqual([
+      'forbidden:ui_screen_section:production',
+      'forbidden:ui_screen_section:production',
+    ]);
+  });
+
+  it('экран из чужого раздела не правится, даже если актор editor в своём', async () => {
+    seedTypes();
+    seedScreen('scr-1', 'contracts');
+    seedMembership([{ login: 'eng', membership: { production: 'editor' } }]);
+
+    const inputs = [
+      {
+        type: 'upsert' as const,
+        table: 'attribute_values',
+        row: { id: 'a1', entity_id: 'scr-1', attribute_def_id: 'd-ui-spec', value_json: '"{}"' },
+        row_id: 'a1',
+      },
+    ];
+    const { allowed, denied } = await partitionLedgerInputsByAuthz(inputs as any, ENGINEER);
+    expect(allowed).toHaveLength(0);
+    expect(denied[0]?.reason).toBe('forbidden:ui_screen_section:contracts');
+  });
+
+  it('перенос section_id требует editor в старом И новом разделе', async () => {
+    seedTypes();
+    seedScreen('scr-1', 'production');
+    seedMembership([{ login: 'eng', membership: { production: 'editor', supply: 'viewer' } }]);
+
+    const inputs = [
+      {
+        type: 'upsert' as const,
+        table: 'attribute_values',
+        row: { id: 'a-sec', entity_id: 'scr-1', attribute_def_id: 'd-ui-section', value_json: '"supply"' },
+        row_id: 'a-sec',
+      },
+    ];
+    const { allowed, denied } = await partitionLedgerInputsByAuthz(inputs as any, ENGINEER);
+    expect(allowed).toHaveLength(0);
+    expect(denied[0]?.reason).toBe('forbidden:ui_screen_section:supply');
+  });
+
+  it('новый экран создаётся только с известным разделом, где актор editor', async () => {
+    seedTypes();
+    seedDefs([
+      { id: 'd-ui-name', code: 'name' },
+      { id: 'd-ui-section', code: 'section_id' },
+    ]);
+    seedMembership([{ login: 'eng', membership: { production: 'editor' } }]);
+
+    const inputs = [
+      { type: 'upsert' as const, table: 'entities', row: { id: 'scr-new', type_id: 't-ui-screen' }, row_id: 'scr-new' },
+      {
+        type: 'upsert' as const,
+        table: 'attribute_values',
+        row: { id: 'a-sec', entity_id: 'scr-new', attribute_def_id: 'd-ui-section', value_json: '"production"' },
+        row_id: 'a-sec',
+      },
+      {
+        type: 'upsert' as const,
+        table: 'attribute_values',
+        row: { id: 'a-name', entity_id: 'scr-new', attribute_def_id: 'd-ui-name', value_json: '"Новый"' },
+        row_id: 'a-name',
+      },
+    ];
+    const { allowed, denied } = await partitionLedgerInputsByAuthz(inputs as any, ENGINEER);
+    expect(denied).toHaveLength(0);
+    expect(allowed.map((i) => i.row_id)).toEqual(['scr-new', 'a-sec', 'a-name']);
+  });
+
+  it('новый экран без section_id отклоняется (не остаётся fail-open)', async () => {
+    seedTypes();
+    seedDefs([{ id: 'd-ui-name', code: 'name' }]);
+    seedMembership([{ login: 'eng', membership: { production: 'editor' } }]);
+
+    const inputs = [
+      { type: 'upsert' as const, table: 'entities', row: { id: 'scr-new', type_id: 't-ui-screen' }, row_id: 'scr-new' },
+    ];
+    const { allowed, denied } = await partitionLedgerInputsByAuthz(inputs as any, ENGINEER);
+    expect(allowed).toHaveLength(0);
+    expect(denied[0]?.reason).toBe('forbidden:ui_screen_section:missing');
+  });
+
+  it('неизвестный раздел отклоняется', async () => {
+    seedTypes();
+    seedScreen('scr-1', 'no_such_section');
+    seedMembership([{ login: 'eng', membership: { production: 'editor' } }]);
+
+    const inputs = [
+      {
+        type: 'upsert' as const,
+        table: 'attribute_values',
+        row: { id: 'a1', entity_id: 'scr-1', attribute_def_id: 'd-ui-name', value_json: '"X"' },
+        row_id: 'a1',
+      },
+    ];
+    const { allowed, denied } = await partitionLedgerInputsByAuthz(inputs as any, ENGINEER);
+    expect(allowed).toHaveLength(0);
+    expect(denied[0]?.reason).toBe('forbidden:ui_screen_section:no_such_section');
+  });
+
+  it('admin и легаси user без editor-членства тоже отклоняются', async () => {
+    for (const role of ['admin', 'user']) {
+      state.selectByTable.clear();
+      __clearRestrictedPolicyCache();
+      seedTypes();
+      seedScreen('scr-1', 'production');
+      seedMembership([{ login: 'actor', membership: { production: 'viewer' } }]);
+      const inputs = [
+        {
+          type: 'upsert' as const,
+          table: 'attribute_values',
+          row: { id: 'a1', entity_id: 'scr-1', attribute_def_id: 'd-ui-name', value_json: '"X"' },
+          row_id: 'a1',
+        },
+      ];
+      const { allowed, denied } = await partitionLedgerInputsByAuthz(inputs as any, { id: 'u1', username: 'actor', role });
+      expect(allowed, role).toHaveLength(0);
+      expect(denied[0]?.reason, role).toBe('forbidden:ui_screen_section:production');
+    }
+  });
+
+  it('суперадмин проходит без членства', async () => {
+    seedTypes();
+    seedEntities([{ id: 'scr-1', entityTypeId: 't-ui-screen' }]);
+    seedDefs([{ id: 'd-ui-name', code: 'name' }]);
+    const inputs = [
+      {
+        type: 'upsert' as const,
+        table: 'attribute_values',
+        row: { id: 'a1', entity_id: 'scr-1', attribute_def_id: 'd-ui-name', value_json: '"X"' },
+        row_id: 'a1',
+      },
+    ];
+    const { allowed, denied } = await partitionLedgerInputsByAuthz(inputs as any, { id: 's1', username: 'root', role: 'superadmin' });
+    expect(denied).toHaveLength(0);
+    expect(allowed.map((i) => i.row_id)).toEqual(['a1']);
+  });
+
+  it('подмена type_id в строке сущности не отключает проверку: тип из БД — ui_screen', async () => {
+    seedTypes();
+    seedScreen('scr-1', 'production');
+    seedMembership([{ login: 'eng', membership: { production: 'viewer' } }]);
+    const inputs = [
+      { type: 'upsert' as const, table: 'entities', row: { id: 'scr-1', type_id: 't-engine' }, row_id: 'scr-1' },
+    ];
+    const { allowed, denied } = await partitionLedgerInputsByAuthz(inputs as any, ENGINEER);
+    expect(allowed).toHaveLength(0);
+    expect(denied[0]?.reason).toBe('forbidden:ui_screen_section:production');
+  });
+
+  it('незасеянное членство — fail-open, как в IPC uiScreens и Ф3 (day-one safety)', async () => {
+    seedTypes();
+    seedScreen('scr-1', 'production');
+    // no membership rows queued
+    const inputs = [
+      {
+        type: 'upsert' as const,
+        table: 'attribute_values',
+        row: { id: 'a1', entity_id: 'scr-1', attribute_def_id: 'd-ui-name', value_json: '"X"' },
+        row_id: 'a1',
+      },
+    ];
+    const { allowed, denied } = await partitionLedgerInputsByAuthz(inputs as any, ENGINEER);
+    expect(denied).toHaveLength(0);
+    expect(allowed.map((i) => i.row_id)).toEqual(['a1']);
   });
 });
 

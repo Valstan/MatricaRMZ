@@ -22,6 +22,7 @@
 import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 
 import {
+  accessSectionMeta,
   canEditWorkOrder,
   ENGINE_RESERVATION_CODE,
   engineReservationSkipReason,
@@ -44,11 +45,12 @@ import {
   sectionForLedgerWrite,
   sectionLevelFor,
   SyncTableName,
+  type AccessSection,
 } from '@matricarmz/shared';
 
 import { getEffectivePermissionsForUser } from '../../auth/permissions.js';
 import { db } from '../../database/db.js';
-import { attributeDefs, entities, entityTypes } from '../../database/schema.js';
+import { attributeDefs, attributeValues, entities, entityTypes } from '../../database/schema.js';
 import { getLiveEngineReservations } from '../engineReservationGuard.js';
 import type { SyncSkippedRow } from './applyPushBatch.js';
 import {
@@ -60,6 +62,25 @@ import type { SyncWriteActor, SyncWriteInput } from './syncWriteService.js';
 
 function str(v: unknown): string {
   return v == null ? '' : String(v);
+}
+
+const UI_SCREEN_TYPE_CODE = 'ui_screen';
+const UI_SCREEN_SECTION_ATTR_CODE = 'section_id';
+
+/**
+ * Значение EAV-атрибута как строка секции. Клиент пишет JSON.stringify(value)
+ * (один слой), старые данные встречаются двойным кодированием — терпим оба.
+ */
+function parseUiScreenSectionValue(valueJson: unknown): string {
+  let v: unknown = valueJson;
+  for (let depth = 0; typeof v === 'string' && depth < 2; depth += 1) {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      break;
+    }
+  }
+  return typeof v === 'string' ? v.trim() : '';
 }
 
 /** Аварийный выключатель advisory-гейта: откат без передеплоя (systemd env). */
@@ -263,6 +284,79 @@ export async function partitionLedgerInputsByAuthz(
   const sectionMembership =
     role === 'superadmin' ? null : await getSectionMembershipForLogin(actorUsername);
 
+  // ui_screen (B5d): экран принадлежит одному разделу доступа, править его вправе
+  // только editor этого раздела (та же норма, что в IPC uiScreens). Статичная
+  // запись в LEDGER_SECTION_BY_ENTITY_TYPE тут не подходит — раздел лежит в самом
+  // экране (атрибут section_id), поэтому проверяем построчно, для ВСЕХ ролей кроме
+  // суперадмина. Без неё любой оператор мог писать ui_screen напрямую в журнал,
+  // минуя IPC-гейт (fail-open по владению).
+  const uiScreenEntityIds = new Set<string>();
+  for (const inp of inputs) {
+    if (inp.table === SyncTableName.Entities) {
+      const eid = str(inp.row?.['id'] ?? inp.row_id);
+      if (!eid) continue;
+      const dbTypeId = typeIdByEntityId.get(eid);
+      const dbTypeCode = dbTypeId ? codeByTypeId.get(dbTypeId) : undefined;
+      const batchTypeCode = codeByTypeId.get(entityRowTypeId(inp));
+      // type_id строки — клиентские данные; для существующей сущности верим БД.
+      if (dbTypeCode === UI_SCREEN_TYPE_CODE || batchTypeCode === UI_SCREEN_TYPE_CODE) uiScreenEntityIds.add(eid);
+    } else if (inp.table === SyncTableName.AttributeValues) {
+      const eid = str(inp.row?.['entity_id']);
+      const tid = eid ? typeIdByEntityId.get(eid) : undefined;
+      if (tid && codeByTypeId.get(tid) === UI_SCREEN_TYPE_CODE) uiScreenEntityIds.add(eid);
+    }
+  }
+
+  const uiScreenSectionsInDb = new Map<string, string>();
+  if (role !== 'superadmin' && uiScreenEntityIds.size > 0) {
+    const rows = await db
+      .select({ entityId: attributeValues.entityId, valueJson: attributeValues.valueJson })
+      .from(attributeValues)
+      .innerJoin(
+        attributeDefs,
+        and(eq(attributeDefs.id, attributeValues.attributeDefId), isNull(attributeDefs.deletedAt)),
+      )
+      .innerJoin(
+        entityTypes,
+        and(eq(entityTypes.id, attributeDefs.entityTypeId), isNull(entityTypes.deletedAt)),
+      )
+      .where(
+        and(
+          isNull(attributeValues.deletedAt),
+          eq(attributeDefs.code, UI_SCREEN_SECTION_ATTR_CODE),
+          eq(entityTypes.code, UI_SCREEN_TYPE_CODE),
+          inArray(attributeValues.entityId, [...uiScreenEntityIds] as any[]),
+        ),
+      );
+    for (const r of rows) {
+      const section = parseUiScreenSectionValue(r.valueJson);
+      const eid = str(r.entityId);
+      if (section && !uiScreenSectionsInDb.has(eid)) uiScreenSectionsInDb.set(eid, section);
+    }
+  }
+
+  // Куда экран переносят ЭТИМ батчем (строки section_id). Проверять надо и старый
+  // раздел, и новый: иначе экран можно утащить из чужого раздела одним сохранением.
+  const uiScreenIncomingSections = new Map<string, Set<string>>();
+  for (const inp of inputs) {
+    if (inp.table !== SyncTableName.AttributeValues) continue;
+    const eid = str(inp.row?.['entity_id']);
+    if (!uiScreenEntityIds.has(eid)) continue;
+    const code = codeByDefId.get(str(inp.row?.['attribute_def_id'])) ?? '';
+    if (code !== UI_SCREEN_SECTION_ATTR_CODE) continue;
+    if (inp.row?.['deleted_at'] != null) continue;
+    const set = uiScreenIncomingSections.get(eid) ?? new Set<string>();
+    set.add(parseUiScreenSectionValue(inp.row?.['value_json']));
+    uiScreenIncomingSections.set(eid, set);
+  }
+
+  const uiScreenSectionAllowed = (sectionId: string): boolean => {
+    if (!sectionId || !accessSectionMeta(sectionId)) return false;
+    // Незасеянное членство — тот же fail-open, что и в IPC uiScreens и Ф3-гейте.
+    if (sectionMembership == null) return true;
+    return sectionLevelFor({ membership: sectionMembership, role, sectionId: sectionId as AccessSection }) === 'editor';
+  };
+
   const allowed: SyncWriteInput[] = [];
   const denied: SyncSkippedRow[] = [];
   for (const inp of inputs) {
@@ -299,6 +393,46 @@ export async function partitionLedgerInputsByAuthz(
     } else if (inp.table === SyncTableName.Operations) {
       operationType = str(inp.row?.['operation_type']);
       operationMetaJson = str(inp.row?.['meta_json']) || null;
+    }
+
+    // Universal backstop ui_screen: editor раздела для экрана — любой роли, кроме
+    // суперадмина. Стоит до ветки `if (!operatorScoped)`, иначе admin/legacy user
+    // обходили бы IPC-гейт. Для суперадмина проверка не нужна.
+    if (role !== 'superadmin' && (inp.table === SyncTableName.Entities || inp.table === SyncTableName.AttributeValues)) {
+      const eid =
+        inp.table === SyncTableName.Entities
+          ? str(inp.row?.['id'] ?? inp.row_id)
+          : str(inp.row?.['entity_id']);
+      if (uiScreenEntityIds.has(eid)) {
+        const oldSection = uiScreenSectionsInDb.get(eid) ?? '';
+        const incoming = uiScreenIncomingSections.get(eid);
+        const required = new Set<string>();
+        if (oldSection) required.add(oldSection);
+        if (inp.table === SyncTableName.Entities) {
+          for (const s of incoming ?? []) required.add(s);
+        } else {
+          const code = codeByDefId.get(str(inp.row?.['attribute_def_id'])) ?? '';
+          if (code === UI_SCREEN_SECTION_ATTR_CODE) {
+            if (inp.row?.['deleted_at'] == null) {
+              required.add(parseUiScreenSectionValue(inp.row?.['value_json']));
+            } else if (!oldSection) {
+              required.add('');
+            }
+          } else if (!oldSection) {
+            for (const s of incoming ?? []) required.add(s);
+          }
+        }
+        if (required.size === 0) required.add('');
+        const badSection = [...required].find((s) => !uiScreenSectionAllowed(s));
+        if (badSection !== undefined) {
+          denied.push({
+            table: inp.table,
+            row_id: inp.row_id,
+            reason: badSection ? `forbidden:ui_screen_section:${badSection}` : 'forbidden:ui_screen_section:missing',
+          });
+          continue;
+        }
+      }
     }
 
     // Universal backstop: строка этапа работ пишется только держателем поимённого
