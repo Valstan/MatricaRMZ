@@ -1621,8 +1621,9 @@ export const erpNomenclature = pgTable(
     category: text('category'),
     directoryKind: text('directory_kind'),
     directoryRefId: uuid('directory_ref_id'),
-    groupId: uuid('group_id').references(() => entities.id),
-    unitId: uuid('unit_id').references(() => entities.id),
+    // B5b-2 (миграция 0170): ссылки перевешены с entities(id) на строгие справочники.
+    groupId: uuid('group_id').references(() => directoryNomenclatureGroups.id),
+    unitId: uuid('unit_id').references(() => directoryUnits.id),
     barcode: text('barcode'),
     minStock: integer('min_stock'),
     maxStock: integer('max_stock'),

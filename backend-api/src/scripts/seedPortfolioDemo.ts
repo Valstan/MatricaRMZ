@@ -21,7 +21,7 @@
  */
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import {
   AttributeDataType,
@@ -43,7 +43,7 @@ import {
 } from '@matricarmz/shared';
 
 import { db, pool } from '../database/db.js';
-import { attributeDefs, attributeValues, directoryWorkshops, entities, entityTypes, erpNomenclature, operations } from '../database/schema.js';
+import { attributeDefs, attributeValues, directoryNomenclatureGroups, directoryServices, directoryUnits, directoryWorkshops, entities, entityTypes, erpNomenclature, operations } from '../database/schema.js';
 import { hashPassword } from '../auth/password.js';
 import {
   createEmployeeEntity,
@@ -202,6 +202,88 @@ async function ensureEntityWithAttrs(
     await setEntityAttribute(ACTOR, created.id, code, value, { allowSyncConflicts: true });
   }
   return { id: created.id, created: true };
+}
+
+/** B5b-2: единица измерения — строгая строка (EAV-коды заморожены). */
+async function ensureUnitStrict(name: string): Promise<string> {
+  const existing = await db
+    .select({ id: directoryUnits.id })
+    .from(directoryUnits)
+    .where(and(isNull(directoryUnits.deletedAt), sql`lower(${directoryUnits.name}) = ${name.trim().toLowerCase()}`))
+    .limit(1);
+  if (existing[0]?.id) return String(existing[0].id);
+  const ts = Date.now();
+  const id = randomUUID();
+  await db.insert(directoryUnits).values({
+    id: id as any,
+    name,
+    shortCode: null,
+    isActive: true,
+    metadataJson: null,
+    deprecatedAt: null,
+    createdAt: ts,
+    updatedAt: ts,
+    deletedAt: null,
+    syncStatus: 'pending',
+    lastServerSeq: null,
+  });
+  return id;
+}
+
+/** B5b-2: группа номенклатуры — строгая строка. */
+async function ensureGroupStrict(name: string): Promise<string> {
+  const existing = await db
+    .select({ id: directoryNomenclatureGroups.id })
+    .from(directoryNomenclatureGroups)
+    .where(and(isNull(directoryNomenclatureGroups.deletedAt), sql`lower(${directoryNomenclatureGroups.name}) = ${name.trim().toLowerCase()}`))
+    .limit(1);
+  if (existing[0]?.id) return String(existing[0].id);
+  const ts = Date.now();
+  const id = randomUUID();
+  await db.insert(directoryNomenclatureGroups).values({
+    id: id as any,
+    name,
+    kind: null,
+    isActive: true,
+    metadataJson: null,
+    deprecatedAt: null,
+    createdAt: ts,
+    updatedAt: ts,
+    deletedAt: null,
+    syncStatus: 'pending',
+    lastServerSeq: null,
+  });
+  return id;
+}
+
+/** B5a-2: услуга — строгая строка (EAV-коды заморожены). */
+async function ensureServiceStrict(name: string, unit: string, price: number): Promise<string> {
+  const existing = await db
+    .select({ id: directoryServices.id })
+    .from(directoryServices)
+    .where(and(isNull(directoryServices.deletedAt), sql`lower(${directoryServices.name}) = ${name.trim().toLowerCase()}`))
+    .limit(1);
+  if (existing[0]?.id) return String(existing[0].id);
+  const ts = Date.now();
+  const id = randomUUID();
+  await db.insert(directoryServices).values({
+    id: id as any,
+    name,
+    isActive: true,
+    metadataJson: null,
+    legacyServiceEntityId: null,
+    deprecatedAt: null,
+    createdAt: ts,
+    updatedAt: ts,
+    deletedAt: null,
+    syncStatus: 'pending',
+    lastServerSeq: null,
+    description: null,
+    unit,
+    price,
+    engineBrandIdsJson: null,
+  });
+  return id;
 }
 
 // ─────────────────────────── Словари выдумки ───────────────────────────
@@ -689,7 +771,7 @@ async function main() {
   // «Вид работ» плейсхолдер «Выберите вид работ» — наряд выглядит незаполненным.
   const serviceIds = new Map<string, string>();
   for (const [name, unit, , priceRub] of WORK_NAMES) {
-    const { id } = await ensureEntityWithAttrs(serviceTypeId, 'name', name, { name, unit, price: priceRub });
+    const id = await ensureServiceStrict(name, unit, priceRub);
     serviceIds.set(name, id);
   }
   console.log(`[demo-seed] услуг: ${serviceIds.size}`);
@@ -831,9 +913,9 @@ async function main() {
 
   // 10. Склад: единицы, группы, номенклатура деталей, приход + расходы.
   const unitNames = ['шт', 'компл', 'кг', 'л'];
-  for (const n of unitNames) await ensureEntityWithAttrs(unitTypeId, 'name', n, { name: n });
+  for (const n of unitNames) await ensureUnitStrict(n);
   const groupNames = ['Детали двигателя', 'РТИ и прокладки', 'Топливная аппаратура', 'Метизы и нормали'];
-  for (const n of groupNames) await ensureEntityWithAttrs(groupTypeId, 'name', n, { name: n });
+  for (const n of groupNames) await ensureGroupStrict(n);
 
   const lookups = await listWarehouseLookups();
   if (!lookups.ok) throw new Error(`listWarehouseLookups: ${(lookups as any).error}`);

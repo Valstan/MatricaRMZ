@@ -57,6 +57,7 @@ import { registerTimesheetsIpc } from './register/timesheets.js';
 import { registerWarehouseLocationsIpc } from './register/warehouseLocations.js';
 import { registerServicePricingIpc } from './register/servicePricing.js';
 import { registerServicesIpc } from './register/services.js';
+import { registerWarehouseDictionariesIpc } from './register/warehouseDictionaries.js';
 import { registerPpeIpc } from './register/ppe.js';
 import { registerPpeOneCExportIpc } from './register/ppeOneCExport.js';
 import { registerSignatureDefaultsIpc } from './register/signatureDefaults.js';
@@ -272,6 +273,7 @@ export function registerIpc(
   registerWarehouseLocationsIpc(ctx);
   registerServicePricingIpc(ctx);
   registerServicesIpc(ctx);
+  registerWarehouseDictionariesIpc(ctx);
   registerPpeIpc(ctx);
   registerPpeOneCExportIpc(ctx);
   registerSignatureDefaultsIpc(ctx);

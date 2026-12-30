@@ -4585,7 +4585,7 @@
       ]
     },
     "http-contract": {
-      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "fingerprint": "6c1f46a66b9b26f61da4b266915c3cb7daa3a21baedc8bbe9d68f8f130c2f779",
       "items": [
         "http:DELETE /admin/clients/:clientId",
         "http:DELETE /ai/conversations/:id",
@@ -4980,6 +4980,7 @@
         "http:POST /warehouse/engine-instances",
         "http:POST /warehouse/forecast/assembly-7d",
         "http:POST /warehouse/nomenclature",
+        "http:POST /warehouse/nomenclature-groups",
         "http:POST /warehouse/nomenclature/item-types",
         "http:POST /warehouse/nomenclature/properties",
         "http:POST /warehouse/nomenclature/templates",
@@ -4998,6 +4999,8 @@
         "http:POST /warehouse/scrap/intake-preview",
         "http:POST /warehouse/scrap/return-to-repair-fund",
         "http:POST /warehouse/stock-balances/by-workshop",
+        "http:POST /warehouse/stock-write-off-reasons",
+        "http:POST /warehouse/units",
         "http:POST /work-order-signature-captions",
         "http:POST /work-order-templates",
         "http:POST /work-orders/:operationId/close",
@@ -5037,7 +5040,7 @@
       ]
     },
     "ipc-contract": {
-      "fingerprint": "0b3e6a9dac0f75bede7e7765e1df6fbd2bd411f180c6a39eab4de8a6752fee57",
+      "fingerprint": "3cf0bfa523b213abc43bbc95858de0baf5fe94ef99468fd872527e773d4eeeb9",
       "items": [
         "ipc:access:sections:self",
         "ipc:access:sections:self:source",
@@ -5629,6 +5632,7 @@
         "ipc:warehouse:nomenclature:templates:list",
         "ipc:warehouse:nomenclature:templates:upsert",
         "ipc:warehouse:nomenclature:upsert",
+        "ipc:warehouse:nomenclatureGroup:create",
         "ipc:warehouse:partsDedupe:analyze",
         "ipc:warehouse:partsDedupe:merge",
         "ipc:warehouse:repairFund:captureInstances",
@@ -5644,6 +5648,8 @@
         "ipc:warehouse:scrap:returnToRepairFund",
         "ipc:warehouse:stock:list",
         "ipc:warehouse:stockBalancesByWorkshop",
+        "ipc:warehouse:unit:create",
+        "ipc:warehouse:writeoffReason:create",
         "ipc:warehouseLocations:delete",
         "ipc:warehouseLocations:list",
         "ipc:warehouseLocations:registerUsage",

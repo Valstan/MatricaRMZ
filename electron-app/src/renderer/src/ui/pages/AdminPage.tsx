@@ -507,6 +507,20 @@ export function MasterdataPage(props: {
     const typeId = cfg?.typeId;
     const name = label.trim();
     if (!typeId || !name) return null;
+    // B5b-2: складские справочники — строгие таблицы, пишутся дверью (онлайн).
+    const targetType = types.find((t) => String(t.id) === String(typeId));
+    const code = String(targetType?.code ?? '');
+    if (code === 'nomenclature_group' || code === 'unit' || code === 'stock_write_off_reason') {
+      const saved =
+        code === 'nomenclature_group'
+          ? await window.matrica.warehouse.nomenclatureGroupCreate({ name })
+          : code === 'unit'
+            ? await window.matrica.warehouse.unitCreate({ name })
+            : await window.matrica.warehouse.writeoffReasonCreate({ name });
+      if (!saved.ok) return null;
+      await refreshLookupOptions(visibleDefs);
+      return saved.row.id;
+    }
     const created = await window.matrica.admin.entities.create(typeId);
     if (!created.ok || !created.id) return null;
     await window.matrica.admin.entities.setAttr(created.id, 'name', name);

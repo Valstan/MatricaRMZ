@@ -51,23 +51,10 @@ type LookupCtx = {
 async function loadLookupCtx(): Promise<LookupCtx> {
   // Группы: ищем по «новым» названиям, при отсутствии — берём по подстроке
   const groupRows = await pool.query<{ id: string; name: string }>(
-    `select e.id, av.value_json as name_json, kv.value_json as kind_json
-     from entities e
-     join entity_types t on t.id = e.type_id and t.code = 'nomenclature_group' and t.deleted_at is null
-     join attribute_defs ad_name on ad_name.entity_type_id = t.id and ad_name.code = 'name' and ad_name.deleted_at is null
-     left join attribute_values av on av.entity_id = e.id and av.attribute_def_id = ad_name.id and av.deleted_at is null
-     left join attribute_defs ad_kind on ad_kind.entity_type_id = t.id and ad_kind.code = 'kind' and ad_kind.deleted_at is null
-     left join attribute_values kv on kv.entity_id = e.id and kv.attribute_def_id = ad_kind.id and kv.deleted_at is null
-     where e.deleted_at is null`,
+    `select id, name from directory_nomenclature_groups where deleted_at is null`,
   );
   const groups = groupRows.rows
-    .map((r: any) => {
-      let name = '';
-      try {
-        name = String(JSON.parse(String(r.name_json ?? 'null')) ?? '').trim();
-      } catch { /* ignore malformed JSON */ }
-      return { id: String(r.id), name };
-    })
+    .map((r: any) => ({ id: String(r.id), name: String(r.name ?? '').trim() }))
     .filter((row) => row.name);
   const findGroup = (...exact: string[]) => {
     for (const target of exact) {
@@ -91,22 +78,10 @@ async function loadLookupCtx(): Promise<LookupCtx> {
 
   // Единица измерения по умолчанию — первая попавшаяся
   const unitRows = await pool.query(
-    `select e.id, av.value_json as name_json
-     from entities e
-     join entity_types t on t.id = e.type_id and t.code = 'unit' and t.deleted_at is null
-     join attribute_defs ad on ad.entity_type_id = t.id and ad.code = 'name' and ad.deleted_at is null
-     left join attribute_values av on av.entity_id = e.id and av.attribute_def_id = ad.id and av.deleted_at is null
-     where e.deleted_at is null
-     limit 50`,
+    `select id, name from directory_units where deleted_at is null limit 50`,
   );
   const units = unitRows.rows
-    .map((r: any) => {
-      let name = '';
-      try {
-        name = String(JSON.parse(String(r.name_json ?? 'null')) ?? '').trim();
-      } catch { /* ignore malformed JSON */ }
-      return { id: String(r.id), name };
-    })
+    .map((r: any) => ({ id: String(r.id), name: String(r.name ?? '').trim() }))
     .filter((u) => u.name);
   const pickUnit = (...exact: string[]) => {
     for (const target of exact) {

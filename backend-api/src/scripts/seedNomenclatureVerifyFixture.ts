@@ -8,10 +8,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 
 import { db, pool } from '../database/db.js';
 import {
-  attributeDefs,
-  attributeValues,
-  entities,
-  entityTypes,
+  directoryNomenclatureGroups,
   erpNomenclature,
   erpRegStockBalance,
   warehouseLocations,
@@ -35,30 +32,6 @@ function repoRoot(): string {
   // backend-api/src/scripts/ -> repo root is three levels up.
   const here = dirname(fileURLToPath(import.meta.url));
   return join(here, '..', '..', '..');
-}
-
-async function ensureNameAttrDef(typeId: string): Promise<string> {
-  const existing = await db
-    .select({ id: attributeDefs.id })
-    .from(attributeDefs)
-    .where(and(eq(attributeDefs.entityTypeId, typeId as any), eq(attributeDefs.code, 'name'), isNull(attributeDefs.deletedAt)))
-    .limit(1);
-  if (existing[0]?.id) return String(existing[0].id);
-  const id = randomUUID();
-  const ts = Date.now();
-  await db.insert(attributeDefs).values({
-    id,
-    entityTypeId: typeId as any,
-    code: 'name',
-    name: 'Наименование',
-    dataType: 'text',
-    isRequired: false,
-    createdAt: ts,
-    updatedAt: ts,
-    deletedAt: null,
-    syncStatus: 'synced',
-  });
-  return id;
 }
 
 const WAREHOUSE_NAME = 'VERIFY · Склад (CDP)';
@@ -97,55 +70,30 @@ async function ensureFixtureWarehouseLocation(): Promise<{ id: string; code: str
 }
 
 async function ensureGroupEntity(): Promise<string> {
-  const typeRows = await db
-    .select({ id: entityTypes.id })
-    .from(entityTypes)
-    .where(and(eq(entityTypes.code, 'nomenclature_group'), isNull(entityTypes.deletedAt)))
-    .limit(1);
-  const typeId = typeRows[0]?.id ? String(typeRows[0].id) : '';
-  if (!typeId) {
-    throw new Error('entity type nomenclature_group not found — run migrations / bootstrap first');
-  }
-  const nameDefId = await ensureNameAttrDef(typeId);
-
-  // Reuse an existing group entity with this name if present.
+  // B5b-2: группа — строгая строка directory_nomenclature_groups (EAV-коды заморожены).
   const existing = await db
-    .select({ id: entities.id })
-    .from(entities)
-    .innerJoin(
-      attributeValues,
-      and(
-        eq(attributeValues.entityId, entities.id),
-        eq(attributeValues.attributeDefId, nameDefId as any),
-        eq(attributeValues.valueJson, JSON.stringify(GROUP_NAME)),
-        isNull(attributeValues.deletedAt),
-      ),
-    )
-    .where(and(eq(entities.typeId, typeId as any), isNull(entities.deletedAt)))
+    .select({ id: directoryNomenclatureGroups.id })
+    .from(directoryNomenclatureGroups)
+    .where(and(eq(directoryNomenclatureGroups.name, GROUP_NAME), isNull(directoryNomenclatureGroups.deletedAt)))
     .limit(1);
   if (existing[0]?.id) return String(existing[0].id);
 
   const ts = Date.now();
-  const entityId = randomUUID();
-  await db.insert(entities).values({
-    id: entityId,
-    typeId: typeId as any,
+  const id = randomUUID();
+  await db.insert(directoryNomenclatureGroups).values({
+    id: id as any,
+    name: GROUP_NAME,
+    kind: null,
+    isActive: true,
+    metadataJson: null,
+    deprecatedAt: null,
     createdAt: ts,
     updatedAt: ts,
     deletedAt: null,
-    syncStatus: 'synced',
+    syncStatus: 'pending',
+    lastServerSeq: null,
   });
-  await db.insert(attributeValues).values({
-    id: randomUUID(),
-    entityId: entityId as any,
-    attributeDefId: nameDefId as any,
-    valueJson: JSON.stringify(GROUP_NAME),
-    createdAt: ts,
-    updatedAt: ts,
-    deletedAt: null,
-    syncStatus: 'synced',
-  });
-  return entityId;
+  return id;
 }
 
 async function main() {

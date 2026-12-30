@@ -140,21 +140,6 @@ const CLASSIC_PRESET: TypeSeed[] = [
     ],
   },
   {
-    code: 'warehouse_ref',
-    name: 'Склады',
-    defs: [
-      { code: 'name', name: 'Название', dataType: 'text', sortOrder: 10 },
-      { code: 'code', name: 'Код', dataType: 'text', sortOrder: 20 },
-      { code: 'address', name: 'Адрес', dataType: 'text', sortOrder: 30 },
-    ],
-    entries: [
-      { name: 'Основной склад', attrs: { code: 'WH-01' } },
-      { name: 'Склад инструмента', attrs: { code: 'WH-02' } },
-      { name: 'Склад ГСМ', attrs: { code: 'WH-03' } },
-      { name: 'Склад готовой продукции', attrs: { code: 'WH-04' } },
-    ],
-  },
-  {
     code: 'nomenclature_group',
     name: 'Номенклатурные группы',
     defs: [
@@ -307,6 +292,32 @@ function normalizeName(v: unknown) {
 }
 
 async function ensureEntries(typeId: string, typeCode: string, entries: EntrySeed[], ctx: EnsureCtx) {
+  // B5b-2: три складских справочника — строгие таблицы за дверью erp.dictionary.edit.
+  // Дверь сама возвращает существующую строку по имени, поэтому EAV-список не нужен.
+  if (typeCode === 'unit' || typeCode === 'nomenclature_group' || typeCode === 'stock_write_off_reason') {
+    for (const entry of entries) {
+      const attrs = entry.attrs ?? {};
+      const saved =
+        typeCode === 'unit'
+          ? await window.matrica.warehouse.unitCreate({
+              name: entry.name,
+              shortCode: typeof attrs.short_code === 'string' ? attrs.short_code : null,
+            })
+          : typeCode === 'nomenclature_group'
+            ? await window.matrica.warehouse.nomenclatureGroupCreate({
+                name: entry.name,
+                kind: typeof attrs.kind === 'string' ? attrs.kind : null,
+              })
+            : await window.matrica.warehouse.writeoffReasonCreate({
+                name: entry.name,
+                code: typeof attrs.code === 'string' ? attrs.code : null,
+                reasonClass: typeof attrs.reason_class === 'string' ? attrs.reason_class : null,
+              });
+      if (!saved.ok) throw new Error(`Не удалось создать запись "${entry.name}": ${saved.error}`);
+      if (!saved.existing) ctx.createdEntries += 1;
+    }
+    return;
+  }
   const list = await window.matrica.admin.entities.listByEntityType(typeId);
   const nameSet = new Set(list.map((r) => normalizeName(r.displayName)));
   for (const entry of entries) {
