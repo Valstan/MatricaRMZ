@@ -37,6 +37,16 @@ describe('C5: заморозка EAV-кодов договора/контраг�
     expect(isFrozenEavAttr('engine', 'name')).toBe(false);
   });
 
+  it('B5a-2 2c: поля карточки услуги закрыты, вложения и part_ids — нет', () => {
+    for (const code of ['name', 'description', 'unit', 'price', 'engine_brand_ids']) {
+      expect(isFrozenEavAttr('service', code)).toBe(true);
+    }
+    expect(isFrozenEavAttr('service', 'attachments')).toBe(false);
+    expect(isFrozenEavAttr('service', 'part_ids')).toBe(false);
+    expect(isFrozenEavAttr('service', 'code')).toBe(false);
+    expect(frozenEavAttrReason('service', 'price')).toBe('forbidden:frozen_eav_attr:service.price');
+  });
+
   it('причина отказа называет пару (тип, код)', () => {
     expect(frozenEavAttrReason('contract', 'number')).toBe('forbidden:frozen_eav_attr:contract.number');
   });

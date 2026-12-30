@@ -1,13 +1,13 @@
 /**
- * Заморозка EAV-записи договоров, контрагентов, карточек двигателей и платежей
- * (C5, E5 и шаг 5 трека B, D-281).
+ * Заморозка EAV-записи договоров, контрагентов, карточек двигателей, платежей и услуг
+ * (C5, E5, шаг 5 и B5a-2 трека B, D-281).
  *
  * Ядро этих карточек пишется только строгими дверями (`contractStrictService`,
- * `engineStrictService`) в `erp_contracts` / `erp_counterparties` / `erp_engine_cards`.
- * EAV-коды ниже закрыты для записи на всех слоях — сервер, клиент, push старых
- * клиентов. Вложения (`has_files`, `attachments`, `passport_attachments`,
- * `reclamation_attachments`) сюда НЕ входят: у вложений EAV остаётся.
- * Платежи (`contract_payments`) закрыты с шага 5: они живут в строгих
+ * `engineStrictService`, `serviceStrictService`) в `erp_contracts` / `erp_counterparties` /
+ * `erp_engine_cards` / `directory_services`. EAV-коды ниже закрыты для записи на всех слоях —
+ * сервер, клиент, push старых клиентов. Вложения (`has_files`, `attachments`,
+ * `passport_attachments`, `reclamation_attachments`) и `part_ids` сюда НЕ входят: у них EAV
+ * остаётся. Платежи (`contract_payments`) закрыты с шага 5: они живут в строгих
  * `erp_contract_payment_slots` / `erp_contract_payments`.
  *
  * Гейт — по паре (тип сущности, код): `customer_id` и `number` есть у разных
@@ -91,6 +91,9 @@ export const FROZEN_EAV_ATTRS: Readonly<Record<string, readonly string[]>> = {
     'contract_payments',
   ],
   customer: ['name', 'short_name', 'inn', 'kpp', 'address', 'email', 'phone'],
+  // B5a-2 2c: карточка услуги — строгая `directory_services`; EAV остаётся только у
+  // `attachments` и `part_ids`.
+  service: ['name', 'description', 'unit', 'price', 'engine_brand_ids'],
   engine: ENGINE_CARD_EAV_CODES,
 };
 

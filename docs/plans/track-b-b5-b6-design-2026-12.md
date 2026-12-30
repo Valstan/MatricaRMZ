@@ -114,9 +114,12 @@
          **(1) право в UI** — `services.edit` (как на сервере; `canEditServices` в `UiCaps`);
          **(2) офлайн** — только онлайн, как у договоров (без сети — честная ошибка).
          `part_ids` и `attachments` остаются EAV-записью.
-  3. **2c — снос триггеров зеркала по имени + заморозка EAV `service`** в `eavFreeze.ts`
-     (коды `name`, `description`, `unit`, `price`, `engine_brand_ids`; `attachments` и `part_ids`
-     не замораживаются).
+  3. **2c — снос триггеров зеркала по имени + заморозка EAV `service` (сделано 30.12.2026):**
+     миграция `0168_service_eav_freeze.sql` снимает `trg_mirror_directory_service_attr`,
+     `trg_mirror_directory_service_name_attr`, `trg_mirror_directory_service_entity` и их функции
+     поимённо (без CASCADE); в `eavFreeze.ts` добавлен тип `service` с кодами
+     `name`, `description`, `unit`, `price`, `engine_brand_ids`; `attachments` и `part_ids`
+     не замораживаются.
 - **Право на дверь услуг — `services.edit`, а не `masterdata.edit`** (находка разведки, поправка
   к формулировке плана). Серверный push EAV-строк типа `service` требует
   `PermissionCode.ServicesEdit` (`shared/src/domain/ledgerAuthz.ts:247`), а клиентский UI рисует
