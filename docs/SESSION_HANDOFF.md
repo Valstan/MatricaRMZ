@@ -3,8 +3,8 @@
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
 **Status:** ACTIVE — нитка «финиш трека B (B5a-2 → B5d → B6)», чтобы разблокировать Ф2 «Матрицы 4».
-**Updated:** 2026-12-30 (DeepSeek Harness, PC79)
-**Branch:** `feat/track-b-b5c2-tool-flip` (B5c-2; основана на B5c-1 `ce80a812`)
+**Updated:** 2026-12-31 (DeepSeek Harness, PC79)
+**Branch:** `main`
 **Last released version:** v3.176.0 (29.12.2026)
 
 ## Текущая нитка
@@ -34,14 +34,18 @@
 ## Следующий шаг
 
 **B5d — четыре типа** (см. план §1.4): перед шагом закрыть дыру `ui_screen` в `ledgerAuthz`
-(fail-open по владению — маленький PR); затем по одному шагу на тип: `category` → `position_ref`
-→ `ui_screen` → `department` (самый большой: отчёты, AI SQL, СИЗ, строгий FK
-`timesheets.department_id`). После B5d — B6 (вывод EAV из синка, 426 + cold rebuild отставшим).
+(fail-open по владению — маленький PR). Важно: `ui_screen` нельзя закрыть статичным правом —
+доступ к экрану идёт по `section_id` (членство editor, `uiScreens` IPC), нужна построчная
+проверка раздела в `ledgerAuthzGuard`; `position_ref` тоже не замаплен (его дверь опирается
+на `employees.create`/`employees.position.edit`) — учесть перед B5d. Затем по одному шагу на
+тип: `category` → `position_ref` → `ui_screen` → `department` (самый большой: отчёты, AI SQL,
+СИЗ, строгий FK `timesheets.department_id`). После B5d — B6 (вывод EAV из синка, 426 + cold
+rebuild отставшим).
 
 ## Контекст
 
 - План: [`plans/track-b-b5-b6-design-2026-12.md`](plans/track-b-b5-b6-design-2026-12.md) §1.3–1.4.
-- Открытые PR: #2652 (B5c-2); #2644–#2651 уже в `main`.
+- Открытые PR: нет; #2644–#2652 уже в `main`.
 - Прод: v3.176.0; миграции `0166`–`0172` на прод не накатывались.
 
 ## Не забыть
@@ -55,6 +59,7 @@
   `forbidden:frozen_eav_attr:*` — generic-редактор не переводился.
 - **`warehouseService.ts:2155-2199`** вставляет directory-строки без `syncStatus`
   (default `'synced'`), а публикатор берёт только `!= 'synced'` — проверить отдельно.
-- **Дыра `ui_screen` в `ledgerAuthz`** (fail-open по владению) — закрыть маленьким PR до B5d.
+- **Дыра `ui_screen` в `ledgerAuthz`** (fail-open по владению) — закрыть маленьким PR до B5d;
+  `ui_screen` требует построчной проверки editor по `section_id`; `position_ref` — тоже fail-open.
 - **Мягкий диалог дублей** в `SimpleMasterdataDetailsPage` всё ещё читает EAV; жёсткий дубль
   отбивает дверь услуг. Кандидат на отдельную нитку.
