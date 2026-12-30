@@ -7,7 +7,7 @@ import { httpAuthed } from './httpClient.js';
 import { SearchCancelledError } from './searchAbort.js';
 import { httpFailureLine } from './httpFailureText.js';
 import { listEntitiesByTypeWithAttrs } from './entityService.js';
-import { decorateNomenclatureReplicaRow, masterdataLookupLabel, type NomenclatureReplicaRefs } from './nomenclatureReplica.js';
+import { decorateNomenclatureReplicaRow, type NomenclatureReplicaRefs } from './nomenclatureReplica.js';
 import {
   contractLookupOption,
   counterpartyLookupOption,
@@ -27,6 +27,9 @@ import {
   erpContracts,
   erpCounterparties,
   directoryEngineBrands,
+  directoryNomenclatureGroups,
+  directoryStockWriteOffReasons,
+  directoryUnits,
   erpDocumentHeaders,
   erpDocumentLines,
   erpNomenclature,
@@ -117,28 +120,14 @@ async function buildOfflineReadMeta(db: BetterSQLite3Database, dataSource: 'remo
   };
 }
 
-// Подписи справочников из реплики. Группы и единицы — EAV-сущности (`entities` + `attribute_values`,
-// синкаются всем), склады — реплика `warehouse_locations`; их и читает сервер для того же списка.
-async function localMasterdataLabels(db: BetterSQLite3Database, typeCode: string): Promise<Map<string, string>> {
-  const type = await db
-    .select({ id: entityTypes.id })
-    .from(entityTypes)
-    .where(and(eq(entityTypes.code, typeCode), isNull(entityTypes.deletedAt)))
-    .limit(1);
-  const typeId = type[0]?.id ? String(type[0].id) : '';
-  if (!typeId) return new Map();
-  const rows = await listEntitiesByTypeWithAttrs(db, typeId);
-  return new Map(rows.map((row) => [row.id, masterdataLookupLabel(row.id, row.attributes)]));
-}
-
 async function localNomenclatureRefs(
   db: BetterSQLite3Database,
   rows: ReadonlyArray<{ parentNomenclatureId: string | null }>,
 ): Promise<NomenclatureReplicaRefs> {
   const parentIds = Array.from(new Set(rows.map((r) => r.parentNomenclatureId).filter((v): v is string => !!v)));
   const [groupById, unitById, warehouses, parents] = await Promise.all([
-    localMasterdataLabels(db, 'nomenclature_group'),
-    localMasterdataLabels(db, 'unit'),
+    localNomenclatureGroupLabels(db),
+    localUnitLabels(db),
     db
       .select({ code: warehouseLocations.code, name: warehouseLocations.name })
       .from(warehouseLocations)
@@ -267,7 +256,7 @@ async function localWarehouseNomenclatureGroupCounts(
     const key = row.groupId ?? null;
     countMap.set(key, (countMap.get(key) ?? 0) + 1);
   }
-  const groupById = await localMasterdataLabels(db, 'nomenclature_group');
+  const groupById = await localNomenclatureGroupLabels(db);
   return {
     ok: true,
     rows: Array.from(countMap.entries()).map(([groupId, cnt]) => ({
@@ -684,6 +673,49 @@ export async function warehouseNomenclatureGroupCounts(
  * их собирает сервер (`listCounterpartyLookup` / `listContractLookup` /
  * `listEngineBrandLookup` в warehouseService.ts): подпись и фильтры — 1-в-1.
  */
+/** B5b: строгие реплики складских справочников (зеркало EAV 0169). */
+async function localNomenclatureGroupLabels(db: BetterSQLite3Database): Promise<Map<string, string>> {
+  const rows = await db
+    .select({ id: directoryNomenclatureGroups.id, name: directoryNomenclatureGroups.name })
+    .from(directoryNomenclatureGroups)
+    .where(isNull(directoryNomenclatureGroups.deletedAt));
+  return new Map(rows.map((row) => [String(row.id), String(row.name)]));
+}
+
+async function localUnitLabels(db: BetterSQLite3Database): Promise<Map<string, string>> {
+  const rows = await db
+    .select({ id: directoryUnits.id, name: directoryUnits.name })
+    .from(directoryUnits)
+    .where(isNull(directoryUnits.deletedAt));
+  return new Map(rows.map((row) => [String(row.id), String(row.name)]));
+}
+
+async function localNomenclatureGroupOptions(db: BetterSQLite3Database): Promise<WarehouseLookupOption[]> {
+  const rows = await db
+    .select({ id: directoryNomenclatureGroups.id, name: directoryNomenclatureGroups.name })
+    .from(directoryNomenclatureGroups)
+    .where(isNull(directoryNomenclatureGroups.deletedAt));
+  return sortLookupOptions(rows.map((row) => ({ id: String(row.id), label: String(row.name), code: null })));
+}
+
+async function localUnitOptions(db: BetterSQLite3Database): Promise<WarehouseLookupOption[]> {
+  const rows = await db
+    .select({ id: directoryUnits.id, name: directoryUnits.name })
+    .from(directoryUnits)
+    .where(isNull(directoryUnits.deletedAt));
+  return sortLookupOptions(rows.map((row) => ({ id: String(row.id), label: String(row.name), code: null })));
+}
+
+async function localWriteoffReasonOptions(db: BetterSQLite3Database): Promise<WarehouseLookupOption[]> {
+  const rows = await db
+    .select({ id: directoryStockWriteOffReasons.id, name: directoryStockWriteOffReasons.name, code: directoryStockWriteOffReasons.code })
+    .from(directoryStockWriteOffReasons)
+    .where(isNull(directoryStockWriteOffReasons.deletedAt));
+  return sortLookupOptions(
+    rows.map((row) => ({ id: String(row.id), label: String(row.name), code: row.code == null ? null : String(row.code) })),
+  );
+}
+
 async function localMasterdataOptions(
   db: BetterSQLite3Database,
   typeCode: string,
@@ -773,9 +805,9 @@ async function localWarehouseLookups(db: BetterSQLite3Database): Promise<Warehou
       // Порядок — как у сервера (`listWarehouseLocations`): по sort_order, затем по имени.
       // Складам порядок ЗАДАН вручную, и пересортировка по алфавиту его бы сломала.
       .orderBy(asc(warehouseLocations.sortOrder), asc(warehouseLocations.name)),
-    localMasterdataOptions(db, 'nomenclature_group'),
-    localMasterdataOptions(db, 'unit'),
-    localMasterdataOptions(db, 'stock_write_off_reason'),
+    localNomenclatureGroupOptions(db),
+    localUnitOptions(db),
+    localWriteoffReasonOptions(db),
     localCounterpartyOptions(db),
     localMasterdataOptions(db, 'employee'),
     localEngineBrandOptions(db),

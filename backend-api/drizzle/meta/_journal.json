@@ -1205,6 +1205,13 @@
       "when": 1798644631876,
       "tag": "0168_service_eav_freeze",
       "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "7",
+      "when": 1798646654597,
+      "tag": "0169_warehouse_dictionaries_mirror",
+      "breakpoints": true
     }
   ]
 }

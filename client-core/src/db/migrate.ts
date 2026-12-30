@@ -288,6 +288,52 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
     );
     CREATE INDEX IF NOT EXISTS directory_services_name_idx ON directory_services(name);
 
+    CREATE TABLE IF NOT EXISTS directory_nomenclature_groups (
+      id text PRIMARY KEY NOT NULL,
+      name text NOT NULL,
+      kind text,
+      is_active integer NOT NULL DEFAULT true,
+      metadata_json text,
+      deprecated_at integer,
+      created_at integer NOT NULL,
+      updated_at integer NOT NULL,
+      last_server_seq integer,
+      deleted_at integer,
+      sync_status text NOT NULL DEFAULT 'synced'
+    );
+    CREATE INDEX IF NOT EXISTS directory_nomenclature_groups_name_idx ON directory_nomenclature_groups(name);
+
+    CREATE TABLE IF NOT EXISTS directory_units (
+      id text PRIMARY KEY NOT NULL,
+      name text NOT NULL,
+      short_code text,
+      is_active integer NOT NULL DEFAULT true,
+      metadata_json text,
+      deprecated_at integer,
+      created_at integer NOT NULL,
+      updated_at integer NOT NULL,
+      last_server_seq integer,
+      deleted_at integer,
+      sync_status text NOT NULL DEFAULT 'synced'
+    );
+    CREATE INDEX IF NOT EXISTS directory_units_name_idx ON directory_units(name);
+
+    CREATE TABLE IF NOT EXISTS directory_stock_write_off_reasons (
+      id text PRIMARY KEY NOT NULL,
+      name text NOT NULL,
+      code text,
+      reason_class text,
+      is_active integer NOT NULL DEFAULT true,
+      metadata_json text,
+      deprecated_at integer,
+      created_at integer NOT NULL,
+      updated_at integer NOT NULL,
+      last_server_seq integer,
+      deleted_at integer,
+      sync_status text NOT NULL DEFAULT 'synced'
+    );
+    CREATE INDEX IF NOT EXISTS directory_stock_write_off_reasons_name_idx ON directory_stock_write_off_reasons(name);
+
     CREATE TABLE IF NOT EXISTS erp_engine_cards (
       id text PRIMARY KEY NOT NULL,
       engine_number text,

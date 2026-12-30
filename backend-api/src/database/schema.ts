@@ -1237,6 +1237,71 @@ export const directoryServices = pgTable(
   }),
 );
 
+export const directoryNomenclatureGroups = pgTable(
+  'directory_nomenclature_groups',
+  {
+    id: uuid('id').primaryKey(),
+    name: text('name').notNull(),
+    kind: text('kind'),
+    isActive: boolean('is_active').notNull().default(true),
+    metadataJson: text('metadata_json'),
+    deprecatedAt: bigint('deprecated_at', { mode: 'number' }),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+    syncStatus: text('sync_status').notNull().default('synced'),
+    lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
+  },
+  (t) => ({
+    nameIdx: index('directory_nomenclature_groups_name_idx').on(t.name),
+    seqIdx: index('directory_nomenclature_groups_seq_idx').on(t.lastServerSeq),
+  }),
+);
+
+export const directoryUnits = pgTable(
+  'directory_units',
+  {
+    id: uuid('id').primaryKey(),
+    name: text('name').notNull(),
+    shortCode: text('short_code'),
+    isActive: boolean('is_active').notNull().default(true),
+    metadataJson: text('metadata_json'),
+    deprecatedAt: bigint('deprecated_at', { mode: 'number' }),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+    syncStatus: text('sync_status').notNull().default('synced'),
+    lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
+  },
+  (t) => ({
+    nameIdx: index('directory_units_name_idx').on(t.name),
+    seqIdx: index('directory_units_seq_idx').on(t.lastServerSeq),
+  }),
+);
+
+export const directoryStockWriteOffReasons = pgTable(
+  'directory_stock_write_off_reasons',
+  {
+    id: uuid('id').primaryKey(),
+    name: text('name').notNull(),
+    code: text('code'),
+    reasonClass: text('reason_class'),
+    isActive: boolean('is_active').notNull().default(true),
+    metadataJson: text('metadata_json'),
+    deprecatedAt: bigint('deprecated_at', { mode: 'number' }),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+    syncStatus: text('sync_status').notNull().default('synced'),
+    lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
+  },
+  (t) => ({
+    nameIdx: index('directory_stock_write_off_reasons_name_idx').on(t.name),
+    codeIdx: index('directory_stock_write_off_reasons_code_idx').on(t.code),
+    seqIdx: index('directory_stock_write_off_reasons_seq_idx').on(t.lastServerSeq),
+  }),
+);
+
 export const directoryWorkshops = pgTable(
   'directory_workshops',
   {

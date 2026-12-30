@@ -1436,6 +1436,50 @@ export const directoryServices = sqliteTable('directory_services', {
   engineBrandIdsJson: text('engine_brand_ids_json'),
 });
 
+// B5b: строгие реплики складских справочников (зеркало EAV, серверные миграции 0169+).
+export const directoryNomenclatureGroups = sqliteTable('directory_nomenclature_groups', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  kind: text('kind'),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  metadataJson: text('metadata_json'),
+  deprecatedAt: integer('deprecated_at'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  lastServerSeq: integer('last_server_seq'),
+  deletedAt: integer('deleted_at'),
+  syncStatus: text('sync_status').notNull().default('synced'),
+});
+
+export const directoryUnits = sqliteTable('directory_units', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  shortCode: text('short_code'),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  metadataJson: text('metadata_json'),
+  deprecatedAt: integer('deprecated_at'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  lastServerSeq: integer('last_server_seq'),
+  deletedAt: integer('deleted_at'),
+  syncStatus: text('sync_status').notNull().default('synced'),
+});
+
+export const directoryStockWriteOffReasons = sqliteTable('directory_stock_write_off_reasons', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  code: text('code'),
+  reasonClass: text('reason_class'),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  metadataJson: text('metadata_json'),
+  deprecatedAt: integer('deprecated_at'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  lastServerSeq: integer('last_server_seq'),
+  deletedAt: integer('deleted_at'),
+  syncStatus: text('sync_status').notNull().default('synced'),
+});
+
 export const syncState = sqliteTable('sync_state', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),

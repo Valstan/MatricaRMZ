@@ -47,6 +47,9 @@
 | `erp_contracts` | server | backstop server-managed | ничего |
 | `directory_engine_brands` | server | backstop server-managed | ничего |
 | `directory_services` | server | backstop server-managed + дверь `POST /services` (`services.edit`) | ничего push'ем; запись карточки — только серверной дверью; EAV-коды `service` заморожены, триггеры зеркала сняты (B5a-2 2c) |
+| `directory_nomenclature_groups` | server | backstop server-managed | ничего (B5b-1: зеркало EAV `nomenclature_group`, pull-only) |
+| `directory_units` | server | backstop server-managed | ничего (B5b-1: зеркало EAV `unit`, pull-only) |
+| `directory_stock_write_off_reasons` | server | backstop server-managed | ничего (B5b-1: зеркало EAV `stock_write_off_reason`, pull-only) |
 | `users` | server | backstop server-managed | ничего |
 | `user_section_access` | server | backstop server-managed | ничего |
 | `erp_contract_payment_slots` | permission | `contracts.edit` | по праву (бухгалтерия и планшет в цеху, офлайн) |

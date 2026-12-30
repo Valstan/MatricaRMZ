@@ -25,7 +25,10 @@ import { ne } from 'drizzle-orm';
 import { db } from '../../database/db.js';
 import {
   directoryEngineBrands,
+  directoryNomenclatureGroups,
   directoryServices,
+  directoryStockWriteOffReasons,
+  directoryUnits,
   erpContractPaymentSlots,
   erpContractPayments,
   erpContracts,
@@ -128,6 +131,49 @@ export function toServiceInput(r: Record<string, unknown>): SyncWriteInput {
     unit: row['unit'] == null ? null : String(row['unit']),
     price: row['price'] == null ? null : Number(row['price']),
     engine_brand_ids_json: row['engineBrandIdsJson'] == null ? null : String(row['engineBrandIdsJson']),
+    created_at: Number(row['createdAt']),
+    updated_at: Number(row['updatedAt']),
+    deleted_at: row['deletedAt'] == null ? null : Number(row['deletedAt']),
+  }));
+}
+
+export function toNomenclatureGroupInput(r: Record<string, unknown>): SyncWriteInput {
+  return toInput(SyncTableName.DirectoryNomenclatureGroups, r, (row) => ({
+    id: String(row['id']),
+    name: String(row['name']),
+    kind: row['kind'] == null ? null : String(row['kind']),
+    is_active: Boolean(row['isActive']),
+    metadata_json: row['metadataJson'] == null ? null : String(row['metadataJson']),
+    deprecated_at: row['deprecatedAt'] == null ? null : Number(row['deprecatedAt']),
+    created_at: Number(row['createdAt']),
+    updated_at: Number(row['updatedAt']),
+    deleted_at: row['deletedAt'] == null ? null : Number(row['deletedAt']),
+  }));
+}
+
+export function toUnitInput(r: Record<string, unknown>): SyncWriteInput {
+  return toInput(SyncTableName.DirectoryUnits, r, (row) => ({
+    id: String(row['id']),
+    name: String(row['name']),
+    short_code: row['shortCode'] == null ? null : String(row['shortCode']),
+    is_active: Boolean(row['isActive']),
+    metadata_json: row['metadataJson'] == null ? null : String(row['metadataJson']),
+    deprecated_at: row['deprecatedAt'] == null ? null : Number(row['deprecatedAt']),
+    created_at: Number(row['createdAt']),
+    updated_at: Number(row['updatedAt']),
+    deleted_at: row['deletedAt'] == null ? null : Number(row['deletedAt']),
+  }));
+}
+
+export function toStockWriteOffReasonInput(r: Record<string, unknown>): SyncWriteInput {
+  return toInput(SyncTableName.DirectoryStockWriteOffReasons, r, (row) => ({
+    id: String(row['id']),
+    name: String(row['name']),
+    code: row['code'] == null ? null : String(row['code']),
+    reason_class: row['reasonClass'] == null ? null : String(row['reasonClass']),
+    is_active: Boolean(row['isActive']),
+    metadata_json: row['metadataJson'] == null ? null : String(row['metadataJson']),
+    deprecated_at: row['deprecatedAt'] == null ? null : Number(row['deprecatedAt']),
     created_at: Number(row['createdAt']),
     updated_at: Number(row['updatedAt']),
     deleted_at: row['deletedAt'] == null ? null : Number(row['deletedAt']),
@@ -267,6 +313,9 @@ export async function publishPendingDictionaries(): Promise<number> {
     { table: erpContracts, toInput: toContractInput },
     { table: directoryEngineBrands, toInput: toEngineBrandInput },
     { table: directoryServices, toInput: toServiceInput },
+    { table: directoryNomenclatureGroups, toInput: toNomenclatureGroupInput },
+    { table: directoryUnits, toInput: toUnitInput },
+    { table: directoryStockWriteOffReasons, toInput: toStockWriteOffReasonInput },
     // Слоты/платежи договоров (contract-payments-strict-2026-10): слоты после договоров
     // (FK contract_id), платежи после слотов — тот же приём, что договоры после заказчиков.
     { table: erpContractPaymentSlots, toInput: toPaymentSlotInput },

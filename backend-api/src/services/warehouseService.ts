@@ -39,9 +39,12 @@ import {
   attributeValues,
   directoryEngineBrands,
   directoryGoods,
+  directoryNomenclatureGroups,
   directoryParts,
   directoryServices,
+  directoryStockWriteOffReasons,
   directoryTools,
+  directoryUnits,
   entities,
   entityTypes,
   erpContracts,
@@ -1034,7 +1037,7 @@ export async function ensureEngineBrandNomenclatureMirror(
   }
 
   const group = groupId !== undefined ? groupId : await ensureNomenclatureGroupByName(ENGINE_BRAND_NOMENCLATURE_GROUP_NAME, 'Продукция');
-  const units = await listMasterdataLookup('unit');
+  const units = await listUnitLookup();
   const unitId = units[0]?.id ? String(units[0].id) : null;
   // Шаблон номенклатуры — тот же, что и у клиентского пути (`default_engine_brand`):
   // с ним сервер сверяет тип позиции и источник («Шаблон не соответствует
@@ -1180,7 +1183,7 @@ export async function ensureProductNomenclatureMirror(
   }
 
   const group = groupId !== undefined ? groupId : await ensureNomenclatureGroupByName(PRODUCT_NOMENCLATURE_GROUP_NAME, 'Продукция');
-  const units = await listMasterdataLookup('unit');
+  const units = await listUnitLookup();
   const unitId = units[0]?.id ? String(units[0].id) : null;
   const specJson = JSON.stringify({
     source: WAREHOUSE_NOMENCLATURE_SPEC_SOURCE_PRODUCT,
@@ -1323,6 +1326,39 @@ async function listEngineBrandLookup(): Promise<LookupOption[]> {
     .sort((left, right) => left.label.localeCompare(right.label, 'ru'));
 }
 
+/** B5b: группы номенклатуры — из строгой directory_nomenclature_groups (зеркало EAV 0169). */
+async function listNomenclatureGroupLookup(): Promise<LookupOption[]> {
+  const rows = await db
+    .select({ id: directoryNomenclatureGroups.id, name: directoryNomenclatureGroups.name })
+    .from(directoryNomenclatureGroups)
+    .where(isNull(directoryNomenclatureGroups.deletedAt));
+  return rows
+    .map((row) => ({ id: String(row.id), label: String(row.name), code: null }))
+    .sort((left, right) => left.label.localeCompare(right.label, 'ru'));
+}
+
+/** B5b: единицы измерения — из строгой directory_units. */
+async function listUnitLookup(): Promise<LookupOption[]> {
+  const rows = await db
+    .select({ id: directoryUnits.id, name: directoryUnits.name })
+    .from(directoryUnits)
+    .where(isNull(directoryUnits.deletedAt));
+  return rows
+    .map((row) => ({ id: String(row.id), label: String(row.name), code: null }))
+    .sort((left, right) => left.label.localeCompare(right.label, 'ru'));
+}
+
+/** B5b: причины списания — из строгой directory_stock_write_off_reasons. */
+async function listWriteoffReasonLookup(): Promise<LookupOption[]> {
+  const rows = await db
+    .select({ id: directoryStockWriteOffReasons.id, name: directoryStockWriteOffReasons.name, code: directoryStockWriteOffReasons.code })
+    .from(directoryStockWriteOffReasons)
+    .where(isNull(directoryStockWriteOffReasons.deletedAt));
+  return rows
+    .map((row) => ({ id: String(row.id), label: String(row.name), code: row.code == null ? null : String(row.code) }))
+    .sort((left, right) => left.label.localeCompare(right.label, 'ru'));
+}
+
 async function listWarehouseReferenceData() {
   // Причина списания по договору — своя в справочнике (промт КАРМАНА #877, п.14).
   // Заводится лениво: клиент без этой строки не смог бы выбрать правильную причину.
@@ -1338,9 +1374,9 @@ async function listWarehouseReferenceData() {
   // в EAV — читаем её, как остальные lookups.
   const [wlListResult, nomenclatureGroups, units, writeoffReasons, counterparties, employees, engineBrands, contracts] = await Promise.all([
     listWarehouseLocations({ activeOnly: true }),
-    listMasterdataLookup('nomenclature_group'),
-    listMasterdataLookup('unit'),
-    listMasterdataLookup('stock_write_off_reason'),
+    listNomenclatureGroupLookup(),
+    listUnitLookup(),
+    listWriteoffReasonLookup(),
     listCounterpartyLookup(),
     listMasterdataLookup('employee'),
     listEngineBrandLookup(),
