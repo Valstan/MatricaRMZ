@@ -61,6 +61,8 @@ import {
   directoryNomenclatureGroupRowSchema,
   directoryUnitRowSchema,
   directoryStockWriteOffReasonRowSchema,
+  erpToolInstanceRowSchema,
+  directoryToolPropertyRowSchema,
   erpProductionProgramRowSchema,
   erpProductionProgramLineRowSchema,
   erpEngineReclamationRowSchema,
@@ -482,6 +484,27 @@ const DIRECTORY_STOCK_WRITE_OFF_REASON_FIELDS = withBase(
   { db: 'name', dto: 'name' },
   { db: 'code', dto: 'code' },
   { db: 'reasonClass', dto: 'reason_class' },
+  { db: 'isActive', dto: 'is_active' },
+  { db: 'metadataJson', dto: 'metadata_json' },
+  { db: 'deprecatedAt', dto: 'deprecated_at' },
+);
+
+const ERP_TOOL_INSTANCE_FIELDS = withBase(
+  { db: 'name', dto: 'name' },
+  { db: 'toolNumber', dto: 'tool_number' },
+  { db: 'serialNumber', dto: 'serial_number' },
+  { db: 'description', dto: 'description' },
+  { db: 'nomenclatureId', dto: 'nomenclature_id' },
+  { db: 'departmentId', dto: 'department_id' },
+  { db: 'receivedAt', dto: 'received_at' },
+  { db: 'retiredAt', dto: 'retired_at' },
+  { db: 'retireReason', dto: 'retire_reason' },
+  { db: 'propertiesJson', dto: 'properties_json' },
+);
+
+const DIRECTORY_TOOL_PROPERTY_FIELDS = withBase(
+  { db: 'name', dto: 'name' },
+  { db: 'params', dto: 'params' },
   { db: 'isActive', dto: 'is_active' },
   { db: 'metadataJson', dto: 'metadata_json' },
   { db: 'deprecatedAt', dto: 'deprecated_at' },
@@ -1200,6 +1223,14 @@ const ENTRIES: readonly SyncTableEntry[] = [
     dependsOn: [],
   },
   {
+    syncName: SyncTableName.DirectoryToolProperties,
+    ledgerName: SyncTableName.DirectoryToolProperties,
+    schema: directoryToolPropertyRowSchema,
+    fields: DIRECTORY_TOOL_PROPERTY_FIELDS,
+    conflictTarget: ['id'],
+    dependsOn: [],
+  },
+  {
     syncName: SyncTableName.Users,
     ledgerName: SyncTableName.Users,
     schema: userRowSchema,
@@ -1243,6 +1274,16 @@ const ENTRIES: readonly SyncTableEntry[] = [
     fields: ERP_ENGINE_CARD_FIELDS,
     conflictTarget: ['id'],
     dependsOn: [],
+  },
+  // B5c: инструмент — строгое зеркало EAV `tool`. Ссылка на номенклатуру: применяем
+  // после неё, чтобы строка приезжала уже с именем позиции.
+  {
+    syncName: SyncTableName.ErpToolInstances,
+    ledgerName: SyncTableName.ErpToolInstances,
+    schema: erpToolInstanceRowSchema,
+    fields: ERP_TOOL_INSTANCE_FIELDS,
+    conflictTarget: ['id'],
+    dependsOn: [SyncTableName.ErpNomenclature],
   },
   // Реестр номеров РМЗ (план engine-rmz-numbers-2026-10). Ссылок нет: id — это id
   // карточки, но жёсткого FK нет (как у карточек выше), и номер приходит первым

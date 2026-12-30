@@ -106,6 +106,9 @@ export const SYNC_TABLE_OWNERSHIP: Readonly<Record<SyncTableName, SyncTableOwner
   [SyncTableName.DirectoryNomenclatureGroups]: { owner: 'server', why: 'триггеры mirror_directory_nomenclature_group_* + публикатор словарей' },
   [SyncTableName.DirectoryUnits]: { owner: 'server', why: 'триггеры mirror_directory_unit_* + публикатор словарей' },
   [SyncTableName.DirectoryStockWriteOffReasons]: { owner: 'server', why: 'триггеры mirror_directory_stock_write_off_reason_* + публикатор словарей' },
+  // B5c-1: инструмент и справочник свойств — строгие зеркала EAV + публикатор словарей.
+  [SyncTableName.ErpToolInstances]: { owner: 'server', why: 'триггеры mirror_erp_tool_instance_* + публикатор словарей' },
+  [SyncTableName.DirectoryToolProperties]: { owner: 'server', why: 'триггеры mirror_directory_tool_property_* + публикатор словарей' },
   [SyncTableName.Users]: { owner: 'server', why: 'setEmployeeAuth + публикатор зеркала (B3/R3)' },
   [SyncTableName.UserSectionAccess]: { owner: 'server', why: 'setEmployeeSectionAccess + публикатор зеркала (B3/R3)' },
   // Платежи контрактов (contract-payments-strict-2026-10): клиенты пишут push-ом
@@ -328,6 +331,8 @@ const TABLE_REQUIREMENT: Record<string, LedgerWriteRequirement> = {
   [SyncTableName.DirectoryNomenclatureGroups]: { kind: 'superadmin' },
   [SyncTableName.DirectoryUnits]: { kind: 'superadmin' },
   [SyncTableName.DirectoryStockWriteOffReasons]: { kind: 'superadmin' },
+  [SyncTableName.ErpToolInstances]: { kind: 'superadmin' },
+  [SyncTableName.DirectoryToolProperties]: { kind: 'superadmin' },
   [SyncTableName.Users]: { kind: 'superadmin' },
   [SyncTableName.UserSectionAccess]: { kind: 'superadmin' },
   // Платежи контрактов пишут те же роли, что правят договоры (бухгалтерия/офис).

@@ -28,6 +28,8 @@ export const LedgerTableName = {
   DirectoryNomenclatureGroups: 'directory_nomenclature_groups',
   DirectoryUnits: 'directory_units',
   DirectoryStockWriteOffReasons: 'directory_stock_write_off_reasons',
+  ErpToolInstances: 'erp_tool_instances',
+  DirectoryToolProperties: 'directory_tool_properties',
   ErpNomenclature: 'erp_nomenclature',
   ErpEngineAssemblyBom: 'erp_engine_assembly_bom',
   ErpEngineAssemblyBomLines: 'erp_engine_assembly_bom_lines',

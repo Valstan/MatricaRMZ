@@ -2497,109 +2497,109 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>ai": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>android-app": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>backend": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>children-org-contract": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>contracts": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>contracts-contract": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>electron-main": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>electron-renderer": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>engines": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>engines-contract": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>part-lots": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>part-lots-contract": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>ppe": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>production-program": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>production-program-contract": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>reports": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>scripts": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>shared-other": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>sync": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>warehouse": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>warehouse-contract": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала; склад и номенклатура проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "valentinki-contract>shared-other": {
       "fingerprint": "9e0de270ae13ee66df3a92dcd491978cc3865ab9ff72b5c0acda08200c6cc5e5",
@@ -2772,14 +2772,14 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>http-contract": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "sync-contract>ipc-contract": {
-      "fingerprint": "f4fe8a981e017e2a2a33ad39eea7900c16bd04edc93772dd221a73e20bd320e5",
+      "fingerprint": "45bdc184f58c668f0222437eada158a5a2134dc6fe658bd355f6b1f2f2b5d7de",
       "at": "2026-12-30",
-      "note": "B5b-1: новые таблицы-зеркала складских справочников в контракте; читатели переведены, потребители проверены"
+      "note": "B5c-1: новые pull-only зеркала erp_tool_instances/directory_tool_properties; контракт аддитивный, поведение существующих модулей не затронуто"
     },
     "warehouse-contract>ipc-contract": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",

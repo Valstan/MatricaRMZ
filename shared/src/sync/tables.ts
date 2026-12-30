@@ -52,6 +52,10 @@ export const SyncTableName = {
   DirectoryNomenclatureGroups: 'directory_nomenclature_groups',
   DirectoryUnits: 'directory_units',
   DirectoryStockWriteOffReasons: 'directory_stock_write_off_reasons',
+  // B5c: строгие зеркала инструмента и справочника свойств (pull-only до флипа;
+  // на сервере их ведут триггеры EAV + публикатор словарей).
+  ErpToolInstances: 'erp_tool_instances',
+  DirectoryToolProperties: 'directory_tool_properties',
   Users: 'users',
   UserSectionAccess: 'user_section_access',
   // Платежи контрактов (план contract-payments-strict-2026-10): строгие нормализованные

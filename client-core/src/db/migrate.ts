@@ -334,6 +334,42 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
     );
     CREATE INDEX IF NOT EXISTS directory_stock_write_off_reasons_name_idx ON directory_stock_write_off_reasons(name);
 
+    CREATE TABLE IF NOT EXISTS erp_tool_instances (
+      id text PRIMARY KEY NOT NULL,
+      name text,
+      tool_number text,
+      serial_number text,
+      description text,
+      nomenclature_id text,
+      department_id text,
+      received_at integer,
+      retired_at integer,
+      retire_reason text,
+      properties_json text,
+      created_at integer NOT NULL,
+      updated_at integer NOT NULL,
+      last_server_seq integer,
+      deleted_at integer,
+      sync_status text NOT NULL DEFAULT 'synced'
+    );
+    CREATE INDEX IF NOT EXISTS erp_tool_instances_tool_number_idx ON erp_tool_instances(tool_number);
+    CREATE INDEX IF NOT EXISTS erp_tool_instances_nomenclature_idx ON erp_tool_instances(nomenclature_id);
+
+    CREATE TABLE IF NOT EXISTS directory_tool_properties (
+      id text PRIMARY KEY NOT NULL,
+      name text NOT NULL,
+      params text,
+      is_active integer NOT NULL DEFAULT true,
+      metadata_json text,
+      deprecated_at integer,
+      created_at integer NOT NULL,
+      updated_at integer NOT NULL,
+      last_server_seq integer,
+      deleted_at integer,
+      sync_status text NOT NULL DEFAULT 'synced'
+    );
+    CREATE INDEX IF NOT EXISTS directory_tool_properties_name_idx ON directory_tool_properties(name);
+
     CREATE TABLE IF NOT EXISTS erp_engine_cards (
       id text PRIMARY KEY NOT NULL,
       engine_number text,

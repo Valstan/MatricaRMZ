@@ -1436,6 +1436,40 @@ export const directoryServices = sqliteTable('directory_services', {
   engineBrandIdsJson: text('engine_brand_ids_json'),
 });
 
+// B5c: строгие реплики инструмента и справочника свойств (зеркало EAV, серверная 0171).
+export const erpToolInstances = sqliteTable('erp_tool_instances', {
+  id: text('id').primaryKey(),
+  name: text('name'),
+  toolNumber: text('tool_number'),
+  serialNumber: text('serial_number'),
+  description: text('description'),
+  nomenclatureId: text('nomenclature_id'),
+  departmentId: text('department_id'),
+  receivedAt: integer('received_at'),
+  retiredAt: integer('retired_at'),
+  retireReason: text('retire_reason'),
+  propertiesJson: text('properties_json'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  lastServerSeq: integer('last_server_seq'),
+  deletedAt: integer('deleted_at'),
+  syncStatus: text('sync_status').notNull().default('synced'),
+});
+
+export const directoryToolProperties = sqliteTable('directory_tool_properties', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  params: text('params'),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  metadataJson: text('metadata_json'),
+  deprecatedAt: integer('deprecated_at'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  lastServerSeq: integer('last_server_seq'),
+  deletedAt: integer('deleted_at'),
+  syncStatus: text('sync_status').notNull().default('synced'),
+});
+
 // B5b: строгие реплики складских справочников (зеркало EAV, серверные миграции 0169+).
 export const directoryNomenclatureGroups = sqliteTable('directory_nomenclature_groups', {
   id: text('id').primaryKey(),

@@ -96,6 +96,8 @@ export const TABLE_DOMAINS: Readonly<Record<string, readonly SyncDomain[]>> = {
   directory_nomenclature_groups: ['directories', 'supply', 'warehouse'],
   directory_units: ['directories', 'supply', 'warehouse'],
   directory_stock_write_off_reasons: ['directories', 'supply', 'warehouse'],
+  erp_tool_instances: ['directories', 'supply'],
+  directory_tool_properties: ['directories', 'supply'],
   users: ['users'],
   user_section_access: ['users'],
 

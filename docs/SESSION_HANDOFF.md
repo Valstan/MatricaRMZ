@@ -4,66 +4,61 @@
 
 **Status:** ACTIVE — нитка «финиш трека B (B5a-2 → B5d → B6)», чтобы разблокировать Ф2 «Матрицы 4».
 **Updated:** 2026-12-30 (DeepSeek Harness, PC79)
-**Branch:** `feat/track-b-b5b-warehouse-flip` (B5b-2; основана на B5b-1 `feat/track-b-b5b-warehouse-mirror`)
+**Branch:** `feat/track-b-b5c-tool-instances` (B5c-1; основана на B5b-2 `ab7c9bd5`)
 **Last released version:** v3.176.0 (29.12.2026)
 
 ## Текущая нитка
 
-Трек B: перевод EAV в строгие таблицы. **B5a-2 (услуги) закрыта по коду:** PR #2644 (2a),
-#2645 (2b-1), #2646 (2b-2a), #2647 (2b-2b), #2648 (2c). **B5b (складские справочники) закрыт
-по коду:** B5b-1 — зеркало и читатели (PR #2649), **B5b-2 — флип писателей, FK, заморозка**
-(PR #2650). Все PR открыты, мерж по слову владельца снизу вверх.
+Трек B: перевод EAV в строгие таблицы. **B5a-2 (услуги)** — PR #2644 (2a), #2645 (2b-1),
+#2646 (2b-2a), #2647 (2b-2b), #2648 (2c), #2649 (B5b-1), #2650 (B5b-2) уже в `main`.
+**B5c-1 — строгие зеркала инструмента и свойств** — PR #2651.
 
 ## Что сделано в этой сессии
 
-- **B5b-2 — флип складских справочников.** Миграция
-  `0170_warehouse_dictionaries_flip.sql` перевешивает FK `erp_nomenclature.group_id`/`unit_id`
-  с `entities.id` на `directory_nomenclature_groups`/`directory_units` (защитные placeholder-строки
-  для битых ссылок, старые FK ищутся через `pg_constraint`) и сносит триггеры/функции зеркала
-  поимённо. В `eavFreeze.ts` заморожены `nomenclature_group` (`name/kind`), `unit`
-  (`name/short_code`), `stock_write_off_reason` (`name/code/reason_class`) и `warehouse_ref`
-  (`name/code/address`).
-- **Двери для клиента:** `POST /warehouse/nomenclature-groups`, `/units`, `/stock-write-off-reasons`
-  под `erp.dictionary.edit` (`warehouseDictionaryStrictService.ts`); IPC
-  `warehouse:nomenclatureGroup:create` / `warehouse:unit:create` / `warehouse:writeoffReason:create`
-  (`register/warehouseDictionaries.ts`) с write-through в локальные реплики; зарегистрированы
-  в десктопе, планшете и вебе.
-- **Писатели переведены:** сервер — `warehouseService.ensureNomenclatureGroupByName`,
-  `ensureContractWriteoffReasonSeeded`/`resolveContractWriteoffReasonId`, скрипты
-  `seedNomenclatureGroups`, `seedNomenclatureVerifyFixture`, `seedPortfolioDemo`,
-  `importZamenaKrBomNorms`, `migrateDirectoriesToNomenclature`; клиент — quick-create
-  `NomenclatureDetailsPage` (группа/единица), `masterdataClassicPreset`,
-  `AdminPage.createLookupEntity`.
-- **`warehouse_ref` выведен из клиентских путей:** убраны quick-create из
-  `NomenclatureDetailsPage` (склад по умолчанию и склад экземпляра) и пресет `Склады` из
-  `masterdataClassicPreset`; EAV-коды заморожены.
-- **Read-only сверка на проде 30.12.2026:** 22 живых группы (23 всего), 29 живых единиц (56),
-  6 причин; дублей имён/кодов нет; все 1661 ссылок `group_id` — типа `nomenclature_group`,
-  все 1398 `unit_id` — типа `unit`; 464/713 позиций без группы/единицы — null допустим.
-- Тесты: `eavFreeze.test.ts` (7), `warehouseDictionaries.test.ts` (3); сторожа связей — ack.
+- **B5c-1 — строгие зеркала `erp_tool_instances` и `directory_tool_properties`.** Миграция
+  `0171_tools_strict_mirror.sql`: `erp_tool_instances` (id = `entities.id`, поля карточки:
+  name/tool_number/serial_number/description/nomenclature_id/department_id/received_at/
+  retired_at/retire_reason/properties_json; `nomenclature_id` → `erp_nomenclature`) и
+  `directory_tool_properties` (id = `entities.id`, name/params). Бэкфилл EAV + триггеры
+  `mirror_erp_tool_instance_*` и `mirror_directory_tool_property_*`. `photos` и вложения
+  остаются в EAV.
+- Pull-only синк: `SyncTableName.ErpToolInstances` / `DirectoryToolProperties`, DTO/реестр,
+  `ledgerAuthz` (owner server, superadmin), `syncTableDomains`, публикатор словарей
+  (`toToolInstanceInput`/`toToolPropertyInput`), карты pull/снапшота, сторож неопубликованных,
+  реплики electron/android/client-core, `syncService`, `errorRecovery`.
+- **Read-only замер прода 30.12.2026:** tool — 3 (2 живых), tool_property — 4, tool_catalog — 3,
+  tool_movement — 1; 2 живых инструмента привязаны к номенклатуре («Шуруповерт», «Лопата»),
+  в `directory_tools` 2 строки — id самих инструментов (легаси 0045).
+- Тесты: `dictionaryPublisher.test.ts` расширен двумя таблицами.
 
 ## Следующий шаг
 
-**B5c — инструмент** (план §1.3): строгая `erp_tool_instances` (id = `entities.id`) с полями
-карточки и ссылкой на `erp_nomenclature`, движения остаются в `operations`
-(`operation_type='tool_movement'`), свойства экземпляра — в `properties_json`, справочник
-`tool_property` сохраняется отдельной малой строгой таблицей (решение владельца 29.12 —
-подтверждение по `tool_property` ещё открыто). После B5c — B5d (четыре типа; до него закрыть
-дыру `ui_screen` в `ledgerAuthz`), затем B6.
+**B5c-2 — флип инструмента и свойств:** перевести читателей/писателей
+`electron-app/src/main/services/toolsService.ts` на строгие реплики; для `tool_property`
+завести серверную дверь + write-through в локальную реплику (как у складских справочников);
+снести триггеры 0171 по имени; заморозить EAV-коды `tool` (name, tool_number, serial_number,
+description, tool_catalog_id, department_id, received_at, retired_at, retire_reason, properties —
+`photos`/`attachments` оставить) и `tool_property` (name, params) в `eavFreeze.ts`; push
+старого клиента — backstop. После B5c — B5d (сначала закрыть дыру `ui_screen` в `ledgerAuthz`),
+затем B6.
 
 ## Контекст
 
-- План: [`plans/track-b-b5-b6-design-2026-12.md`](plans/track-b-b5-b6-design-2026-12.md) §1.2–1.3.
-- Открытые PR: #2644 → #2645 → #2646 → #2647 → #2648 → #2649 → #2650 (B5b-2).
-- Прод: v3.176.0; миграции `0166`–`0170` на прод не накатывались.
+- План: [`plans/track-b-b5-b6-design-2026-12.md`](plans/track-b-b5-b6-design-2026-12.md) §1.3.
+- Открытые PR: #2651 (B5c-1); #2644–#2650 уже в `main`.
+- Прод: v3.176.0; миграции `0166`–`0171` на прод не накатывались.
 
 ## Не забыть
 
+- **`tool_property`:** справочник сохранён отдельной малой строгой таблицей
+  `directory_tool_properties`; явного подтверждения владельца в этой сессии не было — вынести
+  в отчёт.
+- **EAV-коды `tool`/`tool_property`** пока не заморожены — это B5c-2.
 - **6 «призрачных» строк `warehouse_ref`** в EAV на проде не удалялись — только выведены из
   клиентских путей и заморожены. Удаление/архивирование — отдельным решением владельца.
 - **Generic `AdminPage`** для замороженных типов (service, nomenclature_group, unit,
   stock_write_off_reason, warehouse_ref) на сохранении получает `forbidden:frozen_eav_attr:*`
-  (как contract/engine после C5/E5) — generic-редактор не переводился.
+  — generic-редактор не переводился.
 - **`warehouseService.ts:2155-2199`** вставляет directory-строки без `syncStatus`
   (default `'synced'`), а публикатор берёт только `!= 'synced'` — проверить отдельно.
 - **Дыра `ui_screen` в `ledgerAuthz`** (fail-open по владению) — закрыть маленьким PR до B5d.

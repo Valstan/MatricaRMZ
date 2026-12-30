@@ -302,6 +302,29 @@ export const directoryStockWriteOffReasonRowSchema = z.object({
   deprecated_at: z.number().int().nullable().optional(),
 });
 
+export const erpToolInstanceRowSchema = z.object({
+  ...baseRowFields,
+  name: z.string().nullable().optional(),
+  tool_number: z.string().nullable().optional(),
+  serial_number: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  nomenclature_id: z.string().uuid().nullable().optional(),
+  department_id: z.string().uuid().nullable().optional(),
+  received_at: z.number().int().nullable().optional(),
+  retired_at: z.number().int().nullable().optional(),
+  retire_reason: z.string().nullable().optional(),
+  properties_json: z.string().nullable().optional(),
+});
+
+export const directoryToolPropertyRowSchema = z.object({
+  ...baseRowFields,
+  name: z.string(),
+  params: z.string().nullable().optional(),
+  is_active: z.boolean(),
+  metadata_json: z.string().nullable().optional(),
+  deprecated_at: z.number().int().nullable().optional(),
+});
+
 export const erpContractPaymentSlotRowSchema = z.object({
   ...baseRowFields,
   contract_id: z.string().uuid(),
@@ -863,6 +886,8 @@ export const syncRowSchemaByTable = {
   [SyncTableName.DirectoryNomenclatureGroups]: directoryNomenclatureGroupRowSchema,
   [SyncTableName.DirectoryUnits]: directoryUnitRowSchema,
   [SyncTableName.DirectoryStockWriteOffReasons]: directoryStockWriteOffReasonRowSchema,
+  [SyncTableName.ErpToolInstances]: erpToolInstanceRowSchema,
+  [SyncTableName.DirectoryToolProperties]: directoryToolPropertyRowSchema,
   [SyncTableName.Users]: userRowSchema,
   [SyncTableName.UserSectionAccess]: userSectionAccessRowSchema,
   [SyncTableName.ErpContractPaymentSlots]: erpContractPaymentSlotRowSchema,

@@ -1219,6 +1219,13 @@
       "when": 1798654000889,
       "tag": "0170_warehouse_dictionaries_flip",
       "breakpoints": true
+    },
+    {
+      "idx": 174,
+      "version": "7",
+      "when": 1798659025864,
+      "tag": "0171_tools_strict_mirror",
+      "breakpoints": true
     }
   ]
 }

@@ -217,6 +217,14 @@
   entities.id) с полями карточки и ссылкой на `erp_nomenclature`; движения остаются
   в `operations` (проверить, что нет EAV-дублей); `tool_property` — либо строгая
   таблица, либо вывод в `properties_json` (решить по объёму); заморозить EAV `tool`.
+- **B5c-1 (30.12.2026, PR #2651):** строгие зеркала `erp_tool_instances` (id =
+  `entities.id`, поля карточки, `nomenclature_id` → `erp_nomenclature`) и
+  `directory_tool_properties`; миграция `0171` (бэкфилл EAV + триггеры
+  `mirror_erp_tool_instance_*`/`mirror_directory_tool_property_*`), pull-only контракт
+  синка, публикатор словарей, реплики electron/android/client-core. `photos`/`attachments`
+  остаются EAV. Замер прода 30.12: tool 3 (2 живых), tool_property 4, tool_catalog 3,
+  tool_movement 1. **B5c-2:** читатели/писатели, дверь `directory_tool_properties`,
+  заморозка EAV `tool`/`tool_property`.
 
 ### 1.4 Решение по `category`, `ui_screen`, `position_ref`, `department`
 

@@ -28,12 +28,14 @@ import {
   directoryNomenclatureGroups,
   directoryServices,
   directoryStockWriteOffReasons,
+  directoryToolProperties,
   directoryUnits,
   erpContractPaymentSlots,
   erpContractPayments,
   erpContracts,
   erpCounterparties,
   erpEngineCards,
+  erpToolInstances,
 } from '../../database/schema.js';
 import { describeError, logError, logInfo } from '../../utils/logger.js';
 import { writeSyncChanges, type SyncWriteInput } from './syncWriteService.js';
@@ -180,6 +182,39 @@ export function toStockWriteOffReasonInput(r: Record<string, unknown>): SyncWrit
   }));
 }
 
+export function toToolPropertyInput(r: Record<string, unknown>): SyncWriteInput {
+  return toInput(SyncTableName.DirectoryToolProperties, r, (row) => ({
+    id: String(row['id']),
+    name: String(row['name']),
+    params: row['params'] == null ? null : String(row['params']),
+    is_active: Boolean(row['isActive']),
+    metadata_json: row['metadataJson'] == null ? null : String(row['metadataJson']),
+    deprecated_at: row['deprecatedAt'] == null ? null : Number(row['deprecatedAt']),
+    created_at: Number(row['createdAt']),
+    updated_at: Number(row['updatedAt']),
+    deleted_at: row['deletedAt'] == null ? null : Number(row['deletedAt']),
+  }));
+}
+
+export function toToolInstanceInput(r: Record<string, unknown>): SyncWriteInput {
+  return toInput(SyncTableName.ErpToolInstances, r, (row) => ({
+    id: String(row['id']),
+    name: row['name'] == null ? null : String(row['name']),
+    tool_number: row['toolNumber'] == null ? null : String(row['toolNumber']),
+    serial_number: row['serialNumber'] == null ? null : String(row['serialNumber']),
+    description: row['description'] == null ? null : String(row['description']),
+    nomenclature_id: row['nomenclatureId'] == null ? null : String(row['nomenclatureId']),
+    department_id: row['departmentId'] == null ? null : String(row['departmentId']),
+    received_at: row['receivedAt'] == null ? null : Number(row['receivedAt']),
+    retired_at: row['retiredAt'] == null ? null : Number(row['retiredAt']),
+    retire_reason: row['retireReason'] == null ? null : String(row['retireReason']),
+    properties_json: row['propertiesJson'] == null ? null : String(row['propertiesJson']),
+    created_at: Number(row['createdAt']),
+    updated_at: Number(row['updatedAt']),
+    deleted_at: row['deletedAt'] == null ? null : Number(row['deletedAt']),
+  }));
+}
+
 export function toPaymentSlotInput(r: Record<string, unknown>): SyncWriteInput {
   return toInput(SyncTableName.ErpContractPaymentSlots, r, (row) => ({
     id: String(row['id']),
@@ -316,6 +351,9 @@ export async function publishPendingDictionaries(): Promise<number> {
     { table: directoryNomenclatureGroups, toInput: toNomenclatureGroupInput },
     { table: directoryUnits, toInput: toUnitInput },
     { table: directoryStockWriteOffReasons, toInput: toStockWriteOffReasonInput },
+    { table: directoryToolProperties, toInput: toToolPropertyInput },
+    // Инструменты — после справочников и после номенклатуры (FK nomenclature_id).
+    { table: erpToolInstances, toInput: toToolInstanceInput },
     // Слоты/платежи договоров (contract-payments-strict-2026-10): слоты после договоров
     // (FK contract_id), платежи после слотов — тот же приём, что договоры после заказчиков.
     { table: erpContractPaymentSlots, toInput: toPaymentSlotInput },
