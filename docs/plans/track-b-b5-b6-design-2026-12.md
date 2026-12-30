@@ -223,7 +223,7 @@
   `mirror_erp_tool_instance_*`/`mirror_directory_tool_property_*`), pull-only контракт
   синка, публикатор словарей, реплики electron/android/client-core. `photos`/`attachments`
   остаются EAV. Замер прода 30.12: tool 3 (2 живых), tool_property 4, tool_catalog 3,
-  tool_movement 1. **B5c-2 (30.12.2026, PR этого шага):** читатели/писатели
+  tool_movement 1. **B5c-2 (30.12.2026, PR #2652):** читатели/писатели
   `toolsService.ts` переведены на строгие реплики, клиенты пишут `erp_tool_instances` и
   `directory_tool_properties` push-ом (`masterdata.edit`), `tool_catalog` остаётся EAV
   и резолвится в `erp_nomenclature.directory_ref_id`; миграция `0172` сносит триггеры
