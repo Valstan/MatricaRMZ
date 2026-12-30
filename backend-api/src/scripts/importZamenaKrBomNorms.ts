@@ -9,16 +9,12 @@ import { and, eq, isNull } from 'drizzle-orm';
 
 import { db, pool } from '../database/db.js';
 import {
-  attributeDefs,
-  attributeValues,
+  directoryNomenclatureGroups,
   directoryParts,
-  entities,
-  entityTypes,
   erpEngineAssemblyBomLines,
   erpNomenclature,
 } from '../database/schema.js';
 import { signAndAppendDetailed } from '../ledger/ledgerService.js';
-import { createEntity, setEntityAttribute } from '../services/adminMasterdataService.js';
 import { ensureNomenclatureBrandPart } from '../services/bomBrandPartSync.js';
 import { getWarehouseAssemblyBom } from '../services/warehouseBomService.js';
 import { serializeWarehouseBomLineMeta } from '../services/warehouseBomLineMeta.js';
@@ -211,25 +207,15 @@ function parseCsv(path: string): { items: CsvItem[]; warnings: string[] } {
 }
 
 async function loadNomenclatureGroups(): Promise<Map<string, string>> {
+  // B5b-2: группы — строгая directory_nomenclature_groups (EAV-коды заморожены).
   const rows = await db
-    .select({ id: entities.id, valueJson: attributeValues.valueJson })
-    .from(entities)
-    .innerJoin(entityTypes, and(eq(entityTypes.id, entities.typeId), eq(entityTypes.code, 'nomenclature_group')))
-    .innerJoin(attributeDefs, and(eq(attributeDefs.entityTypeId, entityTypes.id), eq(attributeDefs.code, 'name')))
-    .innerJoin(
-      attributeValues,
-      and(eq(attributeValues.entityId, entities.id), eq(attributeValues.attributeDefId, attributeDefs.id), isNull(attributeValues.deletedAt)),
-    )
-    .where(isNull(entities.deletedAt));
+    .select({ id: directoryNomenclatureGroups.id, name: directoryNomenclatureGroups.name })
+    .from(directoryNomenclatureGroups)
+    .where(isNull(directoryNomenclatureGroups.deletedAt));
   const map = new Map<string, string>();
   for (const row of rows) {
-    try {
-      const parsed = JSON.parse(String(row.valueJson));
-      const name = typeof parsed === 'string' ? parsed : String((parsed as { value?: unknown })?.value ?? '');
-      if (name.trim()) map.set(name.trim(), String(row.id));
-    } catch {
-      /* ignore malformed */
-    }
+    const name = String(row.name ?? '').trim();
+    if (name) map.set(name, String(row.id));
   }
   return map;
 }
@@ -237,18 +223,24 @@ async function loadNomenclatureGroups(): Promise<Map<string, string>> {
 async function ensureGroup(groups: Map<string, string>, name: string): Promise<string> {
   const found = groups.get(name);
   if (found) return found;
-  const typeRows = await db
-    .select({ id: entityTypes.id })
-    .from(entityTypes)
-    .where(and(eq(entityTypes.code, 'nomenclature_group'), isNull(entityTypes.deletedAt)))
-    .limit(1);
-  if (!typeRows[0]?.id) throw new Error('entity type nomenclature_group not found');
-  const created = await createEntity(actor, String(typeRows[0].id));
-  const attr = await setEntityAttribute(actor, created.id, 'name', name, { allowSyncConflicts: true });
-  if (!attr.ok) throw new Error(`ensureGroup(${name}): ${attr.error}`);
-  groups.set(name, created.id);
-  console.log(`  + группа номенклатуры «${name}» создана (${created.id.slice(0, 8)})`);
-  return created.id;
+  const ts = Date.now();
+  const id = randomUUID();
+  await db.insert(directoryNomenclatureGroups).values({
+    id: id as any,
+    name,
+    kind: null,
+    isActive: true,
+    metadataJson: null,
+    deprecatedAt: null,
+    createdAt: ts,
+    updatedAt: ts,
+    deletedAt: null,
+    syncStatus: 'pending',
+    lastServerSeq: null,
+  });
+  groups.set(name, id);
+  console.log(`  + группа номенклатуры «${name}» создана (${id.slice(0, 8)})`);
+  return id;
 }
 
 type NomRow = typeof erpNomenclature.$inferSelect;

@@ -156,6 +156,15 @@ export function NomenclatureDetailsPage(props: {
   const createLookupEntity = useCallback(async (typeCode: string, label: string): Promise<string | null> => {
     const clean = String(label ?? '').trim();
     if (!clean) return null;
+    // B5b-2: группы и единицы — строгие справочники, дверь erp.dictionary.edit (онлайн).
+    if (typeCode === 'nomenclature_group') {
+      const saved = await window.matrica.warehouse.nomenclatureGroupCreate({ name: clean });
+      return saved.ok ? saved.row.id : null;
+    }
+    if (typeCode === 'unit') {
+      const saved = await window.matrica.warehouse.unitCreate({ name: clean });
+      return saved.ok ? saved.row.id : null;
+    }
     const types = await window.matrica.admin.entityTypes.list();
     const type = types.find((row) => String(row.code ?? '').trim().toLowerCase() === typeCode);
     const typeId = String(type?.id ?? '').trim();
@@ -935,21 +944,6 @@ export function NomenclatureDetailsPage(props: {
                   setDefaultWarehouseId(next);
                   pushRecent('defaultWarehouseId', next);
                 }}
-                {...(canEditNomenclatureFields
-                  ? {
-                      createLabel: 'Новый склад',
-                      onCreate: async (label: string) => {
-                        const id = await createLookupEntity('warehouse_ref', label);
-                        if (!id) {
-                          setStatus('Ошибка: не удалось создать склад');
-                          return null;
-                        }
-                        await refreshRefs();
-                        pushRecent('defaultWarehouseId', id);
-                        return id;
-                      },
-                    }
-                  : {})}
               />
             </>
           )}
@@ -1429,21 +1423,6 @@ export function NomenclatureDetailsPage(props: {
                 setInstanceWarehouseId(next);
                 pushRecent('instanceWarehouseId', next);
               }}
-              {...(canEditNomenclatureFields
-                ? {
-                    createLabel: 'Новый склад',
-                    onCreate: async (label: string) => {
-                      const id = await createLookupEntity('warehouse_ref', label);
-                      if (!id) {
-                        setStatus('Ошибка: не удалось создать склад');
-                        return null;
-                      }
-                      await refreshRefs();
-                      pushRecent('instanceWarehouseId', id);
-                      return id;
-                    },
-                  }
-                : {})}
             />
             <Button
               type="button"

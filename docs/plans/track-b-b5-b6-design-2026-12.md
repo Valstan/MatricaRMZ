@@ -182,13 +182,24 @@
   словарей, реплики в трёх оболочках. Сервер (`warehouseService.listWarehouseReferenceData`)
   и клиент (`erpService.localWarehouseLookups`/`localNomenclatureRefs`) читают строгие таблицы;
   EAV пока остаётся источником правды и держит зеркало синхронным.
-- **B5b-2 — флип (следующий шаг):** перевести серверных писателей (`ensureNomenclatureGroupByName`,
-  `ensureContractWriteoffReasonSeeded`/`resolveContractWriteoffReasonId`, скрипты) и клиентских
-  (quick-create `NomenclatureDetailsPage`, `masterdataClassicPreset`) на строгие таблицы;
-  перевесить FK `erp_nomenclature.group_id`/`unit_id` с `entities.id` (B1-прецедент `0083`);
-  заморозить EAV-коды `name/kind`, `name/short_code`, `name/code/reason_class`; снести триггеры
-  зеркала поимённо; вывести `warehouse_ref` из клиентских путей и погасить призраков.
-  Перед миграцией — read-only сверка дублей групп на проде.
+- **B5b-2 — флип (сделано 30.12.2026):** серверные писатели (`ensureNomenclatureGroupByName`,
+  `ensureContractWriteoffReasonSeeded`/`resolveContractWriteoffReasonId`, скрипты
+  `seedNomenclatureGroups`, `seedNomenclatureVerifyFixture`, `seedPortfolioDemo`,
+  `importZamenaKrBomNorms`, `migrateDirectoriesToNomenclature`) переведены на строгие таблицы;
+  для клиента добавлены двери `POST /warehouse/nomenclature-groups`, `POST /warehouse/units`,
+  `POST /warehouse/stock-write-off-reasons` под `erp.dictionary.edit` + IPC
+  `warehouse:nomenclatureGroup:create` / `warehouse:unit:create` / `warehouse:writeoffReason:create`;
+  клиентские quick-create `NomenclatureDetailsPage`, пресет `masterdataClassicPreset` и
+  `AdminPage.createLookupEntity` пишут дверью; `warehouse_ref` выведен из трёх клиентских
+  мест и заморожен. Миграция `0170_warehouse_dictionaries_flip.sql` перевешивает FK
+  `erp_nomenclature.group_id`/`unit_id` с `entities.id` на строгие таблицы (защитные
+  placeholder-строки для битых ссылок) и сносит триггеры/функции зеркала поимённо; в
+  `eavFreeze.ts` заморожены `nomenclature_group` (`name/kind`), `unit` (`name/short_code`),
+  `stock_write_off_reason` (`name/code/reason_class`) и `warehouse_ref` (`name/code/address`).
+  **Read-only сверка на проде 30.12.2026:** 22 живых группы (23 всего), 29 живых единиц (56),
+  6 причин; дублей имён/кодов нет; все 1661 ссылок `group_id` — типа `nomenclature_group`,
+  все 1398 `unit_id` — типа `unit`; 464/713 позиций без группы/единицы — null допустим.
+  Остаток: 6 «призрачных» строк `warehouse_ref` в EAV на проде не удалялись (решение владельца).
 
 ### 1.3 Инструмент (`tool`, `tool_catalog`, `tool_property`)
 

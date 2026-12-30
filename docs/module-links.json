@@ -964,6 +964,7 @@
         "electron-app/src/main/ipc/register/settings.ts",
         "electron-app/src/main/ipc/register/signatureDefaults.ts",
         "electron-app/src/main/ipc/register/timesheets.ts",
+        "electron-app/src/main/ipc/register/warehouseDictionaries.ts",
         "electron-app/src/main/ipc/register/warehouseLocations.ts",
         "electron-app/src/main/ipc/register/workOrderSignatureCaptions.ts",
         "electron-app/src/main/ipc/register/workOrderTemplates.ts",
@@ -2676,79 +2677,79 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "http-contract>ai": {
-      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "fingerprint": "6c1f46a66b9b26f61da4b266915c3cb7daa3a21baedc8bbe9d68f8f130c2f779",
       "at": "2026-12-30",
-      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
+      "note": "B5b-2: добавлены двери складских справочников; проверено"
     },
     "http-contract>android-app": {
-      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "fingerprint": "6c1f46a66b9b26f61da4b266915c3cb7daa3a21baedc8bbe9d68f8f130c2f779",
       "at": "2026-12-30",
-      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
+      "note": "B5b-2: добавлены двери складских справочников; проверено"
     },
     "http-contract>backend": {
-      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "fingerprint": "6c1f46a66b9b26f61da4b266915c3cb7daa3a21baedc8bbe9d68f8f130c2f779",
       "at": "2026-12-30",
-      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
+      "note": "B5b-2: добавлены двери складских справочников; проверено"
     },
     "http-contract>client-core": {
-      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "fingerprint": "6c1f46a66b9b26f61da4b266915c3cb7daa3a21baedc8bbe9d68f8f130c2f779",
       "at": "2026-12-30",
-      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
+      "note": "B5b-2: добавлены двери складских справочников; проверено"
     },
     "http-contract>electron-main": {
-      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "fingerprint": "6c1f46a66b9b26f61da4b266915c3cb7daa3a21baedc8bbe9d68f8f130c2f779",
       "at": "2026-12-30",
-      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
+      "note": "B5b-2: добавлены двери складских справочников; проверено"
     },
     "http-contract>engines": {
-      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "fingerprint": "6c1f46a66b9b26f61da4b266915c3cb7daa3a21baedc8bbe9d68f8f130c2f779",
       "at": "2026-12-30",
-      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
+      "note": "B5b-2: добавлены двери складских справочников; проверено"
     },
     "http-contract>ipc-contract": {
-      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "fingerprint": "6c1f46a66b9b26f61da4b266915c3cb7daa3a21baedc8bbe9d68f8f130c2f779",
       "at": "2026-12-30",
-      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
+      "note": "B5b-2: добавлены двери складских справочников; проверено"
     },
     "http-contract>part-lots": {
-      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "fingerprint": "6c1f46a66b9b26f61da4b266915c3cb7daa3a21baedc8bbe9d68f8f130c2f779",
       "at": "2026-12-30",
-      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
+      "note": "B5b-2: добавлены двери складских справочников; проверено"
     },
     "http-contract>reports": {
-      "fingerprint": "ff609c0a63dd0b7af842bbb46d99b4a39df121911f76067f771f54ec7ee3bd5b",
+      "fingerprint": "6c1f46a66b9b26f61da4b266915c3cb7daa3a21baedc8bbe9d68f8f130c2f779",
       "at": "2026-12-30",
-      "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
+      "note": "B5b-2: добавлены двери складских справочников; проверено"
     },
     "ipc-contract>ai": {
-      "fingerprint": "0b3e6a9dac0f75bede7e7765e1df6fbd2bd411f180c6a39eab4de8a6752fee57",
+      "fingerprint": "3cf0bfa523b213abc43bbc95858de0baf5fe94ef99468fd872527e773d4eeeb9",
       "at": "2026-12-30",
-      "note": "новый канал admin:services:save не используется модулем ИИ; проверено"
+      "note": "B5b-2: новые IPC складских справочников; проверено"
     },
     "ipc-contract>android-app": {
-      "fingerprint": "0b3e6a9dac0f75bede7e7765e1df6fbd2bd411f180c6a39eab4de8a6752fee57",
+      "fingerprint": "3cf0bfa523b213abc43bbc95858de0baf5fe94ef99468fd872527e773d4eeeb9",
       "at": "2026-12-30",
-      "note": "registerServicesIpc подключён в ipcWiring; канал доступен на планшете"
+      "note": "B5b-2: новые IPC складских справочников; проверено"
     },
     "ipc-contract>client-core": {
-      "fingerprint": "0b3e6a9dac0f75bede7e7765e1df6fbd2bd411f180c6a39eab4de8a6752fee57",
+      "fingerprint": "3cf0bfa523b213abc43bbc95858de0baf5fe94ef99468fd872527e773d4eeeb9",
       "at": "2026-12-30",
-      "note": "registerServicesIpc подключён в web ipcWiring; канал доступен в веб-оболочке"
+      "note": "B5b-2: новые IPC складских справочников; проверено"
     },
     "ipc-contract>electron-main": {
-      "fingerprint": "0b3e6a9dac0f75bede7e7765e1df6fbd2bd411f180c6a39eab4de8a6752fee57",
+      "fingerprint": "3cf0bfa523b213abc43bbc95858de0baf5fe94ef99468fd872527e773d4eeeb9",
       "at": "2026-12-30",
-      "note": "preload и registerIpc обновлены; дверь admin:services:save зарегистрирована"
+      "note": "B5b-2: новые IPC складских справочников; проверено"
     },
     "ipc-contract>engines": {
-      "fingerprint": "0b3e6a9dac0f75bede7e7765e1df6fbd2bd411f180c6a39eab4de8a6752fee57",
+      "fingerprint": "3cf0bfa523b213abc43bbc95858de0baf5fe94ef99468fd872527e773d4eeeb9",
       "at": "2026-12-30",
-      "note": "новый канал admin:services:save не используется модулем двигателей; проверено"
+      "note": "B5b-2: новые IPC складских справочников; проверено"
     },
     "ipc-contract>part-lots": {
-      "fingerprint": "0b3e6a9dac0f75bede7e7765e1df6fbd2bd411f180c6a39eab4de8a6752fee57",
+      "fingerprint": "3cf0bfa523b213abc43bbc95858de0baf5fe94ef99468fd872527e773d4eeeb9",
       "at": "2026-12-30",
-      "note": "новый канал admin:services:save не используется модулем партий; проверено"
+      "note": "B5b-2: новые IPC складских справочников; проверено"
     },
     "list-kit-contract>ipc-contract": {
       "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",

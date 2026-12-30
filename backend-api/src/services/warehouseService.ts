@@ -816,62 +816,33 @@ async function ensurePartNomenclatureGroup(): Promise<string | null> {
  */
 async function ensureNomenclatureGroupByName(groupName: string, kind: string): Promise<string | null> {
   const ts = nowMs();
-  const typeRows = await db
-    .select({ id: entityTypes.id })
-    .from(entityTypes)
-    .where(and(eq(entityTypes.code, 'nomenclature_group'), isNull(entityTypes.deletedAt)))
+  const existing = await db
+    .select({ id: directoryNomenclatureGroups.id })
+    .from(directoryNomenclatureGroups)
+    .where(
+      and(
+        isNull(directoryNomenclatureGroups.deletedAt),
+        sql`lower(${directoryNomenclatureGroups.name}) = ${groupName.trim().toLowerCase()}`,
+      ),
+    )
     .limit(1);
-  const typeId = typeRows[0]?.id ? String(typeRows[0].id) : '';
-  if (!typeId) return null;
+  if (existing[0]?.id) return String(existing[0].id);
 
-  const attrRows = await db
-    .select({ id: attributeDefs.id, code: attributeDefs.code })
-    .from(attributeDefs)
-    .where(and(eq(attributeDefs.entityTypeId, typeId as any), isNull(attributeDefs.deletedAt)));
-  const nameDefId = attrRows.find((row) => String(row.code) === 'name')?.id;
-  const kindDefId = attrRows.find((row) => String(row.code) === 'kind')?.id;
-  if (!nameDefId) return null;
-
-  const rows = await db
-    .select({ id: entities.id, valueJson: attributeValues.valueJson })
-    .from(entities)
-    .innerJoin(attributeValues, and(eq(attributeValues.entityId, entities.id), eq(attributeValues.attributeDefId, nameDefId as any)))
-    .where(and(eq(entities.typeId, typeId as any), isNull(entities.deletedAt), isNull(attributeValues.deletedAt)));
-  const existing = rows.find((row) => parseJsonScalar(row.valueJson) === groupName);
-  if (existing?.id) return String(existing.id);
-
-  const entityId = randomUUID();
-  await db.insert(entities).values({
-    id: entityId,
-    typeId: typeId as any,
+  const id = randomUUID();
+  await db.insert(directoryNomenclatureGroups).values({
+    id: id as any,
+    name: groupName,
+    kind,
+    isActive: true,
+    metadataJson: null,
+    deprecatedAt: null,
     createdAt: ts,
     updatedAt: ts,
     deletedAt: null,
-    syncStatus: 'synced',
+    syncStatus: 'pending',
+    lastServerSeq: null,
   });
-  await db.insert(attributeValues).values({
-    id: randomUUID(),
-    entityId: entityId as any,
-    attributeDefId: nameDefId as any,
-    valueJson: JSON.stringify(groupName),
-    createdAt: ts,
-    updatedAt: ts,
-    deletedAt: null,
-    syncStatus: 'synced',
-  });
-  if (kindDefId) {
-    await db.insert(attributeValues).values({
-      id: randomUUID(),
-      entityId: entityId as any,
-      attributeDefId: kindDefId as any,
-      valueJson: JSON.stringify(kind),
-      createdAt: ts,
-      updatedAt: ts,
-      deletedAt: null,
-      syncStatus: 'synced',
-    });
-  }
-  return entityId;
+  return id;
 }
 
 // Phase 2 (parts→nomenclature) one-off backfill: create an erp_nomenclature row for any
@@ -3829,7 +3800,6 @@ export async function createContractReceiptDocument(args: {
  * списания — общий для клиентов, и клиент без этой строки не смог бы выбрать
  * правильную причину.
  */
-const CONTRACT_WRITEOFF_REASON_TYPE_CODE = 'stock_write_off_reason';
 let contractWriteoffReasonSeed: Promise<void> | null = null;
 
 async function ensureContractWriteoffReasonSeeded(): Promise<void> {
@@ -3838,24 +3808,31 @@ async function ensureContractWriteoffReasonSeeded(): Promise<void> {
     return;
   }
   contractWriteoffReasonSeed = (async () => {
-    const rows = await listMasterdataEntitiesWithAttrs(CONTRACT_WRITEOFF_REASON_TYPE_CODE);
-    const existing = rows.find(
-      (row) => String(row.attrs.code ?? '').trim().toUpperCase() === WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE,
-    );
-    if (existing) return;
-    await upsertMasterdataEntityByTypeCode({
-      typeCode: CONTRACT_WRITEOFF_REASON_TYPE_CODE,
-      typeName: 'Причины списания',
-      defs: [
-        { code: 'name', name: 'Название', dataType: 'text', sortOrder: 10 },
-        { code: 'code', name: 'Код причины', dataType: 'text', sortOrder: 20 },
-        { code: 'reason_class', name: 'Класс причины', dataType: 'text', sortOrder: 30 },
-      ],
-      attrs: {
-        name: WAREHOUSE_WRITEOFF_REASON_CONTRACT_LABEL,
-        code: WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE,
-        reason_class: 'contract',
-      },
+    const existing = await db
+      .select({ id: directoryStockWriteOffReasons.id })
+      .from(directoryStockWriteOffReasons)
+      .where(
+        and(
+          isNull(directoryStockWriteOffReasons.deletedAt),
+          sql`upper(coalesce(${directoryStockWriteOffReasons.code}, '')) = ${WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE}`,
+        ),
+      )
+      .limit(1);
+    if (existing[0]) return;
+    const ts = nowMs();
+    await db.insert(directoryStockWriteOffReasons).values({
+      id: randomUUID() as any,
+      name: WAREHOUSE_WRITEOFF_REASON_CONTRACT_LABEL,
+      code: WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE,
+      reasonClass: 'contract',
+      isActive: true,
+      metadataJson: null,
+      deprecatedAt: null,
+      createdAt: ts,
+      updatedAt: ts,
+      deletedAt: null,
+      syncStatus: 'pending',
+      lastServerSeq: null,
     });
   })();
   try {
@@ -3870,11 +3847,17 @@ async function ensureContractWriteoffReasonSeeded(): Promise<void> {
 async function resolveContractWriteoffReasonId(): Promise<string | null> {
   try {
     await ensureContractWriteoffReasonSeeded();
-    const rows = await listMasterdataEntitiesWithAttrs(CONTRACT_WRITEOFF_REASON_TYPE_CODE);
-    const found = rows.find(
-      (row) => String(row.attrs.code ?? '').trim().toUpperCase() === WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE,
-    );
-    return found ? String(found.id) : null;
+    const rows = await db
+      .select({ id: directoryStockWriteOffReasons.id })
+      .from(directoryStockWriteOffReasons)
+      .where(
+        and(
+          isNull(directoryStockWriteOffReasons.deletedAt),
+          sql`upper(coalesce(${directoryStockWriteOffReasons.code}, '')) = ${WAREHOUSE_WRITEOFF_REASON_CONTRACT_CODE}`,
+        ),
+      )
+      .limit(1);
+    return rows[0]?.id ? String(rows[0].id) : null;
   } catch {
     return null;
   }

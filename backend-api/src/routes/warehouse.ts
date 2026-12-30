@@ -93,9 +93,30 @@ import { getStockBalanceForWorkshop } from '../services/stockBalanceForWorkshopS
 import { getEngineOutputAnalytics } from '../services/analyticsService.js';
 import { getRepairNormSet, listRepairNormSets, upsertRepairNormSet } from '../services/repairNormService.js';
 import { resolveAssemblyPlan } from '../services/assemblyPlanningService.js';
+import { createNomenclatureGroupStrict, createUnitStrict, createWriteoffReasonStrict } from '../services/warehouseDictionaryStrictService.js';
 
 export const warehouseRouter = Router();
 warehouseRouter.use(requireAuth);
+
+// B5b-2: двери записи складских справочников. Таблицы pull-only, клиент пишет
+// только сюда; строка получает sync_status='pending' и уезжает публикатором словарей.
+warehouseRouter.post('/nomenclature-groups', requirePermission(PermissionCode.ErpDictionaryEdit), async (req, res) => {
+  const result = await createNomenclatureGroupStrict(req.body);
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+warehouseRouter.post('/units', requirePermission(PermissionCode.ErpDictionaryEdit), async (req, res) => {
+  const result = await createUnitStrict(req.body);
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
+
+warehouseRouter.post('/stock-write-off-reasons', requirePermission(PermissionCode.ErpDictionaryEdit), async (req, res) => {
+  const result = await createWriteoffReasonStrict(req.body);
+  if (!result.ok) return res.status(400).json(result);
+  return res.json(result);
+});
 
 // Аналитика выпуска двигателей по маркам (серии во времени). Read-only агрегация
 // по EAV-жизненному-циклу двигателя — история уже есть, снапшоты не нужны.

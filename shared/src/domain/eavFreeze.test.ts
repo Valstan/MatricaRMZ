@@ -47,6 +47,13 @@ describe('C5: заморозка EAV-кодов договора/контраг�
     expect(frozenEavAttrReason('service', 'price')).toBe('forbidden:frozen_eav_attr:service.price');
   });
 
+  it('B5b-2: складские справочники закрыты, warehouse_ref выведен', () => {
+    for (const code of ['name', 'kind']) expect(isFrozenEavAttr('nomenclature_group', code)).toBe(true);
+    for (const code of ['name', 'short_code']) expect(isFrozenEavAttr('unit', code)).toBe(true);
+    for (const code of ['name', 'code', 'reason_class']) expect(isFrozenEavAttr('stock_write_off_reason', code)).toBe(true);
+    for (const code of ['name', 'code', 'address']) expect(isFrozenEavAttr('warehouse_ref', code)).toBe(true);
+  });
+
   it('причина отказа называет пару (тип, код)', () => {
     expect(frozenEavAttrReason('contract', 'number')).toBe('forbidden:frozen_eav_attr:contract.number');
   });

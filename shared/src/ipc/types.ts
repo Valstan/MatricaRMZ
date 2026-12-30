@@ -762,6 +762,21 @@ export type DirectoryServiceSaveResult =
   | { ok: true; row: DirectoryServiceReplica }
   | { ok: false; error: string };
 
+/** Строка, созданная дверью складского справочника (B5b-2). */
+export type WarehouseDictionaryCreatedRow = {
+  id: string;
+  name: string;
+  kind?: string | null;
+  shortCode?: string | null;
+  code?: string | null;
+  reasonClass?: string | null;
+  updatedAt?: number;
+};
+
+export type WarehouseDictionaryCreateResult =
+  | { ok: true; row: WarehouseDictionaryCreatedRow; existing?: boolean }
+  | { ok: false; error: string };
+
 export type ToolListItem = {
   id: string;
   toolNumber?: string;
@@ -4849,6 +4864,10 @@ export type MatricaApi = {
   };
   warehouse: {
     lookupsGet: () => Promise<{ ok: true; lookups: WarehouseLookups } | { ok: false; error: string }>;
+    /** B5b-2: создание складских справочников через серверную дверь (онлайн). */
+    nomenclatureGroupCreate: (args: { name: string; kind?: string | null }) => Promise<WarehouseDictionaryCreateResult>;
+    unitCreate: (args: { name: string; shortCode?: string | null }) => Promise<WarehouseDictionaryCreateResult>;
+    writeoffReasonCreate: (args: { name: string; code?: string | null; reasonClass?: string | null }) => Promise<WarehouseDictionaryCreateResult>;
     analyticsEngineOutput: (args?: {
       metric?: EngineOutputMetric;
       bucket?: AnalyticsBucket;

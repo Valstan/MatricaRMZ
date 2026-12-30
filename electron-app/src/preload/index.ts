@@ -1456,6 +1456,12 @@ const matricaApi = {
   },
   warehouse: {
     lookupsGet: async () => ipcRenderer.invoke('warehouse:lookups:get'),
+    nomenclatureGroupCreate: async (args: { name: string; kind?: string | null }) =>
+      ipcRenderer.invoke('warehouse:nomenclatureGroup:create', args),
+    unitCreate: async (args: { name: string; shortCode?: string | null }) =>
+      ipcRenderer.invoke('warehouse:unit:create', args),
+    writeoffReasonCreate: async (args: { name: string; code?: string | null; reasonClass?: string | null }) =>
+      ipcRenderer.invoke('warehouse:writeoffReason:create', args),
     analyticsEngineOutput: async (args?: { metric?: string; bucket?: string; from?: string; to?: string; workshopId?: string }) =>
       ipcRenderer.invoke('warehouse:analytics:engineOutput', args),
     nomenclatureItemTypesList: async () => ipcRenderer.invoke('warehouse:nomenclature:itemTypes:list'),

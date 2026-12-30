@@ -1,6 +1,6 @@
 /**
- * Заморозка EAV-записи договоров, контрагентов, карточек двигателей, платежей и услуг
- * (C5, E5, шаг 5 и B5a-2 трека B, D-281).
+ * Заморозка EAV-записи договоров, контрагентов, карточек двигателей, платежей, услуг и
+ * складских справочников (C5, E5, шаг 5, B5a-2 и B5b-2 трека B, D-281).
  *
  * Ядро этих карточек пишется только строгими дверями (`contractStrictService`,
  * `engineStrictService`, `serviceStrictService`) в `erp_contracts` / `erp_counterparties` /
@@ -94,6 +94,12 @@ export const FROZEN_EAV_ATTRS: Readonly<Record<string, readonly string[]>> = {
   // B5a-2 2c: карточка услуги — строгая `directory_services`; EAV остаётся только у
   // `attachments` и `part_ids`.
   service: ['name', 'description', 'unit', 'price', 'engine_brand_ids'],
+  // B5b-2: складские справочники — строгие таблицы; `warehouse_ref` выведен из клиентских
+  // путей, склады живут в `warehouse_locations`.
+  nomenclature_group: ['name', 'kind'],
+  unit: ['name', 'short_code'],
+  stock_write_off_reason: ['name', 'code', 'reason_class'],
+  warehouse_ref: ['name', 'code', 'address'],
   engine: ENGINE_CARD_EAV_CODES,
 };
 

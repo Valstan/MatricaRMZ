@@ -60,6 +60,7 @@ import { registerSectionFavoritesIpc } from '../../../electron-app/src/main/ipc/
 import { registerFeatureMapIpc } from '../../../electron-app/src/main/ipc/register/featureMap.js';
 import { registerServicePricingIpc } from '../../../electron-app/src/main/ipc/register/servicePricing.js';
 import { registerServicesIpc } from '../../../electron-app/src/main/ipc/register/services.js';
+import { registerWarehouseDictionariesIpc } from '../../../electron-app/src/main/ipc/register/warehouseDictionaries.js';
 import { registerSettingsIpc } from '../../../electron-app/src/main/ipc/register/settings.js';
 import { registerSignatureDefaultsIpc } from '../../../electron-app/src/main/ipc/register/signatureDefaults.js';
 import { registerSupplyRequestsIpc } from '../../../electron-app/src/main/ipc/register/supplyRequests.js';
@@ -222,6 +223,7 @@ export function wireIpcForAndroid(core: AndroidCore): IpcContext {
   registerContractPaymentsIpc(ctx);
   registerServicePricingIpc(ctx);
   registerServicesIpc(ctx);
+  registerWarehouseDictionariesIpc(ctx);
   registerSignatureDefaultsIpc(ctx);
   registerChatIpc(ctx);
   // Передача файлов между Верстаками (промт КАРМАНА #143). Исключение «планшет не
