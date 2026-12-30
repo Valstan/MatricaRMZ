@@ -6,6 +6,8 @@ export async function quickCreateEntity(request: QuickCreateRequest): Promise<Qu
   // Заказчики создаются серверной дверью в strict (план contract-cutover-2026-10, C2):
   // EAV-путь ниже их бы писал мимо канона, а триггер плодил бы shell-дубли.
   if (request.target === 'customer') return quickCreateCounterparty(request);
+  // Услуги — дверь `services.edit` (B5a-2 2b-2b): EAV-карточку больше не пишем.
+  if (request.target === 'service') return quickCreateService(request);
   const types = await window.matrica.admin.entityTypes.list();
   const type = types.find((entry) => String(entry.code) === request.target);
   if (!type?.id) throw new Error(`Справочник «${request.target}» не найден`);
@@ -59,6 +61,18 @@ export async function quickCreateEntity(request: QuickCreateRequest): Promise<Qu
     throw error;
   }
   return { id: created.id, label: request.label, existing: false };
+}
+
+async function quickCreateService(request: QuickCreateRequest): Promise<QuickCreateResult> {
+  const clean = request.label.trim();
+  const existing = (await window.matrica.admin.services.list().catch(() => [] as Array<{ id: string; name: string }>)) ?? [];
+  const exact = existing.find((s) => normalizeLookupText(s.name) === normalizeLookupText(clean));
+  if (exact) return { id: String(exact.id), label: exact.name, existing: true };
+  const unit = String(request.fields?.unit ?? 'шт').trim() || 'шт';
+  const price = Math.max(0, Number(request.fields?.price ?? 0) || 0);
+  const saved = await window.matrica.admin.services.save({ fields: { name: clean, unit, price } });
+  if (!saved?.ok) throw new Error(String(saved?.error ?? 'Не удалось создать услугу'));
+  return { id: String(saved.row.id), label: saved.row.name || clean, existing: false };
 }
 
 async function quickCreateCounterparty(request: QuickCreateRequest): Promise<QuickCreateResult> {

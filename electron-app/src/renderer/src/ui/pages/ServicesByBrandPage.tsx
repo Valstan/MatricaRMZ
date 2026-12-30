@@ -161,16 +161,21 @@ export function ServicesByBrandPage(props: {
     try {
       const results = await Promise.allSettled(
         dirty.map((s) =>
-          window.matrica.admin.entities.setAttr(
-            s.id,
-            'engine_brand_ids',
-            s.engineBrandIds.length > 0 ? s.engineBrandIds : null,
-          ),
+          window.matrica.admin.services.save({
+            id: s.id,
+            fields: { engine_brand_ids: s.engineBrandIds.length > 0 ? s.engineBrandIds : null },
+          }),
         ),
       );
-      const failed = results.filter((r) => r.status === 'rejected').length;
-      if (failed > 0) {
-        setStatus(`Ошибки при сохранении: ${failed} из ${dirty.length}`);
+      const failures = results
+        .map((r) => {
+          if (r.status === 'rejected') return String(r.reason ?? 'ошибка');
+          if (r.status === 'fulfilled' && r.value && !r.value.ok) return String(r.value.error ?? 'ошибка');
+          return null;
+        })
+        .filter((e): e is string => e != null);
+      if (failures.length > 0) {
+        setStatus(`Ошибки при сохранении: ${failures.length} из ${dirty.length} (${failures[0]})`);
       } else {
         setStatus(`Сохранено: ${dirty.length}`);
       }
@@ -179,7 +184,8 @@ export function ServicesByBrandPage(props: {
         prev.map((s) => {
           const di = dirty.indexOf(s);
           if (di < 0) return s;
-          const ok = results[di]?.status === 'fulfilled';
+          const r = results[di];
+          const ok = r?.status === 'fulfilled' && !!r.value && r.value.ok;
           return ok ? { ...s, dirty: false } : s;
         }),
       );

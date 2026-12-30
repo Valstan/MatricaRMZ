@@ -564,6 +564,7 @@ const matricaApi = {
     services: {
       list: async () => ipcRenderer.invoke('admin:services:list'),
       get: async (id: string) => ipcRenderer.invoke('admin:services:get', id),
+      save: async (args: unknown) => ipcRenderer.invoke('admin:services:save', args),
     },
     entities: {
       listByEntityType: async (entityTypeId: string) => ipcRenderer.invoke('admin:entities:listByEntityType', entityTypeId),

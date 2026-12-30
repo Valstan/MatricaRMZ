@@ -5,6 +5,13 @@ import type { NomenclatureCreateConfig } from '../pages/nomenclatureDirectoryPre
 export async function createSourceEntityForDirectoryKind(kind: string, label: string): Promise<string | null> {
   const normalizedKind = String(kind ?? '').trim().toLowerCase();
   if (!normalizedKind) return null;
+  const trimmedLabel = String(label ?? '').trim() || 'Новая позиция';
+  // Услуга — строгая таблица `directory_services` за дверью `services.edit`: EAV-карточку
+  // после флипа писателей (B5a-2 2b-2b) не заводим.
+  if (normalizedKind === 'service') {
+    const saved = await window.matrica.admin.services.save({ fields: { name: trimmedLabel } });
+    return saved?.ok && saved.row?.id ? String(saved.row.id) : null;
+  }
   // Карточка-источник инструмента — НАИМЕНОВАНИЕ (`tool_catalog`), а не экземпляр (`tool`).
   // Раньше здесь стоял `tool`, и кнопка «Создать инструмент» заводила сущность-экземпляр:
   // при обрыве до создания строки номенклатуры оставалась сирота, невидимая во всех списках
@@ -27,7 +34,6 @@ export async function createSourceEntityForDirectoryKind(kind: string, label: st
   const created = await window.matrica.admin.entities.create(typeId);
   if (!created?.ok || !created.id) return null;
   const entityId = String(created.id);
-  const trimmedLabel = String(label ?? '').trim() || 'Новая позиция';
   for (const attrCode of ['name', 'title', 'label']) {
     const setRes = await window.matrica.admin.entities.setAttr(entityId, attrCode, trimmedLabel);
     if (setRes?.ok) break;

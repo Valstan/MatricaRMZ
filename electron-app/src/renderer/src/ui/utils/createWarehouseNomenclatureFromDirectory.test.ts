@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { PARTS_PRESET, TOOLS_PRESET } from '../pages/nomenclatureDirectoryPresets.js';
+import { PARTS_PRESET, SERVICES_PRESET, TOOLS_PRESET } from '../pages/nomenclatureDirectoryPresets.js';
 
 import {
   createNomenclatureLineFromPreset,
@@ -13,6 +13,7 @@ import {
 
 type Harness = {
   partCreate: Array<{ name: string; code?: string | null }>;
+  serviceSaves: Array<Record<string, unknown>>;
   upsert: Array<Record<string, unknown>>;
   entityCreates: number;
   lookupsCalls: number;
@@ -28,7 +29,7 @@ function installWindow(overrides?: {
   templatesOk?: boolean;
   listRows?: Array<Record<string, unknown>>;
 }): Harness {
-  const harness: Harness = { partCreate: [], upsert: [], entityCreates: 0, lookupsCalls: 0, templatesCalls: 0 };
+  const harness: Harness = { partCreate: [], serviceSaves: [], upsert: [], entityCreates: 0, lookupsCalls: 0, templatesCalls: 0 };
   const partResult = overrides?.partResult ?? { ok: true, part: { id: 'part-1' } };
   const upsertResult = overrides?.upsertResult ?? { ok: true, id: 'nom-1' };
   (globalThis as { window?: unknown }).window = {
@@ -53,6 +54,7 @@ function installWindow(overrides?: {
             rows: [
               { id: 'tpl-1', code: 'default_part', itemTypeCode: 'part', directoryKind: 'part' },
               { id: 'tpl-2', code: 'default_tool', itemTypeCode: 'tool', directoryKind: 'tool' },
+              { id: 'tpl-3', code: 'default_service', itemTypeCode: 'service', directoryKind: 'service' },
             ],
           };
         },
@@ -68,6 +70,12 @@ function installWindow(overrides?: {
       },
       admin: {
         entityTypes: { list: async () => [{ id: 'type-1', code: 'tool_catalog' }] },
+        services: {
+          save: async (args: Record<string, unknown>) => {
+            harness.serviceSaves.push(args);
+            return { ok: true, row: { id: 'service-1', name: 'Диагностика' } };
+          },
+        },
         entities: {
           create: async () => {
             harness.entityCreates += 1;
@@ -140,6 +148,22 @@ describe('цепочка создания позиции номенклатур�
     expect(firstUpsert(harness).directoryRefId).toBe('entity-1');
     // Карточка детали для инструмента не заводится — это вид «деталь».
     expect(harness.partCreate).toHaveLength(0);
+  });
+
+  it('услуга: карточка создаётся дверью services.save, позиция ссылается на неё', async () => {
+    const harness = installWindow();
+    const result = await createNomenclatureLineFromPreset({
+      directoryKind: 'service',
+      createConfig: SERVICES_PRESET.createConfig,
+      displayName: 'Диагностика',
+      article: '',
+    });
+    expect(result.ok).toBe(true);
+    expect(harness.serviceSaves).toEqual([{ fields: { name: 'Диагностика' } }]);
+    expect(harness.entityCreates).toBe(0);
+    expect(harness.upsert).toHaveLength(1);
+    expect(firstUpsert(harness).directoryRefId).toBe('service-1');
+    expect(firstUpsert(harness).directoryKind).toBe('service');
   });
 
   it('отказ сервера на карточке детали доходит до вызывающего текстом', async () => {

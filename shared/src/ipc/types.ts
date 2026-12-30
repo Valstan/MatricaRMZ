@@ -743,6 +743,25 @@ export type DirectoryServiceReplica = {
   updatedAt: number;
 };
 
+/** Поля карточки услуги, которые принимает серверная дверь `services.edit` (B5a-2 2b-2b). */
+export type DirectoryServiceWriteFields = {
+  name?: string;
+  description?: string | null;
+  unit?: string | null;
+  price?: number | null;
+  engine_brand_ids?: string[] | null;
+};
+
+export type DirectoryServiceSaveArgs = {
+  /** Id карточки услуги; без него дверь создаёт новую карточку. */
+  id?: string;
+  fields: DirectoryServiceWriteFields;
+};
+
+export type DirectoryServiceSaveResult =
+  | { ok: true; row: DirectoryServiceReplica }
+  | { ok: false; error: string };
+
 export type ToolListItem = {
   id: string;
   toolNumber?: string;
@@ -2667,6 +2686,8 @@ export type MatricaApi = {
     services: {
       list: () => Promise<DirectoryServiceReplica[]>;
       get: (id: string) => Promise<DirectoryServiceReplica | null>;
+      /** Запись карточки через серверную дверь `services.edit`; без сети — честная ошибка. */
+      save: (args: DirectoryServiceSaveArgs) => Promise<DirectoryServiceSaveResult>;
     };
     entities: {
       listByEntityType: (entityTypeId: string) => Promise<EntityListItem[]>;

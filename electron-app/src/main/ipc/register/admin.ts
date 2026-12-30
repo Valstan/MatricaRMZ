@@ -203,13 +203,22 @@ export function registerAdminIpc(ctx: IpcContext) {
   });
   ipcMain.handle('admin:entities:setAttr', async (_e, entityId: string, code: string, value: unknown, fallbackTypeId?: string) => {
     if (isViewMode(ctx)) return viewModeWriteError();
-    const gate = await requirePermOrResult(ctx, 'masterdata.edit');
+    // Услуги пишутся дверью `services.edit`; EAV-остатки услуги (attachments/part_ids)
+    // тоже должны открываться тому же праву — иначе мастер с `services.edit`, но без
+    // `masterdata.edit` правил бы карточку, а вложения получали бы отказ (B5a-2 2b-2b).
+    const entityTypeCode = await getEntityTypeCodeByEntityId(ctx.dataDb(), entityId);
+    let effectiveTypeCode = entityTypeCode;
+    if (!effectiveTypeCode && fallbackTypeId) {
+      const serviceTypeId = await getEntityTypeIdByCode(ctx.dataDb(), 'service');
+      if (serviceTypeId && String(serviceTypeId) === String(fallbackTypeId)) effectiveTypeCode = 'service';
+    }
+    const gate = await requirePermOrResult(ctx, effectiveTypeCode === 'service' ? 'services.edit' : 'masterdata.edit');
     if (!gate.ok) return gate;
     // Карточка сотрудника — та же дверь записи, что и у кадровой карточки. Иначе гейт
     // дублей обходится через админ-справочник: право masterdata.edit есть и у ролей,
     // которые не ведут кадровую карточку, а справочник «Сотрудники» открыт на запись
     // (класс brain G363 — один гейт на периметре, два входа = два разных гейта).
-    if ((await getEntityTypeCodeByEntityId(ctx.dataDb(), entityId)) === 'employee') {
+    if (entityTypeCode === 'employee') {
       const typeId = await getEntityTypeIdByCode(ctx.dataDb(), 'employee');
       return saveEmployeeCardGated(
         {
@@ -256,7 +265,8 @@ export function registerAdminIpc(ctx: IpcContext) {
   });
   ipcMain.handle('admin:entities:softDelete', async (_e, entityId: string) => {
     if (isViewMode(ctx)) return viewModeWriteError() as any;
-    const gate = await requirePermOrResult(ctx, 'masterdata.edit');
+    const typeCode = await getEntityTypeCodeByEntityId(ctx.dataDb(), entityId);
+    const gate = await requirePermOrResult(ctx, typeCode === 'service' ? 'services.edit' : 'masterdata.edit');
     if (!gate.ok) return gate as any;
     return softDeleteEntity(ctx.dataDb(), entityId);
   });

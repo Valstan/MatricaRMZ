@@ -960,6 +960,7 @@
         "electron-app/src/main/ipc/register/printForms.ts",
         "electron-app/src/main/ipc/register/productionProgram.ts",
         "electron-app/src/main/ipc/register/servicePricing.ts",
+        "electron-app/src/main/ipc/register/services.ts",
         "electron-app/src/main/ipc/register/settings.ts",
         "electron-app/src/main/ipc/register/signatureDefaults.ts",
         "electron-app/src/main/ipc/register/timesheets.ts",
@@ -1706,12 +1707,14 @@
         "electron-app/src/renderer/src/ui/pages/EmployeeDetailsPage.tsx",
         "electron-app/src/renderer/src/ui/pages/HistoryPage.tsx",
         "electron-app/src/renderer/src/ui/pages/NotesPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/SimpleMasterdataDetailsPage.tsx",
         "electron-app/src/renderer/src/ui/pages/SupplyRequestDetailsPage.tsx",
         "electron-app/src/renderer/src/ui/services/uiSearchRegistry.ts",
         "electron-app/src/renderer/src/ui/theme.ts",
         "electron-app/src/renderer/src/ui/utils/contractOptions.ts",
         "electron-app/src/renderer/src/ui/utils/contractPaymentsStore.ts",
         "electron-app/src/renderer/src/ui/utils/counterpartyOptions.ts",
+        "electron-app/src/renderer/src/ui/utils/createWarehouseNomenclatureFromDirectory.ts",
         "electron-app/src/renderer/src/ui/utils/noteDrafts.ts",
         "electron-app/src/renderer/src/ui/utils/uiUsageLog.ts"
       ]
@@ -1795,6 +1798,7 @@
         "electron-app/src/main/ipc/register/ppeOneCExport.ts",
         "electron-app/src/main/ipc/register/productItems.ts",
         "electron-app/src/main/ipc/register/productionProgram.ts",
+        "electron-app/src/main/ipc/register/services.ts",
         "electron-app/src/main/ipc/register/signatureDefaults.ts"
       ]
     },
@@ -2717,34 +2721,34 @@
       "note": "GET /service-pricing/current — параметр переименован в :serviceId (wire-формат тот же): id теперь карточка услуги, для старых строк приказа остался откат по номенклатуре; строки приказа ключуются по service_id"
     },
     "ipc-contract>ai": {
-      "fingerprint": "0ffc83f3afd075ecd7ce9f03fc2fbc518ae70af40b76312e2d77f9bbd1f60197",
-      "at": "2026-12-29",
-      "note": "B5a-2 2a: новые методы admin.services.* модулем не используются — правок не требуется"
+      "fingerprint": "0b3e6a9dac0f75bede7e7765e1df6fbd2bd411f180c6a39eab4de8a6752fee57",
+      "at": "2026-12-30",
+      "note": "новый канал admin:services:save не используется модулем ИИ; проверено"
     },
     "ipc-contract>android-app": {
-      "fingerprint": "0ffc83f3afd075ecd7ce9f03fc2fbc518ae70af40b76312e2d77f9bbd1f60197",
-      "at": "2026-12-29",
-      "note": "B5a-2 2a: новые методы admin.services.* в планшетной оболочке не используются, реплику directory_services она не читает — правок не требуется"
+      "fingerprint": "0b3e6a9dac0f75bede7e7765e1df6fbd2bd411f180c6a39eab4de8a6752fee57",
+      "at": "2026-12-30",
+      "note": "registerServicesIpc подключён в ipcWiring; канал доступен на планшете"
     },
     "ipc-contract>client-core": {
-      "fingerprint": "0ffc83f3afd075ecd7ce9f03fc2fbc518ae70af40b76312e2d77f9bbd1f60197",
-      "at": "2026-12-29",
-      "note": "B5a-2 2a: новые методы admin.services.* в переносимом ядре не используются, реплику directory_services оно не читает — правок не требуется"
+      "fingerprint": "0b3e6a9dac0f75bede7e7765e1df6fbd2bd411f180c6a39eab4de8a6752fee57",
+      "at": "2026-12-30",
+      "note": "registerServicesIpc подключён в web ipcWiring; канал доступен в веб-оболочке"
     },
     "ipc-contract>electron-main": {
-      "fingerprint": "0ffc83f3afd075ecd7ce9f03fc2fbc518ae70af40b76312e2d77f9bbd1f60197",
-      "at": "2026-12-29",
-      "note": "B5a-2 2a: добавлены admin.services.list/get (read-дверь реплики directory_services) и тип DirectoryServiceReplica; реализация в этом PR"
+      "fingerprint": "0b3e6a9dac0f75bede7e7765e1df6fbd2bd411f180c6a39eab4de8a6752fee57",
+      "at": "2026-12-30",
+      "note": "preload и registerIpc обновлены; дверь admin:services:save зарегистрирована"
     },
     "ipc-contract>engines": {
-      "fingerprint": "0ffc83f3afd075ecd7ce9f03fc2fbc518ae70af40b76312e2d77f9bbd1f60197",
-      "at": "2026-12-29",
-      "note": "B5a-2 2a: новые методы admin.services.* модулем не используются — правок не требуется"
+      "fingerprint": "0b3e6a9dac0f75bede7e7765e1df6fbd2bd411f180c6a39eab4de8a6752fee57",
+      "at": "2026-12-30",
+      "note": "новый канал admin:services:save не используется модулем двигателей; проверено"
     },
     "ipc-contract>part-lots": {
-      "fingerprint": "0ffc83f3afd075ecd7ce9f03fc2fbc518ae70af40b76312e2d77f9bbd1f60197",
-      "at": "2026-12-29",
-      "note": "B5a-2 2a: новые методы admin.services.* модулем не используются — правок не требуется"
+      "fingerprint": "0b3e6a9dac0f75bede7e7765e1df6fbd2bd411f180c6a39eab4de8a6752fee57",
+      "at": "2026-12-30",
+      "note": "новый канал admin:services:save не используется модулем партий; проверено"
     },
     "list-kit-contract>ipc-contract": {
       "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",
