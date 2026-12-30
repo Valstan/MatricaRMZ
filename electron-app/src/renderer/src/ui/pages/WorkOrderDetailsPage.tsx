@@ -347,6 +347,7 @@ export function WorkOrderDetailsPage(props: {
   onClose: () => void;
   canEdit: boolean;
   canEditMasterData: boolean;
+  canEditServices: boolean;
   canCreateParts?: boolean;
   canCreateEmployees?: boolean;
   canCloseWorkOrders?: boolean;
@@ -1618,9 +1619,9 @@ export function WorkOrderDetailsPage(props: {
   async function createServiceFromWorkOrder(
     label: string,
     partId: string | null,
-    opts?: { engineBrandId?: string | null },
+    opts?: { engineBrandId?: string | null; unit?: string; price?: number },
   ): Promise<string | null> {
-    if (!props.canEditMasterData) return null;
+    if (!props.canEditServices) return null;
     const clean = label.trim();
     if (!clean) return null;
     const existing = findExistingServiceByLabel(clean, partId);
@@ -1628,37 +1629,40 @@ export function WorkOrderDetailsPage(props: {
       setStatus(`Использована существующая услуга: ${existing.name}`);
       return existing.id;
     }
-    const types = await window.matrica.admin.entityTypes.list().catch(() => [] as any[]);
-    const serviceType = (types as any[]).find((x) => String(x.code) === 'service');
-    if (!serviceType?.id) {
-      setStatus('Справочник услуг не найден');
-      return null;
-    }
-    const created = await window.matrica.admin.entities.create(String(serviceType.id));
-    if (!created?.ok || !created?.id) {
-      const err = !created?.ok && created && 'error' in created ? (created as { error: string }).error : 'unknown';
-      setStatus(`Ошибка создания услуги: ${err}`);
-      return null;
-    }
-    await window.matrica.admin.entities.setAttr(created.id, 'name', clean);
-    await window.matrica.admin.entities.setAttr(created.id, 'unit', 'шт');
-    await window.matrica.admin.entities.setAttr(created.id, 'price', 0);
-    if (partId) {
-      await window.matrica.admin.entities.setAttr(created.id, 'part_ids', [partId]);
-    }
     /** Если строка наряда привязана к двигателю — сразу проставляем марку, чтобы новая услуга
      *  попала в отфильтрованный список без необходимости открывать карточку. */
     const brandId = opts?.engineBrandId ? String(opts.engineBrandId).trim() : '';
-    if (brandId) {
-      await window.matrica.admin.entities.setAttr(created.id, 'engine_brand_ids', [brandId]);
+    const created = await window.matrica.admin.services.save({
+      fields: {
+        name: clean,
+        unit: opts?.unit ?? 'шт',
+        price: opts?.price ?? 0,
+        ...(brandId ? { engine_brand_ids: [brandId] } : {}),
+      },
+    });
+    if (!created?.ok) {
+      setStatus(`Ошибка создания услуги: ${created?.error ?? 'unknown'}`);
+      return null;
     }
-    return created.id;
+    const id = String(created.row.id);
+    if (partId) {
+      const types = await window.matrica.admin.entityTypes.list().catch(() => [] as any[]);
+      const serviceType = (types as any[]).find((x) => String(x.code) === 'service');
+      await window.matrica.admin.entities.setAttr(
+        id,
+        'part_ids',
+        [partId],
+        serviceType?.id ? String(serviceType.id) : undefined,
+      );
+    }
+    return id;
   }
 
   async function quickCreateServiceFromWorkOrder(
     request: QuickCreateRequest,
     engineBrandId: string | null,
   ): Promise<QuickCreateResult | null> {
+    if (!props.canEditServices) return null;
     const clean = request.label.trim();
     const types = await window.matrica.admin.entityTypes.list().catch(() => [] as any[]);
     const serviceType = (types as any[]).find((entry) => String(entry.code) === 'service');
@@ -1680,12 +1684,10 @@ export function WorkOrderDetailsPage(props: {
       return selected ? { id: selected.id, label: selected.displayName, existing: true } : null;
     }
 
-    const id = await createServiceFromWorkOrder(clean, null, { engineBrandId });
-    if (!id) return null;
     const unit = String(request.fields?.unit ?? 'шт').trim() || 'шт';
     const price = Math.max(0, Number(request.fields?.price ?? 0) || 0);
-    await window.matrica.admin.entities.setAttr(id, 'unit', unit);
-    await window.matrica.admin.entities.setAttr(id, 'price', price);
+    const id = await createServiceFromWorkOrder(clean, null, { engineBrandId, unit, price });
+    if (!id) return null;
     await loadRefs();
     return { id, label: clean, existing: false };
   }
@@ -3472,7 +3474,7 @@ export function WorkOrderDetailsPage(props: {
                         options={serviceOptionsForLine}
                         disabled={!canEditNow}
                         optionsReady={!loading}
-                        canCreate={props.canEditMasterData}
+                        canCreate={props.canEditServices}
                         createLabel="Новая услуга"
                         {...(props.onOpenService ? { onOpen: props.onOpenService } : {})}
                         onChange={(next) =>

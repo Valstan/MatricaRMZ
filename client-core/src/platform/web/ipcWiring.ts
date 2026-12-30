@@ -67,6 +67,7 @@ import { registerSearchProgressIpc } from '../../../../electron-app/src/main/ipc
 import { registerSectionFavoritesIpc } from '../../../../electron-app/src/main/ipc/register/sectionFavorites.js';
 import { registerFeatureMapIpc } from '../../../../electron-app/src/main/ipc/register/featureMap.js';
 import { registerServicePricingIpc } from '../../../../electron-app/src/main/ipc/register/servicePricing.js';
+import { registerServicesIpc } from '../../../../electron-app/src/main/ipc/register/services.js';
 import { registerSettingsIpc } from '../../../../electron-app/src/main/ipc/register/settings.js';
 import { registerSignatureDefaultsIpc } from '../../../../electron-app/src/main/ipc/register/signatureDefaults.js';
 import { registerSupplyRequestsIpc } from '../../../../electron-app/src/main/ipc/register/supplyRequests.js';
@@ -186,6 +187,7 @@ export function wireIpcForWeb(core: WebCore): IpcContext {
   registerProductItemsIpc(ctx);
   registerContractPaymentsIpc(ctx);
   registerServicePricingIpc(ctx);
+  registerServicesIpc(ctx);
   registerSignatureDefaultsIpc(ctx);
   registerChatIpc(ctx);
   registerDesktopTransferIpc(ctx);

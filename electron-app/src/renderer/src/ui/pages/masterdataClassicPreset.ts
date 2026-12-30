@@ -306,19 +306,32 @@ function normalizeName(v: unknown) {
     .toLowerCase();
 }
 
-async function ensureEntries(typeId: string, entries: EntrySeed[], ctx: EnsureCtx) {
+async function ensureEntries(typeId: string, typeCode: string, entries: EntrySeed[], ctx: EnsureCtx) {
   const list = await window.matrica.admin.entities.listByEntityType(typeId);
   const nameSet = new Set(list.map((r) => normalizeName(r.displayName)));
   for (const entry of entries) {
     const nameKey = normalizeName(entry.name);
     if (!nameKey || nameSet.has(nameKey)) continue;
-    const created = await window.matrica.admin.entities.create(typeId);
-    if (!created.ok || !created.id) throw new Error(`Не удалось создать запись "${entry.name}"`);
-    const entityId = created.id;
-    await window.matrica.admin.entities.setAttr(entityId, 'name', entry.name);
-    if (entry.attrs) {
-      for (const [key, value] of Object.entries(entry.attrs)) {
+    if (typeCode === 'service') {
+      const attrs = entry.attrs ?? {};
+      const unit = typeof attrs.unit === 'string' ? attrs.unit : null;
+      const price = typeof attrs.price === 'number' && Number.isFinite(attrs.price) ? attrs.price : null;
+      const saved = await window.matrica.admin.services.save({ fields: { name: entry.name, unit, price } });
+      if (!saved.ok) throw new Error(`Не удалось создать запись "${entry.name}": ${saved.error}`);
+      const entityId = String(saved.row.id);
+      for (const [key, value] of Object.entries(attrs)) {
+        if (key === 'name' || key === 'unit' || key === 'price' || key === 'description' || key === 'engine_brand_ids') continue;
         await window.matrica.admin.entities.setAttr(entityId, key, value);
+      }
+    } else {
+      const created = await window.matrica.admin.entities.create(typeId);
+      if (!created.ok || !created.id) throw new Error(`Не удалось создать запись "${entry.name}"`);
+      const entityId = created.id;
+      await window.matrica.admin.entities.setAttr(entityId, 'name', entry.name);
+      if (entry.attrs) {
+        for (const [key, value] of Object.entries(entry.attrs)) {
+          await window.matrica.admin.entities.setAttr(entityId, key, value);
+        }
       }
     }
     nameSet.add(nameKey);
@@ -337,7 +350,7 @@ export async function applyClassicMasterdataPreset(setStatus?: (message: string)
     ctx.setStatus?.(`Настройка: ${seed.name}...`);
     const typeId = await ensureType(seed, ctx);
     await ensureDefs(typeId, seed.defs, ctx);
-    await ensureEntries(typeId, seed.entries, ctx);
+    await ensureEntries(typeId, seed.code, seed.entries, ctx);
   }
   ctx.setStatus?.(
     `Классический шаблон применен: разделов +${ctx.createdTypes}, полей +${ctx.createdDefs}, записей +${ctx.createdEntries}`,

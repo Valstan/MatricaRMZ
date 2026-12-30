@@ -39,6 +39,8 @@ export type UiCaps = {
   canPrintReports: boolean;
   canViewMasterData: boolean;
   canEditMasterData: boolean;
+  /** Услуги: править карточку через дверь `services.edit` (B5a-2 2b-2b). */
+  canEditServices: boolean;
   canEditContracts: boolean;
   canManageUsers: boolean;
   canViewAudit: boolean;
@@ -119,6 +121,7 @@ export function deriveUiCaps(perms: PermissionsMap | null | undefined): UiCaps {
   const canManageUsers = has(perms, 'admin.users.manage');
   const canViewMasterData = has(perms, 'masterdata.view');
   const canEditMasterData = has(perms, 'masterdata.edit');
+  const canEditServices = has(perms, 'services.edit');
   const canEditContracts = has(perms, 'contracts.edit');
 
   const canViewReports = has(perms, 'reports.view');
@@ -254,6 +257,7 @@ export function deriveUiCaps(perms: PermissionsMap | null | undefined): UiCaps {
     canPrintReports,
     canViewMasterData,
     canEditMasterData,
+    canEditServices,
     canViewNomenclature,
     canEditContracts,
     canManageUsers,
@@ -299,5 +303,4 @@ export function deriveUiCaps(perms: PermissionsMap | null | undefined): UiCaps {
     canEditSharedPrintForms,
   };
 }
-
 

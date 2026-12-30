@@ -464,6 +464,50 @@ export function SimpleMasterdataDetailsPage(props: {
     }
   }
 
+  /**
+   * Услуга пишется строгой дверью `services.edit` (B5a-2 2b-2b): поля карточки — на сервер
+   * и в локальную реплику `directory_services`; в EAV остаются только вложения и `part_ids`.
+   * Без сети дверь отвечает честной ошибкой — офлайн-правка услуг не поддерживается (как у договоров).
+   */
+  async function saveServiceStrict() {
+    if (!props.canEdit) return;
+    try {
+      setStatus('Сохранение…');
+      const parsedPrice = normalizeNumberValue(price);
+      if (price.trim() && parsedPrice == null) throw new Error('Цена должна быть числом');
+      const r = await window.matrica.admin.services.save({
+        id: resolvedEntityIdRef.current,
+        fields: {
+          name: name.trim(),
+          description: description.trim() || null,
+          unit: unit.trim() || null,
+          price: parsedPrice,
+          engine_brand_ids: engineBrandIds.length > 0 ? engineBrandIds : null,
+        },
+      });
+      if (!r?.ok) throw new Error(r?.error ?? 'save failed');
+      setStatus('Сохранено');
+      setTimeout(() => setStatus(''), 700);
+    } catch (e) {
+      setStatus(`Ошибка: ${String(e)}`);
+      throw e;
+    }
+  }
+
+  async function createServiceCopy() {
+    const parsedPrice = normalizeNumberValue(price);
+    const r = await window.matrica.admin.services.save({
+      fields: {
+        name: `${name.trim()} (копия)`,
+        description: description.trim() || null,
+        unit: unit.trim() || null,
+        price: parsedPrice,
+        engine_brand_ids: engineBrandIds.length > 0 ? engineBrandIds : null,
+      },
+    });
+    if (!r?.ok) throw new Error(r?.error ?? 'Не удалось создать копию услуги');
+  }
+
   // --- Duplicate detection ---
 
   const checkDuplicates = useCallback(async () => {
@@ -573,13 +617,28 @@ export function SimpleMasterdataDetailsPage(props: {
       // Merge: copy all non-empty fields from new to existing, then delete new
       try {
         setStatus('Объединение…');
-        if (name.trim()) await window.matrica.admin.entities.setAttr(candidateId, 'name', name.trim());
-        if (description.trim()) await window.matrica.admin.entities.setAttr(candidateId, 'description', description.trim());
-        if (shop.trim()) await window.matrica.admin.entities.setAttr(candidateId, 'shop', shop.trim());
-        if (article.trim()) await window.matrica.admin.entities.setAttr(candidateId, 'article', article.trim());
-        if (unit.trim()) await window.matrica.admin.entities.setAttr(candidateId, 'unit', unit.trim());
-        const p = normalizeNumberValue(price);
-        if (p != null) await window.matrica.admin.entities.setAttr(candidateId, 'price', p);
+        if (props.typeCode === 'service') {
+          const p = normalizeNumberValue(price);
+          const saved = await window.matrica.admin.services.save({
+            id: candidateId,
+            fields: {
+              ...(name.trim() ? { name: name.trim() } : {}),
+              ...(description.trim() ? { description: description.trim() } : {}),
+              ...(unit.trim() ? { unit: unit.trim() } : {}),
+              ...(p != null ? { price: p } : {}),
+              ...(engineBrandIds.length > 0 ? { engine_brand_ids: engineBrandIds } : {}),
+            },
+          });
+          if (!saved?.ok) throw new Error(saved?.error ?? 'save failed');
+        } else {
+          if (name.trim()) await window.matrica.admin.entities.setAttr(candidateId, 'name', name.trim());
+          if (description.trim()) await window.matrica.admin.entities.setAttr(candidateId, 'description', description.trim());
+          if (shop.trim()) await window.matrica.admin.entities.setAttr(candidateId, 'shop', shop.trim());
+          if (article.trim()) await window.matrica.admin.entities.setAttr(candidateId, 'article', article.trim());
+          if (unit.trim()) await window.matrica.admin.entities.setAttr(candidateId, 'unit', unit.trim());
+          const p = normalizeNumberValue(price);
+          if (p != null) await window.matrica.admin.entities.setAttr(candidateId, 'price', p);
+        }
         // Delete the new (empty or partially filled) entity
         await window.matrica.admin.entities.softDelete(resolvedEntityIdRef.current);
         setStatus('Объединено');
@@ -631,19 +690,20 @@ export function SimpleMasterdataDetailsPage(props: {
     async function trySave(fn: () => Promise<void>) {
       try { await fn(); } catch (e) { errors.push(e instanceof Error ? e.message : String(e)); }
     }
-    await trySave(() => saveName());
-    await trySave(() => saveDescription());
-    await trySave(() => saveField('shop', shop.trim() || null));
-    await trySave(() => saveField('article', article.trim() || null));
-    await trySave(() => saveField('unit', unit.trim() || null));
-    const parsedPrice = normalizeNumberValue(price);
-    if (price.trim() && parsedPrice == null) {
-      errors.push('Цена должна быть числом');
-    } else {
-      await trySave(() => saveField('price', parsedPrice));
-    }
     if (props.typeCode === 'service') {
-      await trySave(() => saveField('engine_brand_ids', engineBrandIds.length > 0 ? engineBrandIds : null));
+      await trySave(() => saveServiceStrict());
+    } else {
+      await trySave(() => saveName());
+      await trySave(() => saveDescription());
+      await trySave(() => saveField('shop', shop.trim() || null));
+      await trySave(() => saveField('article', article.trim() || null));
+      await trySave(() => saveField('unit', unit.trim() || null));
+      const parsedPrice = normalizeNumberValue(price);
+      if (price.trim() && parsedPrice == null) {
+        errors.push('Цена должна быть числом');
+      } else {
+        await trySave(() => saveField('price', parsedPrice));
+      }
     }
     // Deferred-create (номенклатурный путь): первый save дотягивает весь пресет —
     // если для карточки ещё нет позиции номенклатуры, создаём её (directoryRefId=entityId),
@@ -788,6 +848,10 @@ export function SimpleMasterdataDetailsPage(props: {
         dirtyRef.current = false;
       },
       copyToNew: async () => {
+        if (props.typeCode === 'service') {
+          await createServiceCopy();
+          return;
+        }
         if (!entityTypeId) return;
         const created = await window.matrica.admin.entities.create(entityTypeId);
         if (created?.ok && 'id' in created) {
@@ -1253,6 +1317,10 @@ export function SimpleMasterdataDetailsPage(props: {
                   : undefined,
               copy_to_new: () => {
                 void (async () => {
+                  if (props.typeCode === 'service') {
+                    await createServiceCopy();
+                    return;
+                  }
                   if (!entityTypeId) return;
                   const created = await window.matrica.admin.entities.create(entityTypeId);
                   if (created?.ok && 'id' in created) {

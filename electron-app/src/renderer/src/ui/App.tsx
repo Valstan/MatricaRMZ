@@ -6107,7 +6107,7 @@ export function App() {
         );
       case 'work_order':
         return (
-          <WorkOrderDetailsPage key={k} id={id} canEdit={caps.canEditWorkOrders} canEditMasterData={caps.canEditMasterData} canCreateParts={caps.canCreateParts} canCreateEmployees={caps.canManageEmployees} canCloseWorkOrders={caps.canCloseWorkOrders} canApproveAssemblyShortage={caps.canApproveAssemblyShortage} canEditWorkshopRepairTemplates={caps.canEditWorkshopRepairTemplates} canEditWorkOrderTemplates={caps.canEditWorkOrderTemplates} canChangeWorkOrderNumber={userRole === 'superadmin'} registerCardCloseActions={reg} requestClose={close} onOpenPart={openPart} onOpenEngine={openEngine} onOpenService={openService} onOpenEmployee={openEmployee} onOpenWorkOrder={(workOrderId: string) => { void openWorkOrder(workOrderId); }} onClose={close} />
+          <WorkOrderDetailsPage key={k} id={id} canEdit={caps.canEditWorkOrders} canEditMasterData={caps.canEditMasterData} canEditServices={caps.canEditServices} canCreateParts={caps.canCreateParts} canCreateEmployees={caps.canManageEmployees} canCloseWorkOrders={caps.canCloseWorkOrders} canApproveAssemblyShortage={caps.canApproveAssemblyShortage} canEditWorkshopRepairTemplates={caps.canEditWorkshopRepairTemplates} canEditWorkOrderTemplates={caps.canEditWorkOrderTemplates} canChangeWorkOrderNumber={userRole === 'superadmin'} registerCardCloseActions={reg} requestClose={close} onOpenPart={openPart} onOpenEngine={openEngine} onOpenService={openService} onOpenEmployee={openEmployee} onOpenWorkOrder={(workOrderId: string) => { void openWorkOrder(workOrderId); }} onClose={close} />
         );
       case 'contract':
         return (
@@ -6133,7 +6133,7 @@ export function App() {
         );
       case 'service':
         return (
-          <SimpleMasterdataDetailsPage key={k} title="Карточка услуги" entityId={id} ownerType="service" typeCode="service" canEdit={caps.canEditMasterData} canViewFiles={caps.canViewFiles} canUploadFiles={caps.canUploadFiles} registerCardCloseActions={reg} requestClose={close} onOpenCustomer={openCounterparty} onOpenEntity={(sid: string) => void openService(sid)} onClose={close} />
+          <SimpleMasterdataDetailsPage key={k} title="Карточка услуги" entityId={id} ownerType="service" typeCode="service" canEdit={caps.canEditServices} canViewFiles={caps.canViewFiles} canUploadFiles={caps.canUploadFiles} registerCardCloseActions={reg} requestClose={close} onOpenCustomer={openCounterparty} onOpenEntity={(sid: string) => void openService(sid)} onClose={close} />
         );
       case 'nomenclature_item':
         return (
@@ -6411,7 +6411,7 @@ export function App() {
             onOpen={(id: string) => openService(id, { from: 'services' })}
             onOpenNomenclatureCatalog={() => setTab('nomenclature')}
             onCreateDeferred={() => void openService(crypto.randomUUID(), { from: 'services' })}
-            canCreate={caps.canEditMasterData}
+            canCreate={caps.canEditServices}
             canDelete={caps.canEditMasterData}
             canViewMasterData={caps.canViewMasterData}
           />
@@ -6472,7 +6472,7 @@ export function App() {
 
         {t === 'services_by_brand' && (
           <ServicesByBrandPage
-            canEdit={caps.canEditMasterData}
+            canEdit={caps.canEditServices}
             canView={caps.canViewMasterData}
             onOpenService={(id: string) => openService(id, { from: 'services_by_brand' })}
           />
@@ -6603,6 +6603,7 @@ export function App() {
             {...(newWorkOrderSeed && newWorkOrderSeed.id === selectedWorkOrderId ? { initialPayload: newWorkOrderSeed.payload } : {})}
             canEdit={caps.canEditWorkOrders}
             canEditMasterData={caps.canEditMasterData}
+            canEditServices={caps.canEditServices}
             canCreateParts={caps.canCreateParts}
             canCreateEmployees={caps.canManageEmployees}
             canCloseWorkOrders={caps.canCloseWorkOrders}

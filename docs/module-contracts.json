@@ -5000,7 +5000,7 @@
       ]
     },
     "ipc-contract": {
-      "fingerprint": "0ffc83f3afd075ecd7ce9f03fc2fbc518ae70af40b76312e2d77f9bbd1f60197",
+      "fingerprint": "0b3e6a9dac0f75bede7e7765e1df6fbd2bd411f180c6a39eab4de8a6752fee57",
       "items": [
         "ipc:access:sections:self",
         "ipc:access:sections:self:source",
@@ -5044,6 +5044,7 @@
         "ipc:admin:releases:publish",
         "ipc:admin:services:get",
         "ipc:admin:services:list",
+        "ipc:admin:services:save",
         "ipc:admin:statistics:status",
         "ipc:admin:updates:latestMeta",
         "ipc:admin:users:accessReport",
