@@ -23,7 +23,10 @@ export type ServicePriceOrderDto = {
 
 export type ServicePriceHistoryDto = {
   id: string;
-  nomenclatureId: string;
+  /** id карточки услуги (`directory_services.id`) — ключ строки с B5a-2 2b-2. */
+  serviceId: string | null;
+  /** id позиции номенклатуры — только у строк, созданных до перехода на карточку. */
+  nomenclatureId: string | null;
   orderId: string;
   price: number;
   priceCurrency: string;

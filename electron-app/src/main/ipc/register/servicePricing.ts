@@ -67,11 +67,12 @@ export function registerServicePricingIpc(ctx: IpcContext) {
     return toResult(await httpAuthed(ctx.sysDb, base(), `/service-pricing/orders/${encodeURIComponent(id)}`, { method: 'DELETE' }));
   });
 
-  ipcMain.handle('servicePricing:history:list', async (_e, args?: { orderId?: string; nomenclatureId?: string }) => {
+  ipcMain.handle('servicePricing:history:list', async (_e, args?: { orderId?: string; serviceId?: string; nomenclatureId?: string }) => {
     const gate = await requirePermOrResult(ctx, 'erp.dictionary.view');
     if (!gate.ok) return gate as Err;
     const qs: string[] = [];
     if (args?.orderId) qs.push(`orderId=${encodeURIComponent(args.orderId)}`);
+    if (args?.serviceId) qs.push(`serviceId=${encodeURIComponent(args.serviceId)}`);
     if (args?.nomenclatureId) qs.push(`nomenclatureId=${encodeURIComponent(args.nomenclatureId)}`);
     const url = qs.length ? `/service-pricing/history?${qs.join('&')}` : '/service-pricing/history';
     return toResult(await httpAuthed(ctx.sysDb, base(), url, { method: 'GET' }));
@@ -79,7 +80,7 @@ export function registerServicePricingIpc(ctx: IpcContext) {
 
   ipcMain.handle(
     'servicePricing:history:set',
-    async (_e, args: { nomenclatureId: string; orderId: string; price: number; effectiveFrom?: number; notes?: string | null }) => {
+    async (_e, args: { serviceId: string; orderId: string; price: number; effectiveFrom?: number; notes?: string | null }) => {
       if (isViewMode(ctx)) return viewModeWriteError();
       const gate = await requirePermOrResult(ctx, 'erp.dictionary.edit');
       if (!gate.ok) return gate as Err;
@@ -100,11 +101,11 @@ export function registerServicePricingIpc(ctx: IpcContext) {
     return toResult(await httpAuthed(ctx.sysDb, base(), `/service-pricing/history/${encodeURIComponent(id)}`, { method: 'DELETE' }));
   });
 
-  ipcMain.handle('servicePricing:current', async (_e, nomenclatureId: string) => {
+  ipcMain.handle('servicePricing:current', async (_e, serviceId: string) => {
     const gate = await requirePermOrResult(ctx, 'erp.dictionary.view');
     if (!gate.ok) return gate as Err;
     return toResult(
-      await httpAuthed(ctx.sysDb, base(), `/service-pricing/current/${encodeURIComponent(nomenclatureId)}`, { method: 'GET' }),
+      await httpAuthed(ctx.sysDb, base(), `/service-pricing/current/${encodeURIComponent(serviceId)}`, { method: 'GET' }),
     );
   });
 }

@@ -10,6 +10,7 @@ import {
   listServicePriceHistory,
   listServicePriceOrders,
   setServicePriceByOrder,
+  setServicePriceByServiceCard,
   upsertServicePriceOrder,
 } from '../services/servicePricingService.js';
 
@@ -73,6 +74,7 @@ servicePricingRouter.delete('/orders/:id', requirePermission(PermissionCode.ErpD
 
 servicePricingRouter.get('/history', requirePermission(PermissionCode.ErpDictionaryView), async (req, res) => {
   const schema = z.object({
+    serviceId: z.string().uuid().optional(),
     nomenclatureId: z.string().uuid().optional(),
     orderId: z.string().uuid().optional(),
     limit: z.coerce.number().int().min(1).max(5000).optional(),
@@ -81,6 +83,7 @@ servicePricingRouter.get('/history', requirePermission(PermissionCode.ErpDiction
   const parsed = schema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
   const result = await listServicePriceHistory({
+    ...(parsed.data.serviceId !== undefined ? { serviceId: parsed.data.serviceId } : {}),
     ...(parsed.data.nomenclatureId !== undefined ? { nomenclatureId: parsed.data.nomenclatureId } : {}),
     ...(parsed.data.orderId !== undefined ? { orderId: parsed.data.orderId } : {}),
     ...(parsed.data.limit !== undefined ? { limit: parsed.data.limit } : {}),
@@ -92,7 +95,8 @@ servicePricingRouter.get('/history', requirePermission(PermissionCode.ErpDiction
 
 servicePricingRouter.post('/history', requirePermission(PermissionCode.ErpDictionaryEdit), async (req, res) => {
   const schema = z.object({
-    nomenclatureId: z.string().uuid(),
+    serviceId: z.string().uuid().optional(),
+    nomenclatureId: z.string().uuid().optional(),
     orderId: z.string().uuid(),
     price: z.coerce.number(),
     priceCurrency: z.string().optional(),
@@ -101,15 +105,29 @@ servicePricingRouter.post('/history', requirePermission(PermissionCode.ErpDictio
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
+  const hasService = parsed.data.serviceId !== undefined;
+  const hasNomenclature = parsed.data.nomenclatureId !== undefined;
+  if (hasService === hasNomenclature) {
+    return res.status(400).json({ ok: false, error: 'нужен ровно один ключ услуги: serviceId (карточка) или nomenclatureId (старые строки)' });
+  }
   const actor = (req as unknown as AuthenticatedRequest).user;
-  const result = await setServicePriceByOrder(actor, {
-    nomenclatureId: parsed.data.nomenclatureId,
-    orderId: parsed.data.orderId,
-    price: parsed.data.price,
-    ...(parsed.data.priceCurrency !== undefined ? { priceCurrency: parsed.data.priceCurrency } : {}),
-    ...(parsed.data.effectiveFrom !== undefined ? { effectiveFrom: parsed.data.effectiveFrom } : {}),
-    ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes } : {}),
-  });
+  const result = hasService
+    ? await setServicePriceByServiceCard({
+        serviceId: parsed.data.serviceId as string,
+        orderId: parsed.data.orderId,
+        price: parsed.data.price,
+        ...(parsed.data.priceCurrency !== undefined ? { priceCurrency: parsed.data.priceCurrency } : {}),
+        ...(parsed.data.effectiveFrom !== undefined ? { effectiveFrom: parsed.data.effectiveFrom } : {}),
+        ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes } : {}),
+      })
+    : await setServicePriceByOrder(actor, {
+        nomenclatureId: parsed.data.nomenclatureId as string,
+        orderId: parsed.data.orderId,
+        price: parsed.data.price,
+        ...(parsed.data.priceCurrency !== undefined ? { priceCurrency: parsed.data.priceCurrency } : {}),
+        ...(parsed.data.effectiveFrom !== undefined ? { effectiveFrom: parsed.data.effectiveFrom } : {}),
+        ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes } : {}),
+      });
   if (!result.ok) return res.status(400).json(result);
   return res.json(result);
 });
@@ -123,9 +141,9 @@ servicePricingRouter.delete('/history/:id', requirePermission(PermissionCode.Erp
   return res.json(result);
 });
 
-servicePricingRouter.get('/current/:nomenclatureId', requirePermission(PermissionCode.ErpDictionaryView), async (req, res) => {
-  const id = String(req.params.nomenclatureId ?? '').trim();
-  if (!id) return res.status(400).json({ ok: false, error: 'nomenclatureId required' });
+servicePricingRouter.get('/current/:serviceId', requirePermission(PermissionCode.ErpDictionaryView), async (req, res) => {
+  const id = String(req.params.serviceId ?? '').trim();
+  if (!id) return res.status(400).json({ ok: false, error: 'serviceId required' });
   const result = await getCurrentServicePrice(id);
   if (!result.ok) return res.status(400).json(result);
   return res.json(result);

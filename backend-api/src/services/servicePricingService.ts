@@ -4,7 +4,14 @@ import { randomUUID } from 'node:crypto';
 import { resolveEffectiveServicePrice, type ServicePriceHistoryDto, type ServicePriceOrderDto } from '@matricarmz/shared';
 
 import { db } from '../database/db.js';
-import { attributeDefs, attributeValues, erpNomenclature, servicePriceHistory, servicePriceOrders } from '../database/schema.js';
+import {
+  attributeDefs,
+  attributeValues,
+  directoryServices,
+  erpNomenclature,
+  servicePriceHistory,
+  servicePriceOrders,
+} from '../database/schema.js';
 import { setEntityAttribute } from './adminMasterdataService.js';
 import { getInstanceRole, shouldRunBackgroundJobs } from './instanceRole.js';
 import { describeError, logInfo, logWarn } from '../utils/logger.js';
@@ -16,7 +23,11 @@ const PRICE_SWEEP_FIRST_DELAY_MS = 10 * 60 * 1000;
 let sweepTimer: NodeJS.Timeout | null = null;
 
 export type ServicePriceOrder = ServicePriceOrderDto;
-export type ServicePriceHistoryRow = ServicePriceHistoryDto & { nomenclatureName: string | null; nomenclatureCode: string | null };
+export type ServicePriceHistoryRow = ServicePriceHistoryDto & {
+  serviceName: string | null;
+  nomenclatureName: string | null;
+  nomenclatureCode: string | null;
+};
 
 type Actor = { id: string; username: string; role?: string };
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
@@ -44,7 +55,8 @@ function toOrderDto(r: typeof servicePriceOrders.$inferSelect): ServicePriceOrde
 function toHistoryDto(r: typeof servicePriceHistory.$inferSelect): ServicePriceHistoryDto {
   return {
     id: String(r.id),
-    nomenclatureId: String(r.nomenclatureId),
+    serviceId: r.serviceId ? String(r.serviceId) : null,
+    nomenclatureId: r.nomenclatureId ? String(r.nomenclatureId) : null,
     orderId: String(r.orderId),
     price: Number(r.price ?? 0),
     priceCurrency: String(r.priceCurrency ?? 'RUB'),
@@ -156,6 +168,7 @@ export async function deleteServicePriceOrder(id: string): Promise<Result<{ id: 
 }
 
 export async function listServicePriceHistory(args: {
+  serviceId?: string;
   nomenclatureId?: string;
   orderId?: string;
   limit?: number;
@@ -163,13 +176,20 @@ export async function listServicePriceHistory(args: {
 }): Promise<Result<{ rows: ServicePriceHistoryRow[] }>> {
   try {
     const conds = [isNull(servicePriceHistory.deletedAt)];
-    if (args.nomenclatureId) conds.push(eq(servicePriceHistory.nomenclatureId, args.nomenclatureId));
+    if (args.serviceId) conds.push(eq(servicePriceHistory.serviceId, args.serviceId as any));
+    if (args.nomenclatureId) conds.push(eq(servicePriceHistory.nomenclatureId, args.nomenclatureId as any));
     if (args.orderId) conds.push(eq(servicePriceHistory.orderId, args.orderId));
     const limit = Math.min(Math.max(Number(args?.limit ?? 500), 1), 5000);
     const offset = Math.max(Number(args?.offset ?? 0), 0);
     const rows = await db
-      .select({ row: servicePriceHistory, name: erpNomenclature.name, code: erpNomenclature.code })
+      .select({
+        row: servicePriceHistory,
+        serviceName: directoryServices.name,
+        name: erpNomenclature.name,
+        code: erpNomenclature.code,
+      })
       .from(servicePriceHistory)
+      .leftJoin(directoryServices, eq(directoryServices.id, servicePriceHistory.serviceId))
       .leftJoin(erpNomenclature, eq(erpNomenclature.id, servicePriceHistory.nomenclatureId))
       .where(and(...conds))
       .orderBy(desc(servicePriceHistory.effectiveFrom))
@@ -177,22 +197,70 @@ export async function listServicePriceHistory(args: {
       .offset(offset);
     return {
       ok: true,
-      rows: rows.map((r) => ({ ...toHistoryDto(r.row), nomenclatureName: r.name ?? null, nomenclatureCode: r.code ?? null })),
+      rows: rows.map((r) => ({
+        ...toHistoryDto(r.row),
+        serviceName: r.serviceName ?? null,
+        nomenclatureName: r.name ?? null,
+        nomenclatureCode: r.code ?? null,
+      })),
     };
   } catch (e) {
     return { ok: false, error: String(e) };
   }
 }
 
+async function readCardPrice(serviceId: string): Promise<{ exists: boolean; price: number | null }> {
+  const rows = await db
+    .select({ price: directoryServices.price })
+    .from(directoryServices)
+    .where(and(eq(directoryServices.id, serviceId as any), isNull(directoryServices.deletedAt)))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return { exists: false, price: null };
+  return { exists: true, price: row.price == null ? null : Number(row.price) };
+}
+
 /**
- * Цена, по которой наряды считают услугу, живёт в карточке услуги (EAV-атрибут `price` той же
- * сущности — у услуги id номенклатуры и id сущности совпадают). Приказ — источник, карточка —
- * рабочее место оператора, поэтому вступившая в силу строка приказа переносится в карточку
- * сразу, а не по расписанию: иначе наряд, выписанный после подписания приказа, считался бы
- * по старой цене. Будущие строки карточку не трогают — их применит следующая правка приказа
- * или ручной пересчёт (кнопка «Применить действующие цены»).
+ * Цена, по которой наряды считают услугу, живёт в карточке услуги. Приказ — источник,
+ * карточка — рабочее место оператора, поэтому вступившая в силу строка приказа переносится
+ * в карточку сразу, а не по расписанию: иначе наряд, выписанный после подписания приказа,
+ * считался бы по старой цене. Будущие строки карточку не трогают — их применит следующая
+ * правка приказа или ручной пересчёт (кнопка «Применить действующие цены»).
+ *
+ * Пишем в строгую `directory_services` напрямую, а не через дверь `patchServiceStrict`:
+ * дверь отказывает на дубле карточки по всем полям, а приказ обязан применить цену, даже
+ * если после этого две карточки совпадут. `sync_status='pending'` развозит публикатор словарей.
  */
 export async function applyEffectiveServicePriceToCard(
+  serviceId: string,
+  now = nowMs(),
+): Promise<Result<{ applied: boolean; price: number | null; reason?: string }>> {
+  try {
+    const rows = await db
+      .select()
+      .from(servicePriceHistory)
+      .where(and(eq(servicePriceHistory.serviceId, serviceId as any), isNull(servicePriceHistory.deletedAt)));
+    const effective = resolveEffectiveServicePrice(rows.map(toHistoryDto), now);
+    if (!effective) return { ok: true, applied: false, price: null, reason: 'нет вступившей в силу строки' };
+    const card = await readCardPrice(serviceId);
+    if (!card.exists) return { ok: true, applied: false, price: effective.price, reason: 'карточка услуги не найдена' };
+    if (card.price === effective.price) return { ok: true, applied: false, price: effective.price, reason: 'цена уже совпадает' };
+    const ts = nowMs();
+    await db
+      .update(directoryServices)
+      .set({ price: effective.price, updatedAt: ts, syncStatus: 'pending' })
+      .where(and(eq(directoryServices.id, serviceId as any), isNull(directoryServices.deletedAt)));
+    return { ok: true, applied: true, price: effective.price };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+/**
+ * Легаси-путь (строки приказа, созданные до B5a-2 2b-2): цена пишется EAV-атрибутом `price`
+ * сущности, на которую указывал `nomenclature_id`.
+ */
+export async function applyEffectiveServicePriceToNomenclature(
   actor: Actor,
   nomenclatureId: string,
   now = nowMs(),
@@ -201,7 +269,7 @@ export async function applyEffectiveServicePriceToCard(
     const rows = await db
       .select()
       .from(servicePriceHistory)
-      .where(and(eq(servicePriceHistory.nomenclatureId, nomenclatureId), isNull(servicePriceHistory.deletedAt)));
+      .where(and(eq(servicePriceHistory.nomenclatureId, nomenclatureId as any), isNull(servicePriceHistory.deletedAt)));
     const effective = resolveEffectiveServicePrice(rows.map(toHistoryDto), now);
     if (!effective) return { ok: true, applied: false, price: null, reason: 'нет вступившей в силу строки' };
     const set = await setEntityAttribute(actor, nomenclatureId, 'price', effective.price);
@@ -274,7 +342,79 @@ export async function setServicePriceByOrder(
         syncStatus: 'synced',
       });
     }
-    const applied = await applyEffectiveServicePriceToCard(actor, args.nomenclatureId, ts);
+    const applied = await applyEffectiveServicePriceToNomenclature(actor, args.nomenclatureId, ts);
+    if (!applied.ok) return { ok: true, id, applied: false, appliedPrice: null, applyReason: applied.error };
+    return {
+      ok: true,
+      id,
+      applied: applied.applied,
+      appliedPrice: applied.price,
+      ...(applied.reason ? { applyReason: applied.reason } : {}),
+    };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+/** Строка приказа по карточке услуги (B5a-2 2b-2): ключ — `directory_services.id`. */
+export async function setServicePriceByServiceCard(
+  args: {
+    serviceId: string;
+    orderId: string;
+    price: number;
+    priceCurrency?: string;
+    effectiveFrom?: number;
+    notes?: string | null;
+  },
+): Promise<Result<{ id: string; applied: boolean; appliedPrice: number | null; applyReason?: string }>> {
+  try {
+    const order = await db
+      .select({ id: servicePriceOrders.id, effectiveFrom: servicePriceOrders.effectiveFrom })
+      .from(servicePriceOrders)
+      .where(and(eq(servicePriceOrders.id, args.orderId), isNull(servicePriceOrders.deletedAt)))
+      .limit(1);
+    if (!order[0]) return { ok: false, error: 'Приказ не найден' };
+    const card = await readCardPrice(args.serviceId);
+    if (!card.exists) return { ok: false, error: 'Карточка услуги не найдена' };
+    const price = Math.trunc(Number(args.price));
+    if (!Number.isFinite(price) || price < 0) return { ok: false, error: 'Цена должна быть неотрицательным числом' };
+    const effectiveFrom = Number(args.effectiveFrom ?? order[0].effectiveFrom ?? Date.now());
+    const ts = Date.now();
+    const existing = await db
+      .select({ id: servicePriceHistory.id })
+      .from(servicePriceHistory)
+      .where(
+        and(
+          eq(servicePriceHistory.serviceId, args.serviceId as any),
+          eq(servicePriceHistory.orderId, args.orderId),
+          isNull(servicePriceHistory.deletedAt),
+        ),
+      )
+      .limit(1);
+    let id: string;
+    if (existing[0]?.id) {
+      id = String(existing[0].id);
+      await db
+        .update(servicePriceHistory)
+        .set({ price, priceCurrency: String(args.priceCurrency ?? 'RUB'), effectiveFrom, notes: args.notes ?? null, updatedAt: ts })
+        .where(eq(servicePriceHistory.id, id));
+    } else {
+      id = randomUUID();
+      await db.insert(servicePriceHistory).values({
+        id,
+        serviceId: args.serviceId,
+        orderId: args.orderId,
+        price,
+        priceCurrency: String(args.priceCurrency ?? 'RUB'),
+        effectiveFrom,
+        notes: args.notes ?? null,
+        createdAt: ts,
+        updatedAt: ts,
+        deletedAt: null,
+        syncStatus: 'synced',
+      });
+    }
+    const applied = await applyEffectiveServicePriceToCard(args.serviceId, ts);
     if (!applied.ok) return { ok: true, id, applied: false, appliedPrice: null, applyReason: applied.error };
     return {
       ok: true,
@@ -295,27 +435,39 @@ export async function deleteServicePriceHistoryRow(
   try {
     const ts = nowMs();
     const row = await db
-      .select({ id: servicePriceHistory.id, nomenclatureId: servicePriceHistory.nomenclatureId })
+      .select({
+        id: servicePriceHistory.id,
+        nomenclatureId: servicePriceHistory.nomenclatureId,
+        serviceId: servicePriceHistory.serviceId,
+      })
       .from(servicePriceHistory)
       .where(and(eq(servicePriceHistory.id, id), isNull(servicePriceHistory.deletedAt)))
       .limit(1);
     if (!row[0]) return { ok: false, error: 'Строка приказа не найдена' };
     await db.update(servicePriceHistory).set({ deletedAt: ts, updatedAt: ts }).where(eq(servicePriceHistory.id, id));
     // После удаления строки карточка возвращается к предыдущей действующей цене, если она есть.
-    const applied = await applyEffectiveServicePriceToCard(actor, String(row[0].nomenclatureId), ts);
+    const applied = row[0].serviceId
+      ? await applyEffectiveServicePriceToCard(String(row[0].serviceId), ts)
+      : await applyEffectiveServicePriceToNomenclature(actor, String(row[0].nomenclatureId ?? ''), ts);
     return { ok: true, id, applied: applied.ok ? applied.applied : false, appliedPrice: applied.ok ? applied.price : null };
   } catch (e) {
     return { ok: false, error: String(e) };
   }
 }
 
-export async function getCurrentServicePrice(nomenclatureId: string): Promise<Result<{ row: ServicePriceHistoryDto | null }>> {
+/** Действующая строка приказа: сначала по карточке услуги, затем (для старых строк) по номенклатуре. */
+export async function getCurrentServicePrice(id: string): Promise<Result<{ row: ServicePriceHistoryDto | null }>> {
   try {
-    const rows = await db
+    const byCard = await db
       .select()
       .from(servicePriceHistory)
-      .where(and(eq(servicePriceHistory.nomenclatureId, nomenclatureId), isNull(servicePriceHistory.deletedAt)));
-    return { ok: true, row: resolveEffectiveServicePrice(rows.map(toHistoryDto), nowMs()) };
+      .where(and(eq(servicePriceHistory.serviceId, id as any), isNull(servicePriceHistory.deletedAt)));
+    if (byCard.length > 0) return { ok: true, row: resolveEffectiveServicePrice(byCard.map(toHistoryDto), nowMs()) };
+    const byNomenclature = await db
+      .select()
+      .from(servicePriceHistory)
+      .where(and(eq(servicePriceHistory.nomenclatureId, id as any), isNull(servicePriceHistory.deletedAt)));
+    return { ok: true, row: resolveEffectiveServicePrice(byNomenclature.map(toHistoryDto), nowMs()) };
   } catch (e) {
     return { ok: false, error: String(e) };
   }
@@ -325,25 +477,62 @@ export type ServicePriceSweepResult = { checked: number; applied: number; skippe
 
 /**
  * Ночной проход: цена «с 1-го числа» попадает в карточку без напоминаний.
- * Событийный путь (`setServicePriceByOrder`, удаление строки) применяет цену
- * только в момент правки, поэтому будущая строка, чья дата наступила между
- * правками, висела бы в карточке старой ценой. Проход трогает только карточки,
- * чья цена разошлась с действующей, — иначе каждая ночь писала бы весь каталог
- * в журнал (запись без изменений у `setEntityAttribute` всё равно журналируется).
+ * Событийный путь (правка приказа, удаление строки) применяет цену только в момент
+ * правки, поэтому будущая строка, чья дата наступила между правками, висела бы в карточке
+ * старой ценой. Проход трогает только карточки, чья цена разошлась с действующей.
+ * Строки по карточке услуги пишут в строгую `directory_services`; строки старого образца
+ * (ключ — номенклатура) по-прежнему пишут EAV-атрибут `price`.
  */
 export async function sweepDueServicePrices(now = Date.now()): Promise<ServicePriceSweepResult> {
   const result: ServicePriceSweepResult = { checked: 0, applied: 0, skipped: 0, failed: 0 };
   const dueRows = await db
-    .select({ nomenclatureId: servicePriceHistory.nomenclatureId })
+    .select({ nomenclatureId: servicePriceHistory.nomenclatureId, serviceId: servicePriceHistory.serviceId })
     .from(servicePriceHistory)
     .where(and(isNull(servicePriceHistory.deletedAt), lte(servicePriceHistory.effectiveFrom, now)));
-  const ids = [...new Set(dueRows.map((r) => String(r.nomenclatureId ?? '').trim()).filter(Boolean))];
-  for (const id of ids) {
+  const cardIds = new Set<string>();
+  const legacyIds = new Set<string>();
+  for (const r of dueRows) {
+    const cardId = String(r.serviceId ?? '').trim();
+    const nomenclatureId = String(r.nomenclatureId ?? '').trim();
+    if (cardId) cardIds.add(cardId);
+    else if (nomenclatureId) legacyIds.add(nomenclatureId);
+  }
+
+  for (const id of cardIds) {
     result.checked += 1;
     const rows = await db
       .select()
       .from(servicePriceHistory)
-      .where(and(eq(servicePriceHistory.nomenclatureId, id), isNull(servicePriceHistory.deletedAt)));
+      .where(and(eq(servicePriceHistory.serviceId, id as any), isNull(servicePriceHistory.deletedAt)));
+    const effective = resolveEffectiveServicePrice(rows.map(toHistoryDto), now);
+    if (!effective) {
+      result.skipped += 1;
+      continue;
+    }
+    const card = await readCardPrice(id);
+    if (card.exists && card.price === effective.price) {
+      result.skipped += 1;
+      continue;
+    }
+    const applied = await applyEffectiveServicePriceToCard(id, now);
+    if (applied.ok && applied.applied) {
+      result.applied += 1;
+    } else {
+      result.failed += 1;
+      logWarn('service price nightly sweep: card not updated', {
+        serviceId: id,
+        price: effective.price,
+        error: applied.ok ? (applied.reason ?? 'not applied') : applied.error,
+      });
+    }
+  }
+
+  for (const id of legacyIds) {
+    result.checked += 1;
+    const rows = await db
+      .select()
+      .from(servicePriceHistory)
+      .where(and(eq(servicePriceHistory.nomenclatureId, id as any), isNull(servicePriceHistory.deletedAt)));
     const effective = resolveEffectiveServicePrice(rows.map(toHistoryDto), now);
     if (!effective) {
       result.skipped += 1;
@@ -366,7 +555,7 @@ export async function sweepDueServicePrices(now = Date.now()): Promise<ServicePr
       result.skipped += 1;
       continue;
     }
-    const applied = await applyEffectiveServicePriceToCard(SYSTEM_ACTOR, id, now);
+    const applied = await applyEffectiveServicePriceToNomenclature(SYSTEM_ACTOR, id, now);
     if (applied.ok && applied.applied) {
       result.applied += 1;
     } else {
