@@ -12,6 +12,7 @@
 Трек B: перевод EAV в строгие таблицы. **B5a-2 (услуги)** — PR #2644–#2648, **B5b (складские
 справочники)** — #2649–#2650, **B5c-1 (зеркала инструмента и свойств)** — #2651: всё в `main`.
 **B5c-2 — флип инструмента и свойств** — PR #2652.
+**Дыра `ui_screen` в `ledgerAuthz`** — закрыта PR #2654 (построчный editor по `section_id` для всех ролей, кроме суперадмина).
 
 ## Что сделано в этой сессии
 
@@ -33,14 +34,12 @@
 
 ## Следующий шаг
 
-**B5d — четыре типа** (см. план §1.4): перед шагом закрыть дыру `ui_screen` в `ledgerAuthz`
-(fail-open по владению — маленький PR). Важно: `ui_screen` нельзя закрыть статичным правом —
-доступ к экрану идёт по `section_id` (членство editor, `uiScreens` IPC), нужна построчная
-проверка раздела в `ledgerAuthzGuard`; `position_ref` тоже не замаплен (его дверь опирается
-на `employees.create`/`employees.position.edit`) — учесть перед B5d. Затем по одному шагу на
-тип: `category` → `position_ref` → `ui_screen` → `department` (самый большой: отчёты, AI SQL,
-СИЗ, строгий FK `timesheets.department_id`). После B5d — B6 (вывод EAV из синка, 426 + cold
-rebuild отставшим).
+**B5d — четыре типа** (см. план §1.4): дыра `ui_screen` в `ledgerAuthz` закрыта PR #2654
+(построчный editor по `section_id` для всех ролей, кроме суперадмина). Следующий шаг —
+`category` (отдельный PR), затем `position_ref` → `ui_screen` → `department` (самый большой:
+отчёты, AI SQL, СИЗ, строгий FK `timesheets.department_id`). `position_ref` тоже не замаплен
+(его дверь опирается на `employees.create`/`employees.position.edit`) — закрыть так же, как `ui_screen`.
+После B5d — B6 (вывод EAV из синка, 426 + cold rebuild отставшим).
 
 ## Контекст
 
@@ -59,7 +58,7 @@ rebuild отставшим).
   `forbidden:frozen_eav_attr:*` — generic-редактор не переводился.
 - **`warehouseService.ts:2155-2199`** вставляет directory-строки без `syncStatus`
   (default `'synced'`), а публикатор берёт только `!= 'synced'` — проверить отдельно.
-- **Дыра `ui_screen` в `ledgerAuthz`** (fail-open по владению) — закрыть маленьким PR до B5d;
-  `ui_screen` требует построчной проверки editor по `section_id`; `position_ref` — тоже fail-open.
+- **`ui_screen` в `ledgerAuthz`** — закрыто PR #2654; `ui_screen` ещё предстоит перевести в
+  строгую таблицу в B5d. `position_ref` — тоже fail-open.
 - **Мягкий диалог дублей** в `SimpleMasterdataDetailsPage` всё ещё читает EAV; жёсткий дубль
   отбивает дверь услуг. Кандидат на отдельную нитку.
