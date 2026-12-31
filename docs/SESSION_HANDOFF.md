@@ -79,18 +79,14 @@ v3-only, вложения в строгие колонки, серверу ар�
   выписан; (2) барьер 426 на двери записи `POST /tx/submit` строим **вместе с релизом B6.1a–c0**
   (порог — переменной окружения, по умолчанию выключен); (3) плашку `upgrade_required` делаем в том же
   релизе; (4) M284 чиним отдельным PR.
-- **M284 починена (PR #2669, `1e5efb89`):** `clearLocalSyncTablesForFullPull` перед холодным снапшотом чистит
-  **все server-managed (pull-only) таблицы** контракта — список выводится из `SYNC_TABLE_OWNERSHIP` +
-  `SyncTableRegistry` модулем `electron-app/src/main/services/sync/fullPullPreClean.ts`; таблицы с
-  клиентским push (`card_drafts`, `ui_screens`, `erp_nomenclature`, `chat_reads`, …) не трогаются.
-  Сторожа: `fullPullPreClean.guard.test.ts` (клиент) и `serverManagedSnapshotCoverage.guard.test.ts`
-  (сервер: каждая server-managed таблица обязана быть в карте снапшота `PG_SYNC_TABLES`).
-- **Барьер 426 на двери записи и плашка `upgrade_required` (PR #2670, `228c6559`):** сервер
-  (`backend-api/src/services/sync/clientVersionGate.ts`) отказывает на `POST /tx/submit` **до**
-  `applyLedgerTxs` по порогу `SYNC_WRITE_MIN_CLIENT_VERSION` (по умолчанию выключен); клиент
-  называет `client_version`, на 426 (push и pull) ставит постоянное состояние
-  `sync.upgradeRequired` в базе, строки остаются `pending`; в `App.tsx` — плашка «Требуется
-  обновление» с кнопкой «Обновить сейчас». Пункт `docs/pending/` про плашку закрыт и выписан.
+- **M284 починена (PR #2669, `1e5efb89`):** полный pull чистит все server-managed (pull-only) таблицы
+  контракта (список — из `SYNC_TABLE_OWNERSHIP` + `SyncTableRegistry`, модуль `fullPullPreClean.ts`);
+  таблицы с клиентским push не трогаются. Сторожа — `fullPullPreClean.guard.test.ts` и
+  `serverManagedSnapshotCoverage.guard.test.ts`.
+- **Барьер 426 и плашка `upgrade_required` (PR #2670, `228c6559`):** сервер отказывает на
+  `POST /tx/submit` **до** `applyLedgerTxs` по порогу `SYNC_WRITE_MIN_CLIENT_VERSION` (по умолчанию
+  выключен); клиент на 426 ставит постоянное состояние `sync.upgradeRequired`, строки остаются
+  `pending`, в `App.tsx` — плашка «Требуется обновление». Пункт `docs/pending/` закрыт.
 - Read-only замер прода 31.12.2026 (из прошлого handoff): живых `department` 23 (всего 38),
   атрибуты `name` 23 / `code` 9 / `attachments` 2; ссылок `employee.department_id` 475,
   `tool.department_id` 2, `timesheets.department_id` 3, `ppe_employee_cards.department_id` 154.
@@ -114,8 +110,12 @@ HR-полей теряем), флип — **после 426-порога парк
 **построены и слиты** (PR #2670, `228c6559`; порог — `SYNC_WRITE_MIN_CLIENT_VERSION`, по умолчанию
 выключен; включать только после релиза с B6.1a–c0 и замера парка); M284 починена (PR #2669, `1e5efb89`).
 Осталось в `docs/pending/`: выход для карантинных `attribute_values`, остаток M284 по таблицам с
-клиентским push и стендовая проверка чистки. **Стенд:** плашку и отказ 426 на push стоит прогнать
-живьём (`verifier-electron`) до включения порога на проде — в PR смоук не гонялся.
+клиентским push и стендовая проверка чистки. **Стенд 31.12.2026:** дверь 426 по HTTP 5/5, клиентский
+смоук (426 → `upgrade_required` → строка осталась `pending` → плашка) —
+[`evidence/2026-12-31-b6-426-stand-check/report.md`](evidence/2026-12-31-b6-426-stand-check/report.md);
+CDP на PC79 — `MATRICA_CDP_USER_DATA_DIR` + `--noSandbox`, адрес API проверять до прогона
+([`machines/parts/PC79/electron.md`](machines/parts/PC79/electron.md)). Порог на проде — только после
+релиза с B6.1a–c0 и замера парка.
 `sectionGate`/membership — после 426. Далее B6.2–B6.5.
 B5d закрыт (#2658) — новых читателей EAV `department` не заводить.
 
@@ -123,8 +123,9 @@ B5d закрыт (#2658) — новых читателей EAV `department` не
 
 - План B5: [`plans/track-b-b5-b6-design-2026-12.md`](plans/track-b-b5-b6-design-2026-12.md) §1.4, §2.
 - План B6: [`plans/b6-eav-sync-cutover-2026-12.md`](plans/b6-eav-sync-cutover-2026-12.md).
-- PR нитки: #2666 (`b1f57f14`), #2667 (`8fed074a`), #2668 (`bafa8b2a`), #2669 (`1e5efb89`, M284) и
-  #2670 (`228c6559`, барьер 426 + плашка `upgrade_required`) слиты в `main`.
+- PR нитки: #2666 (`b1f57f14`), #2667 (`8fed074a`), #2668 (`bafa8b2a`), #2669 (`1e5efb89`, M284),
+  #2670 (`228c6559`, барьер 426 + плашка `upgrade_required`) и #2671 (docs: точность handoff +
+  отчёт стендовой проверки двери 426) слиты в `main`.
 - Прод: v3.176.0; миграции `0166`–`0177` на прод не накатывались.
 
 ## Не забыть
