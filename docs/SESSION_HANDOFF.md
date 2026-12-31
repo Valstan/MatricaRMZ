@@ -3,7 +3,7 @@
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
 **Status:** ACTIVE — нитка «финиш трека B (B6.1a → B6.1c → B6.2–B6.5)», чтобы разблокировать Ф2 «Матрицы 4».
-**Updated:** 2026-12-31 (DeepSeek Harness, PC79)
+**Updated:** 2026-12-31 (MiniMax Code, PC79)
 **Branch:** `main`
 **Last released version:** v3.176.0 (29.12.2026)
 
@@ -30,6 +30,16 @@ v3-only, вложения в строгие колонки, серверу ар�
 
 ## Что сделано в этой сессии
 
+- **B6.1b-3a (PR #2663) — серверные читатели HR-полей на строгой `employees`:** новый
+  `backend-api/src/services/employeeStrictReadService.ts` (`getStrictEmployee`,
+  `getStrictEmployeesByIds`, `listLiveStrictEmployees`, `listDeletedStrictEmployeeIds`;
+  `null` при отсутствующей/пустой строгой таблице ⇒ читатель падает на EAV) и перевод на него
+  `employeeAuthService` (HR из strict; `system_role` raw и `chat_display_name` остаются в EAV),
+  `employeeMergeService` (индекс ФИО), `importEmployeesCsv` (поля матчинга; `values` для apply —
+  EAV), `ppeEmployeeMirror.loadDirectoryEmployees`, `ppeOrderNormsService.loadEmployeeRequisites`
+  (`gender` остаётся в EAV), `ppeCardsOverview.loadSizes`, `timesheetService.resolveEmployeeNames`,
+  `llmTools.getOrganizationStructure`, скриптов `addWorkshopEmployees` / `backfillEmployeePositions`.
+  Побочный эффект: `lastPositionTransfer` в личной карточке СИЗ начал видеть переводы.
 - **B5d — `department`:** строгая таблица, миграция `0176`, серверная дверь `/departments`
   (`directoryDepartmentStrictService`), публикатор словарей и sync-карты, заморозка EAV `department`,
   клиентская реплика `directoryDepartmentsReplica` (включая EAV-остаток `attachments`),
@@ -42,19 +52,16 @@ v3-only, вложения в строгие колонки, серверу ар�
 
 ## Следующий шаг
 
-**B6.1b-1 (PR #2661) — клиентские читатели HR-карточки:** `employeeService.listEmployeesSummary`
-и `employees:get` читают `employees` через `employeeReplica`; локальные EAV-записи сотрудника
-зеркалятся в `employees` (`entityService` → `mirrorEmployeeReplicaFromEav`), пока строгая реплика
-пуста — переходный фолбэк на EAV.
-**B6.1b-2 (PR #2662) — reports snapshot:** `loadSnapshot` заменяет EAV-сотрудников строгой
-`employees` (legacy-атрибуты сохраняются, login — из `users`).
-**B6.1b-3 — остальные читатели:** серверные `employeeAuthService`/dedupe/merge,
-`sectionGate`/membership (после 426), AdminPage/глобальный поиск, импорт ЗУП/CSV — читать
-ФИО/HR-поля из `employees`, auth/настройки из `users`/`user_settings`, доступы из
-`user_section_access`.
-**B6.1c — перевести писателей и заморозить EAV `employee`:** клиентские `employees:setAttr`/
-`employees:card:save` и серверные двери — push `employees` (ownership/permission как у EAV
-`employee`), снять триггеры зеркала 0177, заморозить HR-коды в `eavFreeze`, затем B6.2–B6.5.
+**B6.1b-3b — `employeeDedupeService`:** HR-поля (`full_name`, `personnel_number`, `role`,
+`hire_date`, `birth_date`, `merged_into`) читать из строгой `employees` вместо generic-карт
+`loadAttrs` / `loadAllEmployeeAttrs`; `mergeEmployees` остаётся EAV-писателем до B6.1c
+(переносит и custom-атрибуты). Проверить семантику `filledAttrs` (счётчик всех EAV-атрибутов)
+и строковых сравнений в `collectConflicts` (strict отдаёт `null`/числа вместо строк).
+**B6.1b-3c — клиент:** `admin:entities:listByEntityType*` / `admin:entities:get` (ветка employee
+через `employeeReplica`), `cardContentSearchService`, `fileSearchReferenceService`, `toolsService`
+(`getUserDepartmentId`, `getEmployeeNamesById`, `listEmployeesForTools`),
+`supplyRequestService.getUserEmployeeProfile`, `erpService.localMasterdataOptions('employee')`.
+`sectionGate` — после 426. Затем **B6.1c** — писатели и заморозка EAV `employee`, далее B6.2–B6.5.
 B5d закрыт (#2658) — новых читателей EAV `department` не заводить.
 
 ## Контекст

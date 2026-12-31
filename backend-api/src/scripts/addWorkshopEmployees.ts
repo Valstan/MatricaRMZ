@@ -152,6 +152,34 @@ function namesMatch(inp: { surname: string; initials: string[] }, cand: Existing
 }
 
 async function loadExistingEmployees(employeeTypeId: string): Promise<ExistingEmp[]> {
+  // B6.1b-3: ФИО и цех — из строгой employees; EAV остаётся фолбэком (таблицы может не быть).
+  const strict = await pool
+    .query(
+      `select id::text as id, full_name, last_name, first_name, middle_name, workshop_id::text as workshop_id
+         from employees where deleted_at is null`,
+    )
+    .catch(() => null);
+  if (strict && strict.rows.length > 0) {
+    const out: ExistingEmp[] = [];
+    for (const row of strict.rows) {
+      const full = String(row.full_name ?? '').trim();
+      const built = [row.last_name, row.first_name, row.middle_name]
+        .map((x) => String(x ?? '').trim())
+        .filter(Boolean)
+        .join(' ');
+      const display = full || built;
+      if (!display) continue;
+      const { surname, initials } = parseName(display);
+      out.push({
+        id: String(row.id),
+        display,
+        surname,
+        initials,
+        workshopId: row.workshop_id ? String(row.workshop_id).trim() : null,
+      });
+    }
+    return out;
+  }
   const fnDef = await getAttrDefId(employeeTypeId, 'full_name');
   const lnDef = await getAttrDefId(employeeTypeId, 'last_name');
   const fiDef = await getAttrDefId(employeeTypeId, 'first_name');

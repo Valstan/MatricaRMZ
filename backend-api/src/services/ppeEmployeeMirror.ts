@@ -28,6 +28,7 @@ import { db, pool } from '../database/db.js';
 import { erpEmployeeCards } from '../database/schema.js';
 import { describeError, logError, logInfo } from '../utils/logger.js';
 import { kickPpeSyncPublisher } from './sync/ppeSyncPublisherService.js';
+import { listDeletedStrictEmployeeIds, listLiveStrictEmployees } from './employeeStrictReadService.js';
 
 export type DirectoryEmployee = {
   entityId: string;
@@ -341,14 +342,50 @@ export function parseEavValue(raw: string | null): string {
 }
 
 /**
- * Справочник сотрудников как он есть у программы (EAV). Возвращает живых (с ФИО)
- * и отдельно id удалённых/слитых — по ним карточки гасятся, даже если значений
- * атрибутов у сущности уже нет.
+ * Справочник сотрудников как он есть у программы. B6.1b-3: источник — строгая
+ * `employees` (HR-поля уже декодированы), EAV остаётся переходным фолбэком на случай
+ * отсутствующей/пустой строгой таблицы. Возвращает живых (с ФИО) и отдельно id
+ * удалённых/слитых — по ним карточки гасятся, даже если значений атрибутов у сущности уже нет.
  */
 export async function loadDirectoryEmployees(): Promise<{
   employees: DirectoryEmployee[];
   deletedEntityIds: string[];
 }> {
+  const strictRows = await listLiveStrictEmployees();
+  const strictDeleted = strictRows ? await listDeletedStrictEmployeeIds() : null;
+  if (strictRows && strictDeleted) {
+    const employees: DirectoryEmployee[] = [];
+    const deletedEntityIds = new Set(strictDeleted);
+    for (const row of strictRows) {
+      const entityId = String(row.id);
+      const fullName =
+        String(row.fullName ?? '').trim() ||
+        [row.lastName, row.firstName, row.middleName]
+          .map((p) => String(p ?? '').trim())
+          .filter(Boolean)
+          .join(' ');
+      const mergedInto = String(row.mergedInto ?? '').trim();
+      if (!fullName) {
+        // Слитый в другого сотрудник остаётся живой сущностью, но карточку держать не должен.
+        if (mergedInto) deletedEntityIds.add(entityId);
+        continue;
+      }
+      if (mergedInto) {
+        deletedEntityIds.add(entityId);
+        continue;
+      }
+      const status = String(row.employmentStatus ?? '').trim().toLowerCase();
+      employees.push({
+        entityId,
+        fullName,
+        personnelNo: String(row.personnelNumber ?? '').trim() || null,
+        roleCode: String(row.role ?? '').trim() || null,
+        isActive: status !== 'fired',
+      });
+    }
+    return { employees, deletedEntityIds: [...deletedEntityIds] };
+  }
+
   const [live, deleted] = await Promise.all([
     pool.query<EmployeeAttrRow>(
       `select e.id::text as id, d.code as code, v.value_json as value_json

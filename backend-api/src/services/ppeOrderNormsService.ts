@@ -33,6 +33,7 @@ import {
   ppePrintTemplates,
 } from '../database/schema.js';
 import { logInfo } from '../utils/logger.js';
+import { getStrictEmployee } from './employeeStrictReadService.js';
 
 /** Контракт ответа — как в `ppeService`: успех несёт поля прямо, провал — `error`. */
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
@@ -255,18 +256,31 @@ async function loadEmployeeRequisites(employeeId: string): Promise<EmployeeRequi
   if (!card) return null;
 
   const attrs = new Map<string, string>();
+  // B6.1b-3: HR-поля — из строгой employees. В EAV остаётся только `gender` (в строгой
+  // таблице колонки нет) и, пока строгой строки нет, полный набор как фолбэк.
+  const strict = card.entityId ? await getStrictEmployee(String(card.entityId)) : null;
   if (card.entityId) {
-    const rows = await pool.query<AttrRow>(
-      `select d.code as code, v.value_json as value_json
-         from attribute_values v
-         join attribute_defs d on d.id = v.attribute_def_id and d.deleted_at is null
-        where v.entity_id = $1 and v.deleted_at is null`,
-      [String(card.entityId)],
-    );
+    const rows = strict
+      ? await pool.query<AttrRow>(
+          `select d.code as code, v.value_json as value_json
+             from attribute_values v
+             join attribute_defs d on d.id = v.attribute_def_id and d.deleted_at is null
+            where v.entity_id = $1 and v.deleted_at is null and d.code = any($2::text[])`,
+          [String(card.entityId), ['gender']],
+        )
+      : await pool.query<AttrRow>(
+          `select d.code as code, v.value_json as value_json
+             from attribute_values v
+             join attribute_defs d on d.id = v.attribute_def_id and d.deleted_at is null
+            where v.entity_id = $1 and v.deleted_at is null`,
+          [String(card.entityId)],
+        );
     for (const r of rows.rows) {
       if (r.code) attrs.set(r.code, parseEav(r.value_json));
     }
   }
+  const hrText = (code: string, strictValue: unknown): string =>
+    strict ? String(strictValue ?? '').trim() : (attrs.get(code) ?? '').trim();
 
   // Атрибуты импорта ЗУП лежат в attrs_json строгой карточки: пол и даты приёма.
   let importAttrs: Record<string, unknown> = {};
@@ -279,37 +293,43 @@ async function loadEmployeeRequisites(employeeId: string): Promise<EmployeeRequi
     }
   }
 
-  const lastName = (attrs.get('last_name') ?? '').trim();
-  const firstName = (attrs.get('first_name') ?? '').trim();
-  const middleName = (attrs.get('middle_name') ?? '').trim();
+  const lastName = hrText('last_name', strict?.lastName);
+  const firstName = hrText('first_name', strict?.firstName);
+  const middleName = hrText('middle_name', strict?.middleName);
   const fullName =
     [lastName, firstName, middleName].filter(Boolean).join(' ') || String(card.fullName ?? '').trim();
 
-  const postTitle = (attrs.get('role') ?? '').trim() || String(card.roleCode ?? '').trim();
+  const postTitle = hrText('role', strict?.role) || String(card.roleCode ?? '').trim();
   const occupation = postTitle ? await findOccupationByPost(postTitle) : null;
 
-  const departmentId = (attrs.get('department_id') ?? '').trim() || null;
+  const departmentId = hrText('department_id', strict?.departmentId) || null;
   const departmentName = String(importAttrs['department'] ?? '').trim();
 
-  const hireDate = parseDateLike(attrs.get('hire_date')) ?? parseDateLike(importAttrs['hireDate']);
+  const hireDate = strict
+    ? parseDateLike(strict.hireDate) ?? parseDateLike(importAttrs['hireDate'])
+    : parseDateLike(attrs.get('hire_date')) ?? parseDateLike(importAttrs['hireDate']);
 
   // Дата изменения профессии (должности) или перевода — последний перевод по должности.
-  const positionChangedDate = lastPositionTransfer(attrs.get('transfers') ?? null);
+  // Из строгой таблицы приходит СЫРОЙ json (EAV-путь отдавал строку уже разобранного
+  // массива, то есть «[object Object]», и переводы молча терялись).
+  const positionChangedDate = lastPositionTransfer(
+    strict ? (strict.transfersJson == null ? null : String(strict.transfersJson)) : attrs.get('transfers') ?? null,
+  );
 
   return {
     fullName,
     lastName,
     firstName,
     middleName,
-    personnelNo: (attrs.get('personnel_number') ?? '').trim() || String(card.personnelNo ?? '').trim(),
+    personnelNo: hrText('personnel_number', strict?.personnelNumber) || String(card.personnelNo ?? '').trim(),
     departmentId,
     departmentName,
     postTitle,
     occupationId: occupation?.id ?? null,
     gender: normalizeGender(importAttrs['gender']) ?? normalizeGender(attrs.get('gender') ?? null),
-    height: (attrs.get('ppe_height') ?? '').trim(),
-    sizeClothes: (attrs.get('ppe_size_clothes') ?? '').trim(),
-    sizeShoes: (attrs.get('ppe_size_shoes') ?? '').trim(),
+    height: hrText('ppe_height', strict?.ppeHeight),
+    sizeClothes: hrText('ppe_size_clothes', strict?.ppeSizeClothes),
+    sizeShoes: hrText('ppe_size_shoes', strict?.ppeSizeShoes),
     hireDate,
     positionChangedDate,
     employeeCardId: String(card.id),
