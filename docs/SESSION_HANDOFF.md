@@ -79,13 +79,13 @@ v3-only, вложения в строгие колонки, серверу ар�
   выписан; (2) барьер 426 на двери записи `POST /tx/submit` строим **вместе с релизом B6.1a–c0**
   (порог — переменной окружения, по умолчанию выключен); (3) плашку `upgrade_required` делаем в том же
   релизе; (4) M284 чиним отдельным PR.
-- **M284 починена (этот PR):** `clearLocalSyncTablesForFullPull` перед холодным снапшотом чистит
+- **M284 починена (PR #2669, `1e5efb89`):** `clearLocalSyncTablesForFullPull` перед холодным снапшотом чистит
   **все server-managed (pull-only) таблицы** контракта — список выводится из `SYNC_TABLE_OWNERSHIP` +
   `SyncTableRegistry` модулем `electron-app/src/main/services/sync/fullPullPreClean.ts`; таблицы с
   клиентским push (`card_drafts`, `ui_screens`, `erp_nomenclature`, `chat_reads`, …) не трогаются.
   Сторожа: `fullPullPreClean.guard.test.ts` (клиент) и `serverManagedSnapshotCoverage.guard.test.ts`
   (сервер: каждая server-managed таблица обязана быть в карте снапшота `PG_SYNC_TABLES`).
-- **Барьер 426 на двери записи и плашка `upgrade_required` (этот PR):** сервер
+- **Барьер 426 на двери записи и плашка `upgrade_required` (PR #2670, `228c6559`):** сервер
   (`backend-api/src/services/sync/clientVersionGate.ts`) отказывает на `POST /tx/submit` **до**
   `applyLedgerTxs` по порогу `SYNC_WRITE_MIN_CLIENT_VERSION` (по умолчанию выключен); клиент
   называет `client_version`, на 426 (push и pull) ставит постоянное состояние
@@ -111,8 +111,8 @@ HR-полей теряем), флип — **после 426-порога парк
 `0166`–`0177` → релиз с B6.1a–c0 → замер → флип одним окном; `0178` в репозиторий не класть до
 зелёного порога, снапшот БД до `0178` обязателен. **Решения владельца 31.12.2026 приняты:** неактивные
 машины — потерю офлайн-очередей принимаем; барьер 426 на `POST /tx/submit` и плашка `upgrade_required`
-**построены этим PR** (порог — `SYNC_WRITE_MIN_CLIENT_VERSION`, по умолчанию выключен; включать только
-после релиза с B6.1a–c0 и замера парка); M284 починена (PR #2669).
+**построены и слиты** (PR #2670, `228c6559`; порог — `SYNC_WRITE_MIN_CLIENT_VERSION`, по умолчанию
+выключен; включать только после релиза с B6.1a–c0 и замера парка); M284 починена (PR #2669, `1e5efb89`).
 Осталось в `docs/pending/`: выход для карантинных `attribute_values`, остаток M284 по таблицам с
 клиентским push и стендовая проверка чистки. **Стенд:** плашку и отказ 426 на push стоит прогнать
 живьём (`verifier-electron`) до включения порога на проде — в PR смоук не гонялся.
@@ -123,8 +123,8 @@ B5d закрыт (#2658) — новых читателей EAV `department` не
 
 - План B5: [`plans/track-b-b5-b6-design-2026-12.md`](plans/track-b-b5-b6-design-2026-12.md) §1.4, §2.
 - План B6: [`plans/b6-eav-sync-cutover-2026-12.md`](plans/b6-eav-sync-cutover-2026-12.md).
-- PR нитки: #2666 (`b1f57f14`), #2667 (`8fed074a`), #2668 (`bafa8b2a`) и #2669 (`1e5efb89`, M284)
-  слиты в `main`; барьер 426 и плашка `upgrade_required` — этот PR.
+- PR нитки: #2666 (`b1f57f14`), #2667 (`8fed074a`), #2668 (`bafa8b2a`), #2669 (`1e5efb89`, M284) и
+  #2670 (`228c6559`, барьер 426 + плашка `upgrade_required`) слиты в `main`.
 - Прод: v3.176.0; миграции `0166`–`0177` на прод не накатывались.
 
 ## Не забыть
