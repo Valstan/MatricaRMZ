@@ -42,7 +42,7 @@ v3-only, вложения в строгие колонки, серверу ар�
 
 ## Следующий шаг
 
-**B6.1b-1 (в текущем PR) — клиентские читатели HR-карточки:** `employeeService.listEmployeesSummary`
+**B6.1b-1 (PR #2661) — клиентские читатели HR-карточки:** `employeeService.listEmployeesSummary`
 и `employees:get` читают `employees` через `employeeReplica`; локальные EAV-записи сотрудника
 зеркалятся в `employees` (`entityService` → `mirrorEmployeeReplicaFromEav`), пока строгая реплика
 пуста — переходный фолбэк на EAV.
