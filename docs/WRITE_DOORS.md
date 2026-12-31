@@ -18,7 +18,7 @@
 
 Источник правды — `shared/src/domain/ledgerAuthz.ts` (`SYNC_TABLE_OWNERSHIP`, `TABLE_REQUIREMENT`, `ENTITY_TYPE_REQUIREMENT`, `OPERATION_TYPE_REQUIREMENT`). Таблица ниже — снимок 21.09; расхождение снимка с кодом ловят сторожа `syncTableOwnership.guard.test.ts` (shared: карта ↔ requirement ↔ backstop; backend: карта ↔ проверки в `applyPushBatch`).
 
-Порядок гейтов на пути одной строки: `ensureSyncTable` (имя вне 30 → отказ всего батча) → backstop server-managed (любая роль, включая суперадмина) → backstop `ui_screen` (editor раздела по `section_id` для всех ролей, кроме суперадмина) → backstop строки этапа работ → backstop строки единого списка этапов (шаг 8/4: `work_sheets.edit` ИЛИ `operations.edit`) → backstop защищённых атрибутов → advisory-резерв двигателя → закрытые наряды → editor-уровень раздела → **обход для не-операторских ролей** → requirement по типу/таблице для операторов → подпись в журнал → построчные проверки в `applyPushBatch`.
+Порядок гейтов на пути одной строки: `ensureSyncTable` (имя вне 30 → отказ всего батча) → backstop server-managed (любая роль, включая суперадмина) → backstop `ui_screen`/`ui_screens` (editor раздела по `section_id` для всех ролей, кроме суперадмина) → backstop строки этапа работ → backstop строки единого списка этапов (шаг 8/4: `work_sheets.edit` ИЛИ `operations.edit`) → backstop защищённых атрибутов → advisory-резерв двигателя → закрытые наряды → editor-уровень раздела → **обход для не-операторских ролей** → requirement по типу/таблице для операторов → подпись в журнал → построчные проверки в `applyPushBatch`.
 
 | Таблица | Владение | Кто проверяет | Что клиент может |
 |---|---|---|---|
@@ -54,6 +54,7 @@
 | `directory_tool_properties` | permission | `masterdata.edit` | по праву (офлайн-push); EAV `tool_property` заморожен, триггеры 0171 сняты (B5c-2) |
 | `directory_categories` | server | backstop server-managed + дверь `POST /categories` / `/categories/:id/patch` / `/categories/:id/delete` (`masterdata.edit`) | ничего push'ем; запись только дверью; EAV `category` заморожен (B5d) |
 | `directory_positions` | server | backstop server-managed + дверь `POST /positions` (создание: `masterdata.edit` ИЛИ `employees.create`/`employees.position.edit`), `/positions/:id/patch` и `/positions/:id/delete` (`masterdata.edit`) | ничего push'ем; запись только дверью; EAV `position_ref` заморожен (B5d) |
+| `ui_screens` | row `section_id` | editor раздела по `section_id` в `ledgerAuthzGuard` (все роли, кроме суперадмина) + повторно `sync_policy_denied: ui_screen_section` в `applyPushBatch` | push клиента (офлайн-конструктор); EAV `ui_screen` заморожен (B5d) |
 | `users` | server | backstop server-managed | ничего |
 | `user_section_access` | server | backstop server-managed | ничего |
 | `erp_contract_payment_slots` | permission | `contracts.edit` | по праву (бухгалтерия и планшет в цеху, офлайн) |

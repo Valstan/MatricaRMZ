@@ -252,6 +252,13 @@
   дверью; EAV `position_ref.name/category` заморожены. Read-only замер прода 31.12.2026:
   живых должностей 109 (всего 111), имён 102, `category` у 9, `role` у 426 сотрудников.
 
+- **B5d — `ui_screen` (сделано 31.12.2026, PR #2657):** строгая `ui_screens` (id = `entities.id`,
+  `name`, `section_id`, `spec_json`, `created_by`), миграция `0175` с бэкфиллом EAV; push клиента
+  (офлайн-конструктор), владение `row` по `section_id` — editor раздела в `ledgerAuthzGuard`
+  и повторно в `applyPushBatch`; `uiScreenService` читает/пишет строгую реплику; EAV-коды
+  `ui_screen` заморожены. Read-only замер прода 31.12.2026: живых экранов 2 (разделы
+  `production` и `work_orders`).
+
 ## 2. B6 — вывод четырёх EAV-таблиц из синка
 
 - Объём: снять `entity_types`, `entities`, `attribute_defs`, `attribute_values` из

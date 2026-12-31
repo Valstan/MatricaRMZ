@@ -15,6 +15,7 @@
 **Дыра `ui_screen` в `ledgerAuthz`** — закрыта PR #2654 (построчный editor по `section_id` для всех ролей, кроме суперадмина).
 **B5d — `category`** — PR #2655: строгая `directory_categories`, дверь `/categories`, клиентская реплика, EAV `category` заморожен.
 **B5d — `position_ref`** — PR #2656: строгая `directory_positions`, дверь `/positions`, реплика, EAV `position_ref` заморожен.
+**B5d — `ui_screen`** — PR #2657: строгая `ui_screens`, push клиента, editor по `section_id` в ledger/authz и applyPushBatch, EAV `ui_screen` заморожен.
 
 ## Что сделано в этой сессии
 
@@ -37,10 +38,9 @@
 ## Следующий шаг
 
 **B5d — четыре типа** (см. план §1.4): дыра `ui_screen` в `ledgerAuthz` закрыта PR #2654,
-`category` — PR #2655 (строгая `directory_categories`, дверь `/categories`, реплика, EAV заморожен),
-`position_ref` — PR #2656 (строгая `directory_positions`, дверь `/positions`, реплика, EAV заморожен).
-Следующий шаг — `ui_screen` (отдельный PR; с миграцией таблицы снять fail-open не нужно — дыра закрыта),
-затем `department` (самый большой: отчёты, AI SQL, СИЗ, строгий FK `timesheets.department_id`).
+`category` — PR #2655, `position_ref` — PR #2656, `ui_screen` — PR #2657 (строгая `ui_screens`,
+push клиента, editor по `section_id`, EAV заморожен). Остался `department` (самый большой:
+отчёты, AI SQL, СИЗ, строгий FK `timesheets.department_id`) — следующий отдельный PR.
 После B5d — B6 (вывод EAV из синка, 426 + cold rebuild отставшим).
 
 ## Контекст
