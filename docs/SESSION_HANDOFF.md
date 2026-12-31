@@ -84,9 +84,10 @@ v3-only, вложения в строгие колонки, серверу ар�
   `POST /tx/submit` **до** `applyLedgerTxs` по порогу `SYNC_WRITE_MIN_CLIENT_VERSION` (по умолчанию
   выключен); клиент на 426 ставит постоянное состояние `sync.upgradeRequired`, строки остаются
   `pending`, в `App.tsx` — плашка «Требуется обновление». Пункт `docs/pending/` закрыт.
-- Read-only замер прода 31.12.2026 (из прошлого handoff): живых `department` 23 (всего 38),
-  атрибуты `name` 23 / `code` 9 / `attachments` 2; ссылок `employee.department_id` 475,
-  `tool.department_id` 2, `timesheets.department_id` 3, `ppe_employee_cards.department_id` 154.
+- Read-only замер прода 31.12.2026 — [`evidence/2026-12-31-b6-1c-prod-probe/report.md`](evidence/2026-12-31-b6-1c-prod-probe/report.md).
+- **Письмо brain `2026-12-31-tokenharbor-allowance-contract` обработано 01.01.2027:** не подходит —
+  ключей TokenHarbor не берём (0 совпадений в репо), пул Кармана только по MiniMax-контракту; ответ —
+  [`mailbox/to-brain/2027-01-01-tokenharbor-not-applicable.md`](../mailbox/to-brain/2027-01-01-tokenharbor-not-applicable.md).
 
 ## Следующий шаг
 
