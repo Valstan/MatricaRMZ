@@ -44,6 +44,12 @@ v3-only, вложения в строгие колонки, серверу ар�
   `loadAttrs` / `loadAllEmployeeAttrs` накладываются из строгой строки (`overlayStrictHrAttrs`);
   auth-коды и custom-атрибуты остаются в EAV, `mergeEmployees` остаётся EAV-писателем до B6.1c.
   Пустые карты для карточек без атрибутов не заводятся (читатели пропускают их по `if (!attrs)`).
+- **B6.1b-3c — клиентские читатели на строгой реплике:** `employeeReplica` получил
+  `listEmployeeRowsReplica` / `getEmployeeRowReplica` / `getEmployeeRowsByIdsReplica` /
+  `employeeDisplayNameFromRow` / `overlayEmployeeAttributes`; переведены `entityService`
+  (`listEntitiesByType`, `listEntitiesByTypeWithAttrs`, `getEntityDetails`,
+  `getEntityDisplayName`), `cardContentSearchService`, `fileSearchReferenceService`,
+  `toolsService`, `supplyRequestService.getUserEmployeeProfile`. Фолбэк на EAV сохранён.
 - **B5d — `department`:** строгая таблица, миграция `0176`, серверная дверь `/departments`
   (`directoryDepartmentStrictService`), публикатор словарей и sync-карты, заморозка EAV `department`,
   клиентская реплика `directoryDepartmentsReplica` (включая EAV-остаток `attachments`),
@@ -56,11 +62,10 @@ v3-only, вложения в строгие колонки, серверу ар�
 
 ## Следующий шаг
 
-**B6.1b-3c — клиент:** `admin:entities:listByEntityType*` / `admin:entities:get` (ветка employee
-через `employeeReplica`), `cardContentSearchService`, `fileSearchReferenceService`, `toolsService`
-(`getUserDepartmentId`, `getEmployeeNamesById`, `listEmployeesForTools`),
-`supplyRequestService.getUserEmployeeProfile`, `erpService.localMasterdataOptions('employee')`.
-`sectionGate` — после 426. Затем **B6.1c** — писатели и заморозка EAV `employee`, далее B6.2–B6.5.
+**B6.1c — писатели и заморозка EAV `employee`:** клиентские `employees:setAttr` /
+`employees:card:save` (`employeeCardWrite`) и серверные двери — push `employees`
+(ownership/permission как у EAV `employee`), снять триггеры зеркала `0177`, заморозить
+HR-коды в `eavFreeze`. `sectionGate`/membership — после 426. Далее B6.2–B6.5.
 B5d закрыт (#2658) — новых читателей EAV `department` не заводить.
 
 ## Контекст

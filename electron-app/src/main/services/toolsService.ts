@@ -17,6 +17,12 @@ import {
 } from '../database/schema.js';
 import { formatMoscowDate } from '../utils/dateUtils.js';
 import { getDepartmentNamesByIdReplica } from './directoryDepartmentsReplica.js';
+import {
+  employeeDisplayNameFromRow,
+  getEmployeeRowReplica,
+  getEmployeeRowsByIdsReplica,
+  listEmployeeRowsReplica,
+} from './employeeReplica.js';
 
 const TOOL_TYPE_CODE = 'tool';
 const TOOL_PROPERTY_TYPE_CODE = 'tool_property';
@@ -127,6 +133,9 @@ async function getAttributeDefIdByCode(db: BetterSQLite3Database, entityTypeId: 
 }
 
 async function getUserDepartmentId(db: BetterSQLite3Database, userId: string): Promise<string | null> {
+  // B6.1b-3c: подразделение сотрудника — из строгой реплики; EAV остаётся фолбэком.
+  const strict = await getEmployeeRowReplica(db, userId);
+  if (strict) return strict.departmentId ? String(strict.departmentId) : null;
   const employeeTypeId = await getEntityTypeIdByCode(db, 'employee');
   if (!employeeTypeId) return null;
   const defId = await getAttributeDefIdByCode(db, employeeTypeId, 'department_id');
@@ -149,22 +158,31 @@ async function getDepartmentNamesById(db: BetterSQLite3Database, ids: string[]):
 async function getEmployeeNamesById(db: BetterSQLite3Database, ids: string[]): Promise<Record<string, string>> {
   const unique = Array.from(new Set(ids.map((id) => String(id)).filter(Boolean)));
   if (unique.length === 0) return {};
+  // B6.1b-3c: ФИО — из строгой реплики; EAV остаётся фолбэком для id без строки.
+  const out: Record<string, string> = {};
+  const strictRows = await getEmployeeRowsByIdsReplica(db, unique);
+  for (const row of strictRows) {
+    const name = employeeDisplayNameFromRow(row);
+    if (name) out[String(row.id)] = name;
+  }
+  const rest = unique.filter((id) => !out[id]);
+  if (rest.length === 0) return out;
   const employeeTypeId = await getEntityTypeIdByCode(db, 'employee');
-  if (!employeeTypeId) return {};
+  if (!employeeTypeId) return out;
   const nameDefId =
     (await getAttributeDefIdByCode(db, employeeTypeId, 'full_name')) ??
     (await getAttributeDefIdByCode(db, employeeTypeId, 'name'));
-  if (!nameDefId) return {};
+  if (!nameDefId) return out;
   const rows = await db
     .select({ entityId: attributeValues.entityId, valueJson: attributeValues.valueJson })
     .from(attributeValues)
-    .where(and(inArray(attributeValues.entityId, unique), eq(attributeValues.attributeDefId, nameDefId), isNull(attributeValues.deletedAt)))
+    .where(and(inArray(attributeValues.entityId, rest), eq(attributeValues.attributeDefId, nameDefId), isNull(attributeValues.deletedAt)))
     .limit(20_000);
   return rows.reduce<Record<string, string>>((acc, r) => {
     const val = r.valueJson ? safeJsonParse(String(r.valueJson)) : null;
     if (val != null && val !== '') acc[String(r.entityId)] = String(val);
     return acc;
-  }, {});
+  }, out);
 }
 
 async function getToolTypeId(db: BetterSQLite3Database) {
@@ -1174,6 +1192,22 @@ export async function listEmployeesForTools(
   departmentId?: string | null,
 ): Promise<{ ok: true; employees: Array<{ id: string; label: string; departmentId: string | null }> } | { ok: false; error: string }> {
   try {
+    // B6.1b-3c: список сотрудников для инструмента — из строгой реплики; EAV остаётся
+    // фолбэком (строгой таблицы может не быть или она пуста).
+    const strictRows = await listEmployeeRowsReplica(db, 50_000);
+    if (strictRows) {
+      const out: Array<{ id: string; label: string; departmentId: string | null }> = [];
+      for (const row of strictRows) {
+        const entityId = String(row.id);
+        const employmentStatus = String(row.employmentStatus ?? '').trim().toLowerCase();
+        if (employmentStatus && employmentStatus.includes('уволен')) continue;
+        const depId = row.departmentId ? String(row.departmentId) : null;
+        if (departmentId && depId !== departmentId) continue;
+        out.push({ id: entityId, label: employeeDisplayNameFromRow(row) || entityId, departmentId: depId });
+      }
+      out.sort((a, b) => a.label.localeCompare(b.label, 'ru'));
+      return { ok: true as const, employees: out };
+    }
     const employeeTypeId = await getEntityTypeIdByCode(db, 'employee');
     if (!employeeTypeId) return { ok: true as const, employees: [] };
     const rows = await db

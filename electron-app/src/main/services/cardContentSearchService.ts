@@ -5,6 +5,7 @@ import { ENGINE_INVENTORY_STAGE, type GlobalSearchHit } from '@matricarmz/shared
 
 import { attributeValues, operations } from '../database/schema.js';
 import { readInventoryRowsForOperations } from './engineInventoryLinesReplica.js';
+import { employeeAttributesFromRow, getEmployeeRowsByIdsReplica } from './employeeReplica.js';
 import { SearchCancelledError } from './searchAbort.js';
 
 // Bottom list filter, tier-2 (docs/plans/list-bottom-filter-and-global-search-2026-07.md):
@@ -69,6 +70,17 @@ export async function searchEntityCardContent(
         const arr = textById.get(String(r.entityId)) ?? [];
         arr.push(String(r.valueJson).toLowerCase());
         textById.set(String(r.entityId), arr);
+      }
+      // B6.1b-3c: HR-поля сотрудников — из строгой реплики employees (EAV-значения остаются
+      // как фолбэк и для прочих типов).
+      const strictRows = await getEmployeeRowsByIdsReplica(db, chunk);
+      for (const row of strictRows) {
+        const arr = textById.get(String(row.id)) ?? [];
+        for (const value of Object.values(employeeAttributesFromRow(row))) {
+          if (value == null || value === '') continue;
+          arr.push(typeof value === 'string' ? value.toLowerCase() : JSON.stringify(value).toLowerCase());
+        }
+        textById.set(String(row.id), arr);
       }
       scanned = Math.min(entityIds.length, i + CHUNK);
       if (onProgress) onProgress({ scanned, total: entityIds.length, found: matchCollected(textById, q).length });

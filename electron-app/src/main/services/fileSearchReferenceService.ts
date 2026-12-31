@@ -19,6 +19,7 @@ import {
   erpContracts,
   erpEngineCards,
 } from '../database/schema.js';
+import { employeeDisplayNameFromRow, getEmployeeRowsByIdsReplica } from './employeeReplica.js';
 
 /** Дефы, в которых лежит «название» сущности — по порядку предпочтения. */
 const LABEL_DEF_CODES = ['name', 'full_name', 'number', 'engine_number', 'short_name', 'title'] as const;
@@ -49,8 +50,8 @@ export async function resolveReferenceLabels(
   const out: Record<string, string> = {};
   if (ids.length === 0) return out;
 
-  // 1) Строгие таблицы: там каноническое имя (номер договора, название заказчика).
-  const [cards, contracts, counterparties] = await Promise.all([
+  // 1) Строгие таблицы: там каноническое имя (номер договора, название заказчика, ФИО сотрудника).
+  const [cards, contracts, counterparties, employeeRows] = await Promise.all([
     db
       .select({ id: erpEngineCards.id, number: erpEngineCards.engineNumber })
       .from(erpEngineCards)
@@ -63,6 +64,8 @@ export async function resolveReferenceLabels(
       .select({ id: erpCounterparties.id, name: erpCounterparties.name })
       .from(erpCounterparties)
       .where(inArray(erpCounterparties.id, ids)),
+    // B6.1b-3c: сотрудники — из строгой реплики; таблицы может не быть (старый клиент).
+    getEmployeeRowsByIdsReplica(db, ids),
   ]);
   for (const row of cards) {
     const value = String(row.number ?? '').trim();
@@ -74,6 +77,10 @@ export async function resolveReferenceLabels(
   }
   for (const row of counterparties) {
     const value = String(row.name ?? '').trim();
+    if (value) out[String(row.id)] = value;
+  }
+  for (const row of employeeRows) {
+    const value = employeeDisplayNameFromRow(row);
     if (value) out[String(row.id)] = value;
   }
 
