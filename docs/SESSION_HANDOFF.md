@@ -39,21 +39,13 @@ v3-only, вложения в строгие колонки, серверу ар�
   `necessity` + 2 разведчика) — [`council/2026-12-31-b6-1c-employee-writers/`](council/2026-12-31-b6-1c-employee-writers/).
   Вердикт: шаг делится на обратимую подготовку (B6.1c-0) и необратимый флип (B6.1c-1); найдена утечка
   `birth_date`/`hire_date` через строгую `employees` на pull (грабля M283).
-- **B6.1c-0 (PR #2666) — обратимая подготовка к флипу писателей:**
-  - Приватность pull: `redactHrSensitiveEmployeeColumns` (`shared/src/domain/employeeAttrVisibility.ts`,
-    выводится из `HR_SENSITIVE_EMPLOYEE_ATTR_CODES`) + `makePullRowRedactor` в
-    `backend-api/src/services/sync/pullReadFilter.ts`, применён на `/state/query`, `/state/snapshot`,
-    `/state/changes` (пересборка `payload_json`) и `/row-history` (редактирование до подсчёта
-    `changed_keys`). Чужая строка оператора ⇒ `birth_date`/`hire_date` = `null`; своя строка и
-    не-операторские роли не трогаются. Грабля M283 закрыта этим PR.
-  - `employees:get` — один путь чтения: EAV + overlay (`getEntityDetails`), реплика только как фолбэк;
-    пустая карточка для deferred-create (раньше реплика отдавала только HR-колонки и сохранение
-    затирало custom).
-  - `employees:card:save` добавлен в `sectionGate` (`PREFIX_RULES` → `people`, `WRITE_CHANNELS`).
-  - `syncRejected.ts`: `forbidden:frozen_eav_attr:*` читается как «поле переехало в строгую таблицу —
-    обновите программу, повтор не поможет». Кнопка «Отбросить» для `attribute_values` **не** делалась —
-    [pending/knopka-otbrosit-dlya-attribute-values-ne-sdelana-b6-1c.md](pending/knopka-otbrosit-dlya-attribute-values-ne-sdelana-b6-1c.md).
-  - Новый сторож `electron-app/src/main/services/employeeCardRead.guard.test.ts`.
+- **B6.1c-0 (PR #2666) — обратимая подготовка к флипу писателей:** приватность pull
+  (`redactHrSensitiveEmployeeColumns` + `makePullRowRedactor` на `/state/query|snapshot|changes` и
+  `/row-history`; чужая строка оператора ⇒ `birth_date`/`hire_date` = `null`) — грабля M283 закрыта;
+  `employees:get` — один путь чтения (EAV + overlay, реплика как фолбэк); `employees:card:save` в
+  `sectionGate`; `syncRejected.ts` объясняет `forbidden:frozen_eav_attr:*`; кнопка «Отбросить» для
+  `attribute_values` не делалась ([pending](pending/knopka-otbrosit-dlya-attribute-values-ne-sdelana-b6-1c.md));
+  сторож `employeeCardRead.guard.test.ts`.
 - **Решения владельца по B6.1c (31.12.2026) и read-only замер прода** —
   [`council/2026-12-31-b6-1c-employee-writers/40-owner-decisions.md`](council/2026-12-31-b6-1c-employee-writers/40-owner-decisions.md),
   отчёт — [`evidence/2026-12-31-b6-1c-prod-probe/report.md`](evidence/2026-12-31-b6-1c-prod-probe/report.md):
@@ -63,16 +55,12 @@ v3-only, вложения в строгие колонки, серверу ар�
   447 живых сотрудников / 8909 строк атрибутов; строгой `employees` на проде нет; HR-атрибуты за
   30 дней менялись 147 строками за три дня; серверных таблиц отклонённых строк нет, все
   `attribute_values` в `synced`.
-- **Совет по порогу 426 и cold rebuild (31.12.2026, тройка + скептик)** —
+- **Совет по порогу 426 и cold rebuild (31.12.2026)** —
   [`council/2026-12-31-b6-426-park-threshold/`](council/2026-12-31-b6-426-park-threshold/):
-  порог B6.1c-1 — **факт по версии сборки**, а не новый гейт (замер `client_settings` после релиза с
-  B6.1a–c0); сегодняшний 426 протокольный и порогом служить не может (на проде `SYNC_V2_ENFORCE=1`,
-  0 попаданий за 14 дней). Порядок до флипа: expand `0166`–`0177` → релиз B6.1a–c0 → замер → флип
-  одним окном; `0178` не в репозиторий до зелёного порога, снапшот БД до `0178` обязателен. Cold
-  rebuild как общее предусловие не нужен, только новой сборкой. **Найдена грабля M284:** полный pull
-  не чистит строгие реплики. Клиент: 426 → состояние `upgrade_required` + плашка (сигнал, не барьер).
-  Вынесено владельцу: судьба неактивных машин; нужен ли барьер на двери записи (по коду 426 на push
-  оставляет строки `pending` — `syncService.ts:6958-7148`) — **решено 31.12.2026, см. ниже**.
+  порог B6.1c-1 — **факт по версии сборки**, новый гейт не пишем; до флипа expand `0166`–`0177` →
+  релиз B6.1a–c0 → замер → флип одним окном, `0178` не в репозиторий до зелёного порога, снапшот БД
+  до `0178` обязателен. Найдена грабля M284; клиент: 426 → `upgrade_required` + плашка (сигнал,
+  не барьер). Судьба неактивных машин и барьер на двери записи — решены владельцем 31.12.2026.
 - **Решения владельца 31.12.2026 по порогу 426** (записаны в план B6, §«Порог B6.1c-1»): (1) потерю
   офлайн-очередей неактивных машин принимаем; (2) барьер 426 на `POST /tx/submit` и (3) плашку
   `upgrade_required` строим вместе с релизом B6.1a–c0; (4) M284 — отдельным PR. Все четыре сделаны.
@@ -124,8 +112,8 @@ B5d закрыт (#2658) — новых читателей EAV `department` не
 - План B5: [`plans/track-b-b5-b6-design-2026-12.md`](plans/track-b-b5-b6-design-2026-12.md) §1.4, §2.
 - План B6: [`plans/b6-eav-sync-cutover-2026-12.md`](plans/b6-eav-sync-cutover-2026-12.md).
 - PR нитки: #2666 (`b1f57f14`), #2667 (`8fed074a`), #2668 (`bafa8b2a`), #2669 (`1e5efb89`, M284),
-  #2670 (`228c6559`, барьер 426 + плашка `upgrade_required`) и #2671 (docs: точность handoff +
-  отчёт стендовой проверки двери 426) слиты в `main`.
+  #2670 (`228c6559`, барьер 426 + плашка `upgrade_required`), #2671–#2673 (docs: точность handoff,
+  стенд по 426/плашке и по M284) и #2674 (ответ brain про TokenHarbor) слиты в `main`.
 - Прод: v3.176.0; миграции `0166`–`0177` на прод не накатывались.
 
 ## Не забыть
@@ -145,3 +133,6 @@ B5d закрыт (#2658) — новых читателей EAV `department` не
   `user_settings`; `employees` — только HR-поля, пока pull-only; push и заморозка — B6.1c.
 - **Мягкий диалог дублей** в `SimpleMasterdataDetailsPage` всё ещё читает EAV; жёсткий дубль
   отбивает дверь услуг. Кандидат на отдельную нитку.
+- **Очередь промтов КАРМАНА:** 01.01.2027 владелец велел архивировать пачку из 46 авто-событий;
+  причины не устранены (баланс платного страхователя DeepSeek, пустота пула MiniMax) — события
+  будут приходить снова.
