@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 
 import type { EntityDetails } from '@matricarmz/shared';
@@ -185,6 +185,72 @@ export function employeeAttributesFromRow(row: EmployeeRow): Record<string, unkn
     max_login: row.maxLogin ?? null,
     merged_into: row.mergedInto ?? null,
   };
+}
+
+/** Коды, которые живут в строгой реплике (HR-поля карточки). */
+export const EMPLOYEE_HR_CODES = Object.keys(employeeAttributesFromRow({} as EmployeeRow));
+
+/** Отображаемое ФИО: полное или собранное из частей. */
+export function employeeDisplayNameFromRow(row: EmployeeRow): string {
+  const full = String(row.fullName ?? '').trim();
+  if (full) return full;
+  return [row.lastName, row.firstName, row.middleName]
+    .map((p) => String(p ?? '').trim())
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * Наложить HR-коды строгой строки на карту атрибутов (B6.1b-3c): значения берутся из
+ * `employees`, пустые — удаляют код (зеркало собирается из живых EAV-значений).
+ * Auth-коды (`login`, `system_role`, …) и прочие EAV-атрибуты остаются как есть.
+ */
+export function overlayEmployeeAttributes(attrs: Record<string, unknown>, row: EmployeeRow): void {
+  const strict = employeeAttributesFromRow(row);
+  for (const code of EMPLOYEE_HR_CODES) {
+    const value = strict[code];
+    if (value == null || value === '') delete attrs[code];
+    else attrs[code] = value;
+  }
+}
+
+/** Живые строки строгой реплики; `null` — таблицы нет или она пуста (читатель падает на EAV). */
+export async function listEmployeeRowsReplica(
+  db: BetterSQLite3Database,
+  limit = 5000,
+): Promise<EmployeeRow[] | null> {
+  const rows = await db
+    .select()
+    .from(employees)
+    .where(isNull(employees.deletedAt))
+    .orderBy(desc(employees.updatedAt))
+    .limit(limit)
+    .catch(() => [] as EmployeeRow[]);
+  return rows.length > 0 ? rows : null;
+}
+
+/** Строка строгой реплики по id; `null` — строки нет или таблицы нет. */
+export async function getEmployeeRowReplica(db: BetterSQLite3Database, id: string): Promise<EmployeeRow | null> {
+  const employeeId = String(id ?? '').trim();
+  if (!employeeId) return null;
+  const rows = await db
+    .select()
+    .from(employees)
+    .where(eq(employees.id, employeeId))
+    .limit(1)
+    .catch(() => [] as EmployeeRow[]);
+  return rows[0] ?? null;
+}
+
+/** Строки строгой реплики по списку id (только найденные). */
+export async function getEmployeeRowsByIdsReplica(db: BetterSQLite3Database, ids: string[]): Promise<EmployeeRow[]> {
+  const unique = Array.from(new Set(ids.map((v) => String(v ?? '').trim()).filter(Boolean)));
+  if (unique.length === 0) return [];
+  return db
+    .select()
+    .from(employees)
+    .where(inArray(employees.id, unique))
+    .catch(() => [] as EmployeeRow[]);
 }
 
 export async function getEmployeeDetailsReplica(

@@ -7,6 +7,7 @@ import { canActByPosition, canSignAsDepartmentHead, SystemIds } from '@matricarm
 
 import { attributeDefs, attributeValues, auditLog, entities, entityTypes, erpNomenclature, operations } from '../database/schema.js';
 import { getDepartmentNamesByIdReplica } from './directoryDepartmentsReplica.js';
+import { getEmployeeRowReplica } from './employeeReplica.js';
 
 // Важно: engine_entity_id в sync контракте — UUID. Для заявок используем фиксированный UUID “контейнера”.
 const SUPPLY_REQUESTS_CONTAINER_ID = SystemIds.SupplyRequestsContainerEntityId;
@@ -180,6 +181,15 @@ export async function getUserEmployeeProfile(
   db: BetterSQLite3Database,
   userId: string,
 ): Promise<{ position: string; fullName: string; departmentId: string | null }> {
+  // B6.1b-3c: профиль сотрудника — из строгой реплики; EAV остаётся фолбэком.
+  const strict = await getEmployeeRowReplica(db, userId);
+  if (strict) {
+    return {
+      position: String(strict.role ?? '').trim(),
+      fullName: String(strict.fullName ?? '').trim(),
+      departmentId: strict.departmentId ? String(strict.departmentId) : null,
+    };
+  }
   const employeeTypeId = await getEntityTypeIdByCode(db, 'employee');
   if (!employeeTypeId) return { position: '', fullName: '', departmentId: null };
 

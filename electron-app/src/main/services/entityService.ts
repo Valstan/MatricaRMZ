@@ -22,6 +22,13 @@ import type { DuplicateBlockReason } from '@matricarmz/shared';
 
 import { attributeDefs, attributeValues, entities, entityTypes, operations, erpContractPaymentSlots, erpEngineAssemblyBomBrandLinks } from '../database/schema.js';
 import { isEmployeeTypeId, mirrorEmployeeReplicaFromEav } from './employeeReplica.js';
+import {
+  employeeAttributesFromRow,
+  employeeDisplayNameFromRow,
+  getEmployeeRowReplica,
+  listEmployeeRowsReplica,
+  overlayEmployeeAttributes,
+} from './employeeReplica.js';
 import type { EntityDetails, EntityListItem, IncomingReferenceGroup } from '@matricarmz/shared';
 
 function nowMs() {
@@ -92,6 +99,33 @@ function valueToSearchText(value: unknown): string {
 }
 
 export async function listEntitiesByType(db: BetterSQLite3Database, entityTypeId: string): Promise<EntityListItem[]> {
+  // B6.1b-3c: сотрудники — из строгой реплики employees; EAV остаётся фолбэком
+  // (строгой таблицы может не быть или она пуста).
+  if (await isEmployeeTypeId(db, entityTypeId).catch(() => false)) {
+    const strictRows = await listEmployeeRowsReplica(db, 2000);
+    if (strictRows) {
+      return strictRows
+        .map((row) => {
+          const attrs = employeeAttributesFromRow(row);
+          const searchText = Object.values(attrs)
+            .map((value) => valueToSearchText(value))
+            .filter(Boolean)
+            .join(' ')
+            .trim();
+          const displayName = employeeDisplayNameFromRow(row);
+          return {
+            id: String(row.id),
+            typeId: String(entityTypeId),
+            updatedAt: Number(row.updatedAt ?? 0),
+            syncStatus: String(row.syncStatus ?? 'synced'),
+            ...(displayName ? { displayName } : {}),
+            ...(searchText ? { searchText } : {}),
+          } as EntityListItem;
+        })
+        .sort((a, b) => b.updatedAt - a.updatedAt);
+    }
+  }
+
   const rows = await db
     .select()
     .from(entities)
@@ -245,6 +279,16 @@ export async function listEntitiesByTypeWithAttrs(
     if (!target || !code || !value.valueJson) continue;
     target.attributes[code] = safeJsonParse(String(value.valueJson));
   }
+  // B6.1b-3c: HR-коды сотрудника — из строгой реплики (auth и прочие коды остаются в EAV).
+  if (await isEmployeeTypeId(db, entityTypeId).catch(() => false)) {
+    const strictRows = await listEmployeeRowsReplica(db, 5000);
+    if (strictRows) {
+      for (const row of strictRows) {
+        const target = byId.get(String(row.id));
+        if (target) overlayEmployeeAttributes(target.attributes, row);
+      }
+    }
+  }
   return [...byId.values()];
 }
 
@@ -270,6 +314,11 @@ export async function getEntityDetails(db: BetterSQLite3Database, id: string, fa
       .where(and(eq(attributeValues.entityId, id), eq(attributeValues.attributeDefId, defId)))
       .limit(1);
     if (v[0]?.valueJson) attrs[code] = safeJsonParse(String(v[0].valueJson));
+  }
+  // B6.1b-3c: HR-коды карточки сотрудника — из строгой реплики (generic AdminPage).
+  if (await isEmployeeTypeId(db, String(e[0].typeId)).catch(() => false)) {
+    const strict = await getEmployeeRowReplica(db, id);
+    if (strict) overlayEmployeeAttributes(attrs, strict);
   }
 
   return {
@@ -549,6 +598,11 @@ type IncomingLinkRow = {
 export type IncomingLinkInfo = Omit<IncomingLinkRow, 'valueId'> & { fromEntityDisplayName: string | null };
 
 async function getEntityDisplayName(db: BetterSQLite3Database, entityId: string, entityTypeId: string): Promise<string | null> {
+  // B6.1b-3c: ФИО сотрудника — из строгой реплики; EAV остаётся фолбэком.
+  if (await isEmployeeTypeId(db, entityTypeId).catch(() => false)) {
+    const strict = await getEmployeeRowReplica(db, entityId);
+    if (strict) return employeeDisplayNameFromRow(strict) || null;
+  }
   const { byCode } = await getDefsByType(db, entityTypeId);
   const labelKeys = ['name', 'number', 'engine_number', 'full_name'];
   const labelDefId = labelKeys.map((k) => byCode[k]).find(Boolean) ?? null;

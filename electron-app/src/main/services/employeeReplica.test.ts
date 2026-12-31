@@ -3,6 +3,13 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { describe, expect, it } from 'vitest';
 
 import { getEmployeeDetailsReplica, mirrorEmployeeReplicaFromEav } from './employeeReplica.js';
+import {
+  employeeDisplayNameFromRow,
+  getEmployeeRowReplica,
+  getEmployeeRowsByIdsReplica,
+  listEmployeeRowsReplica,
+  overlayEmployeeAttributes,
+} from './employeeReplica.js';
 
 function makeDb() {
   const sqlite = new Database(':memory:');
@@ -91,5 +98,54 @@ describe('employeeReplica', () => {
     sqlite.prepare("INSERT INTO entities (id, type_id, created_at, updated_at) VALUES ('g1', 't-eng', 1, 1)").run();
     await mirrorEmployeeReplicaFromEav(db, 'g1');
     expect((sqlite.prepare("SELECT count(*) AS n FROM employees WHERE id='g1'").get() as any).n).toBe(0);
+  });
+
+  it('B6.1b-3c: читатели строгой реплики (список, строка, пачка по id)', async () => {
+    const { sqlite, db } = makeDb();
+    setAttr(sqlite, 'e1', 'd-last', 'Иванов');
+    setAttr(sqlite, 'e1', 'd-full', 'Иванов Иван Иванович');
+    setAttr(sqlite, 'e1', 'd-dept', 'd-1');
+    await mirrorEmployeeReplicaFromEav(db, 'e1');
+
+    const rows = await listEmployeeRowsReplica(db);
+    expect(rows?.length).toBe(1);
+    const row = await getEmployeeRowReplica(db, 'e1');
+    expect(row?.fullName).toBe('Иванов Иван Иванович');
+    expect(await getEmployeeRowReplica(db, 'нет-такого')).toBeNull();
+    const byIds = await getEmployeeRowsByIdsReplica(db, ['e1', 'нет-такого']);
+    expect(byIds.map((r) => String(r.id))).toEqual(['e1']);
+    expect(employeeDisplayNameFromRow(row!)).toBe('Иванов Иван Иванович');
+  });
+
+  it('B6.1b-3c: overlayEmployeeAttributes заменяет HR-коды и не трогает auth/custom', async () => {
+    const { sqlite, db } = makeDb();
+    setAttr(sqlite, 'e1', 'd-full', 'Иванов Иван Иванович');
+    setAttr(sqlite, 'e1', 'd-role', 'Слесарь');
+    await mirrorEmployeeReplicaFromEav(db, 'e1');
+    const row = await getEmployeeRowReplica(db, 'e1');
+    const attrs: Record<string, unknown> = {
+      full_name: 'Старое ФИО',
+      role: 'Старая должность',
+      login: 'oper',
+      system_role: 'employee',
+      custom_code: 'x',
+      middle_name: 'Лишнее',
+    };
+    overlayEmployeeAttributes(attrs, row!);
+    expect(attrs).toEqual({
+      full_name: 'Иванов Иван Иванович',
+      role: 'Слесарь',
+      login: 'oper',
+      system_role: 'employee',
+      custom_code: 'x',
+    });
+  });
+
+  it('B6.1b-3c: без таблицы employees читатели отдают пусто (читатель падает на EAV)', async () => {
+    const sqlite = new Database(':memory:');
+    const db = drizzle(sqlite);
+    expect(await listEmployeeRowsReplica(db)).toBeNull();
+    expect(await getEmployeeRowReplica(db, 'e1')).toBeNull();
+    expect(await getEmployeeRowsByIdsReplica(db, ['e1'])).toEqual([]);
   });
 });

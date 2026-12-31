@@ -104,10 +104,16 @@ Matrica4 читают строгие таблицы. Цель — предусл
    скрипты `addWorkshopEmployees` / `backfillEmployeePositions`. Побочный эффект:
    `lastPositionTransfer` в личной карточке СИЗ начал видеть переводы (EAV-путь отдавал
    строку разобранного массива и молча терял их).
-   Осталось в B6.1b-3: **3c** — клиент: AdminPage (`admin:entities:listByEntityType*` / `admin:entities:get`), глобальный поиск
-   (`cardContentSearchService`, `fileSearchReferenceService`), `toolsService`,
-   `supplyRequestService`, `erpService.localMasterdataOptions('employee')`;
-   `sectionGate` — после 426. Затем B6.1c — писатели и заморозка EAV.
+   Осталось в B6.1b-3: `sectionGate` — после 426. Затем B6.1c — писатели и заморозка EAV.
+   **B6.1b-3c (клиентские читатели):** `employeeReplica` получил `listEmployeeRowsReplica`,
+   `getEmployeeRowReplica`, `getEmployeeRowsByIdsReplica`, `employeeDisplayNameFromRow`,
+   `overlayEmployeeAttributes`; на строгую реплику переведены `entityService`
+   (`listEntitiesByType`, `listEntitiesByTypeWithAttrs`, `getEntityDetails`,
+   `getEntityDisplayName` — generic AdminPage и `erpService.localMasterdataOptions('employee')`),
+   `cardContentSearchService` (поиск по содержимому карточек), `fileSearchReferenceService`
+   (подписи ссылок), `toolsService` (`getUserDepartmentId`, `getEmployeeNamesById`,
+   `listEmployeesForTools`), `supplyRequestService.getUserEmployeeProfile`.
+   Переходный фолбэк на EAV сохранён везде (нет таблицы/строки ⇒ старый путь).
    **B6.1b-3b (`employeeDedupeService`):** HR-коды (`full_name`, `personnel_number`, `role`,
    `hire_date`, `birth_date`, `merged_into`, …) в картах атрибутов `loadAttrs` /
    `loadAllEmployeeAttrs` берутся из строгой `employees` через `overlayStrictHrAttrs`

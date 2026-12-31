@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
+import { employees } from '../database/schema.js';
 import { searchEntityCardContent } from './cardContentSearchService.js';
 
 // Тир-2 списков (владелец 10.10.2026): без кнопки «≈ Похожие» — только подряд
 // идущее вхождение всего запроса (с точностью до разделителей). Слова из разных
 // мест карточки — уже похожее.
-function mockDb(rows: Array<{ entityId: string; valueJson: string }>) {
+function mockDb(
+  rows: Array<{ entityId: string; valueJson: string }>,
+  strictRows: Array<Record<string, unknown>> = [],
+) {
   return {
     select: () => ({
-      from: () => ({
-        where: async () => rows,
+      from: (table: unknown) => ({
+        where: async () => (table === employees ? strictRows : rows),
       }),
     }),
   } as any;
@@ -36,5 +40,13 @@ describe('searchEntityCardContent — точный тир-2', () => {
     ]);
     const r = await searchEntityCardContent(db, { entityIds: ['e1'], q: 'ямз турбо' });
     expect(r).toEqual({ ok: true, ids: [] });
+  });
+
+  it('B6.1b-3c: находит сотрудника по HR-полям строгой реплики', async () => {
+    const db = mockDb([], [{ id: 'emp1', fullName: 'Иванов Иван Иванович', personnelNumber: '00675', role: 'Слесарь' }]);
+    const r = await searchEntityCardContent(db, { entityIds: ['emp1'], q: 'иванов иван' });
+    expect(r).toEqual({ ok: true, ids: ['emp1'] });
+    const byPersonnel = await searchEntityCardContent(db, { entityIds: ['emp1'], q: '00675' });
+    expect(byPersonnel).toEqual({ ok: true, ids: ['emp1'] });
   });
 });
