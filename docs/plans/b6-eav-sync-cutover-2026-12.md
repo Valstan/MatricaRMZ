@@ -80,6 +80,12 @@ Matrica4 читают строгие таблицы. Цель — предусл
    перевести на неё `employeeService`, `employeeAuthService` (профильные/auth-поля), отчёты, AdminPage,
    `employeeDedupe`/`employeeMerge`, `sectionGate`; `erp_employee_cards` остаётся зеркалом СИЗ (не источник
    HR-карточки). Закрывает главный блокер B6 и снимает EAV `employee`.
+   **B6.1a (сделано 31.12.2026, PR #2660):** `employees` с полями HR-карточки (ФИО, роль, статус, даты,
+   табельный, цех/подразделение/категория, переводы/вложения JSON, размеры СИЗ, мессенджеры),
+   миграция `0177` с бэкфиллом и триггерами EAV→employees, pull-only синк, публикатор
+   `toEmployeeInput`, клиентская реплика; auth/настройки остаются в строгих
+   `users`/`user_credentials`/`user_section_access`/`user_settings`. EAV `employee` пока источник
+   правды; читатели и писатели — B6.1b/c.
 3. **B6.2 — читатели уже мигрированных доменов.** Reports snapshot → строгие таблицы; снять EAV-фолбэки
    карточек двигателя, платежей, отчётов; перенести остатки `attachments`/`photos`/`part_ids` в строгие
    колонки или отдельный механизм; проверить серверные AI/audit/deleted-readers.

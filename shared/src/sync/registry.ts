@@ -51,6 +51,7 @@ import {
   ppeCollectiveRowSchema,
   ppeCollectiveLineRowSchema,
   erpEmployeeCardRowSchema,
+  employeeRowSchema,
   ppeOccupationRefRowSchema,
   ppeNormLineSpecRowSchema,
   ppeEmployeeCardRowSchema,
@@ -840,6 +841,32 @@ const ERP_EMPLOYEE_CARD_FIELDS = withBase(
   { db: 'isActive', dto: 'is_active' },
 );
 
+const EMPLOYEE_FIELDS = withBase(
+  { db: 'lastName', dto: 'last_name' },
+  { db: 'firstName', dto: 'first_name' },
+  { db: 'middleName', dto: 'middle_name' },
+  { db: 'fullName', dto: 'full_name' },
+  { db: 'role', dto: 'role' },
+  { db: 'employmentStatus', dto: 'employment_status' },
+  { db: 'birthDate', dto: 'birth_date' },
+  { db: 'hireDate', dto: 'hire_date' },
+  { db: 'terminationDate', dto: 'termination_date' },
+  { db: 'personnelNumber', dto: 'personnel_number' },
+  { db: 'workshopId', dto: 'workshop_id' },
+  { db: 'departmentId', dto: 'department_id' },
+  { db: 'categoryId', dto: 'category_id' },
+  { db: 'sectionId', dto: 'section_id' },
+  { db: 'ceh', dto: 'ceh' },
+  { db: 'attachmentsJson', dto: 'attachments_json' },
+  { db: 'transfersJson', dto: 'transfers_json' },
+  { db: 'ppeSizeClothes', dto: 'ppe_size_clothes' },
+  { db: 'ppeHeight', dto: 'ppe_height' },
+  { db: 'ppeSizeShoes', dto: 'ppe_size_shoes' },
+  { db: 'telegramLogin', dto: 'telegram_login' },
+  { db: 'maxLogin', dto: 'max_login' },
+  { db: 'mergedInto', dto: 'merged_into' },
+);
+
 // Умолчания подписей (PR-5). withBase добавляет
 // id/created_at/updated_at/deleted_at/last_server_seq/sync_status сам.
 const SIGNATURE_DEFAULT_FIELDS = withBase(
@@ -1511,6 +1538,14 @@ const ENTRIES: readonly SyncTableEntry[] = [
     ledgerName: SyncTableName.ErpEmployeeCards,
     schema: erpEmployeeCardRowSchema,
     fields: ERP_EMPLOYEE_CARD_FIELDS,
+    conflictTarget: ['id'],
+    dependsOn: [],
+  },
+  {
+    syncName: SyncTableName.Employees,
+    ledgerName: SyncTableName.Employees,
+    schema: employeeRowSchema,
+    fields: EMPLOYEE_FIELDS,
     conflictTarget: ['id'],
     dependsOn: [],
   },

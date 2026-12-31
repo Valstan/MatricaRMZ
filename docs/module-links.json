@@ -1711,19 +1711,26 @@
         "electron-app/src/renderer/src/ui/components/EngineReclamationTab.tsx",
         "electron-app/src/renderer/src/ui/components/GlobalSearchOverlay.tsx",
         "electron-app/src/renderer/src/ui/components/ProductIntakeDialog.tsx",
+        "electron-app/src/renderer/src/ui/components/RepairChecklistPanel.tsx",
         "electron-app/src/renderer/src/ui/pages/AdminPage.tsx",
         "electron-app/src/renderer/src/ui/pages/CounterpartiesPage.tsx",
         "electron-app/src/renderer/src/ui/pages/EmployeeDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/EmployeesPage.tsx",
         "electron-app/src/renderer/src/ui/pages/HistoryPage.tsx",
         "electron-app/src/renderer/src/ui/pages/NotesPage.tsx",
         "electron-app/src/renderer/src/ui/pages/SimpleMasterdataDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/SuperadminAuditPage.tsx",
         "electron-app/src/renderer/src/ui/pages/SupplyRequestDetailsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/SupplyToolMovementsPage.tsx",
+        "electron-app/src/renderer/src/ui/pages/ToolDetailsPage.tsx",
         "electron-app/src/renderer/src/ui/services/uiSearchRegistry.ts",
+        "electron-app/src/renderer/src/ui/shellV2/v2ButtonCatalog.ts",
         "electron-app/src/renderer/src/ui/theme.ts",
         "electron-app/src/renderer/src/ui/utils/contractOptions.ts",
         "electron-app/src/renderer/src/ui/utils/contractPaymentsStore.ts",
         "electron-app/src/renderer/src/ui/utils/counterpartyOptions.ts",
         "electron-app/src/renderer/src/ui/utils/createWarehouseNomenclatureFromDirectory.ts",
+        "electron-app/src/renderer/src/ui/utils/engineInventoryPrintHtml.ts",
         "electron-app/src/renderer/src/ui/utils/noteDrafts.ts",
         "electron-app/src/renderer/src/ui/utils/uiUsageLog.ts"
       ]
@@ -1767,6 +1774,7 @@
         "shared/src/domain/engineTimeline.ts",
         "shared/src/domain/productCardNumber.ts",
         "shared/src/domain/productItems.ts",
+        "shared/src/domain/repairChecklist.ts",
         "shared/src/domain/repairFundInstance.ts",
         "shared/src/domain/repairHistoryWriteGate.ts",
         "shared/src/domain/workSheets.ts"
@@ -1833,6 +1841,7 @@
       "evidence": [
         "backend-api/src/services/ppeCardsOverview.ts",
         "backend-api/src/services/ppeEmployeeMirror.ts",
+        "backend-api/src/services/ppeImportService.ts",
         "backend-api/src/services/ppeOrderNormsService.ts",
         "backend-api/src/services/ppeStockImportService.ts",
         "electron-app/src/main/services/ppeIssueCoverageService.ts",
@@ -1870,6 +1879,13 @@
         "electron-app/src/main/services/reports/presets/assembly.ts",
         "electron-app/src/main/services/reports/presets/ppe.ts",
         "electron-app/src/main/services/reports/presets/warehouse.ts"
+      ]
+    },
+    {
+      "from": "sync-contract",
+      "to": "reports-contract",
+      "evidence": [
+        "shared/src/domain/reports.ts"
       ]
     },
     {
@@ -1972,7 +1988,8 @@
         "backend-api/src/services/warehouseService.ts",
         "electron-app/src/main/services/warehouseLookupsReplica.ts",
         "electron-app/src/renderer/src/ui/pages/StockBalancesPage.tsx",
-        "electron-app/src/renderer/src/ui/pages/WarehouseLocationsPage.tsx"
+        "electron-app/src/renderer/src/ui/pages/WarehouseLocationsPage.tsx",
+        "shared/src/domain/erp.ts"
       ]
     },
     {
@@ -2506,109 +2523,109 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>ai": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>android-app": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>backend": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>children-org-contract": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>contracts": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>contracts-contract": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>electron-main": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>electron-renderer": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>engines": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>engines-contract": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>part-lots": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>part-lots-contract": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>ppe": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>production-program": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>production-program-contract": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>reports": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>scripts": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>shared-other": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>sync": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>warehouse": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>warehouse-contract": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "valentinki-contract>shared-other": {
       "fingerprint": "9e0de270ae13ee66df3a92dcd491978cc3865ab9ff72b5c0acda08200c6cc5e5",
@@ -2781,19 +2798,24 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>http-contract": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "sync-contract>ipc-contract": {
-      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
       "at": "2026-12-31",
-      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     },
     "warehouse-contract>ipc-contract": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
       "at": "2026-12-26",
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
+    },
+    "sync-contract>reports-contract": {
+      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
+      "at": "2026-12-31",
+      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
     }
   }
 }

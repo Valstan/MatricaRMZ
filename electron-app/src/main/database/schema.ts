@@ -1100,6 +1100,48 @@ export const erpEmployeeCards = sqliteTable(
   }),
 );
 
+// B6.1a: HR-карточка сотрудника — строгая реплика employees (серверная 0177).
+export const employees = sqliteTable(
+  'employees',
+  {
+    id: text('id').primaryKey(),
+    lastName: text('last_name'),
+    firstName: text('first_name'),
+    middleName: text('middle_name'),
+    fullName: text('full_name'),
+    role: text('role'),
+    employmentStatus: text('employment_status'),
+    birthDate: integer('birth_date'),
+    hireDate: integer('hire_date'),
+    terminationDate: integer('termination_date'),
+    personnelNumber: text('personnel_number'),
+    workshopId: text('workshop_id'),
+    departmentId: text('department_id'),
+    categoryId: text('category_id'),
+    sectionId: text('section_id'),
+    ceh: integer('ceh'),
+    attachmentsJson: text('attachments_json'),
+    transfersJson: text('transfers_json'),
+    ppeSizeClothes: text('ppe_size_clothes'),
+    ppeHeight: text('ppe_height'),
+    ppeSizeShoes: text('ppe_size_shoes'),
+    telegramLogin: text('telegram_login'),
+    maxLogin: text('max_login'),
+    mergedInto: text('merged_into'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    lastServerSeq: integer('last_server_seq'),
+    deletedAt: integer('deleted_at'),
+    syncStatus: text('sync_status').notNull().default('synced'),
+  },
+  (t) => ({
+    personnelIdx: index('employees_personnel_number_idx').on(t.personnelNumber),
+    fullNameIdx: index('employees_full_name_idx').on(t.fullName),
+    departmentIdx: index('employees_department_idx').on(t.departmentId),
+    workshopIdx: index('employees_workshop_idx').on(t.workshopId),
+  }),
+);
+
 export const erpDocumentHeaders = sqliteTable(
   'erp_document_headers',
   {

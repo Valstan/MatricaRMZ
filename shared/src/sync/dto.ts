@@ -710,6 +710,37 @@ export const erpEmployeeCardRowSchema = z.object({
   is_active: z.boolean().nullable().optional(),
 });
 
+// B6.1a: HR-карточка сотрудника — строгая employees (id = entities.id), EAV employee
+// зеркалится триггерами. Поля повторяют клиентские HR-атрибуты; auth/настройки
+// (login, system_role, password_hash, section_access, ui_profile/ui_settings и т.п.)
+// живут в своих строгих таблицах (users/user_credentials/user_section_access/user_settings).
+export const employeeRowSchema = z.object({
+  ...baseRowFields,
+  last_name: z.string().nullable().optional(),
+  first_name: z.string().nullable().optional(),
+  middle_name: z.string().nullable().optional(),
+  full_name: z.string().nullable().optional(),
+  role: z.string().nullable().optional(),
+  employment_status: z.string().nullable().optional(),
+  birth_date: z.number().int().nullable().optional(),
+  hire_date: z.number().int().nullable().optional(),
+  termination_date: z.number().int().nullable().optional(),
+  personnel_number: z.string().nullable().optional(),
+  workshop_id: z.string().uuid().nullable().optional(),
+  department_id: z.string().uuid().nullable().optional(),
+  category_id: z.string().uuid().nullable().optional(),
+  section_id: z.string().uuid().nullable().optional(),
+  ceh: z.number().int().nullable().optional(),
+  attachments_json: z.string().nullable().optional(),
+  transfers_json: z.string().nullable().optional(),
+  ppe_size_clothes: z.string().nullable().optional(),
+  ppe_height: z.string().nullable().optional(),
+  ppe_size_shoes: z.string().nullable().optional(),
+  telegram_login: z.string().nullable().optional(),
+  max_login: z.string().nullable().optional(),
+  merged_into: z.string().uuid().nullable().optional(),
+});
+
 // Производственная программа (ПП) — шапка программы.
 // signature_slots — JSON-строка со слотами подписей (текст, как sections_json у
 // договора: DTO-контракт синка текстовый, и SQLite-реплика такой же).
@@ -938,6 +969,7 @@ export const syncRowSchemaByTable = {
   [SyncTableName.PpeCollectives]: ppeCollectiveRowSchema,
   [SyncTableName.PpeCollectiveLines]: ppeCollectiveLineRowSchema,
   [SyncTableName.ErpEmployeeCards]: erpEmployeeCardRowSchema,
+  [SyncTableName.Employees]: employeeRowSchema,
   [SyncTableName.PpeOccupationRef]: ppeOccupationRefRowSchema,
   [SyncTableName.PpeNormLineSpecs]: ppeNormLineSpecRowSchema,
   [SyncTableName.PpeEmployeeCards]: ppeEmployeeCardRowSchema,

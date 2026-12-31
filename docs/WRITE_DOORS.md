@@ -55,6 +55,7 @@
 | `directory_categories` | server | backstop server-managed + дверь `POST /categories` / `/categories/:id/patch` / `/categories/:id/delete` (`masterdata.edit`) | ничего push'ем; запись только дверью; EAV `category` заморожен (B5d) |
 | `directory_positions` | server | backstop server-managed + дверь `POST /positions` (создание: `masterdata.edit` ИЛИ `employees.create`/`employees.position.edit`), `/positions/:id/patch` и `/positions/:id/delete` (`masterdata.edit`) | ничего push'ем; запись только дверью; EAV `position_ref` заморожен (B5d) |
 | `directory_departments` | server | backstop server-managed + дверь `POST /departments` / `:id/patch` / `:id/delete` (суперадмин) | ничего push'ем; запись только дверью; EAV `department.name/code` заморожены, `attachments` остаются EAV (B5d) |
+| `employees` | server (B6.1a) | backstop server-managed + триггеры EAV `employee` → `employees` + публикатор словарей | ничего push'ем на первом шаге; EAV пока источник правды; флип писателей — B6.1c |
 | `ui_screens` | row `section_id` | editor раздела по `section_id` в `ledgerAuthzGuard` (все роли, кроме суперадмина) + повторно `sync_policy_denied: ui_screen_section` в `applyPushBatch` | push клиента (офлайн-конструктор); EAV `ui_screen` заморожен (B5d) |
 | `users` | server | backstop server-managed | ничего |
 | `user_section_access` | server | backstop server-managed | ничего |

@@ -2,7 +2,7 @@
 
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
-**Status:** ACTIVE — нитка «финиш трека B (B5d закрыт → B6)», чтобы разблокировать Ф2 «Матрицы 4».
+**Status:** ACTIVE — нитка «финиш трека B (B6.1a → B6.1c → B6.2–B6.5)», чтобы разблокировать Ф2 «Матрицы 4».
 **Updated:** 2026-12-31 (DeepSeek Harness, PC79)
 **Branch:** `main`
 **Last released version:** v3.176.0 (29.12.2026)
@@ -20,6 +20,13 @@
 `department.name/code` заморожены, `attachments` остаются в EAV и дочитываются в реплику.
 Читатели переведены: отчёты (`loadSnapshot`), карточки сотрудника/СИЗ, заявки в снабжение,
 инструмент, табели, AI `get_organization_structure`, импорт ЗУП, скрипты импорта CSV и слияния цехов.
+**B6 — план** (PR #2659): [`plans/b6-eav-sync-cutover-2026-12.md`](plans/b6-eav-sync-cutover-2026-12.md) +
+[`plans/b6-eav-readers-appendix-2026-12.md`](plans/b6-eav-readers-appendix-2026-12.md); владелец
+подтвердил дефолты (§6: новая `employees`, типы со строгой целью добить, легаси без читателей —
+v3-only, вложения в строгие колонки, серверу архив разрешён).
+**B6.1a — строгая `employees`:** таблица HR-карточки (id = `entities.id`), миграция `0177` с бэкфиллом
+и триггерами EAV→employees, pull-only синк, публикатор, клиентская реплика. EAV `employee` пока
+источник правды; читатели/писатели — B6.1b/c.
 
 ## Что сделано в этой сессии
 
@@ -35,21 +42,22 @@
 
 ## Следующий шаг
 
-**B6 — вывод четырёх EAV-таблиц из синка.** План и подтверждённый список читателей:
-[`plans/b6-eav-sync-cutover-2026-12.md`](plans/b6-eav-sync-cutover-2026-12.md) +
-[`plans/b6-eav-readers-appendix-2026-12.md`](plans/b6-eav-readers-appendix-2026-12.md) (49 клиентских
-файлов, прод-замер 31.12.2026). **Предусловие ещё не выполнено:** `employee` (HR-карточка) целиком
-в EAV, клиентские читатели EAV не переведены, вложения/фото/`part_ids` остаются EAV. Ждут решения
-владельца развилки из §6 плана (HR-таблица, судьба оставшихся EAV-типов, вложения, 426/cold rebuild);
-после них — B6.1 (HR-карточка), затем B6.2–B6.5. B5d закрыт (#2658) — новых читателей EAV
-`department` не заводить.
+**B6.1b — перевести читателей HR-карточки на `employees`:** `employeeService` (list/get/attrs),
+`employees:get` (сейчас generic `getEntityDetails`), `sectionGate`/membership (после 426),
+reports snapshot (`loadSnapshot`), AdminPage/EmployeeDetailsPage, импорт ЗУП/CSV-скрипты,
+серверные `employeeAuthService`/dedupe/merge — читать ФИО/HR-поля из `employees`, auth/настройки
+из `users`/`user_settings`, доступы из `user_section_access`.
+**B6.1c — перевести писателей и заморозить EAV `employee`:** клиентские `employees:setAttr`/
+`employees:card:save` и серверные двери — push `employees` (ownership/permission как у EAV
+`employee`), снять триггеры зеркала 0177, заморозить HR-коды в `eavFreeze`, затем B6.2–B6.5.
+B5d закрыт (#2658) — новых читателей EAV `department` не заводить.
 
 ## Контекст
 
 - План B5: [`plans/track-b-b5-b6-design-2026-12.md`](plans/track-b-b5-b6-design-2026-12.md) §1.4, §2.
 - План B6: [`plans/b6-eav-sync-cutover-2026-12.md`](plans/b6-eav-sync-cutover-2026-12.md).
-- Открытые PR: нет; #2654–#2658 в `main`.
-- Прод: v3.176.0; миграции `0166`–`0176` на прод не накатывались.
+- Открытые PR: нет; #2654–#2660 в `main`.
+- Прод: v3.176.0; миграции `0166`–`0177` на прод не накатывались.
 
 ## Не забыть
 
@@ -64,5 +72,7 @@
   (default `'synced'`), а публикатор берёт только `!= 'synced'` — проверить отдельно.
 - **`department`:** имя и код живут в `directory_departments`, вложения — в EAV (2 строки на проде);
   дверь `/departments` — только суперадмин, как и прежнее EAV-правило.
+- **`employees` (B6.1a):** auth/настройки — в `users`/`user_credentials`/`user_section_access`/
+  `user_settings`; `employees` — только HR-поля, пока pull-only; push и заморозка — B6.1c.
 - **Мягкий диалог дублей** в `SimpleMasterdataDetailsPage` всё ещё читает EAV; жёсткий дубль
   отбивает дверь услуг. Кандидат на отдельную нитку.

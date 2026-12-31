@@ -31,6 +31,7 @@ import {
   erpContractPaymentSlots,
   erpContractPayments,
   erpEmployeeCards,
+  employees,
   erpProductionPrograms,
   erpProductionProgramRows,
   erpEngineReclamations,
@@ -244,6 +245,10 @@ const PG_SYNC_TABLES: Record<
   [SyncTableName.ErpEmployeeCards]: {
     drizzle: erpEmployeeCards,
     toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.ErpEmployeeCards, r),
+  },
+  [SyncTableName.Employees]: {
+    drizzle: employees,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.Employees, r),
   },
   [SyncTableName.PpeNormSets]: {
     drizzle: ppeNormSets,

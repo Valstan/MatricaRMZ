@@ -79,6 +79,9 @@ export const SYNC_TABLE_OWNERSHIP: Readonly<Record<SyncTableName, SyncTableOwner
   [SyncTableName.ChatReads]: { owner: 'row', column: 'user_id', guard: 'sync_policy_denied: chat_room_member' },
   [SyncTableName.ChatRooms]: { owner: 'row', column: 'owner_user_id', guard: 'sync_policy_denied: chat_room_owner' },
   [SyncTableName.UserPresence]: { owner: 'session', why: 'heartbeat пишется сервером из сессии пуша; клиентский payload не читается' },
+  // B6.1a: HR-карточка — строгая employees, первый шаг pull-only (зеркало EAV,
+  // триггеры + публикатор); клиентский push запрещён до флипа B6.1c.
+  [SyncTableName.Employees]: { owner: 'server', why: 'триггеры EAV employee + публикатор словарей (B6.1a)' },
   [SyncTableName.Notes]: { owner: 'row', column: 'owner_user_id', guard: 'sync_policy_denied: note_owner' },
   [SyncTableName.NoteShares]: { owner: 'row', column: 'recipient_user_id', guard: 'sync_policy_denied: note_share' },
   [SyncTableName.CardDrafts]: { owner: 'row', column: 'owner_user_id', guard: 'sync_policy_denied: card_draft_owner' },
@@ -334,6 +337,7 @@ const TABLE_REQUIREMENT: Record<string, LedgerWriteRequirement> = {
   // оставляет верный ответ, если backstop когда-нибудь снимут: fail-open от
   // `?? { kind: 'open' }` для этих таблиц недопустим.
   [SyncTableName.WarehouseLocations]: { kind: 'superadmin' },
+  [SyncTableName.Employees]: { kind: 'superadmin' },
   [SyncTableName.ErpCounterparties]: { kind: 'superadmin' },
   [SyncTableName.ErpContracts]: { kind: 'superadmin' },
   [SyncTableName.DirectoryEngineBrands]: { kind: 'superadmin' },

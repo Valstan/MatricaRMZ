@@ -1155,6 +1155,50 @@ export const erpEmployeeCards = pgTable(
   }),
 );
 
+// B6.1a: HR-карточка сотрудника — строгая employees (id = entities.id).
+// EAV employee остаётся источником правды до флипа B6.1c; зеркало ведут триггеры 0177.
+export const employees = pgTable(
+  'employees',
+  {
+    id: uuid('id').primaryKey(),
+    lastName: text('last_name'),
+    firstName: text('first_name'),
+    middleName: text('middle_name'),
+    fullName: text('full_name'),
+    role: text('role'),
+    employmentStatus: text('employment_status'),
+    birthDate: bigint('birth_date', { mode: 'number' }),
+    hireDate: bigint('hire_date', { mode: 'number' }),
+    terminationDate: bigint('termination_date', { mode: 'number' }),
+    personnelNumber: text('personnel_number'),
+    workshopId: uuid('workshop_id'),
+    departmentId: uuid('department_id'),
+    categoryId: uuid('category_id'),
+    sectionId: uuid('section_id'),
+    ceh: integer('ceh'),
+    attachmentsJson: text('attachments_json'),
+    transfersJson: text('transfers_json'),
+    ppeSizeClothes: text('ppe_size_clothes'),
+    ppeHeight: text('ppe_height'),
+    ppeSizeShoes: text('ppe_size_shoes'),
+    telegramLogin: text('telegram_login'),
+    maxLogin: text('max_login'),
+    mergedInto: uuid('merged_into'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+    syncStatus: text('sync_status').notNull().default('synced'),
+    lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
+  },
+  (t) => ({
+    personnelIdx: index('employees_personnel_number_idx').on(t.personnelNumber),
+    fullNameIdx: index('employees_full_name_idx').on(t.fullName),
+    departmentIdx: index('employees_department_idx').on(t.departmentId),
+    workshopIdx: index('employees_workshop_idx').on(t.workshopId),
+    seqIdx: index('employees_seq_idx').on(t.lastServerSeq),
+  }),
+);
+
 export const directoryEngineBrands = pgTable(
   'directory_engine_brands',
   {
