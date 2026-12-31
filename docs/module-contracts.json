@@ -5149,7 +5149,7 @@
       ]
     },
     "ipc-contract": {
-      "fingerprint": "3cf0bfa523b213abc43bbc95858de0baf5fe94ef99468fd872527e773d4eeeb9",
+      "fingerprint": "7f13bb07b6e5a533f4714697bcfec14e437d0fbb0451abdf14741f64141214d9",
       "items": [
         "ipc:access:sections:self",
         "ipc:access:sections:self:source",
@@ -5633,6 +5633,7 @@
         "ipc:sync:run",
         "ipc:sync:status",
         "ipc:sync:stuckPending:report",
+        "ipc:sync:upgradeRequired",
         "ipc:system:clockCheck",
         "ipc:system:clockStatus",
         "ipc:system:clockSync",

@@ -18,6 +18,12 @@ import {
 } from '../services/sync/syncPrivacy.js';
 import { idempotencyCache } from '../services/sync/idempotencyCache.js';
 import { PushBudgetExceededError, readPushBudgetConfig } from '../services/sync/pushBudgetService.js';
+import {
+  WRITE_MIN_CLIENT_VERSION_ENV,
+  evaluateWriteVersionGate,
+  readWriteMinClientVersion,
+} from '../services/sync/clientVersionGate.js';
+import { logWarn } from '../utils/logger.js';
 import { listRowHistory, versionChangedKeys, type RowHistoryVersion } from '../services/rowHistoryService.js';
 import { waitForLedgerSeqAbove } from '../services/sync/ledgerSeqWatch.js';
 import type { AuthenticatedRequest } from '../auth/middleware.js';
@@ -97,9 +103,36 @@ ledgerRouter.post('/tx/submit', async (req, res) => {
       idempotency_key: z.string().uuid().optional(),
       schema_fingerprint: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
       client_id: z.string().min(1).max(200).optional(),
+      // Версия сборки клиента: нужна версионному барьеру двери записи (решение владельца
+      // 31.12.2026). Старые сборки поля не шлют — при включённом пороге это отказ.
+      client_version: z.string().min(1).max(64).optional(),
     })
     .safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ ok: false, error: parsed.error.flatten() });
+
+  // Версионный барьер ДО идемпотентности и применения: батч не применён, строки клиента
+  // остаются `pending` и уедут после обновления (см. clientVersionGate.ts).
+  const writeMinVersion = readWriteMinClientVersion();
+  if (writeMinVersion.invalid) {
+    logWarn('write version gate: порог задан, но не разбирается как версия — барьер выключен', {
+      env: WRITE_MIN_CLIENT_VERSION_ENV,
+      value: writeMinVersion.invalid,
+    });
+  }
+  const writeGate = evaluateWriteVersionGate(parsed.data.client_version ?? null, writeMinVersion.min);
+  if (!writeGate.allowed) {
+    logWarn('write version gate: клиент отстал — запись отклонена', {
+      required: writeGate.requiredVersion,
+      client: writeGate.clientVersion,
+      clientId: parsed.data.client_id ?? null,
+    });
+    return res.status(426).json({
+      ok: false,
+      error: 'upgrade_required',
+      required_client_version: writeGate.requiredVersion,
+      client_version: writeGate.clientVersion,
+    });
+  }
 
   // ── Idempotency check ──────────────────────────────────
   const idemKey = parsed.data.idempotency_key;

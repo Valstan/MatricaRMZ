@@ -2417,6 +2417,15 @@ export type MatricaApi = {
     run: () => Promise<SyncRunResult>;
     fullPull: () => Promise<SyncRunResult>;
     status: () => Promise<SyncStatus>;
+    /**
+     * Постоянное состояние «требуется обновление»: сервер отказал этой сборке в записи
+     * или в pull по версии (426). Читается из локальной базы, поэтому переживает
+     * перезапуск; `null` — состояния нет.
+     */
+    upgradeRequired: () => Promise<{
+      ok: true;
+      required: { requiredVersion: string | null; clientVersion: string | null; surface: 'push' | 'pull'; at: number } | null;
+    }>;
     configGet: () => Promise<{ ok: boolean; apiBaseUrl?: string; error?: string }>;
     configSet: (args: { apiBaseUrl: string }) => Promise<{ ok: boolean; error?: string }>;
     reset: () => Promise<{ ok: boolean; error?: string }>;

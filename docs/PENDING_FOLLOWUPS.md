@@ -84,7 +84,6 @@
 ---
 
 ## 🟡 Техдолг и отложенное
-- [🟡 Плашка «требуется обновление» в клиенте: 426 сейчас — ошибка синка на 5 секунд 🗓 since:2026-12-31](pending/plashka-upgrade-required-v-kliente.md)
 - [🟡 Выход для карантинных строк `attribute_values` после флипа и подпись отказа после обновления 🗓 since:2026-12-31](pending/vyhod-dlya-karantinnyh-strok-attribute-values-posle-flipa.md)
 - [🟡 Полный pull не чистит строгие реплики — удалённые строки переживают пересборку (M284) 🗓 since:2026-12-31](pending/chistka-strogih-replik-pri-polnom-pull-m284.md)
 - [🟡 B6.1c-0: кнопка «Отбросить» для отклонённых строк `attribute_values` не сделана — сужение вердикта совета 🗓 since:2026-12-31](pending/knopka-otbrosit-dlya-attribute-values-ne-sdelana-b6-1c.md)

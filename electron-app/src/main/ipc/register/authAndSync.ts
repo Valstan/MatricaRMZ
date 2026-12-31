@@ -30,6 +30,7 @@ import { httpAuthed } from '../../services/httpClient.js';
 import { httpFailureText } from '../../services/httpFailureText.js';
 import { countStuckPendingLocalChanges, resetLocalDatabase, resetSyncState } from '../../services/syncService.js';
 import { readPendingExportState } from '../../services/sync/pendingExportState.js';
+import { readUpgradeRequired } from '../../services/sync/upgradeRequired.js';
 import { markRebuildFinished, markRebuildStarted, readRebuildStartedAt } from '../../services/sync/rebuildState.js';
 import { AUTO_SYNC_MS } from '../../services/syncControl.js';
 import { isViewMode, viewModeWriteError } from '../ipcContext.js';
@@ -119,6 +120,13 @@ export function registerAuthAndSyncIpc(ctx: IpcContext) {
     });
   });
   ipcMain.handle('sync:status', async () => ctx.mgr.getStatus());
+  // Постоянное состояние «требуется обновление»: читаем из базы, а не из статуса
+  // движка — плашка обязана быть видна сразу после перезапуска (решение владельца
+  // 31.12.2026). Состояние само снимается, когда версия программы сменилась.
+  ipcMain.handle('sync:upgradeRequired', async () => {
+    const state = await readUpgradeRequired(ctx.dataDb(), app.getVersion()).catch(() => null);
+    return { ok: true as const, required: state };
+  });
   // Отбросить локальную rejected-строку (09.10.2026): сервер её никогда не примет
   // (permanent), оператор выбрал не чинить, а убрать. Пока только operations:
   // надгробие уезжает штатным push; остальным — отказ с объяснением, не молча.

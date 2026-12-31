@@ -115,6 +115,7 @@ import { clearSyncSession, readSyncSession, refreshSyncSession } from './syncSes
 import { ensureClientSchemaCompatible } from './migrations/clientSchemaMigrations.js';
 import { buildOrphanCleanupSql } from './sync/repairSql.js';
 import { planFullPullPreClean } from './sync/fullPullPreClean.js';
+import { markUpgradeRequired } from './sync/upgradeRequired.js';
 import { dedupNomenclatureByCode } from './sync/nomenclatureDedup.js';
 import { runPullLoopWithTimelineGuard } from './sync/pullTimelineGuard.js';
 import { buildStateSnapshotQueryParams } from './sync/stateSnapshotQuery.js';
@@ -6812,6 +6813,23 @@ export async function runSync(
           logSync(`pull failed status=${pull.status} url=${pullUrl} body=${body}`);
           // No clearSession: definitive token death is handled inside authRefresh.
           if (pull.status === 426) {
+            // Постоянное состояние «требуется обновление» (решение владельца 31.12.2026):
+            // плашка переживает перезапуск, офлайн-очередь не трогается.
+            const required = (() => {
+              try {
+                const parsed = body ? (JSON.parse(body) as Record<string, unknown>) : null;
+                const raw = String(parsed?.required_client_version ?? '').trim();
+                return raw || null;
+              } catch {
+                return null;
+              }
+            })();
+            await markUpgradeRequired(db, {
+              requiredVersion: required,
+              clientVersion: getSyncHost().appVersion() || null,
+              surface: 'pull',
+              at: nowMs(),
+            });
             throw new Error(`sync protocol upgrade required: ${body || 'upgrade client to latest version'}`);
           }
           throw new Error(`pull HTTP ${pull.status}: ${body || 'no body'}`);
@@ -6959,6 +6977,9 @@ export async function runSync(
             // (M102 — у машин last_pushed_at всегда NULL, а «аккаунты» выглядят
             // машинами-призраками). Старые сборки поле не шлют — сервер откатывается на id.
             client_id: clientId,
+            // Версия сборки: версионный барьер двери записи (решение владельца 31.12.2026).
+            // Сервер отказывает только при включённом пороге; отказ оставляет строки `pending`.
+            client_version: getSyncHost().appVersion(),
             ...(schemaFingerprint ? { schema_fingerprint: schemaFingerprint } : {}),
           };
           const pushUrl = `${currentApiBaseUrl}/ledger/tx/submit`;
@@ -6980,6 +7001,20 @@ export async function runSync(
                 return null;
               }
             })();
+            if (r.status === 426) {
+              // Версионный барьер двери записи (решение владельца 31.12.2026): батч НЕ
+              // применён, строки остаются `pending` — ни `markPendingError`, ни карантин
+              // не зовём (карантин живёт в разборе `json.skipped`). Ставим постоянное
+              // состояние и выходим: после обновления строки уедут сами.
+              await markUpgradeRequired(db, {
+                requiredVersion: String(bodyJson?.required_client_version ?? '').trim() || null,
+                clientVersion: getSyncHost().appVersion() || null,
+                surface: 'push',
+                at: nowMs(),
+              });
+              logSync(`push blocked by version gate client=${getSyncHost().appVersion()}`);
+              throw new Error(`push HTTP 426: ${body || 'upgrade client to latest version'}`);
+            }
             if (bodyJson?.error === 'schema_outdated' || bodyJson?.action === 'pull_schema') {
               const serverFingerprint = String(bodyJson?.server_fingerprint ?? '').trim().toLowerCase();
               if (/^[a-f0-9]{64}$/.test(serverFingerprint)) {

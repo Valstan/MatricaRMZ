@@ -960,6 +960,13 @@ export function App() {
   const [fatalError, setFatalError] = useState<{ message: string; stack?: string | null } | null>(null);
   const [fatalOpen, setFatalOpen] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
+  // Постоянное состояние «требуется обновление» (сервер отказал по версии сборки):
+  // плашка не гаснет и переживает перезапуск, офлайн-очередь не трогается.
+  const [upgradeRequired, setUpgradeRequired] = useState<{
+    requiredVersion: string | null;
+    clientVersion: string | null;
+    surface: 'push' | 'pull';
+  } | null>(null);
   // Двухклик-подтверждение «Отбросить» у rejected-строки (09.10.2026): снос локальной
   // работы — осознанное действие, а не случайный клик по баннеру.
   const [dropConfirmId, setDropConfirmId] = useState<string | null>(null);
@@ -3988,6 +3995,43 @@ export function App() {
       stop();
     };
   }, []);
+
+  // Плашка «требуется обновление»: состояние читается из локальной базы, поэтому
+  // переживает перезапуск; порог клиент не вычисляет — показывает серверный сигнал.
+  useEffect(() => {
+    let alive = true;
+    const poll = async () => {
+      try {
+        const r = await window.matrica.sync.upgradeRequired();
+        if (!alive) return;
+        setUpgradeRequired(r?.required ?? null);
+      } catch {
+        // ignore
+      }
+    };
+    void poll();
+    const stop = pollWhenVisible(() => void poll(), 30_000);
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, []);
+
+  /** Кнопка плашки: поставить уже скачанное обновление, а если его нет — запросить проверку. */
+  async function installUpgradeNow() {
+    try {
+      const applied = await window.matrica.update.installNow();
+      if (applied?.ok) return;
+      const checked = await window.matrica.update.check().catch(() => null);
+      if (checked && (checked as { ok?: boolean }).ok) {
+        notifyOperator('Обновление запрошено: программа скачает его и предложит установку.');
+        return;
+      }
+      notifyOperator('Не удалось запустить обновление — обратитесь к администратору.', 'error');
+    } catch {
+      notifyOperator('Не удалось запустить обновление — обратитесь к администратору.', 'error');
+    }
+  }
 
   // Стабильна по идентичности: sameEngineList/engineRowSignature вынесены в модуль,
   // notifyOperator — в useCallback без зависимостей. Раньше функция пересоздавалась на
@@ -7518,6 +7562,27 @@ export function App() {
               Режим просмотра резервной копии, данные изменять невозможно, только копировать и сохранять в файлы
             </div>
           )}
+          {upgradeRequired ? (
+            <div
+              data-upgrade-required-banner
+              style={{ marginBottom: 10, padding: 10, borderRadius: 12, border: "1px solid #f59e0b", background: "#fffbeb", color: "#92400e" }}
+            >
+              <div style={{ fontWeight: 800 }}>Требуется обновление программы</div>
+              <div style={{ fontSize: 12, marginTop: 4 }}>
+                {`Сервер не принимает запись с этой версии${upgradeRequired.requiredVersion ? ` — нужна версия ${upgradeRequired.requiredVersion} или новее` : ''}. Ваши неотправленные записи не потеряны: они ждут в очереди и уйдут после обновления. Работать офлайн можно как обычно.`}
+              </div>
+              <div style={{ marginTop: 8 }}>
+                <button
+                  type="button"
+                  data-upgrade-required-install
+                  onClick={() => void installUpgradeNow()}
+                  style={{ background: "#92400e", color: "#fff", border: "none", borderRadius: 8, padding: "4px 12px", cursor: "pointer", fontWeight: 700 }}
+                >
+                  Обновить сейчас
+                </button>
+              </div>
+            </div>
+          ) : null}
           {(() => {
             const exportState = syncStatus?.pendingExport;
             if (!exportState || exportState.files.length === 0) return null;
