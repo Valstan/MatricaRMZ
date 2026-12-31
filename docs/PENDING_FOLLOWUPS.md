@@ -84,6 +84,10 @@
 ---
 
 ## 🟡 Техдолг и отложенное
+- [🟡 Судьба неактивных машин парка после флипа B6.1c-1 — решение владельца 🗓 since:2026-12-31](pending/sudba-neaktivnyh-mashin-parka-posle-flipa-b6-1c.md)
+- [🟡 Плашка «требуется обновление» в клиенте: 426 сейчас — ошибка синка на 5 секунд 🗓 since:2026-12-31](pending/plashka-upgrade-required-v-kliente.md)
+- [🟡 Выход для карантинных строк `attribute_values` после флипа и подпись отказа после обновления 🗓 since:2026-12-31](pending/vyhod-dlya-karantinnyh-strok-attribute-values-posle-flipa.md)
+- [🟡 Полный pull не чистит строгие реплики — удалённые строки переживают пересборку (M284) 🗓 since:2026-12-31](pending/chistka-strogih-replik-pri-polnom-pull-m284.md)
 - [🟡 B6.1c-0: кнопка «Отбросить» для отклонённых строк `attribute_values` не сделана — сужение вердикта совета 🗓 since:2026-12-31](pending/knopka-otbrosit-dlya-attribute-values-ne-sdelana-b6-1c.md)
 - [🟡 Услуги: номенклатура не связана с карточками (363 строки без `directory_ref_id`) — список «Услуги» не открывает карточку 🗓 since:2026-12-29](pending/services-nomenklatura-bez-svyazi-s-kartochkoy-2026-12-29.md)
 - [🟡 Договоры и контрагенты: аудит 29.12.2026 (клиентская машина) — код и данные закрыты, остались техдолг и полевая приёмка 🗓 since:2026-12-29](pending/contracts-audit-2026-12-29.md)
