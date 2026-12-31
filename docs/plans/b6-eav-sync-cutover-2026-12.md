@@ -138,9 +138,14 @@ Matrica4 читают строгие таблицы. Цель — предусл
    - **Остаётся в EAV осознанно:** `attachments` (исключить из строгого overlay), `gender`, auth-коды,
      `section_access`, custom-атрибуты. **Вне шага:** полный репойнт ссылок на сотрудника в строгих
      таблицах (`ppe_*`, `timesheets`), уникальный индекс `personnel_number` в `employees`.
-   - **Открыто владельцу:** офлайн не-ключевых HR-полей (размеры СИЗ, `workshop_id`, `department_id`) —
-     сохраняем (push-by-right с колонковыми backstop'ами) или принимаем потерю (серверная дверь,
-     pull-only); момент флипа относительно 426-порога парка.
+   - **Решения владельца 31.12.2026** ([`council/2026-12-31-b6-1c-employee-writers/40-owner-decisions.md`](../council/2026-12-31-b6-1c-employee-writers/40-owner-decisions.md)):
+     не-ключевые HR-поля (размеры СИЗ, `workshop_id`, `department_id`) после флипа пишутся **только
+     через серверную дверь** — офлайн-запись теряется осознанно, push-by-right с колонковыми
+     backstop'ами не делаем; **флип B6.1c-1 — после 426-порога парка**; read-only замер прода
+     разрешён и сделан ([`evidence/2026-12-31-b6-1c-prod-probe/report.md`](../evidence/2026-12-31-b6-1c-prod-probe/report.md)):
+     активный парк 7 дней — 13 машин (все ≥ 3.173.0), 30 дней — 26; HR-атрибуты сотрудников за
+     30 дней менялись 147 строками за три дня; серверных таблиц отклонённых строк нет, все
+     `attribute_values` в `synced`; строгой `employees` на проде ещё нет.
    **B6.1b-3b (`employeeDedupeService`):** HR-коды (`full_name`, `personnel_number`, `role`,
    `hire_date`, `birth_date`, `merged_into`, …) в картах атрибутов `loadAttrs` /
    `loadAllEmployeeAttrs` берутся из строгой `employees` через `overlayStrictHrAttrs`
