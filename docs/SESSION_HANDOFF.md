@@ -85,6 +85,12 @@ v3-only, вложения в строгие колонки, серверу ар�
   клиентским push (`card_drafts`, `ui_screens`, `erp_nomenclature`, `chat_reads`, …) не трогаются.
   Сторожа: `fullPullPreClean.guard.test.ts` (клиент) и `serverManagedSnapshotCoverage.guard.test.ts`
   (сервер: каждая server-managed таблица обязана быть в карте снапшота `PG_SYNC_TABLES`).
+- **Барьер 426 на двери записи и плашка `upgrade_required` (этот PR):** сервер
+  (`backend-api/src/services/sync/clientVersionGate.ts`) отказывает на `POST /tx/submit` **до**
+  `applyLedgerTxs` по порогу `SYNC_WRITE_MIN_CLIENT_VERSION` (по умолчанию выключен); клиент
+  называет `client_version`, на 426 (push и pull) ставит постоянное состояние
+  `sync.upgradeRequired` в базе, строки остаются `pending`; в `App.tsx` — плашка «Требуется
+  обновление» с кнопкой «Обновить сейчас». Пункт `docs/pending/` про плашку закрыт и выписан.
 - Read-only замер прода 31.12.2026 (из прошлого handoff): живых `department` 23 (всего 38),
   атрибуты `name` 23 / `code` 9 / `attachments` 2; ссылок `employee.department_id` 475,
   `tool.department_id` 2, `timesheets.department_id` 3, `ppe_employee_cards.department_id` 154.
@@ -104,10 +110,12 @@ HR-полей теряем), флип — **после 426-порога парк
 не пишем; при отставших — `minVersion` в существующем `forcedUpdate`. **До флипа:** expand-деплой
 `0166`–`0177` → релиз с B6.1a–c0 → замер → флип одним окном; `0178` в репозиторий не класть до
 зелёного порога, снапшот БД до `0178` обязателен. **Решения владельца 31.12.2026 приняты:** неактивные
-машины — потерю офлайн-очередей принимаем; барьер 426 на `POST /tx/submit` и плашку `upgrade_required`
-строим вместе с релизом B6.1a–c0 (порог — env, по умолчанию выключен); M284 починена этим PR.
-Осталось в `docs/pending/`: плашка `upgrade_required` (переезжает в релиз B6.1a–c0), выход для
-карантинных `attribute_values`, остаток M284 по таблицам с клиентским push и стендовая проверка.
+машины — потерю офлайн-очередей принимаем; барьер 426 на `POST /tx/submit` и плашка `upgrade_required`
+**построены этим PR** (порог — `SYNC_WRITE_MIN_CLIENT_VERSION`, по умолчанию выключен; включать только
+после релиза с B6.1a–c0 и замера парка); M284 починена (PR #2669).
+Осталось в `docs/pending/`: выход для карантинных `attribute_values`, остаток M284 по таблицам с
+клиентским push и стендовая проверка чистки. **Стенд:** плашку и отказ 426 на push стоит прогнать
+живьём (`verifier-electron`) до включения порога на проде — в PR смоук не гонялся.
 `sectionGate`/membership — после 426. Далее B6.2–B6.5.
 B5d закрыт (#2658) — новых читателей EAV `department` не заводить.
 
@@ -115,8 +123,8 @@ B5d закрыт (#2658) — новых читателей EAV `department` не
 
 - План B5: [`plans/track-b-b5-b6-design-2026-12.md`](plans/track-b-b5-b6-design-2026-12.md) §1.4, §2.
 - План B6: [`plans/b6-eav-sync-cutover-2026-12.md`](plans/b6-eav-sync-cutover-2026-12.md).
-- PR нитки: #2666 (`b1f57f14`) и #2667 (`8fed074a`) слиты в `main`; совет по порогу 426 и грабля
-  M284 — этот PR.
+- PR нитки: #2666 (`b1f57f14`), #2667 (`8fed074a`), #2668 (`bafa8b2a`) и #2669 (`1e5efb89`, M284)
+  слиты в `main`; барьер 426 и плашка `upgrade_required` — этот PR.
 - Прод: v3.176.0; миграции `0166`–`0177` на прод не накатывались.
 
 ## Не забыть

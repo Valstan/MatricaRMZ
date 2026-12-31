@@ -58,6 +58,12 @@ export const SettingsKey = {
   SyncSettledRows: 'sync.settledRows',
   /** Таблицы, чьи строки pull принёс, а сборка применить не смогла (sync/pullGaps.ts). */
   SyncPullGaps: 'sync.pullGaps',
+  /**
+   * Состояние «требуется обновление» (sync/upgradeRequired.ts): сервер отказал в записи
+   * или в pull по версии сборки. Живёт в базе, а не в памяти: плашка обязана пережить
+   * перезапуск — оператор уходит в офлайн и возвращается к тому же отказу.
+   */
+  SyncUpgradeRequired: 'sync.upgradeRequired',
 
   // Client schema/migrations
   ClientSchemaVersion: 'schema.clientVersion',

@@ -1640,6 +1640,7 @@
         "backend-api/src/services/employeeAuthService.ts",
         "backend-api/src/services/employeeDedupeService.ts",
         "backend-api/src/services/employeeReferenceRepoint.ts",
+        "backend-api/src/services/employeeStrictReadService.ts",
         "backend-api/src/services/emptyCardsService.ts",
         "backend-api/src/services/masterdataSyncService.ts",
         "backend-api/src/services/productCardNumbersService.ts",
@@ -1689,6 +1690,7 @@
         "electron-app/src/main/services/chatService.ts",
         "electron-app/src/main/services/checklistService.ts",
         "electron-app/src/main/services/employeeCardWrite.ts",
+        "electron-app/src/main/services/employeeReplica.ts",
         "electron-app/src/main/services/employeeService.ts",
         "electron-app/src/main/services/erpService.ts",
         "electron-app/src/main/services/migrations/clientSchemaMigrations.ts",
@@ -1929,6 +1931,7 @@
         "backend-api/src/routes/ledger.ts",
         "backend-api/src/services/sync/applyPushBatch.ts",
         "backend-api/src/services/sync/childrenSyncPublisherService.ts",
+        "backend-api/src/services/sync/clientVersionGate.ts",
         "backend-api/src/services/sync/dictionarySyncPublisherService.ts",
         "backend-api/src/services/sync/engineCardPushGuard.ts",
         "backend-api/src/services/sync/engineDeleteReasonGuard.ts",
@@ -1966,6 +1969,7 @@
         "electron-app/src/main/services/sync/dependencyRequeue.ts",
         "electron-app/src/main/services/sync/diagnosticsReporter.ts",
         "electron-app/src/main/services/sync/errorRecovery.ts",
+        "electron-app/src/main/services/sync/fullPullPreClean.ts",
         "electron-app/src/main/services/sync/localPending.ts",
         "electron-app/src/main/services/sync/pullGaps.ts",
         "electron-app/src/main/services/sync/pullTimelineGuard.ts",
@@ -2748,34 +2752,34 @@
       "note": "Проверены потребители: новая дверь /departments — только для серверного справочника подразделений; клиенты работают через IPC/реплику, внешние модули маршрут не используют"
     },
     "ipc-contract>ai": {
-      "fingerprint": "3cf0bfa523b213abc43bbc95858de0baf5fe94ef99468fd872527e773d4eeeb9",
-      "at": "2026-12-30",
-      "note": "B5b-2: новые IPC складских справочников; проверено"
+      "fingerprint": "7f13bb07b6e5a533f4714697bcfec14e437d0fbb0451abdf14741f64141214d9",
+      "at": "2026-12-31",
+      "note": "Канал sync:upgradeRequired добавлен аддитивно: читает локальное состояние «требуется обновление» из базы клиента, данные разделов не отдаёт; модуль ai канал не зовёт, typecheck зелёный"
     },
     "ipc-contract>android-app": {
-      "fingerprint": "3cf0bfa523b213abc43bbc95858de0baf5fe94ef99468fd872527e773d4eeeb9",
-      "at": "2026-12-30",
-      "note": "B5b-2: новые IPC складских справочников; проверено"
+      "fingerprint": "7f13bb07b6e5a533f4714697bcfec14e437d0fbb0451abdf14741f64141214d9",
+      "at": "2026-12-31",
+      "note": "Канал sync:upgradeRequired добавлен аддитивно: читает локальное состояние «требуется обновление» из базы клиента, данные разделов не отдаёт; планшет канал не зовёт, typecheck android-app зелёный"
     },
     "ipc-contract>client-core": {
-      "fingerprint": "3cf0bfa523b213abc43bbc95858de0baf5fe94ef99468fd872527e773d4eeeb9",
-      "at": "2026-12-30",
-      "note": "B5b-2: новые IPC складских справочников; проверено"
+      "fingerprint": "7f13bb07b6e5a533f4714697bcfec14e437d0fbb0451abdf14741f64141214d9",
+      "at": "2026-12-31",
+      "note": "Канал sync:upgradeRequired добавлен аддитивно: читает локальное состояние «требуется обновление» из базы клиента, данные разделов не отдаёт; ядро канал не зовёт, typecheck client-core зелёный"
     },
     "ipc-contract>electron-main": {
-      "fingerprint": "3cf0bfa523b213abc43bbc95858de0baf5fe94ef99468fd872527e773d4eeeb9",
-      "at": "2026-12-30",
-      "note": "B5b-2: новые IPC складских справочников; проверено"
+      "fingerprint": "7f13bb07b6e5a533f4714697bcfec14e437d0fbb0451abdf14741f64141214d9",
+      "at": "2026-12-31",
+      "note": "Канал sync:upgradeRequired добавлен аддитивно: читает локальное состояние «требуется обновление» из базы клиента, данные разделов не отдаёт; канал зарегистрирован в authAndSync.ts и отдан в preload, sectionGate не гейтит (как sync:status)"
     },
     "ipc-contract>engines": {
-      "fingerprint": "3cf0bfa523b213abc43bbc95858de0baf5fe94ef99468fd872527e773d4eeeb9",
-      "at": "2026-12-30",
-      "note": "B5b-2: новые IPC складских справочников; проверено"
+      "fingerprint": "7f13bb07b6e5a533f4714697bcfec14e437d0fbb0451abdf14741f64141214d9",
+      "at": "2026-12-31",
+      "note": "Канал sync:upgradeRequired добавлен аддитивно: читает локальное состояние «требуется обновление» из базы клиента, данные разделов не отдаёт; модуль двигателей канал не зовёт"
     },
     "ipc-contract>part-lots": {
-      "fingerprint": "3cf0bfa523b213abc43bbc95858de0baf5fe94ef99468fd872527e773d4eeeb9",
-      "at": "2026-12-30",
-      "note": "B5b-2: новые IPC складских справочников; проверено"
+      "fingerprint": "7f13bb07b6e5a533f4714697bcfec14e437d0fbb0451abdf14741f64141214d9",
+      "at": "2026-12-31",
+      "note": "Канал sync:upgradeRequired добавлен аддитивно: читает локальное состояние «требуется обновление» из базы клиента, данные разделов не отдаёт; модуль партий канал не зовёт"
     },
     "list-kit-contract>ipc-contract": {
       "fingerprint": "cbadbbeb93d3a792229caf52b38a4422645fb9786708a8a90bce0d80bfc2d12e",

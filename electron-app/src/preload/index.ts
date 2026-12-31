@@ -345,6 +345,8 @@ const matricaApi = {
   sync: {
     run: async () => ipcRenderer.invoke('sync:run'),
     status: async () => ipcRenderer.invoke('sync:status'),
+    // Постоянное состояние «требуется обновление» (сервер отказал по версии сборки).
+    upgradeRequired: async () => ipcRenderer.invoke('sync:upgradeRequired'),
     configGet: async () => ipcRenderer.invoke('sync:config:get'),
     configSet: async (args: { apiBaseUrl: string }) => ipcRenderer.invoke('sync:config:set', args),
     reset: async () => ipcRenderer.invoke('sync:reset'),

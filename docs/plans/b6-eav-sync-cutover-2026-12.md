@@ -172,6 +172,21 @@ Matrica4 читают строгие таблицы. Цель — предусл
      (4) **грабля M284** — починена отдельным PR: перед холодным снапшотом чистятся все server-managed
      (pull-only) таблицы контракта (`electron-app/src/main/services/sync/fullPullPreClean.ts`),
      таблицы с клиентским push не трогаются (остаток — в `docs/pending/`).
+   - **Барьер и плашка построены (PR `feat/b6-write-door-version-gate`, 31.12.2026):**
+     - Сервер: `backend-api/src/services/sync/clientVersionGate.ts` — порог
+       `SYNC_WRITE_MIN_CLIENT_VERSION` (**по умолчанию выключен**; мусор в переменной порог не
+       включает и пишет предупреждение). Отказ на `POST /tx/submit` — **426 до `applyLedgerTxs`**,
+       тело `{ error: 'upgrade_required', required_client_version, client_version }`; версии
+       сравниваются `compareAppVersion` (эпохи нумерации), клиент без версии при включённом пороге
+       получает отказ. Pull-поверхности порог не трогает.
+     - Клиент: push называет `client_version`; 426 на push и на pull ставит постоянное состояние
+       `sync.upgradeRequired` (в базе, переживает перезапуск; снимается само, когда версия программы
+       сменилась). Строки при отказе остаются `pending` — ни `markPendingError`, ни карантин.
+       Плашка «Требуется обновление» в `App.tsx` с кнопкой «Обновить сейчас»
+       (`update:installNow` → `update:check`) — сигнал, а не барьер: офлайн-работа не блокируется.
+     - Сторожа: `clientVersionGate.test.ts` + `clientVersionGate.guard.test.ts` (сервер),
+       `upgradeRequired.test.ts` + `upgradeRequired.guard.test.ts` (клиент).
+     - **Включать порог можно только после релиза с B6.1a–c0 и замера парка** — до этого он выключен.
    **B6.1b-3b (`employeeDedupeService`):** HR-коды (`full_name`, `personnel_number`, `role`,
    `hire_date`, `birth_date`, `merged_into`, …) в картах атрибутов `loadAttrs` /
    `loadAllEmployeeAttrs` берутся из строгой `employees` через `overlayStrictHrAttrs`
