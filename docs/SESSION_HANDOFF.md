@@ -30,7 +30,7 @@ v3-only, вложения в строгие колонки, серверу ар�
 
 ## Что сделано в этой сессии
 
-- **B6.1b-3a — серверные читатели HR-полей на строгой `employees`:** новый
+- **B6.1b-3a (PR #2663) — серверные читатели HR-полей на строгой `employees`:** новый
   `backend-api/src/services/employeeStrictReadService.ts` (`getStrictEmployee`,
   `getStrictEmployeesByIds`, `listLiveStrictEmployees`, `listDeletedStrictEmployeeIds`;
   `null` при отсутствующей/пустой строгой таблице ⇒ читатель падает на EAV) и перевод на него
