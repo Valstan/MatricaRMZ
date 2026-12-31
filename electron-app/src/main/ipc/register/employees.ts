@@ -72,11 +72,19 @@ export function registerEmployeesIpc(ctx: IpcContext) {  // Self-read собст
   ipcMain.handle('employees:get', async (_e, id: string) => {
     const gate = await requirePermOrResult(ctx, 'employees.view');
     if (!gate.ok) throw new Error(gate.error);
-    const replica = await getEmployeeDetailsReplica(ctx.dataDb(), id).catch(() => null);
-    if (replica) return replica;
-    // Pass the employee type so a not-yet-saved (deferred) employee opens as an empty card.
+    // ОДИН путь чтения карточки: EAV + overlay строгой реплики (`getEntityDetails`).
+    // Раньше при наличии строки реплики отдавались ТОЛЬКО HR-колонки — `login`,
+    // `system_role` и custom-атрибуты пропадали с карточки, а форма писала custom
+    // обратно и сохранение затирало его (B6.1c-0, совет 31.12.2026).
     const typeId = await getEntityTypeIdByCode(ctx.dataDb(), 'employee');
-    return getEntityDetails(ctx.dataDb(), id, typeId ?? undefined);
+    const eav = await getEntityDetails(ctx.dataDb(), id, typeId ?? undefined).catch(() => null);
+    if (eav && Object.keys(eav.attributes).length > 0) return eav;
+    // Строки EAV нет (или она пустая), а строгая реплика есть — отдаём её.
+    const replica = await getEmployeeDetailsReplica(ctx.dataDb(), id, typeId ?? undefined).catch(() => null);
+    if (replica) return replica;
+    // Not-yet-saved (deferred) employee opens as an empty card.
+    if (eav) return eav;
+    throw new Error('Сущность не найдена');
   });
 
   ipcMain.handle('employees:create', async () => {

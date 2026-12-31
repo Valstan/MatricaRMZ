@@ -68,6 +68,10 @@ const PREFIX_RULES: ReadonlyArray<readonly [string, AccessSection]> = [
   // employees:list/get/defs/departments — сквозные lookup'ы (наряды, чат, табель,
   // инструмент) — НЕ гейтим; закрываем только управление карточками/правами.
   ['employees:setAttr', 'people'],
+  // Единая дверь записи карточки целиком (B6.1c-0): канал отсутствовал в гейте, и
+  // наблюдатель раздела «Персонал» с правом `employees.create` сохранял карточку
+  // мимо раздела — право держалось только в IPC-обработчике.
+  ['employees:card:save', 'people'],
   ['employees:create', 'people'],
   ['employees:delete', 'people'],
   ['employees:merge', 'people'],
@@ -285,6 +289,7 @@ const WRITE_CHANNELS = new Set([
   'warehouseLocations:registerUsage',
   // people
   'employees:setAttr',
+  'employees:card:save',
   'employees:create',
   'employees:delete',
   'employees:merge',

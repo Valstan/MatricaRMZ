@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest';
 import {
   CREDENTIAL_EMPLOYEE_ATTR_CODES,
   HR_SENSITIVE_EMPLOYEE_ATTR_CODES,
+  HR_SENSITIVE_EMPLOYEE_COLUMNS,
   isCredentialAttrCode,
   isHrSensitiveAttrCode,
   isServerOnlyAttrCode,
   isServerOnlyMeta,
   isServerOwnedAttrDef,
   normalizeAttrCode,
+  redactHrSensitiveEmployeeColumns,
 } from './employeeAttrVisibility.js';
 
 // Правила видимости атрибутов сотрудника разъехались молча: pull-фильтр держал свою
@@ -55,6 +57,41 @@ describe('HR-чувствительные — видно только своем
   it('дата рождения — HR-чувствительная, но не credential', () => {
     expect(isHrSensitiveAttrCode('birth_date')).toBe(true);
     expect(isCredentialAttrCode('birth_date')).toBe(false);
+  });
+});
+
+describe('строгая employees — колонковый редактор pull (M283)', () => {
+  const row = {
+    id: 'other',
+    full_name: 'Чужой Сотрудник',
+    birth_date: 123456789,
+    hire_date: 987654321,
+    termination_date: 111,
+  };
+
+  it('набор колонок выводится из HR-чувствительных кодов — второй список не заведён', () => {
+    expect([...HR_SENSITIVE_EMPLOYEE_COLUMNS].sort()).toEqual([...HR_SENSITIVE_EMPLOYEE_ATTR_CODES].sort());
+  });
+
+  it('оператору чужая строка приезжает без даты рождения и даты приёма, остальное на месте', () => {
+    const out = redactHrSensitiveEmployeeColumns(row, { isOperator: true, actorId: 'self' });
+    expect(out.birth_date).toBeNull();
+    expect(out.hire_date).toBeNull();
+    expect(out.full_name).toBe('Чужой Сотрудник');
+    expect(out.termination_date).toBe(111);
+    expect(out.id).toBe('other');
+    // исходная строка не мутируется
+    expect(row.birth_date).toBe(123456789);
+  });
+
+  it('своя строка и не-операторские роли не трогаются', () => {
+    expect(redactHrSensitiveEmployeeColumns(row, { isOperator: true, actorId: 'other' })).toBe(row);
+    expect(redactHrSensitiveEmployeeColumns(row, { isOperator: false, actorId: 'self' })).toBe(row);
+  });
+
+  it('пустые чувствительные колонки не заставляют копировать строку', () => {
+    const clean = { id: 'other', full_name: 'Чужой Сотрудник', birth_date: null };
+    expect(redactHrSensitiveEmployeeColumns(clean, { isOperator: true, actorId: 'self' })).toBe(clean);
   });
 });
 

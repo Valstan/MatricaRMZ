@@ -8,7 +8,7 @@ import { getLedgerLastSeq, queryState, signAndAppend } from '../ledger/ledgerSer
 import { applyLedgerTxs } from '../services/sync/ledgerTxService.js';
 import { pullChangesSince } from '../services/sync/pullChangesSince.js';
 import { PG_SYNC_TABLES } from '../services/sync/pgSyncTables.js';
-import { makePullReadFilter, isPullTableAllowedForRole } from '../services/sync/pullReadFilter.js';
+import { makePullReadFilter, makePullRowRedactor, isPullTableAllowedForRole } from '../services/sync/pullReadFilter.js';
 import {
   isPrivacyTable,
   makePrivacyRowFilter,
@@ -316,7 +316,8 @@ ledgerRouter.get('/state/query', async (req, res) => {
     return res.json({ ok: true, rows: [] });
   }
   const readFilter = await makePullReadFilter({ id: String(actor.id), role: String(actor.role), username: String(actor.username ?? '') });
-  const visibleRows = privacyRows.filter((r) => readFilter(queryTable, r));
+  const redactRow = await makePullRowRedactor({ id: String(actor.id), role: String(actor.role), username: String(actor.username ?? '') });
+  const visibleRows = privacyRows.filter((r) => readFilter(queryTable, r)).map((r) => redactRow(queryTable, r));
   return res.json({ ok: true, rows: visibleRows });
 });
 
@@ -422,7 +423,10 @@ ledgerRouter.get('/state/snapshot', async (req, res) => {
     // Shared pull read-authz: credential strip (everyone) + sensitive PII/HR for
     // non-self operators. (security-hardening-2026-06 H1-B)
     const readFilter = await makePullReadFilter({ id: String(actor.id), role: String(actor.role), username: String(actor.username ?? '') });
-    const visibleRows = privacyRows.filter((r: any) => readFilter(tableName, r as Record<string, unknown>));
+    const redactRow = await makePullRowRedactor({ id: String(actor.id), role: String(actor.role), username: String(actor.username ?? '') });
+    const visibleRows = privacyRows
+      .filter((r: any) => readFilter(tableName, r as Record<string, unknown>))
+      .map((r: any) => redactRow(tableName, r as Record<string, unknown>));
 
     return res.json({
       ok: true,
@@ -499,13 +503,27 @@ ledgerRouter.get('/state/changes', async (req, res) => {
   // Shared pull read-authz: credentials (everyone) + sensitive PII/HR for
   // non-self operators. audit_log is skipped upstream in pullChangesSince. (H1-B)
   const readFilter = await makePullReadFilter({ id: String(actor.id), role: String(actor.role), username: String(actor.username ?? '') });
-  const visible = filtered.filter((ch) => {
-    try {
-      return readFilter(String(ch.table), JSON.parse(String(ch.payload_json ?? '{}')));
-    } catch {
-      return true;
-    }
-  });
+  const redactRow = await makePullRowRedactor({ id: String(actor.id), role: String(actor.role), username: String(actor.username ?? '') });
+  const visible = filtered
+    .filter((ch) => {
+      try {
+        return readFilter(String(ch.table), JSON.parse(String(ch.payload_json ?? '{}')));
+      } catch {
+        return true;
+      }
+    })
+    .map((ch) => {
+      // M283: строгая `employees` — HR-чувствительные колонки чужой строки гасятся в payload.
+      if (String(ch.table) !== SyncTableName.Employees) return ch;
+      try {
+        const payload = JSON.parse(String(ch.payload_json ?? '{}')) as Record<string, unknown>;
+        const redacted = redactRow(String(ch.table), payload);
+        if (redacted === payload) return ch;
+        return { ...ch, payload_json: JSON.stringify(redacted) };
+      } catch {
+        return ch;
+      }
+    });
   const lastSeq = pull.server_cursor;
   const clientId = parsed.data.client_id ?? actor?.id ?? null;
   if (clientId) {
@@ -604,6 +622,7 @@ ledgerRouter.get('/row-history', async (req, res) => {
     }
     const versions = await listRowHistory(parsed.data.table, parsed.data.row_id, parsed.data.limit ?? 50);
     const readFilter = await makePullReadFilter({ id: actor.id, role: actor.role, username: String(actor.username ?? '') });
+    const redactRow = await makePullRowRedactor({ id: actor.id, role: actor.role, username: String(actor.username ?? '') });
 
     // Гейт приватности — тот же, что у соседних pull-поверхностей. Pending не видит
     // приватных строк нигде: здесь — пустой список, как в /state/snapshot и /state/query.
@@ -634,14 +653,17 @@ ledgerRouter.get('/row-history', async (req, res) => {
     let prevVisible: unknown = null;
     for (const v of versions) {
       if (!v.row || typeof v.row !== 'object') continue;
-      const row = v.row as Record<string, unknown>;
-      if (!readFilter(entry.syncName, row)) continue;
-      if (privacyFilter && !privacyFilter(entry.syncName, row)) continue;
+      const raw = v.row as Record<string, unknown>;
+      if (!readFilter(entry.syncName, raw)) continue;
+      if (privacyFilter && !privacyFilter(entry.syncName, raw)) continue;
+      // M283: чувствительные колонки чужой строки `employees` гасятся ДО подсчёта
+      // changed_keys — иначе по ключам утекали бы подсказки о скрытых полях.
+      const row = redactRow(entry.syncName, raw);
       // changed_keys считаем по ВИДИМЫМ версиям: иначе в ключах утекли бы подсказки о
       // скрытых версиях (сколько полей в них отличалось).
       const changedKeys = prevVisible === null ? Object.keys(row) : versionChangedKeys(prevVisible, row);
       prevVisible = row;
-      visible.push({ ...v, changed_keys: changedKeys });
+      visible.push({ ...v, row, changed_keys: changedKeys });
     }
     return res.json({ ok: true, table: parsed.data.table, row_id: parsed.data.row_id, versions: visible });
   } catch (e) {

@@ -116,11 +116,17 @@ Matrica4 читают строгие таблицы. Цель — предусл
    Переходный фолбэк на EAV сохранён везде (нет таблицы/строки ⇒ старый путь).
    **B6.1c — совет 31.12.2026** ([`council/2026-12-31-b6-1c-employee-writers/99-verdict.md`](../council/2026-12-31-b6-1c-employee-writers/99-verdict.md)):
    шаг делится на **B6.1c-0 (обратимая подготовка)** и **B6.1c-1 (необратимый флип, один релиз)**.
-   - **B6.1c-0:** колонковый редактор приватности pull для `employees` (`birth_date`/`hire_date` чужих
-     сотрудников сейчас уезжают в реплику — `pullReadFilter.ts:134`, грабля M283); один путь чтения
-     карточки (EAV + overlay — `employees:get` теряет `login`/`system_role`/custom, а форма пишет custom
-     обратно); `employees:card:save` в `sectionGate`; честная подпись отказа
-     `forbidden:frozen_eav_attr:*` старому клиенту + «Отбросить» для `attribute_values`.
+   - **B6.1c-0 (PR #2666):** колонковый редактор приватности pull для `employees` (`birth_date`/`hire_date`
+     чужих сотрудников уезжали в реплику — `pullReadFilter.ts:134`, грабля M283): правило
+     `redactHrSensitiveEmployeeColumns` в `shared/src/domain/employeeAttrVisibility.ts` + `makePullRowRedactor`
+     на всех четырёх pull-поверхностях (`/state/query`, `/state/snapshot`, `/state/changes`, `/row-history`);
+     один путь чтения карточки (EAV + overlay, реплика только фолбэк — `employees:get` терял
+     `login`/`system_role`/custom, а форма писала custom обратно); `employees:card:save` в `sectionGate`
+     (`PREFIX_RULES` + `WRITE_CHANNELS`); честная подпись отказа `forbidden:frozen_eav_attr:*` старому
+     клиенту. **«Отбросить» для `attribute_values` не сделано** — осознанное сужение вердикта, пункт
+     [pending/knopka-otbrosit-dlya-attribute-values-ne-sdelana-b6-1c.md](../pending/knopka-otbrosit-dlya-attribute-values-ne-sdelana-b6-1c.md).
+     Сторож `employeeCardRead.guard.test.ts` держит правило, редактор на четырёх поверхностях, порядок
+     чтения и канал в гейте.
    - **B6.1c-1:** серверная дверь `employeeStrictService` + роут (образец
      `directoryDepartmentStrictService`), права по каждому полю на сервере; перевод всех писателей
      HR-кодов (включая прямой `upsertAttrValue` в `employeeAuthService`, `mergeEmployees` с

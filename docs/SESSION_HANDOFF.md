@@ -58,6 +58,21 @@ v3-only, вложения в строгие колонки, серверу ар�
   `necessity` + 2 разведчика) — [`council/2026-12-31-b6-1c-employee-writers/`](council/2026-12-31-b6-1c-employee-writers/).
   Вердикт: шаг делится на обратимую подготовку (B6.1c-0) и необратимый флип (B6.1c-1); найдена утечка
   `birth_date`/`hire_date` через строгую `employees` на pull (грабля M283).
+- **B6.1c-0 (PR #2666) — обратимая подготовка к флипу писателей:**
+  - Приватность pull: `redactHrSensitiveEmployeeColumns` (`shared/src/domain/employeeAttrVisibility.ts`,
+    выводится из `HR_SENSITIVE_EMPLOYEE_ATTR_CODES`) + `makePullRowRedactor` в
+    `backend-api/src/services/sync/pullReadFilter.ts`, применён на `/state/query`, `/state/snapshot`,
+    `/state/changes` (пересборка `payload_json`) и `/row-history` (редактирование до подсчёта
+    `changed_keys`). Чужая строка оператора ⇒ `birth_date`/`hire_date` = `null`; своя строка и
+    не-операторские роли не трогаются. Грабля M283 закрыта этим PR.
+  - `employees:get` — один путь чтения: EAV + overlay (`getEntityDetails`), реплика только как фолбэк;
+    пустая карточка для deferred-create (раньше реплика отдавала только HR-колонки и сохранение
+    затирало custom).
+  - `employees:card:save` добавлен в `sectionGate` (`PREFIX_RULES` → `people`, `WRITE_CHANNELS`).
+  - `syncRejected.ts`: `forbidden:frozen_eav_attr:*` читается как «поле переехало в строгую таблицу —
+    обновите программу, повтор не поможет». Кнопка «Отбросить» для `attribute_values` **не** делалась —
+    [pending/knopka-otbrosit-dlya-attribute-values-ne-sdelana-b6-1c.md](pending/knopka-otbrosit-dlya-attribute-values-ne-sdelana-b6-1c.md).
+  - Новый сторож `electron-app/src/main/services/employeeCardRead.guard.test.ts`.
 - **Тесты:** `eavFreeze.test.ts` (department), `dictionaryPublisher.test.ts` (department),
   `directoryDepartmentsReplica.test.ts`; фикстуры отчётов и AI обновлены под строгую таблицу.
 - Read-only замер прода 31.12.2026 (из прошлого handoff): живых `department` 23 (всего 38),
@@ -68,13 +83,13 @@ v3-only, вложения в строгие колонки, серверу ар�
 
 **B6.1c — писатели и заморозка EAV `employee`.** Совет 31.12.2026 разделил шаг на два PR
 ([`council/2026-12-31-b6-1c-employee-writers/99-verdict.md`](council/2026-12-31-b6-1c-employee-writers/99-verdict.md)):
-**B6.1c-0** (обратимо: приватность pull `employees` — грабля M283, один путь чтения карточки с
-auth/custom, `employees:card:save` в `sectionGate`, честный отказ старому клиенту) и **B6.1c-1**
-(необратимый флип одним релизом: серверная дверь `employeeStrictService` с правами по полям, перевод
-всех писателей HR-кодов, ветка `employee` в `softDeleteEntity`, миграция `0178` со снятием триггеров
-зеркала, `employee` в `FROZEN_EAV_ATTRS`; `attachments`/`gender`/auth/custom остаются в EAV).
+**B6.1c-0 — сделан (PR #2666)**; **B6.1c-1** — необратимый флип одним релизом: серверная дверь
+`employeeStrictService` с правами по полям, перевод всех писателей HR-кодов, ветка `employee` в
+`softDeleteEntity`, миграция `0178` со снятием триггеров зеркала, `employee` в `FROZEN_EAV_ATTRS`;
+`attachments`/`gender`/auth/custom остаются в EAV.
 **Ждёт слова владельца:** офлайн не-ключевых HR-полей (размеры СИЗ, `workshop_id`) — сохраняем
-(push-by-right) или теряем (серверная дверь, pull-only); момент флипа относительно 426-порога парка.
+(push-by-right) или теряем (серверная дверь, pull-only); момент флипа относительно 426-порога парка;
+разрешение на read-only замер прод-очередей и состава парка.
 `sectionGate`/membership — после 426. Далее B6.2–B6.5.
 B5d закрыт (#2658) — новых читателей EAV `department` не заводить.
 
@@ -82,7 +97,7 @@ B5d закрыт (#2658) — новых читателей EAV `department` не
 
 - План B5: [`plans/track-b-b5-b6-design-2026-12.md`](plans/track-b-b5-b6-design-2026-12.md) §1.4, §2.
 - План B6: [`plans/b6-eav-sync-cutover-2026-12.md`](plans/b6-eav-sync-cutover-2026-12.md).
-- Открытые PR: нет; #2654–#2660 в `main`.
+- Открытые PR: #2666 (B6.1c-0 + документы совета); #2654–#2660, #2663–#2665 в `main`.
 - Прод: v3.176.0; миграции `0166`–`0177` на прод не накатывались.
 
 ## Не забыть
