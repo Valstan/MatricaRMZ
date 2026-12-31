@@ -1254,6 +1254,13 @@
       "when": 1798674514361,
       "tag": "0175_ui_screens_strict",
       "breakpoints": true
+    },
+    {
+      "idx": 179,
+      "version": "7",
+      "when": 1798696010940,
+      "tag": "0176_directory_departments_strict",
+      "breakpoints": true
     }
   ]
 }

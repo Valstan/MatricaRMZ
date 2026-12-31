@@ -4,7 +4,8 @@ import { ipcMain } from 'electron';
 
 import type { IpcContext } from '../ipcContext.js';
 import { isViewMode, requireAnyPermOrResult, requirePermOrResult, viewModeWriteError } from '../ipcContext.js';
-import { getEntityDetails, getEntityTypeIdByCode, listEntitiesByType, softDeleteEntity } from '../../services/entityService.js';
+import { getEntityDetails, getEntityTypeIdByCode, softDeleteEntity } from '../../services/entityService.js';
+import { listDepartmentsReplica } from '../../services/directoryDepartmentsReplica.js';
 import { analyzeEmployeeDuplicatesRemote, checkEmployeeCardKeyRemote, deleteEmployeeRemote, findEmployeeDuplicatesRemote, getSectionMembershipByLogin, getSectionMembershipByLoginWithSource, getSectionMembershipByUserId, listEmployeeAttributeDefs, listEmployeesSummary, mergeEmployeeDuplicatesRemote, mergeEmployeesToServer, recordEmployeeDuplicateOverrideRemote, removeDuplicateEmployeeRemote } from '../../services/employeeService.js';
 import { saveEmployeeCardGated } from '../../services/employeeCardWrite.js';
 import { adminResyncEmployees, viewUserPermissions } from '../../services/adminUsersService.js';
@@ -238,7 +239,7 @@ export function registerEmployeesIpc(ctx: IpcContext) {  // Self-read собст
     if (!gate.ok) return [];
     const typeId = await getEntityTypeIdByCode(ctx.dataDb(), 'department');
     if (!typeId) return [];
-    return listEntitiesByType(ctx.dataDb(), typeId);
+    return listDepartmentsReplica(ctx.dataDb(), typeId);
   });
 
   // Должности. Карточка сотрудника заводит их в справочник `position_ref` сама

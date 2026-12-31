@@ -21,6 +21,7 @@ import {
   upsertAttributeDef,
   upsertEntityType,
 } from '../services/adminMasterdataService.js';
+import { createDirectoryDepartment } from '../services/directoryDepartmentStrictService.js';
 import {
   createDirectoryPart,
   getWarehouseNomenclaturePartSpec,
@@ -167,12 +168,9 @@ async function ensureBrand(name: string): Promise<string> {
 async function ensureDepartment(name: string): Promise<string> {
   const typeId = await ensureEntityTypeIdByCode(EntityTypeCode.Department, 'Подразделение');
   await ensureAttr(typeId, 'name', 'Название', AttributeDataType.Text, 10);
-  const existing = await findEntityIdByTextAttr(typeId, 'name', name);
-  if (existing) return existing;
-  const created = await createEntity(ACTOR, typeId);
-  if (!created.ok || !created.id) throw new Error(`createEntity (department): ${(created as any).error ?? 'failed'}`);
-  await setEntityAttribute(ACTOR, created.id, 'name', name);
-  return created.id;
+  const created = await createDirectoryDepartment({ name }, ACTOR);
+  if (!created.ok) throw new Error(`createDirectoryDepartment: ${created.error}`);
+  return created.row.id;
 }
 
 // Supply requests require the actor to have a department in their profile

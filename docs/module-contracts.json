@@ -2,7 +2,7 @@
   "version": 1,
   "providers": {
     "sync-contract": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "items": [
         "sync:ai_chat_requests",
         "sync:ai_chat_requests.answer_files_json",
@@ -115,6 +115,15 @@
         "sync:directory_categories.parent_id",
         "sync:directory_categories.sync_status",
         "sync:directory_categories.updated_at",
+        "sync:directory_departments",
+        "sync:directory_departments.code",
+        "sync:directory_departments.created_at",
+        "sync:directory_departments.deleted_at",
+        "sync:directory_departments.id",
+        "sync:directory_departments.last_server_seq",
+        "sync:directory_departments.name",
+        "sync:directory_departments.sync_status",
+        "sync:directory_departments.updated_at",
         "sync:directory_engine_brands",
         "sync:directory_engine_brands.created_at",
         "sync:directory_engine_brands.deleted_at",
@@ -4643,7 +4652,7 @@
       ]
     },
     "http-contract": {
-      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
+      "fingerprint": "e0632c6354a768f5f0d5b9394e5bdf3cfb6770862aee45838cc307ee98606bac",
       "items": [
         "http:DELETE /admin/clients/:clientId",
         "http:DELETE /ai/conversations/:id",
@@ -4729,6 +4738,7 @@
         "http:GET /client/settings",
         "http:GET /contracts/:id",
         "http:GET /counterparties/:id",
+        "http:GET /departments/:id",
         "http:GET /diagnostics/clients/:clientId/last-error",
         "http:GET /diagnostics/consistency",
         "http:GET /diagnostics/critical-events",
@@ -4945,6 +4955,9 @@
         "http:POST /contracts/:id/patch",
         "http:POST /counterparties",
         "http:POST /counterparties/:id/patch",
+        "http:POST /departments",
+        "http:POST /departments/:id/delete",
+        "http:POST /departments/:id/patch",
         "http:POST /diagnostics/consistency/report",
         "http:POST /diagnostics/consistency/run",
         "http:POST /diagnostics/entity-diff/report",

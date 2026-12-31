@@ -6,17 +6,15 @@ import ExcelJS from 'exceljs';
 
 import { db } from '../database/db.js';
 import {
-  attributeDefs,
-  attributeValues,
-  entities,
   entityTypes,
+  directoryDepartments,
   erpEmployeeCards,
   erpNomenclature,
   ppeAbsences,
   ppeIssueCards,
   ppeIssueEntries,
 } from '../database/schema.js';
-import { createEntity, setEntityAttribute } from './adminMasterdataService.js';
+import { createDirectoryDepartment } from './directoryDepartmentStrictService.js';
 import { openPpeCard } from './ppeService.js';
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
@@ -761,23 +759,11 @@ export async function loadPpeImportSnapshot(): Promise<PpeImportSnapshot> {
     .where(isNull(erpEmployeeCards.deletedAt));
   const typeRows = await db.select({ id: entityTypes.id }).from(entityTypes).where(and(eq(entityTypes.code, 'department'), isNull(entityTypes.deletedAt))).limit(1);
   const departmentTypeId = typeRows[0] ? String(typeRows[0].id) : null;
-  let departments: PpeImportSnapshot['departments'] = [];
-  if (departmentTypeId) {
-    const defRows = await db
-      .select({ id: attributeDefs.id })
-      .from(attributeDefs)
-      .where(and(eq(attributeDefs.entityTypeId, departmentTypeId as never), eq(attributeDefs.code, 'name'), isNull(attributeDefs.deletedAt)))
-      .limit(1);
-    const nameDefId = defRows[0] ? String(defRows[0].id) : null;
-    if (nameDefId) {
-      const depRows = await db
-        .select({ id: entities.id, valueJson: attributeValues.valueJson })
-        .from(entities)
-        .innerJoin(attributeValues, and(eq(attributeValues.entityId, entities.id), eq(attributeValues.attributeDefId, nameDefId as never), isNull(attributeValues.deletedAt)))
-        .where(and(eq(entities.typeId, departmentTypeId as never), isNull(entities.deletedAt)));
-      departments = depRows.map((r) => ({ id: String(r.id), name: safeJsonString(r.valueJson) }));
-    }
-  }
+  const depRows = await db
+    .select({ id: directoryDepartments.id, name: directoryDepartments.name })
+    .from(directoryDepartments)
+    .where(isNull(directoryDepartments.deletedAt));
+  const departments: PpeImportSnapshot['departments'] = depRows.map((r) => ({ id: String(r.id), name: String(r.name ?? '') }));
   const noms = await db
     .select({ id: erpNomenclature.id, code: erpNomenclature.code, sku: erpNomenclature.sku, name: erpNomenclature.name, parentId: erpNomenclature.parentNomenclatureId, category: erpNomenclature.category, isActive: erpNomenclature.isActive })
     .from(erpNomenclature)
@@ -821,17 +807,6 @@ export async function loadPpeImportSnapshot(): Promise<PpeImportSnapshot> {
   };
 }
 
-function safeJsonString(v: unknown): string {
-  if (v == null) return '';
-  const s = String(v);
-  try {
-    const parsed: unknown = JSON.parse(s);
-    return typeof parsed === 'string' ? parsed : s;
-  } catch {
-    return s;
-  }
-}
-
 export type PpeImportApplyReport = {
   dryRun: boolean;
   employees: { created: string[]; updated: string[]; matched: number; conflict: number };
@@ -870,27 +845,16 @@ export function ppeImportConflictLines(preview: PpeImportPreview): {
 async function ensureDepartmentByName(name: string, actor: Actor): Promise<{ id: string; created: boolean } | null> {
   const typeRows = await db.select({ id: entityTypes.id }).from(entityTypes).where(and(eq(entityTypes.code, 'department'), isNull(entityTypes.deletedAt))).limit(1);
   if (!typeRows[0]) return null;
-  const typeId = String(typeRows[0].id);
-  const defRows = await db
-    .select({ id: attributeDefs.id })
-    .from(attributeDefs)
-    .where(and(eq(attributeDefs.entityTypeId, typeId as never), eq(attributeDefs.code, 'name'), isNull(attributeDefs.deletedAt)))
-    .limit(1);
-  if (!defRows[0]) return null;
-  const nameDefId = String(defRows[0].id);
-  const existing = await db
-    .select({ id: entities.id, valueJson: attributeValues.valueJson })
-    .from(entities)
-    .innerJoin(attributeValues, and(eq(attributeValues.entityId, entities.id), eq(attributeValues.attributeDefId, nameDefId as never), isNull(attributeValues.deletedAt)))
-    .where(and(eq(entities.typeId, typeId as never), isNull(entities.deletedAt)));
   const want = deptNorm(name);
-  const hit = existing.find((r) => deptNorm(safeJsonString(r.valueJson)) === want);
+  const existing = await db
+    .select({ id: directoryDepartments.id, name: directoryDepartments.name })
+    .from(directoryDepartments)
+    .where(isNull(directoryDepartments.deletedAt));
+  const hit = existing.find((r) => deptNorm(String(r.name ?? '')) === want);
   if (hit) return { id: String(hit.id), created: false };
-  const created = await createEntity(actor, typeId);
-  if (!created.ok || !created.id) throw new Error('не удалось создать подразделение');
-  const set = await setEntityAttribute(actor, created.id, 'name', name);
-  if (!set.ok) throw new Error(`не удалось назвать подразделение: ${set.error}`);
-  return { id: created.id, created: true };
+  const created = await createDirectoryDepartment({ name }, actor);
+  if (!created.ok) throw new Error(`не удалось создать подразделение: ${created.error}`);
+  return { id: created.row.id, created: !created.existing };
 }
 
 async function ensureOpenCardId(employeeId: string): Promise<{ id: string; created: boolean }> {

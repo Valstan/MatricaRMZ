@@ -62,6 +62,7 @@ import {
 import {
   attributeDefs,
   attributeValues,
+  directoryDepartments,
   directoryServices,
   entities,
   entityTypes,
@@ -859,6 +860,18 @@ function stubDb(shape: FixtureShape): any {
       engineBrandIdsJson: '[]',
     },
   ];
+  const departments: Row[] = [
+    {
+      id: ID.department,
+      name: 'Ремонтный участок',
+      code: 'РУ-1',
+      createdAt: T0,
+      updatedAt: T0,
+      lastServerSeq: null,
+      deletedAt: null,
+      syncStatus: 'synced',
+    },
+  ];
   const toolInstances: Row[] = [
     {
       id: ID.tool,
@@ -883,6 +896,7 @@ function stubDb(shape: FixtureShape): any {
     [entities, eav.entityRows],
     [attributeDefs, eav.defRows],
     [attributeValues, eav.valueRows],
+    [directoryDepartments, departments],
     [directoryServices, services],
     [erpToolInstances, toolInstances],
     [operations, operationRows(shape)],

@@ -14,6 +14,7 @@ import {
 import {
   attributeDefs,
   attributeValues,
+  directoryDepartments,
   entities,
   entityTypes,
   erpEngineNumbers,
@@ -198,7 +199,7 @@ export function getPreset(id: ReportPresetId): ReportPresetDefinition {
 
 
 export async function loadSnapshot(db: BetterSQLite3Database): Promise<Snapshot> {
-  const [typeRows, entityRows, defRows, valueRows, numberRows] = await Promise.all([
+  const [typeRows, entityRows, defRows, valueRows, numberRows, departmentRows] = await Promise.all([
     db.select().from(entityTypes).where(isNull(entityTypes.deletedAt)).limit(20_000),
     db.select().from(entities).where(isNull(entities.deletedAt)).limit(200_000),
     db.select().from(attributeDefs).where(isNull(attributeDefs.deletedAt)).limit(80_000),
@@ -210,6 +211,17 @@ export async function loadSnapshot(db: BetterSQLite3Database): Promise<Snapshot>
       .from(erpEngineNumbers)
       .limit(200_000)
       .catch(() => [] as Array<{ id: unknown; seq: unknown }>),
+    // B5d: подразделения — строгая реплика; на старой базе без таблицы отчёт не падает.
+    db
+      .select({
+        id: directoryDepartments.id,
+        name: directoryDepartments.name,
+        code: directoryDepartments.code,
+        deletedAt: directoryDepartments.deletedAt,
+      })
+      .from(directoryDepartments)
+      .limit(20_000)
+      .catch(() => null),
   ]);
   const entityTypeIdByCode = new Map<string, string>();
   for (const row of typeRows as any[]) entityTypeIdByCode.set(String(row.code), String(row.id));
@@ -227,6 +239,26 @@ export async function loadSnapshot(db: BetterSQLite3Database): Promise<Snapshot>
     const current = attrsByEntity.get(entityId) ?? {};
     current[code] = safeJsonParse(String(row.valueJson ?? ''));
     attrsByEntity.set(entityId, current);
+  }
+  const departmentTypeId = entityTypeIdByCode.get('department');
+  if (departmentTypeId && departmentRows !== null && departmentRows.length > 0) {
+    const legacyDepartmentAttrs = new Map<string, Record<string, unknown>>();
+    for (const [id, row] of [...entitiesById]) {
+      if (row.typeId !== departmentTypeId) continue;
+      legacyDepartmentAttrs.set(id, attrsByEntity.get(id) ?? {});
+      entitiesById.delete(id);
+      attrsByEntity.delete(id);
+    }
+    for (const row of departmentRows as Array<{ id: unknown; name: unknown; code: unknown; deletedAt: unknown }>) {
+      if (row.deletedAt != null) continue;
+      const id = String(row.id);
+      entitiesById.set(id, { id, typeId: departmentTypeId });
+      attrsByEntity.set(id, {
+        ...(legacyDepartmentAttrs.get(id) ?? {}),
+        name: String(row.name ?? ''),
+        code: row.code == null ? null : String(row.code),
+      });
+    }
   }
   const rmzByEngineId = new Map<string, string>();
   for (const row of numberRows as Array<{ id: unknown; seq: unknown }>) {
@@ -336,4 +368,3 @@ export function resolveEngineCounterpartyId(
     contractCounterpartyById,
   ).id;
 }
-

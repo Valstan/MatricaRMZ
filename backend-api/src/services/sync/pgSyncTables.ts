@@ -33,6 +33,7 @@ import {
   directoryEngineBrands,
   directoryCategories,
   directoryPositions,
+  directoryDepartments,
   uiScreens,
   directoryNomenclatureGroups,
   directoryServices,
@@ -219,6 +220,10 @@ export const PG_SYNC_TABLES: Record<string, PgSyncTableEntry> = {
   [LedgerTableName.DirectoryPositions]: {
     drizzle: directoryPositions,
     toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryPositions, r),
+  },
+  [LedgerTableName.DirectoryDepartments]: {
+    drizzle: directoryDepartments,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryDepartments, r),
   },
   [LedgerTableName.UiScreens]: {
     drizzle: uiScreens,

@@ -1494,6 +1494,18 @@ export const directoryPositions = sqliteTable('directory_positions', {
   syncStatus: text('sync_status').notNull().default('synced'),
 });
 
+// B5d: строгая реплика подразделений (серверная 0176; EAV department остаётся архивом).
+export const directoryDepartments = sqliteTable('directory_departments', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  code: text('code'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  lastServerSeq: integer('last_server_seq'),
+  deletedAt: integer('deleted_at'),
+  syncStatus: text('sync_status').notNull().default('synced'),
+});
+
 // B5d: строгая реплика экранов конструктора (серверная 0175; EAV ui_screen — архив).
 export const uiScreens = sqliteTable('ui_screens', {
   id: text('id').primaryKey(),

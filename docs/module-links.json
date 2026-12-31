@@ -925,6 +925,7 @@
         "electron-app/src/main/services/criticalEventsService.ts",
         "electron-app/src/main/services/deletedObjectsService.ts",
         "electron-app/src/main/services/directoryCategoriesReplica.ts",
+        "electron-app/src/main/services/directoryDepartmentsReplica.ts",
         "electron-app/src/main/services/directoryPositionsReplica.ts",
         "electron-app/src/main/services/emergencyUpdate.ts",
         "electron-app/src/main/services/employeeService.ts",
@@ -1633,6 +1634,7 @@
         "backend-api/src/services/diagnosticsSchemaService.ts",
         "backend-api/src/services/diagnosticsSyncPipelineService.ts",
         "backend-api/src/services/directoryCategoryStrictService.ts",
+        "backend-api/src/services/directoryDepartmentStrictService.ts",
         "backend-api/src/services/directoryPartsDedupeService.ts",
         "backend-api/src/services/directoryPositionStrictService.ts",
         "backend-api/src/services/employeeAuthService.ts",
@@ -2504,109 +2506,109 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>ai": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>android-app": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>backend": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>children-org-contract": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>contracts": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>contracts-contract": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>electron-main": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>electron-renderer": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>engines": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>engines-contract": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>part-lots": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>part-lots-contract": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>ppe": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>production-program": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>production-program-contract": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>reports": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>scripts": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>shared-other": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>sync": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>warehouse": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>warehouse-contract": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "valentinki-contract>shared-other": {
       "fingerprint": "9e0de270ae13ee66df3a92dcd491978cc3865ab9ff72b5c0acda08200c6cc5e5",
@@ -2684,49 +2686,49 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "http-contract>ai": {
-      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
-      "at": "2026-12-30",
-      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
+      "fingerprint": "e0632c6354a768f5f0d5b9394e5bdf3cfb6770862aee45838cc307ee98606bac",
+      "at": "2026-12-31",
+      "note": "Проверены потребители: новая дверь /departments — только для серверного справочника подразделений; клиенты работают через IPC/реплику, внешние модули маршрут не используют"
     },
     "http-contract>android-app": {
-      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
-      "at": "2026-12-30",
-      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
+      "fingerprint": "e0632c6354a768f5f0d5b9394e5bdf3cfb6770862aee45838cc307ee98606bac",
+      "at": "2026-12-31",
+      "note": "Проверены потребители: новая дверь /departments — только для серверного справочника подразделений; клиенты работают через IPC/реплику, внешние модули маршрут не используют"
     },
     "http-contract>backend": {
-      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
-      "at": "2026-12-30",
-      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
+      "fingerprint": "e0632c6354a768f5f0d5b9394e5bdf3cfb6770862aee45838cc307ee98606bac",
+      "at": "2026-12-31",
+      "note": "Проверены потребители: новая дверь /departments — только для серверного справочника подразделений; клиенты работают через IPC/реплику, внешние модули маршрут не используют"
     },
     "http-contract>client-core": {
-      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
-      "at": "2026-12-30",
-      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
+      "fingerprint": "e0632c6354a768f5f0d5b9394e5bdf3cfb6770862aee45838cc307ee98606bac",
+      "at": "2026-12-31",
+      "note": "Проверены потребители: новая дверь /departments — только для серверного справочника подразделений; клиенты работают через IPC/реплику, внешние модули маршрут не используют"
     },
     "http-contract>electron-main": {
-      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
-      "at": "2026-12-30",
-      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
+      "fingerprint": "e0632c6354a768f5f0d5b9394e5bdf3cfb6770862aee45838cc307ee98606bac",
+      "at": "2026-12-31",
+      "note": "Проверены потребители: новая дверь /departments — только для серверного справочника подразделений; клиенты работают через IPC/реплику, внешние модули маршрут не используют"
     },
     "http-contract>engines": {
-      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
-      "at": "2026-12-30",
-      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
+      "fingerprint": "e0632c6354a768f5f0d5b9394e5bdf3cfb6770862aee45838cc307ee98606bac",
+      "at": "2026-12-31",
+      "note": "Проверены потребители: новая дверь /departments — только для серверного справочника подразделений; клиенты работают через IPC/реплику, внешние модули маршрут не используют"
     },
     "http-contract>ipc-contract": {
-      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
-      "at": "2026-12-30",
-      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
+      "fingerprint": "e0632c6354a768f5f0d5b9394e5bdf3cfb6770862aee45838cc307ee98606bac",
+      "at": "2026-12-31",
+      "note": "Проверены потребители: новая дверь /departments — только для серверного справочника подразделений; клиенты работают через IPC/реплику, внешние модули маршрут не используют"
     },
     "http-contract>part-lots": {
-      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
-      "at": "2026-12-30",
-      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
+      "fingerprint": "e0632c6354a768f5f0d5b9394e5bdf3cfb6770862aee45838cc307ee98606bac",
+      "at": "2026-12-31",
+      "note": "Проверены потребители: новая дверь /departments — только для серверного справочника подразделений; клиенты работают через IPC/реплику, внешние модули маршрут не используют"
     },
     "http-contract>reports": {
-      "fingerprint": "b58377be78baed7cd61701406d0dc31c99eb2623fd55d4a1694c483b5b037b21",
-      "at": "2026-12-30",
-      "note": "B5d: добавлены /positions — потребители проверены, маршрут использует только clients (admin/employees IPC); остальные модули не затронуты"
+      "fingerprint": "e0632c6354a768f5f0d5b9394e5bdf3cfb6770862aee45838cc307ee98606bac",
+      "at": "2026-12-31",
+      "note": "Проверены потребители: новая дверь /departments — только для серверного справочника подразделений; клиенты работают через IPC/реплику, внешние модули маршрут не используют"
     },
     "ipc-contract>ai": {
       "fingerprint": "3cf0bfa523b213abc43bbc95858de0baf5fe94ef99468fd872527e773d4eeeb9",
@@ -2779,14 +2781,14 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>http-contract": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "sync-contract>ipc-contract": {
-      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
+      "fingerprint": "64dd4218200329d0924d72466ffdebb040308fdd2e246e994fbac3c51c0c5349",
       "at": "2026-12-31",
-      "note": "B5d: добавлена ui_screens (push клиента, владелец section_id) — клиентские реплика/apply/collectPending/errorRecovery проверены; остальные потребители не затронуты"
+      "note": "Проверены потребители directory_departments: syncService/errorRecovery, реплика электрона/планшета/веба, отчёты (snapshot), employee/supply/tools, СИЗ, AI, скрипты — переведены на строгую таблицу или не читают EAV department"
     },
     "warehouse-contract>ipc-contract": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",

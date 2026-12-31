@@ -259,6 +259,17 @@
   `ui_screen` заморожены. Read-only замер прода 31.12.2026: живых экранов 2 (разделы
   `production` и `work_orders`).
 
+- **B5d — `department` (сделано 31.12.2026, этот PR):** строгая `directory_departments` (id =
+  `entities.id`, `name`, `code`), миграция `0176` с бэкфиллом EAV (без триггеров); pull-only
+  синк, дверь `POST /departments` / `:id/patch` / `:id/delete` (суперадмин — как прежнее
+  EAV-правило `department`), публикатор словарей; клиент — `directoryDepartmentsReplica`,
+  `admin:entities:*` и `employees:departments:list`; EAV `department.name/code` заморожены,
+  `attachments` остаются в EAV и дочитываются в реплику; читатели (отчёты, карточки, СИЗ, табели,
+  AI, импорт ЗУП/CSV, слияние цехов) переведены на строгую таблицу. Read-only замер прода
+  31.12.2026: живых подразделений 23 (всего 38), атрибуты `name` 23 / `code` 9 / `attachments` 2;
+  ссылок `employee.department_id` 475, `tool.department_id` 2, `timesheets.department_id` 3,
+  `ppe_employee_cards.department_id` 154.
+
 ## 2. B6 — вывод четырёх EAV-таблиц из синка
 
 - Объём: снять `entity_types`, `entities`, `attribute_defs`, `attribute_values` из

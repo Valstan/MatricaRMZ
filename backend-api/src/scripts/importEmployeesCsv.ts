@@ -251,23 +251,16 @@ async function loadExistingEmployees(typeId: string, defs: Map<string, string>):
   return [...byId.values()];
 }
 
-async function loadNamedEntities(typeCode: string): Promise<Array<{ id: string; name: string }>> {
-  const typeId = await getEntityTypeId(typeCode);
-  const defs = await loadDefIds(typeId);
-  const nameDef = defs.get('name');
-  if (!nameDef) throw new Error(`У ${typeCode} отсутствует attr def 'name'`);
-  const r = await pool.query(
-    `select e.id::text as id, trim(both '"' from av.value_json) as name
-       from entities e join attribute_values av on av.entity_id=e.id and av.attribute_def_id=$1 and av.deleted_at is null
-      where e.type_id=$2 and e.deleted_at is null`,
-    [nameDef, typeId],
-  );
-  return r.rows.map((row: any) => ({ id: String(row.id), name: String(row.name ?? '').trim() })).filter((row: any) => row.name);
+async function loadNamedDepartments(): Promise<Array<{ id: string; name: string }>> {
+  const r = await pool.query('select id::text as id, name from directory_departments where deleted_at is null');
+  return r.rows
+    .map((row: any) => ({ id: String(row.id), name: String(row.name ?? '').trim() }))
+    .filter((row: { name: string }) => row.name);
 }
 
 async function loadSectionTargets(): Promise<{ targets: Map<string, SectionTarget[]>; departments: Array<{ id: string; name: string }>; workshops: Array<{ id: string; code: string; name: string }> }> {
   const targets = new Map<string, SectionTarget[]>();
-  const departments = await loadNamedEntities('department');
+  const departments = await loadNamedDepartments();
   const workshopsResult = await pool.query('select id::text as id, code, name from directory_workshops where deleted_at is null');
   const workshopsWithCode = workshopsResult.rows.map((row: any) => ({ id: String(row.id), code: String(row.code ?? ''), name: String(row.name ?? '').trim() }));
   const all: SectionTarget[] = [
@@ -505,13 +498,11 @@ async function main() {
   const ts = Date.now();
   const entityRows: Record<string, unknown>[] = [];
   const valueRows: Record<string, unknown>[] = [];
+  const departmentRows: Record<string, unknown>[] = [];
   const departmentTypeId = await getEntityTypeId('department');
-  const departmentDefs = await loadDefIds(departmentTypeId);
-  const departmentNameDef = departmentDefs.get('name');
-  if (!departmentNameDef) throw new Error("У department отсутствует attr def 'name'");
   for (const department of sectionPlan.createDepartments) {
     entityRows.push({ id: department.id, type_id: departmentTypeId, created_at: ts, updated_at: ts, deleted_at: null, sync_status: 'synced' });
-    valueRows.push({ id: randomUUID(), entity_id: department.id, attribute_def_id: departmentNameDef, value_json: JSON.stringify(department.name), created_at: ts, updated_at: ts, deleted_at: null, sync_status: 'synced' });
+    departmentRows.push({ id: department.id, name: department.name, code: null, created_at: ts, updated_at: ts, deleted_at: null, sync_status: 'synced' });
   }
   const plans = [
     ...matched.map((item) => ({ source: item.source, employee: item.employee })),
@@ -541,6 +532,7 @@ async function main() {
   };
   await push(SyncTableName.Entities, entityRows);
   await push(SyncTableName.AttributeValues, valueRows);
+  await push(SyncTableName.DirectoryDepartments, departmentRows);
   console.log(`Applied: created ${entityRows.length}, attribute values ${valueRows.length}`);
   await pool.end();
 }

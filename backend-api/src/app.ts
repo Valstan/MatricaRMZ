@@ -50,6 +50,7 @@ import { contractsRouter, counterpartiesRouter } from './routes/contracts.js';
 import { servicesRouter } from './routes/services.js';
 import { categoriesRouter } from './routes/categories.js';
 import { positionsRouter } from './routes/positions.js';
+import { departmentsRouter } from './routes/departments.js';
 import { ppeRouter } from './routes/ppe.js';
 import { signatureDefaultsRouter } from './routes/signatureDefaults.js';
 import { productionProgramRouter } from './routes/productionProgram.js';
@@ -211,6 +212,7 @@ export function createApp() {
   app.use('/services', servicesRouter);
   app.use('/categories', categoriesRouter);
   app.use('/positions', positionsRouter);
+  app.use('/departments', departmentsRouter);
   app.use('/ppe', ppeRouter);
   app.use('/signature-defaults', signatureDefaultsRouter);
   app.use('/production-program', requireAuth, productionProgramRouter);
