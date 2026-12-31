@@ -2,7 +2,7 @@
   "version": 1,
   "providers": {
     "sync-contract": {
-      "fingerprint": "5eafaed46e9293afb1641471852426995858d4be6763af776873a23c24953d82",
+      "fingerprint": "3efcb1de631a44a92b7d508f89ebe439056158641cfc33183b2fd1b5a73c1d10",
       "items": [
         "sync:ai_chat_requests",
         "sync:ai_chat_requests.answer_files_json",
@@ -979,6 +979,17 @@
         "sync:signature_defaults.last_server_seq",
         "sync:signature_defaults.sync_status",
         "sync:signature_defaults.updated_at",
+        "sync:ui_screens",
+        "sync:ui_screens.created_at",
+        "sync:ui_screens.created_by",
+        "sync:ui_screens.deleted_at",
+        "sync:ui_screens.id",
+        "sync:ui_screens.last_server_seq",
+        "sync:ui_screens.name",
+        "sync:ui_screens.section_id",
+        "sync:ui_screens.spec_json",
+        "sync:ui_screens.sync_status",
+        "sync:ui_screens.updated_at",
         "sync:user_presence",
         "sync:user_presence.created_at",
         "sync:user_presence.deleted_at",

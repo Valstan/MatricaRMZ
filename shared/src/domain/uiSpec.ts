@@ -7,13 +7,14 @@
  * element should do / contain"). The mockup is a visual spec the owner and
  * Claude read to build the real module.
  *
- * Storage is unchanged from the v1 pilot: EAV entity type `ui_screen`
- * (attr `spec_json`), factory-wide sync, access enforced in UI + IPC only
- * (screen belongs to one AccessSection, view needs viewer+, edit needs
- * editor). Specs carry no executable behavior by design, with two narrow
- * read-only exceptions rendered live in view mode: `report` blocks (a saved
- * «Мои отчёты» template, data built locally under the template's own
- * permissions) and buttons with `targetTab` (navigate to an app tab).
+ * Storage since B5d is the strict `ui_screens` table (factory-wide sync, push
+ * by the client); the old EAV `ui_screen` rows are an archive. Access is
+ * enforced in UI + IPC and server ledger authz: a screen belongs to one
+ * AccessSection, view needs viewer+, edit needs editor. Specs carry no
+ * executable behavior by design, with two narrow read-only exceptions rendered
+ * live in view mode: `report` blocks (a saved «Мои отчёты» template, data built
+ * locally under the template's own permissions) and buttons with `targetTab`
+ * (navigate to an app tab).
  *
  * Legacy v1 specs (working blocks with intents/widgets) are upgraded to v2
  * mock blocks on parse; there is no downgrade path.

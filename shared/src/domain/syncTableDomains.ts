@@ -98,6 +98,7 @@ export const TABLE_DOMAINS: Readonly<Record<string, readonly SyncDomain[]>> = {
   directory_stock_write_off_reasons: ['directories', 'supply', 'warehouse'],
   directory_categories: ['directories', 'employees'],
   directory_positions: ['directories', 'employees'],
+  ui_screens: ['directories'],
   erp_tool_instances: ['directories', 'supply'],
   directory_tool_properties: ['directories', 'supply'],
   users: ['users'],

@@ -11,6 +11,7 @@ import {
   toServiceInput,
   toDirectoryCategoryInput,
   toDirectoryPositionInput,
+  toUiScreenInput,
   toStockWriteOffReasonInput,
   toToolInstanceInput,
   toToolPropertyInput,
@@ -158,6 +159,19 @@ const directoryPositionRow = {
   lastServerSeq: null,
 };
 
+const uiScreenRow = {
+  id: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+  name: 'Мониторинг',
+  sectionId: 'production',
+  specJson: '{"blocks":[]}',
+  createdBy: 'operator',
+  createdAt: 1_700_000_000_000,
+  updatedAt: 1_700_000_001_000,
+  deletedAt: null,
+  syncStatus: 'pending',
+  lastServerSeq: null,
+};
+
 const toolPropertyRow = {
   id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   name: 'Радиус',
@@ -201,6 +215,7 @@ const cases = [
   { table: SyncTableName.DirectoryStockWriteOffReasons, convert: toStockWriteOffReasonInput, row: writeoffReasonRow },
   { table: SyncTableName.DirectoryCategories, convert: toDirectoryCategoryInput, row: directoryCategoryRow },
   { table: SyncTableName.DirectoryPositions, convert: toDirectoryPositionInput, row: directoryPositionRow },
+  { table: SyncTableName.UiScreens, convert: toUiScreenInput, row: uiScreenRow },
   { table: SyncTableName.DirectoryToolProperties, convert: toToolPropertyInput, row: toolPropertyRow },
   { table: SyncTableName.ErpToolInstances, convert: toToolInstanceInput, row: toolInstanceRow },
   {

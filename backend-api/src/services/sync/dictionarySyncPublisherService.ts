@@ -27,6 +27,7 @@ import {
   directoryCategories,
   directoryEngineBrands,
   directoryPositions,
+  uiScreens,
   directoryNomenclatureGroups,
   directoryServices,
   directoryStockWriteOffReasons,
@@ -157,6 +158,19 @@ export function toDirectoryPositionInput(r: Record<string, unknown>): SyncWriteI
     id: String(row['id']),
     name: String(row['name'] ?? ''),
     category: row['category'] == null ? null : String(row['category']),
+    created_at: Number(row['createdAt']),
+    updated_at: Number(row['updatedAt']),
+    deleted_at: row['deletedAt'] == null ? null : Number(row['deletedAt']),
+  }));
+}
+
+export function toUiScreenInput(r: Record<string, unknown>): SyncWriteInput {
+  return toInput(SyncTableName.UiScreens, r, (row) => ({
+    id: String(row['id']),
+    name: String(row['name'] ?? ''),
+    section_id: String(row['sectionId'] ?? ''),
+    spec_json: String(row['specJson'] ?? '{}'),
+    created_by: String(row['createdBy'] ?? ''),
     created_at: Number(row['createdAt']),
     updated_at: Number(row['updatedAt']),
     deleted_at: row['deletedAt'] == null ? null : Number(row['deletedAt']),
@@ -374,6 +388,7 @@ export async function publishPendingDictionaries(): Promise<number> {
     { table: directoryServices, toInput: toServiceInput },
     { table: directoryCategories, toInput: toDirectoryCategoryInput },
     { table: directoryPositions, toInput: toDirectoryPositionInput },
+    { table: uiScreens, toInput: toUiScreenInput },
     { table: directoryNomenclatureGroups, toInput: toNomenclatureGroupInput },
     { table: directoryUnits, toInput: toUnitInput },
     { table: directoryStockWriteOffReasons, toInput: toStockWriteOffReasonInput },

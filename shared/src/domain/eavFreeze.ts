@@ -119,6 +119,8 @@ export const FROZEN_EAV_ATTRS: Readonly<Record<string, readonly string[]>> = {
   category: ['name', 'parent_id'],
   // B5d: должности — строгая directory_positions; имя и категория в EAV закрыты.
   position_ref: ['name', 'category'],
+  // B5d: экраны конструктора — строгая ui_screens; все четыре EAV-атрибута закрыты.
+  ui_screen: ['name', 'section_id', 'spec_json', 'created_by'],
   engine: ENGINE_CARD_EAV_CODES,
 };
 

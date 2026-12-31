@@ -62,6 +62,9 @@ export const SyncTableName = {
   // B5d: должности — строгая directory_positions (pull-only, дверь + публикатор);
   // EAV-коды position_ref заморожены.
   DirectoryPositions: 'directory_positions',
+  // B5d: экраны конструктора — строгая ui_screens (push клиента, editor раздела по section_id);
+  // EAV-коды ui_screen заморожены.
+  UiScreens: 'ui_screens',
   Users: 'users',
   UserSectionAccess: 'user_section_access',
   // Платежи контрактов (план contract-payments-strict-2026-10): строгие нормализованные

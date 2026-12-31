@@ -1392,6 +1392,28 @@ export const directoryPositions = pgTable(
   }),
 );
 
+// B5d: строгий экран конструктора (EAV ui_screen, id = entities.id); push клиента.
+export const uiScreens = pgTable(
+  'ui_screens',
+  {
+    id: uuid('id').primaryKey(),
+    name: text('name').notNull(),
+    sectionId: text('section_id').notNull(),
+    specJson: text('spec_json').notNull().default('{}'),
+    createdBy: text('created_by').notNull().default(''),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+    syncStatus: text('sync_status').notNull().default('synced'),
+    lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
+  },
+  (t) => ({
+    sectionIdx: index('ui_screens_section_idx').on(t.sectionId),
+    nameIdx: index('ui_screens_name_idx').on(t.name),
+    seqIdx: index('ui_screens_seq_idx').on(t.lastServerSeq),
+  }),
+);
+
 export const directoryWorkshops = pgTable(
   'directory_workshops',
   {

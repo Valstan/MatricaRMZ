@@ -1585,7 +1585,7 @@ import type {
   WarehouseContractDocumentRow,
 } from '../domain/warehouse.js';
 
-/** Operator-built screen (UI builder): EAV `ui_screen`, factory-wide synced. */
+/** Operator-built screen (UI builder): strict `ui_screens` table, factory-wide synced. */
 export type UiScreenListItem = {
   id: string;
   name: string;
