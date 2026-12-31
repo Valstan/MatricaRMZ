@@ -4,7 +4,7 @@
 
 **Status:** ACTIVE — нитка «финиш трека B (B5d закрыт → B6)», чтобы разблокировать Ф2 «Матрицы 4».
 **Updated:** 2026-12-31 (DeepSeek Harness, PC79)
-**Branch:** `feat/track-b-b5d-departments`
+**Branch:** `main`
 **Last released version:** v3.176.0 (29.12.2026)
 
 ## Текущая нитка
@@ -13,7 +13,7 @@
 справочники)** — #2649–#2650, **B5c-1 (зеркала инструмента и свойств)** — #2651, **B5c-2** — #2652,
 **дыра `ui_screen` в `ledgerAuthz`** — #2654, **B5d `category`** — #2655, **`position_ref`** — #2656,
 **`ui_screen`** — #2657: всё в `main`.
-**B5d — `department` (этот PR):** строгая `directory_departments` (id = `entities.id`, `name`, `code`),
+**B5d — `department` (PR #2658):** строгая `directory_departments` (id = `entities.id`, `name`, `code`),
 миграция `0176` с бэкфиллом EAV (без триггеров); pull-only синк; дверь `/departments`
 (суперадмин — как прежнее EAV-правило department), публикатор словарей; клиентская реплика
 `directoryDepartmentsReplica` и маршруты `admin:entities:*`/`employees:departments:list`; EAV-коды
@@ -38,13 +38,13 @@
 **B6 — вывод четырёх EAV-таблиц из синка** (план §2): снять `entity_types`, `entities`,
 `attribute_defs`, `attribute_values` из `SyncTableName`/леджера; рычаг 426 + cold rebuild
 отставшим; снять переходные EAV-ветки. Перед стартом прочитать план §2 и решения владельца
-29.12.2026 (EAV-таблицы в PG остаются архивом). B5d после мержа этого PR закрыт — новых
+29.12.2026 (EAV-таблицы в PG остаются архивом). B5d закрыт (#2658) — новых
 читателей EAV `department` не заводить.
 
 ## Контекст
 
 - План: [`plans/track-b-b5-b6-design-2026-12.md`](plans/track-b-b5-b6-design-2026-12.md) §1.4, §2.
-- Открытые PR: нет; #2654–#2657 в `main`, B5d `department` — этим PR.
+- Открытые PR: нет; #2654–#2658 в `main`.
 - Прод: v3.176.0; миграции `0166`–`0176` на прод не накатывались.
 
 ## Не забыть

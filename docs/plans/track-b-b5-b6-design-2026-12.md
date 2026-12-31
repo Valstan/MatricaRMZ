@@ -259,7 +259,7 @@
   `ui_screen` заморожены. Read-only замер прода 31.12.2026: живых экранов 2 (разделы
   `production` и `work_orders`).
 
-- **B5d — `department` (сделано 31.12.2026, этот PR):** строгая `directory_departments` (id =
+- **B5d — `department` (сделано 31.12.2026, PR #2658):** строгая `directory_departments` (id =
   `entities.id`, `name`, `code`), миграция `0176` с бэкфиллом EAV (без триггеров); pull-only
   синк, дверь `POST /departments` / `:id/patch` / `:id/delete` (суперадмин — как прежнее
   EAV-правило `department`), публикатор словарей; клиент — `directoryDepartmentsReplica`,
