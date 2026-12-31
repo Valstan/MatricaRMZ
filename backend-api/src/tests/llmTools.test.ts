@@ -177,6 +177,31 @@ describe('llmTools.executeTool', () => {
         rows: [{ id: 'd1', name: 'Отдел кадров' }],
       })
       .mockResolvedValueOnce({
+        // B6.1b-3: сотрудники приходят из строгой employees (уже декодированные значения).
+        rows: [
+          { entity_id: 'e1', workshop_id: 'w1', department_id: null, employment_status: 'working', termination_date: null },
+          { entity_id: 'e2', workshop_id: null, department_id: 'd1', employment_status: 'fired', termination_date: null },
+        ],
+      });
+    const res = await executeTool({ id: 'x', name: 'get_organization_structure', input: {} }, partsViewer);
+    expect(res.isError).toBeFalsy();
+    const payload = JSON.parse(res.content);
+    expect(payload.workshops[0]).toMatchObject({ code: '2', name: 'Цех №2', workingEmployees: 1 });
+    expect(payload.departments[0]).toMatchObject({ name: 'Отдел кадров', firedEmployees: 1 });
+    expect(JSON.stringify(payload)).not.toContain('"w1"');
+    expect(JSON.stringify(payload)).not.toContain('"d1"');
+  });
+
+  it('get_organization_structure падает на EAV, когда строгой employees нет', async () => {
+    poolQuery
+      .mockResolvedValueOnce({
+        rows: [{ id: 'w1', code: '2', name: 'Цех №2', is_active: true, display_order: 2 }],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ id: 'd1', name: 'Отдел кадров' }],
+      })
+      .mockRejectedValueOnce(new Error('relation "employees" does not exist'))
+      .mockResolvedValueOnce({
         rows: [
           { entity_id: 'e1', code: 'workshop_id', value_json: '"w1"' },
           { entity_id: 'e1', code: 'employment_status', value_json: '"working"' },
@@ -189,8 +214,6 @@ describe('llmTools.executeTool', () => {
     const payload = JSON.parse(res.content);
     expect(payload.workshops[0]).toMatchObject({ code: '2', name: 'Цех №2', workingEmployees: 1 });
     expect(payload.departments[0]).toMatchObject({ name: 'Отдел кадров', firedEmployees: 1 });
-    expect(JSON.stringify(payload)).not.toContain('"w1"');
-    expect(JSON.stringify(payload)).not.toContain('"d1"');
   });
 
   it('execute_safe_sql rejects writes, comments, semicolons, hidden tables', async () => {

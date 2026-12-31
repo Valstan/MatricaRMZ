@@ -91,8 +91,25 @@ Matrica4 читают строгие таблицы. Цель — предусл
    `employees:get`; при пустой/отсутствующей строгой реплике — переходный фолбэк на EAV.
    **B6.1b-2 (PR #2662):** reports snapshot (`loadSnapshot`) заменяет EAV-сотрудников строгой
    `employees`, login подмешивает из `users`, legacy-атрибуты сохраняет до B6.1c.
-   Осталось в B6.1b-3: серверные `employeeAuthService`/dedupe/merge, AdminPage/поиск, импорт;
-   затем B6.1c — писатели и заморозка EAV.
+   **B6.1b-3a (серверные читатели HR-полей):** новый `employeeStrictReadService`
+   (`getStrictEmployee` / `getStrictEmployeesByIds` / `listLiveStrictEmployees` /
+   `listDeletedStrictEmployeeIds`, `null` при отсутствующей/пустой строгой таблице ⇒ читатель
+   падает на EAV) и перевод на него: `employeeAuthService` (`listEmployeesAuth`,
+   `getEmployeeAuthById`, `getEmployeeProfileById` — HR из strict, `system_role` raw и
+   `chat_display_name` остаются в EAV), `employeeMergeService` (индекс ФИО),
+   `importEmployeesCsv` (поля матчинга; `values` для apply остаются EAV),
+   `ppeEmployeeMirror.loadDirectoryEmployees`, `ppeOrderNormsService.loadEmployeeRequisites`
+   (`gender` остаётся в EAV — колонки нет), `ppeCardsOverview.loadSizes`,
+   `timesheetService.resolveEmployeeNames`, `llmTools.getOrganizationStructure`,
+   скрипты `addWorkshopEmployees` / `backfillEmployeePositions`. Побочный эффект:
+   `lastPositionTransfer` в личной карточке СИЗ начал видеть переводы (EAV-путь отдавал
+   строку разобранного массива и молча терял их).
+   Осталось в B6.1b-3: **3b** — `employeeDedupeService` (читает HR через generic-карты
+   атрибутов, `mergeEmployees` остаётся EAV-писателем до B6.1c); **3c** — клиент:
+   AdminPage (`admin:entities:listByEntityType*` / `admin:entities:get`), глобальный поиск
+   (`cardContentSearchService`, `fileSearchReferenceService`), `toolsService`,
+   `supplyRequestService`, `erpService.localMasterdataOptions('employee')`;
+   `sectionGate` — после 426. Затем B6.1c — писатели и заморозка EAV.
 3. **B6.2 — читатели уже мигрированных доменов.** Reports snapshot → строгие таблицы; снять EAV-фолбэки
    карточек двигателя, платежей, отчётов; перенести остатки `attachments`/`photos`/`part_ids` в строгие
    колонки или отдельный механизм; проверить серверные AI/audit/deleted-readers.

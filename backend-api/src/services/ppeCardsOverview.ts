@@ -33,6 +33,7 @@ import {
   erpEmployeeCards,
 } from '../database/schema.js';
 import { parseEavValue } from './ppeEmployeeMirror.js';
+import { getStrictEmployeesByIds } from './employeeStrictReadService.js';
 
 export type PpeEmployeeSizes = { clothes: string; shoes: string; height: string };
 
@@ -226,6 +227,20 @@ export function buildPpeCardsOverview(src: OverviewSources): PpeOverviewRow[] {
 async function loadSizes(entityIds: string[]): Promise<Map<string, PpeEmployeeSizes>> {
   const out = new Map<string, PpeEmployeeSizes>();
   if (entityIds.length === 0) return out;
+  // B6.1b-3: размеры СИЗ — из строгой employees; EAV остаётся фолбэком для id без строки.
+  // Фильтра по deleted_at здесь не было (вызывается по живым карточкам СИЗ) — не добавляем.
+  const strict = await getStrictEmployeesByIds(entityIds);
+  const rest = strict ? entityIds.filter((id) => !strict.has(String(id))) : entityIds;
+  if (strict) {
+    for (const [id, row] of strict) {
+      out.set(id, {
+        clothes: String(row.ppeSizeClothes ?? '').trim(),
+        shoes: String(row.ppeSizeShoes ?? '').trim(),
+        height: String(row.ppeHeight ?? '').trim(),
+      });
+    }
+  }
+  if (rest.length === 0) return out;
   const res = await pool.query<{ entity_id: string; code: string; value_json: string | null }>(
     `select v.entity_id::text as entity_id, d.code as code, v.value_json as value_json
        from attribute_values v
@@ -233,7 +248,7 @@ async function loadSizes(entityIds: string[]): Promise<Map<string, PpeEmployeeSi
       where v.deleted_at is null
         and v.entity_id = any($1::uuid[])
         and d.code = any($2::text[])`,
-    [entityIds, ['ppe_size_clothes', 'ppe_size_shoes', 'ppe_height']],
+    [rest, ['ppe_size_clothes', 'ppe_size_shoes', 'ppe_height']],
   );
   for (const row of res.rows) {
     const current = out.get(row.entity_id) ?? { ...EMPTY_SIZES };

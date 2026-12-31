@@ -91,6 +91,21 @@ async function resolveActor(employeeTypeId: string): Promise<Actor> {
 
 /** DISTINCT непустые значения `role` сотрудников (с исходным регистром, по убыванию частоты). */
 async function loadEmployeeRoles(employeeTypeId: string): Promise<Array<{ value: string; count: number }>> {
+  // B6.1b-3: должности — из строгой employees; EAV остаётся фолбэком (таблицы может не быть).
+  // Слитые карточки живы и здесь, и там — фильтра по merged_into не добавляем.
+  const strict = await pool
+    .query(
+      `select role, count(*)::int as c
+         from employees
+        where deleted_at is null and role is not null and role <> ''
+        group by 1 order by c desc`,
+    )
+    .catch(() => null);
+  if (strict && strict.rows.length > 0) {
+    return strict.rows
+      .map((row: any) => ({ value: String(row.role ?? '').trim(), count: Number(row.c) || 0 }))
+      .filter((x: { value: string }) => x.value.length > 0 && x.value.toLowerCase() !== 'null');
+  }
   const roleDef = await getAttrDefId(employeeTypeId, 'role');
   const r = await pool.query(
     `select trim(both '"' from av.value_json) as role, count(*)::int as c

@@ -14,6 +14,7 @@ import {
   timesheetRows,
   timesheets,
 } from '../database/schema.js';
+import { getStrictEmployeesByIds } from './employeeStrictReadService.js';
 
 type Ok<T> = { ok: true } & T;
 type Err = { ok: false; error: string };
@@ -84,11 +85,19 @@ function parseTextAttr(json: string | null): string {
 async function resolveEmployeeNames(ids: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (ids.length === 0) return out;
+  // B6.1b-3: ФИО — из строгой employees; фильтра по deleted_at здесь не было и нет,
+  // иначе у табелей пропали бы имена уволенных. EAV остаётся фолбэком для id без строки.
+  const strict = await getStrictEmployeesByIds(ids);
+  const rest = strict ? ids.filter((id) => !strict.has(String(id))) : ids;
+  if (strict) {
+    for (const [id, row] of strict) out.set(id, String(row.fullName ?? '').trim());
+  }
+  if (rest.length === 0) return out;
   const rows = await db
     .select({ entityId: attributeValues.entityId, valueJson: attributeValues.valueJson })
     .from(attributeValues)
     .innerJoin(attributeDefs, eq(attributeDefs.id, attributeValues.attributeDefId))
-    .where(and(eq(attributeDefs.code, 'full_name'), inArray(attributeValues.entityId, ids), isNull(attributeValues.deletedAt)))
+    .where(and(eq(attributeDefs.code, 'full_name'), inArray(attributeValues.entityId, rest), isNull(attributeValues.deletedAt)))
     .limit(10_000);
   for (const r of rows) out.set(String(r.entityId), parseTextAttr(r.valueJson));
   return out;

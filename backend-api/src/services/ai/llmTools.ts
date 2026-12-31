@@ -528,9 +528,52 @@ async function getEmployeesList(input: Record<string, unknown>): Promise<ToolRes
   return jsonResult(rows);
 }
 
+/**
+ * B6.1b-3: структура сотрудников — из строгой `employees` (цех/подразделение, статус,
+ * дата увольнения). EAV остаётся переходным фолбэком: строгой таблицы может не быть
+ * (миграция 0177 не накатана) или она пуста.
+ */
+async function loadEmployeeStructureAttrs(): Promise<Map<string, Record<string, unknown>>> {
+  const out = new Map<string, Record<string, unknown>>();
+  const strict = await pool
+    .query(
+      'select id::text as entity_id, workshop_id, department_id, employment_status, termination_date ' +
+        'from employees where deleted_at is null',
+    )
+    .catch(() => null);
+  if (strict && (strict.rows ?? []).length > 0) {
+    for (const row of strict.rows ?? []) {
+      const id = String(row.entity_id ?? '');
+      const attrs: Record<string, unknown> = {};
+      if (row.workshop_id != null) attrs.workshop_id = String(row.workshop_id);
+      if (row.department_id != null) attrs.department_id = String(row.department_id);
+      if (row.employment_status != null) attrs.employment_status = String(row.employment_status);
+      if (row.termination_date != null) attrs.termination_date = Number(row.termination_date);
+      out.set(id, attrs);
+    }
+    return out;
+  }
+  const employeeAttrsResult = await pool.query(
+    "select e.id as entity_id, d.code, av.value_json from entities e " +
+      "join entity_types t on t.id = e.type_id and t.code = 'employee' " +
+      "left join (attribute_values av join attribute_defs d on d.id = av.attribute_def_id " +
+      "and d.deleted_at is null and d.code in ('department_id','workshop_id','employment_status','termination_date')) " +
+      'on av.entity_id = e.id and av.deleted_at is null ' +
+      'where e.deleted_at is null',
+  );
+  for (const row of employeeAttrsResult.rows ?? []) {
+    const id = String(row.entity_id ?? '');
+    const attrs = out.get(id) ?? {};
+    const code = String(row.code ?? '');
+    if (code) attrs[code] = decodeAttributeValue(row.value_json);
+    out.set(id, attrs);
+  }
+  return out;
+}
+
 async function getOrganizationStructure(input: Record<string, unknown>): Promise<ToolResult> {
   const includeEmpty = input.includeEmpty !== false;
-  const [workshopsResult, departmentsResult, employeeAttrsResult] = await Promise.all([
+  const [workshopsResult, departmentsResult, employeeAttrs] = await Promise.all([
     pool.query(
       'select id, code, name, is_active, display_order from directory_workshops ' +
         'where deleted_at is null order by display_order asc, name asc',
@@ -538,24 +581,9 @@ async function getOrganizationStructure(input: Record<string, unknown>): Promise
     pool.query(
       'select id, name from directory_departments where deleted_at is null order by name asc',
     ),
-    pool.query(
-      "select e.id as entity_id, d.code, av.value_json from entities e " +
-        "join entity_types t on t.id = e.type_id and t.code = 'employee' " +
-        "left join (attribute_values av join attribute_defs d on d.id = av.attribute_def_id " +
-        "and d.deleted_at is null and d.code in ('department_id','workshop_id','employment_status','termination_date')) " +
-        'on av.entity_id = e.id and av.deleted_at is null ' +
-        'where e.deleted_at is null',
-    ),
+    loadEmployeeStructureAttrs(),
   ]);
 
-  const employeeAttrs = new Map<string, Record<string, unknown>>();
-  for (const row of employeeAttrsResult.rows ?? []) {
-    const id = String(row.entity_id ?? '');
-    const attrs = employeeAttrs.get(id) ?? {};
-    const code = String(row.code ?? '');
-    if (code) attrs[code] = decodeAttributeValue(row.value_json);
-    employeeAttrs.set(id, attrs);
-  }
   const counts = new Map<string, { employees: number; workingEmployees: number; firedEmployees: number }>();
   let unassignedEmployees = 0;
   for (const attrs of employeeAttrs.values()) {

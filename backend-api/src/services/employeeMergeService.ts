@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '../database/db.js';
 import { attributeDefs, attributeValues, entities, entityTypes } from '../database/schema.js';
 import { createEntity, setEntityAttribute } from './adminMasterdataService.js';
+import { listLiveStrictEmployees } from './employeeStrictReadService.js';
 
 type Actor = { id: string; username: string };
 
@@ -127,13 +128,19 @@ export async function mergeEmployeesByFullName(actor: Actor, clients: ClientEmpl
   const { ids, byEntity } = await loadEmployeeValues(employeeTypeId, defIds);
   const defIdByCode = byCode;
 
+  // B6.1b-3: индекс ФИО — из строгой employees; EAV остаётся фолбэком (и источником
+  // «пусто/не пусто» для записи: писатели до флипа B6.1c пишут в EAV).
+  const strictRows = await listLiveStrictEmployees();
+  const strictById = strictRows ? new Map(strictRows.map((r) => [String(r.id), r])) : null;
+
   const index = new Map<string, string[]>();
   for (const id of ids) {
     const vals = byEntity[id] ?? {};
-    const fullName = defIdByCode.full_name ? compactValue(vals[defIdByCode.full_name]) : null;
-    const last = defIdByCode.last_name ? compactValue(vals[defIdByCode.last_name]) : null;
-    const first = defIdByCode.first_name ? compactValue(vals[defIdByCode.first_name]) : null;
-    const middle = defIdByCode.middle_name ? compactValue(vals[defIdByCode.middle_name]) : null;
+    const strict = strictById?.get(id) ?? null;
+    const fullName = strict ? compactValue(strict.fullName) : defIdByCode.full_name ? compactValue(vals[defIdByCode.full_name]) : null;
+    const last = strict ? compactValue(strict.lastName) : defIdByCode.last_name ? compactValue(vals[defIdByCode.last_name]) : null;
+    const first = strict ? compactValue(strict.firstName) : defIdByCode.first_name ? compactValue(vals[defIdByCode.first_name]) : null;
+    const middle = strict ? compactValue(strict.middleName) : defIdByCode.middle_name ? compactValue(vals[defIdByCode.middle_name]) : null;
     const computed = buildName([last, first, middle]);
     const key = normalizeName(fullName || computed || '');
     if (!key) continue;

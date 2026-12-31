@@ -248,6 +248,31 @@ async function loadExistingEmployees(typeId: string, defs: Map<string, string>):
   for (const employee of byId.values()) {
     if (!employee.fullName) employee.fullName = [employee.lastName, employee.firstName, employee.middleName].filter(Boolean).join(' ');
   }
+  // B6.1b-3: поля матчинга — из строгой employees (EAV остаётся фолбэком и источником
+  // `values` для apply: там нужны id строк attribute_values и сырой value_json).
+  const strict = await pool
+    .query(
+      `select id::text as id, full_name, last_name, first_name, middle_name, personnel_number, role,
+              hire_date, birth_date, employment_status, department_id::text as department_id, workshop_id::text as workshop_id
+         from employees where deleted_at is null`,
+    )
+    .catch(() => null);
+  for (const row of (strict?.rows ?? []) as any[]) {
+    const employee = byId.get(String(row.id));
+    if (!employee) continue;
+    employee.fullName = String(row.full_name ?? '').trim();
+    employee.lastName = String(row.last_name ?? '').trim();
+    employee.firstName = String(row.first_name ?? '').trim();
+    employee.middleName = String(row.middle_name ?? '').trim();
+    employee.personnelNumber = String(row.personnel_number ?? '').trim();
+    employee.role = String(row.role ?? '').trim();
+    employee.hireDate = row.hire_date == null ? null : Number(row.hire_date);
+    employee.birthDate = row.birth_date == null ? null : Number(row.birth_date);
+    employee.employmentStatus = String(row.employment_status ?? '').trim();
+    employee.departmentId = String(row.department_id ?? '').trim();
+    employee.workshopId = String(row.workshop_id ?? '').trim();
+    if (!employee.fullName) employee.fullName = [employee.lastName, employee.firstName, employee.middleName].filter(Boolean).join(' ');
+  }
   return [...byId.values()];
 }
 

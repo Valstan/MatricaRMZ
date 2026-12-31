@@ -16,6 +16,7 @@ import {
   serializeSectionMembership,
   type SystemRole,
 } from '@matricarmz/shared';
+import { getStrictEmployee, getStrictEmployeesByIds } from './employeeStrictReadService.js';
 
 type NormalizedRole = SystemRole;
 import { recordSyncChanges } from './sync/syncChangeService.js';
@@ -770,26 +771,30 @@ export async function listEmployeesAuth() {
   if (ids.length === 0) return { ok: true as const, rows: [] };
 
   const positionDefId = await getEmployeeAttrDefId('role');
-  // Из EAV остаётся профильный хвост (этап 3b) и СЫРАЯ роль — см. док выше.
-  const defIds = [
-    defs.roleDefId,
-    fullNameDefId,
-    chatDisplayDefId,
-    positionDefId,
-    messengerDefs?.telegramLoginDefId,
-    messengerDefs?.maxLoginDefId,
-  ].filter(Boolean) as string[];
-  const vals = await db
-    .select({ entityId: attributeValues.entityId, attributeDefId: attributeValues.attributeDefId, valueJson: attributeValues.valueJson })
-    .from(attributeValues)
-    .where(
-      and(
-        inArray(attributeValues.entityId, ids as any),
-        inArray(attributeValues.attributeDefId, defIds as any),
-        isNull(attributeValues.deletedAt),
-      ),
-    )
-    .limit(200_000);
+  // B6.1b-3: HR-поля (ФИО, должность, мессенджеры) — из строгой employees; в EAV остаются
+  // СЫРАЯ роль (system_role) и chat_display_name (настройки) — для всех карточек, и HR-хвост
+  // только для id без строки в строгой таблице (переходный фолбэк).
+  const strict = await getStrictEmployeesByIds(ids);
+  const missingIds = strict ? ids.filter((id) => !strict.has(String(id))) : ids;
+  const authDefIds = [defs.roleDefId, chatDisplayDefId].filter(Boolean) as string[];
+  const hrDefIds = [fullNameDefId, positionDefId, messengerDefs?.telegramLoginDefId, messengerDefs?.maxLoginDefId].filter(Boolean) as string[];
+  const selectValues = (entityIds: string[], attributeDefIds: string[]) =>
+    db
+      .select({ entityId: attributeValues.entityId, attributeDefId: attributeValues.attributeDefId, valueJson: attributeValues.valueJson })
+      .from(attributeValues)
+      .where(
+        and(
+          inArray(attributeValues.entityId, entityIds as any),
+          inArray(attributeValues.attributeDefId, attributeDefIds as any),
+          isNull(attributeValues.deletedAt),
+        ),
+      )
+      .limit(200_000);
+  const [authVals, hrVals] = await Promise.all([
+    authDefIds.length > 0 ? selectValues(ids, authDefIds) : Promise.resolve([]),
+    missingIds.length > 0 && hrDefIds.length > 0 ? selectValues(missingIds, hrDefIds) : Promise.resolve([]),
+  ]);
+  const vals = [...authVals, ...hrVals];
 
   // Аккаунты. Карточка без аккаунта — легальное состояние (сотрудник без
   // доступа в программу), поэтому список ведут КАРТОЧКИ, а строки users
@@ -851,11 +856,20 @@ export async function listEmployeesAuth() {
       // CHECK строгой таблицы существовать не позволяет.
       const systemRoleRaw = String(rec[defs.roleDefId] ?? '').trim().toLowerCase();
       const accessEnabled = account?.accessEnabled === true;
-      const fullName = fullNameDefId ? String(rec[fullNameDefId] ?? '').trim() : '';
-      const position = positionDefId ? String(rec[positionDefId] ?? '').trim() : '';
+      const strictRow = strict?.get(id) ?? null;
+      const fullName = strictRow ? String(strictRow.fullName ?? '').trim() : fullNameDefId ? String(rec[fullNameDefId] ?? '').trim() : '';
+      const position = strictRow ? String(strictRow.role ?? '').trim() : positionDefId ? String(rec[positionDefId] ?? '').trim() : '';
       const chatDisplayName = chatDisplayDefId ? String(rec[chatDisplayDefId] ?? '').trim() : '';
-      const telegramLogin = messengerDefs?.telegramLoginDefId ? String(rec[messengerDefs.telegramLoginDefId] ?? '').trim() : '';
-      const maxLogin = messengerDefs?.maxLoginDefId ? String(rec[messengerDefs.maxLoginDefId] ?? '').trim() : '';
+      const telegramLogin = strictRow
+        ? String(strictRow.telegramLogin ?? '').trim()
+        : messengerDefs?.telegramLoginDefId
+          ? String(rec[messengerDefs.telegramLoginDefId] ?? '').trim()
+          : '';
+      const maxLogin = strictRow
+        ? String(strictRow.maxLogin ?? '').trim()
+        : messengerDefs?.maxLoginDefId
+          ? String(rec[messengerDefs.maxLoginDefId] ?? '').trim()
+          : '';
       const deleteRequestedAt = account?.deleteRequestedAt == null ? null : Number(account.deleteRequestedAt);
       const deleteRequestedById = account?.deleteRequestedBy ? String(account.deleteRequestedBy) : '';
       const deleteRequestedByUsername = deleteRequestedById ? (initiatorLogin.get(deleteRequestedById) ?? '') : '';
@@ -960,6 +974,9 @@ export async function getEmployeeAuthById(employeeId: string) {
 
 /** Хвост, который ещё живёт в EAV: ФИО (уезжает в HR-таблицу этапа 3b). */
 async function readEavProfileTail(employeeId: string): Promise<{ fullName: string }> {
+  // B6.1b-3: ФИО — из строгой employees; EAV остаётся фолбэком для карточки без строки.
+  const strict = await getStrictEmployee(employeeId);
+  if (strict) return { fullName: String(strict.fullName ?? '').trim() };
   const fullNameDefId = await getEmployeeFullNameDefId();
   if (!fullNameDefId) return { fullName: '' };
   const vals = await db
@@ -1560,13 +1577,12 @@ export async function getEmployeeProfileById(employeeId: string) {
   const roleDefId = await getEmployeeAttrDefId('role');
   const sectionDefId = await getEmployeeAttrDefId('section_id');
   const messengerDefs = await getEmployeeMessengerDefIds();
+  // B6.1b-3: HR-поля профиля — из строгой employees; в EAV остаётся chat_display_name
+  // (настройки) и, пока строгой строки нет, HR-хвост как фолбэк.
+  const strict = await getStrictEmployee(employeeId);
   const defIds = [
-    fullNameDefId,
     chatDisplayDefId,
-    roleDefId,
-    sectionDefId,
-    messengerDefs?.telegramLoginDefId,
-    messengerDefs?.maxLoginDefId,
+    ...(strict ? [] : [fullNameDefId, roleDefId, sectionDefId, messengerDefs?.telegramLoginDefId, messengerDefs?.maxLoginDefId]),
   ].filter(Boolean) as string[];
 
   const vals =
@@ -1583,12 +1599,20 @@ export async function getEmployeeProfileById(employeeId: string) {
     byDefId[String(v.attributeDefId)] = safeJsonParse(v.valueJson ? String(v.valueJson) : null);
   }
 
-  const fullName = fullNameDefId ? String(byDefId[fullNameDefId] ?? '').trim() : '';
+  const fullName = strict ? String(strict.fullName ?? '').trim() : fullNameDefId ? String(byDefId[fullNameDefId] ?? '').trim() : '';
   const chatDisplayName = chatDisplayDefId ? String(byDefId[chatDisplayDefId] ?? '').trim() : '';
-  const telegramLogin = messengerDefs?.telegramLoginDefId ? String(byDefId[messengerDefs.telegramLoginDefId] ?? '').trim() : '';
-  const maxLogin = messengerDefs?.maxLoginDefId ? String(byDefId[messengerDefs.maxLoginDefId] ?? '').trim() : '';
-  const position = roleDefId ? String(byDefId[roleDefId] ?? '').trim() : '';
-  const sectionId = sectionDefId ? String(byDefId[sectionDefId] ?? '').trim() : '';
+  const telegramLogin = strict
+    ? String(strict.telegramLogin ?? '').trim()
+    : messengerDefs?.telegramLoginDefId
+      ? String(byDefId[messengerDefs.telegramLoginDefId] ?? '').trim()
+      : '';
+  const maxLogin = strict
+    ? String(strict.maxLogin ?? '').trim()
+    : messengerDefs?.maxLoginDefId
+      ? String(byDefId[messengerDefs.maxLoginDefId] ?? '').trim()
+      : '';
+  const position = strict ? String(strict.role ?? '').trim() : roleDefId ? String(byDefId[roleDefId] ?? '').trim() : '';
+  const sectionId = strict ? String(strict.sectionId ?? '').trim() : sectionDefId ? String(byDefId[sectionDefId] ?? '').trim() : '';
   const sectionName = sectionId ? await getSectionNameById(sectionId) : null;
 
   return {
