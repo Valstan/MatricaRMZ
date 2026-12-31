@@ -41,6 +41,9 @@
 `category` — PR #2655, `position_ref` — PR #2656, `ui_screen` — PR #2657 (строгая `ui_screens`,
 push клиента, editor по `section_id`, EAV заморожен). Остался `department` (самый большой:
 отчёты, AI SQL, СИЗ, строгий FK `timesheets.department_id`) — следующий отдельный PR.
+Read-only замер прода 31.12: живых `department` 23 (всего 38), атрибуты `name` 23 / `code` 9 /
+`attachments` 2; ссылок `employee.department_id` 475, `tool.department_id` 2, `timesheets.department_id` 3,
+`ppe_employee_cards.department_id` 154.
 После B5d — B6 (вывод EAV из синка, 426 + cold rebuild отставшим).
 
 ## Контекст
