@@ -73,6 +73,15 @@ v3-only, вложения в строгие колонки, серверу ар�
     обновите программу, повтор не поможет». Кнопка «Отбросить» для `attribute_values` **не** делалась —
     [pending/knopka-otbrosit-dlya-attribute-values-ne-sdelana-b6-1c.md](pending/knopka-otbrosit-dlya-attribute-values-ne-sdelana-b6-1c.md).
   - Новый сторож `electron-app/src/main/services/employeeCardRead.guard.test.ts`.
+- **Решения владельца по B6.1c (31.12.2026) и read-only замер прода** —
+  [`council/2026-12-31-b6-1c-employee-writers/40-owner-decisions.md`](council/2026-12-31-b6-1c-employee-writers/40-owner-decisions.md),
+  отчёт — [`evidence/2026-12-31-b6-1c-prod-probe/report.md`](evidence/2026-12-31-b6-1c-prod-probe/report.md):
+  (1) не-ключевые HR-поля после флипа пишутся **только через серверную дверь**, офлайн-запись
+  теряется осознанно; (2) флип B6.1c-1 — **после 426-порога парка**; (3) замер прода сделан:
+  активный парк 7 дней — 13 машин (все ≥ 3.173.0), 30 дней — 26, всего строк `client_settings` 110;
+  447 живых сотрудников / 8909 строк атрибутов; строгой `employees` на проде нет; HR-атрибуты за
+  30 дней менялись 147 строками за три дня; серверных таблиц отклонённых строк нет, все
+  `attribute_values` в `synced`.
 - **Тесты:** `eavFreeze.test.ts` (department), `dictionaryPublisher.test.ts` (department),
   `directoryDepartmentsReplica.test.ts`; фикстуры отчётов и AI обновлены под строгую таблицу.
 - Read-only замер прода 31.12.2026 (из прошлого handoff): живых `department` 23 (всего 38),
@@ -83,13 +92,14 @@ v3-only, вложения в строгие колонки, серверу ар�
 
 **B6.1c — писатели и заморозка EAV `employee`.** Совет 31.12.2026 разделил шаг на два PR
 ([`council/2026-12-31-b6-1c-employee-writers/99-verdict.md`](council/2026-12-31-b6-1c-employee-writers/99-verdict.md)):
-**B6.1c-0 — сделан (PR #2666)**; **B6.1c-1** — необратимый флип одним релизом: серверная дверь
-`employeeStrictService` с правами по полям, перевод всех писателей HR-кодов, ветка `employee` в
-`softDeleteEntity`, миграция `0178` со снятием триггеров зеркала, `employee` в `FROZEN_EAV_ATTRS`;
-`attachments`/`gender`/auth/custom остаются в EAV.
-**Ждёт слова владельца:** офлайн не-ключевых HR-полей (размеры СИЗ, `workshop_id`) — сохраняем
-(push-by-right) или теряем (серверная дверь, pull-only); момент флипа относительно 426-порога парка;
-разрешение на read-only замер прод-очередей и состава парка.
+**B6.1c-0 — сделан и слит (PR #2666, `b1f57f14`)**; **B6.1c-1** — необратимый флип одним релизом:
+серверная дверь `employeeStrictService` с правами по полям, перевод всех писателей HR-кодов, ветка
+`employee` в `softDeleteEntity`, миграция `0178` со снятием триггеров зеркала, `employee` в
+`FROZEN_EAV_ATTRS`; `attachments`/`gender`/auth/custom остаются в EAV.
+**Решения владельца 31.12.2026 приняты:** дверь серверная pull-only (офлайн-запись не-ключевых
+HR-полей теряем), флип — **после 426-порога парка**, замер прода разрешён и сделан. Пока 426 не
+введён — B6.1c-1 не начинать. Порог/последовательность 426 и cold rebuild отставшим — оформить
+до B6.4 (предусловие §2 плана B6).
 `sectionGate`/membership — после 426. Далее B6.2–B6.5.
 B5d закрыт (#2658) — новых читателей EAV `department` не заводить.
 
@@ -97,7 +107,8 @@ B5d закрыт (#2658) — новых читателей EAV `department` не
 
 - План B5: [`plans/track-b-b5-b6-design-2026-12.md`](plans/track-b-b5-b6-design-2026-12.md) §1.4, §2.
 - План B6: [`plans/b6-eav-sync-cutover-2026-12.md`](plans/b6-eav-sync-cutover-2026-12.md).
-- PR нитки: #2666 (B6.1c-0 + документы совета); #2654–#2660, #2663–#2665 в `main`.
+- PR нитки: #2666 слит в `main` (`b1f57f14`); #2654–#2660, #2663–#2665 в `main`; решения владельца
+  и отчёт замера — этот PR.
 - Прод: v3.176.0; миграции `0166`–`0177` на прод не накатывались.
 
 ## Не забыть
