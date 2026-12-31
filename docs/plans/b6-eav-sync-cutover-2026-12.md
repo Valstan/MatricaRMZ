@@ -104,12 +104,15 @@ Matrica4 читают строгие таблицы. Цель — предусл
    скрипты `addWorkshopEmployees` / `backfillEmployeePositions`. Побочный эффект:
    `lastPositionTransfer` в личной карточке СИЗ начал видеть переводы (EAV-путь отдавал
    строку разобранного массива и молча терял их).
-   Осталось в B6.1b-3: **3b** — `employeeDedupeService` (читает HR через generic-карты
-   атрибутов, `mergeEmployees` остаётся EAV-писателем до B6.1c); **3c** — клиент:
-   AdminPage (`admin:entities:listByEntityType*` / `admin:entities:get`), глобальный поиск
+   Осталось в B6.1b-3: **3c** — клиент: AdminPage (`admin:entities:listByEntityType*` / `admin:entities:get`), глобальный поиск
    (`cardContentSearchService`, `fileSearchReferenceService`), `toolsService`,
    `supplyRequestService`, `erpService.localMasterdataOptions('employee')`;
    `sectionGate` — после 426. Затем B6.1c — писатели и заморозка EAV.
+   **B6.1b-3b (`employeeDedupeService`):** HR-коды (`full_name`, `personnel_number`, `role`,
+   `hire_date`, `birth_date`, `merged_into`, …) в картах атрибутов `loadAttrs` /
+   `loadAllEmployeeAttrs` берутся из строгой `employees` через `overlayStrictHrAttrs`
+   (auth-коды и custom-атрибуты остаются в EAV; `mergeEmployees` остаётся EAV-писателем —
+   он переносит и custom-атрибуты, а `merged_into` защищён `PROTECTED_CODES`).
 3. **B6.2 — читатели уже мигрированных доменов.** Reports snapshot → строгие таблицы; снять EAV-фолбэки
    карточек двигателя, платежей, отчётов; перенести остатки `attachments`/`photos`/`part_ids` в строгие
    колонки или отдельный механизм; проверить серверные AI/audit/deleted-readers.

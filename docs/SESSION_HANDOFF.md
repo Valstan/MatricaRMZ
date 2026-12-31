@@ -40,6 +40,10 @@ v3-only, вложения в строгие колонки, серверу ар�
   (`gender` остаётся в EAV), `ppeCardsOverview.loadSizes`, `timesheetService.resolveEmployeeNames`,
   `llmTools.getOrganizationStructure`, скриптов `addWorkshopEmployees` / `backfillEmployeePositions`.
   Побочный эффект: `lastPositionTransfer` в личной карточке СИЗ начал видеть переводы.
+- **B6.1b-3b — `employeeDedupeService` на строгой `employees`:** HR-коды в картах атрибутов
+  `loadAttrs` / `loadAllEmployeeAttrs` накладываются из строгой строки (`overlayStrictHrAttrs`);
+  auth-коды и custom-атрибуты остаются в EAV, `mergeEmployees` остаётся EAV-писателем до B6.1c.
+  Пустые карты для карточек без атрибутов не заводятся (читатели пропускают их по `if (!attrs)`).
 - **B5d — `department`:** строгая таблица, миграция `0176`, серверная дверь `/departments`
   (`directoryDepartmentStrictService`), публикатор словарей и sync-карты, заморозка EAV `department`,
   клиентская реплика `directoryDepartmentsReplica` (включая EAV-остаток `attachments`),
@@ -52,11 +56,6 @@ v3-only, вложения в строгие колонки, серверу ар�
 
 ## Следующий шаг
 
-**B6.1b-3b — `employeeDedupeService`:** HR-поля (`full_name`, `personnel_number`, `role`,
-`hire_date`, `birth_date`, `merged_into`) читать из строгой `employees` вместо generic-карт
-`loadAttrs` / `loadAllEmployeeAttrs`; `mergeEmployees` остаётся EAV-писателем до B6.1c
-(переносит и custom-атрибуты). Проверить семантику `filledAttrs` (счётчик всех EAV-атрибутов)
-и строковых сравнений в `collectConflicts` (strict отдаёт `null`/числа вместо строк).
 **B6.1b-3c — клиент:** `admin:entities:listByEntityType*` / `admin:entities:get` (ветка employee
 через `employeeReplica`), `cardContentSearchService`, `fileSearchReferenceService`, `toolsService`
 (`getUserDepartmentId`, `getEmployeeNamesById`, `listEmployeesForTools`),

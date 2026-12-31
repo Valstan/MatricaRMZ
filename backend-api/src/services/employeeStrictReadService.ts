@@ -76,3 +76,45 @@ export function strictText(value: unknown): string {
   if (value == null) return '';
   return String(value).trim();
 }
+
+/** HR-коды карточки сотрудника и их колонки в строгой таблице. */
+const HR_ATTR_COLUMNS: ReadonlyArray<[code: string, column: keyof StrictEmployeeRow]> = [
+  ['last_name', 'lastName'],
+  ['first_name', 'firstName'],
+  ['middle_name', 'middleName'],
+  ['full_name', 'fullName'],
+  ['role', 'role'],
+  ['employment_status', 'employmentStatus'],
+  ['birth_date', 'birthDate'],
+  ['hire_date', 'hireDate'],
+  ['termination_date', 'terminationDate'],
+  ['personnel_number', 'personnelNumber'],
+  ['workshop_id', 'workshopId'],
+  ['department_id', 'departmentId'],
+  ['category_id', 'categoryId'],
+  ['section_id', 'sectionId'],
+  ['ceh', 'ceh'],
+  ['ppe_size_clothes', 'ppeSizeClothes'],
+  ['ppe_height', 'ppeHeight'],
+  ['ppe_size_shoes', 'ppeSizeShoes'],
+  ['telegram_login', 'telegramLogin'],
+  ['max_login', 'maxLogin'],
+  ['merged_into', 'mergedInto'],
+];
+
+/**
+ * Наложить HR-значения строгой строки на карту EAV-атрибутов (B6.1b-3b).
+ *
+ * Читатели, которые работают картой «код → строка» (дедуп сотрудников), получают HR-коды
+ * из строгой таблицы; auth-коды (`login`, `password_hash`, `system_role`, `access_enabled`)
+ * и custom-атрибуты остаются в EAV до флипа B6.1c. Пустое значение строгой колонки удаляет
+ * код из карты — зеркало собирается из живых `attribute_values`, то есть «нет значения»
+ * означает «не заполнено».
+ */
+export function overlayStrictHrAttrs(attrs: Map<string, string>, row: StrictEmployeeRow): void {
+  for (const [code, column] of HR_ATTR_COLUMNS) {
+    const value = strictText(row[column]);
+    if (value) attrs.set(code, value);
+    else attrs.delete(code);
+  }
+}
