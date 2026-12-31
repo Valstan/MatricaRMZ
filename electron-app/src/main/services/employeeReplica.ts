@@ -159,7 +159,7 @@ export async function mirrorEmployeeReplicaFromEav(
     });
 }
 
-function attributesFromRow(row: EmployeeRow): Record<string, unknown> {
+export function employeeAttributesFromRow(row: EmployeeRow): Record<string, unknown> {
   return {
     last_name: row.lastName ?? null,
     first_name: row.firstName ?? null,
@@ -203,6 +203,6 @@ export async function getEmployeeDetailsReplica(
     updatedAt: Number(row.updatedAt),
     deletedAt: row.deletedAt == null ? null : Number(row.deletedAt),
     syncStatus: String(row.syncStatus),
-    attributes: attributesFromRow(row),
+    attributes: employeeAttributesFromRow(row),
   };
 }

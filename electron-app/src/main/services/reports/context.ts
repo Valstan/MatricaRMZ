@@ -15,13 +15,16 @@ import {
   attributeDefs,
   attributeValues,
   directoryDepartments,
+  employees,
   entities,
   entityTypes,
   erpEngineNumbers,
+  users,
     warehouseLocations,
 } from '../../database/schema.js';
 
 import { httpAuthed } from '../httpClient.js';
+import { employeeAttributesFromRow } from '../employeeReplica.js';
 
 
 
@@ -199,7 +202,7 @@ export function getPreset(id: ReportPresetId): ReportPresetDefinition {
 
 
 export async function loadSnapshot(db: BetterSQLite3Database): Promise<Snapshot> {
-  const [typeRows, entityRows, defRows, valueRows, numberRows, departmentRows] = await Promise.all([
+  const [typeRows, entityRows, defRows, valueRows, numberRows, departmentRows, employeeRows, userRows] = await Promise.all([
     db.select().from(entityTypes).where(isNull(entityTypes.deletedAt)).limit(20_000),
     db.select().from(entities).where(isNull(entities.deletedAt)).limit(200_000),
     db.select().from(attributeDefs).where(isNull(attributeDefs.deletedAt)).limit(80_000),
@@ -222,6 +225,20 @@ export async function loadSnapshot(db: BetterSQLite3Database): Promise<Snapshot>
       .from(directoryDepartments)
       .limit(20_000)
       .catch(() => null),
+    // B6.1b: HR-карточки — строгая реплика; без таблицы/до первого синка отчёт
+    // остаётся на EAV (fallback).
+    db
+      .select()
+      .from(employees)
+      .limit(20_000)
+      .catch(() => null as Array<typeof employees.$inferSelect> | null),
+    // Логин для отчётов, где сотрудник ищется по login (наряды/склад).
+    db
+      .select({ id: users.id, login: users.login })
+      .from(users)
+      .where(isNull(users.deletedAt))
+      .limit(20_000)
+      .catch(() => [] as Array<{ id: unknown; login: unknown }>),
   ]);
   const entityTypeIdByCode = new Map<string, string>();
   for (const row of typeRows as any[]) entityTypeIdByCode.set(String(row.code), String(row.id));
@@ -258,6 +275,33 @@ export async function loadSnapshot(db: BetterSQLite3Database): Promise<Snapshot>
         name: String(row.name ?? ''),
         code: row.code == null ? null : String(row.code),
       });
+    }
+  }
+  const employeeTypeId = entityTypeIdByCode.get('employee');
+  if (employeeTypeId && employeeRows !== null && employeeRows.length > 0) {
+    const legacyEmployeeAttrs = new Map<string, Record<string, unknown>>();
+    for (const [id, row] of [...entitiesById]) {
+      if (row.typeId !== employeeTypeId) continue;
+      legacyEmployeeAttrs.set(id, attrsByEntity.get(id) ?? {});
+      entitiesById.delete(id);
+      attrsByEntity.delete(id);
+    }
+    const loginByUser = new Map<string, string>();
+    for (const row of userRows as Array<{ id: unknown; login: unknown }>) {
+      const login = String(row.login ?? '').trim();
+      if (login) loginByUser.set(String(row.id), login);
+    }
+    for (const row of employeeRows as Array<typeof employees.$inferSelect>) {
+      if (row.deletedAt != null) continue;
+      const id = String(row.id);
+      entitiesById.set(id, { id, typeId: employeeTypeId });
+      const attrs: Record<string, unknown> = {
+        ...(legacyEmployeeAttrs.get(id) ?? {}),
+        ...employeeAttributesFromRow(row),
+      };
+      const login = loginByUser.get(id);
+      if (login) attrs.login = login;
+      attrsByEntity.set(id, attrs);
     }
   }
   const rmzByEngineId = new Map<string, string>();
