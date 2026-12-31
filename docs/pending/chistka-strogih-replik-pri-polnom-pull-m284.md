@@ -2,19 +2,24 @@
 
 **Раздел:** [PENDING_FOLLOWUPS](../PENDING_FOLLOWUPS.md) → «🟡 Техдолг и отложенное»
 
-`clearLocalSyncTablesForFullPull` (`electron-app/src/main/services/syncService.ts:764-795`) удаляет
-ровно 11 EAV/sync-таблиц и **ни одной строгой реплики** (`employees`, `directory_departments`,
-`erp_tool_instances`, `ui_screens`, …). Поиск `db.delete(directoryDepartments|employees|erpToolInstances|uiScreens)`
-по `electron-app/src/main/services` пуст. Холодный снапшот отдаёт только живые строки, поэтому
-удалённая на сервере строка строгой таблицы переживает `force_full_pull` / `deep_repair` — тот же класс,
-что комментарий в коде называет для `users` (`syncService.ts:779-784`).
+**Закрыто 31.12.2026 (PR `fix/m284-full-pull-preclean`):** server-managed (pull-only) таблицы
+контракта чистятся перед холодным снапшотом — список выводится из `SYNC_TABLE_OWNERSHIP` +
+`SyncTableRegistry` (`electron-app/src/main/services/sync/fullPullPreClean.ts`), сторожа —
+`fullPullPreClean.guard.test.ts` и `serverManagedSnapshotCoverage.guard.test.ts`. Грабля:
+[M284](../gotchas/M284.md).
 
-Грабля записана: [M284](../gotchas/M284.md). Найдено советом 31.12.2026 (порог 426 и cold rebuild).
+**Осталось открытым:**
 
-**Что нужно:** расширить список чистки на строгие реплики (в порядке «ребёнок → родитель») либо
-завести сторож, который сверяет `SyncTableRegistry` со списком чистки. Проверка на стенде: удалить
-строку `employees` на сервере, сделать `force_full_pull`, убедиться, что строки нет в локальной
-реплике.
+1. **Таблицы с клиентским push** (`card_drafts`, `ui_screens`, `erp_nomenclature`, `chat_reads`,
+   `erp_tool_instances`, `directory_tool_properties`, карточки двигателей/изделий, платежи
+   договоров, строки инвентаризации) намеренно не чистятся: в них могут лежать неотправленные
+   строки оператора, а `chat_reads` — состояние прочтения (промт КАРМАНА #1015). Чтобы чистить и
+   их, нужен отдельный разбор: какие строки считать «ещё не отправленными» и что с ними делать
+   при пересборке (перенос в очередь, экспорт, отказ). До тех пор удалённые на сервере строки
+   этих таблиц переживают полный pull.
+2. **Проверка на стенде:** удалить строку `employees` (или другую server-managed таблицу) на
+   сервере, сделать `force_full_pull`, убедиться, что строки нет в локальной реплике. Смоук
+   `verifier-electron` в PR не гонялся — правка не трогает UI.
 
-**Почему не срочно:** cold rebuild не является предусловием B6.1c-1 (вердикт совета, решение 5), но
-до B6.4 починить обязательно — иначе «холодная пересборка отставшим» не будет пересборкой.
+**Почему не срочно:** cold rebuild не является предусловием B6.1c-1 (вердикт совета, решение 5);
+остаток относится к таблицам, которые клиент пишет сам, и к проверке на стенде.

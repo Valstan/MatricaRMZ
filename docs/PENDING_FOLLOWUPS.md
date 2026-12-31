@@ -84,7 +84,6 @@
 ---
 
 ## 🟡 Техдолг и отложенное
-- [🟡 Судьба неактивных машин парка после флипа B6.1c-1 — решение владельца 🗓 since:2026-12-31](pending/sudba-neaktivnyh-mashin-parka-posle-flipa-b6-1c.md)
 - [🟡 Плашка «требуется обновление» в клиенте: 426 сейчас — ошибка синка на 5 секунд 🗓 since:2026-12-31](pending/plashka-upgrade-required-v-kliente.md)
 - [🟡 Выход для карантинных строк `attribute_values` после флипа и подпись отказа после обновления 🗓 since:2026-12-31](pending/vyhod-dlya-karantinnyh-strok-attribute-values-posle-flipa.md)
 - [🟡 Полный pull не чистит строгие реплики — удалённые строки переживают пересборку (M284) 🗓 since:2026-12-31](pending/chistka-strogih-replik-pri-polnom-pull-m284.md)

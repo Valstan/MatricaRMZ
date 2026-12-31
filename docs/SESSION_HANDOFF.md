@@ -30,30 +30,11 @@ v3-only, вложения в строгие колонки, серверу ар�
 
 ## Что сделано в этой сессии
 
-- **B6.1b-3a (PR #2663) — серверные читатели HR-полей на строгой `employees`:** новый
-  `backend-api/src/services/employeeStrictReadService.ts` (`getStrictEmployee`,
-  `getStrictEmployeesByIds`, `listLiveStrictEmployees`, `listDeletedStrictEmployeeIds`;
-  `null` при отсутствующей/пустой строгой таблице ⇒ читатель падает на EAV) и перевод на него
-  `employeeAuthService` (HR из strict; `system_role` raw и `chat_display_name` остаются в EAV),
-  `employeeMergeService` (индекс ФИО), `importEmployeesCsv` (поля матчинга; `values` для apply —
-  EAV), `ppeEmployeeMirror.loadDirectoryEmployees`, `ppeOrderNormsService.loadEmployeeRequisites`
-  (`gender` остаётся в EAV), `ppeCardsOverview.loadSizes`, `timesheetService.resolveEmployeeNames`,
-  `llmTools.getOrganizationStructure`, скриптов `addWorkshopEmployees` / `backfillEmployeePositions`.
-  Побочный эффект: `lastPositionTransfer` в личной карточке СИЗ начал видеть переводы.
-- **B6.1b-3b — `employeeDedupeService` на строгой `employees`:** HR-коды в картах атрибутов
-  `loadAttrs` / `loadAllEmployeeAttrs` накладываются из строгой строки (`overlayStrictHrAttrs`);
-  auth-коды и custom-атрибуты остаются в EAV, `mergeEmployees` остаётся EAV-писателем до B6.1c.
-  Пустые карты для карточек без атрибутов не заводятся (читатели пропускают их по `if (!attrs)`).
-- **B6.1b-3c — клиентские читатели на строгой реплике:** `employeeReplica` получил
-  `listEmployeeRowsReplica` / `getEmployeeRowReplica` / `getEmployeeRowsByIdsReplica` /
-  `employeeDisplayNameFromRow` / `overlayEmployeeAttributes`; переведены `entityService`
-  (`listEntitiesByType`, `listEntitiesByTypeWithAttrs`, `getEntityDetails`,
-  `getEntityDisplayName`), `cardContentSearchService`, `fileSearchReferenceService`,
-  `toolsService`, `supplyRequestService.getUserEmployeeProfile`. Фолбэк на EAV сохранён.
-- **B5d — `department`:** строгая таблица, миграция `0176`, серверная дверь `/departments`
-  (`directoryDepartmentStrictService`), публикатор словарей и sync-карты, заморозка EAV `department`,
-  клиентская реплика `directoryDepartmentsReplica` (включая EAV-остаток `attachments`),
-  перевод всех читателей EAV-сущности `department` на строгую реплику/таблицу.
+- **B6.1b-3a/3b/3c (PR #2663–#2665) и B5d `department` (PR #2658) — слиты:** серверные читатели
+  HR-полей (`employeeStrictReadService`), `employeeDedupeService` и клиентские читатели переведены на
+  строгую `employees` с фолбэком на EAV; `department` — строгая `directory_departments` (миграция
+  `0176`, дверь `/departments`, реплика `directoryDepartmentsReplica`, EAV-коды заморожены). Детали —
+  в теле PR и [`plans/b6-eav-sync-cutover-2026-12.md`](plans/b6-eav-sync-cutover-2026-12.md).
 - **Совет B6.1c (31.12.2026):** полный совет (`sync`, `schema`, `access`, `cards`, `client`, скептик
   `necessity` + 2 разведчика) — [`council/2026-12-31-b6-1c-employee-writers/`](council/2026-12-31-b6-1c-employee-writers/).
   Вердикт: шаг делится на обратимую подготовку (B6.1c-0) и необратимый флип (B6.1c-1); найдена утечка
@@ -90,10 +71,20 @@ v3-only, вложения в строгие колонки, серверу ар�
   одним окном; `0178` не в репозиторий до зелёного порога, снапшот БД до `0178` обязателен. Cold
   rebuild как общее предусловие не нужен, только новой сборкой. **Найдена грабля M284:** полный pull
   не чистит строгие реплики. Клиент: 426 → состояние `upgrade_required` + плашка (сигнал, не барьер).
-  Открыто владельцу: судьба неактивных машин; нужен ли барьер на двери записи (по коду 426 на push
-  оставляет строки `pending` — `syncService.ts:6958-7148`).
-- **Тесты:** `eavFreeze.test.ts` (department), `dictionaryPublisher.test.ts` (department),
-  `directoryDepartmentsReplica.test.ts`; фикстуры отчётов и AI обновлены под строгую таблицу.
+  Вынесено владельцу: судьба неактивных машин; нужен ли барьер на двери записи (по коду 426 на push
+  оставляет строки `pending` — `syncService.ts:6958-7148`) — **решено 31.12.2026, см. ниже**.
+- **Решения владельца 31.12.2026 по итогам совета о пороге 426** (записаны в
+  [`plans/b6-eav-sync-cutover-2026-12.md`](plans/b6-eav-sync-cutover-2026-12.md), §«Порог B6.1c-1»):
+  (1) неактивные машины парка — **потерю их офлайн-очередей принимаем**, пункт из `PENDING_FOLLOWUPS`
+  выписан; (2) барьер 426 на двери записи `POST /tx/submit` строим **вместе с релизом B6.1a–c0**
+  (порог — переменной окружения, по умолчанию выключен); (3) плашку `upgrade_required` делаем в том же
+  релизе; (4) M284 чиним отдельным PR.
+- **M284 починена (этот PR):** `clearLocalSyncTablesForFullPull` перед холодным снапшотом чистит
+  **все server-managed (pull-only) таблицы** контракта — список выводится из `SYNC_TABLE_OWNERSHIP` +
+  `SyncTableRegistry` модулем `electron-app/src/main/services/sync/fullPullPreClean.ts`; таблицы с
+  клиентским push (`card_drafts`, `ui_screens`, `erp_nomenclature`, `chat_reads`, …) не трогаются.
+  Сторожа: `fullPullPreClean.guard.test.ts` (клиент) и `serverManagedSnapshotCoverage.guard.test.ts`
+  (сервер: каждая server-managed таблица обязана быть в карте снапшота `PG_SYNC_TABLES`).
 - Read-only замер прода 31.12.2026 (из прошлого handoff): живых `department` 23 (всего 38),
   атрибуты `name` 23 / `code` 9 / `attachments` 2; ссылок `employee.department_id` 475,
   `tool.department_id` 2, `timesheets.department_id` 3, `ppe_employee_cards.department_id` 154.
@@ -112,11 +103,11 @@ HR-полей теряем), флип — **после 426-порога парк
 порог = факт по версии сборки (read-only замер `client_settings` после релиза с B6.1a–c0), новый гейт
 не пишем; при отставших — `minVersion` в существующем `forcedUpdate`. **До флипа:** expand-деплой
 `0166`–`0177` → релиз с B6.1a–c0 → замер → флип одним окном; `0178` в репозиторий не класть до
-зелёного порога, снапшот БД до `0178` обязателен. **Ждёт слова владельца:** судьба неактивных машин
-парка (46 строк не видны > 90 дней) и нужен ли барьер на двери записи `POST /tx/submit` (по коду 426
-на push оставляет строки `pending` и в карантин не уводит — `syncService.ts:6958-7148`; цена — старая
-машина перестаёт писать всё, а её UI покажет ошибку синка на 5 секунд). Плашка `upgrade_required`, выход
-для карантинных `attribute_values` и чистка строгих реплик (M284) — в `docs/pending/`.
+зелёного порога, снапшот БД до `0178` обязателен. **Решения владельца 31.12.2026 приняты:** неактивные
+машины — потерю офлайн-очередей принимаем; барьер 426 на `POST /tx/submit` и плашку `upgrade_required`
+строим вместе с релизом B6.1a–c0 (порог — env, по умолчанию выключен); M284 починена этим PR.
+Осталось в `docs/pending/`: плашка `upgrade_required` (переезжает в релиз B6.1a–c0), выход для
+карантинных `attribute_values`, остаток M284 по таблицам с клиентским push и стендовая проверка.
 `sectionGate`/membership — после 426. Далее B6.2–B6.5.
 B5d закрыт (#2658) — новых читателей EAV `department` не заводить.
 

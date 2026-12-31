@@ -114,6 +114,7 @@ import type { SyncRunResult } from '@matricarmz/shared';
 import { clearSyncSession, readSyncSession, refreshSyncSession } from './syncSession.js';
 import { ensureClientSchemaCompatible } from './migrations/clientSchemaMigrations.js';
 import { buildOrphanCleanupSql } from './sync/repairSql.js';
+import { planFullPullPreClean } from './sync/fullPullPreClean.js';
 import { dedupNomenclatureByCode } from './sync/nomenclatureDedup.js';
 import { runPullLoopWithTimelineGuard } from './sync/pullTimelineGuard.js';
 import { buildStateSnapshotQueryParams } from './sync/stateSnapshotQuery.js';
@@ -791,6 +792,19 @@ async function clearLocalSyncTablesForFullPull(db: BetterSQLite3Database) {
   await db.delete(entities);
   await db.delete(attributeDefs);
   await db.delete(entityTypes);
+  // M284: строгие server-managed реплики (pull-only) тоже обязаны быть пусты перед
+  // снапшотом — холодный снимок отдаёт только живые строки, и без чистки удалённая
+  // на сервере строка пережила бы полный pull. Список выводится из карты владения и
+  // реестра (`planFullPullPreClean`), руками не ведётся; таблицы с клиентским push
+  // (черновики, экраны, номенклатура, отметки прочтения) не трогаются.
+  const localTableRows = (await db.all(sql`SELECT name FROM sqlite_master WHERE type = 'table'`)) as Array<{ name: string }>;
+  const preCleanPlan = planFullPullPreClean(localTableRows.map((r) => String(r?.name ?? '')));
+  for (const table of preCleanPlan.toClear) {
+    await db.run(sql.raw(`DELETE FROM "${table}"`));
+  }
+  logSync(
+    `full pull pre-clean: server-managed replicas cleared tables=${preCleanPlan.toClear.length} missing=${preCleanPlan.missing.length}`,
+  );
   logSync('full pull pre-clean: local sync tables cleared');
 }
 
