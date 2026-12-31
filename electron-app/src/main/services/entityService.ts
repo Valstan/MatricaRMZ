@@ -21,6 +21,7 @@ import {
 import type { DuplicateBlockReason } from '@matricarmz/shared';
 
 import { attributeDefs, attributeValues, entities, entityTypes, operations, erpContractPaymentSlots, erpEngineAssemblyBomBrandLinks } from '../database/schema.js';
+import { isEmployeeTypeId, mirrorEmployeeReplicaFromEav } from './employeeReplica.js';
 import type { EntityDetails, EntityListItem, IncomingReferenceGroup } from '@matricarmz/shared';
 
 function nowMs() {
@@ -182,6 +183,9 @@ export async function createEntity(db: BetterSQLite3Database, entityTypeId: stri
     deletedAt: null,
     syncStatus: 'pending',
   });
+  if (await isEmployeeTypeId(db, entityTypeId)) {
+    await mirrorEmployeeReplicaFromEav(db, id).catch(() => {});
+  }
   return { ok: true as const, id };
 }
 
@@ -508,6 +512,9 @@ export async function setEntityAttribute(
     }
 
     await db.update(entities).set({ updatedAt: ts, syncStatus: 'pending' }).where(eq(entities.id, entityId));
+    if (await isEmployeeTypeId(db, typeId)) {
+      await mirrorEmployeeReplicaFromEav(db, entityId).catch(() => {});
+    }
     return { ok: true as const };
   } catch (e) {
     return { ok: false as const, error: String(e) };
@@ -517,7 +524,11 @@ export async function setEntityAttribute(
 export async function softDeleteEntity(db: BetterSQLite3Database, entityId: string) {
   try {
     const ts = nowMs();
+    const current = await db.select({ typeId: entities.typeId }).from(entities).where(eq(entities.id, entityId)).limit(1);
     await db.update(entities).set({ deletedAt: ts, updatedAt: ts, syncStatus: 'pending' }).where(eq(entities.id, entityId));
+    if (current[0] && (await isEmployeeTypeId(db, String(current[0].typeId)))) {
+      await mirrorEmployeeReplicaFromEav(db, entityId).catch(() => {});
+    }
     return { ok: true as const };
   } catch (e) {
     return { ok: false as const, error: String(e) };

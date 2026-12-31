@@ -11,7 +11,7 @@ import {
 
 import { httpAuthed } from './httpClient.js';
 import { httpFailureText } from './httpFailureText.js';
-import { attributeDefs, attributeValues, entities, entityTypes, users, userSectionAccess } from '../database/schema.js';
+import { attributeDefs, attributeValues, employees, entities, entityTypes, users, userSectionAccess } from '../database/schema.js';
 import { getDepartmentNamesByIdReplica } from './directoryDepartmentsReplica.js';
 
 
@@ -184,6 +184,63 @@ async function replicaAccountsById(dataDb: BetterSQLite3Database): Promise<Map<s
  * (ФИО, подразделение, табельный) остаются из EAV — они и на сервере там.
  */
 export async function listEmployeesSummary(
+  dataDb: BetterSQLite3Database,
+  sysDb: BetterSQLite3Database,
+  apiBaseUrl: string,
+) {
+  const replicaRows = await dataDb
+    .select()
+    .from(employees)
+    .where(isNull(employees.deletedAt))
+    .limit(20_000)
+    .catch(() => [] as Array<typeof employees.$inferSelect>);
+  if (replicaRows.length === 0) return listEmployeesSummaryFromEav(dataDb, sysDb, apiBaseUrl);
+  const replicaAccounts = await replicaAccountsById(dataDb);
+  if (!replicaAccounts) return listEmployeesSummaryFromEav(dataDb, sysDb, apiBaseUrl);
+  const departmentNames = await getDepartmentNamesByIdReplica(
+    dataDb,
+    replicaRows.map((r) => String(r.departmentId ?? '')).filter(Boolean),
+  );
+  return replicaRows.map((row) => {
+    const entityId = String(row.id);
+    const fullName = String(row.fullName ?? '').trim();
+    const last = String(row.lastName ?? '').trim();
+    const first = String(row.firstName ?? '').trim();
+    const middle = String(row.middleName ?? '').trim();
+    const computedName = [last, first, middle].filter(Boolean).join(' ').trim();
+    const departmentId = String(row.departmentId ?? '').trim();
+    const attachmentPreviews = toAttachmentPreviews(
+      row.attachmentsJson == null ? null : safeJsonParse(String(row.attachmentsJson)),
+    );
+    const account = replicaAccounts.get(entityId);
+    return {
+      id: entityId,
+      displayName: fullName || computedName || undefined,
+      fullName: fullName || computedName || undefined,
+      firstName: first || undefined,
+      lastName: last || undefined,
+      middleName: middle || undefined,
+      position: String(row.role ?? '').trim(),
+      departmentId: departmentId || null,
+      departmentName: departmentId ? departmentNames[departmentId] ?? null : null,
+      workshopId: row.workshopId ? String(row.workshopId) : null,
+      employmentStatus: String(row.employmentStatus ?? '').trim(),
+      terminationDate: row.terminationDate == null ? null : Number(row.terminationDate),
+      personnelNumber: String(row.personnelNumber ?? '').trim(),
+      updatedAt: Number(row.updatedAt ?? 0),
+      accessEnabled: account?.accessEnabled === true,
+      systemRole: String(account?.systemRole ?? '').trim(),
+      login: String(account?.login ?? '').trim().toLowerCase() || null,
+      sectionAccess: account?.membership ?? {},
+      deleteRequestedAt: null,
+      deleteRequestedById: null,
+      deleteRequestedByUsername: null,
+      ...(attachmentPreviews.length > 0 ? { attachmentPreviews } : {}),
+    };
+  });
+}
+
+async function listEmployeesSummaryFromEav(
   dataDb: BetterSQLite3Database,
   _sysDb: BetterSQLite3Database,
   _apiBaseUrl: string,

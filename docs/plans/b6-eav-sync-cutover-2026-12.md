@@ -86,6 +86,11 @@ Matrica4 читают строгие таблицы. Цель — предусл
    `toEmployeeInput`, клиентская реплика; auth/настройки остаются в строгих
    `users`/`user_credentials`/`user_section_access`/`user_settings`. EAV `employee` пока источник
    правды; читатели и писатели — B6.1b/c.
+   **B6.1b-1 (сделано 31.12.2026):** клиентская карточка/список сотрудников читают `employees`:
+   `employeeReplica` (реплика + локальное зеркало EAV→employees после записи), `listEmployeesSummary`,
+   `employees:get`; при пустой/отсутствующей строгой реплике — переходный фолбэк на EAV.
+   Осталось в B6.1b-2: reports snapshot, серверные `employeeAuthService`/dedupe/merge, AdminPage/поиск,
+   импорт; затем B6.1c — писатели и заморозка EAV.
 3. **B6.2 — читатели уже мигрированных доменов.** Reports snapshot → строгие таблицы; снять EAV-фолбэки
    карточек двигателя, платежей, отчётов; перенести остатки `attachments`/`photos`/`part_ids` в строгие
    колонки или отдельный механизм; проверить серверные AI/audit/deleted-readers.

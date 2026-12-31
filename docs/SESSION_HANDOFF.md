@@ -42,11 +42,14 @@ v3-only, вложения в строгие колонки, серверу ар�
 
 ## Следующий шаг
 
-**B6.1b — перевести читателей HR-карточки на `employees`:** `employeeService` (list/get/attrs),
-`employees:get` (сейчас generic `getEntityDetails`), `sectionGate`/membership (после 426),
-reports snapshot (`loadSnapshot`), AdminPage/EmployeeDetailsPage, импорт ЗУП/CSV-скрипты,
-серверные `employeeAuthService`/dedupe/merge — читать ФИО/HR-поля из `employees`, auth/настройки
-из `users`/`user_settings`, доступы из `user_section_access`.
+**B6.1b-1 (в текущем PR) — клиентские читатели HR-карточки:** `employeeService.listEmployeesSummary`
+и `employees:get` читают `employees` через `employeeReplica`; локальные EAV-записи сотрудника
+зеркалятся в `employees` (`entityService` → `mirrorEmployeeReplicaFromEav`), пока строгая реплика
+пуста — переходный фолбэк на EAV.
+**B6.1b-2 — остальные читатели:** reports snapshot (`loadSnapshot`), серверные `employeeAuthService`/
+dedupe/merge, `sectionGate`/membership (после 426), AdminPage/глобальный поиск, импорт ЗУП/CSV —
+читать ФИО/HR-поля из `employees`, auth/настройки из `users`/`user_settings`, доступы из
+`user_section_access`.
 **B6.1c — перевести писателей и заморозить EAV `employee`:** клиентские `employees:setAttr`/
 `employees:card:save` и серверные двери — push `employees` (ownership/permission как у EAV
 `employee`), снять триггеры зеркала 0177, заморозить HR-коды в `eavFreeze`, затем B6.2–B6.5.
