@@ -294,6 +294,7 @@ changesRouter.get('/', async (req, res) => {
       [SyncTableName.DirectoryToolProperties]: 'Свойства инструментов',
       [SyncTableName.DirectoryCategories]: 'Категории',
       [SyncTableName.DirectoryPositions]: 'Должности',
+      [SyncTableName.UiScreens]: 'Экраны оператора',
       [SyncTableName.ErpRegStockBalance]: 'Остатки склада',
       [SyncTableName.ErpRegStockMovements]: 'Движения склада',
       [SyncTableName.ErpEngineInventoryLines]: 'Список деталей двигателя',

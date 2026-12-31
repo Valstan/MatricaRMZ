@@ -22,6 +22,7 @@ import {
   erpEngineCardRowSchema,
   erpToolInstanceRowSchema,
   directoryToolPropertyRowSchema,
+  uiScreenRowSchema,
   type SyncPullResponse,
   type SyncPushRequest,
 } from '@matricarmz/shared';
@@ -68,6 +69,7 @@ import {
   directoryStockWriteOffReasons,
   directoryCategories,
   directoryPositions,
+  uiScreens,
   directoryToolProperties,
   directoryUnits,
   erpToolInstances,
@@ -1378,6 +1380,7 @@ async function collectPending(db: BetterSQLite3Database) {
   await recoverErroredRows(erpEngineCards, erpEngineCardRowSchema, SyncTableName.ErpEngineCards);
   await recoverErroredRows(erpToolInstances, erpToolInstanceRowSchema, SyncTableName.ErpToolInstances);
   await recoverErroredRows(directoryToolProperties, directoryToolPropertyRowSchema, SyncTableName.DirectoryToolProperties);
+  await recoverErroredRows(uiScreens, uiScreenRowSchema, SyncTableName.UiScreens);
 
   /**
    * Приоритет таблиц (план #114, шаг 27): `operations` (в т.ч. история ремонта) не
@@ -1949,6 +1952,27 @@ async function collectPending(db: BetterSQLite3Database) {
     await add(SyncTableName.DirectoryToolProperties, valid);
   }
 
+  {
+    // B5d: экраны конструктора — строгая ui_screens, push клиента (офлайн-конструктор).
+    const pendingScreens = await db
+      .select()
+      .from(uiScreens)
+      .where(eq(uiScreens.syncStatus, pending))
+      .limit(limitForLoud(SyncTableName.UiScreens));
+    const valid: typeof pendingScreens = [];
+    const invalidIds: string[] = [];
+    for (const row of pendingScreens) {
+      const parsed = uiScreenRowSchema.safeParse(toSyncRow(SyncTableName.UiScreens, row));
+      if (parsed.success) valid.push(row);
+      else invalidIds.push(String(row.id));
+    }
+    if (invalidIds.length > 0) {
+      await markPendingError(db, SyncTableName.UiScreens, invalidIds);
+      logSync(`push drop invalid ui_screens count=${invalidIds.length} ids=${invalidIds.slice(0, 5).join(',')}`);
+    }
+    await add(SyncTableName.UiScreens, valid);
+  }
+
   return packs;
 }
 
@@ -2492,6 +2516,7 @@ async function applyPulledChanges(
     [SyncTableName.DirectoryStockWriteOffReasons]: [],
     [SyncTableName.DirectoryCategories]: [],
     [SyncTableName.DirectoryPositions]: [],
+    [SyncTableName.UiScreens]: [],
     [SyncTableName.DirectoryToolProperties]: [],
     [SyncTableName.ErpToolInstances]: [],
     [SyncTableName.ErpContractPaymentSlots]: [],
@@ -3032,6 +3057,23 @@ async function applyPulledChanges(
             id: payload.id,
             name: String(payload.name ?? ''),
             category: payload.category ?? null,
+            createdAt: payload.created_at,
+            updatedAt: payload.updated_at,
+            lastServerSeq: payload.last_server_seq ?? null,
+            deletedAt: payload.deleted_at ?? null,
+            syncStatus: 'synced',
+          });
+        }
+        break;
+      case SyncTableName.UiScreens:
+        {
+          const payload = payloadRaw;
+          groups[SyncTableName.UiScreens].push({
+            id: payload.id,
+            name: String(payload.name ?? ''),
+            sectionId: String(payload.section_id ?? ''),
+            specJson: String(payload.spec_json ?? '{}'),
+            createdBy: String(payload.created_by ?? ''),
             createdAt: payload.created_at,
             updatedAt: payload.updated_at,
             lastServerSeq: payload.last_server_seq ?? null,
@@ -5385,6 +5427,20 @@ async function applyPulledChanges(
     await upsertPulledRowsInChunks(db, directoryPositions, groups[SyncTableName.DirectoryPositions], directoryPositions.id, {
       name: sql`excluded.name`,
       category: sql`excluded.category`,
+      updatedAt: sql`excluded.updated_at`,
+      lastServerSeq: sql`excluded.last_server_seq`,
+      deletedAt: sql`excluded.deleted_at`,
+      syncStatus: 'synced',
+    });
+  }
+
+  if (groups[SyncTableName.UiScreens].length > 0) {
+    emitApply(SyncTableName.UiScreens, groups[SyncTableName.UiScreens].length);
+    await upsertPulledRowsInChunks(db, uiScreens, groups[SyncTableName.UiScreens], uiScreens.id, {
+      name: sql`excluded.name`,
+      sectionId: sql`excluded.section_id`,
+      specJson: sql`excluded.spec_json`,
+      createdBy: sql`excluded.created_by`,
       updatedAt: sql`excluded.updated_at`,
       lastServerSeq: sql`excluded.last_server_seq`,
       deletedAt: sql`excluded.deleted_at`,

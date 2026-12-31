@@ -110,6 +110,9 @@ export const SYNC_TABLE_OWNERSHIP: Readonly<Record<SyncTableName, SyncTableOwner
   [SyncTableName.DirectoryCategories]: { owner: 'server', why: 'дверь /categories + публикатор словарей' },
   // B5d: должности — строгая таблица, пишут только серверная дверь + публикатор словарей.
   [SyncTableName.DirectoryPositions]: { owner: 'server', why: 'дверь /positions + публикатор словарей' },
+  // B5d: экран конструктора пишёт клиент; владение — section_id строки, editor раздела
+  // проверяет ledgerAuthzGuard и повторно applyPushBatch (как у EAV ui_screen).
+  [SyncTableName.UiScreens]: { owner: 'row', column: 'section_id', guard: 'sync_policy_denied: ui_screen_section' },
   // B5c-2: инструмент и справочник свойств — строгие таблицы, клиенты пишут push-ом
   // (офлайн, как было у EAV); требование — masterdata.edit в TABLE_REQUIREMENT.
   [SyncTableName.ErpToolInstances]: { owner: 'permission' },
@@ -338,6 +341,7 @@ const TABLE_REQUIREMENT: Record<string, LedgerWriteRequirement> = {
   [SyncTableName.DirectoryStockWriteOffReasons]: { kind: 'superadmin' },
   [SyncTableName.DirectoryCategories]: { kind: 'superadmin' },
   [SyncTableName.DirectoryPositions]: { kind: 'superadmin' },
+  [SyncTableName.UiScreens]: { kind: 'open' },
   [SyncTableName.ErpToolInstances]: { kind: 'permission', code: PermissionCode.MasterDataEdit },
   [SyncTableName.DirectoryToolProperties]: { kind: 'permission', code: PermissionCode.MasterDataEdit },
   [SyncTableName.Users]: { kind: 'superadmin' },

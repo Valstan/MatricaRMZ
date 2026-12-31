@@ -30,6 +30,7 @@ export const LedgerTableName = {
   DirectoryStockWriteOffReasons: 'directory_stock_write_off_reasons',
   DirectoryCategories: 'directory_categories',
   DirectoryPositions: 'directory_positions',
+  UiScreens: 'ui_screens',
   ErpToolInstances: 'erp_tool_instances',
   DirectoryToolProperties: 'directory_tool_properties',
   ErpNomenclature: 'erp_nomenclature',

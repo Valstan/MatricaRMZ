@@ -1494,6 +1494,20 @@ export const directoryPositions = sqliteTable('directory_positions', {
   syncStatus: text('sync_status').notNull().default('synced'),
 });
 
+// B5d: строгая реплика экранов конструктора (серверная 0175; EAV ui_screen — архив).
+export const uiScreens = sqliteTable('ui_screens', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  sectionId: text('section_id').notNull(),
+  specJson: text('spec_json').notNull().default('{}'),
+  createdBy: text('created_by').notNull().default(''),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  lastServerSeq: integer('last_server_seq'),
+  deletedAt: integer('deleted_at'),
+  syncStatus: text('sync_status').notNull().default('synced'),
+});
+
 // B5b: строгие реплики складских справочников (зеркало EAV, серверные миграции 0169+).
 export const directoryNomenclatureGroups = sqliteTable('directory_nomenclature_groups', {
   id: text('id').primaryKey(),

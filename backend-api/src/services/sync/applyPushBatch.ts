@@ -1,4 +1,5 @@
 import {
+  accessSectionMeta,
   SyncTableName,
   SystemIds,
   attributeDefRowSchema,
@@ -23,6 +24,7 @@ import {
   erpEngineCardRowSchema,
   erpToolInstanceRowSchema,
   directoryToolPropertyRowSchema,
+  uiScreenRowSchema,
   erpEngineNumberRowSchema,
   erpProductCardNumberRowSchema,
   erpProductCardRowSchema,
@@ -33,10 +35,12 @@ import {
   userRowSchema,
   warehouseLocationRowSchema,
   userSectionAccessRowSchema,
+  sectionLevelFor,
   SyncTableRegistry,
   toSyncRow,
   LWW_REJECTED_REASON,
   type SyncPushRequest,
+  type AccessSection,
 } from '@matricarmz/shared';
 import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -44,6 +48,7 @@ import { randomUUID } from 'node:crypto';
 import { db } from '../../database/db.js';
 import { applyAiChatPushPolicy } from './aiChatPushPolicy.js';
 import { PG_SYNC_TABLES } from './pgSyncTables.js';
+import { getSectionMembershipForLogin } from './restrictedWorkOrders.js';
 import { diffEngineCardPushTrail } from '../engineStrictService.js';
 import { logInfo, logWarn } from '../../utils/logger.js';
 import { listEmployeesAuth } from '../employeeAuthService.js';
@@ -83,6 +88,7 @@ import {
   users,
   userSectionAccess,
   warehouseLocations,
+  uiScreens,
 } from '../../database/schema.js';
 
 // Потолок id в снимке пропусков: снимок пишется на КАЖДЫЙ push с пропуском, а
@@ -2349,6 +2355,93 @@ export async function applyPushBatch(
         }
       }
     }
+
+    // B5d: экраны конструктора — строгая ui_screens, push клиента; владелец строки — section_id.
+    {
+      const raw = grouped.get(SyncTableName.UiScreens) ?? [];
+      const parsed = parseRows(SyncTableName.UiScreens, raw, uiScreenRowSchema);
+      const rows = await filterStaleBySeqOrUpdatedAt(uiScreens, parsed, SyncTableName.UiScreens);
+      const t = (v: unknown): string => (v == null ? '' : String(v));
+      if (rows.length > 0) {
+        const role = String(actor.role ?? '').toLowerCase();
+        const membership = role === 'superadmin' ? null : await getSectionMembershipForLogin(actor.username);
+        const allowedSection = (sectionId: string): boolean => {
+          if (!sectionId || !accessSectionMeta(sectionId)) return false;
+          if (membership == null) return true;
+          return sectionLevelFor({ membership, role, sectionId: sectionId as AccessSection }) === 'editor';
+        };
+        const existingRows = await tx
+          .select({ id: uiScreens.id, sectionId: uiScreens.sectionId })
+          .from(uiScreens)
+          .where(inArray(uiScreens.id, rows.map((r) => String(r.id)) as any))
+          .limit(50_000);
+        const oldSectionById = new Map((existingRows as Array<{ id: unknown; sectionId: unknown }>).map((r) => [String(r.id), String(r.sectionId ?? '')]));
+        const allowedRows = rows.filter((r) => {
+          if (role === 'superadmin') return true;
+          const oldSection = oldSectionById.get(String(r.id)) ?? '';
+          const newSection = t(r.section_id);
+          if (oldSection && !allowedSection(oldSection)) return false;
+          return allowedSection(newSection);
+        });
+        const allowedIds = new Set(allowedRows.map((r) => String(r.id)));
+        for (const r of rows) {
+          if (allowedIds.has(String(r.id))) continue;
+          addSkippedRow({
+            table: SyncTableName.UiScreens,
+            row_id: String(r.id),
+            reason: 'sync_policy_denied: ui_screen_section',
+            permanent: true,
+          });
+        }
+        if (allowedRows.length > 0) {
+          const written = await tx
+            .insert(uiScreens)
+            .values(
+              allowedRows.map((r) => ({
+                id: r.id as any,
+                name: t(r.name),
+                sectionId: t(r.section_id),
+                specJson: t(r.spec_json) || '{}',
+                createdBy: t(r.created_by),
+                createdAt: r.created_at,
+                updatedAt: r.updated_at,
+                deletedAt: r.deleted_at ?? null,
+                syncStatus: 'synced',
+              })),
+            )
+            .onConflictDoUpdate({
+              target: uiScreens.id,
+              setWhere: sql`${uiScreens.lastServerSeq} IS NULL OR ${uiScreens.updatedAt} <= excluded.updated_at`,
+              set: {
+                name: sql`excluded.name`,
+                sectionId: sql`excluded.section_id`,
+                specJson: sql`excluded.spec_json`,
+                createdBy: sql`excluded.created_by`,
+                updatedAt: sql`excluded.updated_at`,
+                deletedAt: sql`excluded.deleted_at`,
+                syncStatus: 'synced',
+              },
+            })
+            .returning({ id: uiScreens.id });
+          const writtenIds = new Set((written as Array<{ id: string }>).map((w) => String(w.id)));
+          const stamped = allowedRows.filter((r) => writtenIds.has(String(r.id)));
+          reportLwwRefusedRows(SyncTableName.UiScreens, allowedRows, writtenIds);
+          await updateSeqAndCollect(uiScreens, SyncTableName.UiScreens, stamped);
+          applied += stamped.length;
+          if (stamped.length < allowedRows.length) {
+            const dropped = allowedRows.filter((r) => !writtenIds.has(String(r.id))).map((r) => String(r.id));
+            addSkipMetric('conflict', SyncTableName.UiScreens, dropped.length);
+            logSkip('ui screen rows stale skipped (LWW guard)', {
+              rows: dropped.length,
+              sample: dropped.slice(0, 5).join(','),
+              client_id: req.client_id,
+              user: actor.username,
+            });
+          }
+        }
+      }
+    }
+
 
     // Номера РМЗ (план engine-rmz-numbers-2026-10). Таблицу наполняет только сервер
     // (`engineNumbersService`), и пишет он её той же канонической дверью — `writeSyncChanges`,

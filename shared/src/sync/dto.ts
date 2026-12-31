@@ -314,6 +314,14 @@ export const directoryPositionRowSchema = z.object({
   category: z.string().nullable().optional(),
 });
 
+export const uiScreenRowSchema = z.object({
+  ...baseRowFields,
+  name: z.string(),
+  section_id: z.string(),
+  spec_json: z.string(),
+  created_by: z.string(),
+});
+
 export const erpToolInstanceRowSchema = z.object({
   ...baseRowFields,
   name: z.string().nullable().optional(),
@@ -900,6 +908,7 @@ export const syncRowSchemaByTable = {
   [SyncTableName.DirectoryStockWriteOffReasons]: directoryStockWriteOffReasonRowSchema,
   [SyncTableName.DirectoryCategories]: directoryCategoryRowSchema,
   [SyncTableName.DirectoryPositions]: directoryPositionRowSchema,
+  [SyncTableName.UiScreens]: uiScreenRowSchema,
   [SyncTableName.ErpToolInstances]: erpToolInstanceRowSchema,
   [SyncTableName.DirectoryToolProperties]: directoryToolPropertyRowSchema,
   [SyncTableName.Users]: userRowSchema,

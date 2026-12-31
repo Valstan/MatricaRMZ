@@ -50,7 +50,7 @@ import {
 
 import { getEffectivePermissionsForUser } from '../../auth/permissions.js';
 import { db } from '../../database/db.js';
-import { attributeDefs, attributeValues, entities, entityTypes } from '../../database/schema.js';
+import { attributeDefs, attributeValues, entities, entityTypes, uiScreens } from '../../database/schema.js';
 import { getLiveEngineReservations } from '../engineReservationGuard.js';
 import type { SyncSkippedRow } from './applyPushBatch.js';
 import {
@@ -335,6 +335,21 @@ export async function partitionLedgerInputsByAuthz(
     }
   }
 
+  // B5d: строгая ui_screens (push клиента) — section_id строки; старый раздел читаем из БД,
+  // новый — из payload. Так же, как EAV-эквивалент, проверяем для всех ролей, кроме суперадмина.
+  const uiScreenTableIds = new Set<string>();
+  for (const inp of inputs) {
+    if (inp.table === SyncTableName.UiScreens) uiScreenTableIds.add(str(inp.row?.['id'] ?? inp.row_id));
+  }
+  const uiScreenTableOldSections = new Map<string, string>();
+  if (role !== 'superadmin' && uiScreenTableIds.size > 0) {
+    const rows = await db
+      .select({ id: uiScreens.id, sectionId: uiScreens.sectionId })
+      .from(uiScreens)
+      .where(inArray(uiScreens.id, [...uiScreenTableIds] as any[]));
+    for (const r of rows) uiScreenTableOldSections.set(str(r.id), str(r.sectionId));
+  }
+
   // Куда экран переносят ЭТИМ батчем (строки section_id). Проверять надо и старый
   // раздел, и новый: иначе экран можно утащить из чужого раздела одним сохранением.
   const uiScreenIncomingSections = new Map<string, Set<string>>();
@@ -423,6 +438,26 @@ export async function partitionLedgerInputsByAuthz(
           }
         }
         if (required.size === 0) required.add('');
+        const badSection = [...required].find((s) => !uiScreenSectionAllowed(s));
+        if (badSection !== undefined) {
+          denied.push({
+            table: inp.table,
+            row_id: inp.row_id,
+            reason: badSection ? `forbidden:ui_screen_section:${badSection}` : 'forbidden:ui_screen_section:missing',
+          });
+          continue;
+        }
+      }
+    }
+
+    if (role !== 'superadmin' && inp.table === SyncTableName.UiScreens) {
+      const rowId = str(inp.row?.['id'] ?? inp.row_id);
+      if (uiScreenTableIds.has(rowId)) {
+        const oldSection = uiScreenTableOldSections.get(rowId) ?? '';
+        const newSection = str(inp.row?.['section_id']).trim();
+        const required = new Set<string>();
+        if (oldSection) required.add(oldSection);
+        required.add(newSection);
         const badSection = [...required].find((s) => !uiScreenSectionAllowed(s));
         if (badSection !== undefined) {
           denied.push({
