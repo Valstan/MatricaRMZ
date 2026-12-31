@@ -46,9 +46,11 @@ v3-only, вложения в строгие колонки, серверу ар�
 и `employees:get` читают `employees` через `employeeReplica`; локальные EAV-записи сотрудника
 зеркалятся в `employees` (`entityService` → `mirrorEmployeeReplicaFromEav`), пока строгая реплика
 пуста — переходный фолбэк на EAV.
-**B6.1b-2 — остальные читатели:** reports snapshot (`loadSnapshot`), серверные `employeeAuthService`/
-dedupe/merge, `sectionGate`/membership (после 426), AdminPage/глобальный поиск, импорт ЗУП/CSV —
-читать ФИО/HR-поля из `employees`, auth/настройки из `users`/`user_settings`, доступы из
+**B6.1b-2 (PR #2662) — reports snapshot:** `loadSnapshot` заменяет EAV-сотрудников строгой
+`employees` (legacy-атрибуты сохраняются, login — из `users`).
+**B6.1b-3 — остальные читатели:** серверные `employeeAuthService`/dedupe/merge,
+`sectionGate`/membership (после 426), AdminPage/глобальный поиск, импорт ЗУП/CSV — читать
+ФИО/HR-поля из `employees`, auth/настройки из `users`/`user_settings`, доступы из
 `user_section_access`.
 **B6.1c — перевести писателей и заморозить EAV `employee`:** клиентские `employees:setAttr`/
 `employees:card:save` и серверные двери — push `employees` (ownership/permission как у EAV
