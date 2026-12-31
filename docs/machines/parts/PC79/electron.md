@@ -34,7 +34,30 @@ Lock file can not be created! Error code: 5
 - подмена `APPDATA` в окружении не помогает: Electron берёт путь из известной папки, а не из переменной;
 - смена порта (чистый профиль) не помогает: каталог не создаётся.
 
-Пока это не разобрано (исключение защитного агента для `electron.exe` или его профиля), **CDP-смоуки на PC79 не поднимаются**: проверять на другой машине или разбирать с владельцем.
+### ✅ 31.12.2026: обход найден — `MATRICA_CDP_USER_DATA_DIR`
+
+В главном процессе есть штатный крючок `MATRICA_CDP_USER_DATA_DIR` (dev/CDP only, упакованная
+сборка его не читает): он переносит изолированный профиль из `%APPDATA%` в любой доступный
+каталог. Смоук плашки `upgrade_required` на PC79 поднялся и прошёл:
+
+```powershell
+$env:MATRICA_API_URL = 'http://127.0.0.1:3001'   # ⚠️ без него клиент уедет на ПРОД (см. ниже)
+$env:MATRICA_CDP_PORT = '9222'
+$env:MATRICA_CDP_USER_DATA_DIR = 'D:\valstan\REPO\MatricaRMZ\.verifier-electron\cdp-userdata-9222'
+corepack pnpm -F @matricarmz/electron-app exec electron-vite dev --noSandbox
+```
+
+Оба условия обязательны: `--noSandbox` (иначе выход `0x80000003`) и профиль вне `%APPDATA%`
+(иначе `DevToolsActivePort: Отказано в доступе` и приложение гасит себя).
+
+### ⚠️ Прямой запуск `electron-vite dev` уводит клиент на ПРОД (31.12.2026)
+
+`start-electron.ps1` перед стартом выставляет `MATRICA_API_URL`/`MATRICA_SYNC_V2`/
+`MATRICA_UPDATE_PEER_HTTP_PORT` на порт стенда. При прямом `electron-vite dev` этих переменных
+нет, и клиент берёт **продовский** адрес (`https://a6fd55b8e0ae.vps.myjino.ru`): вход под
+`verify` падает на `invalid_credentials`, автосинк упирается в `auth required`. Ничего не
+записалось (все попытки неавторизованные), но **адрес проверять ДО прогона**:
+`window.matrica.sync.configGet()` через CDP обязан отдавать `http://127.0.0.1:<порт стенда>`.
 
 ### Что делать, пока не починено
 
