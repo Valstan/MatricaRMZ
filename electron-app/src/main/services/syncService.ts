@@ -63,6 +63,7 @@ import {
   erpProductCards,
   erpProductCardNumbers,
   erpEmployeeCards,
+  employees,
   directoryEngineBrands,
   directoryNomenclatureGroups,
   directoryServices,
@@ -2541,6 +2542,7 @@ async function applyPulledChanges(
     [SyncTableName.PpeCollectiveLines]: [],
     // Сотрудники СИЗ (PR-6): зеркало карточек — реплика для пикеров и отчётов.
     [SyncTableName.ErpEmployeeCards]: [],
+    [SyncTableName.Employees]: [],
     // Приказ о СИЗ (Минтруд 767н): профессии, «приказные» строки норм, личная
     // карточка СИЗ и шаблоны печатных форм — реплика для пикеров и печати.
     [SyncTableName.PpeOccupationRef]: [],
@@ -3648,6 +3650,43 @@ async function applyPulledChanges(
             fullName: payload.full_name,
             roleCode: payload.role_code ?? null,
             isActive: payload.is_active === true || payload.is_active === 1,
+            createdAt: payload.created_at,
+            updatedAt: payload.updated_at,
+            lastServerSeq: payload.last_server_seq ?? null,
+            deletedAt: payload.deleted_at ?? null,
+            syncStatus: 'synced',
+          });
+        }
+        break;
+      // B6.1a: HR-карточка сотрудника — строгая реплика employees (pull-only на первом шаге).
+      case SyncTableName.Employees:
+        {
+          const payload = payloadRaw;
+          groups[SyncTableName.Employees].push({
+            id: payload.id,
+            lastName: payload.last_name ?? null,
+            firstName: payload.first_name ?? null,
+            middleName: payload.middle_name ?? null,
+            fullName: payload.full_name ?? null,
+            role: payload.role ?? null,
+            employmentStatus: payload.employment_status ?? null,
+            birthDate: payload.birth_date ?? null,
+            hireDate: payload.hire_date ?? null,
+            terminationDate: payload.termination_date ?? null,
+            personnelNumber: payload.personnel_number ?? null,
+            workshopId: payload.workshop_id ?? null,
+            departmentId: payload.department_id ?? null,
+            categoryId: payload.category_id ?? null,
+            sectionId: payload.section_id ?? null,
+            ceh: payload.ceh ?? null,
+            attachmentsJson: payload.attachments_json ?? null,
+            transfersJson: payload.transfers_json ?? null,
+            ppeSizeClothes: payload.ppe_size_clothes ?? null,
+            ppeHeight: payload.ppe_height ?? null,
+            ppeSizeShoes: payload.ppe_size_shoes ?? null,
+            telegramLogin: payload.telegram_login ?? null,
+            maxLogin: payload.max_login ?? null,
+            mergedInto: payload.merged_into ?? null,
             createdAt: payload.created_at,
             updatedAt: payload.updated_at,
             lastServerSeq: payload.last_server_seq ?? null,
@@ -5205,6 +5244,39 @@ async function applyPulledChanges(
       fullName: sql`excluded.full_name`,
       roleCode: sql`excluded.role_code`,
       isActive: sql`excluded.is_active`,
+      updatedAt: sql`excluded.updated_at`,
+      lastServerSeq: sql`excluded.last_server_seq`,
+      deletedAt: sql`excluded.deleted_at`,
+      syncStatus: 'synced',
+    });
+  }
+
+  if (groups[SyncTableName.Employees].length > 0) {
+    emitApply(SyncTableName.Employees, groups[SyncTableName.Employees].length);
+    await upsertPulledRowsInChunks(db, employees, groups[SyncTableName.Employees], employees.id, {
+      lastName: sql`excluded.last_name`,
+      firstName: sql`excluded.first_name`,
+      middleName: sql`excluded.middle_name`,
+      fullName: sql`excluded.full_name`,
+      role: sql`excluded.role`,
+      employmentStatus: sql`excluded.employment_status`,
+      birthDate: sql`excluded.birth_date`,
+      hireDate: sql`excluded.hire_date`,
+      terminationDate: sql`excluded.termination_date`,
+      personnelNumber: sql`excluded.personnel_number`,
+      workshopId: sql`excluded.workshop_id`,
+      departmentId: sql`excluded.department_id`,
+      categoryId: sql`excluded.category_id`,
+      sectionId: sql`excluded.section_id`,
+      ceh: sql`excluded.ceh`,
+      attachmentsJson: sql`excluded.attachments_json`,
+      transfersJson: sql`excluded.transfers_json`,
+      ppeSizeClothes: sql`excluded.ppe_size_clothes`,
+      ppeHeight: sql`excluded.ppe_height`,
+      ppeSizeShoes: sql`excluded.ppe_size_shoes`,
+      telegramLogin: sql`excluded.telegram_login`,
+      maxLogin: sql`excluded.max_login`,
+      mergedInto: sql`excluded.merged_into`,
       updatedAt: sql`excluded.updated_at`,
       lastServerSeq: sql`excluded.last_server_seq`,
       deletedAt: sql`excluded.deleted_at`,

@@ -1261,6 +1261,13 @@
       "when": 1798696010940,
       "tag": "0176_directory_departments_strict",
       "breakpoints": true
+    },
+    {
+      "idx": 180,
+      "version": "7",
+      "when": 1798712799651,
+      "tag": "0177_employees_strict",
+      "breakpoints": true
     }
   ]
 }

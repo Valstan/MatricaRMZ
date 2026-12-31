@@ -159,6 +159,7 @@ export const DRIZZLE_TABLE_MAP: Record<SyncTableName, any> = {
   [SyncTableName.ErpGiftRecords]: erpGiftRecords,
   // Сотрудники СИЗ (PR-6) — pull-only зеркало двери импорта ЗУП.
   [SyncTableName.ErpEmployeeCards]: undefined,
+  [SyncTableName.Employees]: undefined,
   // Приказ о СИЗ (Минтруд 767н) — pull-only: сервер ведёт двери, клиент читает.
   [SyncTableName.PpeOccupationRef]: undefined,
   [SyncTableName.PpeNormLineSpecs]: undefined,

@@ -112,6 +112,7 @@ const SKIPPED_ROW_IDS_CAP = 200;
  */
 export const SERVER_MIRROR_TABLES = [
   SyncTableName.ErpEmployeeCards,
+  SyncTableName.Employees,
   SyncTableName.PpeNormSets,
   SyncTableName.PpeNormLines,
   SyncTableName.PpeIssueCards,

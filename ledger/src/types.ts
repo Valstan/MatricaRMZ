@@ -20,6 +20,7 @@ export const LedgerTableName = {
   ErpCounterparties: 'erp_counterparties',
   ErpContracts: 'erp_contracts',
   ErpEmployeeCards: 'erp_employee_cards',
+  Employees: 'employees',
   DirectoryEngineBrands: 'directory_engine_brands',
   DirectoryParts: 'directory_parts',
   DirectoryTools: 'directory_tools',

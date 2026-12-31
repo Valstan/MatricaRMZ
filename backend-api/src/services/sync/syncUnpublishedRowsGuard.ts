@@ -163,6 +163,7 @@ export const GUARDED_SYNC_TABLES: readonly GuardedSyncTable[] = [
   { table: 'directory_tool_properties', kind: 'mirror', why: 'зеркало свойств инструмента (сборщик словарей, B5c)' },
   { table: 'erp_engine_numbers', kind: 'mirror', why: 'реестр номеров РМЗ: сервер выдаёт номер, публикатор зеркала ведёт строку в журнал' },
   { table: 'erp_employee_cards', kind: 'mirror', why: 'карточки сотрудников (ЗУП): публикатор зеркала доводит строку до журнала' },
+  { table: 'employees', kind: 'mirror', why: 'HR-карточки сотрудников (B6.1a): триггеры EAV + публикатор словарей' },
   { table: 'ppe_norm_sets', kind: 'mirror', why: 'наборы норм СИЗ: публикатор зеркала доводит строку до журнала' },
   { table: 'ppe_norm_lines', kind: 'mirror', why: 'нормы СИЗ: публикатор зеркала доводит строку до журнала' },
   { table: 'ppe_norm_line_specs', kind: 'mirror', why: 'спеки норм СИЗ: публикатор зеркала доводит строку до журнала' },

@@ -132,6 +132,7 @@ export const TABLE_DOMAINS: Readonly<Record<string, readonly SyncDomain[]>> = {
   ppe_print_templates: ['ppe'],
 
   erp_employee_cards: ['employees'],
+  employees: ['employees'],
   signature_defaults: ['employees'],
 
   // Производственная программа (ПП): свой домен — страница плана перечитывается

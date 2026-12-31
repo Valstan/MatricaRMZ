@@ -21,6 +21,7 @@ import {
   erpProductCards,
   erpProductCardNumbers,
   erpEmployeeCards,
+  employees,
   erpProductionPrograms,
   erpProductionProgramRows,
   erpEngineReclamations,
@@ -256,6 +257,10 @@ export const PG_SYNC_TABLES: Record<string, PgSyncTableEntry> = {
   [LedgerTableName.ErpEmployeeCards]: {
     drizzle: erpEmployeeCards,
     toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.ErpEmployeeCards, r),
+  },
+  [LedgerTableName.Employees]: {
+    drizzle: employees,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.Employees, r),
   },
   [LedgerTableName.PpeNormSets]: {
     drizzle: ppeNormSets,

@@ -406,6 +406,41 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
       sync_status text NOT NULL DEFAULT 'synced'
     );
     CREATE INDEX IF NOT EXISTS directory_departments_name_idx ON directory_departments(name);
+    CREATE TABLE IF NOT EXISTS employees (
+      id text PRIMARY KEY NOT NULL,
+      last_name text,
+      first_name text,
+      middle_name text,
+      full_name text,
+      role text,
+      employment_status text,
+      birth_date integer,
+      hire_date integer,
+      termination_date integer,
+      personnel_number text,
+      workshop_id text,
+      department_id text,
+      category_id text,
+      section_id text,
+      ceh integer,
+      attachments_json text,
+      transfers_json text,
+      ppe_size_clothes text,
+      ppe_height text,
+      ppe_size_shoes text,
+      telegram_login text,
+      max_login text,
+      merged_into text,
+      created_at integer NOT NULL,
+      updated_at integer NOT NULL,
+      last_server_seq integer,
+      deleted_at integer,
+      sync_status text NOT NULL DEFAULT 'synced'
+    );
+    CREATE INDEX IF NOT EXISTS employees_personnel_number_idx ON employees(personnel_number);
+    CREATE INDEX IF NOT EXISTS employees_full_name_idx ON employees(full_name);
+    CREATE INDEX IF NOT EXISTS employees_department_idx ON employees(department_id);
+    CREATE INDEX IF NOT EXISTS employees_workshop_idx ON employees(workshop_id);
     CREATE TABLE IF NOT EXISTS ui_screens (
       id text PRIMARY KEY NOT NULL,
       name text NOT NULL,

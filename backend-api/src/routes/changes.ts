@@ -319,6 +319,7 @@ changesRouter.get('/', async (req, res) => {
       [SyncTableName.PpeCollectives]: 'Коллективные выдачи СИЗ',
       [SyncTableName.PpeCollectiveLines]: 'Строки коллективных выдач СИЗ',
       [SyncTableName.ErpEmployeeCards]: 'Сотрудники СИЗ',
+      [SyncTableName.Employees]: 'Сотрудники',
       [SyncTableName.PpeOccupationRef]: 'Профессии приказа СИЗ',
       [SyncTableName.PpeNormLineSpecs]: 'Нормы приказа СИЗ',
       [SyncTableName.PpeEmployeeCards]: 'Личные карточки СИЗ',
