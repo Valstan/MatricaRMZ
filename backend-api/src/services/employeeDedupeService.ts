@@ -33,6 +33,7 @@ import { setEntityAttribute, softDeleteEntity, upsertAttributeDef } from './admi
 import { setEmployeeAuth } from './employeeAuthService.js';
 import { repointEmployeeReferences, type RepointOutcome } from './employeeReferenceRepoint.js';
 import { reassignUserReferences } from './userDeletionService.js';
+import { getStrictEmployee, listLiveStrictEmployees, overlayStrictHrAttrs } from './employeeStrictReadService.js';
 
 
 type Actor = { id: string; username: string; role: string };
@@ -159,6 +160,9 @@ async function loadAttrs(entityId: string, codeByDefId: Map<string, string>): Pr
     const value = parseAttr(v.valueJson);
     if (value !== '') out.set(code, value);
   }
+  // B6.1b-3b: HR-коды — из строгой employees; auth-коды и custom-атрибуты остаются в EAV.
+  const strict = await getStrictEmployee(entityId);
+  if (strict) overlayStrictHrAttrs(out, strict);
   return out;
 }
 
@@ -646,6 +650,17 @@ async function loadAllEmployeeAttrs(
     const bucket = out.get(String(row.entityId)) ?? new Map<string, string>();
     bucket.set(code, value);
     out.set(String(row.entityId), bucket);
+  }
+  // B6.1b-3b: HR-коды живых карточек — из строгой employees (auth и custom остаются в EAV).
+  const strictRows = await listLiveStrictEmployees();
+  if (strictRows) {
+    for (const row of strictRows) {
+      const id = String(row.id);
+      const bucket = out.get(id) ?? new Map<string, string>();
+      overlayStrictHrAttrs(bucket, row);
+      // Пустую карту не заводим: читатели пропускают карточки без атрибутов (`if (!attrs) continue`).
+      if (bucket.size > 0) out.set(id, bucket);
+    }
   }
   return out;
 }

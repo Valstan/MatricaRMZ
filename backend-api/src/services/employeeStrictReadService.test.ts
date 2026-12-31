@@ -104,4 +104,64 @@ describe('employeeStrictReadService — чтение HR-карточки из с
     });
     expect(res).toEqual(['', 'Иванов', '42']);
   });
+
+  it('overlayStrictHrAttrs: HR-коды заменяются значениями строгой строки, пустые — удаляются', async () => {
+    const res = await withDb([], async () => {
+      const m = await loadModule();
+      const attrs = new Map<string, string>([
+        ['full_name', 'Старое ФИО'],
+        ['login', 'oper'],
+        ['system_role', 'employee'],
+        ['custom_code', 'x'],
+        ['role', 'Старая должность'],
+      ]);
+      m.overlayStrictHrAttrs(attrs, {
+        id: 'e1',
+        lastName: 'Иванов',
+        firstName: 'Иван',
+        middleName: null,
+        fullName: 'Иванов Иван',
+        role: null,
+        employmentStatus: 'working',
+        birthDate: 123,
+        hireDate: null,
+        terminationDate: null,
+        personnelNumber: '00675',
+        workshopId: null,
+        departmentId: 'd1',
+        categoryId: null,
+        sectionId: null,
+        ceh: 2,
+        attachmentsJson: null,
+        transfersJson: null,
+        ppeSizeClothes: null,
+        ppeHeight: null,
+        ppeSizeShoes: null,
+        telegramLogin: null,
+        maxLogin: null,
+        mergedInto: null,
+        createdAt: 1,
+        updatedAt: 2,
+        deletedAt: null,
+        syncStatus: 'synced',
+        lastServerSeq: null,
+      } as any);
+      return [...attrs.entries()].sort();
+    });
+    expect(res).toEqual(
+      [
+        ['birth_date', '123'],
+        ['ceh', '2'],
+        ['custom_code', 'x'],
+        ['department_id', 'd1'],
+        ['employment_status', 'working'],
+        ['first_name', 'Иван'],
+        ['full_name', 'Иванов Иван'],
+        ['last_name', 'Иванов'],
+        ['login', 'oper'],
+        ['personnel_number', '00675'],
+        ['system_role', 'employee'],
+      ].sort(),
+    );
+  });
 });
