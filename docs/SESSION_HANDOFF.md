@@ -54,6 +54,10 @@ v3-only, вложения в строгие колонки, серверу ар�
   (`directoryDepartmentStrictService`), публикатор словарей и sync-карты, заморозка EAV `department`,
   клиентская реплика `directoryDepartmentsReplica` (включая EAV-остаток `attachments`),
   перевод всех читателей EAV-сущности `department` на строгую реплику/таблицу.
+- **Совет B6.1c (31.12.2026):** полный совет (`sync`, `schema`, `access`, `cards`, `client`, скептик
+  `necessity` + 2 разведчика) — [`council/2026-12-31-b6-1c-employee-writers/`](council/2026-12-31-b6-1c-employee-writers/).
+  Вердикт: шаг делится на обратимую подготовку (B6.1c-0) и необратимый флип (B6.1c-1); найдена утечка
+  `birth_date`/`hire_date` через строгую `employees` на pull (грабля M283).
 - **Тесты:** `eavFreeze.test.ts` (department), `dictionaryPublisher.test.ts` (department),
   `directoryDepartmentsReplica.test.ts`; фикстуры отчётов и AI обновлены под строгую таблицу.
 - Read-only замер прода 31.12.2026 (из прошлого handoff): живых `department` 23 (всего 38),
@@ -62,10 +66,16 @@ v3-only, вложения в строгие колонки, серверу ар�
 
 ## Следующий шаг
 
-**B6.1c — писатели и заморозка EAV `employee`:** клиентские `employees:setAttr` /
-`employees:card:save` (`employeeCardWrite`) и серверные двери — push `employees`
-(ownership/permission как у EAV `employee`), снять триггеры зеркала `0177`, заморозить
-HR-коды в `eavFreeze`. `sectionGate`/membership — после 426. Далее B6.2–B6.5.
+**B6.1c — писатели и заморозка EAV `employee`.** Совет 31.12.2026 разделил шаг на два PR
+([`council/2026-12-31-b6-1c-employee-writers/99-verdict.md`](council/2026-12-31-b6-1c-employee-writers/99-verdict.md)):
+**B6.1c-0** (обратимо: приватность pull `employees` — грабля M283, один путь чтения карточки с
+auth/custom, `employees:card:save` в `sectionGate`, честный отказ старому клиенту) и **B6.1c-1**
+(необратимый флип одним релизом: серверная дверь `employeeStrictService` с правами по полям, перевод
+всех писателей HR-кодов, ветка `employee` в `softDeleteEntity`, миграция `0178` со снятием триггеров
+зеркала, `employee` в `FROZEN_EAV_ATTRS`; `attachments`/`gender`/auth/custom остаются в EAV).
+**Ждёт слова владельца:** офлайн не-ключевых HR-полей (размеры СИЗ, `workshop_id`) — сохраняем
+(push-by-right) или теряем (серверная дверь, pull-only); момент флипа относительно 426-порога парка.
+`sectionGate`/membership — после 426. Далее B6.2–B6.5.
 B5d закрыт (#2658) — новых читателей EAV `department` не заводить.
 
 ## Контекст
