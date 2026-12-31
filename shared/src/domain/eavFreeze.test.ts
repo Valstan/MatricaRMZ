@@ -93,6 +93,13 @@ describe('C5: заморозка EAV-кодов договора/контраг�
     expect(frozenEavAttrReason('position_ref', 'name')).toBe('forbidden:frozen_eav_attr:position_ref.name');
   });
 
+  it('B5d: подразделения закрыты в EAV (имя и код), вложения остаются', () => {
+    expect(isFrozenEavAttr('department', 'name')).toBe(true);
+    expect(isFrozenEavAttr('department', 'code')).toBe(true);
+    expect(isFrozenEavAttr('department', 'attachments')).toBe(false);
+    expect(frozenEavAttrReason('department', 'name')).toBe('forbidden:frozen_eav_attr:department.name');
+  });
+
   it('B5d: экраны оператора закрыты в EAV', () => {
     for (const code of ['name', 'section_id', 'spec_json', 'created_by']) {
       expect(isFrozenEavAttr('ui_screen', code)).toBe(true);

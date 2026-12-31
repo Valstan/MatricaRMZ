@@ -12,6 +12,7 @@ import {
 import { httpAuthed } from './httpClient.js';
 import { httpFailureText } from './httpFailureText.js';
 import { attributeDefs, attributeValues, entities, entityTypes, users, userSectionAccess } from '../database/schema.js';
+import { getDepartmentNamesByIdReplica } from './directoryDepartmentsReplica.js';
 
 
 function safeJsonParse(value: string | null): unknown {
@@ -235,34 +236,14 @@ export async function listEmployeesSummary(
     byEntity[entityId][defId] = safeJsonParse(v.valueJson ? String(v.valueJson) : null);
   }
 
-  const departmentTypeId = await getEntityTypeIdByCode(dataDb, 'department');
-  let departmentNames: Record<string, string> = {};
-  if (departmentTypeId) {
-    const { byCode: deptDefByCode } = await getDefsByType(dataDb, departmentTypeId);
-    const nameDefId = deptDefByCode.name;
-    if (nameDefId) {
-      const depIds = new Set<string>();
-      const departmentAttrDefId = employeeDefByCode.department_id;
-      for (const rec of Object.values(byEntity)) {
-        if (!departmentAttrDefId) continue;
-        const raw = rec[departmentAttrDefId];
-        if (typeof raw === 'string' && raw.trim()) depIds.add(raw);
-      }
-      const depIdList = Array.from(depIds);
-      if (depIdList.length > 0) {
-        const depVals = await dataDb
-          .select({ entityId: attributeValues.entityId, valueJson: attributeValues.valueJson })
-          .from(attributeValues)
-          .where(and(inArray(attributeValues.entityId, depIdList), eq(attributeValues.attributeDefId, nameDefId), isNull(attributeValues.deletedAt)))
-          .limit(20_000);
-        departmentNames = depVals.reduce<Record<string, string>>((acc, r) => {
-          const val = r.valueJson ? safeJsonParse(String(r.valueJson)) : null;
-          if (val != null && val !== '') acc[String(r.entityId)] = String(val);
-          return acc;
-        }, {});
-      }
-    }
+  const depIds = new Set<string>();
+  const departmentAttrDefId = employeeDefByCode.department_id;
+  for (const rec of Object.values(byEntity)) {
+    if (!departmentAttrDefId) continue;
+    const raw = rec[departmentAttrDefId];
+    if (typeof raw === 'string' && raw.trim()) depIds.add(raw);
   }
+  const departmentNames = await getDepartmentNamesByIdReplica(dataDb, Array.from(depIds));
 
   return rows.map((row) => {
     const entityId = String(row.id);

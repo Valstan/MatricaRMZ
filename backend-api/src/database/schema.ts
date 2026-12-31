@@ -1392,6 +1392,25 @@ export const directoryPositions = pgTable(
   }),
 );
 
+// B5d: строгий справочник подразделений (EAV department, id = entities.id).
+export const directoryDepartments = pgTable(
+  'directory_departments',
+  {
+    id: uuid('id').primaryKey(),
+    name: text('name').notNull(),
+    code: text('code'),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull(),
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
+    deletedAt: bigint('deleted_at', { mode: 'number' }),
+    syncStatus: text('sync_status').notNull().default('synced'),
+    lastServerSeq: bigint('last_server_seq', { mode: 'number' }),
+  },
+  (t) => ({
+    nameIdx: index('directory_departments_name_idx').on(t.name),
+    seqIdx: index('directory_departments_seq_idx').on(t.lastServerSeq),
+  }),
+);
+
 // B5d: строгий экран конструктора (EAV ui_screen, id = entities.id); push клиента.
 export const uiScreens = pgTable(
   'ui_screens',

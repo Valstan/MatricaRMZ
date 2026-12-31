@@ -174,7 +174,7 @@ describe('llmTools.executeTool', () => {
         rows: [{ id: 'w1', code: '2', name: 'Цех №2', is_active: true, display_order: 2 }],
       })
       .mockResolvedValueOnce({
-        rows: [{ id: 'd1', name_json: '"Отдел кадров"' }],
+        rows: [{ id: 'd1', name: 'Отдел кадров' }],
       })
       .mockResolvedValueOnce({
         rows: [

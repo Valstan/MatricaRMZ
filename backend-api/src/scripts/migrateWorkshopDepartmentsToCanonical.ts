@@ -33,6 +33,7 @@ import {
   getIncomingLinksForEntity,
   detachIncomingLinksAndSoftDeleteEntity,
 } from '../services/adminMasterdataService.js';
+import { deleteDirectoryDepartment } from '../services/directoryDepartmentStrictService.js';
 
 const APPLY = process.argv.includes('--apply');
 const actorArg = process.argv.find((a) => a.startsWith('--actor='));
@@ -91,15 +92,9 @@ async function loadWorkshopsByCode(): Promise<Map<string, Workshop>> {
 }
 
 type Dup = { depId: string; name: string; num: string };
-async function loadDupDepartments(departmentTypeId: string): Promise<Dup[]> {
-  const nameDef = await getAttrDefId(departmentTypeId, 'name');
-  if (!nameDef) throw new Error('name attribute_def not found on department type');
+async function loadDupDepartments(): Promise<Dup[]> {
   const r = await pool.query(
-    `select e.id::text as dep_id, trim(both '"' from nm.value_json) as name
-       from entities e
-       join attribute_values nm on nm.entity_id=e.id and nm.attribute_def_id=$1 and nm.deleted_at is null
-      where e.type_id=$2 and e.deleted_at is null and trim(both '"' from nm.value_json) ~ 'Цех'`,
-    [nameDef, departmentTypeId],
+    `select id::text as dep_id, name from directory_departments where deleted_at is null and name ~ 'Цех'`,
   );
   return r.rows.map((row: any) => ({
     depId: String(row.dep_id),
@@ -149,7 +144,6 @@ async function main() {
   log(APPLY ? '!!! РЕЖИМ ЗАПИСИ (--apply) !!!' : '--- DRY-RUN (без записей; --apply для выполнения) ---');
 
   const employeeTypeId = await getEntityTypeId('employee');
-  const departmentTypeId = await getEntityTypeId('department');
   const actor = await resolveActor(employeeTypeId);
   log(`actor: ${actor.username} (${actor.id})`);
 
@@ -173,7 +167,7 @@ async function main() {
   }
 
   const workshops = await loadWorkshopsByCode();
-  const dups = await loadDupDepartments(departmentTypeId);
+  const dups = await loadDupDepartments();
   log(`\nКанонических цехов: ${workshops.size}; дубль-департаментов «Цех…»: ${dups.length}`);
 
   let totalBackfill = 0;
@@ -224,8 +218,14 @@ async function main() {
         log(`   ✗ detach+softDelete дубля: ${(del as any).error}`);
         skippedDeps.push({ name: dup.name, reason: `delete failed: ${(del as any).error}` });
       } else {
-        log(`   ✓ дубль soft-deleted, отвязано ссылок: ${del.detached}`);
-        deletedDeps.push(dup.name);
+        const strictDel = await deleteDirectoryDepartment(dup.depId);
+        if (!strictDel.ok) {
+          log(`   ✗ soft-delete строгой directory_departments: ${strictDel.error}`);
+          skippedDeps.push({ name: dup.name, reason: `strict delete failed: ${strictDel.error}` });
+        } else {
+          log(`   ✓ дубль soft-deleted, отвязано ссылок: ${del.detached}`);
+          deletedDeps.push(dup.name);
+        }
       }
     } else {
       log(`   → [dry-run] будет: detach ${linkCount} ссылок + soft-delete дубля`);

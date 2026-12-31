@@ -536,11 +536,7 @@ async function getOrganizationStructure(input: Record<string, unknown>): Promise
         'where deleted_at is null order by display_order asc, name asc',
     ),
     pool.query(
-      "select e.id, av.value_json as name_json from entities e " +
-        "join entity_types t on t.id = e.type_id and t.code = 'department' " +
-        "left join attribute_defs d on d.entity_type_id = t.id and d.code in ('name','title') and d.deleted_at is null " +
-        'left join attribute_values av on av.entity_id = e.id and av.attribute_def_id = d.id and av.deleted_at is null ' +
-        'where e.deleted_at is null order by av.value_json asc nulls last',
+      'select id, name from directory_departments where deleted_at is null order by name asc',
     ),
     pool.query(
       "select e.id as entity_id, d.code, av.value_json from entities e " +
@@ -588,7 +584,7 @@ async function getOrganizationStructure(input: Record<string, unknown>): Promise
   const departments = (departmentsResult.rows ?? [])
     .map((row: any) => ({
       kind: 'department',
-      name: String(decodeAttributeValue(row.name_json) ?? '').trim() || '(без названия)',
+      name: String(row.name ?? '').trim() || '(без названия)',
       ...(counts.get(String(row.id)) ?? emptyCount),
     }))
     .filter((row) => includeEmpty || row.employees > 0);

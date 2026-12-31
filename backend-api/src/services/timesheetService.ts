@@ -7,9 +7,8 @@ import { db } from '../database/db.js';
 import {
   attributeDefs,
   attributeValues,
+  directoryDepartments,
   directoryWorkshops,
-  entities,
-  entityTypes,
   timesheetCells,
   timesheetCodes,
   timesheetRows,
@@ -95,19 +94,17 @@ async function resolveEmployeeNames(ids: string[]): Promise<Map<string, string>>
   return out;
 }
 
-// Department entities carry their display name in the EAV `name` attribute (unlike
-// directory_workshops which has a native name column). Mirrors resolveEmployeeNames.
+// B5d: подразделения живут в строгой directory_departments (имя — нативная колонка).
 async function resolveDepartmentNames(ids: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const unique = Array.from(new Set(ids.filter(Boolean)));
   if (unique.length === 0) return out;
   const rows = await db
-    .select({ entityId: attributeValues.entityId, valueJson: attributeValues.valueJson })
-    .from(attributeValues)
-    .innerJoin(attributeDefs, eq(attributeDefs.id, attributeValues.attributeDefId))
-    .where(and(eq(attributeDefs.code, 'name'), inArray(attributeValues.entityId, unique), isNull(attributeValues.deletedAt)))
+    .select({ id: directoryDepartments.id, name: directoryDepartments.name })
+    .from(directoryDepartments)
+    .where(and(inArray(directoryDepartments.id, unique), isNull(directoryDepartments.deletedAt)))
     .limit(10_000);
-  for (const r of rows) out.set(String(r.entityId), parseTextAttr(r.valueJson));
+  for (const r of rows) out.set(String(r.id), String(r.name ?? ''));
   return out;
 }
 
@@ -246,18 +243,13 @@ export async function getTimesheet(id: string, actor?: string | null): Promise<R
 // permissions (not employees.view) so a табельщик can pick ОПП without HR access.
 export async function listTimesheetDepartments(): Promise<Result<{ rows: Array<{ id: string; name: string }> }>> {
   try {
-    const type = await db.select({ id: entityTypes.id }).from(entityTypes).where(eq(entityTypes.code, 'department')).limit(1);
-    const typeId = type[0]?.id;
-    if (!typeId) return { ok: true, rows: [] };
     const rows = await db
-      .select({ id: entities.id })
-      .from(entities)
-      .where(and(eq(entities.typeId, typeId), isNull(entities.deletedAt)))
+      .select({ id: directoryDepartments.id, name: directoryDepartments.name })
+      .from(directoryDepartments)
+      .where(isNull(directoryDepartments.deletedAt))
       .limit(2_000);
-    const ids = rows.map((r) => String(r.id));
-    const names = await resolveDepartmentNames(ids);
-    const out = ids
-      .map((id) => ({ id, name: names.get(id) ?? '' }))
+    const out = rows
+      .map((r) => ({ id: String(r.id), name: String(r.name ?? '') }))
       .filter((d) => d.name)
       .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
     return { ok: true, rows: out };
@@ -286,12 +278,12 @@ export async function createTimesheet(args: {
     if (!(year >= 2000 && year <= 2100)) return { ok: false, error: 'Некорректный год' };
     if (!(month >= 1 && month <= 12)) return { ok: false, error: 'Некорректный месяц' };
 
-    // Validate the chosen scope exists (department is an EAV entity).
+    // Validate the chosen scope exists (B5d: строгая directory_departments).
     if (departmentId) {
       const d = await db
-        .select({ id: entities.id })
-        .from(entities)
-        .where(and(eq(entities.id, departmentId), isNull(entities.deletedAt)))
+        .select({ id: directoryDepartments.id })
+        .from(directoryDepartments)
+        .where(and(eq(directoryDepartments.id, departmentId), isNull(directoryDepartments.deletedAt)))
         .limit(1);
       if (!d[0]) return { ok: false, error: 'Подразделение не найдено' };
     }

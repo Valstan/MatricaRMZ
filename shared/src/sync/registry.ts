@@ -63,6 +63,7 @@ import {
   directoryStockWriteOffReasonRowSchema,
   directoryCategoryRowSchema,
   directoryPositionRowSchema,
+  directoryDepartmentRowSchema,
   uiScreenRowSchema,
   erpToolInstanceRowSchema,
   directoryToolPropertyRowSchema,
@@ -500,6 +501,11 @@ const DIRECTORY_CATEGORY_FIELDS = withBase(
 const DIRECTORY_POSITION_FIELDS = withBase(
   { db: 'name', dto: 'name' },
   { db: 'category', dto: 'category' },
+);
+
+const DIRECTORY_DEPARTMENT_FIELDS = withBase(
+  { db: 'name', dto: 'name' },
+  { db: 'code', dto: 'code' },
 );
 
 const UI_SCREEN_FIELDS = withBase(
@@ -1263,6 +1269,14 @@ const ENTRIES: readonly SyncTableEntry[] = [
     ledgerName: SyncTableName.DirectoryPositions,
     schema: directoryPositionRowSchema,
     fields: DIRECTORY_POSITION_FIELDS,
+    conflictTarget: ['id'],
+    dependsOn: [],
+  },
+  {
+    syncName: SyncTableName.DirectoryDepartments,
+    ledgerName: SyncTableName.DirectoryDepartments,
+    schema: directoryDepartmentRowSchema,
+    fields: DIRECTORY_DEPARTMENT_FIELDS,
     conflictTarget: ['id'],
     dependsOn: [],
   },

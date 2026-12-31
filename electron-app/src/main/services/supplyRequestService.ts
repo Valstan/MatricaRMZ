@@ -6,6 +6,7 @@ import type { SupplyRequestPayload, SupplyRequestStatus, SupplyRequestTransition
 import { canActByPosition, canSignAsDepartmentHead, SystemIds } from '@matricarmz/shared';
 
 import { attributeDefs, attributeValues, auditLog, entities, entityTypes, erpNomenclature, operations } from '../database/schema.js';
+import { getDepartmentNamesByIdReplica } from './directoryDepartmentsReplica.js';
 
 // Важно: engine_entity_id в sync контракте — UUID. Для заявок используем фиксированный UUID “контейнера”.
 const SUPPLY_REQUESTS_CONTAINER_ID = SystemIds.SupplyRequestsContainerEntityId;
@@ -219,22 +220,7 @@ async function getUserDepartmentId(db: BetterSQLite3Database, userId: string): P
 }
 
 async function getDepartmentNamesById(db: BetterSQLite3Database, ids: string[]): Promise<Record<string, string>> {
-  const unique = Array.from(new Set(ids.map((id) => String(id)).filter(Boolean)));
-  if (unique.length === 0) return {};
-  const departmentTypeId = await getEntityTypeIdByCode(db, 'department');
-  if (!departmentTypeId) return {};
-  const nameDefId = await getAttributeDefIdByCode(db, departmentTypeId, 'name');
-  if (!nameDefId) return {};
-  const rows = await db
-    .select({ entityId: attributeValues.entityId, valueJson: attributeValues.valueJson })
-    .from(attributeValues)
-    .where(and(inArray(attributeValues.entityId, unique), eq(attributeValues.attributeDefId, nameDefId), isNull(attributeValues.deletedAt)))
-    .limit(20_000);
-  return rows.reduce<Record<string, string>>((acc, r) => {
-    const val = r.valueJson ? safeJsonParse(String(r.valueJson)) : null;
-    if (val != null && val !== '') acc[String(r.entityId)] = String(val);
-    return acc;
-  }, {});
+  return getDepartmentNamesByIdReplica(db, ids);
 }
 
 function monthKeyFromMs(ts: number): string {
@@ -731,5 +717,4 @@ export async function transitionSupplyRequest(
     return { ok: false as const, error: String(e) };
   }
 }
-
 

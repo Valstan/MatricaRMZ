@@ -395,6 +395,17 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
     );
     CREATE INDEX IF NOT EXISTS directory_positions_name_idx ON directory_positions(name);
 
+    CREATE TABLE IF NOT EXISTS directory_departments (
+      id text PRIMARY KEY NOT NULL,
+      name text NOT NULL,
+      code text,
+      created_at integer NOT NULL,
+      updated_at integer NOT NULL,
+      last_server_seq integer,
+      deleted_at integer,
+      sync_status text NOT NULL DEFAULT 'synced'
+    );
+    CREATE INDEX IF NOT EXISTS directory_departments_name_idx ON directory_departments(name);
     CREATE TABLE IF NOT EXISTS ui_screens (
       id text PRIMARY KEY NOT NULL,
       name text NOT NULL,

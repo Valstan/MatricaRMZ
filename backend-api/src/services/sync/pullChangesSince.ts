@@ -47,6 +47,7 @@ import {
   directoryEngineBrands,
   directoryCategories,
   directoryPositions,
+  directoryDepartments,
   uiScreens,
   directoryNomenclatureGroups,
   directoryServices,
@@ -181,6 +182,10 @@ const PG_SYNC_TABLES: Record<
   [SyncTableName.DirectoryPositions]: {
     drizzle: directoryPositions,
     toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryPositions, r),
+  },
+  [SyncTableName.DirectoryDepartments]: {
+    drizzle: directoryDepartments,
+    toSyncRow: (r: any) => SyncTableRegistry.toSyncRow(SyncTableName.DirectoryDepartments, r),
   },
   [SyncTableName.UiScreens]: {
     drizzle: uiScreens,

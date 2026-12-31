@@ -16,6 +16,7 @@ import {
   operations,
 } from '../database/schema.js';
 import { formatMoscowDate } from '../utils/dateUtils.js';
+import { getDepartmentNamesByIdReplica } from './directoryDepartmentsReplica.js';
 
 const TOOL_TYPE_CODE = 'tool';
 const TOOL_PROPERTY_TYPE_CODE = 'tool_property';
@@ -142,22 +143,7 @@ async function getUserDepartmentId(db: BetterSQLite3Database, userId: string): P
 }
 
 async function getDepartmentNamesById(db: BetterSQLite3Database, ids: string[]): Promise<Record<string, string>> {
-  const unique = Array.from(new Set(ids.map((id) => String(id)).filter(Boolean)));
-  if (unique.length === 0) return {};
-  const departmentTypeId = await getEntityTypeIdByCode(db, 'department');
-  if (!departmentTypeId) return {};
-  const nameDefId = await getAttributeDefIdByCode(db, departmentTypeId, 'name');
-  if (!nameDefId) return {};
-  const rows = await db
-    .select({ entityId: attributeValues.entityId, valueJson: attributeValues.valueJson })
-    .from(attributeValues)
-    .where(and(inArray(attributeValues.entityId, unique), eq(attributeValues.attributeDefId, nameDefId), isNull(attributeValues.deletedAt)))
-    .limit(20_000);
-  return rows.reduce<Record<string, string>>((acc, r) => {
-    const val = r.valueJson ? safeJsonParse(String(r.valueJson)) : null;
-    if (val != null && val !== '') acc[String(r.entityId)] = String(val);
-    return acc;
-  }, {});
+  return getDepartmentNamesByIdReplica(db, ids);
 }
 
 async function getEmployeeNamesById(db: BetterSQLite3Database, ids: string[]): Promise<Record<string, string>> {
