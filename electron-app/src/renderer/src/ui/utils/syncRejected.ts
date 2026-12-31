@@ -27,6 +27,12 @@ export function syncRejectReasonLabel(reason: string): string {
   const text = String(reason ?? '').trim();
   if (!text) return 'причина неизвестна';
   if (text.startsWith('reserved:')) return 'двигатель занят другим — уйдёт само';
+  // Замороженный EAV-код (B6.1c-0): это НЕ отсутствие прав, а переезд поля в строгую
+  // таблицу. Подпись «нет прав на запись» вела оператора к администратору, который
+  // ничем не мог помочь.
+  if (text.startsWith('forbidden:frozen_eav_attr:')) {
+    return 'поле переехало в строгую таблицу — обновите программу, повтор не поможет';
+  }
   if (text.startsWith('forbidden:')) return 'нет прав на запись';
   // Битая ссылка: что именно не так и что делать оператору.
   const referenceKind = invalidReferenceReasonKind(text);

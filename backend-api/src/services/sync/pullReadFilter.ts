@@ -39,7 +39,7 @@
  */
 import { and, eq, isNull } from 'drizzle-orm';
 
-import { CREDENTIAL_EMPLOYEE_ATTR_CODES, HR_SENSITIVE_EMPLOYEE_ATTR_CODES, SyncTableName, isOperatorRole } from '@matricarmz/shared';
+import { CREDENTIAL_EMPLOYEE_ATTR_CODES, HR_SENSITIVE_EMPLOYEE_ATTR_CODES, SyncTableName, isOperatorRole, redactHrSensitiveEmployeeColumns } from '@matricarmz/shared';
 
 import { db } from '../../database/db.js';
 import { getEffectivePermissionsForUser } from '../../auth/permissions.js';
@@ -139,5 +139,27 @@ export async function makePullReadFilter(
       return String(row['entity_id'] ?? '') === actor.id;
     }
     return true;
+  };
+}
+
+/**
+ * Колонковый редактор строки для pull-поверхностей (M283).
+ *
+ * Строгая `employees` едет на клиент целиком — построчный фильтр её не касается
+ * (`makePullReadFilter` пропускает любую таблицу, кроме `attribute_values`), поэтому
+ * HR-чувствительные колонки чужой строки (`birth_date`, `hire_date`) гасятся здесь.
+ * Правило — общее (`shared/src/domain/employeeAttrVisibility.ts`), не локальная копия.
+ *
+ * Возвращает ту же строку, если редактировать нечего, — вызывающий может сравнить
+ * ссылку и не пересобирать payload.
+ */
+export async function makePullRowRedactor(
+  actor: Actor,
+): Promise<(table: string, row: Record<string, unknown>) => Record<string, unknown>> {
+  const isOperator = isOperatorRole(String(actor.role ?? '').toLowerCase());
+  const actorId = String(actor.id ?? '');
+  return (table, row) => {
+    if (table !== SyncTableName.Employees) return row;
+    return redactHrSensitiveEmployeeColumns(row, { isOperator, actorId });
   };
 }

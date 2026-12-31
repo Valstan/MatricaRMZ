@@ -14,6 +14,15 @@ describe('syncRejected — подписи rejected-строк для банне�
     expect(syncRejectReasonLabel('reserved:x:1')).toContain('уйдёт само');
   });
 
+  it('замороженный EAV-код назван переездом поля, а не отсутствием прав (B6.1c-0)', () => {
+    const label = syncRejectReasonLabel('forbidden:frozen_eav_attr:employee.full_name');
+    expect(label).toContain('строгую таблицу');
+    expect(label).toContain('обновите программу');
+    expect(label).not.toBe('нет прав на запись');
+    // остальные forbidden-причины по-прежнему читаются как отсутствие прав
+    expect(syncRejectReasonLabel('forbidden:repair_stage_row')).toBe('нет прав на запись');
+  });
+
   it('битая ссылка различается по виду и говорит, что делать (промт КАРМАНА #883)', () => {
     // Три вида лечатся по-разному, и оператор должен видеть, какой перед ним:
     // удалённое не дозреет никогда, отсутствующее дождётся прихода, «не того

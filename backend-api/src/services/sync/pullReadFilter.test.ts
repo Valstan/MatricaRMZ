@@ -26,7 +26,7 @@ vi.mock('../../database/db.js', () => {
 });
 
 const { entityTypes, attributeDefs } = await import('../../database/schema.js');
-const { makePullReadFilter, isPullTableAllowedForRole, resetPullReadFilterCache } = await import('./pullReadFilter.js');
+const { makePullReadFilter, makePullRowRedactor, isPullTableAllowedForRole, resetPullReadFilterCache } = await import('./pullReadFilter.js');
 const { getEffectivePermissionsForUser } = await import('../../auth/permissions.js');
 
 vi.mock('../../auth/permissions.js', () => ({
@@ -128,6 +128,41 @@ describe('makePullReadFilter — карточки детей (владелец 2
     vi.mocked(getEffectivePermissionsForUser).mockResolvedValue({ 'children.view': true });
     const f = await makePullReadFilter({ id: 'owner', role: 'supply' });
     expect(f(CHILDREN, { id: 'c1' })).toBe(true);
+  });
+});
+
+describe('makePullRowRedactor — строгая employees (M283)', () => {
+  const EMPLOYEES = 'employees';
+  const row = {
+    id: 'other',
+    full_name: 'Чужой Сотрудник',
+    birth_date: 123456789,
+    hire_date: 987654321,
+    termination_date: 111,
+  };
+
+  it('оператору чужая строка employees приезжает без дат рождения и приёма', async () => {
+    const redact = await makePullRowRedactor({ id: 'self', role: 'engineer' });
+    const out = redact(EMPLOYEES, row);
+    expect(out.birth_date).toBeNull();
+    expect(out.hire_date).toBeNull();
+    expect(out.full_name).toBe('Чужой Сотрудник');
+    expect(out.termination_date).toBe(111);
+  });
+
+  it('своя строка, админ и легаси user не трогаются', async () => {
+    const own = await makePullRowRedactor({ id: 'other', role: 'engineer' });
+    expect(own(EMPLOYEES, row)).toBe(row);
+    const admin = await makePullRowRedactor({ id: 'self', role: 'superadmin' });
+    expect(admin(EMPLOYEES, row)).toBe(row);
+    const legacy = await makePullRowRedactor({ id: 'self', role: 'user' });
+    expect(legacy(EMPLOYEES, row)).toBe(row);
+  });
+
+  it('остальные таблицы редактор не трогает', async () => {
+    const redact = await makePullRowRedactor({ id: 'self', role: 'engineer' });
+    expect(redact(ENTITIES, row)).toBe(row);
+    expect(redact(ATTRS, row)).toBe(row);
   });
 });
 

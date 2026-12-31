@@ -47,6 +47,39 @@ export const HR_SENSITIVE_EMPLOYEE_ATTR_CODES: ReadonlySet<string> = new Set([
   'hire_date',
 ]);
 
+/**
+ * Колонки строгой `employees` с тем же правилом, что у HR-чувствительных атрибутов:
+ * оператор видит их только в СВОЕЙ строке. Набор выводится из
+ * `HR_SENSITIVE_EMPLOYEE_ATTR_CODES` — второй список не заводим (M283).
+ */
+export const HR_SENSITIVE_EMPLOYEE_COLUMNS: readonly string[] = [...HR_SENSITIVE_EMPLOYEE_ATTR_CODES];
+
+/**
+ * Колонковый редактор строки строгой `employees` для pull-поверхностей (M283).
+ *
+ * Построчный фильтр тут не годится: строку сотрудника нельзя не отдать целиком —
+ * ФИО, статус и `termination_date` нужны всем (табель, чат, подписи). Поэтому
+ * чувствительные колонки чужой строки гасятся в `null`, а строка уезжает.
+ *
+ * Правило то же, что у EAV-атрибутов: не-операторские роли (admin/superadmin и
+ * легаси `user`) не затронуты, своя строка видна целиком.
+ */
+export function redactHrSensitiveEmployeeColumns(
+  row: Record<string, unknown>,
+  opts: { isOperator: boolean; actorId: string | null | undefined },
+): Record<string, unknown> {
+  if (!opts.isOperator) return row;
+  const own = String(opts.actorId ?? '').trim();
+  if (own && String(row['id'] ?? '') === own) return row;
+  let out: Record<string, unknown> | null = null;
+  for (const column of HR_SENSITIVE_EMPLOYEE_COLUMNS) {
+    if (!(column in row) || row[column] == null) continue;
+    if (!out) out = { ...row };
+    out[column] = null;
+  }
+  return out ?? row;
+}
+
 export function normalizeAttrCode(code: string | null | undefined): string {
   return String(code ?? '')
     .trim()

@@ -114,6 +114,33 @@ Matrica4 читают строгие таблицы. Цель — предусл
    (подписи ссылок), `toolsService` (`getUserDepartmentId`, `getEmployeeNamesById`,
    `listEmployeesForTools`), `supplyRequestService.getUserEmployeeProfile`.
    Переходный фолбэк на EAV сохранён везде (нет таблицы/строки ⇒ старый путь).
+   **B6.1c — совет 31.12.2026** ([`council/2026-12-31-b6-1c-employee-writers/99-verdict.md`](../council/2026-12-31-b6-1c-employee-writers/99-verdict.md)):
+   шаг делится на **B6.1c-0 (обратимая подготовка)** и **B6.1c-1 (необратимый флип, один релиз)**.
+   - **B6.1c-0 (PR #2666):** колонковый редактор приватности pull для `employees` (`birth_date`/`hire_date`
+     чужих сотрудников уезжали в реплику — `pullReadFilter.ts:134`, грабля M283): правило
+     `redactHrSensitiveEmployeeColumns` в `shared/src/domain/employeeAttrVisibility.ts` + `makePullRowRedactor`
+     на всех четырёх pull-поверхностях (`/state/query`, `/state/snapshot`, `/state/changes`, `/row-history`);
+     один путь чтения карточки (EAV + overlay, реплика только фолбэк — `employees:get` терял
+     `login`/`system_role`/custom, а форма писала custom обратно); `employees:card:save` в `sectionGate`
+     (`PREFIX_RULES` + `WRITE_CHANNELS`); честная подпись отказа `forbidden:frozen_eav_attr:*` старому
+     клиенту. **«Отбросить» для `attribute_values` не сделано** — осознанное сужение вердикта, пункт
+     [pending/knopka-otbrosit-dlya-attribute-values-ne-sdelana-b6-1c.md](../pending/knopka-otbrosit-dlya-attribute-values-ne-sdelana-b6-1c.md).
+     Сторож `employeeCardRead.guard.test.ts` держит правило, редактор на четырёх поверхностях, порядок
+     чтения и канал в гейте.
+   - **B6.1c-1:** серверная дверь `employeeStrictService` + роут (образец
+     `directoryDepartmentStrictService`), права по каждому полю на сервере; перевод всех писателей
+     HR-кодов (включая прямой `upsertAttrValue` в `employeeAuthService`, `mergeEmployees` с
+     `merged_into`, `employeeMergeService`, `adminUsers`/`auth`, импорт CSV, сид-скрипты); ветка
+     `employee` в `softDeleteEntity`; клиент — `saveEmployeeCardGated` делит поля по
+     `isFrozenEavAttr('employee', code)` и пишет HR одним запросом; миграция `0178` (снятие
+     `trg_mirror_employees_entity` / `trg_mirror_employees_attr` и трёх функций); `employee` в
+     `FROZEN_EAV_ATTRS`. Всё — в одном релизе: полузамороженного состояния не оставлять.
+   - **Остаётся в EAV осознанно:** `attachments` (исключить из строгого overlay), `gender`, auth-коды,
+     `section_access`, custom-атрибуты. **Вне шага:** полный репойнт ссылок на сотрудника в строгих
+     таблицах (`ppe_*`, `timesheets`), уникальный индекс `personnel_number` в `employees`.
+   - **Открыто владельцу:** офлайн не-ключевых HR-полей (размеры СИЗ, `workshop_id`, `department_id`) —
+     сохраняем (push-by-right с колонковыми backstop'ами) или принимаем потерю (серверная дверь,
+     pull-only); момент флипа относительно 426-порога парка.
    **B6.1b-3b (`employeeDedupeService`):** HR-коды (`full_name`, `personnel_number`, `role`,
    `hire_date`, `birth_date`, `merged_into`, …) в картах атрибутов `loadAttrs` /
    `loadAllEmployeeAttrs` берутся из строгой `employees` через `overlayStrictHrAttrs`
