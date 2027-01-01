@@ -2014,6 +2014,32 @@ export async function getEngineDetails(db: BetterSQLite3Database, id: string): P
   };
 }
 
+/**
+ * Мягко удалена ли сущность (проставлен `entities.deleted_at`).
+ *
+ * Строгая реплика карточки (`erp_engine_cards`) живёт дольше двигателя: удаление
+ * двигателя гасит только строку `entities` (entityService.softDeleteEntity), а строка
+ * реплики остаётся живой. Читатель, который смотрит только в реплику, поэтому видит
+ * удалённый двигатель как живого — и, например, гейт дубля номера блокирует
+ * переиспользование номера удалённой карточки (стенд 01.01.2027).
+ *
+ * EAV-ветки этих же читателей удалённого двигателя не видят (`isNull(entities.deletedAt)`),
+ * поэтому строгие ветки обязаны вести себя так же. Карточка, чей сущности в базе нет
+ * вовсе, остаётся источником правды: строка могла прийти раньше сущности.
+ */
+export async function isEntitySoftDeleted(db: BetterSQLite3Database, id: string): Promise<boolean> {
+  const rows = (await db
+    .select({ deletedAt: entities.deletedAt })
+    .from(entities)
+    .where(eq(entities.id, id))
+    .limit(1)) as Array<{ deletedAt: unknown }>;
+  const row = rows[0];
+  // Сущности в базе нет вовсе — строка реплики остаётся источником правды
+  // (строка могла прийти раньше сущности).
+  if (!row) return false;
+  return row.deletedAt != null;
+}
+
 /** Canonical uniqueness check: same compact engine number => same engine (see shared lookupNormalize). */
 export async function findEngineDuplicateByNumber(
   db: BetterSQLite3Database,
@@ -2039,7 +2065,11 @@ export async function findEngineDuplicateByNumber(
     const id = String(r.id);
     if (excludeEngineId && id === excludeEngineId) continue;
     const num = String(r.engineNumber ?? '').trim();
-    if (num && normalizeLookupCompact(num) === key) return { id, engineNumber: num };
+    if (!num || normalizeLookupCompact(num) !== key) continue;
+    // Удалённый двигатель — не дубль: его номер снова можно завести (EAV-ветка ниже
+    // удалённую сущность тоже не видит).
+    if (await isEntitySoftDeleted(db, id)) continue;
+    return { id, engineNumber: num };
   }
   const defs = await getEngineAttrDefs(db);
   const numberDefId = defs['engine_number'];

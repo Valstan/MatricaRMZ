@@ -86,6 +86,7 @@
 ## 🟡 Техдолг и отложенное
 - [🟡 B6.2: EAV-фолбэк платежей не снят — риск «воскрешения» против риска потери 🗓 since:2027-01-01](pending/b6-2-eav-fallback-payments.md)
 - [🟡 B6.2: серверные читатели EAV замороженных доменов не разобраны 🗓 since:2027-01-01](pending/b6-2-server-stale-readers.md)
+- [🟡 B6.2: удалённый двигатель оставляет живую строку строгой карточки 🗓 since:2027-01-01](pending/b6-2-orphan-strict-engine-cards.md)
 - [🟡 Выход для карантинных строк `attribute_values` после флипа и подпись отказа после обновления 🗓 since:2026-12-31](pending/vyhod-dlya-karantinnyh-strok-attribute-values-posle-flipa.md)
 - [🟡 Полный pull не чистит строгие реплики — удалённые строки переживают пересборку (M284) 🗓 since:2026-12-31](pending/chistka-strogih-replik-pri-polnom-pull-m284.md)
 - [🟡 B6.1c-0: кнопка «Отбросить» для отклонённых строк `attribute_values` не сделана — сужение вердикта совета 🗓 since:2026-12-31](pending/knopka-otbrosit-dlya-attribute-values-ne-sdelana-b6-1c.md)
