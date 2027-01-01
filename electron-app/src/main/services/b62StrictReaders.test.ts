@@ -77,6 +77,11 @@ function addEngine(sqlite: Database.Database, id: string): void {
   sqlite.exec(`INSERT INTO entities (id, type_id, created_at, updated_at) VALUES ('${id}', 't-engine', 1, 1)`);
 }
 
+/** Мягкое удаление двигателя — как делает `softDeleteEntity` (гасит только `entities`). */
+function softDeleteEngine(sqlite: Database.Database, engineId: string): void {
+  sqlite.exec(`UPDATE entities SET deleted_at = 5 WHERE id = '${engineId}'`);
+}
+
 function putEav(sqlite: Database.Database, engineId: string, code: string, value: unknown): void {
   sqlite
     .prepare(
@@ -106,6 +111,16 @@ describe('B6.2-0: гейт дубля номера двигателя', () => {
     sqlite.close();
   });
 
+  it('удалённый двигатель не считается дублем (строгая строка пережила удаление)', async () => {
+    const { sqlite, db } = makeDb();
+    addEngine(sqlite, 'e-del');
+    await saveEngineCardStrict(db, 'e-del', { engine_number: 'Д-888' }, 1000);
+    softDeleteEngine(sqlite, 'e-del');
+
+    expect(await findEngineDuplicateByNumber(db, 'Д-888')).toBeNull();
+    sqlite.close();
+  });
+
   it('легаси-карточка без строгой строки по-прежнему видна через EAV', async () => {
     const { sqlite, db } = makeDb();
     addEngine(sqlite, 'e-2');
@@ -126,6 +141,19 @@ describe('B6.2-0: точный поиск по внутреннему номер
     expect(found.engine?.id).toBe('e-3');
     expect(found.engine?.matchedBy).toBe('internal_number');
     expect(found.engine?.internalNumberFull).toBe('41/26');
+    sqlite.close();
+  });
+});
+
+describe('B6.2-0: точный поиск не выдаёт удалённый двигатель', () => {
+  it('клеймо удалённого двигателя не находится', async () => {
+    const { sqlite, db } = makeDb();
+    addEngine(sqlite, 'e-gone');
+    await saveEngineCardStrict(db, 'e-gone', { engine_number: 'Д-900', engine_internal_number: '55', engine_internal_number_year: 2026 }, 1000);
+    softDeleteEngine(sqlite, 'e-gone');
+
+    const found = await findEngineByExactNumber(db, '55/26');
+    expect(found.engine).toBeNull();
     sqlite.close();
   });
 });

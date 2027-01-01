@@ -18,7 +18,7 @@ import {
 } from '@matricarmz/shared';
 
 import { attributeDefs, attributeValues, entities, erpEngineCards } from '../database/schema.js';
-import { findEngineDuplicateByNumber, getEngineAttrDefs, getEngineDetails } from './engineService.js';
+import { findEngineDuplicateByNumber, getEngineAttrDefs, getEngineDetails, isEntitySoftDeleted } from './engineService.js';
 
 export type EngineExactLookup = {
   id: string;
@@ -81,6 +81,9 @@ async function findByInternalNumber(
       if (!num) continue;
       if (normalizeEngineInternalNumber(num) !== wanted) continue;
       if (year != null && Number(row.year) !== year) continue;
+      // Удалённый двигатель поиском не выдаётся: строгая строка карточки пережила
+      // удаление, а искать должно то, что живо (EAV-ветка ниже — так же).
+      if (await isEntitySoftDeleted(db, String(row.id))) continue;
       strictIds.push(String(row.id));
     }
   } catch {
