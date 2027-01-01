@@ -1275,6 +1275,13 @@
       "when": 1798805000000,
       "tag": "0179_engine_cards_strict_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 182,
+      "version": "7",
+      "when": 1798805000001,
+      "tag": "0180_contracts_strict_columns",
+      "breakpoints": true
     }
   ]
 }

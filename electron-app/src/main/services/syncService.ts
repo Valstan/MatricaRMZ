@@ -2935,6 +2935,10 @@ async function applyPulledChanges(
             sectionsJson: payload.sections_json ?? null,
             executionPartsJson: payload.execution_parts_json ?? null,
             paymentsJson: payload.payments_json ?? null,
+            // B6.2-1b-iii: строгие колонки договора (миграция сервера 0180).
+            status: payload.status ?? null,
+            engineCountTotal: payload.engine_count_total ?? null,
+            contractAmountRub: payload.contract_amount_rub ?? null,
             createdAt: payload.created_at,
             updatedAt: payload.updated_at,
             lastServerSeq: payload.last_server_seq ?? null,
@@ -4862,6 +4866,10 @@ async function applyPulledChanges(
       sectionsJson: sql`excluded.sections_json`,
       executionPartsJson: sql`excluded.execution_parts_json`,
       paymentsJson: sql`excluded.payments_json`,
+      // B6.2-1b-iii: строгие колонки договора обновляются при повторном pull.
+      status: sql`excluded.status`,
+      engineCountTotal: sql`excluded.engine_count_total`,
+      contractAmountRub: sql`excluded.contract_amount_rub`,
       updatedAt: sql`excluded.updated_at`,
       lastServerSeq: sql`excluded.last_server_seq`,
       deletedAt: sql`excluded.deleted_at`,

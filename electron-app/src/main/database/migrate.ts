@@ -324,6 +324,9 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
       sections_json text,
       execution_parts_json text,
       payments_json text,
+      status text,
+      engine_count_total integer,
+      contract_amount_rub integer,
       created_at integer NOT NULL,
       updated_at integer NOT NULL,
       last_server_seq integer,
@@ -1585,6 +1588,21 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
       if (!cols.has(column)) {
         sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN ${column} text;`);
       }
+    }
+  }
+
+  // B6.2-1b-iii: строгие колонки договора (миграция сервера 0180, бэкфилл из EAV).
+  // ALTER, а не только CREATE TABLE выше: у живых реплик таблица уже существует.
+  if (hasTable('erp_contracts')) {
+    const cols = columnNames('erp_contracts');
+    if (!cols.has('status')) {
+      sqlite.exec(`ALTER TABLE erp_contracts ADD COLUMN status text;`);
+    }
+    if (!cols.has('engine_count_total')) {
+      sqlite.exec(`ALTER TABLE erp_contracts ADD COLUMN engine_count_total integer;`);
+    }
+    if (!cols.has('contract_amount_rub')) {
+      sqlite.exec(`ALTER TABLE erp_contracts ADD COLUMN contract_amount_rub integer;`);
     }
   }
 

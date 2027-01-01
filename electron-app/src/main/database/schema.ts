@@ -372,6 +372,10 @@ export const erpContracts = sqliteTable('erp_contracts', {
   sectionsJson: text('sections_json'),
   executionPartsJson: text('execution_parts_json'),
   paymentsJson: text('payments_json'),
+  /** B6.2-1b-iii: строгие колонки договора (серверная миграция 0180, бэкфилл из EAV). */
+  status: text('status'),
+  engineCountTotal: integer('engine_count_total'),
+  contractAmountRub: integer('contract_amount_rub'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
   lastServerSeq: integer('last_server_seq'),

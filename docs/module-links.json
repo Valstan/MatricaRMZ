@@ -2527,109 +2527,109 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>ai": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>android-app": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>backend": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>children-org-contract": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>contracts": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>contracts-contract": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>electron-main": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>electron-renderer": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>engines": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>engines-contract": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>part-lots": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>part-lots-contract": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>ppe": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>production-program": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>production-program-contract": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>reports": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>scripts": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>shared-other": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>sync": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>warehouse": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>warehouse-contract": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "valentinki-contract>shared-other": {
       "fingerprint": "9e0de270ae13ee66df3a92dcd491978cc3865ab9ff72b5c0acda08200c6cc5e5",
@@ -2802,14 +2802,14 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>http-contract": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "sync-contract>ipc-contract": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     },
     "warehouse-contract>ipc-contract": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
@@ -2817,9 +2817,9 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>reports-contract": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "at": "2027-01-01",
-      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
+      "note": "B6.2-1b-iii: добавлены поля договора status, engine_count_total, contract_amount_rub в erp_contracts; проверены DTO/registry, applyPushBatch, publisher, pull/conflict-set, дверь договора и клиентские реплики"
     }
   }
 }

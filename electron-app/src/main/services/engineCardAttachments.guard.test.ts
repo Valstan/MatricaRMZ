@@ -54,7 +54,7 @@ describe('вложения карточки двигателя: колонки �
     for (const text of [ELECTRON_CHAIN, WEB_COMPAT, ANDROID_COMPAT]) {
       expect(text).toContain('from: 23');
       expect(text).toContain('to: 24');
-      expect(text).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 24');
+      expect(text).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 25');
     }
     expect(SCHEMA).toContain("text('attachments_json')");
     expect(SCHEMA).toContain("text('passport_attachments_json')");

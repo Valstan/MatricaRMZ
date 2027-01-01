@@ -215,6 +215,9 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
       sections_json text,
       execution_parts_json text,
       payments_json text,
+      status text,
+      engine_count_total integer,
+      contract_amount_rub integer,
       created_at integer NOT NULL,
       updated_at integer NOT NULL,
       last_server_seq integer,
@@ -1331,6 +1334,20 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
     for (const column of ['attachments_json', 'passport_attachments_json', 'reclamation_attachments_json']) {
       if (!cols.has(column)) {
         await sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN ${column} text;`);
+      }
+    }
+  }
+
+  // B6.2-1b-iii: строгие колонки договора (миграция сервера 0180, бэкфилл из EAV).
+  if (await hasTable(sqlite, 'erp_contracts')) {
+    const cols = await columnNames('erp_contracts');
+    for (const [column, type] of [
+      ['status', 'text'],
+      ['engine_count_total', 'integer'],
+      ['contract_amount_rub', 'integer'],
+    ] as const) {
+      if (!cols.has(column)) {
+        await sqlite.exec(`ALTER TABLE erp_contracts ADD COLUMN ${column} ${type};`);
       }
     }
   }

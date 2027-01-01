@@ -449,6 +449,10 @@ const ERP_CONTRACT_FIELDS = withBase(
   { db: 'sectionsJson', dto: 'sections_json' },
   { db: 'executionPartsJson', dto: 'execution_parts_json' },
   { db: 'paymentsJson', dto: 'payments_json' },
+  // B6.2-1b-iii: строгие колонки договора (бэкфилл из EAV — миграция 0180).
+  { db: 'status', dto: 'status' },
+  { db: 'engineCountTotal', dto: 'engine_count_total' },
+  { db: 'contractAmountRub', dto: 'contract_amount_rub' },
 );
 
 const DIRECTORY_ENGINE_BRAND_FIELDS = withBase(
