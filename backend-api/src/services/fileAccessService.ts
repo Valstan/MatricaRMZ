@@ -10,6 +10,7 @@ import {
   employees,
   entities,
   entityTypes,
+  erpEngineCards,
   erpEngineInventoryLines,
   erpProductionPrograms,
   noteShares,
@@ -357,6 +358,40 @@ async function computeFileAccess(actor: FileActor, file: FileRow): Promise<boole
       }
     } catch {
       // нет таблицы строк инвентаризации — доступ считается по остальным веткам
+    }
+  }
+
+  // 10) Вложения двигателя в строгой карточке (B6.2-1b, миграция 0179):
+  // `attachments_json`, `passport_attachments_json`, `reclamation_attachments_json`.
+  // Пока вложения пишутся в EAV, доступ даёт и ветка 4 — эта ветка нужна для файлов,
+  // чей EAV-след уже снят, и станет основной, когда запись перейдёт на дверь.
+  if (has(PermissionCode.EnginesView)) {
+    try {
+      const cardRows = await db
+        .select({
+          attachments: erpEngineCards.attachmentsJson,
+          passport: erpEngineCards.passportAttachmentsJson,
+          reclamation: erpEngineCards.reclamationAttachmentsJson,
+        })
+        .from(erpEngineCards)
+        .where(
+          and(
+            isNull(erpEngineCards.deletedAt),
+            or(
+              like(erpEngineCards.attachmentsJson, likeArg),
+              like(erpEngineCards.passportAttachmentsJson, likeArg),
+              like(erpEngineCards.reclamationAttachmentsJson, likeArg),
+            ),
+          ),
+        )
+        .limit(20);
+      for (const row of cardRows) {
+        if (jsonContainsId(row.attachments, id)) return true;
+        if (jsonContainsId(row.passport, id)) return true;
+        if (jsonContainsId(row.reclamation, id)) return true;
+      }
+    } catch {
+      // нет колонок/таблицы (сервер отстаёт от миграций) — доступ считается по остальным веткам
     }
   }
 

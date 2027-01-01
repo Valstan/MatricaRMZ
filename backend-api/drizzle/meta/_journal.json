@@ -1268,6 +1268,13 @@
       "when": 1798712799651,
       "tag": "0177_employees_strict",
       "breakpoints": true
+    },
+    {
+      "idx": 181,
+      "version": "7",
+      "when": 1798805000000,
+      "tag": "0179_engine_cards_strict_columns",
+      "breakpoints": true
     }
   ]
 }

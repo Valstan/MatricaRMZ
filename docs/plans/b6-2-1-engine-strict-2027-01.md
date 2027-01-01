@@ -51,7 +51,58 @@
 берёт EAV-атрибуты) — его снимаем **после** серверного бэкфилла, иначе легаси-карточка без строки
 реплики покажет пустую карточку.
 
-## 4. B6.2-1b — новые строгие колонки, вложения и part_ids (следующий шаг)
+## 4. B6.2-1b — новые строгие колонки, вложения и part_ids
+
+**B6.2-1b-i (сделано):** серверная строгая сторона — колонки, бэкфилл и доступ к файлам.
+
+- **Миграция `0179_engine_cards_strict_columns.sql`** (последняя запись журнала, `when` строго больше
+  предыдущей — грабля M258):
+  - `erp_engine_cards`: `engine_phase`, `engine_reservation`, `acceptance_at`, `counterparty_id`,
+    `attachments_json`, `passport_attachments_json`, `reclamation_attachments_json`;
+  - `directory_services`: `part_ids_json` (список деталей услуги — в EAV код `part_ids`, 361 строка;
+    по замеру в EAV `part_ids` лежит только у типа `service`, у двигателя его нет);
+  - **бэкфилл из EAV**: новые колонки наполняются безусловно (значение есть только в EAV);
+    пробелы существующих колонок (`arrival_date` — 638 движков, `contract_id` — 10) — только у строк,
+    которых дверь ещё не касалась (строка старше заморозки EAV, миграция `0162`): у них NULL значит
+    «не задано», а у строк после заморозки NULL — «оператор снял», и воскресить его нельзя;
+  - стенд: миграция накатывается, «схема сверена — расхождений нет»; перенос значения из EAV в
+    строгую колонку проверен фикстурой (значение уехало в `attachments_json`, фикстура убрана).
+- **Доступ к файлам** (`fileAccessService`): ветка 10 — вложения двигателя из строгой карточки
+  (`attachments_json`, `passport_attachments_json`, `reclamation_attachments_json`) по праву
+  `engines.view`; тесты — 6 проверок (доступ с правом, без права, подстрока id не выдаёт,
+  отсутствующие колонки не роняют проверку).
+
+**B6.2-1b-ii (следующий шаг) — перевод записи вложений на дверь:**
+
+1. **Путь записи.** Сейчас вложения карточки пишутся через общий EAV-путь
+   (`EngineDetailsPage.saveAttr` → `engines.setAttr`), а читаются из `props.engine.attributes`.
+   Пока так, добавленные строгие колонки устаревают ⇒ переводим запись на дверь карточки
+   (`engines:card:save` с полем `attachments`), а чтение — на строгую колонку.
+2. **Синх-контракт.** Только после этого — DTO (`shared/src/sync/dto.ts`) и реестр
+   (`shared/src/sync/registry.ts`): поля реестра и ключи zod-схемы обязаны совпадать
+   (сторож `shared/src/sync/engineCardsRegistry.test.ts`), плюс клиентские колонки
+   (`electron-app/src/main/database/schema.ts`, миграция `0047`, и её копии в
+   `electron-app/src/main/database/migrate.ts`, `android-app/src/db/migrate.ts`,
+   `client-core/src/db/migrations/clientSchemaCompatible.ts`) и `CODE_TO_COL` реплики.
+3. **Заморозка кодов** `attachments`/`passport_attachments`/`reclamation_attachments` для типа
+   `engine` — после того, как парк перейдёт на новую сборку; тогда EAV-подложка вложений
+   снимается, и renderer-фолбэк `engines:card:get` больше не нужен.
+4. **Контрактные колонки договора** (`status`, `engine_count_total`, `contract_amount_rub`) —
+   следующей миграцией: в EAV договора они есть (5 строк), в строгой таблице — нет.
+
+## 4.1 Разведка: кто какие вложения хранит (замер по проде, read-only)
+
+| Тип | Код | Живых строк |
+|---|---|---|
+| engine | `attachments` | 220 |
+| engine | `passport_attachments` | 7 |
+| engine | `reclamation_attachments` | 16 |
+| contract | `attachments` | 85 |
+| employee | `attachments` | 415 |
+| service | `part_ids` | 361 |
+| product / tool | `photos` | 2 / 2 |
+
+`photos` к двигателю не относятся (товар и инструмент) — в карточку двигателя они не идут.
 
 Порядок — expand/contract (так решил совет-«schema»: «нужны миграции, бэкфилл и расширение
 `fileAccessService` — по `schema`, expand/contract с окном флипа»).
