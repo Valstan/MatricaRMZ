@@ -58,7 +58,22 @@
 - **Порог 426 держим включённым** до конца флипа: он страхует от необновившихся клиентов; после флипа
   гасится решением владельца.
 
-## 5. Открытое
+## 5. Точки входа по коду (замер 01.01.2027)
+
+- **Серверная дверь — образец:** `backend-api/src/services/directoryDepartmentStrictService.ts` (create/patch/delete +
+  `recordSyncChanges` из `services/sync/syncChangeService.js`, `rejectUnknown` — отказ по неизвестному полю).
+  Роут сотрудников и место монтирования — в `backend-api/src/routes/` (по образцу `routes/departments.ts`).
+- **Клиентская запись карточки:** `electron-app/src/main/services/employeeCardWrite.ts:135` —
+  `saveEmployeeCardGated` (сегодня пишет HR-поля через `setEntityAttribute`; после флипа — делить `fields`
+  по `isFrozenEavAttr('employee', code)` и отправлять HR **одним** запросом в строгую дверь).
+- **Локальное зеркало, которое снимается:** `electron-app/src/main/services/employeeReplica.ts:67` —
+  `mirrorEmployeeReplicaFromEav` (вызывается из `entityService.setEntityAttribute`/`softDeleteEntity`).
+- **Заморозка кодов:** `shared/src/domain/eavFreeze.ts:76-127` — в `FROZEN_EAV_ATTRS` добавляется `employee`
+  со списком HR-кодов; `isFrozenEavAttr` (`eavFreeze.ts:140`) сразу начнёт отвечать по типу `employee`.
+- **Тесты, которые придётся переписать:** `shared/src/domain/eavFreeze.test.ts` (сегодня фиксирует, что
+  сотрудник **не** заморожен) и `electron-app/src/main/services/employeeCardWrite.test.ts` (запись карточки).
+
+## 6. Открытое
 
 - Парк ниже порога — ежедневный замер и `reinstall` для молчащих машин:
   [`pending/b6-2-park-below-threshold.md`](../pending/b6-2-park-below-threshold.md).
