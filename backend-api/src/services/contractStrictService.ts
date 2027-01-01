@@ -30,6 +30,7 @@ type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
 const uuid = z.string().uuid();
 const msOrNull = z.number().int().nonnegative().nullable().optional();
 const textOrNull = z.string().nullable().optional();
+const intOrNull = z.number().int().nullable().optional();
 
 const contractPatchSchema = z.object({
   number: textOrNull,
@@ -45,6 +46,9 @@ const contractPatchSchema = z.object({
   comment: textOrNull,
   sections_json: z.string().nullable().optional(),
   execution_parts_json: z.string().nullable().optional(),
+  status: textOrNull,
+  engine_count_total: intOrNull,
+  contract_amount_rub: intOrNull,
 });
 
 const counterpartyPatchSchema = z.object({
@@ -114,6 +118,9 @@ function toContractRow(r: typeof erpContracts.$inferSelect): Record<string, unkn
     sections_json: r.sectionsJson ?? null,
     execution_parts_json: r.executionPartsJson ?? null,
     payments_json: r.paymentsJson ?? null,
+    status: r.status ?? null,
+    engine_count_total: r.engineCountTotal ?? null,
+    contract_amount_rub: r.contractAmountRub ?? null,
     created_at: Number(r.createdAt),
     updated_at: Number(r.updatedAt),
     deleted_at: r.deletedAt ?? null,
@@ -267,6 +274,9 @@ async function createContractRow(id: string, patch: ContractPatch, actor: Publis
       sectionsJson: sectionsText,
       executionPartsJson: execPartsText,
       paymentsJson: null,
+      status: patch.status ?? null,
+      engineCountTotal: patch.engine_count_total ?? null,
+      contractAmountRub: patch.contract_amount_rub ?? null,
       createdAt: ts,
       updatedAt: ts,
       deletedAt: null,
@@ -288,6 +298,9 @@ async function createContractRow(id: string, patch: ContractPatch, actor: Publis
         comment: patch.comment ?? null,
         sectionsJson: sectionsText,
         executionPartsJson: execPartsText,
+        status: patch.status ?? null,
+        engineCountTotal: patch.engine_count_total ?? null,
+        contractAmountRub: patch.contract_amount_rub ?? null,
         updatedAt: ts,
         deletedAt: null,
         syncStatus: 'pending',
@@ -367,6 +380,9 @@ export async function patchContractStrict(
     ...(patch.comment !== undefined ? { comment: patch.comment ?? null } : {}),
     ...(sectionsText !== undefined ? { sectionsJson: sectionsText } : {}),
     ...(execPartsText !== undefined ? { executionPartsJson: execPartsText } : {}),
+    ...(patch.status !== undefined ? { status: patch.status ?? null } : {}),
+    ...(patch.engine_count_total !== undefined ? { engineCountTotal: patch.engine_count_total ?? null } : {}),
+    ...(patch.contract_amount_rub !== undefined ? { contractAmountRub: patch.contract_amount_rub ?? null } : {}),
   };
   if (Object.keys(set).length === 0) return { ok: true, row: toContractRow(cur), changed: false };
   const updated = await db

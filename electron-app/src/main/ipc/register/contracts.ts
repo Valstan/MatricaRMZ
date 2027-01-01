@@ -56,6 +56,9 @@ type ContractStrictRow = {
   comment: string | null;
   sections_json: string | null;
   execution_parts_json: string | null;
+  status?: string | null;
+  engine_count_total?: number | null;
+  contract_amount_rub?: number | null;
   created_at?: number;
   updated_at?: number;
 };
@@ -121,6 +124,9 @@ async function upsertLocal(
 
 async function upsertLocalContract(ctx: IpcContext, row: ContractStrictRow): Promise<void> {
   const now = Date.now();
+  const hasStatus = row.status !== undefined;
+  const hasEngineCountTotal = row.engine_count_total !== undefined;
+  const hasContractAmountRub = row.contract_amount_rub !== undefined;
   const values = {
     id: String(row.id),
     number: row.number ?? null,
@@ -137,6 +143,9 @@ async function upsertLocalContract(ctx: IpcContext, row: ContractStrictRow): Pro
     sectionsJson: row.sections_json ?? null,
     executionPartsJson: row.execution_parts_json ?? null,
     paymentsJson: null,
+    status: row.status ?? null,
+    engineCountTotal: row.engine_count_total ?? null,
+    contractAmountRub: row.contract_amount_rub ?? null,
     createdAt: Number(row.created_at ?? now),
     updatedAt: Number(row.updated_at ?? now),
     lastServerSeq: null,
@@ -165,6 +174,9 @@ async function upsertLocalContract(ctx: IpcContext, row: ContractStrictRow): Pro
         comment: values.comment,
         sectionsJson: values.sectionsJson,
         executionPartsJson: values.executionPartsJson,
+        ...(hasStatus ? { status: values.status } : {}),
+        ...(hasEngineCountTotal ? { engineCountTotal: values.engineCountTotal } : {}),
+        ...(hasContractAmountRub ? { contractAmountRub: values.contractAmountRub } : {}),
         updatedAt: values.updatedAt,
         lastServerSeq: values.lastServerSeq,
         deletedAt: values.deletedAt,
@@ -210,6 +222,9 @@ export function registerContractsIpc(ctx: IpcContext) {
           comment: (row.comment as string | null) ?? null,
           sections_json: (row.sectionsJson as string | null) ?? null,
           execution_parts_json: (row.executionPartsJson as string | null) ?? null,
+          status: (row.status as string | null) ?? null,
+          engine_count_total: (row.engineCountTotal as number | null) ?? null,
+          contract_amount_rub: (row.contractAmountRub as number | null) ?? null,
           updated_at: Number(row.updatedAt ?? 0),
         },
       };
@@ -250,6 +265,9 @@ export function registerContractsIpc(ctx: IpcContext) {
               sections_json: (r.sectionsJson as string | null) ?? null,
               execution_parts_json: (r.executionPartsJson as string | null) ?? null,
               payments_json: (r.paymentsJson as string | null) ?? null,
+              status: (r.status as string | null) ?? null,
+              engine_count_total: (r.engineCountTotal as number | null) ?? null,
+              contract_amount_rub: (r.contractAmountRub as number | null) ?? null,
               updated_at: Number(r.updatedAt ?? 0),
             };
           }),

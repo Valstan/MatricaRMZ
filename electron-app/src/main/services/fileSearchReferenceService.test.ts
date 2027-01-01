@@ -14,6 +14,7 @@ function makeDb() {
   const sqlite = new Database(':memory:');
   sqlite.exec(readFileSync(join(here, '../../../drizzle/0027_erp_counterparties_replica.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(here, '../../../drizzle/0028_erp_contracts_replica.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(here, '../../../drizzle/0048_contracts_strict_columns.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(here, '../../../drizzle/0032_erp_engine_cards_replica.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(here, '../../../drizzle/0044_product_card_columns.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(here, '../../../drizzle/0045_product_card_name.sql'), 'utf8'));

@@ -108,6 +108,9 @@ export function toContractInput(r: Record<string, unknown>): SyncWriteInput {
     execution_parts_json:
       row['executionPartsJson'] == null ? null : String(row['executionPartsJson']),
     payments_json: row['paymentsJson'] == null ? null : String(row['paymentsJson']),
+    status: row['status'] == null ? null : String(row['status']),
+    engine_count_total: row['engineCountTotal'] == null ? null : Number(row['engineCountTotal']),
+    contract_amount_rub: row['contractAmountRub'] == null ? null : Number(row['contractAmountRub']),
     created_at: Number(row['createdAt']),
     updated_at: Number(row['updatedAt']),
     deleted_at: row['deletedAt'] == null ? null : Number(row['deletedAt']),

@@ -252,6 +252,12 @@ export const erpContractRowSchema = z.object({
   sections_json: z.string().nullable().optional(),
   execution_parts_json: z.string().nullable().optional(),
   payments_json: z.string().nullable().optional(),
+  // B6.2-1b-iii: строгие колонки договора, которые раньше жили только в EAV.
+  // Мягкие: старый клиент этих полей не знает, его push не затирает колонки
+  // (COALESCE в applyPushBatch), а pull без полей оставляет реплику как есть.
+  status: z.string().nullable().optional(),
+  engine_count_total: z.number().int().nullable().optional(),
+  contract_amount_rub: z.number().int().nullable().optional(),
 });
 
 export const directoryEngineBrandRowSchema = z.object({

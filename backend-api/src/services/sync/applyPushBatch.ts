@@ -3659,6 +3659,9 @@ export async function applyPushBatch(
                     sectionsJson: r.sections_json ?? null,
                     executionPartsJson: r.execution_parts_json ?? null,
                     paymentsJson: r.payments_json ?? null,
+                    status: r.status ?? null,
+                    engineCountTotal: (r.engine_count_total ?? null) as any,
+                    contractAmountRub: (r.contract_amount_rub ?? null) as any,
                     createdAt: r.created_at,
                     updatedAt: r.updated_at,
                     deletedAt: r.deleted_at ?? null,
@@ -3683,6 +3686,11 @@ export async function applyPushBatch(
                     sectionsJson: sql`excluded.sections_json`,
                     executionPartsJson: sql`excluded.execution_parts_json`,
                     paymentsJson: sql`excluded.payments_json`,
+                    // B6.2-1b-iii: старый клиент поля не шлёт (null) и не должен
+                    // затирать серверные колонки; снятие значения — через дверь.
+                    status: sql`COALESCE(excluded.status, ${erpContracts.status})`,
+                    engineCountTotal: sql`COALESCE(excluded.engine_count_total, ${erpContracts.engineCountTotal})`,
+                    contractAmountRub: sql`COALESCE(excluded.contract_amount_rub, ${erpContracts.contractAmountRub})`,
                     updatedAt: sql`excluded.updated_at`,
                     deletedAt: sql`excluded.deleted_at`,
                     syncStatus: 'synced',

@@ -52,6 +52,7 @@ const DDL = `
     goz_name text, goz_igk text, goz_separate_account_number text, goz_separate_account_bank text,
     goz_separate_account text, signed_at integer, due_at integer, customer_id text, comment text,
     sections_json text, execution_parts_json text, payments_json text,
+    status text, engine_count_total integer, contract_amount_rub integer,
     created_at integer NOT NULL, updated_at integer NOT NULL, last_server_seq integer,
     deleted_at integer, sync_status text NOT NULL DEFAULT 'synced');
 `;

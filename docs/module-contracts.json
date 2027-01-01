@@ -2,7 +2,7 @@
   "version": 1,
   "providers": {
     "sync-contract": {
-      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "fingerprint": "6f607c55dd0ab29274130b6c1ada9755302731011aaa30e6b50596a4d61afb49",
       "items": [
         "sync:ai_chat_requests",
         "sync:ai_chat_requests.answer_files_json",
@@ -282,10 +282,12 @@
         "sync:erp_contract_payments.updated_at",
         "sync:erp_contracts",
         "sync:erp_contracts.comment",
+        "sync:erp_contracts.contract_amount_rub",
         "sync:erp_contracts.created_at",
         "sync:erp_contracts.customer_id",
         "sync:erp_contracts.deleted_at",
         "sync:erp_contracts.due_at",
+        "sync:erp_contracts.engine_count_total",
         "sync:erp_contracts.execution_parts_json",
         "sync:erp_contracts.goz_igk",
         "sync:erp_contracts.goz_name",
@@ -299,6 +301,7 @@
         "sync:erp_contracts.payments_json",
         "sync:erp_contracts.sections_json",
         "sync:erp_contracts.signed_at",
+        "sync:erp_contracts.status",
         "sync:erp_contracts.sync_status",
         "sync:erp_contracts.updated_at",
         "sync:erp_counterparties",
