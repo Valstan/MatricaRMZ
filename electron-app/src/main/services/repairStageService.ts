@@ -33,6 +33,7 @@ import { httpAuthed } from './httpClient.js';
 import { getOperation, getEngineActDatesMap, softDeleteOperation, upsertOperation } from './operationService.js';
 import { renumberRepeatPasses } from './repeatPassService.js';
 import { resolveScrapStageGate } from './engineScrapStageGateService.js';
+import { saveEngineCardStrict } from './engineCardsReplica.js';
 import { collectChunked } from '../utils/sqlChunks.js';
 
 // Строки единого списка этапов (план unified-repair-stages, шаг 2: хранилище).
@@ -415,6 +416,22 @@ export async function clearEngineScrapFlag(
 ): Promise<void> {
   const id = text(engineId);
   if (!id) return;
+  const ts = Date.now();
+  // B6.2-0: три замороженных статус-флага пишутся дверью карточки (строгая реплика,
+  // pending) — push таких EAV-строк отбивает сервер (`ledgerAuthzGuard`), и снятие
+  // утиля не доезжало до других машин. EAV-запись ниже остаётся: список двигателей
+  // читает статус-флаги из EAV, и без неё строка осталась бы «розовой» локально до
+  // синк-круга; снятие EAV-ветки — B6.2-1 (после релиза и 426-порога).
+  try {
+    await saveEngineCardStrict(
+      db,
+      id,
+      { status_rejected: false, status_scrap_confirmed: false, status_rework_sent: false },
+      ts,
+    );
+  } catch {
+    // нет реплики (старая база) — снятие уходит прежним EAV-путём ниже
+  }
   const defs = (await db
     .select({ id: attributeDefs.id, code: attributeDefs.code })
     .from(attributeDefs)
@@ -423,7 +440,6 @@ export async function clearEngineScrapFlag(
     code: unknown;
   }>;
   if (defs.length === 0) return;
-  const ts = Date.now();
   const rows = (await db
     .select({ id: attributeValues.id, attributeDefId: attributeValues.attributeDefId })
     .from(attributeValues)

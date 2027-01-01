@@ -17,7 +17,7 @@ import {
   parseEngineInternalNumberInput,
 } from '@matricarmz/shared';
 
-import { attributeDefs, attributeValues, entities } from '../database/schema.js';
+import { attributeDefs, attributeValues, entities, erpEngineCards } from '../database/schema.js';
 import { findEngineDuplicateByNumber, getEngineAttrDefs, getEngineDetails } from './engineService.js';
 
 export type EngineExactLookup = {
@@ -57,10 +57,39 @@ async function findByInternalNumber(
 ): Promise<string[]> {
   const wanted = normalizeEngineInternalNumber(number);
   if (!wanted) return [];
+  // B6.2-0: строгая реплика — источник правды для замороженной пары
+  // `engine_internal_number(+_year)` (shared/src/domain/eavFreeze.ts): дверь карточки
+  // пишет только её, поэтому номер, заведённый после заморозки, в EAV не попадает.
+  // EAV-ветка ниже остаётся — там легаси-карточки без строгой строки.
+  const strictIds: string[] = [];
+  try {
+    const strictRows = (await db
+      .select({
+        id: erpEngineCards.id,
+        number: erpEngineCards.engineInternalNumber,
+        year: erpEngineCards.engineInternalNumberYear,
+      })
+      .from(erpEngineCards)
+      .where(isNull(erpEngineCards.deletedAt))
+      .catch(() => [] as Array<{ id: unknown; number: unknown; year: unknown }>)) as Array<{
+      id: unknown;
+      number: unknown;
+      year: unknown;
+    }>;
+    for (const row of strictRows) {
+      const num = String(row.number ?? '').trim();
+      if (!num) continue;
+      if (normalizeEngineInternalNumber(num) !== wanted) continue;
+      if (year != null && Number(row.year) !== year) continue;
+      strictIds.push(String(row.id));
+    }
+  } catch {
+    // нет реплики (старая база) — ищем только по EAV
+  }
   const defs = await getEngineAttrDefs(db);
   const numberDefId = defs[ENGINE_INTERNAL_NUMBER_CODE];
   const yearDefId = defs[ENGINE_INTERNAL_NUMBER_YEAR_CODE];
-  if (!numberDefId || !yearDefId) return [];
+  if (!numberDefId || !yearDefId) return strictIds;
 
   const rows = await db
     .select({
@@ -97,7 +126,7 @@ async function findByInternalNumber(
     if (year != null && Number(entry.year) !== year) continue;
     out.push(id);
   }
-  return out;
+  return Array.from(new Set([...strictIds, ...out]));
 }
 
 async function describeEngine(

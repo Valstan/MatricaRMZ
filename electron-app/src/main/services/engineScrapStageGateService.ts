@@ -37,6 +37,7 @@ import {
 } from '@matricarmz/shared';
 
 import { attributeDefs, attributeValues, operations } from '../database/schema.js';
+import { readEngineCardStrict, strictRowToSnake } from './engineCardsReplica.js';
 import { readInventoryFlagRowsForOperations } from './engineInventoryLinesReplica.js';
 import { loadScrapCriterionIndex } from './scrapCriterionService.js';
 
@@ -109,6 +110,24 @@ async function readEngineAttrs(
     const code = [...idByCode.entries()].find(([, id]) => id === String(row.attributeDefId))?.[0];
     if (!code) continue;
     out.set(code, parseJson(row.valueJson));
+  }
+  // B6.2-0: строгая реплика поверх EAV. Статус-флаги утиля и `engine_number` заморожены
+  // (shared/src/domain/eavFreeze.ts) и пишутся только дверью карточки — EAV-строка по ним
+  // устаревает, и гейт на одном EAV видел бы снятие утиля с опозданием на синк-круг.
+  // `defect_date` в строгой карточке колонки не имеет и остаётся EAV. Пустое значение
+  // строгой строки EAV не затирает (как в `engineCardWrite.readEngineCardValues`):
+  // частичная реплика не должна гасить живой EAV-атрибут.
+  try {
+    const strict = await readEngineCardStrict(db, engineId);
+    if (strict) {
+      const snake = strictRowToSnake(strict) as Record<string, unknown>;
+      for (const code of NEEDED_ATTR_CODES) {
+        const value = snake[code];
+        if (value != null) out.set(code, value);
+      }
+    }
+  } catch {
+    // нет реплики (старая база) — гейт работает по EAV, как раньше
   }
   return out;
 }

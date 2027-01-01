@@ -7,8 +7,10 @@ import {
   attributeValues,
   chatMessages,
   directoryParts,
+  employees,
   entities,
   entityTypes,
+  erpEngineInventoryLines,
   erpProductionPrograms,
   noteShares,
   notes,
@@ -319,6 +321,42 @@ async function computeFileAccess(actor: FileActor, file: FileRow): Promise<boole
       .limit(20);
     for (const row of programRows) {
       if (jsonContainsId(row.attachments, id)) return true;
+    }
+  }
+
+  // 8) Строгая HR-карточка сотрудника (B6.1a): вложения продублированы в
+  // `employees.attachments_json`. Пока EAV-строка жива, доступ даёт ветка 4; если её
+  // уже нет, файл, привязанный только к строгой колонке, читал лишь автор/админ.
+  // Таблицы может не быть (сервер отстаёт от миграций) — тогда ветка молча пропускается,
+  // а не роняет проверку доступа целиком.
+  if (has(PermissionCode.EmployeesView)) {
+    try {
+      const empRows = await db
+        .select({ attachments: employees.attachmentsJson })
+        .from(employees)
+        .where(and(isNull(employees.deletedAt), like(employees.attachmentsJson, likeArg)))
+        .limit(20);
+      for (const row of empRows) {
+        if (jsonContainsId(row.attachments, id)) return true;
+      }
+    } catch {
+      // нет таблицы employees — доступ к файлам считается по остальным веткам
+    }
+  }
+
+  // 9) Фото строк акта инвентаризации двигателя (`erp_engine_inventory_lines.photos_json`).
+  if (has(PermissionCode.EnginesView)) {
+    try {
+      const lineRows = await db
+        .select({ photos: erpEngineInventoryLines.photosJson })
+        .from(erpEngineInventoryLines)
+        .where(and(isNull(erpEngineInventoryLines.deletedAt), like(erpEngineInventoryLines.photosJson, likeArg)))
+        .limit(20);
+      for (const row of lineRows) {
+        if (jsonContainsId(row.photos, id)) return true;
+      }
+    } catch {
+      // нет таблицы строк инвентаризации — доступ считается по остальным веткам
     }
   }
 

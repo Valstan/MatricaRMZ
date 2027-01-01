@@ -2022,6 +2022,25 @@ export async function findEngineDuplicateByNumber(
 ): Promise<{ id: string; engineNumber: string } | null> {
   const key = normalizeLookupCompact(String(engineNumber ?? ''));
   if (!key) return null;
+  // B6.2-0: `engine_number` заморожен на всех слоях (shared/src/domain/eavFreeze.ts),
+  // дверь карточки пишет только строгую реплику — значит дубль, заведённый после
+  // заморозки, в EAV не попадает, и гейт на одном EAV его не видел. Ищем сначала в
+  // реплике (источник правды), затем в EAV — там остаются легаси-карточки, которые
+  // строгую строку ещё не получили.
+  const strictRows = (await db
+    .select({ id: erpEngineCards.id, engineNumber: erpEngineCards.engineNumber })
+    .from(erpEngineCards)
+    .where(isNull(erpEngineCards.deletedAt))
+    .catch(() => [] as Array<{ id: unknown; engineNumber: unknown }>)) as Array<{
+    id: unknown;
+    engineNumber: unknown;
+  }>;
+  for (const r of strictRows) {
+    const id = String(r.id);
+    if (excludeEngineId && id === excludeEngineId) continue;
+    const num = String(r.engineNumber ?? '').trim();
+    if (num && normalizeLookupCompact(num) === key) return { id, engineNumber: num };
+  }
   const defs = await getEngineAttrDefs(db);
   const numberDefId = defs['engine_number'];
   if (!numberDefId) return null;

@@ -3,8 +3,8 @@
 > Стикер нитки: пишет закрывающая сессия, читает следующая. Всё, что не влезло, — в свой дом: [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md), [`GOTCHAS.md`](GOTCHAS.md), [`plans/`](plans/), [`mailbox/`](../mailbox/), git log.
 
 **Status:** ACTIVE — нитка «финиш трека B (B6.1a → B6.1c → B6.2–B6.5)», чтобы разблокировать Ф2 «Матрицы 4».
-**Updated:** 2026-12-31 (MiniMax Code, PC79)
-**Branch:** `main`
+**Updated:** 2027-01-01 (MiniMax Code, PC79)
+**Branch:** `main` (нитка — PR из `feat/b6-2-readers-strict-overlay`)
 **Last released version:** v3.176.0 (29.12.2026)
 
 ## Текущая нитка
@@ -30,54 +30,30 @@ v3-only, вложения в строгие колонки, серверу ар�
 
 ## Что сделано в этой сессии
 
-- **B6.1b-3a/3b/3c (PR #2663–#2665) и B5d `department` (PR #2658) — слиты:** серверные читатели
-  HR-полей (`employeeStrictReadService`), `employeeDedupeService` и клиентские читатели переведены на
-  строгую `employees` с фолбэком на EAV; `department` — строгая `directory_departments` (миграция
-  `0176`, дверь `/departments`, реплика `directoryDepartmentsReplica`, EAV-коды заморожены). Детали —
-  в теле PR и [`plans/b6-eav-sync-cutover-2026-12.md`](plans/b6-eav-sync-cutover-2026-12.md).
-- **Совет B6.1c (31.12.2026):** полный совет (`sync`, `schema`, `access`, `cards`, `client`, скептик
-  `necessity` + 2 разведчика) — [`council/2026-12-31-b6-1c-employee-writers/`](council/2026-12-31-b6-1c-employee-writers/).
-  Вердикт: шаг делится на обратимую подготовку (B6.1c-0) и необратимый флип (B6.1c-1); найдена утечка
-  `birth_date`/`hire_date` через строгую `employees` на pull (грабля M283).
-- **B6.1c-0 (PR #2666) — обратимая подготовка к флипу писателей:** приватность pull
-  (`redactHrSensitiveEmployeeColumns` + `makePullRowRedactor` на `/state/query|snapshot|changes` и
-  `/row-history`; чужая строка оператора ⇒ `birth_date`/`hire_date` = `null`) — грабля M283 закрыта;
-  `employees:get` — один путь чтения (EAV + overlay, реплика как фолбэк); `employees:card:save` в
-  `sectionGate`; `syncRejected.ts` объясняет `forbidden:frozen_eav_attr:*`; кнопка «Отбросить» для
-  `attribute_values` не делалась ([pending](pending/knopka-otbrosit-dlya-attribute-values-ne-sdelana-b6-1c.md));
-  сторож `employeeCardRead.guard.test.ts`.
-- **Решения владельца по B6.1c (31.12.2026) и read-only замер прода** —
-  [`council/2026-12-31-b6-1c-employee-writers/40-owner-decisions.md`](council/2026-12-31-b6-1c-employee-writers/40-owner-decisions.md),
-  отчёт — [`evidence/2026-12-31-b6-1c-prod-probe/report.md`](evidence/2026-12-31-b6-1c-prod-probe/report.md):
-  (1) не-ключевые HR-поля после флипа пишутся **только через серверную дверь**, офлайн-запись
-  теряется осознанно; (2) флип B6.1c-1 — **после 426-порога парка**; (3) замер прода сделан:
-  активный парк 7 дней — 13 машин (все ≥ 3.173.0), 30 дней — 26, всего строк `client_settings` 110;
-  447 живых сотрудников / 8909 строк атрибутов; строгой `employees` на проде нет; HR-атрибуты за
-  30 дней менялись 147 строками за три дня; серверных таблиц отклонённых строк нет, все
-  `attribute_values` в `synced`.
-- **Совет по порогу 426 и cold rebuild (31.12.2026)** —
-  [`council/2026-12-31-b6-426-park-threshold/`](council/2026-12-31-b6-426-park-threshold/):
-  порог B6.1c-1 — **факт по версии сборки**, новый гейт не пишем; до флипа expand `0166`–`0177` →
-  релиз B6.1a–c0 → замер → флип одним окном, `0178` не в репозиторий до зелёного порога, снапшот БД
-  до `0178` обязателен. Найдена грабля M284; клиент: 426 → `upgrade_required` + плашка (сигнал,
-  не барьер). Судьба неактивных машин и барьер на двери записи — решены владельцем 31.12.2026.
-- **Решения владельца 31.12.2026 по порогу 426** (записаны в план B6, §«Порог B6.1c-1»): (1) потерю
-  офлайн-очередей неактивных машин принимаем; (2) барьер 426 на `POST /tx/submit` и (3) плашку
-  `upgrade_required` строим вместе с релизом B6.1a–c0; (4) M284 — отдельным PR. Все четыре сделаны.
-- **M284 починена (PR #2669, `1e5efb89`):** полный pull чистит все server-managed (pull-only) таблицы
-  контракта (список — из `SYNC_TABLE_OWNERSHIP` + `SyncTableRegistry`, модуль `fullPullPreClean.ts`);
-  таблицы с клиентским push не трогаются. Сторожа — `fullPullPreClean.guard.test.ts` и
-  `serverManagedSnapshotCoverage.guard.test.ts`.
-- **Барьер 426 и плашка `upgrade_required` (PR #2670, `228c6559`):** сервер отказывает на
-  `POST /tx/submit` **до** `applyLedgerTxs` по порогу `SYNC_WRITE_MIN_CLIENT_VERSION` (по умолчанию
-  выключен); клиент на 426 ставит постоянное состояние `sync.upgradeRequired`, строки остаются
-  `pending`, в `App.tsx` — плашка «Требуется обновление». Пункт `docs/pending/` закрыт.
-- Read-only замер прода 31.12.2026 — [`evidence/2026-12-31-b6-1c-prod-probe/report.md`](evidence/2026-12-31-b6-1c-prod-probe/report.md).
-- **Письмо brain `2026-12-31-tokenharbor-allowance-contract` обработано 01.01.2027:** не подходит —
-  ключей TokenHarbor не берём (0 совпадений в репо), пул Кармана только по MiniMax-контракту; ответ —
-  [`mailbox/to-brain/2027-01-01-tokenharbor-not-applicable.md`](../mailbox/to-brain/2027-01-01-tokenharbor-not-applicable.md).
+- **Совет B6.2 (01.01.2027, полный: `sync`, `schema`, `cards`, `client`, скептик `necessity` + 5 разведчиков)** —
+  [`council/2027-01-01-b6-2-readers/`](council/2027-01-01-b6-2-readers/). Вердикт: B6.2 — четыре класса работ,
+  в `main` без релиза и без прода делается только обратимая **B6.2-0**; план —
+  [`plans/b6-2-readers-2027-01.md`](plans/b6-2-readers-2027-01.md), приём —
+  [`intake/2027-01-01-b6-2-readers.md`](intake/2027-01-01-b6-2-readers.md).
+- **B6.2-0 — читатели уже замороженных кодов (6 файлов кода + 3 файла тестов):** гейт дубля номера и точный
+  поиск по внутреннему номеру видят строгую реплику `erp_engine_cards`; гейт утиля накладывает реплику поверх
+  EAV; `clearEngineScrapFlag` пишет три замороженных флага через `saveEngineCardStrict` (EAV-ветка сохранена);
+  `fileAccessService` получил ветки на `employees.attachments_json` и `erp_engine_inventory_lines.photos_json`;
+  снапшот отчётов накладывает строгую карточку только по замороженным кодам `engine`. Миграций ноль, `0178`
+  не тронута, откат — одним revert'ом. Новые тесты: 10 клиентских + 5 серверных; **8 из них падают без
+  правки** (проверено `git stash`).
+- **Стендовый паритет (не прод):** `engines:parity` на `matricarmz_dev` — 71 двигатель, все со строгими
+  карточками, 2 расхождения: строгая карточка новее EAV по замороженному `shipment_invoice`.
+- **Открытые пункты:** [`pending/b6-2-eav-fallback-payments.md`](pending/b6-2-eav-fallback-payments.md)
+  (фолбэк платежей не снят), [`pending/b6-2-server-stale-readers.md`](pending/b6-2-server-stale-readers.md).
+- Прошлая сессия (B6.1c-0, M284, барьер 426, ответ brain про TokenHarbor) — в `git log` и теле PR #2666–#2675.
 
 ## Следующий шаг
+
+**B6.2-0 — слить в `main`** (ветка `feat/b6-2-readers-strict-overlay`): гейты, стенд (карточка двигателя,
+отчёт «Двигатели», снятие утиля, доступ к файлу сотрудника), PR. Дальше — **B6.2-1** (снятие EAV-базы
+карточки/списка, EAV-подложки записи, renderer-фолбэка, новые колонки, вложения и `part_ids`) — только
+после релиза и 426-порога; `part`/`part_engine_brand`/`product` — B6.3.
 
 **B6.1c — писатели и заморозка EAV `employee`.** Совет 31.12.2026 разделил шаг на два PR
 ([`council/2026-12-31-b6-1c-employee-writers/99-verdict.md`](council/2026-12-31-b6-1c-employee-writers/99-verdict.md)):
