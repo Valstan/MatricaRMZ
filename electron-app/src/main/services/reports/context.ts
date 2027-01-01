@@ -3,6 +3,7 @@ import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 
 import {
   formatEngineRmzNumber,
+  isFrozenEavAttr,
   parseContractSections,
   resolveEngineCustomer,
   REPORT_PRESET_DEFINITIONS,
@@ -18,6 +19,7 @@ import {
   employees,
   entities,
   entityTypes,
+  erpEngineCards,
   erpEngineNumbers,
   users,
     warehouseLocations,
@@ -25,6 +27,7 @@ import {
 
 import { httpAuthed } from '../httpClient.js';
 import { employeeAttributesFromRow } from '../employeeReplica.js';
+import { strictRowToSnake } from '../engineCardsReplica.js';
 
 
 
@@ -202,7 +205,7 @@ export function getPreset(id: ReportPresetId): ReportPresetDefinition {
 
 
 export async function loadSnapshot(db: BetterSQLite3Database): Promise<Snapshot> {
-  const [typeRows, entityRows, defRows, valueRows, numberRows, departmentRows, employeeRows, userRows] = await Promise.all([
+  const [typeRows, entityRows, defRows, valueRows, numberRows, departmentRows, employeeRows, userRows, engineCardRows] = await Promise.all([
     db.select().from(entityTypes).where(isNull(entityTypes.deletedAt)).limit(20_000),
     db.select().from(entities).where(isNull(entities.deletedAt)).limit(200_000),
     db.select().from(attributeDefs).where(isNull(attributeDefs.deletedAt)).limit(80_000),
@@ -239,6 +242,12 @@ export async function loadSnapshot(db: BetterSQLite3Database): Promise<Snapshot>
       .where(isNull(users.deletedAt))
       .limit(20_000)
       .catch(() => [] as Array<{ id: unknown; login: unknown }>),
+    // B6.2-0: строгая реплика карточки двигателя; без таблицы отчёт остаётся на EAV.
+    db
+      .select()
+      .from(erpEngineCards)
+      .limit(50_000)
+      .catch(() => null as Array<typeof erpEngineCards.$inferSelect> | null),
   ]);
   const entityTypeIdByCode = new Map<string, string>();
   for (const row of typeRows as any[]) entityTypeIdByCode.set(String(row.code), String(row.id));
@@ -256,6 +265,30 @@ export async function loadSnapshot(db: BetterSQLite3Database): Promise<Snapshot>
     const current = attrsByEntity.get(entityId) ?? {};
     current[code] = safeJsonParse(String(row.valueJson ?? ''));
     attrsByEntity.set(entityId, current);
+  }
+  // B6.2-0: карточки двигателей — строгая реплика поверх EAV, как у подразделений и
+  // сотрудников. Коды `engine` заморожены (shared/src/domain/eavFreeze.ts): EAV-запись
+  // по ним закрыта на всех слоях, дверь карточки пишет только строгую реплику — значит
+  // EAV-строка устаревает, и отчёт на одном EAV печатал бы вчерашнее значение
+  // (проверено сверщиком `engines:parity` на стенде: строгая карточка новее EAV по
+  // `shipment_invoice`). Незамороженные коды (`defect_date`, `engine_phase`, вложения)
+  // остаются EAV — колонок под них нет. Членство сущностей не трогаем: при полном pull
+  // чистятся только server-managed таблицы (M284), а `erp_engine_cards` — push-таблица.
+  const engineTypeId = entityTypeIdByCode.get('engine');
+  if (engineTypeId && engineCardRows !== null && engineCardRows.length > 0) {
+    for (const row of engineCardRows as Array<typeof erpEngineCards.$inferSelect>) {
+      if (row.deletedAt != null) continue;
+      const id = String(row.id);
+      if (entitiesById.get(id)?.typeId !== engineTypeId) continue;
+      const attrs = attrsByEntity.get(id) ?? {};
+      const snake = strictRowToSnake(row) as Record<string, unknown>;
+      for (const [code, value] of Object.entries(snake)) {
+        if (value == null) continue;
+        if (!isFrozenEavAttr('engine', code)) continue;
+        attrs[code] = value;
+      }
+      attrsByEntity.set(id, attrs);
+    }
   }
   const departmentTypeId = entityTypeIdByCode.get('department');
   if (departmentTypeId && departmentRows !== null && departmentRows.length > 0) {
