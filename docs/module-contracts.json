@@ -2,7 +2,7 @@
   "version": 1,
   "providers": {
     "sync-contract": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
       "items": [
         "sync:ai_chat_requests",
         "sync:ai_chat_requests.answer_files_json",
@@ -387,6 +387,7 @@
         "sync:erp_engine_cards",
         "sync:erp_engine_cards.arrival_date",
         "sync:erp_engine_cards.arrival_invoice",
+        "sync:erp_engine_cards.attachments_json",
         "sync:erp_engine_cards.contract_id",
         "sync:erp_engine_cards.contract_section_number",
         "sync:erp_engine_cards.created_at",
@@ -416,12 +417,14 @@
         "sync:erp_engine_cards.merged_into",
         "sync:erp_engine_cards.nomenclature_id",
         "sync:erp_engine_cards.number_collision_flag",
+        "sync:erp_engine_cards.passport_attachments_json",
         "sync:erp_engine_cards.previous_arrival_id",
         "sync:erp_engine_cards.product_name",
         "sync:erp_engine_cards.product_type",
         "sync:erp_engine_cards.reclamation_accepted_date",
         "sync:erp_engine_cards.reclamation_act_number",
         "sync:erp_engine_cards.reclamation_actual_defect",
+        "sync:erp_engine_cards.reclamation_attachments_json",
         "sync:erp_engine_cards.reclamation_comment",
         "sync:erp_engine_cards.reclamation_customer_reason",
         "sync:erp_engine_cards.reclamation_defect_nature",

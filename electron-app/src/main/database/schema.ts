@@ -494,6 +494,10 @@ export const erpEngineCards = sqliteTable('erp_engine_cards', {
   workKind: text('work_kind'),
   /** Наименование изделия (миграция сервера 0149): у двигателя имя — марка. */
   productName: text('product_name'),
+  /** B6.2-1b: вложения карточки (JSON-текст списков FileRef; серверная миграция 0179). */
+  attachmentsJson: text('attachments_json'),
+  passportAttachmentsJson: text('passport_attachments_json'),
+  reclamationAttachmentsJson: text('reclamation_attachments_json'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
   lastServerSeq: integer('last_server_seq'),

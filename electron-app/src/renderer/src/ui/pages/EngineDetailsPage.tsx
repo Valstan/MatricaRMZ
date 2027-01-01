@@ -1497,19 +1497,6 @@ export function EngineDetailsPage(props: {
     return (a == null ? null : String(a)) === (b == null ? null : String(b));
   }
 
-  async function saveAttr(code: string, value: unknown) {
-    if (!canEditEnginesEff) return;
-    try {
-      setSaveStatus('Сохраняю...');
-      await window.matrica.engines.setAttr(props.engineId, code, value);
-      await props.onEngineUpdated();
-      setSaveStatus('Сохранено');
-      setTimeout(() => setSaveStatus(''), 700);
-    } catch (e) {
-      setSaveStatus(`Ошибка сохранения: ${String(e)}`);
-    }
-  }
-
   /**
    * Посадить двигатель в слот ЕГО марки внутри выбранного контракта — общий util:
    * тем же путём ходит пакетный приём двигателей списком (иначе один из входов
@@ -1921,27 +1908,45 @@ export function EngineDetailsPage(props: {
     return () => { registerCardCloseActions(null); };
   }, [registerCardCloseActions]);
 
-  async function saveAttachments(next: any[]) {
+  // B6.2-1b-ii: вложения карточки пишутся дверью карточки (строгая реплика), а не
+  // общим EAV-путём: иначе добавленные строгие колонки устаревают. Поле в двери —
+  // код атрибута, значение — список FileRef (как его отдаёт карточка).
+  async function saveEngineAttachments(
+    code: 'attachments' | 'passport_attachments' | 'reclamation_attachments',
+    next: any[],
+  ) {
+    if (!canEditEnginesEff) return { ok: false as const, error: 'нет права на изменение карточки' };
     try {
-      await saveAttr('attachments', next);
+      setSaveStatus('Сохраняю...');
+      const r = (await window.matrica.engines.card.save({
+        id: props.engineId,
+        fields: { [code]: next },
+      })) as { ok?: boolean; error?: string } | null;
+      if (!r?.ok) {
+        const error = String(r?.error ?? 'не удалось сохранить вложения');
+        setSaveStatus(`Ошибка сохранения: ${error}`);
+        return { ok: false as const, error };
+      }
+      await props.onEngineUpdated();
+      setSaveStatus('Сохранено');
+      setTimeout(() => setSaveStatus(''), 700);
       return { ok: true as const };
     } catch (e) {
-      return { ok: false as const, error: String(e) };
+      const error = String(e);
+      setSaveStatus(`Ошибка сохранения: ${error}`);
+      return { ok: false as const, error };
     }
   }
 
+  async function saveAttachments(next: any[]) {
+    return saveEngineAttachments('attachments', next);
+  }
+
   // Вложения паспорта — отдельным списком от «Фото и документов»: скан паспорта
-  // изделия — не то же самое, что снимки узлов. Хранение — EAV-атрибут
-  // `passport_attachments` (файлы в file_assets, в атрибуте только ссылки — как у
-  // остальных вложений). Это осознанное исключение из EAV-freeze: раздел вложений
-  // мигрирует на B6 одним доменом со своими соседями, отдельный учёт не нужен.
+  // изделия — не то же самое, что снимки узлов. Файлы лежат в file_assets, в
+  // карточке — только ссылки (строгая колонка реплики, дверь карточки).
   async function savePassportAttachments(next: any[]) {
-    try {
-      await saveAttr('passport_attachments', next);
-      return { ok: true as const };
-    } catch (e) {
-      return { ok: false as const, error: String(e) };
-    }
+    return saveEngineAttachments('passport_attachments', next);
   }
 
   // Состояние вкладки «Рекламация» остаётся здесь (панель не размонтируется, от этого
@@ -1967,12 +1972,7 @@ export function EngineDetailsPage(props: {
   // Вложения рекламации живут отдельным списком от «Фото и документов» двигателя:
   // акт исследования и письмо заказчика — не то же самое, что снимки узлов.
   async function saveReclamationAttachments(next: any[]) {
-    try {
-      await saveAttr('reclamation_attachments', next);
-      return { ok: true as const };
-    } catch (e) {
-      return { ok: false as const, error: String(e) };
-    }
+    return saveEngineAttachments('reclamation_attachments', next);
   }
 
   // Дефектовка → заявка в снабжение: создаём черновик и кладём в него детали «к заказу».

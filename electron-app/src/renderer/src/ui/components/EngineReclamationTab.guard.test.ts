@@ -97,7 +97,7 @@ describe('поля рекламации: владелец — очередь, н
 
   it('вложения рекламации — свой список, а не общий с «Фото и документами»', () => {
     expect(CARD).toContain('saveReclamationAttachments');
-    expect(CARD).toContain("saveAttr('reclamation_attachments'");
+    expect(CARD).toContain("saveEngineAttachments('reclamation_attachments'");
     expect(CARD).toContain("category: 'reclamation'");
   });
 });

@@ -2003,6 +2003,10 @@ export async function applyPushBatch(
               // «имени не было» либо строка пришла без поля от клиента старой
               // версии (её null не должен затирать имя, поставленное оператором).
               productName: kindT(r.product_name),
+              // B6.2-1b: вложения карточки двигателя (JSON-текст списков FileRef).
+              attachmentsJson: t(r.attachments_json),
+              passportAttachmentsJson: t(r.passport_attachments_json),
+              reclamationAttachmentsJson: t(r.reclamation_attachments_json),
               createdAt: r.created_at,
               updatedAt: r.updated_at,
               deletedAt: r.deleted_at ?? null,
@@ -2089,6 +2093,12 @@ export async function applyPushBatch(
               productType: sql`COALESCE(excluded.product_type, ${erpEngineCards.productType})`,
               workKind: sql`COALESCE(excluded.work_kind, ${erpEngineCards.workKind})`,
               productName: sql`COALESCE(excluded.product_name, ${erpEngineCards.productName})`,
+              // B6.2-1b: вложения — те же COALESCE: старый клиент поля не шлёт (null)
+              // и не должен затирать серверную колонку. Снятие всех файлов приезжает
+              // пустым списком '[]' (не null) и колонку честно перезаписывает.
+              attachmentsJson: sql`COALESCE(excluded.attachments_json, ${erpEngineCards.attachmentsJson})`,
+              passportAttachmentsJson: sql`COALESCE(excluded.passport_attachments_json, ${erpEngineCards.passportAttachmentsJson})`,
+              reclamationAttachmentsJson: sql`COALESCE(excluded.reclamation_attachments_json, ${erpEngineCards.reclamationAttachmentsJson})`,
               updatedAt: sql`excluded.updated_at`,
               deletedAt: sql`excluded.deleted_at`,
               syncStatus: 'synced',

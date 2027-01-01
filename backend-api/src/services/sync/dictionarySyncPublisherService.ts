@@ -362,6 +362,10 @@ export function toEngineCardInput(r: Record<string, unknown>): SyncWriteInput {
     // «имени не было». Сворачивать '' в null нельзя (у контрагента — можно:
     // там оба значения означают «вида нет»).
     product_name: row['productName'] == null ? null : String(row['productName']),
+    // B6.2-1b: вложения карточки двигателя (JSON-текст списков FileRef).
+    attachments_json: textOrNullIn(row, 'attachmentsJson'),
+    passport_attachments_json: textOrNullIn(row, 'passportAttachmentsJson'),
+    reclamation_attachments_json: textOrNullIn(row, 'reclamationAttachmentsJson'),
     arrival_date: msOrNullIn(row, 'arrivalDate'),
     customer_id: uuidOrNullIn(row, 'customerId'),
     contract_id: uuidOrNullIn(row, 'contractId'),

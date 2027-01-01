@@ -449,6 +449,12 @@ export const erpEngineCardRowSchema = z.object({
   // Ручной вид двигателя ('military' | 'civil' | '' | null) — см. комментарий у
   // `erpCounterpartyRowSchema`: null — не задан, '' — снят оператором.
   engine_kind: z.string().nullable().optional(),
+  // B6.2-1b: вложения карточки двигателя (JSON-текст списков FileRef). Мягкие:
+  // клиент старой версии этих полей не знает, его push их не затирает (COALESCE
+  // в applyPushBatch), а pull без полей оставляет колонки реплики как есть.
+  attachments_json: z.string().nullable().optional(),
+  passport_attachments_json: z.string().nullable().optional(),
+  reclamation_attachments_json: z.string().nullable().optional(),
 });
 
 // Карточки изделий (заказ владельца 09.12.2026). Мягкие намеренно, как

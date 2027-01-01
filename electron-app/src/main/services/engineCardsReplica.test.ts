@@ -6,7 +6,12 @@ import Database from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { describe, expect, it } from 'vitest';
 
-import { readEngineCardStrict, saveEngineCardStrict } from './engineCardsReplica.js';
+import {
+  mergeStrictCardAttrs,
+  readEngineCardStrict,
+  saveEngineCardStrict,
+  strictRowToSnake,
+} from './engineCardsReplica.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -16,6 +21,7 @@ function makeDb() {
   sqlite.exec(sql);
   sqlite.exec(readFileSync(join(here, '../../../drizzle/0044_product_card_columns.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(here, '../../../drizzle/0045_product_card_name.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(here, '../../../drizzle/0047_engine_card_attachments_replica.sql'), 'utf8'));
   return { sqlite, db: drizzle(sqlite) };
 }
 
@@ -141,5 +147,52 @@ describe('engineCardsReplica: поля карточки продукции', () 
       .get() as any;
     expect(row).toMatchObject({ t: 'product', m: NOMENCLATURE_UUID });
     sqlite.close();
+  });
+});
+
+describe('engineCardsReplica: вложения карточки (B6.2-1b-ii)', () => {
+  const FILE = { id: 'file-1', name: 'photo.jpg', size: 10, url: '/files/file-1' };
+
+  it('список FileRef пишется JSON-текстом и читается обратно массивом', async () => {
+    const { sqlite, db } = makeDb();
+    const r = await saveEngineCardStrict(db as never, 'e-1', { attachments: [FILE] }, 1000);
+    expect(r.changed).toBe(true);
+    const row = sqlite.prepare(`SELECT attachments_json AS a FROM erp_engine_cards WHERE id='e-1'`).get() as any;
+    expect(JSON.parse(row.a)).toEqual([FILE]);
+    const strict = await readEngineCardStrict(db as never, 'e-1');
+    expect(strictRowToSnake(strict!).attachments).toEqual([FILE]);
+    sqlite.close();
+  });
+
+  it('без реплики EAV-массив вложений становится подложкой, а не теряется', async () => {
+    const { sqlite, db } = makeDb();
+    sqlite.exec(`
+      CREATE TABLE entity_types (id text PRIMARY KEY NOT NULL, code text NOT NULL, name text NOT NULL,
+        created_at integer NOT NULL, updated_at integer NOT NULL);
+      CREATE TABLE entities (id text PRIMARY KEY NOT NULL, type_id text NOT NULL,
+        created_at integer NOT NULL, updated_at integer NOT NULL, deleted_at integer);
+      CREATE TABLE attribute_defs (id text PRIMARY KEY NOT NULL, entity_type_id text NOT NULL, code text NOT NULL,
+        name text NOT NULL, data_type text NOT NULL, created_at integer NOT NULL, updated_at integer NOT NULL, deleted_at integer);
+      CREATE TABLE attribute_values (id text PRIMARY KEY NOT NULL, entity_id text NOT NULL, attribute_def_id text NOT NULL,
+        value_json text, created_at integer NOT NULL, updated_at integer NOT NULL, deleted_at integer);
+      INSERT INTO entity_types (id, code, name, created_at, updated_at) VALUES ('t-e', 'engine', 'E', 1, 1);
+      INSERT INTO entities (id, type_id, created_at, updated_at) VALUES ('e-9', 't-e', 1, 1);
+      INSERT INTO attribute_defs (id, entity_type_id, code, name, data_type, created_at, updated_at)
+        VALUES ('d-att', 't-e', 'attachments', 'Вложения', 'json', 1, 1);
+      INSERT INTO attribute_values (id, entity_id, attribute_def_id, value_json, created_at, updated_at)
+        VALUES ('v-att', 'e-9', 'd-att', '[{"id":"file-1","name":"photo.jpg","size":10,"url":"/files/file-1"}]', 1, 1);
+    `);
+    await saveEngineCardStrict(db as never, 'e-9', { engine_note: 'n' }, 1000);
+    const row = sqlite.prepare(`SELECT attachments_json AS a FROM erp_engine_cards WHERE id='e-9'`).get() as any;
+    expect(JSON.parse(row.a)).toEqual([FILE]);
+    sqlite.close();
+  });
+
+  it('null в строгой колонке не прячет EAV-вложения, а снятие [] — перезаписывает', () => {
+    const eav = { attachments: { value: [FILE], updatedAt: 1000 } };
+    const legacy = mergeStrictCardAttrs(eav, { attachmentsJson: null, updatedAt: 2000 } as never, 2000);
+    expect(legacy.attachments).toEqual([FILE]);
+    const cleared = mergeStrictCardAttrs(eav, { attachmentsJson: '[]', updatedAt: 2000 } as never, 2000);
+    expect(cleared.attachments).toEqual([]);
   });
 });

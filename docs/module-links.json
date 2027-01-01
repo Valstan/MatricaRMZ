@@ -2527,109 +2527,109 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>ai": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>android-app": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>backend": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>children-org-contract": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>contracts": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>contracts-contract": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>electron-main": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>electron-renderer": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>engines": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>engines-contract": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>part-lots": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>part-lots-contract": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>ppe": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>production-program": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>production-program-contract": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>reports": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>scripts": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>shared-other": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>sync": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>warehouse": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>warehouse-contract": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "valentinki-contract>shared-other": {
       "fingerprint": "9e0de270ae13ee66df3a92dcd491978cc3865ab9ff72b5c0acda08200c6cc5e5",
@@ -2802,14 +2802,14 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>http-contract": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "sync-contract>ipc-contract": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     },
     "warehouse-contract>ipc-contract": {
       "fingerprint": "8b3a53d93bd3a037a7a498f6b619616f120f68880645bfe5446499dbae2cef4c",
@@ -2817,9 +2817,9 @@
       "note": "Расширение сторожа (26.12.2026): HTTP-маршруты (443) и IPC-каналы (666); связанные модули проверены"
     },
     "sync-contract>reports-contract": {
-      "fingerprint": "5ef8d639d307f2d65637daadc553cbcace4c0805662ac921c0a3ea5c5e01184d",
-      "at": "2026-12-31",
-      "note": "Проверены потребители новой sync-таблицы employees: клиентская/серверная схема, replica DDL electron/android/client-core, syncService/errorRecovery, публикатор, pull/snapshot/guards, отчёты и AI не менялись по чтению"
+      "fingerprint": "6beb57d2616500635711f5ecdc867858e82f78f60e683b7b303d023a3a0e289f",
+      "at": "2027-01-01",
+      "note": "B6.2-1b-ii: добавлены три JSON-колонки вложений erp_engine_cards; проверены sync, engines, electron-main/renderer, backend (applyPushBatch, publisher), reports, DTO/registry и pull"
     }
   }
 }

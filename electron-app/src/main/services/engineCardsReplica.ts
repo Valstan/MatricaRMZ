@@ -90,6 +90,11 @@ const CODE_TO_COL: Readonly<Record<string, keyof CardRow>> = {
   work_kind: 'workKind',
   nomenclature_id: 'nomenclatureId',
   product_name: 'productName',
+  // B6.2-1b: вложения карточки двигателя — JSON-текст списков FileRef в строгих
+  // колонках реплики. В EAV (до заморозки) их читает старая сборка.
+  attachments: 'attachmentsJson',
+  passport_attachments: 'passportAttachmentsJson',
+  reclamation_attachments: 'reclamationAttachmentsJson',
 };
 
 const FLAG_COLS: ReadonlySet<string> = new Set([
@@ -132,6 +137,29 @@ const PRODUCT_CODE_NORMALIZERS: Readonly<
   },
   product_name: (v) => (v == null ? null : String(v)),
 };
+
+/** Коды вложений: в EAV и в отдаче карточки — массивы FileRef, в колонке — JSON-текст. */
+const ENGINE_ATTACHMENT_CODES: ReadonlySet<string> = new Set([
+  'attachments',
+  'passport_attachments',
+  'reclamation_attachments',
+]);
+
+/** Колонки-вложения в реплике (JSON-текст). */
+const ENGINE_ATTACHMENT_COLS: ReadonlySet<string> = new Set([
+  'attachmentsJson',
+  'passportAttachmentsJson',
+  'reclamationAttachmentsJson',
+]);
+
+function parseJsonText(raw: unknown): unknown {
+  if (raw == null) return null;
+  try {
+    return JSON.parse(String(raw));
+  } catch {
+    return null;
+  }
+}
 
 export function engineCardFieldCount(): number {
   return Object.keys(CODE_TO_COL).length;
@@ -213,6 +241,9 @@ export function strictRowToSnake(row: CardRow): Record<string, unknown> {
     work_kind: txt(r.workKind),
     nomenclature_id: txt(r.nomenclatureId),
     product_name: txt(r.productName),
+    attachments: parseJsonText(r.attachmentsJson),
+    passport_attachments: parseJsonText(r.passportAttachmentsJson),
+    reclamation_attachments: parseJsonText(r.reclamationAttachmentsJson),
   };
 }
 
@@ -239,6 +270,10 @@ export function mergeStrictCardAttrs(
   if (!strict || (strict as { deletedAt?: number | null }).deletedAt != null) return out;
   const snake = strictRowToSnake(strict);
   for (const [code, value] of Object.entries(snake)) {
+    // B6.2-1b: вложения до заморозки имеют EAV-подложку. Null в строгой колонке —
+    // «строка ещё не получила значение» (клиент старой схемы, до первого pull),
+    // а не «оператор снял»: снятие всех файлов приезжает пустым списком '[]'.
+    if (ENGINE_ATTACHMENT_CODES.has(code) && value == null) continue;
     const entry = eav[code];
     if (!entry || strictUpdatedAt >= entry.updatedAt) out[code] = value;
   }
@@ -288,7 +323,9 @@ export async function readEngineCardEavBase(
     for (const r of rows) {
       const code = String(r.code ?? '');
       if (!isKnownEngineCardCode(code)) continue;
-      out[code] = parseEavScalar(r.valueJson);
+      out[code] = ENGINE_ATTACHMENT_CODES.has(code)
+        ? parseJsonText(r.valueJson)
+        : parseEavScalar(r.valueJson);
     }
   } catch {
     // нет EAV-таблиц/строк — подложка пустая, дальше решает реплика и гейты
@@ -315,6 +352,11 @@ function normValue(col: keyof CardRow, value: unknown): unknown {
   // Флаги — только boolean (зеркало читает отсутствие как false, в таблице NOT NULL):
   // null/undefined здесь означают «не прислано», а не «снять», и маппятся в false.
   if (FLAG_COLS.has(col as string)) return value === true || value === 1;
+  if (ENGINE_ATTACHMENT_COLS.has(col as string)) {
+    if (value === undefined || value === null || value === '') return null;
+    // Строка уже из колонки реплики (JSON-текст), массив — из карточки/EAV.
+    return typeof value === 'string' ? value : JSON.stringify(value);
+  }
   if (value === undefined || value === null) return null;
   if (typeof value === 'number' && Number.isFinite(value)) return Math.trunc(value);
   return String(value);
