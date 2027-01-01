@@ -61,6 +61,7 @@ import {
 import { attributeDefs, attributeValues, entities, entityTypes, erpContracts, erpCounterparties, erpEngineCards, erpEngineNumbers, erpProductCardNumbers, operations } from '../database/schema.js';
 import { collectChunked } from '../utils/sqlChunks.js';
 import { mergeStrictCardAttrs, readEngineCardStrict, strictRowToSnake, type EavCardAttr } from './engineCardsReplica.js';
+import { overlayStrictEngineCardValues } from './engineStrictBase.js';
 import { listReclamationDefectNaturesFromQueue, loadEngineReclamationFactsMap } from './engineReclamationReplica.js';
 import { readInventoryFlagRowsForOperations, readInventoryLinesVersions, type InventoryFlagRow } from './engineInventoryLinesReplica.js';
 import { listEntitiesByType, listEntitiesByTypeWithAttrs } from './entityService.js';
@@ -1481,30 +1482,21 @@ export async function listEngines(
     // синк-круга. Значения возвращаем через JSON round-trip: нижележащий код
     // парсит ровно тот же формат, что кладёт EAV.
     {
+      // B6.2-1: строгая реплика — БАЗА значений карточки, а не «свежее поверх EAV».
+      // Раньше оверлей накрывал девять кодов (номер, марка, даты прихода, договор) и
+      // сравнивал их по времени: статусные флаги и даты статусов — утиль, отгрузка,
+      // принятие — список брал ИЗ EAV, где после заморозки (0162) значения нет: дверь
+      // пишет только строгую строку. Список показывал двигатель неутильным, пока карточка
+      // не была пересохранена. Теперь база — реплика по ВСЕМ замороженным кодам, а EAV
+      // закрывает только пробелы (легаси-карточка без строки реплики).
       const strict = strictByEngineId.get(e.id);
       if (strict && strict.deletedAt == null) {
-        const strictTs = Number(strict.updatedAt ?? 0);
-        const snake = strictRowToSnake(strict);
-        const pairs: Array<[string | undefined, string]> = [
-          [numberDefId, 'engine_number'],
-          [internalNumberDefId, 'engine_internal_number'],
-          [internalNumberYearDefId, 'engine_internal_number_year'],
-          [brandDefId, 'engine_brand'],
-          [brandIdDefId, 'engine_brand_id'],
-          [customerIdDefId, 'customer_id'],
-          [contractIdDefId, 'contract_id'],
-          [contractSectionDefId, 'contract_section_number'],
-          [arrivalDateDefId, 'arrival_date'],
-        ];
-        for (const [defId, code] of pairs) {
-          if (!defId) continue;
-          const s = snake[code];
-          if (s === undefined || s === null) continue;
-          const cur = rowValues.get(defId);
-          if (!cur || cur.json == null || strictTs >= cur.updatedAt) {
-            rowValues.set(defId, { json: JSON.stringify(s), updatedAt: strictTs });
-          }
-        }
+        overlayStrictEngineCardValues({
+          values: rowValues,
+          defs,
+          snake: strictRowToSnake(strict),
+          updatedAt: Number(strict.updatedAt ?? 0),
+        });
       }
     }
     let engineNumber: string | undefined;
