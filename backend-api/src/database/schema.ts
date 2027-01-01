@@ -960,6 +960,16 @@ export const erpEngineCards = pgTable(
     engineBrandId: uuid('engine_brand_id'),
     engineBrand: text('engine_brand'),
     arrivalDate: bigint('arrival_date', { mode: 'number' }),
+    // B6.2-1b: строгие колонки, которых у карточки не было (значения перенесены из EAV
+    // миграцией 0179). Пока пишутся через EAV-путь, колонки — источник для серверных
+    // чтений (доступ к файлам) и для следующего шага (перевод записи на дверь).
+    enginePhase: text('engine_phase'),
+    engineReservation: text('engine_reservation'),
+    acceptanceAt: bigint('acceptance_at', { mode: 'number' }),
+    counterpartyId: uuid('counterparty_id'),
+    attachmentsJson: text('attachments_json'),
+    passportAttachmentsJson: text('passport_attachments_json'),
+    reclamationAttachmentsJson: text('reclamation_attachments_json'),
     customerId: uuid('customer_id'),
     contractId: uuid('contract_id'),
     contractSectionNumber: text('contract_section_number'),
@@ -1286,6 +1296,8 @@ export const directoryServices = pgTable(
     name: text('name').notNull(),
     isActive: boolean('is_active').notNull().default(true),
     metadataJson: text('metadata_json'),
+    // B6.2-1b: список деталей услуги (EAV-код `part_ids`) — строгая JSON-колонка.
+    partIdsJson: text('part_ids_json'),
     legacyServiceEntityId: uuid('legacy_service_entity_id').references(() => entities.id),
     deprecatedAt: bigint('deprecated_at', { mode: 'number' }),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
