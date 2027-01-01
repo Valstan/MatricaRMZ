@@ -171,125 +171,144 @@ describe('сторож связей модулей: живой репозито�
   });
 });
 
+// M246: подготовка фикстур — на этапе импорта файла, не в измеряемой части теста.
+// Под общей нагрузкой монорепо-прогона прогоны watchdog внутри тела теста не
+// укладывались в 5-секундный бюджет.
+function scenarioFieldChange() {
+  const root = makeFixture();
+  try {
+    const initialAck = run(['ack', '--all', '--root', root, '--note', 'фикстура']);
+    const initiallyGreen = run(['--root', root, '--json']);
+    write(
+      root,
+      'shared/src/domain/sample.ts',
+      [
+        'export type Sample = { id: string; title: string };',
+        'export function sampleFn(input: string): string {',
+        '  return input;',
+        '}',
+        'export function newFn(): void {}',
+        '',
+      ].join('\n'),
+    );
+    const changed = run(['--root', root, '--json']);
+    const ackAttempt = run(['ack', '--from', 'sample-contract', '--root', root, '--note', 'проверено']);
+    const afterAck = run(['--root', root, '--json']);
+    return { initialAck, initiallyGreen, changed, ackAttempt, afterAck };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+function scenarioRouteAndIpc() {
+  const root = makeFixture();
+  try {
+    const initialAck = run(['ack', '--all', '--root', root, '--note', 'фикстура']);
+    const initiallyGreen = run(['--root', root, '--json']);
+    const itemsPath = join(root, 'backend-api', 'src', 'routes', 'items.ts');
+    writeFileSync(
+      itemsPath,
+      `${readFileSync(itemsPath, 'utf8')}itemsRouter.post('/items', (_req, _res) => {});\n`,
+      'utf8',
+    );
+    const registerPath = join(root, 'electron-app', 'src', 'main', 'ipc', 'register', 'sample.ts');
+    writeFileSync(
+      registerPath,
+      `${readFileSync(registerPath, 'utf8')}ipcMain.handle('sample:update', () => []);\n`,
+      'utf8',
+    );
+    const changed = run(['--root', root, '--json']);
+    const ackHttp = run(['ack', '--from', 'http-contract', '--root', root, '--note', 'проверено']);
+    const ackIpc = run(['ack', '--from', 'ipc-contract', '--root', root, '--note', 'проверено']);
+    const afterAck = run(['--root', root, '--json']);
+    return { initialAck, initiallyGreen, changed, ackHttp, ackIpc, afterAck };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+function scenarioSuggest() {
+  const root = makeFixture();
+  try {
+    write(root, 'shared/src/domain/fresh.ts', 'export function fresh(): void {}\n');
+    const suggested = run(['suggest', 'shared/src/domain/fresh.ts', '--root', root, '--json']);
+    const written = run(['suggest', 'shared/src/domain/fresh.ts', '--root', root, '--write', '--json']);
+    const map = JSON.parse(readFileSync(join(root, 'docs', 'module-links.json'), 'utf8')) as {
+      modules: Array<{ id: string }>;
+    };
+    const freshInMap = map.modules.some((module) => module.id === 'fresh-contract');
+    return { suggested, written, freshInMap };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+function scenarioBrokenMap() {
+  const root = makeFixture();
+  try {
+    run(['ack', '--all', '--root', root, '--note', 'фикстура']);
+    const map = JSON.parse(readFileSync(join(root, 'docs', 'module-links.json'), 'utf8')) as {
+      links: Array<{ evidence: string[] }>;
+    };
+    map.links[0]!.evidence = ['electron-app/src/main/services/missing.ts'];
+    writeFileSync(join(root, 'docs', 'module-links.json'), JSON.stringify(map, null, 2), 'utf8');
+    const broken = run(['--root', root, '--json']);
+    return { broken };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const fieldChange = scenarioFieldChange();
+const routeAndIpc = scenarioRouteAndIpc();
+const suggest = scenarioSuggest();
+const brokenMap = scenarioBrokenMap();
+
 describe('сторож связей модулей: фикстура', () => {
   it('новое поле и новая функция роняют проверку и называют связанный модуль', () => {
-    const root = makeFixture();
-    try {
-      const initialAck = run(['ack', '--all', '--root', root, '--note', 'фикстура']);
-      expect(initialAck.code, initialAck.out).toBe(0);
-      const initiallyGreen = run(['--root', root, '--json']);
-      expect(initiallyGreen.code, initiallyGreen.out).toBe(0);
-
-      write(
-        root,
-        'shared/src/domain/sample.ts',
-        [
-          'export type Sample = { id: string; title: string };',
-          'export function sampleFn(input: string): string {',
-          '  return input;',
-          '}',
-          'export function newFn(): void {}',
-          '',
-        ].join('\n'),
-      );
-
-      const changed = run(['--root', root, '--json']);
-      expect(changed.code, 'сторож пропустил новое поле/функцию').toBe(1);
-      expect(changed.out).toContain('contract-changed');
-      expect(changed.out).toContain('type:Sample.title');
-      expect(changed.out).toContain('fn:newFn');
-      expect(changed.out).toContain('sample-consumer');
-
-      const ack = run(['ack', '--from', 'sample-contract', '--root', root, '--note', 'проверено']);
-      expect(ack.code, ack.out).toBe(0);
-      const afterAck = run(['--root', root, '--json']);
-      expect(afterAck.code, afterAck.out).toBe(0);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  }, 60_000);
+    expect(fieldChange.initialAck.code, fieldChange.initialAck.out).toBe(0);
+    expect(fieldChange.initiallyGreen.code, fieldChange.initiallyGreen.out).toBe(0);
+    expect(fieldChange.changed.code, 'сторож пропустил новое поле/функцию').toBe(1);
+    expect(fieldChange.changed.out).toContain('contract-changed');
+    expect(fieldChange.changed.out).toContain('type:Sample.title');
+    expect(fieldChange.changed.out).toContain('fn:newFn');
+    expect(fieldChange.changed.out).toContain('sample-consumer');
+    expect(fieldChange.ackAttempt.code, fieldChange.ackAttempt.out).toBe(0);
+    expect(fieldChange.afterAck.code, fieldChange.afterAck.out).toBe(0);
+  });
 
   it('новый HTTP-маршрут и новый IPC-канал роняют проверку и называют связанный модуль', () => {
-    const root = makeFixture();
-    try {
-      const initialAck = run(['ack', '--all', '--root', root, '--note', 'фикстура']);
-      expect(initialAck.code, initialAck.out).toBe(0);
-      const initiallyGreen = run(['--root', root, '--json']);
-      expect(initiallyGreen.code, initiallyGreen.out).toBe(0);
-
-      const itemsPath = join(root, 'backend-api', 'src', 'routes', 'items.ts');
-      writeFileSync(
-        itemsPath,
-        `${readFileSync(itemsPath, 'utf8')}itemsRouter.post('/items', (_req, _res) => {});\n`,
-        'utf8',
-      );
-      const registerPath = join(root, 'electron-app', 'src', 'main', 'ipc', 'register', 'sample.ts');
-      writeFileSync(
-        registerPath,
-        `${readFileSync(registerPath, 'utf8')}ipcMain.handle('sample:update', () => []);\n`,
-        'utf8',
-      );
-
-      const changed = run(['--root', root, '--json']);
-      expect(changed.code, 'сторож пропустил новый маршрут/канал').toBe(1);
-      expect(changed.out).toContain('contract-changed');
-      expect(changed.out).toContain('http:POST /api/items');
-      expect(changed.out).toContain('ipc:sample:update');
-      expect(changed.out).toContain('http-contract');
-      expect(changed.out).toContain('ipc-contract');
-      expect(changed.out).toContain('sample-consumer');
-
-      expect(run(['ack', '--from', 'http-contract', '--root', root, '--note', 'проверено']).code).toBe(0);
-      expect(run(['ack', '--from', 'ipc-contract', '--root', root, '--note', 'проверено']).code).toBe(0);
-      const afterAck = run(['--root', root, '--json']);
-      expect(afterAck.code, afterAck.out).toBe(0);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  }, 60_000);
+    expect(routeAndIpc.initialAck.code, routeAndIpc.initialAck.out).toBe(0);
+    expect(routeAndIpc.initiallyGreen.code, routeAndIpc.initiallyGreen.out).toBe(0);
+    expect(routeAndIpc.changed.code, 'сторож пропустил новый маршрут/канал').toBe(1);
+    expect(routeAndIpc.changed.out).toContain('contract-changed');
+    expect(routeAndIpc.changed.out).toContain('http:POST /api/items');
+    expect(routeAndIpc.changed.out).toContain('ipc:sample:update');
+    expect(routeAndIpc.changed.out).toContain('http-contract');
+    expect(routeAndIpc.changed.out).toContain('ipc-contract');
+    expect(routeAndIpc.changed.out).toContain('sample-consumer');
+    expect(routeAndIpc.ackHttp.code).toBe(0);
+    expect(routeAndIpc.ackIpc.code).toBe(0);
+    expect(routeAndIpc.afterAck.code, routeAndIpc.afterAck.out).toBe(0);
+  });
 
   it('suggest генерирует строку карты для нового shared-файла и умеет дописать её', () => {
-    const root = makeFixture();
-    try {
-      write(root, 'shared/src/domain/fresh.ts', 'export function fresh(): void {}\n');
-      const suggested = run(['suggest', 'shared/src/domain/fresh.ts', '--root', root, '--json']);
-      expect(suggested.code, suggested.out).toBe(0);
-      const parsed = JSON.parse(suggested.out) as {
-        rows: Array<{ id: string; owns: string[]; contracts: Array<{ kind: string; source: string }> }>;
-      };
-      expect(parsed.rows[0]?.id).toBe('fresh-contract');
-      expect(parsed.rows[0]?.owns).toEqual(['shared/src/domain/fresh.ts']);
-      expect(parsed.rows[0]?.contracts[0]).toEqual({
-        kind: 'ts-exports',
-        source: 'shared/src/domain/fresh.ts',
-      });
-
-      const written = run(['suggest', 'shared/src/domain/fresh.ts', '--root', root, '--write', '--json']);
-      expect(written.code, written.out).toBe(0);
-      const map = JSON.parse(readFileSync(join(root, 'docs', 'module-links.json'), 'utf8')) as {
-        modules: Array<{ id: string }>;
-      };
-      expect(map.modules.some((module) => module.id === 'fresh-contract')).toBe(true);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    expect(suggest.suggested.code, suggest.suggested.out).toBe(0);
+    const parsed = JSON.parse(suggest.suggested.out) as {
+      rows: Array<{ id: string; owns: string[]; contracts: Array<{ kind: string; source: string }> }>;
+    };
+    expect(parsed.rows[0]?.id).toBe('fresh-contract');
+    expect(parsed.rows[0]?.owns).toEqual(['shared/src/domain/fresh.ts']);
+    expect(parsed.rows[0]?.contracts[0]).toEqual({
+      kind: 'ts-exports',
+      source: 'shared/src/domain/fresh.ts',
+    });
+    expect(suggest.written.code, suggest.written.out).toBe(0);
+    expect(suggest.freshInMap).toBe(true);
   });
 
   it('битая карта (свидетель не существует) роняет проверку с понятной причиной', () => {
-    const root = makeFixture();
-    try {
-      run(['ack', '--all', '--root', root, '--note', 'фикстура']);
-      const map = JSON.parse(readFileSync(join(root, 'docs', 'module-links.json'), 'utf8')) as {
-        links: Array<{ evidence: string[] }>;
-      };
-      map.links[0]!.evidence = ['electron-app/src/main/services/missing.ts'];
-      writeFileSync(join(root, 'docs', 'module-links.json'), JSON.stringify(map, null, 2), 'utf8');
-
-      const broken = run(['--root', root, '--json']);
-      expect(broken.code).toBe(1);
-      expect(broken.out).toContain('evidence-missing');
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    expect(brokenMap.broken.code).toBe(1);
+    expect(brokenMap.broken.out).toContain('evidence-missing');
   });
 });
