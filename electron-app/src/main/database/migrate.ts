@@ -1580,6 +1580,12 @@ export function ensureClientSchemaParity(sqlite: Database.Database) {
     if (!cols.has('product_name')) {
       sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN product_name text;`);
     }
+    // B6.2-1b: вложения карточки (миграция сервера 0179) — JSON-текст списков FileRef.
+    for (const column of ['attachments_json', 'passport_attachments_json', 'reclamation_attachments_json']) {
+      if (!cols.has(column)) {
+        sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN ${column} text;`);
+      }
+    }
   }
 
   // erp_part_instances.lot_id — ярлык номерного экземпляра внутри партии

@@ -1316,7 +1316,15 @@ export async function ensureClientSchemaParity(sqlite: AsyncSqlite): Promise<voi
   // десктопной по схеме — парити-гейт drizzleChain.test.ts.
   if (await hasTable(sqlite, 'erp_engine_cards')) {
     const cols = await columnNames('erp_engine_cards');
-    for (const column of ['nomenclature_id', 'product_type', 'work_kind', 'product_name']) {
+    for (const column of [
+      'nomenclature_id',
+      'product_type',
+      'work_kind',
+      'product_name',
+      'attachments_json',
+      'passport_attachments_json',
+      'reclamation_attachments_json',
+    ]) {
       if (!cols.has(column)) {
         await sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN ${column} text;`);
       }

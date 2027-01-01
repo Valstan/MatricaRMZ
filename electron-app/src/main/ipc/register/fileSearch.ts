@@ -71,7 +71,7 @@ import {
 import { readExcelSheets } from '../../services/fileContentReader.js';
 import { saveEngineCardGated } from '../../services/engineCardWrite.js';
 import { operatorActivity } from '../../services/operatorActivityService.js';
-import { getEngineDetails, setEngineAttribute } from '../../services/engineService.js';
+import { getEngineDetails } from '../../services/engineService.js';
 import { filesUpload, photosAssemblePdfLocalPaths } from '../../services/fileService.js';
 import { httpAuthed } from '../../services/httpClient.js';
 import {
@@ -965,7 +965,18 @@ export function registerFileSearchIpc(
           return Array.isArray(raw) ? (raw as FileRef[]) : [];
         },
         writeAttachments: async (engineId: string, files: FileRef[]) => {
-          await setEngineAttribute(db, engineId, 'attachments', files, actor);
+          if (perms['engines.edit'] !== true) throw new Error('нет права на изменение карточки двигателя');
+          // B6.2-1b-ii: вложения — дверью карточки (строгая реплика), а не EAV-путём.
+          const res = await saveEngineCardGated(
+            {
+              db,
+              actor,
+              canWriteStageRow: perms['work_sheets.edit'] === true || perms['operations.edit'] === true,
+            },
+            engineId,
+            { attachments: files },
+          );
+          if (!res.ok) throw new Error(res.error);
         },
         askAi: async (request: EnginePhotoAiRequest) => {
           const res = await httpAuthed(

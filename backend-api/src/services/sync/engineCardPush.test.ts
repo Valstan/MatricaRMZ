@@ -198,6 +198,9 @@ describe('toEngineCardInput (паблишер)', () => {
       statusRepaired: true,
       statusReworkSent: false,
       engineNote: '',
+      attachmentsJson: '[{"id":"file-1","name":"photo.jpg"}]',
+      passportAttachmentsJson: '[]',
+      reclamationAttachmentsJson: null,
       createdAt: 1000,
       updatedAt: 2000,
       deletedAt: null,
@@ -211,6 +214,9 @@ describe('toEngineCardInput (паблишер)', () => {
       status_repaired: true,
       status_rework_sent: false,
       engine_note: null,
+      attachments_json: '[{"id":"file-1","name":"photo.jpg"}]',
+      passport_attachments_json: '[]',
+      reclamation_attachments_json: null,
     });
   });
 });

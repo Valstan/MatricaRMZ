@@ -288,7 +288,7 @@ describe('passport tab', () => {
     // Э4.2: панель паспорта и дальше смонтирована (скрыта вкладкой), но у карточки
     // изделия или детали паспорта двигателя нет ⇒ панель скрыта и по виду экземпляра.
     expect(CARD).toContain(`data-card-tab="passport" hidden={activeTab !== 'passport' || productType !== 'engine'}`);
-    expect(CARD).toContain("saveAttr('passport_attachments'");
+    expect(CARD).toContain("saveEngineAttachments('passport_attachments'");
     expect(CARD).toContain("code: 'passport_attachments'");
     expect(CARD).toContain("category: 'passport'");
   });

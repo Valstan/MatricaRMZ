@@ -56,7 +56,7 @@ type Migration = {
 //
 // 20 → 21: карточка продукции (заказ владельца 17.12.2026) — три колонки
 // карточки двигателя: позиция номенклатуры, вид экземпляра, вид работ.
-export const CURRENT_CLIENT_SCHEMA_VERSION = 23;
+export const CURRENT_CLIENT_SCHEMA_VERSION = 24;
 
 const MIGRATIONS: Migration[] = [
   {
@@ -679,6 +679,22 @@ const MIGRATIONS: Migration[] = [
         sqlite.exec(`ALTER TABLE erp_part_instances ADD COLUMN lot_id text;`);
       }
       sqlite.exec(`CREATE INDEX IF NOT EXISTS erp_part_instances_lot_idx ON erp_part_instances(lot_id);`);
+    },
+  },
+  {
+    from: 23,
+    to: 24,
+    name: 'erp_engine_cards attachments (вложения карточки двигателя)',
+    up: async (_db, sqlite) => {
+      // Колонки аддитивные и nullable (миграция сервера 0179) — иначе
+      // checkReplicaStrictness уронит pull. JSON-текст списков FileRef.
+      const cols = sqlite.prepare(`PRAGMA table_info('erp_engine_cards')`).all() as Array<{ name: string }>;
+      if (cols.length === 0) return;
+      for (const column of ['attachments_json', 'passport_attachments_json', 'reclamation_attachments_json']) {
+        if (!cols.some((c) => c.name === column)) {
+          sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN ${column} text;`);
+        }
+      }
     },
   },
 ];

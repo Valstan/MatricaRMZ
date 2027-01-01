@@ -86,7 +86,7 @@ describe('карточка продукции: колонки в реплике'
     expect(WEB_COMPAT).toContain('to: 22');
     expect(WEB_COMPAT).toContain('from: 22');
     expect(WEB_COMPAT).toContain('to: 23');
-    expect(WEB_COMPAT).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 23');
+    expect(WEB_COMPAT).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 24');
   });
 
   it('десктоп поднял версию схемы и добавил шаг', () => {
@@ -94,7 +94,7 @@ describe('карточка продукции: колонки в реплике'
     expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('to: 22');
     expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('from: 22');
     expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('to: 23');
-    expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 23');
+    expect(ELECTRON_SCHEMA_MIGRATIONS).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 24');
   });
 
   it('планшет поднял версию схемы и добавил шаг (зеркало десктопа)', () => {
@@ -104,6 +104,6 @@ describe('карточка продукции: колонки в реплике'
     expect(ANDROID_SCHEMA_COMPAT).toContain('to: 22');
     expect(ANDROID_SCHEMA_COMPAT).toContain('from: 22');
     expect(ANDROID_SCHEMA_COMPAT).toContain('to: 23');
-    expect(ANDROID_SCHEMA_COMPAT).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 23');
+    expect(ANDROID_SCHEMA_COMPAT).toContain('CURRENT_CLIENT_SCHEMA_VERSION = 24');
   });
 });

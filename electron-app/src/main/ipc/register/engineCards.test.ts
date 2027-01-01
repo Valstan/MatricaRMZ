@@ -38,6 +38,7 @@ function makeDb() {
   sqlite.exec(sql);
   sqlite.exec(readFileSync(join(here, '../../../../drizzle/0044_product_card_columns.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(here, '../../../../drizzle/0045_product_card_name.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(here, '../../../../drizzle/0047_engine_card_attachments_replica.sql'), 'utf8'));
   return { sqlite };
 }
 

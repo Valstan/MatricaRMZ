@@ -34,7 +34,7 @@ import { sha256Hex } from '../../core/hex.js';
 // Поднятие до 20 оживляет и его, и добавляет шаг 19→20 (колонка `attachments` —
 // фото и документы программы, заказ владельца 04.12.2026). Путь 18→19→20
 // непрерывный: разрыв обернулся бы пересборкой локальной БД у части парка.
-export const CURRENT_CLIENT_SCHEMA_VERSION = 23;
+export const CURRENT_CLIENT_SCHEMA_VERSION = 24;
 
 type Migration = {
   from: number;
@@ -89,6 +89,22 @@ const MIGRATIONS: Migration[] = [
         await sqlite.exec(`ALTER TABLE erp_part_instances ADD COLUMN lot_id text;`);
       }
       await sqlite.exec(`CREATE INDEX IF NOT EXISTS erp_part_instances_lot_idx ON erp_part_instances(lot_id);`);
+    },
+  },
+  {
+    from: 23,
+    to: 24,
+    name: 'erp_engine_cards attachments (вложения карточки двигателя)',
+    up: async (_db, sqlite) => {
+      // Зеркало одноимённого шага electron-файла: колонки аддитивные и nullable
+      // (миграция сервера 0179) — иначе checkReplicaStrictness уронит pull.
+      const cols = await sqlite.all<{ name: string }>(`PRAGMA table_info('erp_engine_cards')`);
+      if (cols.length === 0) return;
+      for (const column of ['attachments_json', 'passport_attachments_json', 'reclamation_attachments_json']) {
+        if (!cols.some((c) => c.name === column)) {
+          await sqlite.exec(`ALTER TABLE erp_engine_cards ADD COLUMN ${column} text;`);
+        }
+      }
     },
   },
   {

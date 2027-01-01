@@ -66,6 +66,7 @@ function makeDb() {
   sqlite.exec(strictSql);
   sqlite.exec(readFileSync(join(here, '../../../drizzle/0044_product_card_columns.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(here, '../../../drizzle/0045_product_card_name.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(here, '../../../drizzle/0047_engine_card_attachments_replica.sql'), 'utf8'));
   // Номер РМЗ читается карточкой (getEngineDetails) из своей реплики — фикстура обязана
   // держать её так же, как настоящая миграция клиента.
   sqlite.exec(readFileSync(join(here, '../../../drizzle/0037_engine_rmz_numbers_replica.sql'), 'utf8'));

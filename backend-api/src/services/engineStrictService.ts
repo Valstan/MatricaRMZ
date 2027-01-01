@@ -129,6 +129,10 @@ const engineCardPatchSchema = z.object({
    * двигатель называется маркой; изделию нужно своё имя.
    */
   product_name: textOrNull,
+  /** B6.2-1b: вложения карточки двигателя — JSON-текст списков FileRef. */
+  attachments_json: textOrNull,
+  passport_attachments_json: textOrNull,
+  reclamation_attachments_json: textOrNull,
 });
 
 type EngineCardPatch = z.infer<typeof engineCardPatchSchema>;
@@ -226,6 +230,9 @@ function toEngineCardRow(r: typeof erpEngineCards.$inferSelect): Record<string, 
     product_type: r.productType ?? null,
     work_kind: r.workKind ?? null,
     product_name: r.productName ?? null,
+    attachments_json: r.attachmentsJson ?? null,
+    passport_attachments_json: r.passportAttachmentsJson ?? null,
+    reclamation_attachments_json: r.reclamationAttachmentsJson ?? null,
     created_at: Number(r.createdAt),
     updated_at: Number(r.updatedAt),
     deleted_at: r.deletedAt ?? null,
@@ -477,6 +484,13 @@ export async function patchEngineCardStrict(
     // null — «имени не было». Здесь '' НЕ сворачивается в null: различие нужно
     // для COALESCE в push (пустая строка затирает имя, null — нет).
     ...(patch.product_name !== undefined ? { productName: patch.product_name ?? null } : {}),
+    ...(patch.attachments_json !== undefined ? { attachmentsJson: textOrNullDb(patch.attachments_json) ?? null } : {}),
+    ...(patch.passport_attachments_json !== undefined
+      ? { passportAttachmentsJson: textOrNullDb(patch.passport_attachments_json) ?? null }
+      : {}),
+    ...(patch.reclamation_attachments_json !== undefined
+      ? { reclamationAttachmentsJson: textOrNullDb(patch.reclamation_attachments_json) ?? null }
+      : {}),
   };
   if (Object.keys(set).length === 0) return { ok: true, row: toEngineCardRow(cur), changed: false };
   const updated = await db

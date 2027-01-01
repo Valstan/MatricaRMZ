@@ -3197,6 +3197,10 @@ async function applyPulledChanges(
             productType: txt(payload.product_type),
             workKind: txt(payload.work_kind),
             productName: txt(payload.product_name),
+            // B6.2-1b: вложения карточки двигателя (JSON-текст списков FileRef).
+            attachmentsJson: txt(payload.attachments_json),
+            passportAttachmentsJson: txt(payload.passport_attachments_json),
+            reclamationAttachmentsJson: txt(payload.reclamation_attachments_json),
             arrivalDate: num(payload.arrival_date),
             customerId: txt(payload.customer_id),
             contractId: txt(payload.contract_id),
@@ -4913,6 +4917,10 @@ async function applyPulledChanges(
       productType: sql`excluded.product_type`,
       workKind: sql`excluded.work_kind`,
       productName: sql`excluded.product_name`,
+      // B6.2-1b: вложения карточки двигателя — обновляются при повторном pull.
+      attachmentsJson: sql`excluded.attachments_json`,
+      passportAttachmentsJson: sql`excluded.passport_attachments_json`,
+      reclamationAttachmentsJson: sql`excluded.reclamation_attachments_json`,
       arrivalDate: sql`excluded.arrival_date`,
       customerId: sql`excluded.customer_id`,
       contractId: sql`excluded.contract_id`,

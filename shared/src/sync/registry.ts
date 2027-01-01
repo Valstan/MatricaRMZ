@@ -624,6 +624,10 @@ const ERP_ENGINE_CARD_FIELDS = withBase(
   // Строгая колонка, а не EAV-атрибут: EAV заморожен (AGENTS.md §EAV system), а
   // пересборка зеркала из EAV (`rebuild_erp_engine_card`) колонки вне своего списка не трогает.
   { db: 'engineKind', dto: 'engine_kind' },
+  // B6.2-1b: вложения карточки двигателя (JSON-текст списков FileRef).
+  { db: 'attachmentsJson', dto: 'attachments_json' },
+  { db: 'passportAttachmentsJson', dto: 'passport_attachments_json' },
+  { db: 'reclamationAttachmentsJson', dto: 'reclamation_attachments_json' },
 );
 
 // Карточки изделий (заказ владельца 09.12.2026): редукторы, каркасы и прочая

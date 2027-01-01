@@ -5,7 +5,7 @@
 //   1. сбор идёт ПО КАРТЕ ИНДЕКСА, а не обходом диска: своего обхода с нуля у
 //      модуля не появилось;
 //   2. сбор ТИХИЙ: ни окон, ни диалогов — оператора он не дёргает;
-//   3. запись в карточку идёт существующей дверью (`setEngineAttribute` — тем же
+//   3. запись в карточку идёт дверью карточки (`saveEngineCardGated` — тем же
 //      путём, что и кнопка «Прикрепить»), а не сырой записью в базу;
 //   4. renderer отчёта не читает диск и ничего не пишет.
 
@@ -105,7 +105,9 @@ describe('автодобор: сбор тихий', () => {
 
 describe('автодобор: запись в карточку идёт существующей дверью', () => {
   it('вложения пишутся тем же сервисом, что и кнопка «Прикрепить»', () => {
-    expect(IPC).toContain("setEngineAttribute(db, engineId, 'attachments', files, actor)");
+    expect(IPC).toContain('saveEngineCardGated(');
+    expect(IPC).toContain('{ attachments: files }');
+    expect(IPC).not.toContain("setEngineAttribute(db, engineId, 'attachments'");
   });
 
   it('сервис не пишет в базу напрямую', () => {

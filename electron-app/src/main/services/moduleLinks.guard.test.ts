@@ -41,6 +41,10 @@ function run(args: string[]): Result {
   }
 }
 
+// M246: прогон сторожа по живому репозиторию — подготовка, а не проверка.
+// В теле теста под общей нагрузкой монорепо-прогона он не укладывался в 60 с.
+const liveRepoCheck = run(['--json']);
+
 function write(root: string, rel: string, text: string): void {
   const full = join(root, rel);
   mkdirSync(dirname(full), { recursive: true });
@@ -163,9 +167,8 @@ function makeFixture(): string {
 
 describe('сторож связей модулей: живой репозиторий', () => {
   it('карта связей и подтверждения не разошлись с контрактами', () => {
-    const result = run(['--json']);
-    expect(result.code, `сторож связей нашёл расхождения:\n${result.out}`).toBe(0);
-  }, 60_000);
+    expect(liveRepoCheck.code, `сторож связей нашёл расхождения:\n${liveRepoCheck.out}`).toBe(0);
+  });
 });
 
 describe('сторож связей модулей: фикстура', () => {
