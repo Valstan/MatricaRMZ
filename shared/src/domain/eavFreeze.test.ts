@@ -11,12 +11,18 @@ describe('C5: заморозка EAV-кодов договора/контраг�
     expect(isFrozenEavAttr('customer', 'inn')).toBe(true);
   });
 
-  it('вложения и чужие типы не закрыты', () => {
+  it('вложения договора и чужие типы не закрыты', () => {
     expect(isFrozenEavAttr('contract', 'has_files')).toBe(false);
     expect(isFrozenEavAttr('contract', 'attachments')).toBe(false);
     expect(isFrozenEavAttr('engine', 'number')).toBe(false);
     expect(isFrozenEavAttr('employee', 'name')).toBe(false);
     expect(isFrozenEavAttr(null, 'name')).toBe(false);
+  });
+
+  it('B6.2-1b: контрактные колонки закрыты', () => {
+    expect(isFrozenEavAttr('contract', 'status')).toBe(true);
+    expect(isFrozenEavAttr('contract', 'engine_count_total')).toBe(true);
+    expect(isFrozenEavAttr('contract', 'contract_amount_rub')).toBe(true);
   });
 
   it('шаг 5: EAV-платежи договора закрыты', () => {
@@ -26,14 +32,16 @@ describe('C5: заморозка EAV-кодов договора/контраг�
     );
   });
 
-  it('E5: ядро карточки двигателя закрыто, вложения — нет', () => {
+  it('E5/B6.2-1b: ядро и вложения карточки двигателя закрыты', () => {
     expect(isFrozenEavAttr('engine', 'engine_number')).toBe(true);
     expect(isFrozenEavAttr('engine', 'status_customer_sent')).toBe(true);
     expect(isFrozenEavAttr('engine', 'contract_section_number')).toBe(true);
     expect(isFrozenEavAttr('engine', 'merged_into')).toBe(true);
-    expect(isFrozenEavAttr('engine', 'attachments')).toBe(false);
-    expect(isFrozenEavAttr('engine', 'passport_attachments')).toBe(false);
-    expect(isFrozenEavAttr('engine', 'reclamation_attachments')).toBe(false);
+    expect(isFrozenEavAttr('engine', 'attachments')).toBe(true);
+    expect(isFrozenEavAttr('engine', 'passport_attachments')).toBe(true);
+    expect(isFrozenEavAttr('engine', 'reclamation_attachments')).toBe(true);
+    expect(isFrozenEavAttr('engine', 'photos')).toBe(true);
+    expect(isFrozenEavAttr('engine', 'part_ids')).toBe(true);
     expect(isFrozenEavAttr('engine', 'name')).toBe(false);
   });
 

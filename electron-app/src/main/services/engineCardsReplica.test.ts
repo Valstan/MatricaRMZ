@@ -164,7 +164,7 @@ describe('engineCardsReplica: вложения карточки (B6.2-1b-ii)', (
     sqlite.close();
   });
 
-  it('без реплики EAV-массив вложений становится подложкой, а не теряется', async () => {
+  it('после заморозки EAV-массив вложений не становится подложкой', async () => {
     const { sqlite, db } = makeDb();
     sqlite.exec(`
       CREATE TABLE entity_types (id text PRIMARY KEY NOT NULL, code text NOT NULL, name text NOT NULL,
@@ -184,14 +184,14 @@ describe('engineCardsReplica: вложения карточки (B6.2-1b-ii)', (
     `);
     await saveEngineCardStrict(db as never, 'e-9', { engine_note: 'n' }, 1000);
     const row = sqlite.prepare(`SELECT attachments_json AS a FROM erp_engine_cards WHERE id='e-9'`).get() as any;
-    expect(JSON.parse(row.a)).toEqual([FILE]);
+    expect(row.a).toBeNull();
     sqlite.close();
   });
 
-  it('null в строгой колонке не прячет EAV-вложения, а снятие [] — перезаписывает', () => {
+  it('после заморозки null в строгой колонке не прячет EAV-вложения, а снятие [] — перезаписывает', () => {
     const eav = { attachments: { value: [FILE], updatedAt: 1000 } };
     const legacy = mergeStrictCardAttrs(eav, { attachmentsJson: null, updatedAt: 2000 } as never, 2000);
-    expect(legacy.attachments).toEqual([FILE]);
+    expect(legacy.attachments).toBeNull();
     const cleared = mergeStrictCardAttrs(eav, { attachmentsJson: '[]', updatedAt: 2000 } as never, 2000);
     expect(cleared.attachments).toEqual([]);
   });

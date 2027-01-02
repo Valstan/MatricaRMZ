@@ -5,9 +5,10 @@
  * Ядро этих карточек пишется только строгими дверями (`contractStrictService`,
  * `engineStrictService`, `serviceStrictService`) в `erp_contracts` / `erp_counterparties` /
  * `erp_engine_cards` / `directory_services`. EAV-коды ниже закрыты для записи на всех слоях —
- * сервер, клиент, push старых клиентов. Вложения (`has_files`, `attachments`,
- * `passport_attachments`, `reclamation_attachments`) и `part_ids` сюда НЕ входят: у них EAV
- * остаётся. Платежи (`contract_payments`) закрыты с шага 5: они живут в строгих
+ * сервер, клиент, push старых клиентов. Вложения двигателя (`attachments`,
+ * `passport_attachments`, `reclamation_attachments`), `photos` и `part_ids` закрыты
+ * B6.2-1b; вложения договора (`has_files`, `attachments`) остаются в EAV. Платежи
+ * (`contract_payments`) закрыты с шага 5: они живут в строгих
  * `erp_contract_payment_slots` / `erp_contract_payments`.
  *
  * Гейт — по паре (тип сущности, код): `customer_id` и `number` есть у разных
@@ -71,6 +72,12 @@ export const ENGINE_CARD_EAV_CODES: readonly string[] = [
   'docs_return_scan_date',
   'docs_return_original_date',
   'docs_note',
+  // B6.2-1b: вложения двигателя, фото и part_ids — строгие колонки/двери; EAV-след закрыт.
+  'attachments',
+  'passport_attachments',
+  'reclamation_attachments',
+  'photos',
+  'part_ids',
 ];
 
 export const FROZEN_EAV_ATTRS: Readonly<Record<string, readonly string[]>> = {
@@ -89,6 +96,10 @@ export const FROZEN_EAV_ATTRS: Readonly<Record<string, readonly string[]>> = {
     'contract_sections',
     'contract_execution_parts',
     'contract_payments',
+    // B6.2-1b-iii: строгие колонки договора — источник правды, EAV-коды закрыты.
+    'status',
+    'engine_count_total',
+    'contract_amount_rub',
   ],
   customer: ['name', 'short_name', 'inn', 'kpp', 'address', 'email', 'phone'],
   // B5a-2 2c: карточка услуги — строгая `directory_services`; EAV остаётся только у
