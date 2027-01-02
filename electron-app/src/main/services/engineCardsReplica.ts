@@ -266,14 +266,17 @@ export function mergeStrictCardAttrs(
   strictUpdatedAt: number,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const [code, entry] of Object.entries(eav)) out[code] = entry.value;
+  for (const [code, entry] of Object.entries(eav)) {
+    // B6.2-1b: вложения двигателя заморожены и читаются только из строгой
+    // реплики — EAV-след после заморозки устарел и подложкой больше не служит.
+    if (ENGINE_ATTACHMENT_CODES.has(code)) continue;
+    out[code] = entry.value;
+  }
   if (!strict || (strict as { deletedAt?: number | null }).deletedAt != null) return out;
   const snake = strictRowToSnake(strict);
   for (const [code, value] of Object.entries(snake)) {
-    // B6.2-1b: вложения до заморозки имеют EAV-подложку. Null в строгой колонке —
-    // «строка ещё не получила значение» (клиент старой схемы, до первого pull),
-    // а не «оператор снял»: снятие всех файлов приезжает пустым списком '[]'.
-    if (ENGINE_ATTACHMENT_CODES.has(code) && value == null) continue;
+    // Строгая колонка — источник правды, включая null: «оператор снял все файлы»
+    // приезжает пустым списком '[]', а null означает «значения нет».
     const entry = eav[code];
     if (!entry || strictUpdatedAt >= entry.updatedAt) out[code] = value;
   }
@@ -322,10 +325,8 @@ export async function readEngineCardEavBase(
       .limit(500)) as Array<{ code: string; valueJson: string | null }>;
     for (const r of rows) {
       const code = String(r.code ?? '');
-      if (!isKnownEngineCardCode(code)) continue;
-      out[code] = ENGINE_ATTACHMENT_CODES.has(code)
-        ? parseJsonText(r.valueJson)
-        : parseEavScalar(r.valueJson);
+      if (!isKnownEngineCardCode(code) || ENGINE_ATTACHMENT_CODES.has(code)) continue;
+      out[code] = parseEavScalar(r.valueJson);
     }
   } catch {
     // нет EAV-таблиц/строк — подложка пустая, дальше решает реплика и гейты

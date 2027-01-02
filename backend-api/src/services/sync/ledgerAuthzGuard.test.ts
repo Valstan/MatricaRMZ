@@ -93,7 +93,7 @@ describe('partitionLedgerInputsByAuthz', () => {
       { id: 'd-contract-has-files', code: 'has_files' },
       { id: 'd-contract-payments', code: 'contract_payments' },
       { id: 'd-customer-name', code: 'name' },
-      { id: 'd-engine-number', code: 'attachments' },
+      { id: 'd-engine-number', code: 'defect_date' },
     ]);
     const inputs = [
       { type: 'upsert' as const, table: 'attribute_values', row: { id: 'a1', entity_id: 'ct-1', attribute_def_id: 'd-contract-number' }, row_id: 'a1' },
@@ -616,7 +616,7 @@ describe('advisory engine reservation gate (Ф2)', () => {
   it('чужой замок режет свежие правки двигателя, но не чужую сущность в том же батче', async () => {
     seedTypes();
     seedEntities([{ id: 'eng-1', entityTypeId: 't-engine' }]);
-    seedDefs([{ id: 'def-num', code: 'attachments' }]);
+    seedDefs([{ id: 'def-num', code: 'defect_date' }]);
     reservationState.live.set('eng-1', OTHER_HOLDER);
 
     const inputs = [
@@ -633,7 +633,7 @@ describe('advisory engine reservation gate (Ф2)', () => {
   it('оффлайн-правка, сделанная ДО взятия замка, проходит (pre-lock grace)', async () => {
     seedTypes();
     seedEntities([{ id: 'eng-1', entityTypeId: 't-engine' }]);
-    seedDefs([{ id: 'def-num', code: 'attachments' }]);
+    seedDefs([{ id: 'def-num', code: 'defect_date' }]);
     reservationState.live.set('eng-1', OTHER_HOLDER);
 
     const inputs = [
@@ -648,7 +648,7 @@ describe('advisory engine reservation gate (Ф2)', () => {
   it('держателя собственный замок не режет', async () => {
     seedTypes();
     seedEntities([{ id: 'eng-1', entityTypeId: 't-engine' }]);
-    seedDefs([{ id: 'def-num', code: 'attachments' }]);
+    seedDefs([{ id: 'def-num', code: 'defect_date' }]);
     reservationState.live.set('eng-1', { ...OTHER_HOLDER, holderUserId: 'emp-self' });
 
     const inputs = [
@@ -677,7 +677,7 @@ describe('advisory engine reservation gate (Ф2)', () => {
   it('админ проходит замок, а kill-switch выключает гейт целиком', async () => {
     seedTypes();
     seedEntities([{ id: 'eng-1', entityTypeId: 't-engine' }]);
-    seedDefs([{ id: 'def-num', code: 'attachments' }]);
+    seedDefs([{ id: 'def-num', code: 'defect_date' }]);
     reservationState.live.set('eng-1', OTHER_HOLDER);
     const row = { id: 'a1', entity_id: 'eng-1', attribute_def_id: 'def-num', updated_at: NOW };
 
@@ -690,7 +690,7 @@ describe('advisory engine reservation gate (Ф2)', () => {
     state.selectByTable.clear();
     seedTypes();
     seedEntities([{ id: 'eng-1', entityTypeId: 't-engine' }]);
-    seedDefs([{ id: 'def-num', code: 'attachments' }]);
+    seedDefs([{ id: 'def-num', code: 'defect_date' }]);
     process.env.MATRICA_ENGINE_RESERVATION_GATE = 'off';
     const off = await partitionLedgerInputsByAuthz(
       [{ type: 'upsert' as const, table: 'attribute_values', row, row_id: 'a1' }] as any,

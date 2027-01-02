@@ -19,6 +19,7 @@ import {
   employees,
   entities,
   entityTypes,
+  erpContracts,
   erpEngineCards,
   erpEngineNumbers,
   users,
@@ -56,6 +57,29 @@ export type Snapshot = {
    */
   rmzByEngineId: Map<string, string>;
 };
+
+/** B6.2-1b: строгая строка договора → коды EAV, которые читают отчёты. */
+function contractStrictToEav(row: typeof erpContracts.$inferSelect): Record<string, unknown> {
+  return {
+    number: row.number ?? null,
+    internal_number: row.internalNumber ?? null,
+    goz_name: row.gozName ?? null,
+    goz_igk: row.gozIgk ?? null,
+    goz_separate_account_number: row.gozSeparateAccountNumber ?? null,
+    goz_separate_account_bank: row.gozSeparateAccountBank ?? null,
+    goz_separate_account: row.gozSeparateAccount ?? null,
+    date: row.signedAt ?? null,
+    due_date: row.dueAt ?? null,
+    customer_id: row.customerId ?? null,
+    comment: row.comment ?? null,
+    contract_sections: safeJsonParse(row.sectionsJson),
+    contract_execution_parts: safeJsonParse(row.executionPartsJson),
+    contract_payments: safeJsonParse(row.paymentsJson),
+    status: row.status ?? null,
+    engine_count_total: row.engineCountTotal ?? null,
+    contract_amount_rub: row.contractAmountRub ?? null,
+  };
+}
 
 export type OkPreview = Extract<ReportPresetPreviewResult, { ok: true }>;
 export type ReportBuildContext = {
@@ -205,7 +229,7 @@ export function getPreset(id: ReportPresetId): ReportPresetDefinition {
 
 
 export async function loadSnapshot(db: BetterSQLite3Database): Promise<Snapshot> {
-  const [typeRows, entityRows, defRows, valueRows, numberRows, departmentRows, employeeRows, userRows, engineCardRows] = await Promise.all([
+  const [typeRows, entityRows, defRows, valueRows, numberRows, departmentRows, employeeRows, userRows, engineCardRows, contractRows] = await Promise.all([
     db.select().from(entityTypes).where(isNull(entityTypes.deletedAt)).limit(20_000),
     db.select().from(entities).where(isNull(entities.deletedAt)).limit(200_000),
     db.select().from(attributeDefs).where(isNull(attributeDefs.deletedAt)).limit(80_000),
@@ -248,6 +272,12 @@ export async function loadSnapshot(db: BetterSQLite3Database): Promise<Snapshot>
       .from(erpEngineCards)
       .limit(50_000)
       .catch(() => null as Array<typeof erpEngineCards.$inferSelect> | null),
+    // B6.2-1b: строгие колонки договора; без таблицы отчёт остаётся на EAV.
+    db
+      .select()
+      .from(erpContracts)
+      .limit(20_000)
+      .catch(() => null as Array<typeof erpContracts.$inferSelect> | null),
   ]);
   const entityTypeIdByCode = new Map<string, string>();
   for (const row of typeRows as any[]) entityTypeIdByCode.set(String(row.code), String(row.id));
@@ -287,6 +317,19 @@ export async function loadSnapshot(db: BetterSQLite3Database): Promise<Snapshot>
         if (!isFrozenEavAttr('engine', code)) continue;
         attrs[code] = value;
       }
+      attrsByEntity.set(id, attrs);
+    }
+  }
+  // B6.2-1b: строгие колонки договора — источник правды для замороженных кодов.
+  // EAV-строка после флипа устаревает, поэтому отчёт обязан видеть строгую строку.
+  const contractTypeId = entityTypeIdByCode.get('contract');
+  if (contractTypeId && contractRows !== null && contractRows.length > 0) {
+    for (const row of contractRows) {
+      if (row.deletedAt != null) continue;
+      const id = String(row.id);
+      if (entitiesById.get(id)?.typeId !== contractTypeId) continue;
+      const attrs = attrsByEntity.get(id) ?? {};
+      Object.assign(attrs, contractStrictToEav(row));
       attrsByEntity.set(id, attrs);
     }
   }
